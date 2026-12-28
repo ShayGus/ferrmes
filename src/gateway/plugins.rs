@@ -274,11 +274,20 @@ impl Plugins {
 
     /// The last look for plugins, then the hooks and their first event. The gateway serves its clients already. `events`
     /// has an entry as long as handlers run. `end_the_start` runs when the hooks are there, and says if the gateway goes on.
+    /// `count_channels` gives the number of channels of the gateway, also after the start.
     ///
     /// Hermes: `_start_recover_previous_run` and `_start_post_connect_services` in `gateway/run_startup.py`.
-    pub(super) fn start(&self, events: &TaskTracker, end_the_start: impl FnOnce() -> bool) {
-        if let Err(error) = self.search_at_the_start() {
-            if let Ok(Some(_)) = self.loader.exit_of(&error) {
+    pub(super) fn start(
+        &self,
+        events: &TaskTracker,
+        end_the_start: impl FnOnce() -> bool,
+        count_channels: impl Fn() -> usize + Send + Sync + 'static,
+    ) {
+        let found = self
+            .search_at_the_start()
+            .and_then(|()| self.loader.tell_of_channels(&self.loaded, count_channels));
+        if let Err(error) = found {
+            if error.is_exit() {
                 // On the loop, so that its tasks end too.
                 self.loader.end_with(&error);
             } else {
@@ -286,12 +295,11 @@ impl Plugins {
             }
             return;
         }
-        let sent = self.start_hooks(events, end_the_start);
         // The thread of the loop reports a `SystemExit` and a `KeyboardInterrupt`.
-        if let Err(error) = sent
-            && let end @ PythonEnd::Failure(_) = self.end_after(error)
+        if let Err(error) = self.start_hooks(events, end_the_start)
+            && !error.is_exit()
         {
-            drop(self.ends.send(end));
+            drop(self.ends.send(PythonEnd::Failure(error)));
         }
     }
 
@@ -351,15 +359,15 @@ impl Plugins {
 
     /// Loads the plugins again, and returns what the control socket answers, or the text of the error. `parameters` is
     /// the JSON of a map, and `connection` the number of the socket that they came from. Nothing means that the client gets
-    /// no answer: a plugin raised what is no `Exception`, and some of those errors end the gateway. `has_chats`: somebody
-    /// opened a chat in this gateway. From then on, Hermes counts one more channel, for the chats of this computer.
+    /// no answer: a plugin raised what is no `Exception`, and some of those errors end the gateway. `channels` is the
+    /// number of channels of the gateway.
     pub(super) fn reload(
         &self,
         parameters: &str,
-        has_chats: bool,
+        channels: usize,
         connection: i32,
     ) -> Option<Result<Box<RawValue>, String>> {
-        match self.loader.reload(&self.home, parameters, has_chats.into()) {
+        match self.loader.reload(&self.home, parameters, channels) {
             Ok(answer) => {
                 Some(answer.and_then(|text| {
                     RawValue::from_string(text).map_err(|error| error.to_string())

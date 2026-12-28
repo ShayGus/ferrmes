@@ -17,6 +17,8 @@
     gateway_oracle.py HERMES CASES numbers [PART OF A NAME]     reads each value as a time and as the size of the log
     gateway_oracle.py HERMES CASES plugins [PART OF A NAME]     starts gateways with plugins in their homes
     gateway_oracle.py HERMES CASES hooks [PART OF A NAME]       starts gateways with hooks in their homes
+    gateway_oracle.py HERMES CASES rights [PART OF A NAME]      starts gateways with a plugin that asks for a right
+    gateway_oracle.py HERMES CASES looks                        reads config.yaml again and again, with a clock of its own
 
 HERMES is the Hermes source directory. See test-kit/README.md, "Answers for the gateway in Rust",
 for the test environment and how to save a complete set of answers.
@@ -44,6 +46,7 @@ from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from random import Random
+from types import SimpleNamespace
 
 HERMES, CASES, PART, *ARGUMENTS = sys.argv[1:]
 COMMAND = [str(Path(sys.executable).with_name("hermes")), "--profile", "default", "gateway", "run"]
@@ -171,6 +174,7 @@ class Run:
             self.shown = folder / "link"
             self.shown.symlink_to(self.home)
         self.errors = folder / "errors"
+        self.wait_until_settled()
         with self.output.open("w") as output, self.errors.open("w") as errors:
             self.process = self.start(case.get("options", []), {}, output, errors)
 
@@ -182,6 +186,11 @@ class Run:
         path.write_bytes(text.replace("PORT", str(self.case.get("port", 9))).encode() + end)
         if kind == "closed":
             path.chmod(0)
+
+    def wait_until_settled(self):
+        """Hermes reads a file again that was less than two seconds old at the last time, see `mtime_is_racy` in `utils/files.py`."""
+        if self.case.get("settles"):
+            time.sleep(max(0, (self.home / "config.yaml").stat().st_ctime + 2.1 - time.time()))
 
     def start(self, options, env, output, errors=subprocess.DEVNULL):
         env = {"PATH": f"{self.bin}:{Path(COMMAND[0]).parent}:/usr/bin:/bin", "HOME": str(self.user),
@@ -1377,6 +1386,7 @@ def in_plugins(cases):
                         for name, text in ask.get("files", {}).items():
                             (run.home / name).parent.mkdir(parents=True, exist_ok=True)
                             (run.home / name).write_text(text)
+                        run.wait_until_settled()
                         if ask.get("opens_a_chat"):
                             asyncio.run(open_a_chat(run))
                             continue
@@ -1392,7 +1402,7 @@ def in_plugins(cases):
             for name in case.get("read_only", []):
                 if (run.home / name).exists():
                     (run.home / name).chmod(0o755)
-            loggers = {"hermes_cli.plugins", "hermes_cli.plugin_capabilities", *case.get("loggers", [])}
+            loggers = {"hermes_cli.plugins", "hermes_cli.plugin_capabilities", "gateway.run_plugin_rewire", *case.get("loggers", [])}
             logs = {name: lines_of_plugins(read_text(run.home / "logs" / name), loggers)
                     for name in ("agent.log", "errors.log", "gateway.log")}
             said = {"stderr": lines_of_plugins(read_text(run.errors), loggers, True),
@@ -1417,6 +1427,46 @@ def in_plugins(cases):
             return found
 
     return at_the_same_time(answer, cases)
+
+
+def in_looks(cases):
+    """Reads `config.yaml` in the two ways of a gateway: for its plugins, and for the rest. The age of the file is that of the case."""
+    sys.path.insert(0, HERMES)
+    from hermes_cli import config, config_backups
+    from hermes_cli.config_effective import load_user_config_effective
+    from utils import files
+
+    os.environ["HERMES_MANAGED_DIR"] = os.devnull
+    clock, seconds = SimpleNamespace(), iter(range(100, 1000))
+    files.time = clock
+    # Each copy gets a later name than the one before, also in the same second.
+    config_backups.time = SimpleNamespace(strftime=lambda _: f"20260101-000{next(seconds)}")
+
+    def answer(case):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            os.environ["HERMES_HOME"] = folder
+            path, copies = home / "config.yaml", home / "backups" / "config"
+            copies.mkdir(parents=True)
+            for number, text in enumerate(case["copies"]):
+                (copies / f"config.yaml.good.20260101-00000{number}").write_text(text)
+            looks = []
+            for number, look in enumerate(case["looks"]):
+                if "text" in look:
+                    path.unlink(missing_ok=True)
+                    if look["text"] is not None:
+                        path.write_text(look["text"])
+                        # Two writes in the same moment can leave the same times.
+                        os.utime(path, (number, number))
+                last = path.stat().st_ctime_ns if path.exists() else 0
+                clock.time_ns = lambda last=last, look=look: last + look["age"] * 10**9
+                plugins = config.load_config().get("plugins") or {}
+                load_user_config_effective()
+                newest = max(copies.iterdir(), default=None)
+                looks.append({"enabled": plugins.get("enabled"), "newest_copy": newest and newest.read_text()})
+            return {"name": case["name"], "looks": looks}
+
+    return [answer(case) for case in cases]
 
 
 def in_rotations(cases):
@@ -1772,6 +1822,8 @@ PARTS = {
     "numbers": in_numbers,
     "plugins": in_plugins,
     "hooks": in_plugins,
+    "rights": in_plugins,
+    "looks": in_looks,
 }
 # A shell that starts this script in the background lets it ignore Ctrl-C, and Hermes would inherit that.
 signal.signal(signal.SIGINT, signal.default_int_handler)

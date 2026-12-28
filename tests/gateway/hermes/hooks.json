@@ -1432,5 +1432,197 @@
     },
     "ran": null,
     "left": []
+  },
+  {
+    "name": "a handler that ends the program with a number that is too large",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Traceback (most recent call last):",
+        "  File \"HOME/hooks/a/handler.py\", line 5, in handle",
+        "    sys.exit(2**40 + 5)",
+        "    ~~~~~~~~^^^^^^^^^^^",
+        "SystemExit: 1099511627781",
+        "",
+        "During handling of the above exception, another exception occurred:",
+        "",
+        "Traceback (most recent call last):",
+        "OverflowError: Python int too large to convert to C int"
+      ],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "a handler that ends the program with the largest number",
+    "exit_code": 255,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "a handler that ends the program with a number that is too small",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Traceback (most recent call last):",
+        "  File \"HOME/hooks/a/handler.py\", line 5, in handle",
+        "    sys.exit(-2**31 - 1)",
+        "    ~~~~~~~~^^^^^^^^^^^^",
+        "SystemExit: -2147483649",
+        "",
+        "During handling of the above exception, another exception occurred:",
+        "",
+        "Traceback (most recent call last):",
+        "OverflowError: Python int too large to convert to C int"
+      ],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "a handler.py that ends the program with a number that is too large",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Traceback (most recent call last):",
+        "  File \"HOME/hooks/a/handler.py\", line 3, in <module>",
+        "    sys.exit(2**40 + 5)",
+        "    ~~~~~~~~^^^^^^^^^^^",
+        "SystemExit: 1099511627781",
+        "",
+        "During handling of the above exception, another exception occurred:",
+        "",
+        "Traceback (most recent call last):",
+        "OverflowError: Python int too large to convert to C int"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "starting",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "a task that ends the program with a number that is too large",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Traceback (most recent call last):",
+        "  File \"HOME/hooks/a/handler.py\", line 6, in later",
+        "    sys.exit(2**40 + 5)",
+        "    ~~~~~~~~^^^^^^^^^^^",
+        "SystemExit: 1099511627781",
+        "",
+        "During handling of the above exception, another exception occurred:",
+        "",
+        "Traceback (most recent call last):",
+        "OverflowError: Python int too large to convert to C int"
+      ],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
   }
 ]

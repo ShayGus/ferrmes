@@ -2375,7 +2375,8 @@
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
         "WARNING hermes_cli.plugins: one reads None",
-        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled"
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)"
       ],
       "errors.log": [
         "WARNING hermes_cli.plugins: one reads None"
@@ -2383,13 +2384,14 @@
       "gateway.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: Press Ctrl+C to stop"
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)"
       ]
     },
     "said": {
       "stderr": [
-        "Your settings file (HOME/config.yaml) has a formatting error at line 4. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 4, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261228-233725. Details: expected the node content, but found '<stream end>'",
-        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error at line 4. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 4, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261228-233725.",
+        "Your settings file (HOME/config.yaml) has a formatting error at line 4. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 4, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-010243. Details: expected the node content, but found '<stream end>'",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error at line 4. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 4, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-010243.",
         "    Details: expected the node content, but found '<stream end>'",
         "WARNING hermes_cli.plugins: one reads None"
       ],
@@ -3664,5 +3666,985 @@
     "ran": null,
     "left": [],
     "files": {}
+  },
+  {
+    "name": "plugins that come, change and go while a chat is open",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 2 enabled",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 0 enabled",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 0 enabled",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)",
+        "INFO gateway.run_plugin_rewire: Re-wired plugin handlers on 1 adapter(s)"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "answers": [
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "one",
+              "key": "one",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "one",
+              "key": "one",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 1,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "one",
+              "key": "one",
+              "activated_now": {},
+              "deferred": {}
+            },
+            {
+              "name": "two",
+              "key": "two",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 1,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "two",
+              "key": "two",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 1,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [],
+          "adapters_rewired": 1,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [],
+          "adapters_rewired": 1,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "one",
+              "key": "one",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 1,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      }
+    ]
+  },
+  {
+    "name": "plugins.isolation: host inside of the process for plugins",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 1 found, 1 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": []
+    },
+    "ran": null,
+    "left": []
+  },
+  {
+    "name": "an unknown plugins.isolation from the administrator",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: plugins.isolation='sandbox' is not one of host, in_process; loading plugins in-process",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 1 found, 1 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ],
+      "errors.log": [
+        "WARNING hermes_cli.plugins: plugins.isolation='sandbox' is not one of host, in_process; loading plugins in-process"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [],
+      "stdout": []
+    },
+    "ran": null,
+    "left": []
+  },
+  {
+    "name": "a plugin that ends the program with a number that is too large when it unloads",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 1 found, 1 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "ERROR asyncio: Unhandled exception in client_connected_cb transport: <_SelectorSocketTransport closed fd=N>",
+        "Traceback (most recent call last):",
+        "  File \"HOME/plugins/one/__init__.py\", line 5, in end",
+        "    sys.exit(2**40 + 5)",
+        "    ~~~~~~~~^^^^^^^^^^^",
+        "SystemExit: 1099511627781"
+      ],
+      "errors.log": [
+        "ERROR asyncio: Unhandled exception in client_connected_cb transport: <_SelectorSocketTransport closed fd=N>",
+        "Traceback (most recent call last):",
+        "  File \"HOME/plugins/one/__init__.py\", line 5, in end",
+        "    sys.exit(2**40 + 5)",
+        "    ~~~~~~~~^^^^^^^^^^^",
+        "SystemExit: 1099511627781"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "ERROR asyncio: Unhandled exception in client_connected_cb transport: <_SelectorSocketTransport closed fd=N>",
+        "Traceback (most recent call last):",
+        "  File \"HOME/plugins/one/__init__.py\", line 5, in end",
+        "    sys.exit(2**40 + 5)",
+        "    ~~~~~~~~^^^^^^^^^^^",
+        "SystemExit: 1099511627781",
+        "Traceback (most recent call last):",
+        "  File \"HOME/plugins/one/__init__.py\", line 5, in end",
+        "    sys.exit(2**40 + 5)",
+        "    ~~~~~~~~^^^^^^^^^^^",
+        "SystemExit: 1099511627781",
+        "",
+        "During handling of the above exception, another exception occurred:",
+        "",
+        "Traceback (most recent call last):",
+        "OverflowError: Python int too large to convert to C int"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "answers": [
+      null
+    ],
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "a plugin that fails and then ends the program with a number that is too large",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted"
+      ],
+      "errors.log": [],
+      "gateway.log": []
+    },
+    "said": {
+      "stderr": [
+        "Traceback (most recent call last):",
+        "  File \"HOME/plugins/one/__init__.py\", line 10, in register",
+        "    raise ValueError('it failed')",
+        "ValueError: it failed",
+        "",
+        "During handling of the above exception, another exception occurred:",
+        "",
+        "Traceback (most recent call last):",
+        "  File \"HOME/plugins/one/__init__.py\", line 5, in end",
+        "    sys.exit(2**40 + 5)",
+        "    ~~~~~~~~^^^^^^^^^^^",
+        "SystemExit: 1099511627781",
+        "",
+        "During handling of the above exception, another exception occurred:",
+        "",
+        "Traceback (most recent call last):",
+        "OverflowError: Python int too large to convert to C int"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": []
+  },
+  {
+    "name": "a config.yaml that is a list, and good copies",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled"
+      ],
+      "errors.log": [
+        "WARNING hermes_cli.plugins: one reads saved",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "WARNING hermes_cli.plugins: one reads saved"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on your last good settings until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011651. Details: top-level YAML must be a mapping, got list",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on your last good settings until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011651.",
+        "    Details: top-level YAML must be a mapping, got list",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "WARNING hermes_cli.plugins: one reads saved"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "answers": [
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "one",
+              "key": "one",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "one",
+              "key": "one",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      }
+    ],
+    "copies": {
+      "files": [
+        [
+          "a new copy",
+          "",
+          "- one"
+        ],
+        [
+          "backups/config/config.yaml.good.20260101-000000",
+          "",
+          "plugins: {enabled: [two]}"
+        ],
+        [
+          "backups/config/config.yaml.good.20260102-000000",
+          "",
+          "plugins: {enabled: [one], entries: {one: {settings: {word: saved}}}}"
+        ]
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "a config.yaml that is a text, and a good copy",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled"
+      ],
+      "errors.log": [
+        "WARNING hermes_cli.plugins: one reads saved",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "WARNING hermes_cli.plugins: one reads saved"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on your last good settings until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011651. Details: top-level YAML must be a mapping, got str",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on your last good settings until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011651.",
+        "    Details: top-level YAML must be a mapping, got str",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "WARNING hermes_cli.plugins: one reads saved"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "answers": [
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "one",
+              "key": "one",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "one",
+              "key": "one",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      }
+    ],
+    "copies": {
+      "files": [
+        [
+          "a new copy",
+          "",
+          "one"
+        ],
+        [
+          "backups/config/config.yaml.good.20260102-000000",
+          "",
+          "plugins: {enabled: [one], entries: {one: {settings: {word: saved}}}}"
+        ]
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "a config.yaml that is a list, and no copy",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 0 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 0 enabled",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 0 enabled"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011702. Details: top-level YAML must be a mapping, got list",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011702.",
+        "    Details: top-level YAML must be a mapping, got list"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "answers": [
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      }
+    ],
+    "copies": {
+      "files": [
+        [
+          "a new copy",
+          "",
+          "- one"
+        ]
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "a config.yaml that is a list, and its copy is the newest",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 0 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 0 enabled",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 0 enabled"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011703. Details: top-level YAML must be a mapping, got list",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011703.",
+        "    Details: top-level YAML must be a mapping, got list"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "answers": [
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      }
+    ],
+    "copies": {
+      "files": [
+        [
+          "backups/config/config.yaml.good.20260101-000000",
+          "",
+          "plugins: {enabled: [one], entries: {one: {settings: {word: saved}}}}"
+        ],
+        [
+          "backups/config/config.yaml.good.20260102-000000",
+          "",
+          "- one"
+        ]
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "a config.yaml that is a list, and then a good one",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: two reads None",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "WARNING hermes_cli.config_read_errors: Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on the settings it loaded before the edit until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011716. Details: top-level YAML must be a mapping, got list",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: two reads None",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=two capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: two reads None",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled"
+      ],
+      "errors.log": [
+        "WARNING hermes_cli.plugins: one reads saved",
+        "WARNING hermes_cli.plugins: two reads None",
+        "WARNING hermes_cli.config_read_errors: Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on the settings it loaded before the edit until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011716. Details: top-level YAML must be a mapping, got list",
+        "WARNING hermes_cli.plugins: two reads None",
+        "WARNING hermes_cli.plugins: two reads None"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on your last good settings until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011705. Details: top-level YAML must be a mapping, got list",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on your last good settings until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011705.",
+        "    Details: top-level YAML must be a mapping, got list",
+        "WARNING hermes_cli.plugins: two reads None",
+        "WARNING hermes_cli.config_read_errors: Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on the settings it loaded before the edit until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011716. Details: top-level YAML must be a mapping, got list",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on the settings it loaded before the edit until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011716.",
+        "    Details: top-level YAML must be a mapping, got list",
+        "WARNING hermes_cli.plugins: two reads None",
+        "WARNING hermes_cli.plugins: two reads None"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "answers": [
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "two",
+              "key": "two",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "two",
+              "key": "two",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "two",
+              "key": "two",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      }
+    ],
+    "copies": {
+      "files": [
+        [
+          "a new copy",
+          "",
+          "- one"
+        ],
+        [
+          "a new copy",
+          "",
+          "- two"
+        ],
+        [
+          "a new copy",
+          "",
+          "plugins: {enabled: [two]}"
+        ],
+        [
+          "backups/config/config.yaml.good.20260102-000000",
+          "",
+          "plugins: {enabled: [one], entries: {one: {settings: {word: saved}}}}"
+        ]
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "a config.yaml that becomes a list",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "WARNING hermes_cli.config_read_errors: Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on the settings it loaded before the edit until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011700. Details: top-level YAML must be a mapping, got list",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled",
+        "INFO hermes_cli.plugin_capabilities: capability_check plugin=one capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "INFO hermes_cli.plugins: Plugin discovery complete: 2 found, 1 enabled"
+      ],
+      "errors.log": [
+        "WARNING hermes_cli.plugins: one reads saved",
+        "WARNING hermes_cli.config_read_errors: Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on the settings it loaded before the edit until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011700. Details: top-level YAML must be a mapping, got list",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "WARNING hermes_cli.plugins: one reads saved"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "WARNING hermes_cli.config_read_errors: Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on the settings it loaded before the edit until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011700. Details: top-level YAML must be a mapping, got list",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error. Hermes is running on the settings it loaded before the edit until it is fixed, so recent changes are not applied. Open it with `hermes config edit`, fix the problem, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-011700.",
+        "    Details: top-level YAML must be a mapping, got list",
+        "WARNING hermes_cli.plugins: one reads saved",
+        "WARNING hermes_cli.plugins: one reads saved"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "answers": [
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "one",
+              "key": "one",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [
+            "one",
+            "two"
+          ],
+          "activations": [
+            {
+              "name": "one",
+              "key": "one",
+              "activated_now": {},
+              "deferred": {}
+            }
+          ],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      }
+    ],
+    "copies": {
+      "files": [
+        [
+          "a new copy",
+          "",
+          "- one"
+        ],
+        [
+          "a new copy",
+          "",
+          "plugins: {enabled: [one], entries: {one: {settings: {word: saved}}}}"
+        ]
+      ],
+      "warnings": []
+    }
   }
 ]

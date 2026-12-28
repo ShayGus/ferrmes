@@ -602,7 +602,10 @@ impl Gateway {
         let guard = Arc::clone(&loop_guard);
         tokio::task::spawn_blocking(move || {
             guard.start(&start, gateway.loop_limits);
-            start.start(&events, || gateway.end_the_start(is_ready));
+            // Python keeps the function until the process ends.
+            let channels = Arc::downgrade(&gateway);
+            let count_channels = move || channels.upgrade().map_or(0, |gateway| gateway.channels());
+            start.start(&events, || gateway.end_the_start(is_ready), count_channels);
         });
 
         let mut python_end = None;
@@ -884,6 +887,11 @@ impl Gateway {
     fn sessions(&self) -> Vec<Arc<Session>> {
         let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         sessions.values().cloned().collect()
+    }
+
+    /// How many channels Hermes counts. From the first chat on, it has one for the chats of this computer.
+    fn channels(&self) -> usize {
+        usize::from(!self.sessions().is_empty())
     }
 
     /// The settings for a chat, as they are now.

@@ -1,12 +1,15 @@
-//! Compares gateways that have plugins or hooks in their homes with the answers of Hermes in `hermes/plugins.json` and
-//! `hermes/hooks.json`, which come from `in_plugins` in `test-kit/gateway_oracle.py`.
+//! Compares gateways that have plugins or hooks in their homes with the answers of Hermes in `hermes/plugins.json`,
+//! `hermes/rights.json` and `hermes/hooks.json`, which come from `in_plugins` in `test-kit/gateway_oracle.py`.
 
 use std::{
     fs,
-    os::unix::{fs::PermissionsExt, process::ExitStatusExt},
+    os::unix::{
+        fs::{MetadataExt, PermissionsExt},
+        process::ExitStatusExt,
+    },
     path::Path,
     process::Command,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use futures_util::future::join_all;
@@ -24,6 +27,12 @@ const START_LINES: [&str; 4] = [
     "INFO gateway.run: Starting Hermes Gateway",
     "INFO gateway.run: Press Ctrl+C to stop",
     "WARNING gateway.run: plugin discovery failed at gateway startup",
+];
+/// The loggers whose lines each answer has.
+const LOGGERS: [&str; 3] = [
+    "hermes_cli.plugins",
+    "hermes_cli.plugin_capabilities",
+    "gateway.run_plugin_rewire",
 ];
 /// Stands for half of a surrogate pair in an answer. The oracle writes it too.
 const HALF_OF_A_PAIR: &str = "<half of a pair>";
@@ -51,6 +60,33 @@ async fn the_gateway_loads_hooks_and_tells_them_of_its_start() {
         assert_eq!(run(case, expected).await, *expected);
     }))
     .await;
+}
+
+/// Intent: the plan for the plugin base: the rights of a plugin wait for another yes of the owner. Until then, the question
+/// for a right gives an error for each right that Hermes sees, and the answer of Hermes for a plugin that has none. The
+/// settings come from the same places as in Hermes.
+#[tokio::test]
+async fn a_right_that_hermes_sees_never_gets_the_answer_no() {
+    let cases = cases("rights", include_str!("hermes/rights.json"));
+    join_all(cases.iter().map(async |(case, expected)| {
+        let expected = without_rights(without_copies(expected));
+        assert_eq!(run(case, &expected).await, expected);
+    }))
+    .await;
+}
+
+/// ferrmes raises an error in place of the answer "yes", and its log has no line for that answer.
+fn without_rights(mut expected: Value) -> Value {
+    if expected["ran"] == true {
+        expected["ran"] = "ferrmes does not have hermes_cli.plugins_context.PluginContext.has_capability of Hermes v1.0.8 \
+                           yet. The settings give this plugin a right, and ferrmes has no rights of plugins."
+            .into();
+    }
+    for name in ["agent.log", "errors.log", "gateway.log"] {
+        let lines = expected["logs"][name].as_array_mut().unwrap();
+        lines.retain(|line| !as_str(line).contains(" decision=allow "));
+    }
+    expected
 }
 
 /// What the gateway of ferrmes writes about a mistake in `config.yaml`. It saves no copy of the file, and stderr gets no
@@ -103,6 +139,7 @@ async fn run(case: &Value, expected: &Value) -> Value {
     settings["quiet"] = false.into();
     let prepared = Case::prepare(&settings, folder.path());
     let (output, errors) = (folder.path().join("output"), folder.path().join("errors"));
+    wait_until_settled(&prepared.home, case).await;
     let process = prepared
         .command(None, None)
         .stdout(fs::File::create(&output).unwrap())
@@ -119,14 +156,7 @@ async fn run(case: &Value, expected: &Value) -> Value {
         text.replace(prepared.home.to_str().unwrap(), "HOME")
             .replace(&number, "PID")
     };
-    let loggers = [
-        names("loggers"),
-        vec![
-            "hermes_cli.plugins".to_owned(),
-            "hermes_cli.plugin_capabilities".to_owned(),
-        ],
-    ]
-    .concat();
+    let loggers = [names("loggers"), LOGGERS.map(str::to_owned).to_vec()].concat();
     let found = || {
         let lines = |path: &Path, counts| -> Vec<_> {
             let lines = lines_of_plugins(&read(path), &loggers, counts);
@@ -172,7 +202,7 @@ async fn run(case: &Value, expected: &Value) -> Value {
         fs::write(prepared.home.join("go"), "").unwrap();
     } else if case.get("ends").is_none() {
         gateway.wait_for_the_start().await;
-        answers = answers_to(&case["asks"], &gateway).await;
+        answers = answers_to(case, &gateway).await;
         // The gateway serves its clients while the last search for plugins still runs. When something is missing after
         // the time for it, the comparison shows what.
         let end = Instant::now() + REST_OF_THE_START;
@@ -331,8 +361,8 @@ fn of_the_watchdog(gateway: &Gateway) -> Value {
 }
 
 /// Null when there is nothing to ask.
-async fn answers_to(asks: &Value, gateway: &Gateway) -> Value {
-    let Some(asks) = asks.as_array() else {
+async fn answers_to(case: &Value, gateway: &Gateway) -> Value {
+    let Some(asks) = case["asks"].as_array() else {
         return Value::Null;
     };
     // The gateway answers before it writes all lines of its start.
@@ -340,6 +370,7 @@ async fn answers_to(asks: &Value, gateway: &Gateway) -> Value {
     let mut answers = Vec::new();
     for ask in asks {
         change_the_home(gateway.home(), ask);
+        wait_until_settled(gateway.home(), case).await;
         if ask.get("opens_a_chat").is_some() {
             open_a_chat(gateway).await;
         } else {
@@ -349,18 +380,33 @@ async fn answers_to(asks: &Value, gateway: &Gateway) -> Value {
     answers.into()
 }
 
+/// The gateway reads a file again that was less than two seconds old at the last time.
+async fn wait_until_settled(home: &Path, case: &Value) {
+    if case.get("settles").is_some() {
+        let written = home.join("config.yaml").metadata().unwrap().modified();
+        let end = written.unwrap() + Duration::from_millis(2100);
+        tokio::time::sleep(end.duration_since(SystemTime::now()).unwrap_or_default()).await;
+    }
+}
+
 /// The new `config.yaml` leaves a copy. ferrmes does not wait for it, because a plugin can hold Python.
 async fn open_a_chat(gateway: &Gateway) {
     let copies = || {
         let files = fs::read_dir(gateway.home().join("backups/config"));
-        files.map_or(0, Iterator::count)
+        let files = files.into_iter().flatten();
+        files.map(|file| file.unwrap().metadata().unwrap().ctime())
     };
-    let before = copies();
+    let before = copies().count();
+    // The name of a copy is its second. As in Hermes, a second copy in the same second does not come.
+    let last = copies().max();
+    while last >= Some(chrono::Utc::now().timestamp()) {
+        tokio::time::sleep(A_MOMENT).await;
+    }
     let mut client = gateway.connect().await;
     client.new_chat().await;
     client.close().await;
     soon(async {
-        while copies() == before {
+        while copies().count() == before {
             tokio::time::sleep(A_MOMENT).await;
         }
     })
