@@ -1277,6 +1277,8 @@ def lines_of_plugins(text, loggers, counts=False):
             if match[1].endswith("hook(s) loaded"):
                 start = match[1]
             counts, is_known, one = match[2] in loggers or start is not None, True, start or match[1]
+        if one.startswith("[plugins] "):
+            counts = is_known = True  # HERMES_PLUGINS_DEBUG=1 writes it. The lines of an error can come after it.
         if one.startswith("Last-known-good backup "):
             # Before it has a log, Hermes prints this each time when a part of it reads the settings.
             counts = False
@@ -1398,6 +1400,9 @@ def in_plugins(cases):
             found = {"name": case["name"], "exit_code": exit_code, "logs": logs, "said": said,
                      "ran": json.loads(ran.read_text()) if ran.exists() else None,
                      "left": [name for name in case.get("looks_for", []) if (run.home / name).exists()]}
+            if "reads" in case:
+                found["files"] = {name: [f"{path.stat().st_mode & 0o777:o}", path.read_text()]
+                                  for name in case["reads"] if (path := run.home / name).is_file()}
             if "asks" in case:
                 found["answers"] = answers
             if "state" in case:

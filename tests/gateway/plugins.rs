@@ -143,14 +143,18 @@ async fn run(case: &Value, expected: &Value) -> Value {
         let ran = fs::read_to_string(prepared.home.join("ran.json"));
         let mut left = names("looks_for");
         left.retain(|name| prepared.home.join(name).exists());
-        json!({
+        let mut found = json!({
             "name": case["name"],
             "exit_code": expected["exit_code"],
             "logs": serde_json::Map::from_iter(logs),
             "said": {"stderr": lines(&errors, true), "stdout": said.collect::<Vec<_>>()},
             "ran": ran.map_or(Value::Null, |text| serde_json::from_str(&text).unwrap()),
             "left": left,
-        })
+        });
+        if case.get("reads").is_some() {
+            found["files"] = files_in(&prepared.home, names("reads"));
+        }
+        found
     };
     let mut gateway = Gateway::of(folder, prepared.home.clone(), process);
     let mut answers = Value::Null;
@@ -174,7 +178,7 @@ async fn run(case: &Value, expected: &Value) -> Value {
         let end = Instant::now() + REST_OF_THE_START;
         let is_missing = || {
             let found = found();
-            ["logs", "left"]
+            ["logs", "left", "files"]
                 .iter()
                 .any(|part| found[part] != expected[part])
         };
@@ -195,6 +199,17 @@ async fn run(case: &Value, expected: &Value) -> Value {
     }
     add_what_the_home_has(&mut found, &gateway, case);
     found
+}
+
+/// The rights and the text of each of these files that is there.
+fn files_in(home: &Path, names: Vec<String>) -> Value {
+    let files = names.into_iter().filter_map(|name| {
+        let path = home.join(&name);
+        let mode = path.metadata().ok()?.permissions().mode() & 0o777;
+        let text = fs::read_to_string(path).ok()?;
+        Some((name, json!([format!("{mode:o}"), text])))
+    });
+    serde_json::Map::from_iter(files).into()
 }
 
 fn add_what_the_home_has(found: &mut Value, gateway: &Gateway, case: &Value) {
@@ -412,6 +427,10 @@ fn lines_of_plugins(text: &str, loggers: &[String], counts: bool) -> Vec<String>
             is_known = false;
             found.pop_if(|line: &mut String| line.is_empty());
             continue;
+        }
+        // `HERMES_PLUGINS_DEBUG=1` writes it. The lines of an error can come after it.
+        if line.starts_with("[plugins] ") {
+            (counts, is_known) = (true, true);
         }
         // In a traceback, only the places in the home are the same as in Hermes.
         if line.starts_with("  File \"") {

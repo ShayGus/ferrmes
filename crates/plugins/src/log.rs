@@ -1,40 +1,47 @@
-use std::{
-    ffi::OsStr,
-    io::{self, Write},
-    os::unix::ffi::OsStrExt,
-};
+use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
 use ferrmes_types::{CodePoint, Wtf8, Wtf8Buf};
+use pyo3::prelude::*;
 
-use crate::LOG;
+use crate::{python::PluginError, value::PythonText};
 
-/// The loggers of Hermes for the lines that Rust writes. `tracing` wants the name of each one while the program is built.
-#[derive(Clone, Copy)]
-pub(crate) enum Logger {
-    Plugins,
-    Overrides,
+/// The logger of Hermes for the lines of the loader.
+pub(crate) const LOADER: &str = "hermes_cli.plugins";
+/// The one for the plugins that take the place of a built-in plugin.
+pub(crate) const OVERRIDES: &str = "hermes_cli.plugins_overrides";
+
+pub(crate) const DEBUG: u8 = 10;
+const INFO: u8 = 20;
+pub(crate) const WARNING: u8 = 30;
+
+pub(crate) fn debug(parts: &[&Wtf8]) -> Result<(), PluginError> {
+    write(LOADER, DEBUG, parts)
 }
 
-pub(crate) fn warn(parts: &[&Wtf8]) {
-    warn_as(Logger::Plugins, parts);
+pub(crate) fn info(parts: &[&Wtf8]) -> Result<(), PluginError> {
+    write(LOADER, INFO, parts)
 }
 
-/// Writes a warning that can have a text of a plugin or a path. The log file of Hermes is strict UTF-8: a line with half of
-/// a surrogate pair is not in it, and `logging` prints an error to stderr.
-pub(crate) fn warn_as(logger: Logger, parts: &[&Wtf8]) {
-    let line: Wtf8Buf = parts.iter().collect();
-    if let Ok(line) = line.as_str() {
-        match logger {
-            Logger::Plugins => tracing::warn!(target: LOG, "{line}"),
-            Logger::Overrides => tracing::warn!(target: "hermes_cli.plugins_overrides", "{line}"),
-        }
-    } else {
-        // `logging` ignores a stderr that fails, and `eprintln!` would stop the search for plugins.
-        drop(writeln!(
-            io::stderr(),
-            "--- Logging error ---\nUnicodeEncodeError: surrogates not allowed\nMessage: {line:?}"
-        ));
-    }
+pub(crate) fn warn(parts: &[&Wtf8]) -> Result<(), PluginError> {
+    write(LOADER, WARNING, parts)
+}
+
+/// Writes a line with `logging` of Python and not with `tracing`, because a plugin can change the level of a logger of Hermes
+/// or add a handler or a filter to it. A text of a plugin or a path can have half of a surrogate pair, and Python says what it
+/// says in Hermes about such a line.
+///
+/// # Errors
+///
+/// Returns the error of a filter that a plugin gave to the logger. The search for plugins ends with it, as in Hermes.
+pub(crate) fn write(logger: &str, level: u8, parts: &[&Wtf8]) -> Result<(), PluginError> {
+    let text = PythonText(parts.iter().collect());
+    Python::attach(|python| {
+        let logger = python
+            .import("logging")?
+            .call_method1("getLogger", (logger,))?;
+        logger.call_method1("log", (level, "%s", &text))?;
+        Ok(())
+    })
 }
 
 /// The text that Python has for a path: `\udcNN` for a byte `NN` that is no part of a character.

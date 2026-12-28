@@ -10,8 +10,9 @@ use ferrmes_yaml::Yaml;
 use pyo3::{call::PyCallArgs, prelude::*};
 
 use crate::{
-    LOG, discovery,
-    gate::{self, Gate},
+    discovery,
+    gate::{self, Gate, Skipped},
+    log,
     manifest::Manifest,
     places::Source,
     python::{Loader, PluginError},
@@ -192,19 +193,27 @@ impl Loader {
         let rules = self.rules(Path::new(&home));
         let Rules { places, settings } = &rules;
         if settings.safe_mode {
-            tracing::info!(target: LOG, "HERMES_SAFE_MODE=1 — plugin discovery skipped");
+            log::info(&["HERMES_SAFE_MODE=1 — plugin discovery skipped".as_ref()])?;
             return Ok(false);
         }
         let user = plugins.real_home()?.join("plugins");
         let mut manifests = discovery::folders(self, &home, &user, places)?;
-        manifests.extend(self.entry_points(&manifests)?);
-        gate::warn_about_relay(settings);
+        let entry_points = self.entry_points(&manifests)?;
+        let line = format!("  entrypoints: {} manifest(s)", entry_points.len());
+        log::debug(&[line.as_str().as_ref()])?;
+        manifests.extend(entry_points);
+        gate::warn_about_relay(settings)?;
         let manifests = self.winners(manifests)?;
         let is_empty = manifests.is_empty();
         let keys: HashSet<_> = manifests
             .iter()
             .filter_map(|manifest| gate::name_in_lists(&manifest.key).map(str::to_owned))
             .collect();
+        let skip = |manifest: &Manifest, skipped: Skipped| {
+            let Skipped { error, line } = skipped;
+            plugins.record(manifest, error.map_or(State::On, State::Off))?;
+            log::write(log::LOADER, line.0, &[&line.1])
+        };
         let mut waiting = Vec::new();
         for manifest in manifests {
             match gate::decide(&manifest, &keys, settings) {
@@ -215,8 +224,7 @@ impl Loader {
                         self.removal_error(&home, &manifest)?
                     };
                     if let Some(error) = removed {
-                        gate::warn_about_removal(&manifest, &error);
-                        plugins.record(&manifest, State::Off(error))?;
+                        skip(&manifest, gate::removed(&manifest, error))?;
                     } else {
                         waiting.push(manifest);
                     }
@@ -226,8 +234,7 @@ impl Loader {
                     plugins.record(&manifest, State::Deferred)?;
                     self.load_client_tools(plugins, &manifest)?;
                 }
-                Gate::Elsewhere => plugins.record(&manifest, State::On)?,
-                Gate::Skip(error) => plugins.record(&manifest, State::Off(error))?,
+                Gate::Skip(skipped) => skip(&manifest, skipped)?,
             }
         }
         let entries = yaml::object(settings.value(&["entries"]).unwrap_or(&Yaml::Null))?;
@@ -237,7 +244,8 @@ impl Loader {
         }
         if !is_empty {
             let (found, enabled): (usize, usize) = plugins.call("counts", ())?;
-            tracing::info!(target: LOG, "Plugin discovery complete: {found} found, {enabled} enabled");
+            let line = format!("Plugin discovery complete: {found} found, {enabled} enabled");
+            log::info(&[line.as_str().as_ref()])?;
         }
         Ok(true)
     }

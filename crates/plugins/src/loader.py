@@ -39,7 +39,7 @@ from hermes_cli.config import _LAST_EXPANDED_CONFIG_BY_PATH, get_config_path
 from hermes_cli.config_backups import backup_config  # noqa: F401 - Rust calls it
 from hermes_cli.middleware import VALID_MIDDLEWARE
 from hermes_cli.plugin_events import PluginInventory, RegisteredPlugin
-from hermes_cli.plugins import VALID_HOOKS
+from hermes_cli.plugins import _PLUGINS_DEBUG, VALID_HOOKS
 from hermes_cli.plugins_dispatch import STREAM_HOLDING_HOOK
 from hermes_cli.plugins_ledger import PluginRegistration
 from hermes_cli.plugins_manifest import PluginManifest, parse_manifest_file
@@ -57,6 +57,9 @@ _BARE_MODULE_SCOPE: dict[str, str] = {}
 _MODULE_NAMESPACE_LOCK = threading.Lock()
 # What a plugin can use in Hermes and not here. Its error says so. An AttributeError would look like a fault of the plugin.
 MISSING = frozenset("""
+    _MCP_RESULT_CHAR_CAP _fork_tool_names _gateway_injection_allowed _granted_in_own_home _llm _manager _mcp_allowlist
+    _mcp_envelope _own_tool_names _refuse _register_entry _register_scoped_provider _staged _tool_override_allowed _track
+    _track_callback _track_mapping_entry _track_replacement _wrong_type
     active_clients apost_card apost_message ask_choice call_mcp cron_agent_scheduling_allowed cron_delivery_platforms
     current_cron_execution delegation_backends dispatch_tool emit emit_to_session fork_origin fork_session
     in_delegated_child inject_message llm media platform_actions post_card post_message redact_text
@@ -111,6 +114,8 @@ def connect(command: list[str], level: int, write: Write) -> None:
     root.setLevel(level)
     for name in NOISY_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
+    if _PLUGINS_DEBUG:
+        show_all_lines()
     # Hermes: _line_buffer_piped_stdout in hermes_logging.py. A program without a stdout has None here.
     if sys.stdout is not None and not sys.stdout.line_buffering:
         with suppress(OSError, ValueError):
@@ -120,6 +125,20 @@ def connect(command: list[str], level: int, write: Write) -> None:
         if stream is not None:
             with suppress(OSError, ValueError):
                 stream.reconfigure(encoding="utf-8", errors="replace")
+
+
+def show_all_lines() -> None:
+    """With `HERMES_PLUGINS_DEBUG=1`, a person who writes a plugin sees on stderr what the loader does.
+
+    Hermes: _install_plugin_debug_handler in hermes_cli/plugins.py.
+    """
+    handler = logging.StreamHandler(sys.stderr)
+    handler.setLevel(logging.DEBUG)
+    handler.setFormatter(logging.Formatter("[plugins] %(levelname)s %(message)s"))
+    logger.addHandler(handler)
+    logger.setLevel(logging.DEBUG)
+    logger.propagate = True
+    logger.debug("HERMES_PLUGINS_DEBUG=1 — verbose plugin discovery logging enabled")
 
 
 def flush() -> None:
@@ -199,7 +218,8 @@ class PluginContext:
 
     def __init__(self, manifest: PluginManifest, manager: PluginManager):
         self.manifest = manifest
-        # Not `_manager`: under that name a plugin would look for the manager of Hermes, with all its parts.
+        # Not `_manager`: under that name a plugin looks for the manager of Hermes, with all its parts. A private name
+        # of Hermes never has another meaning here.
         self._home_manager = manager
         self._load_abandoned = False
 
@@ -278,7 +298,7 @@ class PluginContext:
             return None
         if not callable(callback):
             raise TypeError("on_unload callback must be callable")
-        registration = self._track("on_unload", "on_unload", getattr(callback, "__name__", "callback"), callback)
+        registration = self._add("on_unload", "on_unload", getattr(callback, "__name__", "callback"), callback)
         if registration is not None:
             logger.debug("Plugin %s registered on_unload callback", self.manifest.name)
         return registration
@@ -288,7 +308,7 @@ class PluginContext:
     ) -> PluginRegistration | None:
         """ferrmes calls `callback` at this hook, after the functions that are there already."""
         manager = self._home_manager
-        registration = self._track_callback("register_hook", "hook", hook_name, callback, manager._hooks, VALID_HOOKS)
+        registration = self._add_callback("register_hook", "hook", hook_name, callback, manager._hooks, VALID_HOOKS)
         if registration is None:
             return None
         if hold_stream and hook_name != STREAM_HOLDING_HOOK:
@@ -300,11 +320,11 @@ class PluginContext:
 
     def register_middleware(self, kind: str, callback: Callable) -> PluginRegistration | None:
         """`callback` changes a request, or stands around a call. `kind` says which one."""
-        return self._track_callback(
+        return self._add_callback(
             "register_middleware", "middleware", kind, callback, self._home_manager._middleware, VALID_MIDDLEWARE)
 
-    def _track_callback(self, function: str, kind: str, name: str, callback: Callable, table: Table,
-                        valid: set[str]) -> PluginRegistration | None:
+    def _add_callback(self, function: str, kind: str, name: str, callback: Callable, table: Table,
+                      valid: set[str]) -> PluginRegistration | None:
         if self._is_abandoned(function):
             return None
         if name not in valid:
@@ -336,11 +356,11 @@ class PluginContext:
         logger.debug("Plugin %s registered %s: %s", self.manifest.name, kind, name)
         return registration
 
-    def _track(self, function: str, kind: str, key: str, release: Callable[[], object], *,
-               persistent: bool = False) -> PluginRegistration | None:
+    def _add(self, function: str, kind: str, key: str, release: Callable[[], object], *,
+             persistent: bool = False) -> PluginRegistration | None:
         """Puts a registration of this plugin in the ledger. `function` is the one of `ctx` that makes it. None: the load
         took too long, and the loader has taken back all that it registered. A kind that also changes a list of the manager
-        does both under `manager.lock`, as `_track_callback`."""
+        does both under `manager.lock`, as `_add_callback`."""
         with self._home_manager.lock:
             if not self._load_abandoned:
                 return self._home_manager.track(self.manifest, kind, key, release, persistent=persistent)
@@ -356,7 +376,7 @@ class PluginContext:
         with self._home_manager.lock:
             table.remove(key, callback)
 
-    def abandon(self) -> None:
+    def _abandon_load(self) -> None:
         """The plugin took too long. Its thread can still run, and what it registers from now on has no effect."""
         with self._home_manager.lock:
             self._load_abandoned = True
@@ -394,6 +414,12 @@ def log_refusal(plugin_id: str, capability: str) -> None:
                              "evidence=not granted", plugin_id, capability)
 
 
+class PluginLoadTimeout(Exception):
+    """A plugin has no more time, or the program has no more threads for plugins that hang. Hermes: plugins_loader.py."""
+
+    __module__ = "hermes_cli.plugins_loader"  # A traceback in the log shows it.
+
+
 class Load:
     """One load of a plugin with code. Rust gives it a thread, watches its time and says how it ended.
 
@@ -410,10 +436,10 @@ class Load:
         self.is_inside = LOADS.get() is not None  # Another plugin loads it.
         # A plugin sees the variables of the thread that asked for the search, and changes only its own.
         self.surroundings = contextvars.copy_context()
-        # Before each load, Hermes asks if the plugin can replace a tool of Hermes, and logs the answer. With a right in
-        # config.yaml the answer would not be true here, so the log has no line.
+        # Before each load, Hermes asks if the plugin can replace a tool of Hermes, and logs the answer. A built-in plugin can
+        # always do that. With a right in config.yaml the answer would not be true here, so the log has no line.
         with home_scope(home):
-            if not has_grant(self.context.plugin_id):
+            if manifest.source != "bundled" and not has_grant(self.context.plugin_id):
                 log_refusal(self.context.plugin_id, "tools.override")
 
     def run_in_thread(self, name: str) -> bool:
@@ -456,33 +482,34 @@ class Load:
 
     def abandon(self) -> None:
         for context in list(self.contexts):
-            context.abandon()
+            context._abandon_load()
 
     def succeed(self) -> None:
         with self.manager.lock:
             own = [one for one in self.manager.order[self.first:] if one.plugin_key == self.context.plugin_id and one.active]
         for one in own:
             self.loaded.registered.setdefault(one.kind, []).append(one.key)
+        logger.debug("  registered: %d tool(s), %d hook(s), %d middleware, %d slash command(s), %d CLI command(s)",
+                     *(len(self.loaded.registered.get(kind, ()))
+                       for kind in ("tool", "hook", "middleware", "command", "cli_command")))
         self.loaded.enabled = True
         self._record()
 
-    def take_back(self, error: BaseException | None) -> None:
-        """`error` is the one of the plugin. An error of its `on_unload` then names it as the one before."""
+    def end_without_register(self) -> None:
+        self.loaded.error = "no register() function"
+        logger.warning("Plugin '%s' has no register() function", self.context.manifest.name)
+        self._record()
+
+    def fail(self, error: BaseException) -> None:
+        """Takes back what the plugin registered. A `KeyboardInterrupt` ends the search in place of that."""
         try:
-            if error is not None:
-                raise error
-            self._take_back()
-        except BaseException as caught:
-            if caught is not error:
-                raise
-            self._take_back()
-
-    def _take_back(self) -> None:
-        with home_scope(self.home):
-            self.manager.dispose_of(self.context.plugin_id)
-
-    def fail(self, error: str) -> None:
-        self.loaded.error = error
+            raise error  # An error of an `on_unload` of the plugin then names this one as the one before.
+        except (Exception, SystemExit):
+            with home_scope(self.home):
+                self.manager.dispose_of(self.context.plugin_id)
+            self.loaded.error = load_error_text(error)
+            logger.warning("Failed to load plugin '%s': %s", self.context.manifest.name, self.loaded.error,
+                           exc_info=_PLUGINS_DEBUG)
         self._record()
 
     def _record(self) -> None:
@@ -502,10 +529,13 @@ def register_client_tools(home: str, manifest: PluginManifest, manager: PluginMa
 
 
 def _register_client_tools(manifest: PluginManifest, manager: PluginManager) -> None:
-    """Hermes: _register_deferred_platform_tools in hermes_cli/plugins_loader.py."""
+    """Hermes: _register_deferred_platform and _register_deferred_platform_tools in hermes_cli/plugins_loader.py."""
+    key, name = manifest_key(manifest), manifest.name or ""
+    platform = name.removesuffix("-platform") if name.endswith("-platform") else Path(manifest.path).name
+    # ferrmes has no registry of platforms yet. The plugin is on in the list, so the log has its line too.
+    logger.debug("Registered deferred platform loader: %s (plugin=%s)", platform, key)
     if not manifest.provides_tools:
         return
-    key = manifest_key(manifest)
     declared = list(manifest.provides_tools)
     if not (Path(manifest.path) / "tools.py").is_file():
         logger.warning(
@@ -524,11 +554,12 @@ def _register_client_tools(manifest: PluginManifest, manager: PluginManager) -> 
             )
             return
         register_tools(PluginContext(manifest, manager))
+        logger.debug("Deferred platform '%s': pre-registered %d client tool(s) %s", key, 0, [])
     except (Exception, SystemExit) as exc:
         # `ctx.register_tool` is missing here, so a plugin fails before its first tool.
         logger.warning(
             "Plugin '%s': client-tool pre-registration failed before registering any of its %d declared tool(s) (%s). "
-            "The remainder will be missing from CLI/TUI sessions.", key, len(declared), exc,
+            "The remainder will be missing from CLI/TUI sessions.", key, len(declared), exc, exc_info=_PLUGINS_DEBUG,
         )
 
 

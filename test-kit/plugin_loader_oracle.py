@@ -7,7 +7,7 @@ Each case is a temporary home without an account. It gets a new Python process, 
 answer has the list of plugins, the number of functions for each hook, the lines in the log, and what the plugins wrote
 in the file `ran` of their home. A line of another logger than `hermes_cli.plugins` has the name of that logger as its
 third value. `moves` has the answers for a profile whose folder moves, `words` what turns the plugins of a project on, and
-`notices` what the gateway says about them. `context` has the public names of the `ctx` that a plugin gets.
+`notices` what the gateway says about them. `context` has the names of the `ctx` that a plugin gets.
 `hooks` has what the handlers in the homes of `profile_hooks.json` wrote for each event of a gateway with many profiles.
 
 `files` of a case are in its home. `bundled` are the plugins that come with the program, `project` the files of the folder
@@ -48,13 +48,10 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 
-# The rights of a plugin are not a part of ferrmes yet. Hermes notes each question about one with INFO.
-LOGGERS = {"hermes_cli.plugin_capabilities": logging.WARNING} | dict.fromkeys(
-    ("hermes_cli.plugins", "hermes_cli.plugins_overrides", "hermes_cli.plugin_catalog", "hermes_cli.plugins_cmd",
-     "hermes_cli.plugins_cmd_catalog"), logging.INFO)
-LOGGERS_OF_CALLS = LOGGERS | dict.fromkeys(
-    ("hermes_cli.config", "hermes_cli.config_read_errors", "hermes_cli.config_backend", "hermes_cli.managed_scope",
-     "hermes_cli.middleware", "utils", "asyncio"), logging.INFO)
+LOGGERS = ("hermes_cli.plugins", "hermes_cli.plugin_capabilities", "hermes_cli.plugins_overrides",
+           "hermes_cli.plugin_catalog", "hermes_cli.plugins_cmd", "hermes_cli.plugins_cmd_catalog")
+LOGGERS_OF_CALLS = (*LOGGERS, "hermes_cli.config", "hermes_cli.config_read_errors", "hermes_cli.config_backend",
+                    "hermes_cli.managed_scope", "hermes_cli.middleware", "utils", "asyncio")
 # A step calls them in a turn of ferrmes. Any other name is a function in `calls.py`.
 CALLS = ("invoke_hook", "ainvoke_hook", "has_hook", "has_middleware", "hook_unused_nowait")
 # The time of a stop in `stops`. A gateway has more than one minute.
@@ -93,16 +90,17 @@ class Lines(logging.Formatter):
         return super().formatException(ei).splitlines()[-1]
 
 
-def begin_log(log: Path, loggers: dict[str, int] = LOGGERS) -> None:
+def begin_log(log: Path, loggers: tuple[str, ...] = LOGGERS) -> None:
     # The handler of the log files of Hermes. A line that has no UTF-8 form is not in the file.
     from hermes_logging import _ManagedRotatingFileHandler
 
     handler = _ManagedRotatingFileHandler(str(log), encoding="utf-8")
     handler.setFormatter(Lines())
     handler.terminator = "\x1e"
-    for name, level in loggers.items():
+    for name in loggers:
         logger = logging.getLogger(name)
-        logger.setLevel(level)
+        # hermes_logging.py takes only the warnings of asyncio.
+        logger.setLevel(logging.WARNING if name == "asyncio" else logging.DEBUG)
         logger.addHandler(handler)
 
 
@@ -442,7 +440,7 @@ def record_stop(place: Path, in_time: bool) -> None:
         with open(place / "steps", "a", encoding="utf-8") as steps:
             steps.write(f"{text}\n")
 
-    begin_log(place / "log", {"gateway.shutdown_watchdog": logging.DEBUG})
+    begin_log(place / "log", ("gateway.shutdown_watchdog",))
     status.remove_pid_file = lambda: step("remove_process_file")
     watchdog._drain_log_queue_quietly = lambda: step("drain_log")
     watchdog._mark_exited_quietly = lambda code, reason: step(f"mark_exited {code} {reason}")
@@ -546,7 +544,8 @@ def main() -> None:
         words = answer([__file__, "words"], environment, place / "project")
         notices = answer([__file__, "notices", str(place)], environment, place)
         context = answer(["-c", "import json; from hermes_cli.plugins import PluginContext as c;"
-                          "print(json.dumps([name for name in dir(c) if not name.startswith('_')]))"], environment, place)
+                          "print(json.dumps([name for name in dir(c(None, None)) if not name.startswith('__')]))"],
+                         environment, place)
     with tempfile.TemporaryDirectory() as folder:
         place = Path(folder).resolve()
         hooks = answer([__file__, "hooks", str(place), str(Path(sys.argv[2]).resolve().with_name("profile_hooks.json"))],

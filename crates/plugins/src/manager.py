@@ -24,6 +24,7 @@ from hermes_cli.plugins_dispatch import _HOOK_TIMEOUT_SUPPRESSION_SECONDS, Plugi
 from hermes_cli.plugins_ledger import PluginRegistration
 from hermes_cli.plugins_manifest import PluginManifest
 from hermes_constants import PROFILE_ID_RE, get_hermes_home, hermes_home_key, named_profile_is_deleted
+from utils import atomic_json_write
 
 logger = logging.getLogger("hermes_cli.plugins")
 
@@ -439,8 +440,19 @@ def discover_at_start(manager: PluginManager) -> None:
     _search_at_start = search = SearchAtStart()
     try:
         manager.discover_and_load()
+        _save_the_tool_sets()
     finally:
         search.ended.set()
+
+
+def _save_the_tool_sets() -> None:
+    """The next start reads it while its own search runs. The lists are empty, because no plugin can register a tool or an
+    MCP server yet. Hermes: _persist_plugin_toolset_keys in hermes_cli/plugins.py."""
+    try:
+        atomic_json_write(get_hermes_home() / "cache" / "plugin_toolset_keys.json",
+                          {"toolset_keys": [], "portable_mcp": [], "toolset_default_platforms": {}}, indent=None, mode=0o600)
+    except Exception:
+        logger.debug("plugin toolset key persist failed", exc_info=True)
 
 
 def delivery_manager() -> PluginManager:

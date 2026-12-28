@@ -275,7 +275,8 @@ fn call(loader: &Loader, steps: &Value) -> Value {
     ] {
         variables.set(name, place.join(path).to_str().unwrap());
     }
-    let places = Places::new(&place, None, None, &place);
+    let bundled = place.join("bundled");
+    let places = Places::new(&place, Some(bundled.as_os_str()), None, &place);
     *RULES.lock().unwrap() = Some(Box::new(move |home| {
         let config = fs::read_to_string(home.join("config.yaml")).unwrap_or_default();
         // A file with a mistake has no settings here. `LiveSettings` of the gateway has the last good ones.

@@ -44,15 +44,8 @@ use tempfile::TempDir;
 
 /// The Python of this process, with the packages for plugins. Each home of the tests uses it, as the profiles will do.
 /// One test at a time has it, because they share the log.
-static LOADER: LazyLock<Mutex<Loader>> = LazyLock::new(|| {
-    tracing_subscriber::fmt()
-        .without_time()
-        .with_ansi(false)
-        .with_max_level(tracing::Level::INFO)
-        .with_writer(|| Log)
-        .init();
-    Mutex::new(start_python(|line| write_log(&line)))
-});
+static LOADER: LazyLock<Mutex<Loader>> =
+    LazyLock::new(|| Mutex::new(start_python(|line| LOG.lock().unwrap().push(line))));
 
 /// The Python of this process, which has only one.
 fn start_python(write_log: impl Fn(LogLine) + Send + Sync + 'static) -> Loader {
@@ -74,7 +67,7 @@ fn start_python(write_log: impl Fn(LogLine) + Send + Sync + 'static) -> Loader {
     let surroundings = Surroundings {
         command: vec!["hermes".into()],
         home: None,
-        log_level: 20,
+        log_level: 10,
     };
     let rules = |home: &Path| RULES.lock().unwrap().as_ref().unwrap()(home);
     let (sender, receiver) = mpsc::channel();
@@ -111,66 +104,22 @@ fn discover(
 }
 
 /// The log of the process. A plugin writes to it from a thread of its own, so the log cannot belong to one thread.
-static LOG: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+static LOG: Mutex<Vec<LogLine>> = Mutex::new(Vec::new());
 
-struct Log;
-
-impl Write for Log {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        LOG.lock().unwrap().write(bytes)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-/// The lines of the rights of plugins have a logger of their own. The script does not record it. Of an error below the
-/// text, it records only the last line.
-fn write_log(line: &LogLine) {
-    let texts = [Some(&*line.text), line.details.lines().next_back()];
-    let text = texts.into_iter().flatten().collect::<Vec<_>>().join("\n");
-    match (&*line.logger, line.level) {
-        ("hermes_cli.plugin_capabilities", 20) => {}
-        ("hermes_cli.plugin_capabilities", 30) => {
-            tracing::warn!(target: "hermes_cli.plugin_capabilities", "{text}");
-        }
-        ("hermes_cli.plugins", 20) => {
-            tracing::info!(target: "hermes_cli.plugins", "{text}");
-        }
-        ("hermes_cli.plugins", 30) => {
-            tracing::warn!(target: "hermes_cli.plugins", "{text}");
-        }
-        ("hermes_cli.config_read_errors", 30) => {
-            tracing::warn!(target: "hermes_cli.config_read_errors", "{text}");
-        }
-        _ => unreachable!("{line:?}"),
-    }
-}
-
-/// The lines of the loader since the last call, in the form that the script records.
+/// The lines since the last call, in the form that the script records: the level, the text and the logger, if it is not that
+/// of the loader. Of an error below the text, the script records only the last line.
 fn new_log() -> Value {
-    let text = String::from_utf8(mem::take(&mut *LOG.lock().unwrap())).unwrap();
-    let mut lines: Vec<Vec<String>> = Vec::new();
-    for line in text.lines() {
-        let start = line.trim_start().split_once(" hermes_cli.");
-        let start = start.and_then(|(level, line)| Some((level, line.split_once(": ")?)));
-        match (start, lines.last_mut()) {
-            (Some((level, (logger, line))), _) => {
-                let mut parts = vec![level.replace("WARN", "WARNING"), line.to_owned()];
-                if logger != "plugins" {
-                    parts.push(format!("hermes_cli.{logger}"));
-                }
-                lines.push(parts);
-            }
-            (None, Some(before)) => {
-                before[1].push('\n');
-                before[1].push_str(line);
-            }
-            (None, None) => unreachable!("{line}"),
+    let lines = mem::take(&mut *LOG.lock().unwrap());
+    let lines = lines.into_iter().map(|line| {
+        let texts = [Some(&*line.text), line.details.lines().next_back()];
+        let text = texts.into_iter().flatten().collect::<Vec<_>>().join("\n");
+        let mut parts = vec![line.level_name, text];
+        if line.logger != "hermes_cli.plugins" {
+            parts.push(line.logger);
         }
-    }
-    json!(lines)
+        json!(parts)
+    });
+    lines.collect()
 }
 
 /// Lets a plugin go on that took too long, and waits for its end.
@@ -297,10 +246,13 @@ fn answer(case: &Value) -> Value {
         write(&folder, &files);
         bundled.get_or_insert_with(|| folder.to_str().unwrap().to_owned());
     }
+    let none = place.join("none");
+    fs::create_dir(&none).unwrap();
+    let bundled = bundled.map_or(none, PathBuf::from);
     let project = place.join("project");
     write(&project, &files_of("project").unwrap_or_default());
     let asked = variable("HERMES_ENABLE_PROJECT_PLUGINS");
-    let places = Places::new(&place, bundled.as_deref().map(OsStr::new), asked, &project);
+    let places = Places::new(&place, Some(bundled.as_os_str()), asked, &project);
     let closed = case["closed"].as_str().map(|folder| home.join(folder));
     let close = |mode| {
         if let Some(folder) = &closed {
@@ -432,7 +384,7 @@ fn live(steps: &Value) -> Value {
 /// Stands after `life.py` before the code of each plugin. The script has the same functions for Hermes.
 const START_OF_PLUGINS: &str = r"
 def for_the_process(ctx, kind, key, release):
-    ctx._track('for_the_process', kind, key, release, persistent=True)
+    ctx._add('for_the_process', kind, key, release, persistent=True)
 
 
 def search_in(home):
@@ -977,14 +929,27 @@ fn plugin(name: &str, code: &str) -> [(String, String); 2] {
 fn a_missing_part_of_hermes_stops_the_plugin_with_its_name() {
     let names = read("answers.json")["context"].clone();
     let names: Vec<String> = serde_json::from_value(names).unwrap();
+    let works = [
+        "_abandon_load",
+        "_load_abandoned",
+        "_segments",
+        "get_config",
+        "has_capability",
+        "has_plugin",
+        "inventory",
+        "manifest",
+        "on_unload",
+        "plugin_id",
+        "profile_name",
+        "register_hook",
+        "register_middleware",
+        "set_config",
+    ];
     let code = format!(
-        "from ferrmes_library import MissingName\n\n\ndef register(ctx):\n    missing = []\n    for name in \
-         {names:?}:\n        try:\n            getattr(ctx, name)\n        except MissingName as error:\n            \
-         assert f'PluginContext.{{name}} of Hermes v1.0.8' in str(error)\n            missing.append(name)\n    \
-         assert len(missing) == {}, missing\n    ctx.register_tool\n",
-        // Here are `plugin_id`, `profile_name`, `has_plugin`, `inventory`, `has_capability`, `get_config`, `set_config`,
-        // `register_hook`, `register_middleware` and `on_unload`.
-        names.len() - 10
+        "from ferrmes_library import MissingName\n\n\ndef register(ctx):\n    works = []\n    for name in \
+         {names:?}:\n        try:\n            getattr(ctx, name, None)\n            works.append(name)\n        \
+         except MissingName as error:\n            assert f'PluginContext.{{name}} of Hermes v1.0.8' in \
+         str(error)\n    assert works == {works:?}, works\n    ctx.register_tool\n",
     );
     let mut files: BTreeMap<_, _> = plugin("tools", &code).into();
     // Without a kind, Hermes takes a plugin with the word `register_memory_provider` for one of memory.
@@ -1094,8 +1059,11 @@ fn what_hermes_registers_for_a_plugin_is_missing_with_its_name() {
         "Plugin 'platforms/chat': client-tool pre-registration failed before registering any of its 2 declared \
          tool(s) ({tool}). The remainder will be missing from CLI/TUI sessions."
     );
+    let mut log = new_log();
+    let lines = log.as_array_mut().unwrap();
+    lines.retain(|line| line[0] != "DEBUG");
     assert_eq!(
-        new_log(),
+        log,
         json!([
             ["WARNING", platform],
             [

@@ -193,7 +193,7 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 
 ### The loader for plugins
 
-`crates/plugins` finds the plugins of a home, reads what each one says about itself, decides which ones load and in which order, and calls their `register(ctx)`. The gateway does this at each start, at the moment when Hermes does and with the same lines in its log, and [again when a program asks for it](#loading-plugins-again). Tests compare it with saved answers of Hermes: [81 homes, 15 homes whose plugins come and go, a profile whose folder moves, and 29 rows of calls into plugins](test-kit/README.md#answers-for-the-loader-for-plugins), and [37 gateways](test-kit/README.md#answers-for-the-gateway-in-rust).
+`crates/plugins` finds the plugins of a home, reads what each one says about itself, decides which ones load and in which order, and calls their `register(ctx)`. The gateway does this at each start, at the moment when Hermes does and with the same lines in its log, and [again when a program asks for it](#loading-plugins-again). Tests compare it with saved answers of Hermes: [81 homes, 15 homes whose plugins come and go, a profile whose folder moves, and 29 rows of calls into plugins](test-kit/README.md#answers-for-the-loader-for-plugins), and [44 gateways](test-kit/README.md#answers-for-the-gateway-in-rust).
 
 The loader looks in these places. When two plugins have the same key, the later place wins. Only a Python package never wins over a folder.
 
@@ -211,6 +211,8 @@ The loader looks in these places. When two plugins have the same key, the later 
 - Signals go to the gateway, and not to Python. As in Hermes, Ctrl-C ends a start only after the plugins are loaded, a second Ctrl-C ends it at once, and so does SIGTERM. A plugin that sets a handler for a signal gets the same error as in Hermes. [A hook](#the-hooks-of-the-gateway) can set one.
 - With `HERMES_SAFE_MODE=1` no plugin loads. The gateway reads this variable and `HERMES_BUNDLED_PLUGINS` when it starts.
 - A plugin that logs with `logging` writes into the logs of the gateway, under the name of its logger. [Keys](#keys-in-the-log) are hidden there too.
+- To find a fault in a plugin, start the gateway with `HERMES_PLUGINS_DEBUG=1`, or put this into `<home>/.env`. All lines of the loader then go to stderr, with `[plugins]` before each one, and the logs show where the code of a plugin failed. With `logging.level: DEBUG`, `agent.log` has all these lines too.
+- After its first search, the gateway writes `<home>/cache/plugin_toolset_keys.json`, which only its owner can read. Its lists of tools and MCP servers are empty, because no plugin can add one yet.
 - The variables of `<home>/.env` are in `os.environ` before the first plugin loads, as in Hermes. `.op.env` adds those that nothing else sets, and the `.env` of the administrator wins. Programs that a plugin starts get them too. The gateway reads these files for `os.environ` once, at its start. Those of the other profiles are not there, and the function of Hermes that reads them, `get_secret`, gives the error `MissingName`.
 - Each plugin runs with its home as its profile. Two homes can have a plugin of the same name. When no name of a profile leads to its folder any more, the next search gives the error of Hermes and loads nothing.
 - A plugin can give a text with half of a surrogate pair. The list of plugins, their errors and their hooks keep it. The log does not have such a line, as in Hermes: an error on stderr takes its place.
@@ -230,7 +232,7 @@ The loader has a part of what Hermes has:
 | `hermes_cli.plugins` in a plugin | `discover_plugins` works, and so do the functions that call hooks and middleware. `get_plugin_manager` gives the error `MissingName` |
 | `hermes_cli.middleware` in a plugin | `run_llm_execution_middleware` and `apply_tool_request_middleware` give the error `MissingName`. The other functions work |
 | `ctx.has_capability` | It says no, as in Hermes for a plugin without a right, and the log has the same line. When `config.yaml` gives this plugin a right, the plugin gets the error `MissingName` |
-| All other names of `ctx`, and `provides_locales` in `plugin.yaml` | The plugin gets the error `MissingName` |
+| All other names of `ctx`, also the private ones such as `_manager`, and `provides_locales` in `plugin.yaml` | The plugin gets the error `MissingName` |
 | `plugins.isolation: host` | A plugin with code loads only when it is built-in. The error of the others says why |
 | Python packages of a plugin that Hermes installs while it runs | The loader looks only at the packages of its own Python. The warning about a missing one always says that it is not installed |
 
@@ -243,7 +245,7 @@ The verb `reload-plugins` on the [control socket](#contract-of-the-program-today
 - The answer comes after the last plugin. The chats go on during that time.
 - When the code of a plugin takes longer than `plugins.load_timeout_seconds`, the loader goes on without it. What the plugin registers after that does not count.
 - When a plugin raises `KeyboardInterrupt`, the gateway stops without an answer, as in Hermes.
-- `manager.py` has one manager for each home, with the ledger of its registrations. A new kind of registration needs one call of `ctx._track` with the function that takes it back. `on_plugin_loaded` and `on_plugins_reloaded` of the manager tell other parts which plugins are new, and which ones changed or went. No part of the gateway listens yet.
+- `manager.py` has one manager for each home, with the ledger of its registrations. A new kind of registration needs one call of `ctx._add` with the function that takes it back. `on_plugin_loaded` and `on_plugins_reloaded` of the manager tell other parts which plugins are new, and which ones changed or went. No part of the gateway listens yet.
 
 #### Hooks and middleware
 

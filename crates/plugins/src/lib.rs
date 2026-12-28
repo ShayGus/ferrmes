@@ -30,6 +30,3 @@ pub use python::{Loader, LogLine, PluginError, Surroundings};
 pub use settings::{Rules, Settings};
 pub use turn::Turn;
 pub use value::Value;
-
-/// The logger of Hermes for all lines of the loader.
-const LOG: &str = "hermes_cli.plugins";

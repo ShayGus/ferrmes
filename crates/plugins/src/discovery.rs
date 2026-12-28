@@ -40,10 +40,33 @@ pub(crate) fn folders(
     user: &Path,
     places: &Places,
 ) -> Result<Vec<Manifest>, PluginError> {
-    let mut found = built_in(loader, home, places)?;
-    found.extend(scan(loader, home, user, Source::User, None)?);
+    let mut found = Vec::new();
+    let mut add = |name: &str, label: &str, folder: &Path, source| {
+        log::debug(&[
+            "Scanning ".as_ref(),
+            name.as_ref(),
+            " plugins: ".as_ref(),
+            &path_text(folder),
+        ])?;
+        let more = scan(loader, home, folder, source, None)?;
+        let count = format!("  {label}: {} manifest(s)", more.len());
+        log::debug(&[count.as_str().as_ref()])?;
+        found.extend(more);
+        Ok::<_, PluginError>(())
+    };
+    add(
+        "bundled",
+        "bundled (top-level)",
+        &places.bundled,
+        Source::Bundled,
+    )?;
+    add("user", "user", user, Source::User)?;
     if let Some(project) = &places.project {
-        found.extend(scan(loader, home, project, Source::Project, None)?);
+        add("project", "project", project, Source::Project)?;
+    } else {
+        log::debug(&[
+            "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)".as_ref(),
+        ])?;
     }
     Ok(found)
 }
@@ -76,17 +99,25 @@ fn scan(
                 &path_text(folder),
                 ": ".as_ref(),
                 os_error(&error, folder).as_str().as_ref(),
-            ]);
+            ])?;
             return Ok(found);
         }
     };
     for child in children {
         let name = child.file_name().unwrap_or_default();
         let text = name.to_string_lossy();
+        if is_skipped(&text) {
+            log::debug(&[
+                "Skipping ".as_ref(),
+                &path_text(&child),
+                " (dunder or foreign-harness manifest dir)".as_ref(),
+            ])?;
+            continue;
+        }
         let has_own_discovery = source == Source::Bundled
             && category.is_none()
             && OWN_DISCOVERY.contains(&text.as_ref());
-        if is_skipped(&text) || !child.is_dir() || has_own_discovery {
+        if !child.is_dir() || has_own_discovery {
             continue;
         }
         let native = ["plugin.yaml", "plugin.yml"]
@@ -97,10 +128,16 @@ fn scan(
         let file = match native {
             Some(file) => File::Native(file),
             None if package.exists() || package.is_symlink() => File::Package(package),
+            None if category.is_none() => {
+                found.extend(scan(loader, home, &child, source, Some(name))?);
+                continue;
+            }
             None => {
-                if category.is_none() {
-                    found.extend(scan(loader, home, &child, source, Some(name))?);
-                }
+                log::debug(&[
+                    "Skipping ".as_ref(),
+                    &path_text(&child),
+                    " (no plugin.yaml, depth cap reached)".as_ref(),
+                ])?;
                 continue;
             }
         };

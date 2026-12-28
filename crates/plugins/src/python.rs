@@ -13,14 +13,14 @@ use std::{
 use ferrmes_plugin_library::ProgramFolder;
 use ferrmes_python_sys::StartError;
 use pyo3::{
-    exceptions::{PyException, PyRuntimeError, PySystemExit},
+    exceptions::{PyException, PyNotImplementedError, PyRuntimeError},
     prelude::*,
     types::{PyCFunction, PyDict, PyTuple},
 };
 
 use crate::{
-    LOG, discovery,
-    log::{self, Logger, path_text},
+    discovery,
+    log::{self, path_text},
     manifest::Manifest,
     places::{Places, Source},
     plugins::{Plugins, State},
@@ -111,12 +111,6 @@ impl fmt::Debug for Loader {
             .field("module", &self.module)
             .finish_non_exhaustive()
     }
-}
-
-/// How the time for one plugin ended.
-enum Outcome {
-    Returned(PyResult<bool>),
-    TooLate(String),
 }
 
 impl Loader {
@@ -319,7 +313,12 @@ impl Loader {
         if let Err(error) = result
             && error.is_exception()
         {
-            self.log_failure(LOG, 30, "background plugin discovery failed", &error);
+            self.log_failure(
+                log::LOADER,
+                log::WARNING,
+                "background plugin discovery failed",
+                &error,
+            );
         }
     }
 
@@ -397,6 +396,17 @@ impl Loader {
         rules: &Rules,
     ) -> Result<(), PluginError> {
         let home = plugins.owner_home()?;
+        log::debug(&[
+            "Loading plugin '".as_ref(),
+            manifest.key.text(),
+            "' (source=".as_ref(),
+            manifest.source.as_str().as_ref(),
+            ", kind=".as_ref(),
+            manifest.kind.as_str().as_ref(),
+            ", path=".as_ref(),
+            &path_text(&manifest.path),
+            ")".as_ref(),
+        ])?;
         if manifest.is_package {
             return Python::attach(|python| {
                 let arguments = (home, &manifest.object, &plugins.manager);
@@ -421,8 +431,9 @@ impl Loader {
     ) -> Result<(), PluginError> {
         let built_in = discovery::built_in(self, home, places)?;
         if built_in.iter().any(|twin| twin.key == manifest.key) {
-            log::warn_as(
-                Logger::Overrides,
+            log::write(
+                log::OVERRIDES,
+                log::WARNING,
                 &[
                     "Your copy of '".as_ref(),
                     manifest.key.text(),
@@ -430,7 +441,7 @@ impl Loader {
                     &path_text(&manifest.path),
                     " is off. Delete or rename that folder to use the built-in copy.".as_ref(),
                 ],
-            );
+            )?;
         }
         Ok(())
     }
@@ -466,7 +477,7 @@ impl Loader {
                 manifest.key.text(),
                 "' skipped: ".as_ref(),
                 &reason,
-            ]);
+            ])?;
             plugins.record(manifest, State::Off(reason))?;
             return Ok(false);
         }
@@ -474,93 +485,52 @@ impl Loader {
             let arguments = (home, &manifest.object, &plugins.manager);
             self.module.call_method1(python, "Load", arguments)
         })?;
-        let outcome = if settings.own_process && manifest.source != Source::Bundled {
-            Outcome::TooLate(
-                "ferrmes does not have plugins.isolation: host of Hermes v1.0.8 yet".into(),
-            )
+        let result = if settings.own_process && manifest.source != Source::Bundled {
+            Err(PyNotImplementedError::new_err(
+                "ferrmes does not have plugins.isolation: host of Hermes v1.0.8 yet",
+            ))
         } else {
             self.run(manifest, &load, settings)?
         };
-        let take_back = |error: Option<&PyErr>| {
-            Python::attach(|python| {
-                let error = error.map(|error| error.value(python));
-                load.call_method1(python, "take_back", (error,))
-            })
-        };
-        let fail = |error| {
-            Python::attach(|python| load.call_method1(python, "fail", (&PythonText(error),)))?;
-            Ok(false)
-        };
-        let error = match outcome {
-            Outcome::Returned(Ok(true)) => {
-                Python::attach(|python| load.call_method0(python, "succeed"))?;
-                return Ok(true);
-            }
-            Outcome::Returned(Ok(false)) => {
-                log::warn(&[
-                    "Plugin '".as_ref(),
-                    manifest.name.text(),
-                    "' has no register() function".as_ref(),
-                ]);
-                return fail("no register() function".into());
-            }
-            Outcome::Returned(Err(error)) => {
-                let is_failure = Python::attach(|python| {
-                    error.is_instance_of::<PyException>(python)
-                        || error.is_instance_of::<PySystemExit>(python)
-                });
-                if !is_failure {
-                    return Err(error.into());
-                }
-                // Before the text of the error: it is code of the plugin, and can fail too.
-                take_back(Some(&error))?;
-                Python::attach(|python| {
-                    self.module
-                        .call_method1(python, "load_error_text", (error.value(python),))?
-                        .extract::<PythonText>(python)
-                })?
-                .0
-            }
-            Outcome::TooLate(error) => {
-                take_back(None)?;
-                error.into()
-            }
-        };
-        log::warn(&[
-            "Failed to load plugin '".as_ref(),
-            manifest.name.text(),
-            "': ".as_ref(),
-            &error,
-        ]);
-        fail(error)
+        Python::attach(|python| {
+            let is_on = matches!(result, Ok(true));
+            match result {
+                Ok(true) => load.call_method0(python, "succeed"),
+                Ok(false) => load.call_method0(python, "end_without_register"),
+                Err(error) => load.call_method1(python, "fail", (error.value(python),)),
+            }?;
+            Ok(is_on)
+        })
     }
 
-    /// Gives the plugin a thread of its own and waits for it, but not longer than the settings say.
+    /// Gives the plugin a thread of its own and waits for it, but not longer than the settings say. The inner result is that
+    /// of the plugin, and false when it has no `register`.
     fn run(
         &self,
         manifest: &Manifest,
         load: &Py<PyAny>,
         settings: &Settings,
-    ) -> Result<Outcome, PluginError> {
+    ) -> Result<PyResult<bool>, PluginError> {
         let run_here = |method| {
             Python::attach(|python| load.call_method0(python, method)?.extract::<bool>(python))
         };
         if Python::attach(|python| load.getattr(python, "is_inside")?.extract(python))? {
-            return Ok(Outcome::Returned(run_here("run_inside")));
+            return Ok(run_here("run_inside"));
         }
         let timeout = self.load_timeout(settings)?;
         if timeout.is_zero() {
-            return Ok(Outcome::Returned(run_here("run_here")));
+            return Ok(run_here("run_here"));
         }
         let mut abandoned = ABANDONED.lock().unwrap_or_else(PoisonError::into_inner);
         abandoned.retain(|thread| !thread.is_finished());
-        if abandoned.len() >= MOST_ABANDONED {
-            return Ok(Outcome::TooLate(format!(
+        let is_full = abandoned.len() >= MOST_ABANDONED;
+        drop(abandoned);
+        if is_full {
+            return self.too_late(&format!(
                 "not loaded: {MOST_ABANDONED} abandoned plugin loader thread(s) are still running \
                  (plugins.load_timeout_seconds); restart Hermes to retry"
-            )));
+            ));
         }
-        drop(abandoned);
 
         let name = format!("plugin-load:{}", manifest.key);
         let (sender, receiver) = mpsc::channel();
@@ -580,22 +550,30 @@ impl Loader {
         // A caller that holds Python would stop the plugin that it waits for.
         let answer = Python::attach(|python| python.detach(move || receiver.recv_timeout(timeout)));
         match answer {
-            Ok(result) => Ok(Outcome::Returned(result)),
-            Err(RecvTimeoutError::Disconnected) => Ok(Outcome::TooLate(
-                "the thread of the plugin ended without a result".into(),
-            )),
+            Ok(result) => Ok(result),
+            Err(RecvTimeoutError::Disconnected) => Ok(Err(PyRuntimeError::new_err(
+                "the thread of the plugin ended without a result",
+            ))),
             Err(RecvTimeoutError::Timeout) => {
                 Python::attach(|python| load.call_method0(python, "abandon"))?;
                 ABANDONED
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .push(thread);
-                Ok(Outcome::TooLate(format!(
+                self.too_late(&format!(
                     "load timed out after {}s (import + register() never returned)",
                     self.short_number(timeout.as_secs_f64())?
-                )))
+                ))
             }
         }
+    }
+
+    fn too_late(&self, reason: &str) -> Result<PyResult<bool>, PluginError> {
+        Python::attach(|python| {
+            let module = self.module.bind(python);
+            let error = module.call_method1("PluginLoadTimeout", (reason,))?;
+            Ok(Err(PyErr::from_value(error)))
+        })
     }
 
     /// `_resolve_plugin_load_timeout`. Zero means that the plugin has all the time that it wants.
@@ -604,20 +582,24 @@ impl Loader {
         let mut seconds = DEFAULT_TIMEOUT;
         // Hermes judges it again for each plugin, and warns each time.
         if let Some(value) = settings.value(&["load_timeout_seconds"]) {
-            match value.to_float() {
-                None => {
-                    tracing::warn!(target: LOG, "{NAME} is not a number; using default {DEFAULT_TIMEOUT}s");
-                }
+            let wanted = value.to_float();
+            let text = self.short_number(wanted.unwrap_or_default())?;
+            let line = match wanted {
+                None => format!("{NAME} is not a number; using default {DEFAULT_TIMEOUT}s"),
                 Some(wanted) if wanted < 0.0 => {
-                    let wanted = self.short_number(wanted)?;
-                    tracing::warn!(target: LOG, "{NAME}={wanted} is negative; using default {DEFAULT_TIMEOUT}s");
+                    format!("{NAME}={text} is negative; using default {DEFAULT_TIMEOUT}s")
                 }
                 Some(wanted) if wanted > LONGEST_TIMEOUT => {
-                    let wanted = self.short_number(wanted)?;
-                    tracing::warn!(target: LOG, "{NAME}={wanted} exceeds max {LONGEST_TIMEOUT}s; clamping");
                     seconds = LONGEST_TIMEOUT;
+                    format!("{NAME}={text} exceeds max {LONGEST_TIMEOUT}s; clamping")
                 }
-                Some(wanted) => seconds = wanted,
+                Some(wanted) => {
+                    seconds = wanted;
+                    String::new()
+                }
+            };
+            if !line.is_empty() {
+                log::warn(&[line.as_str().as_ref()])?;
             }
         }
         // Only `.nan` in the settings has no duration.
