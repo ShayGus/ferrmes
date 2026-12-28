@@ -34,16 +34,20 @@ use tempfile::TempDir;
 
 /// The Python of this process, with the packages for plugins. Each home of the tests uses it, as the profiles will do.
 /// One test at a time has it, because they share the log.
-static LOADER: LazyLock<Mutex<(Loader, TempDir)>> = LazyLock::new(|| {
+static LOADER: LazyLock<Mutex<Loader>> = LazyLock::new(|| {
     tracing_subscriber::fmt()
         .without_time()
         .with_ansi(false)
         .with_max_level(tracing::Level::INFO)
         .with_writer(|| Log)
         .init();
-    let place = TempDir::new().unwrap();
-    let environment = place.path().join("environment");
-    let requirements = place.path().join("requirements.txt");
+    // Rust never drops a static, so a temporary folder would stay after each run. The next run replaces this one.
+    let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plugin-loader");
+    fs::create_dir_all(&place).unwrap();
+    fs::remove_dir_all(&place).unwrap();
+    fs::create_dir(&place).unwrap();
+    let environment = place.join("environment");
+    let requirements = place.join("requirements.txt");
     fs::write(&requirements, REQUIREMENTS).unwrap();
     let uv = |arguments: &[&str]| {
         let output = Command::new("uv")
@@ -64,8 +68,8 @@ static LOADER: LazyLock<Mutex<(Loader, TempDir)>> = LazyLock::new(|| {
         "--requirements",
         requirements.to_str().unwrap(),
     ]);
-    let loader = Loader::start(Path::new(&python), &place.path().join("library")).unwrap();
-    Mutex::new((loader, place))
+    let loader = Loader::start(Path::new(&python), &place.join("library")).unwrap();
+    Mutex::new(loader)
 });
 
 /// The log of the process. A plugin writes to it from a thread of its own, so the log cannot belong to one thread.
@@ -177,7 +181,7 @@ fn answer(case: &Value) -> Value {
     let loader = LOADER.lock().unwrap();
     new_log();
     close(0);
-    let result = loader.0.discover(&home, &settings);
+    let result = loader.discover(&home, &settings);
     close(0o700);
     if case["late"] == true {
         let_go_on(&home);
@@ -290,7 +294,7 @@ fn a_profile_that_moved_loads_as_in_hermes() {
     let ran = place.join("ran");
     let mut answers = Vec::new();
     let mut load = |step: &str, home: &Path| {
-        let result = LOADER.lock().unwrap().0.discover(home, &settings);
+        let result = LOADER.lock().unwrap().discover(home, &settings);
         let answer = match result {
             Ok(plugins) => {
                 let list = plugins.list().unwrap();
@@ -367,7 +371,7 @@ fn the_name_of_a_hook_cannot_stop_the_loader() {
     let (_place, home, settings) = home(&files, None);
     let loader = LOADER.lock().unwrap();
     let start = Instant::now();
-    let plugins = loader.0.discover(&home, &settings).unwrap();
+    let plugins = loader.discover(&home, &settings).unwrap();
     // A name that stops the loader does so for 30 seconds.
     assert!(start.elapsed() < Duration::from_secs(20));
     let list = plugins.list().unwrap();
@@ -409,7 +413,7 @@ fn the_settings_judge_the_manifest_that_loads() {
         pipe.write_all(b"name: first\n").unwrap();
     });
     let loader = LOADER.lock().unwrap();
-    let plugins = loader.0.discover(&home, &settings).unwrap();
+    let plugins = loader.discover(&home, &settings).unwrap();
     let list = plugins.list().unwrap();
     let found: Vec<_> = list
         .iter()
@@ -464,7 +468,7 @@ fn a_missing_part_of_hermes_stops_the_plugin_with_its_name() {
     );
     let errors = |files: &BTreeMap<_, _>| {
         let (_place, home, settings) = home(files, None);
-        let plugins = LOADER.lock().unwrap().0.discover(&home, &settings).unwrap();
+        let plugins = LOADER.lock().unwrap().discover(&home, &settings).unwrap();
         let list = plugins.list().unwrap();
         let errors = list
             .iter()
@@ -500,7 +504,7 @@ fn two_homes_have_their_own_plugin_of_the_same_name() {
         let mut files: BTreeMap<_, _> = plugin("same", &code).into();
         files.insert("config.yaml".into(), "plugins: {enabled: [same]}".into());
         let (place, home, settings) = home(&files, None);
-        LOADER.lock().unwrap().0.discover(&home, &settings).unwrap();
+        LOADER.lock().unwrap().discover(&home, &settings).unwrap();
         let word = fs::read_to_string(home.join("word")).unwrap();
         (place, word)
     };
