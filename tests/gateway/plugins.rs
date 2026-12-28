@@ -153,7 +153,7 @@ async fn run(case: &Value, expected: &Value) -> Value {
         })
     };
     let mut gateway = Gateway::of(folder, prepared.home.clone(), process);
-    let mut answers = Vec::new();
+    let mut answers = Value::Null;
     let signals = names("signals");
     if !signals.is_empty() {
         wait_for_the_file(&prepared.home.join("loading")).await;
@@ -168,12 +168,7 @@ async fn run(case: &Value, expected: &Value) -> Value {
         fs::write(prepared.home.join("go"), "").unwrap();
     } else if case.get("ends").is_none() {
         gateway.wait_for_the_start().await;
-        if case.get("asks").is_some() {
-            gateway.wait_for_the_log(LAST_LINE).await;
-        }
-        for ask in case["asks"].as_array().into_iter().flatten() {
-            answers.push(answer_to(ask, &gateway).await);
-        }
+        answers = answers_to(&case["asks"], &gateway).await;
         // The gateway serves its clients while the last search for plugins still runs. When something is missing after
         // the time for it, the comparison shows what.
         let end = Instant::now() + REST_OF_THE_START;
@@ -199,7 +194,7 @@ async fn run(case: &Value, expected: &Value) -> Value {
         found["state"] = state_at_the_end(&gateway);
     }
     if case.get("asks").is_some() {
-        found["answers"] = answers.into();
+        found["answers"] = answers;
     }
     found
 }
@@ -223,6 +218,20 @@ fn state_at_the_end(gateway: &Gateway) -> Value {
         "exit_reason": state["exit_reason"],
         "has_pid_file": gateway.home().join("gateway.pid").exists(),
     })
+}
+
+/// Null when there is nothing to ask.
+async fn answers_to(asks: &Value, gateway: &Gateway) -> Value {
+    let Some(asks) = asks.as_array() else {
+        return Value::Null;
+    };
+    // The gateway answers before it writes all lines of its start.
+    gateway.wait_for_the_log(LAST_LINE).await;
+    let mut answers = Vec::new();
+    for ask in asks {
+        answers.push(answer_to(ask, gateway).await);
+    }
+    answers.into()
 }
 
 /// Null when the gateway ends without an answer.
