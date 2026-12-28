@@ -8,6 +8,7 @@
 
 use std::{
     collections::BTreeMap,
+    env,
     ffi::OsStr,
     fs,
     io::{self, Write},
@@ -42,7 +43,8 @@ static LOADER: LazyLock<Mutex<Loader>> = LazyLock::new(|| {
         .with_writer(|| Log)
         .init();
     // Rust never drops a static, so a temporary folder would stay after each run. The next run replaces this one.
-    let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plugin-loader");
+    let name = env::var("PLUGIN_LOADER_FOLDER").unwrap_or_else(|_| "plugin-loader".into());
+    let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     fs::create_dir_all(&place).unwrap();
     fs::remove_dir_all(&place).unwrap();
     fs::create_dir(&place).unwrap();
@@ -262,6 +264,26 @@ fn plugins_load_as_in_hermes() {
     }
 }
 
+/// Intent: the plan for this part, "a failing plugin beside a good one". `logging` of Python ignores a stderr that fails, so
+/// a line that is not possible in the log stops no plugin then. The cases have such lines before a good plugin.
+#[test]
+fn a_stderr_that_fails_does_not_stop_the_loader() {
+    let (reader, stderr) = io::pipe().unwrap();
+    drop(reader);
+    let output = Command::new(env::current_exe().unwrap())
+        .args(["--exact", "plugins_load_as_in_hermes", "--nocapture"])
+        // The other tests of this process use the usual folder now.
+        .env("PLUGIN_LOADER_FOLDER", "plugin-loader-without-stderr")
+        .stderr(stderr)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && text.contains("1 passed"),
+        "{text}"
+    );
+}
+
 /// Intent: `test_plugin_home_moved.py` of Hermes. No plugin runs for a profile whose name leads to another folder now.
 #[test]
 fn a_profile_that_moved_loads_as_in_hermes() {
@@ -363,9 +385,19 @@ fn the_name_of_a_hook_cannot_stop_the_loader() {
                 get_hermes_home() / 'go', []\n    last.handles.append(ctx.register_hook(last, print))\n    del \
                 last\n    ctx.register_hook('a_hook', print)\n";
     files.extend(plugin("e_ends", ends));
+    // `Watch` sees each look at the hooks. At the second one, nothing may keep `Gone` any more.
+    let watches = "import weakref\n\n\nclass Gone:\n    def __hash__(self):\n        return hash('a_hook')\n\n    def \
+                   __eq__(self, other):\n        self.handles.pop().dispose()\n        return False\n\n\nclass \
+                   Watch(Gone):\n    __hash__ = Gone.__hash__\n\n    def __eq__(self, other):\n        \
+                   self.looks.append(self.gone() is None)\n        return False\n\n\ndef register(ctx):\n    gone, \
+                   watch = Gone(), Watch()\n    gone.handles = [ctx.register_hook(gone, print)]\n    watch.gone, \
+                   watch.looks = weakref.ref(gone), []\n    del gone\n    name = ctx.register_hook(watch, print)\n    \
+                   watch.looks.clear()\n    ctx.register_hook('a_hook', print).dispose()\n    name.dispose()\n    \
+                   assert watch.looks == [False, True], watch.looks\n";
+    files.extend(plugin("f_watches", watches));
     files.insert(
         "config.yaml".into(),
-        "plugins: {enabled: [a_late, b_registers, c_fails, d_good, e_ends], load_timeout_seconds: 2}"
+        "plugins: {enabled: [a_late, b_registers, c_fails, d_good, e_ends, f_watches], load_timeout_seconds: 2}"
             .into(),
     );
     let (_place, home, settings) = home(&files, None);
@@ -381,7 +413,10 @@ fn the_name_of_a_hook_cannot_stop_the_loader() {
         .collect();
     let late = "load timed out after 2s (import + register() never returned)";
     let errors: Vec<_> = errors.iter().map(Option::as_deref).collect();
-    assert_eq!(errors, [Some(late), None, Some("broken"), None, Some(late)]);
+    assert_eq!(
+        errors,
+        [Some(late), None, Some("broken"), None, Some(late), None]
+    );
     let_go_on(&home);
     let hooks = [(Given::Text("post_tool_call".into()), 2)];
     assert_eq!(plugins.hooks().unwrap(), hooks);

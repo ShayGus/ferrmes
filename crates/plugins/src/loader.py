@@ -229,13 +229,13 @@ class PluginContext:
         plugin_id = self.plugin_id
         new = HookKey(hook_name)
         entry = None
-        # They live until the lock is free: one of them can be the last owner of a name, and its end is code of the plugin.
-        snapshots: list[list[HookKey]] = []
         while entry is None:
+            # Before the lock: the list of the last try can be the last owner of a name, and its end is code of the plugin.
+            hooks: list[HookKey] = []
             with registry.lock:
                 changes = registry.changes
-                snapshots.append(list(registry.hooks))
-            key = next((one for one in snapshots[-1] if one.is_same(new)), new)
+                hooks = list(registry.hooks)
+            key = next((one for one in hooks if one.is_same(new)), new)
             with registry.lock:
                 # Again: the time can end after the first look, and then `dispose` would not see this hook.
                 if self._load_abandoned:

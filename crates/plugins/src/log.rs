@@ -1,4 +1,8 @@
-use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+use std::{
+    ffi::OsStr,
+    io::{self, Write},
+    os::unix::ffi::OsStrExt,
+};
 
 use ferrmes_types::{CodePoint, Wtf8, Wtf8Buf};
 
@@ -11,9 +15,11 @@ pub(crate) fn warn(parts: &[&Wtf8]) {
     if let Ok(line) = line.as_str() {
         tracing::warn!(target: LOG, "{line}");
     } else {
-        eprintln!(
+        // `logging` ignores a stderr that fails, and `eprintln!` would stop the search for plugins.
+        drop(writeln!(
+            io::stderr(),
             "--- Logging error ---\nUnicodeEncodeError: surrogates not allowed\nMessage: {line:?}"
-        );
+        ));
     }
 }
 
