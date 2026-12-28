@@ -193,7 +193,7 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 
 ### The loader for plugins
 
-`crates/plugins` finds the plugins of a home, reads what each one says about itself, decides which ones load and in which order, and calls their `register(ctx)`. The gateway does this at each start, at the moment when Hermes does and with the same lines in its log, and [again when a program asks for it](#loading-plugins-again). Tests compare it with saved answers of Hermes: [82 homes, 15 homes whose plugins come and go, a profile whose folder moves, and 29 rows of calls into plugins](test-kit/README.md#answers-for-the-loader-for-plugins), and [44 gateways](test-kit/README.md#answers-for-the-gateway-in-rust).
+`crates/plugins` finds the plugins of a home, reads what each one says about itself, decides which ones load and in which order, and calls their `register(ctx)`. The gateway does this at each start, at the moment when Hermes does and with the same lines in its log, and [again when a program asks for it](#loading-plugins-again). Tests compare it with saved answers of Hermes: [83 homes, 15 homes whose plugins come and go, a profile whose folder moves, and 29 rows of calls into plugins](test-kit/README.md#answers-for-the-loader-for-plugins), and [44 gateways](test-kit/README.md#answers-for-the-gateway-in-rust).
 
 The loader looks in these places. When two plugins have the same key, the later place wins. Only a Python package never wins over a folder.
 

@@ -29262,6 +29262,353 @@
     "unsetenv('A\\x00B',): ValueError: embedded null byte",
     "unsetenv(1,): TypeError: expected str, bytes or os.PathLike object, not int"
    ]
+  },
+  "ten plugins that do not return": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "waits_0",
+     "key": "waits_0",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "load timed out after 0.2s (import + register() never returned)"
+    },
+    {
+     "name": "waits_1",
+     "key": "waits_1",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "load timed out after 0.2s (import + register() never returned)"
+    },
+    {
+     "name": "waits_2",
+     "key": "waits_2",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "load timed out after 0.2s (import + register() never returned)"
+    },
+    {
+     "name": "waits_3",
+     "key": "waits_3",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "load timed out after 0.2s (import + register() never returned)"
+    },
+    {
+     "name": "waits_4",
+     "key": "waits_4",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "load timed out after 0.2s (import + register() never returned)"
+    },
+    {
+     "name": "waits_5",
+     "key": "waits_5",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "load timed out after 0.2s (import + register() never returned)"
+    },
+    {
+     "name": "waits_6",
+     "key": "waits_6",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "load timed out after 0.2s (import + register() never returned)"
+    },
+    {
+     "name": "waits_7",
+     "key": "waits_7",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "load timed out after 0.2s (import + register() never returned)"
+    },
+    {
+     "name": "waits_8",
+     "key": "waits_8",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not loaded: 8 abandoned plugin loader thread(s) are still running (plugins.load_timeout_seconds); restart Hermes to retry"
+    },
+    {
+     "name": "waits_9",
+     "key": "waits_9",
+     "kind": "standalone",
+     "version": "",
+     "description": "",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not loaded: 8 abandoned plugin loader thread(s) are still running (plugins.load_timeout_seconds); restart Hermes to retry"
+    }
+   ],
+   "hooks": [],
+   "log": [
+    [
+     "DEBUG",
+     "Scanning bundled plugins: <place>/none"
+    ],
+    [
+     "DEBUG",
+     "  bundled (top-level): 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Scanning user plugins: <home>/plugins"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=waits_0 name=waits_0 kind=standalone source=user path=<home>/plugins/waits_0"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=waits_1 name=waits_1 kind=standalone source=user path=<home>/plugins/waits_1"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=waits_2 name=waits_2 kind=standalone source=user path=<home>/plugins/waits_2"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=waits_3 name=waits_3 kind=standalone source=user path=<home>/plugins/waits_3"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=waits_4 name=waits_4 kind=standalone source=user path=<home>/plugins/waits_4"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=waits_5 name=waits_5 kind=standalone source=user path=<home>/plugins/waits_5"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=waits_6 name=waits_6 kind=standalone source=user path=<home>/plugins/waits_6"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=waits_7 name=waits_7 kind=standalone source=user path=<home>/plugins/waits_7"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=waits_8 name=waits_8 kind=standalone source=user path=<home>/plugins/waits_8"
+    ],
+    [
+     "DEBUG",
+     "Parsed manifest: key=waits_9 name=waits_9 kind=standalone source=user path=<home>/plugins/waits_9"
+    ],
+    [
+     "DEBUG",
+     "  user: 10 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+    ],
+    [
+     "DEBUG",
+     "  entrypoints: 0 manifest(s)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'waits_0' (source=user, kind=standalone, path=<home>/plugins/waits_0)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=waits_0 capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'waits_0': load timed out after 0.2s (import + register() never returned)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'waits_1' (source=user, kind=standalone, path=<home>/plugins/waits_1)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=waits_1 capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'waits_1': load timed out after 0.2s (import + register() never returned)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'waits_2' (source=user, kind=standalone, path=<home>/plugins/waits_2)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=waits_2 capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'waits_2': load timed out after 0.2s (import + register() never returned)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'waits_3' (source=user, kind=standalone, path=<home>/plugins/waits_3)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=waits_3 capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'waits_3': load timed out after 0.2s (import + register() never returned)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'waits_4' (source=user, kind=standalone, path=<home>/plugins/waits_4)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=waits_4 capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'waits_4': load timed out after 0.2s (import + register() never returned)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'waits_5' (source=user, kind=standalone, path=<home>/plugins/waits_5)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=waits_5 capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'waits_5': load timed out after 0.2s (import + register() never returned)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'waits_6' (source=user, kind=standalone, path=<home>/plugins/waits_6)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=waits_6 capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'waits_6': load timed out after 0.2s (import + register() never returned)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'waits_7' (source=user, kind=standalone, path=<home>/plugins/waits_7)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=waits_7 capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'waits_7': load timed out after 0.2s (import + register() never returned)"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'waits_8' (source=user, kind=standalone, path=<home>/plugins/waits_8)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=waits_8 capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'waits_8': not loaded: 8 abandoned plugin loader thread(s) are still running (plugins.load_timeout_seconds); restart Hermes to retry"
+    ],
+    [
+     "DEBUG",
+     "Loading plugin 'waits_9' (source=user, kind=standalone, path=<home>/plugins/waits_9)"
+    ],
+    [
+     "INFO",
+     "capability_check plugin=waits_9 capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+     "hermes_cli.plugin_capabilities"
+    ],
+    [
+     "WARNING",
+     "Failed to load plugin 'waits_9': not loaded: 8 abandoned plugin loader thread(s) are still running (plugins.load_timeout_seconds); restart Hermes to retry"
+    ],
+    [
+     "INFO",
+     "Plugin discovery complete: 10 found, 0 enabled"
+    ]
+   ],
+   "ran": []
   }
  }
 }

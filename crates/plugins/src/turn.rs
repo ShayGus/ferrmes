@@ -1,6 +1,7 @@
 use std::{
     path::Path,
     sync::{Mutex, PoisonError},
+    thread,
 };
 
 use pyo3::{
@@ -68,7 +69,7 @@ impl Turn {
 
     /// Does the same as [`invoke_hook`](Self::invoke_hook), and an `async` function runs on this event loop, which another
     /// thread has to run. The call starts at once. The future ends with the answers, and needs no Python for it. When it
-    /// is dropped before, the function gets a `CancelledError`.
+    /// is dropped before, the function gets a `CancelledError`, and the drop does not wait for Python either.
     ///
     /// # Errors
     ///
@@ -169,13 +170,19 @@ struct Call(Option<Py<PyAny>>);
 
 impl Drop for Call {
     fn drop(&mut self) {
-        if let Some(call) = self.0.take() {
+        let Some(call) = self.0.take() else {
+            return;
+        };
+        let cancel = move || {
             Python::attach(|python| {
                 if let Err(error) = call.call_method0(python, "cancel") {
                     error.print(python);
                 }
             });
-        }
+        };
+        // A plugin can hold Python for a long time, and this can be a thread of the async runtime. Without another thread
+        // the function runs to its end, and nobody gets its answer.
+        drop(thread::Builder::new().spawn(cancel));
     }
 }
 

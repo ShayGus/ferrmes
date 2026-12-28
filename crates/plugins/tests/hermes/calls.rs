@@ -325,3 +325,52 @@ fn hooks_middleware_and_settings_work_as_in_hermes() {
         }
     }
 }
+
+/// Intent: a gateway of Hermes stops an `async` function when nobody waits for its answer any more, and in ferrmes the threads
+/// of the gateway never wait for Python. Here another thread holds Python while the call is dropped.
+#[test]
+fn a_dropped_call_does_not_wait_for_python() {
+    let code = "async def waits():\n    say('begins')\n    try:\n        await asyncio.sleep(60)\n    except \
+                asyncio.CancelledError:\n        say('cancelled')\n        raise\n\n\ndef register(ctx):\n    \
+                ctx.register_hook('on_session_start', waits)\n";
+    let folder = TempDir::new().unwrap();
+    let place = folder.path().canonicalize().unwrap();
+    let start_of_plugins = [include_str!("life.py"), include_str!("calls.py")].concat();
+    let files = json!({
+        "plugins": {"home/waiting": code},
+        "files": {"home/config.yaml": "plugins: {enabled: [waiting]}"},
+    });
+    change_the_files(&place, &files, &start_of_plugins);
+    let loader = LOADER.lock().unwrap();
+    let settings = safe_load("{enabled: [waiting]}").unwrap();
+    let rules = Rules {
+        places: nowhere(),
+        settings: Settings::new(settings, None),
+    };
+    *RULES.lock().unwrap() = Some(Box::new(move |_| rules.clone()));
+    let scenario = Scenario::new(&loader, place.clone(), &start_of_plugins);
+    let turn = loader.turn(&place.join("home")).unwrap();
+    let call = Python::attach(|python| {
+        let event_loop = scenario.event_loop.bind(python);
+        turn.ainvoke_hook(event_loop, "on_session_start", &PyDict::new(python))
+            .unwrap()
+    });
+    let says = |word: &str| {
+        let start = Instant::now();
+        while !fs::read_to_string(place.join("ran")).is_ok_and(|text| text.contains(word)) {
+            assert!(start.elapsed() < Duration::from_secs(30), "no {word}");
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    says("begins");
+    Python::attach(|_| {
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || {
+            drop(call);
+            sender.send(()).unwrap();
+        });
+        let time = Duration::from_secs(5);
+        receiver.recv_timeout(time).unwrap();
+    });
+    says("cancelled");
+}
