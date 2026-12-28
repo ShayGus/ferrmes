@@ -3,3 +3,7 @@ crates/types/tests/json_test_suite/** -text
 # copy_library.py writes these files, and a test compares each byte.
 crates/plugin-library/library/** -text linguist-generated
 crates/plugin-library/tests/hermes/** -text linguist-generated
+# The C code of CPython stays as it is there.
+crates/python-sys/cpython/** -text linguist-vendored
+# The recorder writes this file.
+crates/plugins/tests/hermes/answers.json linguist-generated

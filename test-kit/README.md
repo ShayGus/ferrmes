@@ -372,6 +372,18 @@ mkdir calls
 (cd test-kit/hermes && CALLS=../../calls PYTEST_PLUGINS=plugin_oracle PYTHONPATH=.. ../venv/bin/python -m pytest TEST_FILE)
 ```
 
+## Answers for the loader for plugins
+
+`plugin_loader_oracle.py` makes the homes in `crates/plugins/tests/hermes/cases.json` and lets the loader of Hermes find their plugins. It saves the list of plugins, the number of functions for each hook, the lines in a log file of Hermes and what the plugins wrote in their home. It also saves the names that `ctx` has, and what happens when the name of a profile leads to another folder than before. Each case gets a new Python process and a temporary home without an account. A value that is no text is a map with its `class` and its `text`, and a text with half of a surrogate pair is a map with its `escaped` form. `%FF` in the name of a file is a byte that is no text. The script hides the plugins that come with Hermes, because the Rust loader does not have them.
+
+The Rust test needs no Hermes. Recording takes about 10 seconds. From the root of the repository, as a user who is not root:
+
+```sh
+answers=crates/plugins/tests/hermes/answers.json
+test-kit/venv/bin/python -B test-kit/plugin_loader_oracle.py test-kit/hermes crates/plugins/tests/hermes/cases.json > "$answers.new" &&
+  mv "$answers.new" "$answers"
+```
+
 ## All 72,747 original test functions
 
 `classify.py` sorted them from the source code. `results/tests.json.gz` has the answer for each test.

@@ -17,6 +17,8 @@ The goal is a program that does what the Hermes command line program does, with 
 | `crates/storage/` | The `ferrmes-storage` library: the database of a Hermes home |
 | `crates/channels/` | The `ferrmes-channels` library and its recorded comparisons with Hermes |
 | `crates/plugin-library/` | The `ferrmes-plugin-library` library: the Python modules that plugins of Hermes import |
+| `crates/python-sys/` | The `ferrmes-python-sys` library: starts the Python inside ferrmes, with the SQLite of ferrmes |
+| `crates/plugins/` | The `ferrmes-plugins` library: finds and loads plugins. No program uses it yet |
 | `crates/yaml/` | The `ferrmes-yaml` library: reads `config.yaml` with the values of Hermes |
 | `crates/redact/` | The `ferrmes-redact` library: hides keys and passwords in the log and in texts for people |
 | [`test-kit/`](test-kit/README.md) | Runs the original Hermes tests and recorded sessions against another gateway or store |
@@ -148,7 +150,7 @@ Three differences remain:
 
 ## The library for plugins today
 
-A plugin of Hermes is a Python program that imports modules of Hermes, such as `hermes_constants`. `crates/plugin-library` has a Python library with the same module names, so the package of Hermes does not have to be on the disk. **The gateway does not use the library yet, so no plugin runs in ferrmes.**
+A plugin of Hermes is a Python program that imports modules of Hermes, such as `hermes_constants`. `crates/plugin-library` has a Python library with the same module names, so the package of Hermes does not have to be on the disk. **The gateway does not use the library yet, so no plugin runs in ferrmes.** Only tests use it, and [the loader](#the-loader-for-plugins).
 
 - The crate embeds the library. `unpack` puts it in a folder, and Python finds it when that folder is in `sys.path`. The module `ferrmes_library` has to be the first import. It works in any Python 3.14, also in a process without ferrmes: a `.pth` file with the folder and the line `import ferrmes_library` does both steps at each start of Python. `REQUIREMENTS` names the Python packages that Hermes v1.0.8 always installs and those that the copied code needs, with the versions of Hermes.
 - [`copy_library.py`](crates/plugin-library/copy_library.py) copies the code from Hermes v1.0.8. Nobody changes a file in `library/` by hand. A test compares each file with its checksum.
@@ -186,6 +188,29 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 - The script stops at each place that it cannot judge, such as a value that changes in memory. `decisions.toml` has the answer for each such place, with a reason.
 - `requirements.in` has the packages that copied code imports and that Hermes installs only with an extra. Make `requirements.txt` again with the versions of Hermes: `uv export --project test-kit/hermes --frozen --all-extras --no-hashes --no-emit-project > constraints.txt`, then `uv pip compile test-kit/hermes/pyproject.toml crates/plugin-library/requirements.in -c constraints.txt --python-version 3.14 --universal --no-header --no-annotate -o crates/plugin-library/requirements.txt`.
 - After changing the generated library, make the [saved answers of Hermes](test-kit/README.md#answers-for-the-library-for-plugins) again.
+
+### The loader for plugins
+
+`crates/plugins` is the first part of the loader. It finds the plugins in `<home>/plugins`, reads each `plugin.yaml` and calls `register(ctx)` of the plugins that are turned on. **Only its tests use it: no command and no gateway starts it.** The test compares 46 homes, and a profile whose folder moves, with [saved answers of Hermes](test-kit/README.md#answers-for-the-loader-for-plugins): the plugins, their hooks, their errors and the lines in the log.
+
+- `Loader::start` starts one Python in the process, and `discover` loads the plugins of one home. Each plugin runs with that home as its profile. Two homes can have a plugin of the same name. When the name of a profile leads to another folder than before, `discover` gives the error of Hermes and no plugin runs.
+- A plugin can give a text with half of a surrogate pair. The list of plugins, their errors and their hooks keep it. The log does not have such a line, as in Hermes: an error on stderr takes its place.
+- Python has a SQLite of its own. Two copies in one process are not safe: when a plugin closes `state.db`, the system drops the locks of Rust on that file, and another process can write in the middle of a write. So `crates/python-sys` builds the module `_sqlite3` of Python 3.14.6 again, with the SQLite of ferrmes. A test repeats the fault with two copies, and shows that one copy keeps the lock in both journal modes.
+- `sqlite3` in a plugin is therefore SQLite 3.55.0, and Hermes has 3.53.1. Some optional functions of SQLite, such as the mathematical ones, are not in it.
+- Building these two crates needs [uv](https://docs.astral.sh/uv/), which gets Python 3.14.6. The program `ferrmes` does not contain them and needs no Python.
+
+The loader has a part of what Hermes has:
+
+| Part of Hermes | What happens here |
+|---|---|
+| Plugins that come with Hermes, plugins of a project, and plugins that are Python packages | The loader does not look for them |
+| A folder with only a `plugin.json` | A line in the log says that it is skipped |
+| `register_hook`, `has_plugin`, `plugin_id` and `manifest` of `ctx` | They work. Nothing calls the hooks yet |
+| All other names of `ctx`, and `provides_locales` in `plugin.yaml` | The plugin gets the error `MissingName` |
+| `plugins.isolation: host` | No plugin loads, and the error says why |
+| The list of plugins that Hermes removed, the old names of plugins that were a part of Hermes, and the check of a `hermes-agent` requirement | The loader does not have these checks |
+| The warnings about missing Python packages and wrong settings of a plugin | The log does not have them |
+| Loading again, and unloading | Missing |
 
 ## Contract of the program today
 
@@ -378,6 +403,7 @@ hermes gateway stop
 | Test the database and its types | `cargo test --locked -p ferrmes-storage -p ferrmes-types` |
 | Test the channels | `cargo test --locked -p ferrmes-channels` |
 | Test the library for plugins (needs [uv](https://docs.astral.sh/uv/) and Linux, where the saved answers come from) | `cargo test --locked -p ferrmes-plugin-library` |
+| Test Python inside ferrmes and the loader for plugins (needs uv and Linux) | `cargo test --locked -p ferrmes-python-sys -p ferrmes-plugins` |
 | Test the search for keys | `cargo test --locked -p ferrmes-redact` |
 | Build with full debug symbols | `cargo build --profile debug --locked` |
 
@@ -385,4 +411,6 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines, errors and [notices](crates/storage/src/notices.rs) of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, the statements, query rules and log texts in `crates/storage/src/search/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/` and `crates/plugin-library/tests/hermes/`, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines, errors and [notices](crates/storage/src/notices.rs) of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, the statements, query rules and log texts in `crates/storage/src/search/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/`, `crates/plugins/tests/hermes/` and `crates/plugin-library/tests/hermes/`, the errors and log texts in `crates/plugins/src/` and parts of its `loader.py`, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+
+The C code in `crates/python-sys/cpython/` is from CPython 3.14.6, copyright 2001 Python Software Foundation. See [its license](crates/python-sys/cpython/LICENSE).

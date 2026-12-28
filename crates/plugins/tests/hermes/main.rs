@@ -1,0 +1,568 @@
+//! Intent: ferrmes-1ca.2, the same plugins load as in Hermes v1.0.8, with the same errors and log lines. The homes are
+//! in `cases.json`. `test-kit/plugin_loader_oracle.py` recorded what Hermes does with them, in `answers.json`.
+
+#![expect(
+    clippy::unwrap_used,
+    reason = "a test stops at the first fault, and so do the functions that it uses"
+)]
+
+use std::{
+    collections::BTreeMap,
+    env,
+    ffi::OsStr,
+    fs,
+    io::{self, Write},
+    mem,
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{PermissionsExt, symlink},
+    },
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{LazyLock, Mutex},
+    thread,
+    time::{Duration, Instant},
+};
+
+use ferrmes_plugin_library::REQUIREMENTS;
+use ferrmes_plugins::{Loader, PluginError, Settings, Value as Given};
+use ferrmes_types::Wtf8;
+use ferrmes_yaml::{Yaml, safe_load};
+use pretty_assertions::assert_eq;
+use pyo3::prelude::*;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+/// Set in the second process of `a_stderr_that_fails_does_not_stop_the_loader`.
+const WITHOUT_STDERR: &str = "PLUGIN_LOADER_WITHOUT_STDERR";
+
+/// The Python of this process, with the packages for plugins. Each home of the tests uses it, as the profiles will do.
+/// One test at a time has it, because they share the log.
+static LOADER: LazyLock<Mutex<Loader>> = LazyLock::new(|| {
+    tracing_subscriber::fmt()
+        .without_time()
+        .with_ansi(false)
+        .with_max_level(tracing::Level::INFO)
+        .with_writer(|| Log)
+        .init();
+    // Rust never drops a static, so a temporary folder would stay after each run. The next run replaces this one.
+    // The variable is never a path: this folder is deleted.
+    let name = if env::var_os(WITHOUT_STDERR).is_some() {
+        "plugin-loader-without-stderr"
+    } else {
+        "plugin-loader"
+    };
+    let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    fs::create_dir_all(&place).unwrap();
+    fs::remove_dir_all(&place).unwrap();
+    fs::create_dir(&place).unwrap();
+    let environment = place.join("environment");
+    let requirements = place.join("requirements.txt");
+    fs::write(&requirements, REQUIREMENTS).unwrap();
+    let uv = |arguments: &[&str]| {
+        let output = Command::new("uv")
+            .args(["--no-config", "--quiet"])
+            .args(arguments)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    };
+    let environment = environment.to_str().unwrap();
+    let python = format!("{environment}/bin/python");
+    uv(&["venv", "--no-project", "--python", "3.14.6", environment]);
+    uv(&[
+        "pip",
+        "install",
+        "--python",
+        &python,
+        "--requirements",
+        requirements.to_str().unwrap(),
+    ]);
+    let loader = Loader::start(Path::new(&python), &place.join("library")).unwrap();
+    Mutex::new(loader)
+});
+
+/// The log of the process. A plugin writes to it from a thread of its own, so the log cannot belong to one thread.
+static LOG: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+struct Log;
+
+impl Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        LOG.lock().unwrap().write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The lines of the loader since the last call, in the form that the script records.
+fn new_log() -> Value {
+    let text = String::from_utf8(mem::take(&mut *LOG.lock().unwrap())).unwrap();
+    let mut lines: Vec<[String; 2]> = Vec::new();
+    for line in text.lines() {
+        let start = line.trim_start().split_once(" hermes_cli.plugins: ");
+        match (start, lines.last_mut()) {
+            (Some((level, line)), _) => {
+                lines.push([level.replace("WARN", "WARNING"), line.to_owned()]);
+            }
+            (None, Some([_, before])) => {
+                before.push('\n');
+                before.push_str(line);
+            }
+            (None, None) => unreachable!("{line}"),
+        }
+    }
+    json!(lines)
+}
+
+/// Lets a plugin go on that took too long, and waits for its end.
+fn let_go_on(home: &Path) {
+    fs::write(home.join("go"), "").unwrap();
+    let start = Instant::now();
+    while !home.join("done").exists() {
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "the late plugin did not go on"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn read(name: &str) -> Value {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/hermes")
+        .join(name);
+    serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap()
+}
+
+/// A home with these files, and the settings that a gateway would read from it.
+fn home(files: &BTreeMap<String, String>, safe_mode: Option<&str>) -> (TempDir, PathBuf, Settings) {
+    let place = TempDir::new().unwrap();
+    let home = place.path().canonicalize().unwrap().join("home");
+    for (path, text) in files {
+        // `%FF` in a case is a byte that is no text.
+        let bytes = path.split("%FF").collect::<Vec<_>>();
+        let bytes: Vec<_> = bytes.iter().map(|part| part.as_bytes()).collect();
+        let file = home.join(OsStr::from_bytes(&bytes.join(&0xFF)));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, text).unwrap();
+    }
+    let config = files
+        .get("config.yaml")
+        .map_or(Yaml::Null, |text| safe_load(text).unwrap());
+    (place, home, Settings::new(&config, safe_mode))
+}
+
+/// A text in the form that the script records.
+fn plain(text: &Wtf8) -> Value {
+    if let Ok(text) = text.as_str() {
+        return json!(text);
+    }
+    let escaped: String = text
+        .code_points()
+        .map(|one| {
+            one.to_char().map_or_else(
+                || format!("\\u{:04x}", one.to_u32()),
+                |character| character.to_string(),
+            )
+        })
+        .collect();
+    json!({ "escaped": escaped })
+}
+
+fn typed(value: &Given) -> Value {
+    match value {
+        Given::Text(text) => plain(text),
+        Given::Other { class, text } => json!({"class": class, "text": plain(text)}),
+    }
+}
+
+fn answer(case: &Value) -> Value {
+    let files = serde_json::from_value(case["files"].clone()).unwrap();
+    let (_place, home, settings) = home(&files, case["safe_mode"].as_str());
+    let closed = case["closed"].as_str().map(|folder| home.join(folder));
+    let close = |mode| {
+        if let Some(folder) = &closed {
+            fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+        }
+    };
+    let loader = LOADER.lock().unwrap();
+    new_log();
+    close(0);
+    let result = loader.discover(&home, &settings);
+    close(0o700);
+    if case["late"] == true {
+        let_go_on(&home);
+    }
+    let log = new_log();
+    drop(loader);
+    let ran = fs::read_to_string(home.join("ran")).unwrap_or_default();
+    let plugins = match result {
+        Ok(plugins) => plugins,
+        Err(PluginError::Python(error)) => {
+            let class = Python::attach(|python| error.get_type(python).name().unwrap().to_string());
+            return json!({"error": class, "log": log, "ran": ran.lines().collect::<Vec<_>>()});
+        }
+        Err(error) => unreachable!("{error}"),
+    };
+    let list = match plugins.list() {
+        Ok(list) => list
+            .into_iter()
+            .map(|plugin| {
+                json!({
+                    "name": typed(&plugin.name),
+                    "key": typed(&plugin.key),
+                    "kind": plugin.kind,
+                    "version": plugin.version,
+                    "description": typed(&plugin.description),
+                    "enabled": plugin.enabled,
+                    "hooks": plugin.hooks.len(),
+                    "error": plugin.error.as_deref().map(plain),
+                })
+            })
+            .collect(),
+        Err(PluginError::Python(error)) => json!(error.to_string()),
+        Err(error) => unreachable!("{error}"),
+    };
+    let hooks = plugins.hooks().unwrap();
+    let hooks: Vec<_> = hooks
+        .iter()
+        .map(|(name, count)| json!([typed(name), count]))
+        .collect();
+    let answer = json!({
+        "error": null,
+        "plugins": list,
+        "hooks": hooks,
+        "log": log,
+        "ran": ran.lines().collect::<Vec<_>>(),
+    });
+    let text = answer.to_string().replace(home.to_str().unwrap(), "<home>");
+    serde_json::from_str(&text).unwrap()
+}
+
+/// The answer of Hermes without the values that this part of the loader does not have. All fixtures leave them empty.
+fn of_hermes(answer: &Value) -> Value {
+    let mut answer = answer.clone();
+    for plugin in answer["plugins"].as_array_mut().into_iter().flatten() {
+        let plugin = plugin.as_object_mut().unwrap();
+        for name in ["tools", "middleware", "commands"] {
+            assert_eq!(plugin.remove(name), Some(json!(0)));
+        }
+        assert_eq!(plugin.remove("source"), Some(json!("user")));
+    }
+    if answer["error"] != Value::Null {
+        // The caller of ferrmes gets the error in place of the plugins.
+        let answer = answer.as_object_mut().unwrap();
+        answer.remove("plugins");
+        answer.remove("hooks");
+    }
+    answer
+}
+
+#[test]
+fn plugins_load_as_in_hermes() {
+    let cases = read("cases.json");
+    let answers = read("answers.json");
+    let cases = cases.as_object().unwrap();
+    assert_eq!(cases.len(), answers["cases"].as_object().unwrap().len());
+    for (name, case) in cases {
+        assert_eq!(answer(case), of_hermes(&answers["cases"][name]), "{name}");
+    }
+}
+
+/// Intent: the plan for this part, "a failing plugin beside a good one". `logging` of Python ignores a stderr that fails, so
+/// a line that is not possible in the log stops no plugin then. The cases have such lines before a good plugin.
+#[test]
+fn a_stderr_that_fails_does_not_stop_the_loader() {
+    let (reader, stderr) = io::pipe().unwrap();
+    drop(reader);
+    let output = Command::new(env::current_exe().unwrap())
+        .args(["--exact", "plugins_load_as_in_hermes", "--nocapture"])
+        // The other tests of this process use the usual folder now.
+        .env(WITHOUT_STDERR, "1")
+        .stderr(stderr)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && text.contains("1 passed"),
+        "{text}"
+    );
+}
+
+/// Intent: `test_plugin_home_moved.py` of Hermes. No plugin runs for a profile whose name leads to another folder now.
+#[test]
+fn a_profile_that_moved_loads_as_in_hermes() {
+    let folder = TempDir::new().unwrap();
+    let place = folder.path().canonicalize().unwrap();
+    let profiles = place.join("root/profiles");
+    fs::create_dir_all(&profiles).unwrap();
+    for name in ["old", "other"] {
+        let code = "from pathlib import Path\nfrom hermes_constants import get_hermes_home\n\n\ndef register(ctx):\n    \
+                    Path(__file__).parents[3].joinpath('ran').write_text(str(get_hermes_home()))\n";
+        for (path, text) in plugin(name, code) {
+            let file = place.join(name).join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+    }
+    let config = safe_load("plugins: {enabled: [old, other]}").unwrap();
+    let settings = Settings::new(&config, None);
+    let ran = place.join("ran");
+    let mut answers = Vec::new();
+    let mut load = |step: &str, home: &Path| {
+        let result = LOADER.lock().unwrap().discover(home, &settings);
+        let answer = match result {
+            Ok(plugins) => {
+                let list = plugins.list().unwrap();
+                let on = list.iter().filter(|plugin| plugin.enabled);
+                json!(on.map(|plugin| plugin.name.to_string()).collect::<Vec<_>>())
+            }
+            Err(PluginError::Python(error)) => json!(error.to_string()),
+            Err(error) => unreachable!("{error}"),
+        };
+        let home = fs::read_to_string(&ran).ok();
+        if home.is_some() {
+            fs::remove_file(&ran).unwrap();
+        }
+        answers.push(json!([step, answer, home]));
+    };
+    let link = profiles.join("ops");
+    let lead_to = |name: &str| {
+        if link.is_symlink() {
+            fs::remove_file(&link).unwrap();
+        }
+        symlink(place.join(name), &link).unwrap();
+    };
+
+    lead_to("old");
+    load("a link", &link);
+    lead_to("other");
+    load("the link leads to another home", &link);
+    load("that other home", &place.join("other"));
+    lead_to("old");
+    load("the link leads back", &link);
+    fs::rename(&link, profiles.join("ops2")).unwrap();
+    load("the link has a new name", &link);
+    fs::remove_file(profiles.join("ops2")).unwrap();
+    load("the link is gone", &link);
+    fs::rename(place.join("old"), place.join("older")).unwrap();
+    load("the home is gone", &place.join("old"));
+    load("a home that never was", &place.join("none-yet"));
+
+    let answers = json!(answers)
+        .to_string()
+        .replace(place.to_str().unwrap(), "<place>")
+        // The name of a class has its module in Rust.
+        .replace("ferrmes_plugin_loader.PluginHomeMoved", "PluginHomeMoved");
+    let answers: Value = serde_json::from_str(&answers).unwrap();
+    assert_eq!(answers, read("answers.json")["moves"]);
+}
+
+/// Intent: the plan for this part, "a failing plugin beside a good one". The name of a hook can have code of the plugin,
+/// which Python runs while it registers, compares, removes or forgets the hook. Such code cannot stop the loader, and a hook that comes when
+/// the time is over is not kept.
+#[test]
+fn the_name_of_a_hook_cannot_stop_the_loader() {
+    let code = |free_looks: u8, end: &str| {
+        format!(
+            "import time\nfrom hermes_constants import get_hermes_home\n\n\nclass Slow(str):\n    free_looks = \
+             {free_looks}\n\n    def __hash__(self):\n        self.free_looks -= 1\n        end = \
+             time.monotonic() + 30\n        while self.free_looks < 0 and not self.go.exists() and \
+             time.monotonic() < end:\n            time.sleep(0.01)\n        return \
+             super().__hash__()\n\n\ndef register(ctx):\n    name = Slow('post_tool_call')\n    name.go = \
+             get_hermes_home() / 'go'\n    ctx.register_hook(name, print)\n    {end}\n"
+        )
+    };
+    let late = code(0, "(get_hermes_home() / 'done').touch()");
+    let mut files: BTreeMap<_, _> = plugin("a_late", &late).into();
+    files.extend(plugin("b_registers", &code(2, "pass")));
+    files.extend(plugin("c_fails", &code(2, "raise ValueError('broken')")));
+    let good = "def register(ctx):\n    ctx.register_hook('post_tool_call', print)\n";
+    files.extend(plugin("d_good", good));
+    // The comparison of `Last` removes it and adds another hook, so the loader looks at the hooks again. The end of `Last`
+    // waits, and it comes when the loader drops its first list of the hooks.
+    let ends = "import time\nfrom hermes_constants import get_hermes_home\n\n\nclass Last:\n    def \
+                __hash__(self):\n        return hash('a_hook')\n\n    def __eq__(self, other):\n        \
+                self.handles.pop().dispose()\n        self.ctx.register_hook('post_tool_call', print)\n        \
+                return False\n\n    def __del__(self):\n        end = time.monotonic() + 30\n        while not \
+                self.go.exists() and time.monotonic() < end:\n            time.sleep(0.01)\n\n\ndef \
+                register(ctx):\n    last = Last()\n    last.ctx, last.go, last.handles = ctx, \
+                get_hermes_home() / 'go', []\n    last.handles.append(ctx.register_hook(last, print))\n    del \
+                last\n    ctx.register_hook('a_hook', print)\n";
+    files.extend(plugin("e_ends", ends));
+    // `Watch` sees each look at the hooks. At the second one, nothing may keep `Gone` any more.
+    let watches = "import weakref\n\n\nclass Gone:\n    def __hash__(self):\n        return hash('a_hook')\n\n    def \
+                   __eq__(self, other):\n        self.handles.pop().dispose()\n        return False\n\n\nclass \
+                   Watch(Gone):\n    __hash__ = Gone.__hash__\n\n    def __eq__(self, other):\n        \
+                   self.looks.append(self.gone() is None)\n        return False\n\n\ndef register(ctx):\n    gone, \
+                   watch = Gone(), Watch()\n    gone.handles = [ctx.register_hook(gone, print)]\n    watch.gone, \
+                   watch.looks = weakref.ref(gone), []\n    del gone\n    name = ctx.register_hook(watch, print)\n    \
+                   watch.looks.clear()\n    ctx.register_hook('a_hook', print).dispose()\n    name.dispose()\n    \
+                   assert watch.looks == [False, True], watch.looks\n";
+    files.extend(plugin("f_watches", watches));
+    files.insert(
+        "config.yaml".into(),
+        "plugins: {enabled: [a_late, b_registers, c_fails, d_good, e_ends, f_watches], load_timeout_seconds: 2}"
+            .into(),
+    );
+    let (_place, home, settings) = home(&files, None);
+    let loader = LOADER.lock().unwrap();
+    let start = Instant::now();
+    let plugins = loader.discover(&home, &settings).unwrap();
+    // A name that stops the loader does so for 30 seconds.
+    assert!(start.elapsed() < Duration::from_secs(20));
+    let list = plugins.list().unwrap();
+    let errors: Vec<_> = list
+        .iter()
+        .map(|plugin| plugin.error.as_ref().map(ToString::to_string))
+        .collect();
+    let late = "load timed out after 2s (import + register() never returned)";
+    let errors: Vec<_> = errors.iter().map(Option::as_deref).collect();
+    assert_eq!(
+        errors,
+        [Some(late), None, Some("broken"), None, Some(late), None]
+    );
+    let_go_on(&home);
+    let hooks = [(Given::Text("post_tool_call".into()), 2)];
+    assert_eq!(plugins.hooks().unwrap(), hooks);
+}
+
+/// Intent: the plan for this part, "loads only enabled plugins". The plugin that the settings let in is the one that loads,
+/// also when its file changes between two looks: this file has another name after the first reader.
+#[test]
+fn the_settings_judge_the_manifest_that_loads() {
+    let code = "def register(ctx):\n    raise ValueError(ctx.manifest.name)\n";
+    let mut files: BTreeMap<_, _> = plugin("changes", code).into();
+    files.insert("config.yaml".into(), "plugins: {enabled: [second]}".into());
+    let (_place, home, settings) = home(&files, None);
+    let file = home.join("plugins/changes/plugin.yaml");
+    let next = home.join("next.yaml");
+    fs::write(&next, "name: second\n").unwrap();
+    fs::remove_file(&file).unwrap();
+    assert!(
+        Command::new("mkfifo")
+            .arg(&file)
+            .status()
+            .unwrap()
+            .success()
+    );
+    thread::spawn(move || {
+        // It waits here for the first reader.
+        let mut pipe = fs::File::create(&file).unwrap();
+        fs::rename(&next, &file).unwrap();
+        pipe.write_all(b"name: first\n").unwrap();
+    });
+    let loader = LOADER.lock().unwrap();
+    let plugins = loader.discover(&home, &settings).unwrap();
+    let list = plugins.list().unwrap();
+    let found: Vec<_> = list
+        .iter()
+        .map(|plugin| {
+            (
+                plugin.name.to_string(),
+                plugin.error.as_ref().unwrap().to_string(),
+            )
+        })
+        .collect();
+    let error = "not enabled in config (run `hermes plugins enable first` to activate)";
+    assert_eq!(found, [("first".to_owned(), error.to_owned())]);
+}
+
+fn plugin(name: &str, code: &str) -> [(String, String); 2] {
+    [
+        (
+            format!("plugins/{name}/plugin.yaml"),
+            format!("name: {name}\n"),
+        ),
+        (format!("plugins/{name}/__init__.py"), code.to_owned()),
+    ]
+}
+
+/// Intent: the plan for this part. What ferrmes does not have yet gives a clear error, and never a wrong answer.
+#[test]
+fn a_missing_part_of_hermes_stops_the_plugin_with_its_name() {
+    let names = read("answers.json")["context"].clone();
+    let names: Vec<String> = serde_json::from_value(names).unwrap();
+    let code = format!(
+        "from ferrmes_library import MissingName\n\n\ndef register(ctx):\n    missing = []\n    for name in \
+         {names:?}:\n        try:\n            getattr(ctx, name)\n        except MissingName as error:\n            \
+         assert f'PluginContext.{{name}} of Hermes v1.0.8' in str(error)\n            missing.append(name)\n    \
+         assert len(missing) == {}, missing\n    ctx.register_tool\n",
+        // Here are `plugin_id`, `has_plugin` and `register_hook`.
+        names.len() - 3
+    );
+    let mut files: BTreeMap<_, _> = plugin("tools", &code).into();
+    // Without a kind, Hermes takes a plugin with the word `register_memory_provider` for one of memory.
+    files.insert(
+        "plugins/tools/plugin.yaml".into(),
+        "name: tools\nkind: standalone\n".into(),
+    );
+    files.extend(plugin("language", "def register(ctx):\n    pass\n"));
+    files.insert(
+        "plugins/language/plugin.yaml".into(),
+        "name: language\nprovides_locales: [de]\n".into(),
+    );
+    files.insert(
+        "config.yaml".into(),
+        "plugins: {enabled: [tools, language]}".into(),
+    );
+    let errors = |files: &BTreeMap<_, _>| {
+        let (_place, home, settings) = home(files, None);
+        let plugins = LOADER.lock().unwrap().discover(&home, &settings).unwrap();
+        let list = plugins.list().unwrap();
+        let errors = list
+            .iter()
+            .map(|plugin| plugin.error.as_ref().unwrap().to_string());
+        errors.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        errors(&files),
+        [
+            "ferrmes does not have hermes_cli.plugins_context.PluginContext.register_locale_dir of Hermes v1.0.8 yet.",
+            "ferrmes does not have hermes_cli.plugins_context.PluginContext.register_tool of Hermes v1.0.8 yet.",
+        ]
+    );
+    files.insert(
+        "config.yaml".into(),
+        "plugins: {enabled: [tools, language], isolation: host}".into(),
+    );
+    assert_eq!(
+        errors(&files),
+        ["ferrmes does not have plugins.isolation: host of Hermes v1.0.8 yet"; 2]
+    );
+}
+
+/// Intent: `test_force_reload_of_one_profile_does_not_orphan_another` of Hermes, and `_directory_module_name`: two homes
+/// with a plugin of the same name keep their own code and data in one Python.
+#[test]
+fn two_homes_have_their_own_plugin_of_the_same_name() {
+    let load = |word: &str| {
+        let code = format!(
+            "from hermes_constants import get_hermes_home\n\nWORD = {word:?}\n\n\ndef register(ctx):\n    \
+             (get_hermes_home() / 'word').write_text(f'{{WORD}} {{__name__}}')\n"
+        );
+        let mut files: BTreeMap<_, _> = plugin("same", &code).into();
+        files.insert("config.yaml".into(), "plugins: {enabled: [same]}".into());
+        let (place, home, settings) = home(&files, None);
+        LOADER.lock().unwrap().discover(&home, &settings).unwrap();
+        let word = fs::read_to_string(home.join("word")).unwrap();
+        (place, word)
+    };
+    let (_one, one) = load("one");
+    let (_other, other) = load("other");
+    assert_eq!(one, "one hermes_plugins.same");
+    let (word, name) = other.split_once(' ').unwrap();
+    assert_eq!(word, "other");
+    assert!(name.starts_with("hermes_plugins.same__home_"), "{name}");
+    let words = Python::attach(|python| {
+        let modules = python.import("sys").unwrap().getattr("modules").unwrap();
+        ["hermes_plugins.same", name].map(|name| {
+            let module = modules.get_item(name).unwrap();
+            module.getattr("WORD").unwrap().extract::<String>().unwrap()
+        })
+    });
+    assert_eq!(words, ["one", "other"]);
+}
