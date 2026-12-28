@@ -10,7 +10,7 @@ use ferrmes_plugins::{LoopLimits, Watched};
 use serde_json::{Map, Value, json};
 
 use super::{Gateway, RESTART_ME, plugins::Plugins};
-use crate::startup_watchdog::write_ledger;
+use crate::{logging, startup_watchdog::write_ledger};
 
 /// How much longer than its turns a stop can take. `DEFAULT_SHUTDOWN_WATCHDOG_GRACE_S` in Hermes.
 const GRACE: Duration = Duration::from_mins(1);
@@ -80,9 +80,7 @@ impl Watched for LoopGuard {
     }
 
     fn drain_log(&self) {
-        if let Some(gateway) = self.gateway.upgrade() {
-            gateway.last_lines.write();
-        }
+        logging::close();
     }
 
     fn snapshot(&self) -> Map<String, Value> {

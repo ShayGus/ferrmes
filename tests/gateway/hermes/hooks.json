@@ -858,5 +858,38 @@
       "exit_reason": null,
       "has_pid_file": false
     }
+  },
+  {
+    "name": "a task that logs when the gateway ends",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "WARNING gateway.hooks.a: The work ends."
+      ],
+      "errors.log": [
+        "WARNING gateway.hooks.a: The work ends."
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "WARNING gateway.hooks.a: The work ends."
+      ]
+    },
+    "said": {
+      "stderr": [
+        "WARNING gateway.hooks.a: The work ends."
+      ],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": []
   }
 ]

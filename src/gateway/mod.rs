@@ -63,7 +63,7 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::level_filters::LevelFilter;
 
-use crate::logging::{LastLines, Log};
+use crate::logging::Log;
 
 pub(crate) use command::CommandHome;
 pub(crate) use home::{HomeSources, root_of};
@@ -296,7 +296,6 @@ struct Gateway {
     hang_up: CancellationToken,
     /// `None`: the loop of the hooks has no watchdog while the gateway runs.
     loop_limits: Option<LoopLimits>,
-    last_lines: LastLines,
 }
 
 /// Serves one home, and begins the log of the process. Returns the exit code when the gateway has stopped.
@@ -415,7 +414,6 @@ async fn serve(
         halt: Arc::default(),
         hang_up: CancellationToken::new(),
         loop_limits: config.loop_limits(managed.as_ref()),
-        last_lines: log.last_lines(),
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
     gateway

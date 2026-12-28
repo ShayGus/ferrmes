@@ -400,5 +400,6 @@ pub fn end_gateway(code: u8) -> ! {
             time = longer;
         }
     }
+    logging::close();
     ferrmes_python_sys::exit_now(code)
 }

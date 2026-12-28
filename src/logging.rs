@@ -10,7 +10,7 @@ use std::{
     mem,
     os::unix::fs::{MetadataExt, PermissionsExt, chown},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError, Weak},
+    sync::{Arc, Mutex, OnceLock, PoisonError},
 };
 
 use chrono::Local;
@@ -82,33 +82,25 @@ impl Default for Limit {
     }
 }
 
-/// The files of the log. The last lines are written when this value is dropped.
+/// The files of the log. The last lines are written by [`close`].
 pub(crate) struct Log {
     folder: PathBuf,
     /// The rights of each file, if they are not the choice of the system.
     mode: Option<u32>,
     limit: Option<Limit>,
     files: Arc<Files>,
-    writers: Arc<Writers>,
     /// The most that some file or stderr takes.
     level: LevelFilter,
 }
 
-/// The threads that write the files. Without them, the files take no more lines.
-type Writers = Mutex<Vec<WorkerGuard>>;
+/// The threads that write the files. Without them, the files take no more lines. They belong to the process and not to
+/// [`Log`]: a hook can still log after all other parts of the gateway have ended.
+static WRITERS: Mutex<Vec<WorkerGuard>> = Mutex::new(Vec::new());
 
-/// Lets a program that ends at once write the last lines of its log.
-#[derive(Clone, Default)]
-pub(crate) struct LastLines(Weak<Writers>);
-
-impl LastLines {
-    /// Waits for the lines before this call, for each file at most a second, and closes the log.
-    pub(crate) fn write(&self) {
-        if let Some(writers) = self.0.upgrade() {
-            let writers = mem::take(&mut *writers.lock().unwrap_or_else(PoisonError::into_inner));
-            drop(writers);
-        }
-    }
+/// Waits for the lines before this call, for each file at most a second, and closes the log of the process.
+pub(crate) fn close() {
+    let writers = mem::take(&mut *WRITERS.lock().unwrap_or_else(PoisonError::into_inner));
+    drop(writers);
 }
 
 /// The files that are open. Each has its own thread, so that a slow disk does not stop a chat.
@@ -140,7 +132,6 @@ impl Log {
             mode: is_managed.then_some(FOR_THE_GROUP),
             limit: settings.limit,
             files,
-            writers: Arc::default(),
             level,
         };
         log.open_first_files().ok();
@@ -153,10 +144,6 @@ impl Log {
         self.open("gateway.log", Some(Limit::default()), |files| {
             &files.gateway
         })
-    }
-
-    pub(crate) fn last_lines(&self) -> LastLines {
-        LastLines(Arc::downgrade(&self.writers))
     }
 
     /// [`Self::level`] as a number of `logging` in Python.
@@ -190,7 +177,7 @@ impl Log {
             .thread_name(name)
             .finish(file);
         place(&self.files).get_or_init(|| writer);
-        self.writers
+        WRITERS
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(guard);
