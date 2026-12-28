@@ -11,10 +11,12 @@ mod gate;
 mod plugins;
 mod python;
 mod settings;
+mod value;
 
 pub use plugins::{Plugin, Plugins};
 pub use python::{Loader, PluginError};
 pub use settings::Settings;
+pub use value::Value;
 
 /// The logger of Hermes for all lines of the loader.
 const LOG: &str = "hermes_cli.plugins";

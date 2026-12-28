@@ -1,7 +1,6 @@
 use std::{
-    collections::BTreeMap,
-    ffi::CString,
-    fmt, fs,
+    ffi::{CString, OsStr, OsString},
+    fmt,
     path::{Path, PathBuf},
     sync::{
         Mutex, PoisonError,
@@ -13,14 +12,18 @@ use std::{
 
 use ferrmes_plugin_library::unpack;
 use ferrmes_python_sys::StartError;
-use ferrmes_yaml::{Yaml, safe_load};
+use ferrmes_types::Wtf8Buf;
 use pyo3::{
     exceptions::{PyException, PySystemExit},
     prelude::*,
     types::{PyCFunction, PyDict, PyTuple},
 };
 
-use crate::{LOG, settings::Settings};
+use crate::{
+    LOG,
+    settings::Settings,
+    value::{PythonText, Value},
+};
 
 const DEFAULT_TIMEOUT: f64 = 10.0;
 const LONGEST_TIMEOUT: f64 = 600.0;
@@ -50,11 +53,11 @@ pub struct Loader {
 /// A plugin that is not loaded yet, with its `PluginManifest` for Python.
 pub(crate) struct Manifest {
     /// YAML can give a value that is no text, and then no list in the settings means it.
-    pub(crate) name: Yaml,
-    pub(crate) key: Yaml,
+    pub(crate) name: Value,
+    pub(crate) key: Value,
     pub(crate) kind: String,
     pub(crate) version: String,
-    pub(crate) description: Yaml,
+    pub(crate) description: Value,
     pub(crate) object: Py<PyAny>,
 }
 
@@ -74,7 +77,7 @@ impl Registry {
     }
 
     /// The name of the profile that leads to this home now. Hermes looks again before each plugin.
-    pub(crate) fn owner_home(&self) -> Result<String, PluginError> {
+    pub(crate) fn owner_home(&self) -> Result<OsString, PluginError> {
         Python::attach(|python| Ok(self.0.call_method0(python, "owner_home")?.extract(python)?))
     }
 
@@ -97,7 +100,7 @@ impl Registry {
         })
     }
 
-    pub(crate) fn hooks(&self) -> Result<BTreeMap<String, usize>, PluginError> {
+    pub(crate) fn hooks(&self) -> Result<Vec<(Value, usize)>, PluginError> {
         Python::attach(|python| {
             Ok(self
                 .0
@@ -154,10 +157,10 @@ impl Loader {
     /// Reads one `plugin.yaml` with the code of Hermes. A file that is wrong gives a warning in the log and no plugin.
     pub(crate) fn manifest(
         &self,
-        home: &str,
+        home: &OsStr,
         file: &Path,
         folder: &Path,
-        category: &str,
+        category: &OsStr,
     ) -> Result<Option<Manifest>, PluginError> {
         Python::attach(|python| {
             let object = self.module.call_method1(
@@ -168,39 +171,16 @@ impl Loader {
             if object.is_none(python) {
                 return Ok(None);
             }
-            let text = |name: &str| -> PyResult<String> {
-                let value = object.bind(python).getattr(name)?;
-                Ok(value.str()?.to_string_lossy().into_owned())
-            };
-            let (kind, version) = (text("kind")?, text("version")?);
-            let data = match fs::read_to_string(file)
-                .map_err(|error| error.to_string())
-                .and_then(|text| {
-                    safe_load(text.strip_prefix('\u{feff}').unwrap_or(&text))
-                        .map_err(|error| error.to_string())
-                }) {
-                Ok(data) => data,
-                Err(error) => {
-                    tracing::warn!(target: LOG, "Failed to parse {}: {error}", file.display());
-                    return Ok(None);
-                }
-            };
-            let folder = folder.file_name().unwrap_or_default().to_string_lossy();
-            let value = |name, default: &str| {
-                let value = data.get(name).cloned();
-                value.unwrap_or_else(|| Yaml::Text(default.into()))
-            };
-            let name = value("name", &folder);
+            let (name, key, description, kind, version) = self
+                .module
+                .call_method1(python, "description", (&object,))?
+                .extract(python)?;
             Ok(Some(Manifest {
-                key: if category.is_empty() {
-                    name.clone()
-                } else {
-                    Yaml::Text(format!("{category}/{folder}"))
-                },
                 name,
+                key,
                 kind,
                 version,
-                description: value("description", ""),
+                description,
                 object,
             }))
         })
@@ -208,34 +188,34 @@ impl Loader {
 
     /// The manifests that count, in the order in which Hermes looks at them. A later one with the same key wins.
     pub(crate) fn winners(&self, manifests: Vec<Manifest>) -> Result<Vec<Manifest>, PluginError> {
-        let order = Python::attach(|python| {
+        self.choose("winners", manifests)
+    }
+
+    /// The order in which the plugins load: first those that another one needs.
+    pub(crate) fn load_order(
+        &self,
+        manifests: Vec<Manifest>,
+    ) -> Result<Vec<Manifest>, PluginError> {
+        self.choose("load_order", manifests)
+    }
+
+    /// The manifests at the places that a function of `loader.py` gives.
+    fn choose(
+        &self,
+        function: &str,
+        manifests: Vec<Manifest>,
+    ) -> Result<Vec<Manifest>, PluginError> {
+        let places = Python::attach(|python| {
             let objects: Vec<_> = manifests.iter().map(|manifest| &manifest.object).collect();
             self.module
-                .call_method1(python, "winners", (objects,))?
+                .call_method1(python, function, (objects,))?
                 .extract::<Vec<usize>>(python)
         })?;
         let mut manifests: Vec<_> = manifests.into_iter().map(Some).collect();
-        Ok(order
+        Ok(places
             .into_iter()
-            .filter_map(|index| manifests.get_mut(index)?.take())
+            .filter_map(|place| manifests.get_mut(place)?.take())
             .collect())
-    }
-
-    /// The keys in the order in which the plugins load: first those that another one needs.
-    pub(crate) fn load_order(
-        &self,
-        plugins: &BTreeMap<String, Manifest>,
-    ) -> Result<Vec<String>, PluginError> {
-        Python::attach(|python| {
-            let manifests = PyDict::new(python);
-            for (key, manifest) in plugins {
-                manifests.set_item(key, &manifest.object)?;
-            }
-            let order =
-                self.module
-                    .call_method1(python, "resolve_plugin_load_order", (manifests,))?;
-            Ok(order.extract(python)?)
-        })
     }
 
     /// Imports a plugin and calls its `register(ctx)`. The inner result has its hooks, or why it did not load.
@@ -244,15 +224,15 @@ impl Loader {
         registry: &Registry,
         manifest: &Manifest,
         settings: &Settings,
-    ) -> Result<Result<Vec<String>, String>, PluginError> {
+    ) -> Result<Result<Vec<Value>, Wtf8Buf>, PluginError> {
         let home = registry.owner_home()?;
-        let refused: Option<String> = Python::attach(|python| {
+        let refused: Option<PythonText> = Python::attach(|python| {
             self.module
                 .call_method1(python, "requires_hermes_error", (&manifest.object,))?
                 .extract(python)
         })?;
-        if let Some(reason) = refused {
-            tracing::warn!(target: LOG, "Plugin '{}' skipped: {reason}", manifest.key.to_text());
+        if let Some(PythonText(reason)) = refused {
+            tracing::warn!(target: LOG, "Plugin '{}' skipped: {reason}", manifest.key);
             return Ok(Err(reason));
         }
         let context = Python::attach(|python| {
@@ -266,6 +246,7 @@ impl Loader {
         } else {
             self.run(manifest, home, &context, settings)?
         };
+        let dispose = || Python::attach(|python| context.call_method0(python, "dispose"));
         let error = match outcome {
             Outcome::Returned(Ok(true)) => {
                 let hooks = Python::attach(|python| {
@@ -274,23 +255,32 @@ impl Loader {
                 return Ok(Ok(hooks));
             }
             Outcome::Returned(Ok(false)) => {
-                tracing::warn!(target: LOG, "Plugin '{}' has no register() function", manifest.name.to_text());
+                tracing::warn!(target: LOG, "Plugin '{}' has no register() function", manifest.name);
                 return Ok(Err("no register() function".into()));
             }
-            Outcome::Returned(Err(error)) => Python::attach(|python| {
-                let is_failure = error.is_instance_of::<PyException>(python)
-                    || error.is_instance_of::<PySystemExit>(python);
+            Outcome::Returned(Err(error)) => {
+                let is_failure = Python::attach(|python| {
+                    error.is_instance_of::<PyException>(python)
+                        || error.is_instance_of::<PySystemExit>(python)
+                });
                 if !is_failure {
-                    return Err(error);
+                    return Err(error.into());
                 }
-                self.module
-                    .call_method1(python, "load_error_text", (error.value(python),))?
-                    .extract(python)
-            })?,
-            Outcome::TooLate(error) => error,
+                // Before the text of the error: it is code of the plugin, and can fail too.
+                dispose()?;
+                Python::attach(|python| {
+                    self.module
+                        .call_method1(python, "load_error_text", (error.value(python),))?
+                        .extract::<PythonText>(python)
+                })?
+                .0
+            }
+            Outcome::TooLate(error) => {
+                dispose()?;
+                error.into()
+            }
         };
-        Python::attach(|python| context.call_method0(python, "dispose"))?;
-        tracing::warn!(target: LOG, "Failed to load plugin '{}': {error}", manifest.name.to_text());
+        tracing::warn!(target: LOG, "Failed to load plugin '{}': {error}", manifest.name);
         Ok(Err(error))
     }
 
@@ -298,7 +288,7 @@ impl Loader {
     fn run(
         &self,
         manifest: &Manifest,
-        home: String,
+        home: OsString,
         context: &Py<PyAny>,
         settings: &Settings,
     ) -> Result<Outcome, PluginError> {
@@ -329,7 +319,7 @@ impl Loader {
 
         let (sender, receiver) = mpsc::channel();
         let thread = thread::Builder::new()
-            .name(format!("plugin-load:{}", manifest.key.to_text()))
+            .name(format!("plugin-load:{}", manifest.key))
             // The receiver is gone when the plugin returns too late.
             .spawn(move || drop(sender.send(work())))
             .map_err(PluginError::Thread)?;
@@ -395,7 +385,7 @@ impl Loader {
 
 /// Takes a line that the copied code of Hermes writes with `logging`, with the number of its level.
 fn write_log(arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>) -> PyResult<()> {
-    let (level, line): (u8, String) = arguments.extract()?;
+    let (level, PythonText(line)): (u8, PythonText) = arguments.extract()?;
     match level {
         40.. => tracing::error!(target: LOG, "{line}"),
         30.. => tracing::warn!(target: LOG, "{line}"),

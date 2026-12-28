@@ -5,7 +5,6 @@
 `ferrmes_library` has to be imported before.
 """
 
-import collections
 import contextvars
 import graphlib
 import hashlib
@@ -56,13 +55,20 @@ MISSING = frozenset("""
 """.split())
 
 
+# The name of the class of a value, or None for a text, and its text.
+Shown = tuple[str | None, str]
+
+
 class LogHandler(logging.Handler):
     def __init__(self, write: Callable[[int, str], None]):
         super().__init__()
         self.write = write
 
     def emit(self, record: logging.LogRecord) -> None:
-        self.write(record.levelno, record.getMessage())
+        try:
+            self.write(record.levelno, record.getMessage())
+        except Exception:  # The value of a plugin in the line can fail. Hermes prints that error, and the plugin goes on.
+            self.handleError(record)
 
 
 def send_log_to(write: Callable[[int, str], None]) -> None:
@@ -96,7 +102,9 @@ class Registry:
         home = home.absolute()
         self.scope_key = hermes_home_key(home)
         _NAMED_HOMES.setdefault(self.scope_key, home)
-        self.hooks: list[tuple[str, Callable]] = []
+        # Each function with its key. Functions of the same hook share the object that is the key.
+        self.hooks: list[tuple[HookKey, Callable]] = []
+        self.registered = 0  # how many functions came until now
         self.names: dict[str, str] = {}  # the key and the name of each plugin that is on
         # The thread of a plugin that took too long can change the hooks while another plugin loads. The loader waits for
         # this lock at the end of the time, so no code of a plugin may run under it, also no hash of a name.
@@ -130,21 +138,53 @@ class Registry:
         keys = [manifest.key or manifest.name for manifest in manifests]
         return sorted(range(len(keys)), key=keys.__getitem__)
 
-    def hook_counts(self) -> dict[str, int]:
+    def hook_counts(self) -> list[tuple[Shown, int]]:
         with self.lock:
-            names = [name for name, _ in self.hooks]
-        return dict(collections.Counter(names))
+            keys = [key for key, _ in self.hooks]
+        counts: dict[int, tuple[Shown, int]] = {}
+        for key in keys:
+            counts[id(key)] = (key.shown, counts.get(id(key), (None, 0))[1] + 1)
+        return list(counts.values())
 
 
-def _hook_text(name: object) -> str:
-    """The name without code of the plugin. A plugin can give a class of its own, or a value that is no text."""
-    text = str.__str__(name) if issubclass(type(name), str) else str(name)
-    return text.encode("utf-8", "replace").decode("utf-8")  # Rust has no half of a surrogate pair.
+def shown(value: object) -> Shown:
+    if issubclass(type(value), str):
+        return None, str.__str__(value)  # Not `str(value)`: a plugin can give a class of its own.
+    try:
+        text = str(value)
+    except Exception:
+        text = object.__repr__(value)
+    return type(value).__name__, text
+
+
+class HookKey:
+    """The name of a hook as the key of a dict has it. A plugin can write the hash, the equality and the text of a name,
+    so all of them run before the lock."""
+
+    def __init__(self, name: object):
+        self.name = name
+        self.hash = hash(name)
+        self.shown = shown(name)
+
+    def is_same(self, new: HookKey) -> bool:
+        return self.hash == new.hash and bool(self.name is new.name or self.name == new.name)
+
+
+def description(manifest: PluginManifest) -> tuple[Shown, Shown, Shown, str, str]:
+    """What Rust knows about a plugin. It comes from the manifest that the plugin gets: the file can change."""
+    return (shown(manifest.name), shown(manifest.key or manifest.name), shown(manifest.description),
+            str(manifest.kind), str(manifest.version))
 
 
 def winners(manifests: list[PluginManifest]) -> list[int]:
     """The last manifest for each key, in the order of Hermes. YAML can give a key that is no text."""
     return list({manifest.key or manifest.name: index for index, manifest in enumerate(manifests)}.values())
+
+
+def load_order(manifests: list[PluginManifest]) -> list[int]:
+    places = {manifest.key or manifest.name: index for index, manifest in enumerate(manifests)}
+    order = resolve_plugin_load_order({key: manifests[index] for key, index in places.items()})
+    return [places[key] for key in order]
 
 
 def _profile_names_beside(named: Path) -> list[Path]:
@@ -165,7 +205,7 @@ class PluginContext:
     def __init__(self, manifest: PluginManifest, registry: Registry):
         self.manifest = manifest
         self._registry = registry
-        self._registrations: list[tuple[str, PluginRegistration]] = []
+        self._registrations: list[tuple[HookKey, PluginRegistration]] = []
         self._load_abandoned = False
 
     def __getattr__(self, name: str) -> object:
@@ -189,17 +229,29 @@ class PluginContext:
         if hook_name not in VALID_HOOKS:
             logger.warning("Plugin '%s' registered unknown %s '%s' (valid: %s)", self.manifest.name, "hook",
                            hook_name, ", ".join(sorted(VALID_HOOKS)))
-        text = _hook_text(hook_name)
-        registration = PluginRegistration(
-            kind="hook", key=hook_name, release=lambda: self._remove(text, callback), plugin_key=self.plugin_id)
-        registration._on_dispose = self._forget
-        with self._registry.lock:
-            # Again: the time can end after the first look, and then `dispose` would not see this hook.
-            is_in_time = not self._load_abandoned
-            if is_in_time:
-                self._registry.hooks.append((text, callback))
-                self._registrations.append((text, registration))
-        if not is_in_time:
+        registry = self._registry
+        plugin_id = self.plugin_id
+        key = HookKey(hook_name)
+        entry = None
+        while entry is None:
+            with registry.lock:
+                registered = registry.registered
+                known = [one for one, _ in registry.hooks]
+            key = next((one for one in known if one.is_same(key)), key)
+            with registry.lock:
+                # Again: the time can end after the first look, and then `dispose` would not see this hook.
+                if self._load_abandoned:
+                    break
+                if registry.registered != registered:
+                    continue  # Another thread was faster, maybe with the same name.
+                registry.registered += 1
+                entry = (key, callback)
+                registration = PluginRegistration(
+                    kind="hook", key=hook_name, release=lambda: self._remove(entry), plugin_key=plugin_id)
+                registration._on_dispose = self._forget
+                registry.hooks.append(entry)
+                self._registrations.append((key, registration))
+        if entry is None:
             self._is_abandoned("register_hook")
             return None
         if hold_stream and hook_name != STREAM_HOLDING_HOOK:
@@ -214,25 +266,21 @@ class PluginContext:
             logger.warning("Plugin '%s' called %s() after its load timed out; ignored", self.manifest.name, function)
         return self._load_abandoned
 
-    def _remove(self, text: str, callback: Callable) -> None:
-        removed = None  # It lives until the lock is free again: a callback can have code for its end.
+    def _remove(self, entry: tuple[HookKey, Callable]) -> None:
         with self._registry.lock:
             hooks = self._registry.hooks
-            # The last one, by identity: a callback can have an equality of its own.
-            for index in range(len(hooks) - 1, -1, -1):
-                if hooks[index][0] == text and hooks[index][1] is callback:
-                    removed = hooks.pop(index)
-                    break
-        del removed
+            index = next((index for index, one in enumerate(hooks) if one is entry), None)
+            if index is not None:
+                del hooks[index]
 
     def _forget(self, registration: PluginRegistration) -> None:
         with self._registry.lock:
             self._registrations[:] = [one for one in self._registrations if one[1] is not registration]
 
-    def loaded(self) -> list[str]:
+    def loaded(self) -> list[Shown]:
         """The plugin is on. Gives the names of its hooks."""
         self._registry.turned_on(self.manifest)
-        return [name for name, _ in self._registrations]
+        return [key.shown for key, _ in self._registrations]
 
     def abandon(self) -> None:
         """The plugin took too long. Its thread can still run, and what it registers from now on has no effect."""

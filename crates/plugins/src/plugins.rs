@@ -1,9 +1,6 @@
-use std::{
-    collections::{BTreeMap, HashSet},
-    path::Path,
-};
+use std::{collections::HashSet, path::Path};
 
-use ferrmes_yaml::Yaml;
+use ferrmes_types::Wtf8Buf;
 use pyo3::{Py, PyAny};
 
 use crate::{
@@ -11,23 +8,24 @@ use crate::{
     gate::{self, Gate},
     python::{Loader, Manifest, PluginError, Registry},
     settings::Settings,
+    value::Value,
 };
 
 /// One plugin that the loader found, with the values that `hermes plugins list` shows.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plugin {
     /// A text, or another value that `plugin.yaml` gives.
-    pub name: Yaml,
+    pub name: Value,
     /// The name in the settings and in `ctx.plugin_id`: `category/folder`, or the name of the plugin.
-    pub key: Yaml,
+    pub key: Value,
     pub kind: String,
     pub version: String,
-    pub description: Yaml,
+    pub description: Value,
     pub enabled: bool,
     /// The hooks that it registered, in that order.
-    pub hooks: Vec<String>,
+    pub hooks: Vec<Value>,
     /// Why it did not load, in the words of Hermes.
-    pub error: Option<String>,
+    pub error: Option<Wtf8Buf>,
 }
 
 /// The plugins of one home, and what they registered.
@@ -54,12 +52,12 @@ impl Plugins {
             .collect())
     }
 
-    /// The registered hooks, and how many functions wait for each one.
+    /// The registered hooks, and how many functions wait for each one. The number 5 and the text `5` are two hooks.
     ///
     /// # Errors
     ///
     /// Returns an error when Python fails.
-    pub fn hooks(&self) -> Result<BTreeMap<String, usize>, PluginError> {
+    pub fn hooks(&self) -> Result<Vec<(Value, usize)>, PluginError> {
         self.registry.hooks()
     }
 }
@@ -86,12 +84,10 @@ impl Loader {
             .iter()
             .filter_map(|manifest| gate::name_in_lists(&manifest.key).map(str::to_owned))
             .collect();
-        let mut waiting = BTreeMap::new();
+        let mut waiting = Vec::new();
         for manifest in manifests {
             match gate::decide(&manifest, &keys, settings) {
-                Gate::Load => {
-                    waiting.insert(manifest.key.to_text(), manifest);
-                }
+                Gate::Load => waiting.push(manifest),
                 Gate::Skip { enabled, error } => {
                     if enabled {
                         registry.turned_on(&manifest)?;
@@ -101,10 +97,7 @@ impl Loader {
                 }
             }
         }
-        for name in self.load_order(&waiting)? {
-            let Some(manifest) = waiting.remove(&name) else {
-                continue;
-            };
+        for manifest in self.load_order(waiting)? {
             let loaded = match self.load(&registry, &manifest, settings)? {
                 Ok(hooks) => plugin(&manifest, true, hooks, None),
                 Err(error) => plugin(&manifest, false, Vec::new(), Some(error)),
@@ -123,7 +116,7 @@ impl Loader {
     }
 }
 
-fn plugin(manifest: &Manifest, enabled: bool, hooks: Vec<String>, error: Option<String>) -> Plugin {
+fn plugin(manifest: &Manifest, enabled: bool, hooks: Vec<Value>, error: Option<Wtf8Buf>) -> Plugin {
     Plugin {
         name: manifest.name.clone(),
         key: manifest.key.clone(),

@@ -18,12 +18,37 @@ import time
 from pathlib import Path
 
 
+def plain(value: object) -> object:
+    """JSON for a value of a plugin. A text with half of a surrogate pair and a value that is no text get a map."""
+    if value is None or isinstance(value, bool | int):
+        return value
+    if isinstance(value, dict):
+        return {name: plain(one) for name, one in value.items()}
+    if isinstance(value, list | tuple):
+        return [plain(one) for one in value]
+    text = str(value)
+    escaped = text.encode("utf-8", "backslashreplace").decode("utf-8")
+    return text if text == escaped else {"escaped": escaped}
+
+
+def typed(value: object) -> object:
+    return plain(value) if isinstance(value, str) else {"class": type(value).__name__, "text": plain(str(value))}
+
+
+def real_path(path: str) -> str:
+    """`%FF` is a byte that is no text."""
+    return os.fsdecode(path.encode().replace(b"%FF", b"\xff"))
+
+
 def record(home: Path, case: dict) -> dict:
     lines = []
 
     class Handler(logging.Handler):
         def emit(self, line: logging.LogRecord) -> None:
-            lines.append([line.levelname, line.getMessage()])
+            try:
+                lines.append([line.levelname, line.getMessage()])
+            except Exception:  # as each handler of `logging` does
+                self.handleError(line)
 
     logger = logging.getLogger("hermes_cli.plugins")
     logger.setLevel(logging.INFO)
@@ -44,13 +69,14 @@ def record(home: Path, case: dict) -> dict:
             time.sleep(0.01)
     ran = home / "ran"
     try:
-        plugins = manager.list_plugins()
+        plugins = [plugin | {name: typed(plugin[name]) for name in ("name", "key", "description")}
+                   for plugin in manager.list_plugins()]
     except TypeError as raised:
         plugins = f"TypeError: {raised}"
     return {
         "error": error,
         "plugins": plugins,
-        "hooks": {name: len(callbacks) for name, callbacks in manager._hooks.items()},
+        "hooks": [[typed(name), len(callbacks)] for name, callbacks in manager._hooks.items()],
         "log": lines,
         "ran": ran.read_text().splitlines() if ran.exists() else [],
     }
@@ -115,7 +141,7 @@ def main() -> None:
         with tempfile.TemporaryDirectory() as folder:
             home = Path(folder).resolve() / "home"
             for path, text in case["files"].items():
-                file = home / path
+                file = home / real_path(path)
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_text(text, encoding="utf-8")
             closed = home / case["closed"] if "closed" in case else None
@@ -153,7 +179,7 @@ def main() -> None:
 
 if sys.argv[1] == "case":
     # A plugin that hangs would keep the process.
-    print(json.dumps(record(Path(os.environ["HERMES_HOME"]), json.loads(sys.argv[2])), default=str), flush=True)
+    print(json.dumps(plain(record(Path(os.environ["HERMES_HOME"]), json.loads(sys.argv[2])))), flush=True)
     os._exit(0)
 if sys.argv[1] == "moves":
     print(json.dumps(record_moves(Path(sys.argv[2]).resolve())), flush=True)

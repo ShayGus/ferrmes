@@ -23,9 +23,9 @@ const FOREIGN: [&str; 5] = [
 /// `scan_directory`: the plugins in `<folder>/<name>`, and one level deeper in `<folder>/<category>/<name>`.
 pub(crate) fn scan(
     loader: &Loader,
-    home: &str,
+    home: &OsStr,
     folder: &Path,
-    category: Option<&str>,
+    category: Option<&OsStr>,
 ) -> Result<Vec<Manifest>, PluginError> {
     let mut found = Vec::new();
     if !folder.is_dir() {
@@ -44,12 +44,8 @@ pub(crate) fn scan(
         }
     };
     for child in children {
-        let name = child
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
-        if is_skipped(&name) || !child.is_dir() {
+        let name = child.file_name().unwrap_or_default();
+        if is_skipped(&name.to_string_lossy()) || !child.is_dir() {
             continue;
         }
         let file = ["plugin.yaml", "plugin.yml"]
@@ -66,7 +62,7 @@ pub(crate) fn scan(
                 child.display()
             );
         } else if category.is_none() {
-            found.extend(scan(loader, home, &child, Some(&name))?);
+            found.extend(scan(loader, home, &child, Some(name))?);
         }
     }
     Ok(found)

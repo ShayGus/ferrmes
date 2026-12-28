@@ -275,6 +275,68 @@
    "plugins/number/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import number\")\n\n\ndef register(ctx):\n    say(\"number\")\n    ctx.register_hook(5, print)\n"
   }
  },
+ "hooks with the same text": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"good\", \"keys\"]}\n",
+   "plugins/good/plugin.yaml": "name: \"good\"\nversion: \"0.1.0\"\ndescription: \"Test plugin good\"\n",
+   "plugins/good/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import good\")\n\n\ndef register(ctx):\n    say(\"good\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n",
+   "plugins/keys/plugin.yaml": "name: \"keys\"\nversion: \"0.1.0\"\ndescription: \"Test plugin keys\"\n",
+   "plugins/keys/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import keys\")\n\n\ndef register(ctx):\n    say(\"keys\")\n    ctx.register_hook(5, print)\n    number = ctx.register_hook(5.0, len)\n    text = ctx.register_hook(\"5\", print)\n    ctx.register_hook(\"5\", len)\n    ctx.register_hook(\"half \\ud800\", print)\n    ctx.register_hook(\"half ?\", print)\n    ctx.register_hook(True, print)\n    ctx.register_hook(1, print)\n    text.dispose()\n    number.dispose()\n"
+  }
+ },
+ "one function twice for a hook": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"twice\"]}\n",
+   "plugins/twice/plugin.yaml": "name: \"twice\"\nversion: \"0.1.0\"\ndescription: \"Test plugin twice\"\n",
+   "plugins/twice/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import twice\")\n\n\ndef register(ctx):\n    say(\"twice\")\n    first = ctx.register_hook(\"post_tool_call\", print)\n    ctx.register_hook(\"post_tool_call\", print)\n    first.dispose()\n    first.dispose()\n"
+  }
+ },
+ "names of hooks that fail": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"a_good\", \"equality\", \"no_text\", \"z_good\"]}\n",
+   "plugins/a_good/plugin.yaml": "name: \"a_good\"\nversion: \"0.1.0\"\ndescription: \"Test plugin a_good\"\n",
+   "plugins/a_good/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import a_good\")\n\n\ndef register(ctx):\n    say(\"a_good\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n",
+   "plugins/z_good/plugin.yaml": "name: \"z_good\"\nversion: \"0.1.0\"\ndescription: \"Test plugin z_good\"\n",
+   "plugins/z_good/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import z_good\")\n\n\ndef register(ctx):\n    say(\"z_good\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n",
+   "plugins/equality/plugin.yaml": "name: \"equality\"\nversion: \"0.1.0\"\ndescription: \"Test plugin equality\"\n",
+   "plugins/equality/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import equality\")\n\n\nclass Name:\n    def __hash__(self):\n        return hash(\"post_tool_call\")\n\n    def __eq__(self, other):\n        raise ValueError(\"no equality\")\n\n\nclass NoText:\n    def __str__(self):\n        raise ValueError(\"no text\")\n\ndef register(ctx):\n    say(\"equality\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n    ctx.register_hook(Name(), print)\n",
+   "plugins/no_text/plugin.yaml": "name: \"no_text\"\nversion: \"0.1.0\"\ndescription: \"Test plugin no_text\"\n",
+   "plugins/no_text/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import no_text\")\n\n\nclass Name:\n    def __hash__(self):\n        return hash(\"post_tool_call\")\n\n    def __eq__(self, other):\n        raise ValueError(\"no equality\")\n\n\nclass NoText:\n    def __str__(self):\n        raise ValueError(\"no text\")\n\ndef register(ctx):\n    say(\"no_text\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n    ctx.register_hook(NoText(), print).dispose()\n    say('goes on')\n"
+  }
+ },
+ "half a character in an error": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"a_bad\", \"b_half_exit\", \"good\", \"needs\"]}\n",
+   "plugins/good/plugin.yaml": "name: \"good\"\nversion: \"0.1.0\"\ndescription: \"Test plugin good\"\n",
+   "plugins/good/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import good\")\n\n\ndef register(ctx):\n    say(\"good\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n",
+   "plugins/a_bad/plugin.yaml": "name: \"a_bad\"\nversion: \"0.1.0\"\ndescription: \"Test plugin a_bad\"\n",
+   "plugins/a_bad/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import a_bad\")\n\n\ndef register(ctx):\n    say(\"a_bad\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n    raise ValueError(\"bad \\ud800 text\")\n",
+   "plugins/b_half_exit/plugin.yaml": "name: \"b_half_exit\"\nversion: \"0.1.0\"\ndescription: \"Test plugin b_half_exit\"\n",
+   "plugins/b_half_exit/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import b_half_exit\")\n\n\ndef register(ctx):\n    say(\"b_half_exit\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n    raise SystemExit(\"\\udfff\")\n",
+   "plugins/needs/plugin.yaml": "name: \"needs\"\nversion: \"0.1.0\"\ndescription: \"half \\udfff\"\nrequires_hermes: \">=99,\\ud800\"\n",
+   "plugins/needs/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import needs\")\n\n\ndef register(ctx):\n    say(\"needs\")\n    pass\n"
+  }
+ },
+ "an error without a text": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"good\", \"worse\"]}\n",
+   "plugins/good/plugin.yaml": "name: \"good\"\nversion: \"0.1.0\"\ndescription: \"Test plugin good\"\n",
+   "plugins/good/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import good\")\n\n\ndef register(ctx):\n    say(\"good\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n",
+   "plugins/worse/plugin.yaml": "name: \"worse\"\nversion: \"0.1.0\"\ndescription: \"Test plugin worse\"\n",
+   "plugins/worse/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import worse\")\n\n\nclass Worse(Exception):\n    def __str__(self):\n        raise ValueError('worse')\n\ndef register(ctx):\n    say(\"worse\")\n    raise Worse()\n"
+  }
+ },
+ "folders with a name that is no text": {
+  "files": {
+   "config.yaml": "plugins: {\"enabled\": [\"good\", \"inside\"]}\n",
+   "plugins/good/plugin.yaml": "name: \"good\"\nversion: \"0.1.0\"\ndescription: \"Test plugin good\"\n",
+   "plugins/good/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import good\")\n\n\ndef register(ctx):\n    say(\"good\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n",
+   "plugins/name%FF/plugin.yaml": "version: 1\n",
+   "plugins/name%FF/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import name%FF\")\n\n\ndef register(ctx):\n    say(\"name%FF\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n",
+   "plugins/group%FF/inside/plugin.yaml": "name: \"inside\"\nversion: \"0.1.0\"\ndescription: \"Test plugin inside\"\n",
+   "plugins/group%FF/inside/__init__.py": "from hermes_constants import get_hermes_home\n\n\ndef say(text):\n    with open(get_hermes_home() / \"ran\", \"a\") as file:\n        print(text, file=file)\n\n\nsay(\"import inside\")\n\n\ndef register(ctx):\n    say(\"inside\")\n    ctx.register_hook(\"post_tool_call\", lambda **values: None)\n    say(ascii(ctx.plugin_id))\n"
+  }
+ },
  "version of hermes": {
   "files": {
    "config.yaml": "plugins: {\"enabled\": [\"old\", \"fits\", \"new\", \"odd\"]}\n",

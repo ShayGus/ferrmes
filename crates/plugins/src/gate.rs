@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
-use ferrmes_yaml::Yaml;
+use ferrmes_types::Wtf8Buf;
 
-use crate::{LOG, python::Manifest, settings::Settings};
+use crate::{LOG, python::Manifest, settings::Settings, value::Value};
 
 /// Hermes took these plugins into its own code.
 const RELAY: [&str; 2] = ["nemo_relay", "observability/nemo_relay"];
@@ -13,17 +13,17 @@ pub(crate) enum Gate {
     Load,
     Skip {
         enabled: bool,
-        error: Option<String>,
+        error: Option<Wtf8Buf>,
     },
 }
 
 /// `keys` are the keys of all plugins. An entry of a list that is the key of a plugin never names another one.
 pub(crate) fn decide(manifest: &Manifest, keys: &HashSet<String>, settings: &Settings) -> Gate {
-    let skip = |error: String| Gate::Skip {
+    let skip = |error: &str| Gate::Skip {
         enabled: false,
-        error: Some(error),
+        error: Some(error.into()),
     };
-    let key = manifest.key.to_text();
+    let key = &manifest.key;
     let name = name_in_lists(&manifest.name).filter(|name| !keys.contains(*name));
     let names = [name_in_lists(&manifest.key), name];
     let is_in = |list: &HashSet<String>| names.iter().flatten().any(|name| list.contains(*name));
@@ -35,7 +35,7 @@ pub(crate) fn decide(manifest: &Manifest, keys: &HashSet<String>, settings: &Set
              plugins.toml, or use {RELAY_SETTING} for an explicit user-file override"
         );
         tracing::warn!(target: LOG, "Refusing to load removed Hermes Relay plugin '{key}'; {error}");
-        return skip(error);
+        return skip(&error);
     }
     if is_in(&settings.disabled) {
         if is_enabled {
@@ -44,15 +44,13 @@ pub(crate) fn decide(manifest: &Manifest, keys: &HashSet<String>, settings: &Set
                 "Plugin '{key}' is listed in both plugins.enabled and plugins.disabled; the disable wins and it will \
                  not load — remove it from one of the two lists"
             );
-            return skip(
-                "listed in both plugins.enabled and plugins.disabled — disabled wins".into(),
-            );
+            return skip("listed in both plugins.enabled and plugins.disabled — disabled wins");
         }
-        return skip("disabled via config".into());
+        return skip("disabled via config");
     }
     match manifest.kind.as_str() {
         "exclusive" => {
-            return skip("exclusive plugin — activate via <category>.provider config".into());
+            return skip("exclusive plugin — activate via <category>.provider config");
         }
         // Another part of Hermes loads it.
         "model-provider" => {
@@ -64,18 +62,22 @@ pub(crate) fn decide(manifest: &Manifest, keys: &HashSet<String>, settings: &Set
         _ => {}
     }
     if !is_enabled {
-        return skip(format!(
-            "not enabled in config (run `hermes plugins enable {key}` to activate)"
-        ));
+        let mut error = Wtf8Buf::from("not enabled in config (run `hermes plugins enable ");
+        error.push_wtf8(key.text());
+        error.push_str("` to activate)");
+        return Gate::Skip {
+            enabled: false,
+            error: Some(error),
+        };
     }
     Gate::Load
 }
 
 /// `plugin_identity`: a list in the settings can mean only a text.
-pub(crate) fn name_in_lists(name: &Yaml) -> Option<&str> {
+pub(crate) fn name_in_lists(name: &Value) -> Option<&str> {
     match name {
-        Yaml::Text(text) if !text.trim().is_empty() => Some(text),
-        _ => None,
+        Value::Text(text) => text.as_str().ok().filter(|text| !text.trim().is_empty()),
+        Value::Other { .. } => None,
     }
 }
 

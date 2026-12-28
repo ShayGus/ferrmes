@@ -8,10 +8,14 @@
 
 use std::{
     collections::BTreeMap,
+    ffi::OsStr,
     fs,
     io::{self, Write},
     mem,
-    os::unix::fs::{PermissionsExt, symlink},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{PermissionsExt, symlink},
+    },
     path::{Path, PathBuf},
     process::Command,
     sync::{LazyLock, Mutex},
@@ -20,7 +24,8 @@ use std::{
 };
 
 use ferrmes_plugin_library::REQUIREMENTS;
-use ferrmes_plugins::{Loader, PluginError, Settings};
+use ferrmes_plugins::{Loader, PluginError, Settings, Value as Given};
+use ferrmes_types::Wtf8;
 use ferrmes_yaml::{Yaml, safe_load};
 use pretty_assertions::assert_eq;
 use pyo3::prelude::*;
@@ -123,7 +128,10 @@ fn home(files: &BTreeMap<String, String>, safe_mode: Option<&str>) -> (TempDir, 
     let place = TempDir::new().unwrap();
     let home = place.path().canonicalize().unwrap().join("home");
     for (path, text) in files {
-        let file = home.join(path);
+        // `%FF` in a case is a byte that is no text.
+        let bytes = path.split("%FF").collect::<Vec<_>>();
+        let bytes: Vec<_> = bytes.iter().map(|part| part.as_bytes()).collect();
+        let file = home.join(OsStr::from_bytes(&bytes.join(&0xFF)));
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, text).unwrap();
     }
@@ -131,6 +139,30 @@ fn home(files: &BTreeMap<String, String>, safe_mode: Option<&str>) -> (TempDir, 
         .get("config.yaml")
         .map_or(Yaml::Null, |text| safe_load(text).unwrap());
     (place, home, Settings::new(&config, safe_mode))
+}
+
+/// A text in the form that the script records.
+fn plain(text: &Wtf8) -> Value {
+    if let Ok(text) = text.as_str() {
+        return json!(text);
+    }
+    let escaped: String = text
+        .code_points()
+        .map(|one| {
+            one.to_char().map_or_else(
+                || format!("\\u{:04x}", one.to_u32()),
+                |character| character.to_string(),
+            )
+        })
+        .collect();
+    json!({ "escaped": escaped })
+}
+
+fn typed(value: &Given) -> Value {
+    match value {
+        Given::Text(text) => plain(text),
+        Given::Other { class, text } => json!({"class": class, "text": plain(text)}),
+    }
 }
 
 fn answer(case: &Value) -> Value {
@@ -166,24 +198,29 @@ fn answer(case: &Value) -> Value {
             .into_iter()
             .map(|plugin| {
                 json!({
-                    "name": plugin.name.to_json(),
-                    "key": plugin.key.to_json(),
+                    "name": typed(&plugin.name),
+                    "key": typed(&plugin.key),
                     "kind": plugin.kind,
                     "version": plugin.version,
-                    "description": plugin.description.to_json(),
+                    "description": typed(&plugin.description),
                     "enabled": plugin.enabled,
                     "hooks": plugin.hooks.len(),
-                    "error": plugin.error,
+                    "error": plugin.error.as_deref().map(plain),
                 })
             })
             .collect(),
         Err(PluginError::Python(error)) => json!(error.to_string()),
         Err(error) => unreachable!("{error}"),
     };
+    let hooks = plugins.hooks().unwrap();
+    let hooks: Vec<_> = hooks
+        .iter()
+        .map(|(name, count)| json!([typed(name), count]))
+        .collect();
     let answer = json!({
         "error": null,
         "plugins": list,
-        "hooks": plugins.hooks().unwrap(),
+        "hooks": hooks,
         "log": log,
         "ran": ran.lines().collect::<Vec<_>>(),
     });
@@ -201,7 +238,18 @@ fn of_hermes(answer: &Value) -> Value {
         }
         assert_eq!(plugin.remove("source"), Some(json!("user")));
     }
-    if answer["error"] == "KeyboardInterrupt" || answer["error"] == "TypeError" {
+    for line in answer["log"].as_array_mut().unwrap() {
+        // The log of ferrmes is UTF-8, and shows U+FFFD for half of a surrogate pair.
+        if let Some(escaped) = line[1]["escaped"].as_str() {
+            line[1] = ["\\ud800", "\\udcff", "\\udfff"]
+                .iter()
+                .fold(escaped.to_owned(), |text, half| {
+                    text.replace(half, "\u{fffd}")
+                })
+                .into();
+        }
+    }
+    if answer["error"] != Value::Null {
         // The caller of ferrmes gets the error in place of the plugins.
         let answer = answer.as_object_mut().unwrap();
         answer.remove("plugins");
@@ -247,7 +295,7 @@ fn a_profile_that_moved_loads_as_in_hermes() {
             Ok(plugins) => {
                 let list = plugins.list().unwrap();
                 let on = list.iter().filter(|plugin| plugin.enabled);
-                json!(on.map(|plugin| plugin.name.to_text()).collect::<Vec<_>>())
+                json!(on.map(|plugin| plugin.name.to_string()).collect::<Vec<_>>())
             }
             Err(PluginError::Python(error)) => json!(error.to_string()),
             Err(error) => unreachable!("{error}"),
@@ -307,8 +355,8 @@ fn the_name_of_a_hook_cannot_stop_the_loader() {
     };
     let late = code(0, "(get_hermes_home() / 'done').touch()");
     let mut files: BTreeMap<_, _> = plugin("a_late", &late).into();
-    files.extend(plugin("b_registers", &code(1, "pass")));
-    files.extend(plugin("c_fails", &code(1, "raise ValueError('broken')")));
+    files.extend(plugin("b_registers", &code(2, "pass")));
+    files.extend(plugin("c_fails", &code(2, "raise ValueError('broken')")));
     let good = "def register(ctx):\n    ctx.register_hook('post_tool_call', print)\n";
     files.extend(plugin("d_good", good));
     files.insert(
@@ -323,12 +371,57 @@ fn the_name_of_a_hook_cannot_stop_the_loader() {
     // A name that stops the loader does so for 30 seconds.
     assert!(start.elapsed() < Duration::from_secs(20));
     let list = plugins.list().unwrap();
-    let errors: Vec<_> = list.iter().map(|plugin| plugin.error.as_deref()).collect();
+    let errors: Vec<_> = list
+        .iter()
+        .map(|plugin| plugin.error.as_ref().map(ToString::to_string))
+        .collect();
     let late = "load timed out after 2s (import + register() never returned)";
+    let errors: Vec<_> = errors.iter().map(Option::as_deref).collect();
     assert_eq!(errors, [Some(late), None, Some("broken"), None]);
     let_go_on(&home);
-    let hooks = BTreeMap::from([("post_tool_call".to_owned(), 2)]);
+    let hooks = [(Given::Text("post_tool_call".into()), 2)];
     assert_eq!(plugins.hooks().unwrap(), hooks);
+}
+
+/// Intent: the plan for this part, "loads only enabled plugins". The plugin that the settings let in is the one that loads,
+/// also when its file changes between two looks: this file has another name after the first reader.
+#[test]
+fn the_settings_judge_the_manifest_that_loads() {
+    let code = "def register(ctx):\n    raise ValueError(ctx.manifest.name)\n";
+    let mut files: BTreeMap<_, _> = plugin("changes", code).into();
+    files.insert("config.yaml".into(), "plugins: {enabled: [second]}".into());
+    let (_place, home, settings) = home(&files, None);
+    let file = home.join("plugins/changes/plugin.yaml");
+    let next = home.join("next.yaml");
+    fs::write(&next, "name: second\n").unwrap();
+    fs::remove_file(&file).unwrap();
+    assert!(
+        Command::new("mkfifo")
+            .arg(&file)
+            .status()
+            .unwrap()
+            .success()
+    );
+    thread::spawn(move || {
+        // It waits here for the first reader.
+        let mut pipe = fs::File::create(&file).unwrap();
+        fs::rename(&next, &file).unwrap();
+        pipe.write_all(b"name: first\n").unwrap();
+    });
+    let loader = LOADER.lock().unwrap();
+    let plugins = loader.0.discover(&home, &settings).unwrap();
+    let list = plugins.list().unwrap();
+    let found: Vec<_> = list
+        .iter()
+        .map(|plugin| {
+            (
+                plugin.name.to_string(),
+                plugin.error.as_ref().unwrap().to_string(),
+            )
+        })
+        .collect();
+    let error = "not enabled in config (run `hermes plugins enable first` to activate)";
+    assert_eq!(found, [("first".to_owned(), error.to_owned())]);
 }
 
 fn plugin(name: &str, code: &str) -> [(String, String); 2] {
@@ -373,7 +466,9 @@ fn a_missing_part_of_hermes_stops_the_plugin_with_its_name() {
         let (_place, home, settings) = home(files, None);
         let plugins = LOADER.lock().unwrap().0.discover(&home, &settings).unwrap();
         let list = plugins.list().unwrap();
-        let errors = list.iter().map(|plugin| plugin.error.clone().unwrap());
+        let errors = list
+            .iter()
+            .map(|plugin| plugin.error.as_ref().unwrap().to_string());
         errors.collect::<Vec<_>>()
     };
     assert_eq!(
