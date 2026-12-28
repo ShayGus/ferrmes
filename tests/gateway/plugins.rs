@@ -298,10 +298,19 @@ fn lines_of_plugins(text: &str, loggers: &[String], counts: bool) -> Vec<String>
         }
         // A line without a time belongs to the line before it.
         if counts && (is_known || !line.starts_with("  ")) {
-            found.push(line.to_owned());
+            found.push(without_numbers(line));
         }
     }
     found
+}
+
+/// The number of an open file is another one in each program.
+fn without_numbers(line: &str) -> String {
+    let Some((before, after)) = line.split_once("fd=") else {
+        return line.to_owned();
+    };
+    let after = after.trim_start_matches(|one: char| one.is_ascii_digit());
+    format!("{before}fd=N{after}")
 }
 
 /// Takes the time from a line such as `2026-01-02 03:04:05,678 WARNING name: text`. Returns the rest and the name.

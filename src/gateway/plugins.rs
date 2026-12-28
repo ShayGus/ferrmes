@@ -69,7 +69,13 @@ pub(super) struct Plugins {
     ends: UnboundedSender<PythonEnd>,
 }
 
-/// How code in Python ended the gateway: a hook, or a plugin at a reload.
+/// How a program ends after Ctrl-C.
+const CTRL_C: HookExit = HookExit {
+    code: 0,
+    is_interrupt: true,
+};
+
+/// How code in Python ended the gateway: a hook, or a plugin that loads or unloads.
 #[derive(Debug)]
 pub(super) enum PythonEnd {
     Exit(HookExit),
@@ -144,17 +150,17 @@ impl Search {
         Ok((Self(receiver), FromPython { signals, ends }))
     }
 
-    /// Waits for the plugins. Nothing means that the gateway ends: a plugin raised `KeyboardInterrupt`, or the person
-    /// pressed Ctrl-C. As in Hermes, the first Ctrl-C still waits for the plugins, and the second does not.
+    /// Waits for the plugins. The inner error means that the gateway ends: a plugin raised what is no `Exception`, or the
+    /// person pressed Ctrl-C. As in Hermes, the first Ctrl-C still waits for the plugins, and the second does not.
     pub(super) async fn end(
         self,
         interrupts: &mut Signal,
-    ) -> Result<Option<Arc<Plugins>>, PythonError> {
+    ) -> Result<Result<Arc<Plugins>, PythonEnd>, PythonError> {
         let mut search = pin!(async {
             let plugins = self.0.await.unwrap_or(Err(PythonError::Ended))?;
             let search = tokio::task::spawn_blocking(move || {
-                let goes_on = plugins.search_for_settings();
-                goes_on.then(|| Arc::new(plugins))
+                plugins.search_for_settings()?;
+                Ok(Arc::new(plugins))
             });
             search.await.map_err(PythonError::Task)
         });
@@ -165,11 +171,14 @@ impl Search {
                 biased;
                 _ = interrupts.recv() => {
                     if was_interrupted {
-                        return Ok(None);
+                        return Ok(Err(PythonEnd::Exit(CTRL_C)));
                     }
                     was_interrupted = true;
                 }
-                found = &mut search => return Ok(found?.filter(|_| !was_interrupted)),
+                found = &mut search => {
+                    let found = found?;
+                    return Ok(if was_interrupted { Err(PythonEnd::Exit(CTRL_C)) } else { found });
+                }
             }
         }
     }
@@ -224,18 +233,26 @@ fn without_profile(arguments: impl Iterator<Item = OsString>) -> Vec<OsString> {
 }
 
 impl Plugins {
-    /// Hermes searches again when it reads the settings of the gateway, if the first search failed. Returns whether the
-    /// gateway goes on.
-    fn search_for_settings(&self) -> bool {
+    /// Hermes searches again when it reads the settings of the gateway, if the first search failed. An error ends the
+    /// gateway.
+    fn search_for_settings(&self) -> Result<(), PythonEnd> {
         let Err(error) = self.search() else {
-            return true;
+            return Ok(());
         };
         if !error.is_exception() {
-            return false;
+            return Err(self.end_after(error));
         }
         let text = format!("plugin discovery skipped: {error}");
         self.loader.log_failure("gateway.config", 10, &text, &error);
-        true
+        Ok(())
+    }
+
+    fn end_after(&self, error: PluginError) -> PythonEnd {
+        match self.loader.exit_of(&error) {
+            Ok(Some(exit)) => PythonEnd::Exit(exit),
+            Ok(None) => PythonEnd::Failure(error),
+            Err(error) => PythonEnd::Failure(error),
+        }
     }
 
     /// The last look for plugins, then the hooks and their first event. The gateway serves its clients already. `events`
@@ -243,16 +260,21 @@ impl Plugins {
     ///
     /// Hermes: `_start_recover_previous_run` and `_start_post_connect_services` in `gateway/run_startup.py`.
     pub(super) fn start(&self, events: &TaskTracker, end_the_start: impl FnOnce() -> bool) {
-        if !self.search_at_the_start() {
-            self.loader.interrupt();
+        if let Err(error) = self.search_at_the_start() {
+            if let Ok(Some(_)) = self.loader.exit_of(&error) {
+                // On the loop, so that its tasks end too.
+                self.loader.end_with(&error);
+            } else {
+                drop(self.ends.send(PythonEnd::Failure(error)));
+            }
             return;
         }
         let sent = self.start_hooks(events, end_the_start);
         // The thread of the loop reports a `SystemExit` and a `KeyboardInterrupt`.
         if let Err(error) = sent
-            && error.is_exception()
+            && let end @ PythonEnd::Failure(_) = self.end_after(error)
         {
-            drop(self.ends.send(PythonEnd::Failure(error)));
+            drop(self.ends.send(end));
         }
     }
 
@@ -289,24 +311,20 @@ impl Plugins {
         self.are_hooks_loaded.load(Ordering::Acquire)
     }
 
-    pub(super) fn print_error(&self, error: &PluginError) {
-        self.loader.print_error(error);
-    }
-
-    /// Returns whether the gateway goes on.
+    /// An error ends the gateway.
     ///
     /// Hermes: `_start_register_plugins_relay_hooks` in `gateway/run_startup.py`.
-    fn search_at_the_start(&self) -> bool {
+    fn search_at_the_start(&self) -> Result<(), PluginError> {
         let swept = self.loader.sweep_pending_deletes(&self.home);
         let Err(error) = swept.and_then(|()| self.search()) else {
-            return true;
+            return Ok(());
         };
         if !error.is_exception() {
-            return false;
+            return Err(error);
         }
         let text = "plugin discovery failed at gateway startup";
         self.loader.log_failure("gateway.run", 30, text, &error);
-        true
+        Ok(())
     }
 
     /// Searches, unless an earlier search had a result.
@@ -315,8 +333,13 @@ impl Plugins {
     }
 
     /// Loads the plugins again, and returns what the control socket answers, or the text of the error. `parameters` is
-    /// the JSON of a map. Nothing means that the gateway ends: a plugin raised `KeyboardInterrupt`.
-    pub(super) fn reload(&self, parameters: &str) -> Option<Result<Box<RawValue>, String>> {
+    /// the JSON of a map, and `connection` the number of the socket that they came from. Nothing means that the client gets
+    /// no answer: a plugin raised what is no `Exception`, and some of those errors end the gateway.
+    pub(super) fn reload(
+        &self,
+        parameters: &str,
+        connection: i32,
+    ) -> Option<Result<Box<RawValue>, String>> {
         match self.loader.reload(&self.home, parameters) {
             Ok(answer) => {
                 Some(answer.and_then(|text| {
@@ -324,13 +347,17 @@ impl Plugins {
                 }))
             }
             Err(error) => {
-                // As `asyncio` writes it when a task of a server fails.
-                let text = "Unhandled exception in client_connected_cb";
-                self.loader.log_failure("asyncio", 40, text, &error);
-                self.loader.interrupt();
+                self.loader.fail_connection(&error, connection);
                 None
             }
         }
+    }
+}
+
+/// Prints the error of code in Python that ended the gateway.
+pub(super) fn print_error(error: &PluginError) {
+    if let Some(loader) = LOADER.get() {
+        loader.print_error(error);
     }
 }
 

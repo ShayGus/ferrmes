@@ -222,8 +222,8 @@ enum Ending {
     Restart,
     /// Nobody used the gateway for this time.
     Idle(Duration),
-    /// Code in Python ended the program: a hook, or a plugin that raised `KeyboardInterrupt` at a reload. The code of the
-    /// exit is not in the state file, as in Hermes.
+    /// Code in Python ended the program: a hook, or a plugin that raised `SystemExit` or `KeyboardInterrupt` at a reload.
+    /// The code of the exit is not in the state file, as in Hermes.
     Python,
 }
 
@@ -341,8 +341,9 @@ async fn serve(
         return Ok(exit_code);
     }
     home.close(|name| env.get(name));
-    let Some(plugins) = search.end(&mut interrupts).await? else {
-        return Ok(end_as_after_an_interrupt());
+    let plugins = match search.end(&mut interrupts).await? {
+        Ok(plugins) => plugins,
+        Err(end) => return Ok(end_by_python(end).await),
     };
     // Not before the plugins: one of them can take all the time that it wants, and until then SIGTERM has to end the
     // process.
@@ -526,14 +527,14 @@ fn exit_code(wants_restart: bool, was_unexpected: bool) -> u8 {
 }
 
 /// Tells the person how code in Python ended the gateway, as Python does. Returns the exit code.
-async fn end_by_python(end: PythonEnd, plugins: Arc<Plugins>) -> u8 {
+async fn end_by_python(end: PythonEnd) -> u8 {
     match end {
         PythonEnd::Exit(exit) if exit.is_interrupt => end_as_after_an_interrupt(),
         PythonEnd::Exit(exit) => exit.code,
         PythonEnd::Failure(error) => {
-            let print = move || plugins.print_error(&error);
+            let print = move || plugins::print_error(&error);
             if let Err(error) = tokio::task::spawn_blocking(print).await {
-                tracing::error!(target: "gateway.run", "Printing the error of a hook failed: {error}");
+                tracing::error!(target: "gateway.run", "Printing the error of a plugin or a hook failed: {error}");
             }
             1
         }
@@ -644,7 +645,7 @@ impl Gateway {
         hook_events.close();
         hook_events.wait().await;
         if let Some(end) = python_end.or_else(|| python_ends.try_recv().ok()) {
-            return Ok(end_by_python(end, plugins).await);
+            return Ok(end_by_python(end).await);
         }
         Ok(exit_code(wants_restart, was_unexpected))
     }

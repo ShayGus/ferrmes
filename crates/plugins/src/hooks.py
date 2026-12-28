@@ -10,6 +10,7 @@ import asyncio
 import concurrent.futures
 import importlib.util
 import json
+import logging
 import signal
 import socket
 import sys
@@ -156,14 +157,22 @@ def run(on_signal: Callable[[int], None]) -> tuple[int, bool] | None:
                 _RUNNER.run(_wait_for_the_end(on_signal))
             finally:
                 _CLOSING.set()
-    except KeyboardInterrupt:
-        return 0, True
-    except SystemExit as e:
-        code = 0 if e.code is None else e.code if isinstance(e.code, int) else 1
-        return code & 0xFF, False
+    except (KeyboardInterrupt, SystemExit) as error:
+        return exit_of(error)
     finally:
         _ENDED.set()
     return None
+
+
+def exit_of(error: BaseException) -> tuple[int, bool] | None:
+    """The exit code of a program that this error ends, and whether it is a KeyboardInterrupt. None: it is an error like
+    all others, and Python prints it."""
+    if isinstance(error, KeyboardInterrupt):
+        return 0, True
+    if not isinstance(error, SystemExit):
+        return None
+    code = 0 if error.code is None else error.code if isinstance(error.code, int) else 1
+    return code & 0xFF, False
 
 
 async def _wait_for_the_end(on_signal: Callable[[int], None]) -> None:
@@ -190,14 +199,25 @@ async def _wait_for_the_end(on_signal: Callable[[int], None]) -> None:
             signal.set_wakeup_fd(-1)
 
 
-def interrupt() -> None:
-    """Ends the program as a KeyboardInterrupt in a task of the loop does."""
+def end_with(error: BaseException) -> None:
+    """Ends the program as this KeyboardInterrupt or SystemExit does in a task of the loop."""
     with suppress(RuntimeError):  # a handler has ended the loop already
-        _LOOP.call_soon_threadsafe(_raise_interrupt)
+        _LOOP.call_soon_threadsafe(_raise, error)
 
 
-def _raise_interrupt() -> None:
-    raise KeyboardInterrupt
+def _raise(error: BaseException) -> None:
+    raise error
+
+
+def fail_connection(error: BaseException, number: int) -> None:
+    """Does what asyncio does with an error in the task of a connection. `number` is the one of its socket."""
+    if isinstance(error, asyncio.CancelledError):
+        return
+    logging.getLogger("asyncio").error(
+        "Unhandled exception in client_connected_cb\ntransport: <_SelectorSocketTransport closed fd=%d>", number,
+        exc_info=error)
+    if exit_of(error) is not None:
+        end_with(error)
 
 
 def end() -> None:
@@ -220,17 +240,23 @@ def _call(home: str, function: Callable[..., Coroutine], *arguments: object) -> 
         _CALLS.add(task)
         try:
             return await function(*arguments)
-        except asyncio.CancelledError:
-            # A handler waited for a task of its own that somebody cancelled. In Hermes, this ends the gateway.
-            if not _CLOSING.is_set():
-                raise SystemExit(1) from None
-            raise
+        except asyncio.CancelledError as error:
+            if _CLOSING.is_set():
+                raise
+            # A handler waited for a task of its own that somebody cancelled. In Hermes, this ends the gateway. As the
+            # error of this task, it would only say that the call is cancelled.
+            failures.append(error)
+            return None
         finally:
             _CALLS.discard(task)
 
+    failures: list[asyncio.CancelledError] = []
     call = work()
     try:
-        return asyncio.run_coroutine_threadsafe(call, _LOOP).result()
+        result = asyncio.run_coroutine_threadsafe(call, _LOOP).result()
+        if failures:
+            raise failures[0]
+        return result
     except concurrent.futures.CancelledError:
         return None
     except RuntimeError:

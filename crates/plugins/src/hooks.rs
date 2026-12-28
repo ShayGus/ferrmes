@@ -11,12 +11,19 @@ use serde_json::{Map, Value};
 
 use crate::python::{Loader, PluginError};
 
-/// How a handler, a task that it left behind, or [`Loader::interrupt`] ended the program.
+/// How a handler, a task that it left behind, or [`Loader::end_with`] ended the program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HookExit {
     pub code: u8,
     /// It raised `KeyboardInterrupt`.
     pub is_interrupt: bool,
+}
+
+impl HookExit {
+    fn read(exit: &Bound<'_, PyAny>) -> PyResult<Option<Self>> {
+        let exit: Option<(u8, bool)> = exit.extract()?;
+        Ok(exit.map(|(code, is_interrupt)| Self { code, is_interrupt }))
+    }
 }
 
 impl Loader {
@@ -40,11 +47,23 @@ impl Loader {
                 Ok::<_, PyErr>(())
             };
             let tell = PyCFunction::new_closure(python, None, None, tell)?;
-            let exit: Option<(u8, bool)> = self
+            let exit = self.hooks.call_method1(python, "run", (tell,))?;
+            Ok(HookExit::read(exit.bind(python))?)
+        })
+    }
+
+    /// How this error ends a program of Python. Nothing: it is no `SystemExit` and no `KeyboardInterrupt`, so Python
+    /// prints it and ends with the code 1.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `code` of the error is an object that fails.
+    pub fn exit_of(&self, error: &PluginError) -> Result<Option<HookExit>, PluginError> {
+        Python::attach(|python| {
+            let exit = self
                 .hooks
-                .call_method1(python, "run", (tell,))?
-                .extract(python)?;
-            Ok(exit.map(|(code, is_interrupt)| HookExit { code, is_interrupt }))
+                .call_method1(python, "exit_of", (error.for_python(python),))?;
+            Ok(HookExit::read(exit.bind(python))?)
         })
     }
 
@@ -84,11 +103,25 @@ impl Loader {
         })
     }
 
-    /// Makes [`Self::run_hooks`] end as after a `KeyboardInterrupt`. In Hermes, one from a plugin ends the loop of the
-    /// gateway, on which the hooks run too.
-    pub fn interrupt(&self) {
+    /// Makes [`Self::run_hooks`] end with this `SystemExit` or `KeyboardInterrupt`. In Hermes, one from a plugin ends the
+    /// loop of the gateway, on which the hooks run too.
+    pub fn end_with(&self, error: &PluginError) {
         Python::attach(|python| {
-            crate::python::report(python, self.hooks.call_method0(python, "interrupt"));
+            let arguments = (error.for_python(python),);
+            let result = self.hooks.call_method1(python, "end_with", arguments);
+            crate::python::report(python, result);
+        });
+    }
+
+    /// Does what `asyncio` does when the task of a connection fails: it writes the error to the log, and a `SystemExit` or
+    /// a `KeyboardInterrupt` ends [`Self::run_hooks`]. `number` is the one of the socket.
+    pub fn fail_connection(&self, error: &PluginError, number: i32) {
+        Python::attach(|python| {
+            let arguments = (error.for_python(python), number);
+            let result = self
+                .hooks
+                .call_method1(python, "fail_connection", arguments);
+            crate::python::report(python, result);
         });
     }
 

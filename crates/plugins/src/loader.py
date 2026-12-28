@@ -465,7 +465,18 @@ class Load:
         self.loaded.enabled = True
         self._record()
 
-    def take_back(self) -> None:
+    def take_back(self, error: BaseException | None) -> None:
+        """`error` is the one of the plugin. An error of its `on_unload` then names it as the one before."""
+        try:
+            if error is not None:
+                raise error
+            self._take_back()
+        except BaseException as caught:
+            if caught is not error:
+                raise
+            self._take_back()
+
+    def _take_back(self) -> None:
         with home_scope(self.home):
             self.manager.dispose_of(self.context.plugin_id)
 

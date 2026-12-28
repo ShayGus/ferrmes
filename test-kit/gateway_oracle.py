@@ -1266,8 +1266,12 @@ def in_logs(cases):
 def lines_of_plugins(text, loggers, counts=False):
     """The lines of these loggers without their time, and the lines that say how far the start of the gateway is."""
     line = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ([A-Z][A-Za-z0-9 ]*? ([^ :]+): .*)")
-    found, is_known = [], True
+    found, is_known, is_stderr = [], True, counts
     for one in text.splitlines():
+        if one.endswith(" WARNING gateway.run: No messaging platforms enabled."):
+            # It never has more lines. An error that Python prints below it is one of its own.
+            counts = is_stderr
+            continue
         if match := line.fullmatch(one):
             start = next((start for start in START_LINES if match[1].startswith(start)), None)
             if match[1].endswith("hook(s) loaded"):
@@ -1278,7 +1282,7 @@ def lines_of_plugins(text, loggers, counts=False):
             is_known = one.startswith('  File "HOME')
         # A line without a time belongs to the line before it.
         if counts and (is_known or not one.startswith("  ")):
-            found.append(one)
+            found.append(re.sub(r"fd=\d+", "fd=N", one))
     return found
 
 

@@ -6,9 +6,12 @@ use std::{
     env, fmt, fs,
     fs::{DirBuilder, Permissions},
     io::{self, Read, Write},
-    os::unix::{
-        ffi::OsStrExt,
-        fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+    os::{
+        fd::{AsRawFd, RawFd},
+        unix::{
+            ffi::OsStrExt,
+            fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+        },
     },
     path::{Path, PathBuf},
     sync::Arc,
@@ -362,7 +365,9 @@ async fn converse(
     }
     // The check of the home can ask the system about its accounts, and a plugin takes all the time that it wants. So the
     // answer has no time limit, as in Hermes.
-    let answered = tokio::task::spawn_blocking(move || answer(&gateway, &plugins, &line));
+    let connection = stream.as_raw_fd();
+    let answered =
+        tokio::task::spawn_blocking(move || answer(&gateway, &plugins, connection, &line));
     if let Some(mut reply) = answered.await? {
         reply.push('\n');
         tokio::time::timeout(TIMEOUT, stream.write_all(reply.as_bytes())).await??;
@@ -436,8 +441,8 @@ impl fmt::Display for Reply<'_> {
 enum Failure {
     /// The fields that explain the problem.
     Problem(Request),
-    /// The gateway ends, and nobody gets an answer.
-    Interrupted,
+    /// A plugin raised an error that is no `Exception`, and the client gets no answer.
+    Unanswered,
 }
 
 impl From<String> for Failure {
@@ -446,19 +451,20 @@ impl From<String> for Failure {
     }
 }
 
-/// Returns nothing when the gateway ends instead.
-fn answer(gateway: &Gateway, plugins: &Plugins, line: &[u8]) -> Option<String> {
+/// Returns nothing when a plugin raised an error that leaves the client without an answer. `connection` is the number of
+/// the socket.
+fn answer(gateway: &Gateway, plugins: &Plugins, connection: RawFd, line: &[u8]) -> Option<String> {
     let (id, answer) = match serde_json::from_slice::<Request>(line) {
         Ok(request) => (
             request.get("id").cloned(),
-            handle(gateway, plugins, request),
+            handle(gateway, plugins, connection, request),
         ),
         Err(error) => (None, Err(format!("ValueError: {error}").into())),
     };
     let answer = match answer {
         Ok(result) => Ok(result),
         Err(Failure::Problem(problem)) => Err(problem),
-        Err(Failure::Interrupted) => return None,
+        Err(Failure::Unanswered) => return None,
     };
     let id = id.filter(|id| !id.is_null());
     let text = Reply::new(answer, id.as_ref()).to_string();
@@ -481,6 +487,7 @@ fn answer(gateway: &Gateway, plugins: &Plugins, line: &[u8]) -> Option<String> {
 fn handle(
     gateway: &Gateway,
     plugins: &Plugins,
+    connection: RawFd,
     request: Request,
 ) -> Result<Box<RawValue>, Failure> {
     let params = request.get("params").filter(|params| params.is_object());
@@ -498,8 +505,8 @@ fn handle(
         }
         Some("reload-plugins") => {
             let params = params.map_or_else(|| "{}".to_owned(), Value::to_string);
-            let answer = plugins.reload(&params);
-            return Ok(answer.ok_or(Failure::Interrupted)??);
+            let answer = plugins.reload(&params, connection);
+            return Ok(answer.ok_or(Failure::Unanswered)??);
         }
         _ => {
             return Err(Failure::Problem(Request::from_iter([

@@ -479,7 +479,12 @@
       ]
     },
     "said": {
-      "stderr": [],
+      "stderr": [
+        "Traceback (most recent call last):",
+        "  File \"HOME/hooks/a/handler.py\", line 7, in handle",
+        "    await task",
+        "asyncio.exceptions.CancelledError"
+      ],
       "stdout": [
         "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
       ]
@@ -591,5 +596,71 @@
     },
     "ran": null,
     "left": []
+  },
+  {
+    "name": "a handler that raises an error of its own kind",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: 1 hook(s) loaded"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Traceback (most recent call last):",
+        "  File \"HOME/hooks/a/handler.py\", line 6, in handle",
+        "    raise Stop('stop')",
+        "hermes_hook_a.Stop: stop"
+      ],
+      "stdout": [
+        "[hooks] Loaded hook 'a' for events: ['gateway:startup']"
+      ]
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "stopped",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
+  },
+  {
+    "name": "a handler.py that raises an error of its own kind",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Traceback (most recent call last):",
+        "  File \"HOME/hooks/a/handler.py\", line 5, in <module>",
+        "    raise Stop('stop')",
+        "hermes_hook_a.Stop: stop"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "state": {
+      "gateway_state": "starting",
+      "exit_reason": null,
+      "has_pid_file": false
+    }
   }
 ]

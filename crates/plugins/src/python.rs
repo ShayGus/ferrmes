@@ -52,14 +52,14 @@ pub enum PluginError {
 
 impl PluginError {
     /// Python can print and log only an error of its own. In Hermes, the other failures are errors of Python too.
-    fn for_python(&self, python: Python<'_>) -> PyErr {
+    pub(crate) fn for_python(&self, python: Python<'_>) -> PyErr {
         match self {
             Self::Python(error) => error.clone_ref(python),
             other => PyRuntimeError::new_err(other.to_string()),
         }
     }
 
-    /// Whether Hermes goes on after it: `except Exception`. `KeyboardInterrupt` ends the program.
+    /// Whether Hermes goes on after it: `except Exception`. `KeyboardInterrupt` and `SystemExit` end the program.
     #[must_use]
     pub fn is_exception(&self) -> bool {
         Python::attach(|python| {
@@ -301,7 +301,8 @@ impl Loader {
     ///
     /// # Errors
     ///
-    /// Returns an error when a plugin raises `KeyboardInterrupt`, which ends a gateway of Hermes.
+    /// Returns an error when a plugin raises what is no `Exception`, such as a `KeyboardInterrupt`. The client gets no
+    /// answer then, and [`Self::fail_connection`] says what else it does.
     pub fn reload(
         &self,
         home: &Path,
@@ -451,7 +452,12 @@ impl Loader {
         } else {
             self.run(manifest, &load, settings)?
         };
-        let take_back = || Python::attach(|python| load.call_method0(python, "take_back"));
+        let take_back = |error: Option<&PyErr>| {
+            Python::attach(|python| {
+                let error = error.map(|error| error.value(python));
+                load.call_method1(python, "take_back", (error,))
+            })
+        };
         let fail = |error| {
             Python::attach(|python| load.call_method1(python, "fail", (&PythonText(error),)))?;
             Ok(false)
@@ -478,7 +484,7 @@ impl Loader {
                     return Err(error.into());
                 }
                 // Before the text of the error: it is code of the plugin, and can fail too.
-                take_back()?;
+                take_back(Some(&error))?;
                 Python::attach(|python| {
                     self.module
                         .call_method1(python, "load_error_text", (error.value(python),))?
@@ -487,7 +493,7 @@ impl Loader {
                 .0
             }
             Outcome::TooLate(error) => {
-                take_back()?;
+                take_back(None)?;
                 error.into()
             }
         };
