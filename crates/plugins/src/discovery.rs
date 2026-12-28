@@ -23,7 +23,7 @@ const FOREIGN: [&str; 5] = [
 /// `scan_directory`: the plugins in `<folder>/<name>`, and one level deeper in `<folder>/<category>/<name>`.
 pub(crate) fn scan(
     loader: &Loader,
-    home: &Path,
+    home: &str,
     folder: &Path,
     category: Option<&str>,
 ) -> Result<Vec<Manifest>, PluginError> {

@@ -5,7 +5,7 @@
 
 Each case is a temporary home without an account. It gets a new Python process, no plugin of Hermes and no network. The
 answer has the list of plugins, the number of functions for each hook, the lines in the log, and what the plugins wrote
-in the file `ran` of their home. `context` has the public names of the `ctx` that a plugin gets.
+in the file `ran` of their home. `moves` has the answers for a profile whose folder moves. `context` has the public names of the `ctx` that a plugin gets.
 """
 
 import json
@@ -38,7 +38,9 @@ def record(home: Path, case: dict) -> dict:
         error = type(raised).__name__
     if case.get("late"):  # a plugin that took too long goes on now
         (home / "go").touch()
+        deadline = time.monotonic() + 30
         while not (home / "done").exists():
+            assert time.monotonic() < deadline, "the late plugin did not go on"
             time.sleep(0.01)
     ran = home / "ran"
     return {
@@ -48,6 +50,58 @@ def record(home: Path, case: dict) -> dict:
         "log": lines,
         "ran": ran.read_text().splitlines() if ran.exists() else [],
     }
+
+
+def record_moves(place: Path) -> list:
+    """What a process does with a profile whose name leads to another folder than before."""
+    from hermes_cli.plugins import get_plugin_manager
+    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+
+    profiles, ran = place / "root" / "profiles", place / "ran"
+    profiles.mkdir(parents=True)
+    for name in ("old", "other"):
+        plugin = place / name / "plugins" / name
+        plugin.mkdir(parents=True)
+        (plugin / "plugin.yaml").write_text(f"name: {name}\n")
+        (plugin / "__init__.py").write_text(
+            "from pathlib import Path\nfrom hermes_constants import get_hermes_home\n\n\ndef register(ctx):\n"
+            "    Path(__file__).parents[3].joinpath('ran').write_text(str(get_hermes_home()))\n")
+        (place / name / "config.yaml").write_text("plugins: {enabled: [old, other]}\n")
+    link = profiles / "ops"
+    answers = []
+
+    def load(step: str, home: Path) -> None:
+        ran.unlink(missing_ok=True)
+        token = set_hermes_home_override(home)
+        try:
+            manager = get_plugin_manager()
+            manager.discover_and_load(force=True)
+            answer = [plugin["name"] for plugin in manager.list_plugins() if plugin["enabled"]]
+        except Exception as error:
+            answer = f"{type(error).__name__}: {error}"
+        finally:
+            reset_hermes_home_override(token)
+        answers.append([step, answer, ran.read_text() if ran.exists() else None])
+
+    def lead_to(name: str) -> None:
+        link.unlink(missing_ok=True)
+        link.symlink_to(place / name)
+
+    lead_to("old")
+    load("a link", link)
+    lead_to("other")
+    load("the link leads to another home", link)
+    load("that other home", place / "other")
+    lead_to("old")
+    load("the link leads back", link)
+    link.rename(profiles / "ops2")
+    load("the link has a new name", link)
+    (profiles / "ops2").unlink()
+    load("the link is gone", link)
+    (place / "old").rename(place / "older")
+    load("the home is gone", place / "old")
+    load("a home that never was", place / "none-yet")
+    return answers
 
 
 def main() -> None:
@@ -77,15 +131,27 @@ def main() -> None:
             if closed:
                 closed.chmod(0o700)
             answers[name] = json.loads(result.stdout.replace(str(home), "<home>"))
+    with tempfile.TemporaryDirectory() as folder:
+        place = Path(folder).resolve()
+        (place / "none").mkdir()
+        moves_environment = environment | {
+            "HOME": folder, "HERMES_HOME": str(place / "root"), "HERMES_BUNDLED_PLUGINS": f"{folder}/none",
+            "HERMES_MANAGED_DIR": f"{folder}/none"}
+        moves = subprocess.run(
+            [sys.executable, __file__, "moves", folder], env=moves_environment, cwd=folder, text=True,
+            stdout=subprocess.PIPE, check=True).stdout.replace(str(place), "<place>")
     context = subprocess.run(
         [sys.executable, "-c", "import json; from hermes_cli.plugins import PluginContext as c;"
          "print(json.dumps([name for name in dir(c) if not name.startswith('_')]))"],
         env=environment, text=True, stdout=subprocess.PIPE, check=True)
-    print(json.dumps({"context": json.loads(context.stdout), "cases": answers}, indent=1, ensure_ascii=False))
+    print(json.dumps({"context": json.loads(context.stdout), "moves": json.loads(moves), "cases": answers}, indent=1, ensure_ascii=False))
 
 
 if sys.argv[1] == "case":
     # A plugin that hangs would keep the process.
     print(json.dumps(record(Path(os.environ["HERMES_HOME"]), json.loads(sys.argv[2]))), flush=True)
+    os._exit(0)
+if sys.argv[1] == "moves":
+    print(json.dumps(record_moves(Path(sys.argv[2]).resolve())), flush=True)
     os._exit(0)
 main()

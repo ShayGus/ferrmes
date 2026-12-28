@@ -10,6 +10,7 @@ import graphlib
 import hashlib
 import importlib.util
 import logging
+import os
 import sys
 import threading
 import types
@@ -21,7 +22,7 @@ from hermes_cli import __version__
 from hermes_cli.plugins import VALID_HOOKS
 from hermes_cli.plugins_ledger import PluginRegistration
 from hermes_cli.plugins_manifest import PluginManifest, parse_manifest_file, version_satisfies
-from hermes_constants import hermes_home_key
+from hermes_constants import PROFILE_ID_RE, hermes_home_key, named_profile_is_deleted
 
 logger = logging.getLogger("hermes_cli.plugins")
 
@@ -30,6 +31,10 @@ PARENT = "hermes_plugins"
 # The home that has the short name of a module. Another home with a plugin of the same name gets a longer one.
 _BARE_MODULE_SCOPE: dict[str, str] = {}
 _MODULE_NAMESPACE_LOCK = threading.Lock()
+# The homes that were there once. One that is gone now was removed, and is not a home that waits for its first start.
+_SEEN_HOMES: set[str] = set()
+# The name of the profile for each home. The first one stays until it leads to another folder.
+_NAMED_HOMES: dict[str, Path] = {}
 
 # What a plugin can use in Hermes and not here. Its error says so. An AttributeError would look like a fault of the plugin.
 MISSING = frozenset("""
@@ -75,21 +80,62 @@ def with_home(home: str, function: Callable, *arguments: object) -> object:
     return context.run(function, *arguments)
 
 
-def read_manifest(home: Path, file: Path, folder: Path, category: str) -> PluginManifest | None:
-    return with_home(str(home), parse_manifest_file, file, folder, "user", category)
+def read_manifest(home: str, file: Path, folder: Path, category: str) -> PluginManifest | None:
+    return with_home(home, parse_manifest_file, file, folder, "user", category)
+
+
+class PluginHomeMoved(RuntimeError):
+    """The name of the profile leads to another folder than the one that this process knows it by."""
 
 
 class Registry:
     """What the plugins of one home registered."""
 
     def __init__(self, home: Path):
-        self.home = str(home)
+        home = home.absolute()
         self.scope_key = hermes_home_key(home)
+        _NAMED_HOMES.setdefault(self.scope_key, home)
         self.hooks: dict[str, list[Callable]] = {}
-        self.names: dict[str, str] = {}  # the key and the name of each plugin that loaded
+        self.names: dict[str, str] = {}  # the key and the name of each plugin that is on
+        # The thread of a plugin that took too long can change the hooks while another plugin loads.
+        self.lock = threading.RLock()
+        if os.path.isdir(self.scope_key):
+            _SEEN_HOMES.add(self.scope_key)
+
+    def owner_home(self) -> str:
+        """The name of the profile that leads to its folder now. Hermes: PluginManager in hermes_cli/plugins.py."""
+        named = _NAMED_HOMES[self.scope_key]
+        names = [named, *_profile_names_beside(named)]
+        home = next((name for name in names if self._leads_here(name)), None)
+        if home is None:
+            raise PluginHomeMoved(f"no profile name leads to {self.scope_key} any more ({named} was "
+                                  "repointed, renamed or removed): restart Hermes to run this profile's plugins")
+        _NAMED_HOMES[self.scope_key] = home
+        return str(home)
+
+    def _leads_here(self, path: Path) -> bool:
+        # The process remembers one folder for each name. A name that led to another folder before still means that one.
+        if os.path.normcase(os.path.realpath(path)) != self.scope_key or hermes_home_key(path) != self.scope_key:
+            return False
+        return os.path.isdir(path) or self.scope_key not in _SEEN_HOMES
+
+    def turned_on(self, manifest: PluginManifest) -> None:
+        self.names[manifest.key or manifest.name] = manifest.name
 
     def hook_counts(self) -> dict[str, int]:
         return {name: len(callbacks) for name, callbacks in self.hooks.items()}
+
+
+def _profile_names_beside(named: Path) -> list[Path]:
+    """Hermes: hermes_cli/plugins.py."""
+    if named.parent.name != "profiles":
+        return []
+    try:
+        entries = sorted(named.parent.iterdir())
+    except OSError:
+        return []
+    return [p for p in entries if p.name != named.name and p.name.lower() != "default"
+            and PROFILE_ID_RE.match(p.name.lower()) and not named_profile_is_deleted(p)]
 
 
 class PluginContext:
@@ -117,18 +163,20 @@ class PluginContext:
     def register_hook(
         self, hook_name: str, callback: Callable, *, hold_stream: bool = False,
     ) -> PluginRegistration | None:
-        if self._load_abandoned:
-            logger.warning("Plugin '%s' called %s() after its load timed out; ignored", self.manifest.name,
-                           "register_hook")
+        if self._is_abandoned("register_hook"):
             return None
         if hook_name not in VALID_HOOKS:
             logger.warning("Plugin '%s' registered unknown %s '%s' (valid: %s)", self.manifest.name, "hook",
                            hook_name, ", ".join(sorted(VALID_HOOKS)))
-        self._registry.hooks.setdefault(hook_name, []).append(callback)
         registration = PluginRegistration(
             kind="hook", key=hook_name, release=lambda: self._remove(hook_name, callback), plugin_key=self.plugin_id)
-        registration._on_dispose = self._registrations.remove
-        self._registrations.append(registration)
+        registration._on_dispose = self._forget
+        with self._registry.lock:
+            # Again: the time can end after the first look, and then `dispose` would not see this hook.
+            if self._is_abandoned("register_hook"):
+                return None
+            self._registry.hooks.setdefault(hook_name, []).append(callback)
+            self._registrations.append(registration)
         if hold_stream and hook_name != STREAM_HOLDING_HOOK:
             logger.warning("Plugin '%s' set hold_stream on '%s'; only %s rewrites the reply, ignored",
                            self.manifest.name, hook_name, STREAM_HOLDING_HOOK)
@@ -136,32 +184,43 @@ class PluginContext:
             registration.hold_stream = hold_stream
         return registration
 
+    def _is_abandoned(self, function: str) -> bool:
+        if self._load_abandoned:
+            logger.warning("Plugin '%s' called %s() after its load timed out; ignored", self.manifest.name, function)
+        return self._load_abandoned
+
     def _remove(self, hook_name: str, callback: Callable) -> None:
-        callbacks = self._registry.hooks.get(hook_name, [])
-        # The last one, by identity: a callback can have an equality of its own.
-        index = next((i for i in range(len(callbacks) - 1, -1, -1) if callbacks[i] is callback), None)
-        if index is not None:
-            del callbacks[index]
-        if not callbacks:
-            self._registry.hooks.pop(hook_name, None)
+        with self._registry.lock:
+            callbacks = self._registry.hooks.get(hook_name, [])
+            # The last one, by identity: a callback can have an equality of its own.
+            index = next((i for i in range(len(callbacks) - 1, -1, -1) if callbacks[i] is callback), None)
+            if index is not None:
+                del callbacks[index]
+            if not callbacks:
+                self._registry.hooks.pop(hook_name, None)
+
+    def _forget(self, registration: PluginRegistration) -> None:
+        with self._registry.lock:
+            self._registrations[:] = [one for one in self._registrations if one is not registration]
 
     def loaded(self) -> list[str]:
         """The plugin is on. Gives the names of its hooks."""
-        self._registry.names[self.plugin_id] = self.manifest.name
+        self._registry.turned_on(self.manifest)
         return [registration.key for registration in self._registrations]
 
     def abandon(self) -> None:
         """The plugin took too long. Its thread can still run, and what it registers from now on has no effect."""
-        self._load_abandoned = True
+        with self._registry.lock:
+            self._load_abandoned = True
 
     def dispose(self) -> None:
         for registration in reversed(list(self._registrations)):
             registration.dispose()
 
 
-def import_and_register(context: PluginContext) -> bool:
+def import_and_register(home: str, context: PluginContext) -> bool:
     """Runs the code of the plugin. False: it has no `register`."""
-    return with_home(context._registry.home, _import_and_register, context)
+    return with_home(home, _import_and_register, context)
 
 
 def _import_and_register(context: PluginContext) -> bool:

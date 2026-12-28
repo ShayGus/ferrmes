@@ -80,6 +80,56 @@
   "turn_origin",
   "webhook_delivery_platforms"
  ],
+ "moves": [
+  [
+   "a link",
+   [
+    "old"
+   ],
+   "<place>/root/profiles/ops"
+  ],
+  [
+   "the link leads to another home",
+   "PluginHomeMoved: no profile name leads to <place>/old any more (<place>/root/profiles/ops was repointed, renamed or removed): restart Hermes to run this profile's plugins",
+   null
+  ],
+  [
+   "that other home",
+   [
+    "other"
+   ],
+   "<place>/other"
+  ],
+  [
+   "the link leads back",
+   [
+    "old"
+   ],
+   "<place>/root/profiles/ops"
+  ],
+  [
+   "the link has a new name",
+   [
+    "old"
+   ],
+   "<place>/root/profiles/ops2"
+  ],
+  [
+   "the link is gone",
+   "PluginHomeMoved: no profile name leads to <place>/old any more (<place>/root/profiles/ops2 was repointed, renamed or removed): restart Hermes to run this profile's plugins",
+   null
+  ],
+  [
+   "the home is gone",
+   "PluginHomeMoved: no profile name leads to <place>/old any more (<place>/root/profiles/ops2 was repointed, renamed or removed): restart Hermes to run this profile's plugins",
+   null
+  ],
+  [
+   "a home that never was",
+   [],
+   null
+  ]
+ ],
  "cases": {
   "turned on": {
    "error": null,
@@ -138,9 +188,11 @@
     ]
    ],
    "ran": [
+    "import first",
     "first",
     "first",
     "first",
+    "import second",
     "second"
    ]
   },
@@ -218,6 +270,7 @@
     ]
    ],
    "ran": [
+    "import good",
     "good"
    ]
   },
@@ -330,6 +383,7 @@
     ]
    ],
    "ran": [
+    "import good",
     "good"
    ]
   },
@@ -564,11 +618,19 @@
     ]
    ],
    "ran": [
+    "import at_import",
+    "import at_register",
     "at_register",
+    "import empty_error",
     "empty_error",
+    "import exits",
+    "import exits_empty",
     "exits_empty",
+    "import good",
     "good",
+    "import no_module",
     "no_register",
+    "import zulu",
     "zulu"
    ]
   },
@@ -595,7 +657,9 @@
    },
    "log": [],
    "ran": [
-    "good"
+    "import good",
+    "good",
+    "import interrupts"
    ]
   },
   "a plugin never returns": {
@@ -628,10 +692,24 @@
      "middleware": 0,
      "commands": 0,
      "error": "load timed out after 1s (import + register() never returned)"
+    },
+    {
+     "name": "later",
+     "key": "later",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin later",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
     }
    ],
    "hooks": {
-    "post_tool_call": 1
+    "post_tool_call": 2
    },
    "log": [
     [
@@ -640,7 +718,7 @@
     ],
     [
      "INFO",
-     "Plugin discovery complete: 2 found, 1 enabled"
+     "Plugin discovery complete: 3 found, 2 enabled"
     ],
     [
      "WARNING",
@@ -648,8 +726,12 @@
     ]
    ],
    "ran": [
+    "import good",
     "good",
+    "import hangs",
     "hangs",
+    "import later",
+    "later",
     "None"
    ]
   },
@@ -705,6 +787,7 @@
     ]
    ],
    "ran": [
+    "import good",
     "good"
    ]
   },
@@ -786,7 +869,9 @@
     ]
    ],
    "ran": [
+    "import empty",
     "empty",
+    "import good",
     "good"
    ]
   },
@@ -846,10 +931,13 @@
     ]
    ],
    "ran": [
+    "import flat",
     "flat",
+    "import deep",
     "deep",
     "web/deep",
     "hermes_plugins.web__deep",
+    "import short-name",
     "short-name"
    ]
   },
@@ -909,7 +997,9 @@
     ]
    ],
    "ran": [
+    "import flat",
     "flat",
+    "import b_second",
     "b_second",
     "b"
    ]
@@ -1000,8 +1090,157 @@
     ]
    ],
    "ran": [
+    "import unknown",
     "unknown"
    ]
+  },
+  "a model provider counts as there": {
+   "error": null,
+   "plugins": [
+    {
+     "name": "asks",
+     "key": "asks",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin asks",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "memory",
+     "key": "memory",
+     "kind": "exclusive",
+     "version": "0.1.0",
+     "description": "Test plugin memory",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "exclusive plugin — activate via <category>.provider config"
+    },
+    {
+     "name": "model",
+     "key": "model",
+     "kind": "model-provider",
+     "version": "0.1.0",
+     "description": "Test plugin model",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    },
+    {
+     "name": "other",
+     "key": "models/other",
+     "kind": "model-provider",
+     "version": "0.1.0",
+     "description": "Test plugin other",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {},
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 4 found, 3 enabled"
+    ]
+   ],
+   "ran": [
+    "import asks",
+    "asks",
+    "True",
+    "True",
+    "False"
+   ]
+  },
+  "a number is no name in a list": {
+   "error": null,
+   "plugins": [
+    {
+     "name": 7,
+     "key": "group/off",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin off",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable group/off` to activate)"
+    },
+    {
+     "name": 7,
+     "key": "group/on",
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin on",
+     "source": "user",
+     "enabled": true,
+     "tools": 0,
+     "hooks": 1,
+     "middleware": 0,
+     "commands": 0,
+     "error": null
+    }
+   ],
+   "hooks": {
+    "post_tool_call": 1
+   },
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 2 found, 1 enabled"
+    ]
+   ],
+   "ran": [
+    "import on",
+    "on"
+   ]
+  },
+  "a number is no key in a list": {
+   "error": null,
+   "plugins": [
+    {
+     "name": 7,
+     "key": 7,
+     "kind": "standalone",
+     "version": "0.1.0",
+     "description": "Test plugin number",
+     "source": "user",
+     "enabled": false,
+     "tools": 0,
+     "hooks": 0,
+     "middleware": 0,
+     "commands": 0,
+     "error": "not enabled in config (run `hermes plugins enable 7` to activate)"
+    }
+   ],
+   "hooks": {},
+   "log": [
+    [
+     "INFO",
+     "Plugin discovery complete: 1 found, 0 enabled"
+    ]
+   ],
+   "ran": []
   },
   "version of hermes": {
    "error": null,
@@ -1079,7 +1318,9 @@
     ]
    ],
    "ran": [
+    "import fits",
     "fits",
+    "import odd",
     "odd"
    ]
   },
@@ -1159,9 +1400,13 @@
     ]
    ],
    "ran": [
+    "import b",
     "b",
+    "import d",
     "d",
+    "import c",
     "c",
+    "import a",
     "a",
     "True",
     "False"
@@ -1225,8 +1470,11 @@
     ]
    ],
    "ran": [
+    "import a",
     "a",
+    "import b",
     "b",
+    "import c",
     "c"
    ]
   },
@@ -1311,12 +1559,16 @@
     ]
    ],
    "ran": [
+    "import gone",
     "gone",
     "True",
     "False",
+    "import one",
     "one",
+    "import three",
     "three",
     "True",
+    "import two",
     "two"
    ]
   },
@@ -1388,6 +1640,7 @@
     ]
    ],
    "ran": [
+    "import good",
     "good"
    ]
   },
@@ -1417,6 +1670,7 @@
     ]
    ],
    "ran": [
+    "import parts-of-it",
     "parts-of-it",
     "from inner",
     "hermes_plugins.parts_of_it",
@@ -1473,7 +1727,9 @@
     ]
    ],
    "ran": [
+    "import good",
     "good",
+    "import good2",
     "good2"
    ]
   },
@@ -1527,7 +1783,9 @@
     ]
    ],
    "ran": [
+    "import good",
     "good",
+    "import good2",
     "good2"
    ]
   },
@@ -1581,7 +1839,9 @@
     ]
    ],
    "ran": [
+    "import good",
     "good",
+    "import good2",
     "good2"
    ]
   },
@@ -1635,7 +1895,9 @@
     ]
    ],
    "ran": [
+    "import good",
     "good",
+    "import good2",
     "good2"
    ]
   },
@@ -1681,7 +1943,9 @@
     ]
    ],
    "ran": [
+    "import good",
     "good",
+    "import good2",
     "good2"
    ]
   },
@@ -1727,7 +1991,9 @@
     ]
    ],
    "ran": [
+    "import good",
     "good",
+    "import good2",
     "good2"
    ]
   },
@@ -1773,7 +2039,9 @@
     ]
    ],
    "ran": [
+    "import good",
     "good",
+    "import good2",
     "good2"
    ]
   },
@@ -1809,6 +2077,7 @@
     ]
    ],
    "ran": [
+    "import good",
     "good"
    ]
   }

@@ -53,6 +53,10 @@ pub(crate) struct Manifest {
     pub(crate) kind: String,
     pub(crate) version: String,
     pub(crate) description: String,
+    /// `plugin_identity`: the key and the name that the lists in the settings can mean. YAML can give a number for a name,
+    /// and then no list means it.
+    pub(crate) key_in_lists: Option<String>,
+    pub(crate) name_in_lists: Option<String>,
     object: Py<PyAny>,
 }
 
@@ -69,6 +73,20 @@ impl Registry {
     /// The home without links. Hermes names the files of plugins below it.
     pub(crate) fn real_home(&self) -> Result<PathBuf, PluginError> {
         Python::attach(|python| Ok(self.0.getattr(python, "scope_key")?.extract(python)?))
+    }
+
+    /// The name of the profile that leads to this home now. Hermes looks again before each plugin.
+    pub(crate) fn owner_home(&self) -> Result<String, PluginError> {
+        Python::attach(|python| Ok(self.0.call_method0(python, "owner_home")?.extract(python)?))
+    }
+
+    /// `ctx.has_plugin` finds this plugin from now on.
+    pub(crate) fn turned_on(&self, manifest: &Manifest) -> Result<(), PluginError> {
+        Python::attach(|python| {
+            self.0
+                .call_method1(python, "turned_on", (&manifest.object,))?;
+            Ok(())
+        })
     }
 
     pub(crate) fn hooks(&self) -> Result<BTreeMap<String, usize>, PluginError> {
@@ -128,7 +146,7 @@ impl Loader {
     /// Reads one `plugin.yaml` with the code of Hermes. A file that is wrong gives a warning in the log and no plugin.
     pub(crate) fn manifest(
         &self,
-        home: &Path,
+        home: &str,
         file: &Path,
         folder: &Path,
         category: &str,
@@ -146,11 +164,18 @@ impl Loader {
                 let value = object.bind(python).getattr(name)?;
                 Ok(value.str()?.to_string_lossy().into_owned())
             };
-            let name = text("name")?;
-            let key = text("key")?;
+            let in_lists = |name: &str| -> PyResult<Option<String>> {
+                let value = object.bind(python).getattr(name)?;
+                Ok(value
+                    .extract::<String>()
+                    .ok()
+                    .filter(|text| !text.trim().is_empty()))
+            };
             Ok(Some(Manifest {
-                key: if key.is_empty() { name.clone() } else { key },
-                name,
+                key: text("key")?,
+                name: text("name")?,
+                key_in_lists: in_lists("key")?,
+                name_in_lists: in_lists("name")?,
                 kind: text("kind")?,
                 version: text("version")?,
                 description: text("description")?,
@@ -183,6 +208,7 @@ impl Loader {
         manifest: &Manifest,
         settings: &Settings,
     ) -> Result<Result<Vec<String>, String>, PluginError> {
+        let home = registry.owner_home()?;
         let refused: Option<String> = Python::attach(|python| {
             self.module
                 .call_method1(python, "requires_hermes_error", (&manifest.object,))?
@@ -201,7 +227,7 @@ impl Loader {
                 "ferrmes does not have plugins.isolation: host of Hermes v1.0.8 yet".into(),
             )
         } else {
-            self.run(manifest, &context, settings)?
+            self.run(manifest, home, &context, settings)?
         };
         let error = match outcome {
             Outcome::Returned(Ok(true)) => {
@@ -235,6 +261,7 @@ impl Loader {
     fn run(
         &self,
         manifest: &Manifest,
+        home: String,
         context: &Py<PyAny>,
         settings: &Settings,
     ) -> Result<Outcome, PluginError> {
@@ -244,7 +271,11 @@ impl Loader {
             Ok::<_, PyErr>((function, context.clone_ref(python)))
         })?;
         let work = move || {
-            Python::attach(|python| function.call1(python, (argument,))?.extract::<bool>(python))
+            Python::attach(|python| {
+                function
+                    .call1(python, (home, argument))?
+                    .extract::<bool>(python)
+            })
         };
         if timeout.is_zero() {
             return Ok(Outcome::Returned(work()));

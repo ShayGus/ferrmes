@@ -11,12 +11,12 @@ use std::{
     fs,
     io::{self, Write},
     mem,
-    os::unix::fs::PermissionsExt,
+    os::unix::fs::{PermissionsExt, symlink},
     path::{Path, PathBuf},
     process::Command,
     sync::{LazyLock, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use ferrmes_plugin_library::REQUIREMENTS;
@@ -98,6 +98,19 @@ fn new_log() -> Value {
     json!(lines)
 }
 
+/// Lets a plugin go on that took too long, and waits for its end.
+fn let_go_on(home: &Path) {
+    fs::write(home.join("go"), "").unwrap();
+    let start = Instant::now();
+    while !home.join("done").exists() {
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "the late plugin did not go on"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn read(name: &str) -> Value {
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/hermes")
@@ -135,10 +148,7 @@ fn answer(case: &Value) -> Value {
     let result = loader.0.discover(&home, &settings);
     close(0o700);
     if case["late"] == true {
-        fs::write(home.join("go"), "").unwrap();
-        while !home.join("done").exists() {
-            thread::sleep(Duration::from_millis(10));
-        }
+        let_go_on(&home);
     }
     let log = new_log();
     drop(loader);
@@ -188,6 +198,12 @@ fn of_hermes(answer: &Value) -> Value {
             assert_eq!(plugin.remove(name), Some(json!(0)));
         }
         assert_eq!(plugin.remove("source"), Some(json!("user")));
+        // ferrmes shows a number as its text.
+        for name in ["name", "key"] {
+            if plugin[name] == 7 {
+                plugin.insert(name.into(), json!("7"));
+            }
+        }
     }
     if answer["error"] == "KeyboardInterrupt" {
         // The caller of ferrmes gets the error in place of the plugins.
@@ -207,6 +223,98 @@ fn plugins_load_as_in_hermes() {
     for (name, case) in cases {
         assert_eq!(answer(case), of_hermes(&answers["cases"][name]), "{name}");
     }
+}
+
+/// Intent: `test_plugin_home_moved.py` of Hermes. No plugin runs for a profile whose name leads to another folder now.
+#[test]
+fn a_profile_that_moved_loads_as_in_hermes() {
+    let folder = TempDir::new().unwrap();
+    let place = folder.path().canonicalize().unwrap();
+    let profiles = place.join("root/profiles");
+    fs::create_dir_all(&profiles).unwrap();
+    for name in ["old", "other"] {
+        let code = "from pathlib import Path\nfrom hermes_constants import get_hermes_home\n\n\ndef register(ctx):\n    \
+                    Path(__file__).parents[3].joinpath('ran').write_text(str(get_hermes_home()))\n";
+        for (path, text) in plugin(name, code) {
+            let file = place.join(name).join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+    }
+    let config = safe_load("plugins: {enabled: [old, other]}").unwrap();
+    let settings = Settings::new(&config, None);
+    let ran = place.join("ran");
+    let mut answers = Vec::new();
+    let mut load = |step: &str, home: &Path| {
+        let result = LOADER.lock().unwrap().0.discover(home, &settings);
+        let answer = match result {
+            Ok(plugins) => {
+                let on = plugins.list().filter(|plugin| plugin.enabled);
+                json!(on.map(|plugin| &plugin.name).collect::<Vec<_>>())
+            }
+            Err(PluginError::Python(error)) => json!(error.to_string()),
+            Err(error) => unreachable!("{error}"),
+        };
+        let home = fs::read_to_string(&ran).ok();
+        if home.is_some() {
+            fs::remove_file(&ran).unwrap();
+        }
+        answers.push(json!([step, answer, home]));
+    };
+    let link = profiles.join("ops");
+    let lead_to = |name: &str| {
+        if link.is_symlink() {
+            fs::remove_file(&link).unwrap();
+        }
+        symlink(place.join(name), &link).unwrap();
+    };
+
+    lead_to("old");
+    load("a link", &link);
+    lead_to("other");
+    load("the link leads to another home", &link);
+    load("that other home", &place.join("other"));
+    lead_to("old");
+    load("the link leads back", &link);
+    fs::rename(&link, profiles.join("ops2")).unwrap();
+    load("the link has a new name", &link);
+    fs::remove_file(profiles.join("ops2")).unwrap();
+    load("the link is gone", &link);
+    fs::rename(place.join("old"), place.join("older")).unwrap();
+    load("the home is gone", &place.join("old"));
+    load("a home that never was", &place.join("none-yet"));
+
+    let answers = json!(answers)
+        .to_string()
+        .replace(place.to_str().unwrap(), "<place>")
+        // The name of a class has its module in Rust.
+        .replace("ferrmes_plugin_loader.PluginHomeMoved", "PluginHomeMoved");
+    let answers: Value = serde_json::from_str(&answers).unwrap();
+    assert_eq!(answers, read("answers.json")["moves"]);
+}
+
+/// Intent: the plan for this part, "a failing plugin beside a good one". Python asks for the hash of the name while it
+/// registers the hook, so this plugin waits after the first look at the time.
+#[test]
+fn a_hook_that_comes_while_the_time_ends_is_not_registered() {
+    let code = "import time\nfrom hermes_constants import get_hermes_home\n\n\nclass Slow(str):\n    def \
+                __hash__(self):\n        while not (get_hermes_home() / 'go').exists():\n            \
+                time.sleep(0.01)\n        return super().__hash__()\n\n\ndef register(ctx):\n    \
+                ctx.register_hook(Slow('post_tool_call'), print)\n    (get_hermes_home() / 'done').touch()\n";
+    let mut files: BTreeMap<_, _> = plugin("slow", code).into();
+    files.insert(
+        "config.yaml".into(),
+        "plugins: {enabled: [slow], load_timeout_seconds: 0.3}".into(),
+    );
+    let (_place, home, settings) = home(&files, None);
+    let loader = LOADER.lock().unwrap();
+    let plugins = loader.0.discover(&home, &settings).unwrap();
+    let errors: Vec<_> = plugins.list().map(|plugin| plugin.error.clone()).collect();
+    let error = "load timed out after 0.3s (import + register() never returned)";
+    assert_eq!(errors, [Some(error.to_owned())]);
+    let_go_on(&home);
+    drop(loader);
+    assert_eq!(plugins.hooks().unwrap(), BTreeMap::new());
 }
 
 fn plugin(name: &str, code: &str) -> [(String, String); 2] {

@@ -26,10 +26,13 @@ pub struct Plugin {
     pub error: Option<String>,
 }
 
+/// The text of a key, and if it is a text in Hermes too: the names `7` and `"7"` are two plugins there.
+type Key = (String, bool);
+
 /// The plugins of one home, and what they registered.
 #[derive(Debug)]
 pub struct Plugins {
-    found: BTreeMap<String, Plugin>,
+    found: BTreeMap<Key, Plugin>,
     registry: Registry,
 }
 
@@ -58,6 +61,7 @@ impl Loader {
     /// Returns an error when a plugin raises `KeyboardInterrupt`, as Hermes does, and when the own code in Python fails.
     pub fn discover(&self, home: &Path, settings: &Settings) -> Result<Plugins, PluginError> {
         let registry = self.registry(home)?;
+        let home = registry.owner_home()?;
         let mut found = BTreeMap::new();
         if settings.safe_mode {
             tracing::info!(target: LOG, "HERMES_SAFE_MODE=1 — plugin discovery skipped");
@@ -65,34 +69,40 @@ impl Loader {
         }
         let folder = registry.real_home()?.join("plugins");
         // A later plugin with the same key wins.
-        let manifests: BTreeMap<_, _> = discovery::scan(self, home, &folder, None)?
+        let manifests: BTreeMap<_, _> = discovery::scan(self, &home, &folder, None)?
             .into_iter()
-            .map(|manifest| (manifest.key.clone(), manifest))
+            .map(|manifest| (key(&manifest), manifest))
             .collect();
         gate::warn_about_relay(settings);
-        let keys: HashSet<_> = manifests.keys().cloned().collect();
+        let keys: HashSet<_> = manifests
+            .values()
+            .filter_map(|manifest| manifest.key_in_lists.clone())
+            .collect();
         let mut waiting = BTreeMap::new();
         for (key, manifest) in manifests {
             match gate::decide(&manifest, &keys, settings) {
                 Gate::Load => {
-                    waiting.insert(key, manifest);
+                    waiting.insert(manifest.key.clone(), manifest);
                 }
                 Gate::Skip { enabled, error } => {
+                    if enabled {
+                        registry.turned_on(&manifest)?;
+                    }
                     found.insert(key, plugin(&manifest, enabled, Vec::new(), error));
                 }
             }
         }
-        for key in self.load_order(&waiting)? {
-            let Some(manifest) = waiting.remove(&key) else {
+        for name in self.load_order(&waiting)? {
+            let Some(manifest) = waiting.remove(&name) else {
                 continue;
             };
             let loaded = match self.load(&registry, &manifest, settings)? {
                 Ok(hooks) => plugin(&manifest, true, hooks, None),
                 Err(error) => plugin(&manifest, false, Vec::new(), Some(error)),
             };
-            found.insert(key, loaded);
+            found.insert(key(&manifest), loaded);
         }
-        if !keys.is_empty() {
+        if !found.is_empty() {
             let enabled = found.values().filter(|plugin| plugin.enabled).count();
             tracing::info!(
                 target: LOG,
@@ -102,6 +112,10 @@ impl Loader {
         }
         Ok(Plugins { found, registry })
     }
+}
+
+fn key(manifest: &Manifest) -> Key {
+    (manifest.key.clone(), manifest.key_in_lists.is_some())
 }
 
 fn plugin(manifest: &Manifest, enabled: bool, hooks: Vec<String>, error: Option<String>) -> Plugin {

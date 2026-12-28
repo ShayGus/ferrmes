@@ -374,7 +374,7 @@ mkdir calls
 
 ## Answers for the loader for plugins
 
-`plugin_loader_oracle.py` makes the homes in `crates/plugins/tests/hermes/cases.json` and lets the loader of Hermes find their plugins. It saves the list of plugins, the number of functions for each hook, the lines in the log and what the plugins wrote in their home. It also saves the names that `ctx` has. Each case gets a new Python process and a temporary home without an account. The script hides the plugins that come with Hermes, because the Rust loader does not have them.
+`plugin_loader_oracle.py` makes the homes in `crates/plugins/tests/hermes/cases.json` and lets the loader of Hermes find their plugins. It saves the list of plugins, the number of functions for each hook, the lines in the log and what the plugins wrote in their home. It also saves the names that `ctx` has, and what happens when the name of a profile leads to another folder than before. Each case gets a new Python process and a temporary home without an account. The script hides the plugins that come with Hermes, because the Rust loader does not have them.
 
 The Rust test needs no Hermes. Recording takes about 10 seconds. From the root of the repository, as a user who is not root:
 

@@ -191,9 +191,9 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 
 ### The loader for plugins
 
-`crates/plugins` is the first part of the loader. It finds the plugins in `<home>/plugins`, reads each `plugin.yaml` and calls `register(ctx)` of the plugins that are turned on. **Only its tests use it: no command and no gateway starts it.** The test compares 31 homes with [saved answers of Hermes](test-kit/README.md#answers-for-the-loader-for-plugins): the plugins, their hooks, their errors and the lines in the log.
+`crates/plugins` is the first part of the loader. It finds the plugins in `<home>/plugins`, reads each `plugin.yaml` and calls `register(ctx)` of the plugins that are turned on. **Only its tests use it: no command and no gateway starts it.** The test compares 34 homes, and a profile whose folder moves, with [saved answers of Hermes](test-kit/README.md#answers-for-the-loader-for-plugins): the plugins, their hooks, their errors and the lines in the log.
 
-- `Loader::start` starts one Python in the process, and `discover` loads the plugins of one home. Each plugin runs with that home as its profile. Two homes can have a plugin of the same name.
+- `Loader::start` starts one Python in the process, and `discover` loads the plugins of one home. Each plugin runs with that home as its profile. Two homes can have a plugin of the same name. When the name of a profile leads to another folder than before, `discover` gives the error of Hermes and no plugin runs.
 - Python has a SQLite of its own. Two copies in one process are not safe: when a plugin closes `state.db`, the system drops the locks of Rust on that file, and another process can write in the middle of a write. So `crates/python-sys` builds the module `_sqlite3` of Python 3.14.6 again, with the SQLite of ferrmes. A test repeats the fault with two copies, and shows that one copy keeps the lock in both journal modes.
 - `sqlite3` in a plugin is therefore SQLite 3.55.0, and Hermes has 3.53.1. Some optional functions of SQLite, such as the mathematical ones, are not in it.
 - Building these two crates needs [uv](https://docs.astral.sh/uv/), which gets Python 3.14.6. The program `ferrmes` does not contain them and needs no Python.

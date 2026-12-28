@@ -22,9 +22,10 @@ pub(crate) fn decide(manifest: &Manifest, keys: &HashSet<String>, settings: &Set
         error: Some(error),
     };
     let key = manifest.key.as_str();
-    let name = manifest.name.as_str();
-    let name = if keys.contains(name) { key } else { name };
-    let names = [key, name].map(|name| Some(name).filter(|name| !name.trim().is_empty()));
+    let own_key = manifest.key_in_lists.as_deref();
+    let name = manifest.name_in_lists.as_deref();
+    let name = name.filter(|name| !keys.contains(*name));
+    let names = [own_key, name];
     let is_in = |list: &HashSet<String>| names.iter().flatten().any(|name| list.contains(*name));
     let is_enabled = settings.enabled.as_ref().is_some_and(is_in);
 
