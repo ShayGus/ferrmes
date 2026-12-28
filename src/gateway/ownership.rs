@@ -130,6 +130,8 @@ pub(super) struct Ownership {
     is_draining: AtomicBool,
     /// Somebody asked for a restart. The program that watches the gateway starts it again.
     wants_restart: AtomicBool,
+    /// Why a watchdog ends the process now.
+    given_up: OnceLock<String>,
     session_store: OnceLock<SessionStore>,
 }
 
@@ -157,6 +159,7 @@ impl Ownership {
             is_ready: AtomicBool::new(false),
             is_draining: AtomicBool::new(false),
             wants_restart: AtomicBool::new(false),
+            given_up: OnceLock::new(),
             session_store: OnceLock::new(),
         }
     }
@@ -194,6 +197,11 @@ impl Ownership {
         self.wants_restart.load(Relaxed)
     }
 
+    /// The next states say that a watchdog ends the process. A chat that ends in this moment cannot change that.
+    pub(super) fn give_up(&self, reason: &str) {
+        self.given_up.get_or_init(|| reason.to_owned());
+    }
+
     pub(super) fn process(&self) -> &ProcessRecord {
         &self.process
     }
@@ -201,14 +209,16 @@ impl Ownership {
     pub(super) fn status(&self, active_agents: usize) -> RuntimeStatus {
         RuntimeStatus {
             process: self.process.clone(),
-            gateway_state: if self.is_draining() {
+            gateway_state: if self.given_up.get().is_some() {
+                "degraded"
+            } else if self.is_draining() {
                 "draining"
             } else if self.is_ready() {
                 "running"
             } else {
                 "starting"
             },
-            exit_reason: None,
+            exit_reason: self.given_up.get().cloned(),
             restart_requested: self.wants_restart(),
             active_agents,
             active_work: None,

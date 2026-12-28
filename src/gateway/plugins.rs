@@ -233,6 +233,10 @@ fn without_profile(arguments: impl Iterator<Item = OsString>) -> Vec<OsString> {
 }
 
 impl Plugins {
+    pub(super) fn loader(&self) -> &'static Loader {
+        self.loader
+    }
+
     /// Hermes searches again when it reads the settings of the gateway, if the first search failed. An error ends the
     /// gateway.
     fn search_for_settings(&self) -> Result<(), PythonEnd> {

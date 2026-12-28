@@ -196,6 +196,9 @@ async fn run(case: &Value, expected: &Value) -> Value {
     if case.get("asks").is_some() {
         found["answers"] = answers;
     }
+    if case.get("watchdog").is_some() {
+        found["watchdog"] = of_the_watchdog(&gateway);
+    }
     found
 }
 
@@ -217,6 +220,45 @@ fn state_at_the_end(gateway: &Gateway) -> Value {
         "gateway_state": state["gateway_state"],
         "exit_reason": state["exit_reason"],
         "has_pid_file": gateway.home().join("gateway.pid").exists(),
+    })
+}
+
+/// What the watchdog of the loop left in the home: the parts that are the same in each run. The oracle has the same function.
+fn of_the_watchdog(gateway: &Gateway) -> Value {
+    let home = gateway.home();
+    let text = fs::read_to_string(home.join("logs/gateway-shutdown-watchdog.log")).unwrap();
+    let text = text.replace(home.to_str().unwrap(), "HOME");
+    let (header, lines) = text.split_once('\n').unwrap();
+    let header: Value = serde_json::from_str(header).unwrap();
+    let ledger = fs::read(home.join("state/gateway.lifecycle.json")).unwrap();
+    let ledger: Value = serde_json::from_slice(&ledger).unwrap();
+    let names = |value: &Value, without: &str| {
+        let mut names: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
+        names.retain(|name| name != without);
+        names.sort();
+        names
+    };
+    let snapshot = &header["snapshot"];
+    json!({
+        "header": {
+            "event": header["event"],
+            "delay_s": header["delay_s"],
+            "monitored_loop_thread_name": header["monitored_loop_thread_name"],
+        },
+        "names": names(&header, "snapshot"),
+        "snapshot": names(snapshot, ""),
+        "strikes": [snapshot["strikes"], snapshot["probe_interval_s"]],
+        "lines": lines
+            .lines()
+            .filter(|line| line.starts_with("---") || line.starts_with("  File \"HOME"))
+            .collect::<Vec<_>>(),
+        "ledger": {
+            "phase": ledger["phase"],
+            "exit_code": ledger["exit_code"],
+            "exit_reason": ledger["exit_reason"],
+        },
+        "knows_the_memory": ledger.get("host_memory_pressure").is_some(),
+        "restart_requested": gateway.state()["restart_requested"],
     })
 }
 
@@ -291,6 +333,12 @@ fn lines_of_plugins(text: &str, loggers: &[String], counts: bool) -> Vec<String>
                 || loggers.iter().any(|one| one == logger);
             is_known = true;
             line = start.map_or(event, |start| start);
+        }
+        if line.starts_with("Thread 0x") {
+            // The other threads are not the same as in Hermes. An empty line is above each one.
+            is_known = false;
+            found.pop_if(|line: &mut String| line.is_empty());
+            continue;
         }
         // In a traceback, only the places in the home are the same as in Hermes.
         if line.starts_with("  File \"") {

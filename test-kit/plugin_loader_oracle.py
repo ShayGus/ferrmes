@@ -26,6 +26,9 @@ homes. `do` has the name of a function and its arguments, and `values` the argum
 `hermes_cli.plugins` or of `calls.py`. It runs in a context of its own, or in the one of an earlier step with the same `turn`.
 `copy_of` copies the context of another turn. `in` is the home, or else `home`. `event` adds an object that is the same for each
 step with this name. Nobody can write in the folders of `closed`. The answer has the files and folders of `show`.
+
+`stops` has what the watchdog of a stop does, for one that ends in time and for one that takes too long: the exit code, the
+steps before the end, the lines in the log, the lines on stderr that name the process, and the first line of its record.
 """
 
 import asyncio
@@ -54,6 +57,8 @@ LOGGERS_OF_CALLS = LOGGERS | dict.fromkeys(
      "hermes_cli.middleware", "utils", "asyncio"), logging.INFO)
 # A step calls them in a turn of ferrmes. Any other name is a function in `calls.py`.
 CALLS = ("invoke_hook", "ainvoke_hook", "has_hook", "has_middleware", "hook_unused_nowait")
+# The time of a stop in `stops`. A gateway has more than one minute.
+STOP_SECONDS = 0.5
 
 
 def plain(value: object) -> object:
@@ -428,6 +433,40 @@ def record_notices(place: Path) -> list:
     return answers
 
 
+def record_stop(place: Path, in_time: bool) -> None:
+    """Arms the watchdog of a stop as `GatewayRunner.stop` does. The answer is in files, because this process can end."""
+    import gateway.shutdown_watchdog as watchdog
+    import gateway.status as status
+
+    def step(text: str) -> None:
+        with open(place / "steps", "a", encoding="utf-8") as steps:
+            steps.write(f"{text}\n")
+
+    begin_log(place / "log", {"gateway.shutdown_watchdog": logging.DEBUG})
+    status.remove_pid_file = lambda: step("remove_process_file")
+    watchdog._drain_log_queue_quietly = lambda: step("drain_log")
+    watchdog._mark_exited_quietly = lambda code, reason: step(f"mark_exited {code} {reason}")
+    done = watchdog.arm_shutdown_watchdog(STOP_SECONDS, snapshot_fn=lambda: {"draining": True}, exit_code=7)
+    if in_time:
+        done.set()
+    time.sleep(STOP_SECONDS + 1)
+
+
+def run_stop(hermes: Path, name: str) -> dict:
+    with tempfile.TemporaryDirectory() as folder:
+        place = Path(folder).resolve()
+        result = subprocess.run([sys.executable, __file__, "stop", str(place), name], env=environment_of(hermes, place),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        texts = {name: (place / name).read_text(encoding="utf-8") if (place / name).exists() else ""
+                 for name in ("steps", "log", "home/logs/gateway-shutdown-watchdog.log")}
+        steps, log, record = (text.replace(str(place), "<place>") for text in texts.values())
+        header = json.loads(record.splitlines()[0]) if record else {}
+        return {"code": result.returncode, "steps": steps.splitlines(),
+                "log": [line.split("\x1f") for line in log.split("\x1e")[:-1]],
+                "stderr": [re.sub(r"pid=\d+", "pid=<n>", line) for line in result.stderr.splitlines() if "pid=" in line],
+                "record": {name: value for name, value in header.items() if name not in ("pid", "fired_at")}}
+
+
 def write(folder: Path, files: dict) -> None:
     for path, text in files.items():
         file = folder / real_path(path)
@@ -512,7 +551,8 @@ def main() -> None:
         place = Path(folder).resolve()
         hooks = answer([__file__, "hooks", str(place), str(Path(sys.argv[2]).resolve().with_name("profile_hooks.json"))],
                        environment_of(hermes, place) | {"HERMES_HOME": str(place / "main")}, place)
-    recorded = {"context": context, "moves": moves, "words": words, "notices": notices, "lives": lives, "calls": calls,
+    stops = {name: run_stop(hermes, name) for name in ("in time", "too late")}
+    recorded = {"stops": stops, "context": context, "moves": moves, "words": words, "notices": notices, "lives": lives, "calls": calls,
                 "hooks": hooks, "cases": answers}
     print(json.dumps(recorded, indent=1, ensure_ascii=False))
 
@@ -530,6 +570,9 @@ if sys.argv[1] == "calls":
 if sys.argv[1] == "moves":
     print(json.dumps(record_moves(Path(sys.argv[2]).resolve())), flush=True)
     os._exit(0)
+if sys.argv[1] == "stop":
+    record_stop(Path(sys.argv[2]), sys.argv[3] == "in time")
+    sys.exit()
 if sys.argv[1] == "words":
     print(json.dumps(record_words(Path(os.environ["HERMES_HOME"]))), flush=True)
     os._exit(0)

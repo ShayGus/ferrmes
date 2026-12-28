@@ -825,7 +825,18 @@
     {"name": "n"},
     {"name": "~"},
     {"name": "many"},
-    {"name": "[1]"}
+    {"name": "[1]"},
+    {"name": "false"},
+    {"name": "0"},
+    {"name": "' Off '"},
+    {"name": "'on'"},
+    {"name": "''"},
+    {"name": "3600"},
+    {"name": "3601"},
+    {"name": "1000"},
+    {"name": "1001"},
+    {"name": "0.5"},
+    {"name": "{a: 5}"}
   ],
   "plugins": [
     {"name": "no plugin"},
@@ -876,6 +887,9 @@
     {"name": "SIGTERM while a handler waits", "ends": true, "signals": ["SIGTERM"], "looks_for": ["loaded"], "files": {"hooks/a/HOOK.yaml": "name: a\nevents: [gateway:startup]\n", "hooks/a/handler.py": "from hermes_constants import get_hermes_home\nimport asyncio\n\n\nasync def handle(event_type, context):\n    home = get_hermes_home()\n    (home / \"loading\").touch()\n    try:\n        while not (home / \"go\").exists():\n            await asyncio.sleep(0.05)\n        (home / \"loaded\").touch()\n    except BaseException as error:\n        print(repr(error))\n        raise\n", "hooks/b/HOOK.yaml": "name: b\nevents: [gateway:startup]\n", "hooks/b/handler.py": "def handle(event_type, context):\n    print(\"b\", event_type, context)\n"}, "state": true},
     {"name": "a handler for a signal", "waits_for": ["done"], "files": {"hooks/a/HOOK.yaml": "name: a\nevents: [gateway:startup]\n", "hooks/a/handler.py": "import signal\nfrom hermes_constants import get_hermes_home\n\n\ndef on_signal(number, frame):\n    print(\"the hook got\", signal.Signals(number).name)\n\n\nsignal.signal(signal.SIGTERM, on_signal)\n\n\ndef handle(event_type, context):\n    (get_hermes_home() / \"done\").touch()\n"}},
     {"name": "a handler that raises an error of its own kind", "ends": true, "files": {"hooks/a/HOOK.yaml": "name: a\nevents: [gateway:startup]\n", "hooks/a/handler.py": "class Stop(BaseException):\n    pass\n\n\ndef handle(event_type, context):\n    raise Stop('stop')\n"}, "state": true},
-    {"name": "a handler.py that raises an error of its own kind", "ends": true, "files": {"hooks/a/HOOK.yaml": "name: a\nevents: [gateway:startup]\n", "hooks/a/handler.py": "class Stop(BaseException):\n    pass\n\n\nraise Stop('stop')\n"}, "state": true}
+    {"name": "a handler.py that raises an error of its own kind", "ends": true, "files": {"hooks/a/HOOK.yaml": "name: a\nevents: [gateway:startup]\n", "hooks/a/handler.py": "class Stop(BaseException):\n    pass\n\n\nraise Stop('stop')\n"}, "state": true},
+    {"name": "a handler that never returns", "config": "model: {provider: custom, base_url: \"http://127.0.0.1:9/v1\", default: small, api_key: secret-1, context_length: 131072}\ngateway: {loop_watchdog_probe_interval_s: 1, loop_watchdog_probe_timeout_s: 1, loop_watchdog_max_strikes: 2}\n", "files": {"hooks/a/HOOK.yaml": "events: [gateway:startup]\n", "hooks/a/handler.py": "import os\nimport time\nfrom pathlib import Path\n\nHOME = Path(os.environ['HERMES_HOME'])\n\n\ndef handle(event_type, context):\n    (HOME / 'loading').touch()\n    time.sleep(3600)\n"}, "loggers": ["gateway.shutdown_watchdog"], "ends": true, "state": true, "watchdog": true},
+    {"name": "a handler that never returns, and SIGTERM", "config": "model: {provider: custom, base_url: \"http://127.0.0.1:9/v1\", default: small, api_key: secret-1, context_length: 131072}\ngateway: {loop_watchdog_probe_interval_s: 1, loop_watchdog_probe_timeout_s: 1, loop_watchdog_max_strikes: 4}\n", "files": {"hooks/a/HOOK.yaml": "events: [gateway:startup]\n", "hooks/a/handler.py": "import os\nimport time\nfrom pathlib import Path\n\nHOME = Path(os.environ['HERMES_HOME'])\n\n\ndef handle(event_type, context):\n    (HOME / 'loading').touch()\n    time.sleep(3600)\n"}, "loggers": ["gateway.shutdown_watchdog"], "signals": ["SIGTERM"], "state": true, "watchdog": true},
+    {"name": "a handler that is slow for some time", "config": "model: {provider: custom, base_url: \"http://127.0.0.1:9/v1\", default: small, api_key: secret-1, context_length: 131072}\ngateway: {loop_watchdog_probe_interval_s: 1, loop_watchdog_probe_timeout_s: 1, loop_watchdog_max_strikes: 3}\n", "files": {"hooks/a/HOOK.yaml": "events: [gateway:startup]\n", "hooks/a/handler.py": "import os\nimport time\nfrom pathlib import Path\n\nHOME = Path(os.environ['HERMES_HOME'])\n\n\ndef handle(event_type, context):\n    (HOME / 'loading').touch()\n    time.sleep(3.5)\n    (HOME / 'done').touch()\n"}, "loggers": ["gateway.shutdown_watchdog"], "waits_for": ["done"], "looks_for": ["done"], "state": true}
   ]
 }

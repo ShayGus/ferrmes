@@ -1,4 +1,38 @@
 {
+ "stops": {
+  "in time": {
+   "code": 0,
+   "steps": [],
+   "log": [],
+   "stderr": [],
+   "record": {}
+  },
+  "too late": {
+   "code": 7,
+   "steps": [
+    "remove_process_file",
+    "drain_log",
+    "mark_exited 7 shutdown_watchdog"
+   ],
+   "log": [
+    [
+     "CRITICAL",
+     "gateway.shutdown_watchdog",
+     "Shutdown watchdog fired after 0s — forcing process exit (asyncio drain path appears wedged; see <place>/home/logs/gateway-shutdown-watchdog.log)"
+    ]
+   ],
+   "stderr": [
+    "Gateway shutdown watchdog fired after 0s (pid=<n>); dumping all thread stacks."
+   ],
+   "record": {
+    "event": "shutdown_watchdog_fired",
+    "delay_s": 0.5,
+    "snapshot": {
+     "draining": true
+    }
+   }
+  }
+ },
  "context": [
   "active_clients",
   "apost_card",

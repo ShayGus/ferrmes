@@ -100,6 +100,8 @@ pub struct Loader {
     pub(crate) module: Arc<Py<PyModule>>,
     /// `hooks.py`.
     pub(crate) hooks: Arc<Py<PyModule>>,
+    /// `loop_watchdog.py`.
+    pub(crate) loop_watchdog: Arc<Py<PyModule>>,
     read_rules: Arc<ReadRules>,
 }
 
@@ -206,37 +208,48 @@ impl Loader {
                 c"hooks.py",
                 c"ferrmes_gateway_hooks",
             )?;
+            let loop_watchdog = module(
+                include_str!("loop_watchdog.py"),
+                c"loop_watchdog.py",
+                c"ferrmes_loop_watchdog",
+            )?;
             let loader = Self {
                 module: Arc::new(loader.unbind()),
                 hooks: Arc::new(hooks.unbind()),
+                loop_watchdog: Arc::new(loop_watchdog.unbind()),
                 read_rules: Arc::new(read_rules),
             };
-            let reader = Arc::clone(&loader.read_rules);
-            let read_settings =
-                move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
-                    let home: PathBuf = arguments.get_item(0)?.extract()?;
-                    let names: Vec<String> = arguments.get_slice(1, arguments.len()).extract()?;
-                    let rules = arguments.py().detach(|| reader(&home));
-                    rules.settings.value(&names).map(yaml::object).transpose()
-                };
-            manager.setattr(
-                "read_settings",
-                PyCFunction::new_closure(python, None, None, read_settings)?,
-            )?;
-            let searcher = loader.clone();
-            let search = move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
-                let (manager,) = arguments.extract()?;
-                let python = arguments.py();
-                python
-                    .detach(|| searcher.search(&Plugins { manager }))
-                    .map_err(|error| error.for_python(python))
-            };
-            manager.setattr(
-                "search",
-                PyCFunction::new_closure(python, None, None, search)?,
-            )?;
+            loader.serve(&manager)?;
             Ok(loader)
         })
+    }
+
+    /// Gives `manager.py` the functions that it needs from Rust.
+    fn serve(&self, manager: &Bound<'_, PyModule>) -> PyResult<()> {
+        let reader = Arc::clone(&self.read_rules);
+        let read_settings = move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+            let home: PathBuf = arguments.get_item(0)?.extract()?;
+            let names: Vec<String> = arguments.get_slice(1, arguments.len()).extract()?;
+            let rules = arguments.py().detach(|| reader(&home));
+            rules.settings.value(&names).map(yaml::object).transpose()
+        };
+        manager.setattr(
+            "read_settings",
+            PyCFunction::new_closure(manager.py(), None, None, read_settings)?,
+        )?;
+        let searcher = self.clone();
+        let search = move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+            let (manager,) = arguments.extract()?;
+            let python = arguments.py();
+            python
+                .detach(|| searcher.search(&Plugins { manager }))
+                .map_err(|error| error.for_python(python))
+        };
+        manager.setattr(
+            "search",
+            PyCFunction::new_closure(manager.py(), None, None, search)?,
+        )?;
+        Ok(())
     }
 
     /// The plugins of this home. The first call for a home finds none: [`Plugins::discover`] loads them.

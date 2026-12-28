@@ -7,6 +7,7 @@
 )]
 
 mod calls;
+mod stops;
 
 use std::{
     collections::BTreeMap,
@@ -50,6 +51,11 @@ static LOADER: LazyLock<Mutex<Loader>> = LazyLock::new(|| {
         .with_max_level(tracing::Level::INFO)
         .with_writer(|| Log)
         .init();
+    Mutex::new(start_python(|line| write_log(&line)))
+});
+
+/// The Python of this process, which has only one.
+fn start_python(write_log: impl Fn(LogLine) + Send + Sync + 'static) -> Loader {
     // Rust never drops a static, so a temporary folder would stay after each run.
     let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plugin-loader");
     let python = Path::new(env!("CARGO_MANIFEST_DIR")).join("../python-sys/python.sh");
@@ -75,12 +81,12 @@ static LOADER: LazyLock<Mutex<Loader>> = LazyLock::new(|| {
     // Python takes the thread that starts it for its main thread, and hooks run there. When that one ends, a later thread can
     // get its number, and then Python takes it for the main thread too.
     thread::spawn(move || {
-        let loader = Loader::start(&folder, surroundings, rules, |line| write_log(&line)).unwrap();
+        let loader = Loader::start(&folder, surroundings, rules, write_log).unwrap();
         sender.send(loader.clone()).unwrap();
         loader.run_hooks(|_| {}).unwrap();
     });
-    Mutex::new(receiver.recv().unwrap())
-});
+    receiver.recv().unwrap()
+}
 
 type ReadRules = Box<dyn Fn(&Path) -> Rules + Send>;
 

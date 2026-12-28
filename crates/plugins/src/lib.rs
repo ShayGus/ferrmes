@@ -12,6 +12,7 @@ mod discovery;
 mod gate;
 mod hooks;
 mod log;
+mod loop_watchdog;
 mod manifest;
 mod places;
 mod plugins;
@@ -22,6 +23,7 @@ mod value;
 mod yaml;
 
 pub use hooks::HookExit;
+pub use loop_watchdog::{LoopLimits, Watched};
 pub use places::{Places, Source, project_plugins_notice};
 pub use plugins::{Plugin, Plugins};
 pub use python::{Loader, LogLine, PluginError, Surroundings};

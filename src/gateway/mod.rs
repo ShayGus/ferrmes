@@ -15,6 +15,7 @@ mod ids;
 mod limits;
 mod live_settings;
 mod llm;
+mod loop_guard;
 mod network;
 #[cfg(test)]
 mod outages;
@@ -62,7 +63,7 @@ use tokio::{
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::level_filters::LevelFilter;
 
-use crate::logging::Log;
+use crate::logging::{LastLines, Log};
 
 pub(crate) use command::CommandHome;
 pub(crate) use home::{HomeSources, root_of};
@@ -78,6 +79,7 @@ use home::{HomeError, ProfileHome};
 use host::{Declined, Host, HostRole};
 use ids::{InstanceId, ProfileId, SessionId, random_hex};
 use llm::LlmClient;
+use loop_guard::LoopGuard;
 use ownership::{Ownership, OwnershipError, RuntimeStatus, SessionStore};
 use plugins::{Plugins, PythonEnd, PythonError, Search, Variables};
 use rpc::Refusal;
@@ -87,6 +89,7 @@ use storage::{Storage, StorageError};
 use tickets::Tickets;
 
 use ferrmes_channels::HERMES_VERSION;
+use ferrmes_plugins::LoopLimits;
 /// The exit code that asks a supervisor to start the gateway again.
 pub(crate) const RESTART_ME: u8 = 75;
 /// How long the connections have to send their last events when the gateway stops.
@@ -291,6 +294,9 @@ struct Gateway {
     halt: Arc<Halt>,
     /// Ends the connections, after the turns.
     hang_up: CancellationToken,
+    /// `None`: the loop of the hooks has no watchdog while the gateway runs.
+    loop_limits: Option<LoopLimits>,
+    last_lines: LastLines,
 }
 
 /// Serves one home, and begins the log of the process. Returns the exit code when the gateway has stopped.
@@ -408,6 +414,8 @@ async fn serve(
         drain: CancellationToken::new(),
         halt: Arc::default(),
         hang_up: CancellationToken::new(),
+        loop_limits: config.loop_limits(managed.as_ref()),
+        last_lines: log.last_lines(),
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
     gateway
@@ -590,9 +598,12 @@ impl Gateway {
         ));
         self.say_that_it_starts();
         let hook_events = TaskTracker::new();
+        let loop_guard = LoopGuard::new(&self);
         let (start, events, gateway) =
             (Arc::clone(&plugins), hook_events.clone(), Arc::clone(&self));
+        let guard = Arc::clone(&loop_guard);
         tokio::task::spawn_blocking(move || {
+            guard.start(&start, gateway.loop_limits);
             start.start(&events, || gateway.end_the_start(is_ready));
         });
 
@@ -606,6 +617,7 @@ impl Gateway {
                     Ending::Python
                 }
             };
+            loop_guard.begin_the_stop(&plugins);
             let mut stopped = pin!(self.stop(ending));
             loop {
                 tokio::select! {
@@ -640,10 +652,11 @@ impl Gateway {
         if let Ok(closed @ 1..) = tokio::task::spawn_blocking(Store::close_all).await {
             tracing::debug!(target: "gateway.run", "Closed {closed} shared store(s) at shutdown");
         }
-        self.ownership.remove_process();
+        LoopGuard::end_the_stop(&plugins);
         // As in Hermes, a handler of an event that runs now holds up the end of the process, and can change the exit code.
         hook_events.close();
         hook_events.wait().await;
+        self.ownership.remove_process();
         if let Some(end) = python_end.or_else(|| python_ends.try_recv().ok()) {
             return Ok(end_by_python(end).await);
         }

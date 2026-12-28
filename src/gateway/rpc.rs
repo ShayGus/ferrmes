@@ -996,6 +996,7 @@ mod tests {
         storage::Storage,
         tickets::Tickets,
     };
+    use crate::logging::LastLines;
 
     async fn gateway(path: &Path) -> Arc<Gateway> {
         let home = ProfileHome::open(HomeSources {
@@ -1039,6 +1040,8 @@ mod tests {
             drain: CancellationToken::new(),
             halt: Arc::default(),
             hang_up: CancellationToken::new(),
+            loop_limits: None,
+            last_lines: LastLines::default(),
         })
     }
 

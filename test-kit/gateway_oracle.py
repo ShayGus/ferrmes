@@ -1277,6 +1277,12 @@ def lines_of_plugins(text, loggers, counts=False):
             if match[1].endswith("hook(s) loaded"):
                 start = match[1]
             counts, is_known, one = match[2] in loggers or start is not None, True, start or match[1]
+        if one.startswith("Thread 0x"):
+            # The other threads are not the same in ferrmes. An empty line is above each one.
+            is_known = False
+            if found and not found[-1]:
+                found.pop()
+            continue
         # In a traceback, only the places in the home are the same in ferrmes.
         if one.startswith('  File "'):
             is_known = one.startswith('  File "HOME')
@@ -1284,6 +1290,24 @@ def lines_of_plugins(text, loggers, counts=False):
         if counts and (is_known or not one.startswith("  ")):
             found.append(re.sub(r"fd=\d+", "fd=N", one))
     return found
+
+
+def of_the_watchdog(home):
+    """What the watchdog of the loop left in the home: the parts that are the same in each run."""
+    text = (home / "logs" / "gateway-shutdown-watchdog.log").read_text().replace(str(home), "HOME")
+    header, *lines = text.splitlines()
+    header = json.loads(header)
+    snapshot = header.pop("snapshot")
+    ledger = json.loads((home / "state" / "gateway.lifecycle.json").read_text())
+    return {
+        "header": {name: header[name] for name in ("event", "delay_s", "monitored_loop_thread_name")},
+        "names": sorted(header), "snapshot": sorted(snapshot),
+        "strikes": [snapshot["strikes"], snapshot["probe_interval_s"]],
+        "lines": [line for line in lines if line.startswith(("---", '  File "HOME'))],
+        "ledger": {name: ledger[name] for name in ("phase", "exit_code", "exit_reason")},
+        "knows_the_memory": "host_memory_pressure" in ledger,
+        "restart_requested": json.loads((home / "gateway_state.json").read_text())["restart_requested"],
+    }
 
 
 def in_plugins(cases):
@@ -1355,6 +1379,8 @@ def in_plugins(cases):
                 last = json.loads((run.home / "gateway_state.json").read_text())
                 found["state"] = {name: last[name] for name in ("gateway_state", "exit_reason")}
                 found["state"]["has_pid_file"] = (run.home / "gateway.pid").exists()
+            if "watchdog" in case:
+                found["watchdog"] = of_the_watchdog(run.home)
             return found
 
     return at_the_same_time(answer, cases)
@@ -1659,9 +1685,13 @@ try:
 except Exception as error:
     log_size = type(error).__name__
 from agent.turn_recovery_autorecover import offline_wait_seconds
+from gateway.config import load_gateway_config
 from gateway.run import GatewayRunner, _float_env
 from gateway.run_idle_exit import idle_exit_seconds
+gateway = load_gateway_config()
 print(json.dumps({
+    "loop_watchdog": gateway.loop_watchdog, "loop_interval": gateway.loop_watchdog_probe_interval_s,
+    "loop_timeout": gateway.loop_watchdog_probe_timeout_s, "loop_strikes": gateway.loop_watchdog_max_strikes,
     "idle_exit": idle_exit_seconds(None), "drain": GatewayRunner._load_restart_drain_timeout(),
     "restart_warning": GatewayRunner._load_restart_after_turn_timeout(), "silence": _float_env("HERMES_AGENT_TIMEOUT", 1800),
     "network_wait": offline_wait_seconds(), "log_size": log_size,
@@ -1670,12 +1700,15 @@ print(json.dumps({
 
 
 def in_numbers(cases):
-    """Reads each value in the place of a time and of the size of the log. The times are in seconds."""
+    """Reads each value in the place of a time, of the size of the log, and of the settings for the watchdog of the loop. The
+    times are in seconds."""
     def answer(case):
         value = case["name"]
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "config.yaml").write_text(
-                f"gateway: {{unmanaged_idle_exit_seconds: {value}}}\n"
+                f"gateway: {{unmanaged_idle_exit_seconds: {value}, loop_watchdog: {value}, "
+                f"loop_watchdog_probe_interval_s: {value}, loop_watchdog_probe_timeout_s: 20, "
+                f"loop_watchdog_max_strikes: {value}}}\nloop_watchdog_probe_timeout_s: {value}\n"
                 f"agent: {{restart_drain_timeout: {value}, restart_after_turn_timeout: {value}, gateway_timeout: {value}, "
                 f"offline_wait_minutes: {value}}}\nlogging: {{max_size_mb: {value}}}\n"
             )

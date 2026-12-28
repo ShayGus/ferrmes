@@ -283,7 +283,8 @@ A hook is a folder in `<home>/hooks` with a `HOOK.yaml`, which has its `name` an
 - First the handlers for the name of an event run, then those for `gateway:*`. The gateway prints the lines of Hermes, such as `[hooks] Loaded hook 'log' for events: ['gateway:startup']`. An error in a handler is one more line.
 - **The gateway sends no other event yet.** `Loader::send_to_hooks` in `crates/plugins` can send each event to the hooks of each profile. A profile loads its hooks with its first event. It does not give the answers of the handlers to its caller, which `command:*` needs.
 - All hooks run on one asyncio loop in the main thread of Python. A task that a handler starts goes on after it. At the end, the gateway cancels the tasks and waits up to ten seconds for them.
-- As in Hermes, a hook can end the gateway: with `sys.exit(3)`, with `KeyboardInterrupt`, or with `events` that are not a list. A handler that runs when the gateway stops can finish first. One that never returns keeps the process until something kills it.
+- As in Hermes, a hook can end the gateway: with `sys.exit(3)`, with `KeyboardInterrupt`, or with `events` that are not a list. A handler that runs when the gateway stops can finish first.
+- A handler that never returns holds up all other hooks. After about two minutes [the watchdog of the hooks](#contract-of-the-program-today) ends the gateway with exit code 75, as in Hermes.
 - A hook can handle a signal with `signal.signal`. The gateway follows SIGTERM, Ctrl-C and SIGUSR1 then too, as in Hermes.
 - The gateway takes clients while the hooks load and while they handle `gateway:startup`. Hermes says `starting` on its control socket until they are done.
 
@@ -330,9 +331,9 @@ The exit codes of the gateway:
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Ctrl-C while the gateway starts writes only `Gateway stopped.` to stdout. A planned stop (Ctrl-C, `hermes gateway stop`, takeover or idle exit) writes `stopped` to `gateway_state.json`. An unsupervised launch also exits successfully if the existing gateway confirms it serves the profile |
-| 1 | Startup failed, or the gateway received an unplanned SIGTERM (such as a plain `kill`). In the latter case it writes `running` so a supervisor can restart it |
+| 1 | Startup failed, a stop took too long, or the gateway received an unplanned SIGTERM (such as a plain `kill`). In the last case it writes `running` so a supervisor can restart it |
 | 2 | The arguments are wrong, or the command is not ported |
-| 75 | The startup watchdog found a hung start, somebody asked for a restart with SIGUSR1, or another gateway holds the lock or could not confirm whether it serves the profile. A supervised launch also returns 75 when the existing gateway already serves the profile. A supervisor can start it again |
+| 75 | The startup watchdog found a hung start, a hook of the gateway never returned, somebody asked for a restart with SIGUSR1, or another gateway holds the lock or could not confirm whether it serves the profile. A supervised launch also returns 75 when the existing gateway already serves the profile. A supervisor can start it again |
 | 78 | Another gateway has the place and will not serve this home. A supervisor must not try again |
 
 The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The path can have a `~` or a `$NAME`. The gateway uses these settings from `config.yaml`, and takes keys from `.env` and the environment:
@@ -351,6 +352,8 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `agent.gateway_timeout` | A restart ignores turns inactive for this many seconds. Set to 0 for no limit. If omitted, the gateway uses `HERMES_AGENT_TIMEOUT` or 1800 |
 | `gateway.unmanaged_idle_exit_seconds` | When a gateway that the command started stops by itself. Default: 600 |
 | `gateway.standalone` | `true` lets a non-default profile in `HERMES_HOME` run alongside the user’s gateway if no other gateway serves it. The default profile ignores this setting |
+| `gateway.loop_watchdog` | `false` turns the watchdog of the hooks off. Default: `true` |
+| `gateway.loop_watchdog_probe_interval_s`, `gateway.loop_watchdog_probe_timeout_s`, `gateway.loop_watchdog_max_strikes` | The seconds between two checks of the hooks, the seconds for an answer, and how many missing answers in a row end the gateway. Default: 30, 10 and 3 |
 | `database` | How the gateway opens `state.db`, see [how the file stays safe](#how-the-file-stays-safe) |
 | `logging.level` | What `agent.log` has: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. Default: `INFO` |
 | `logging.max_size_mb`, `logging.backup_count` | When `agent.log` is full, and how many full files stay. Default: 5 and 3 |
@@ -385,6 +388,8 @@ The gateway saves a new chat in `state.db` at once, a message before it asks the
 The gateway keeps one `.disk_reserve` file in the Hermes root, shared by its profiles. `runtime.disk_reserve_mb` in the root's `config.yaml` sets the size, 16 MiB by default or 0 to turn it off. The administrator's `config.yaml` in `/etc/hermes` or `HERMES_MANAGED_DIR` can override it. The gateway releases the reserve when opening, reading or writing the live store reports a full disk. A message search releases it only if the search returns the disk-full error. It keeps the reserve if the search can still answer. A command or housekeeping tick also releases it when the root refuses a write. A quota refusal counts as a full disk. The reserve is not a backup of `state.db`.
 
 The gateway arms a startup watchdog before it reads its settings. Set `HERMES_STARTUP_WATCHDOG=0` to disable it, or set `HERMES_STARTUP_WATCHDOG_TIMEOUT_S` to change its 300-second deadline (minimum 30 seconds). In `config.yaml`, `gateway.startup_watchdog` and `gateway.startup_watchdog_timeout_seconds` set these values when the environment does not. The administrator's settings override the profile's settings. During startup, schema changes and repairs can report progress, and long integrity checks renew that report. A hung startup exits with code 75, appends a record and native thread stacks to `logs/gateway-startup-watchdog.log`, and records the exit in `state/gateway.lifecycle.json`. The watchdog stands down once the gateway starts serving.
+
+Two more watchdogs are for a gateway that serves. One asks the loop of [the hooks](#the-hooks-of-the-gateway) again and again whether it still runs, and ends the gateway with code 75 when the answers stay away. The other one ends a stop with code 1 when it takes 60 seconds longer than `agent.restart_drain_timeout`. Before that, each one writes the stacks of all Python threads to `logs/gateway-shutdown-watchdog.log` and to stderr, and the reason to `gateway_state.json` and `state/gateway.lifecycle.json`. Both are threads of Python, as in Hermes. They cannot act while C code of a plugin keeps Python for itself. Hermes also watches the loop from other processes, with `state/gateway.heartbeat` and a socket. ferrmes does not have these two.
 
 If the gateway cannot save a reply, it warns the person and keeps the turn in memory for the next question. After the next successfully saved turn, the model gets the history from `state.db` again, without the lost reply.
 

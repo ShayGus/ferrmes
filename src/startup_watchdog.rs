@@ -361,7 +361,7 @@ impl Watchdog {
         let (saved, ledger) = mpsc::channel();
         let home = self.home.clone();
         let _thread = thread::Builder::new().name("gateway-startup-watchdog-ledger".into()).spawn(move || {
-            if let Err(error) = write_ledger(&home, exit_code) {
+            if let Err(error) = write_ledger(&home, exit_code, "startup_liveness_watchdog", None) {
                 tracing::debug!(target: TARGET, "Failed to mark lifecycle sentinel exited: {error}");
             }
             let _notified = saved.send(());
@@ -396,7 +396,14 @@ fn timestamp() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Micros, false)
 }
 
-fn write_ledger(home: &Path, code: u8) -> io::Result<()> {
+/// Marks this life of the gateway as over. `memory_pressure` is how short the memory of the computer was, when a watchdog
+/// looked at it. Hermes: `mark_exited` in `gateway/lifecycle_ledger.py`.
+pub(crate) fn write_ledger(
+    home: &Path,
+    code: u8,
+    reason: &str,
+    memory_pressure: Option<&str>,
+) -> io::Result<()> {
     let folder = home.join("state");
     let path = folder.join("gateway.lifecycle.json");
     let pid = std::process::id();
@@ -410,7 +417,10 @@ fn write_ledger(home: &Path, code: u8) -> io::Result<()> {
         return Ok(());
     }
     let mut exited = json!({"phase": "exited", "pid": pid, "exit_code": code,
-                           "exit_reason": "startup_liveness_watchdog", "exited_at": timestamp()});
+                           "exit_reason": reason, "exited_at": timestamp()});
+    if let Some(memory_pressure) = memory_pressure {
+        exited["host_memory_pressure"] = memory_pressure.into();
+    }
     if let Some(previous) = previous {
         for key in ["start_time", "create_time"] {
             if let Some(identity) = previous.get(key).filter(|value| !value.is_null()) {
@@ -713,13 +723,13 @@ mod tests {
         let foreign = json!({"pid": 0, "phase": "running"});
         fs::write(&record, foreign.to_string()).unwrap();
         fs::set_permissions(&record, fs::Permissions::from_mode(0o640)).unwrap();
-        write_ledger(home.path(), 75).unwrap();
+        write_ledger(home.path(), 75, "startup_liveness_watchdog", None).unwrap();
         assert_eq!(fs::read_to_string(&record).unwrap(), foreign.to_string());
 
         let owned = json!({"pid": std::process::id(), "phase": "running", "start_time": 1_798_353_126.5,
                            "create_time": 1_798_353_126.25});
         fs::write(&record, owned.to_string()).unwrap();
-        write_ledger(home.path(), 75).unwrap();
+        write_ledger(home.path(), 75, "startup_liveness_watchdog", None).unwrap();
         let ended: Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
         let oracle = answers();
         for name in ["exit_code", "exit_reason", "phase"] {
