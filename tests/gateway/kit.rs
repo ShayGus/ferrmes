@@ -40,6 +40,8 @@ use tokio_tungstenite::{
 pub const PATIENCE: Duration = Duration::from_secs(60);
 /// The time between two looks at something that gives no signal.
 pub const A_MOMENT: Duration = Duration::from_millis(5);
+/// The last line of a start in the log. It comes after the state `running` and after the hooks of the start.
+pub const LAST_LINE: &str = "Press Ctrl+C to stop";
 
 /// The end of a test that waits for something that does not come.
 pub async fn soon<T>(work: impl Future<Output = T>) -> T {
@@ -306,6 +308,17 @@ impl Gateway {
             while UnixStream::connect(self.socket_path()).await.is_err()
                 || self.state()["gateway_state"] == "starting"
             {
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await;
+    }
+
+    /// Waits until the log of the gateway has this text.
+    pub async fn wait_for_the_log(&self, text: &str) {
+        let log = self.home.join("logs/gateway.log");
+        soon(async {
+            while !std::fs::read_to_string(&log).is_ok_and(|log| log.contains(text)) {
                 tokio::time::sleep(A_MOMENT).await;
             }
         })

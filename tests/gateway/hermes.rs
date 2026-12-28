@@ -20,7 +20,8 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::kit::{
-    A_MOMENT, Client, End, Gateway, Model, Reply, command_with_umask, end_of, output_of, soon,
+    A_MOMENT, Client, End, Gateway, LAST_LINE, Model, Reply, command_with_umask, end_of, output_of,
+    soon,
 };
 
 pub const CONFIG: &str = r#"
@@ -1047,7 +1048,12 @@ async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
 
 /// The level, the name and the first words of each line, without the names and numbers of this run.
 fn events_of(text: &str) -> BTreeSet<String> {
+    // It comes on stderr before the log is open, so it has no time and no name.
+    let first = "python-dotenv could not parse statement starting at line";
     let event = |line: &str| {
+        if line.starts_with(first) {
+            return Some(first.to_owned());
+        }
         let (time, rest) = line.split_at_checked(24)?;
         NaiveDateTime::parse_from_str(time, "%Y-%m-%d %H:%M:%S,%3f ").ok()?;
         let (event, words) = rest.split_once(": ")?;
@@ -1113,7 +1119,7 @@ fn a_warning_about_the_last_state_counts_as_late_only_after_two_seconds() {
 async fn the_log_has_the_lines_of_hermes() {
     let cases = cases("logs", include_str!("hermes/logs.json"));
     let compared = cases.iter().map(async |(case, expected)| {
-        let (mut found, was_late) = write_a_log(case).await;
+        let (mut found, was_late) = write_a_log(case, expected).await;
         for (name, events) in expected["events"].as_object().into_iter().flatten() {
             if was_late && !events.as_array().unwrap().contains(&LATE.into()) {
                 let found = found["events"][name].as_array_mut().unwrap();
@@ -1156,7 +1162,7 @@ pub async fn model_of(case: &Value) -> Model {
 }
 
 /// Returns what the log has, and whether the last write of the state took two seconds.
-async fn write_a_log(case: &Value) -> (Value, bool) {
+async fn write_a_log(case: &Value, expected: &Value) -> (Value, bool) {
     let model = model_of(case).await;
     let folder = tempfile::tempdir().unwrap();
     let address = model.base_url();
@@ -1172,6 +1178,10 @@ async fn write_a_log(case: &Value) -> (Value, bool) {
         .spawn();
     let mut gateway = Gateway::of(folder, prepared.home.clone(), process.unwrap());
     gateway.wait_for_the_start().await;
+    let lines = expected["events"]["gateway.log"].as_array();
+    if lines.is_some_and(|lines| lines.contains(&format!("INFO gateway.run: {LAST_LINE}").into())) {
+        gateway.wait_for_the_log(LAST_LINE).await;
+    }
     ask_for_the_log(case, &gateway, &model).await;
     if case.get("starts_a_second").is_some() {
         gateway.send_signal(Signal::STOP);

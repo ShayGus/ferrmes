@@ -109,9 +109,9 @@ EVENTS = {
     ("tui_gateway.ws", "ws parse error peer"),
 }
 
-# The lines of the gateway that `plugins` looks for. The first two show at which moment of the start the plugins write.
+# The lines of the gateway that `plugins` looks for. The first three show how far the start is.
 START_LINES = ("INFO gateway.control_socket: Gateway control socket listening", "INFO gateway.run: Starting Hermes Gateway",
-               "WARNING gateway.run: plugin discovery failed at gateway startup")
+               "INFO gateway.run: Press Ctrl+C to stop", "WARNING gateway.run: plugin discovery failed at gateway startup")
 
 
 def start_time(pid):
@@ -1191,12 +1191,15 @@ def in_limits(cases):
 
 
 def events_of(text):
-    """The level, the name and the first words of each line, without the names and numbers of this run."""
+    """The level, the name and the first words of each line, without the names and numbers of this run. A warning from before
+    the log is open has only its words."""
     line = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ([A-Z]+)( \[[^]]+\])? ([^ :]+): (.*)")
     found = [line.fullmatch(one) for one in text.splitlines()]
     found = [(level, " [chat]" if chat else "", name, re.split(r"\b[0-9a-f]{32}\b|[=:#(0-9/~]", words)[0].strip())
              for level, chat, name, words in (match.groups() for match in found if match)]
-    return sorted({f"{level}{chat} {name}: {words}" for level, chat, name, words in found if (name, words) in EVENTS})
+    first = "python-dotenv could not parse statement starting at line"
+    return sorted({f"{level}{chat} {name}: {words}" for level, chat, name, words in found if (name, words) in EVENTS}
+                  | {first for one in text.splitlines() if one.startswith(first)})
 
 
 async def ask_for_the_log(run, case, outage):
@@ -1312,7 +1315,7 @@ def in_plugins(cases):
                         time.sleep(0.1)
                     if asks := case.get("asks"):
                         # The gateway answers before it writes all lines of its start.
-                        while "Starting Hermes Gateway" not in read_text(run.home / "logs" / "gateway.log"):
+                        while "Press Ctrl+C to stop" not in read_text(run.home / "logs" / "gateway.log"):
                             time.sleep(0.1)
                     for ask in asks or []:
                         for name in ask.get("remove", []):

@@ -663,7 +663,6 @@ impl Gateway {
             "Session storage: {}",
             self.home.path().join("sessions").display()
         );
-        tracing::info!(target: "gateway.run", "Press Ctrl+C to stop");
     }
 
     /// What the gateway says about itself, in the state file and on the control socket.

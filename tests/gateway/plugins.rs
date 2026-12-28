@@ -15,14 +15,14 @@ use serde_json::{Value, json};
 
 use crate::{
     hermes::{CONFIG, Case, as_str, cases},
-    kit::{A_MOMENT, Gateway, end_of, program, soon},
+    kit::{A_MOMENT, Gateway, LAST_LINE, end_of, program, soon},
 };
 
-/// The lines of the gateway that the oracle looks for too. The first two show at which moment of the start the plugins
-/// write.
-const START_LINES: [&str; 3] = [
+/// The lines of the gateway that the oracle looks for too. The first three show how far the start is.
+const START_LINES: [&str; 4] = [
     "INFO gateway.control_socket: Gateway control socket listening",
     "INFO gateway.run: Starting Hermes Gateway",
+    "INFO gateway.run: Press Ctrl+C to stop",
     "WARNING gateway.run: plugin discovery failed at gateway startup",
 ];
 /// Stands for half of a surrogate pair in an answer. The oracle writes it too.
@@ -168,6 +168,9 @@ async fn run(case: &Value, expected: &Value) -> Value {
         fs::write(prepared.home.join("go"), "").unwrap();
     } else if case.get("ends").is_none() {
         gateway.wait_for_the_start().await;
+        if case.get("asks").is_some() {
+            gateway.wait_for_the_log(LAST_LINE).await;
+        }
         for ask in case["asks"].as_array().into_iter().flatten() {
             answers.push(answer_to(ask, &gateway).await);
         }

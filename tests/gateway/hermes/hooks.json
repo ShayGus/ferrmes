@@ -6,13 +6,15 @@
       "agent.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 9 hook(s) loaded"
+        "INFO gateway.run: 9 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ],
       "errors.log": [],
       "gateway.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 9 hook(s) loaded"
+        "INFO gateway.run: 9 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ]
     },
     "said": {
@@ -49,13 +51,15 @@
       "agent.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 8 hook(s) loaded"
+        "INFO gateway.run: 8 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ],
       "errors.log": [],
       "gateway.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 8 hook(s) loaded"
+        "INFO gateway.run: 8 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ]
     },
     "said": {
@@ -109,7 +113,8 @@
         "INFO gateway.run: Starting Hermes Gateway",
         "WARNING my.hook: a warning at the import",
         "INFO gateway.run: 1 hook(s) loaded",
-        "WARNING my.hook: a warning of the handler"
+        "WARNING my.hook: a warning of the handler",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ],
       "errors.log": [
         "WARNING my.hook: a warning at the import",
@@ -118,7 +123,8 @@
       "gateway.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 1 hook(s) loaded"
+        "INFO gateway.run: 1 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ]
     },
     "said": {
@@ -171,13 +177,15 @@
         "INFO hermes_cli.plugins: HERMES_SAFE_MODE=1 — plugin discovery skipped",
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 2 hook(s) loaded"
+        "INFO gateway.run: 2 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ],
       "errors.log": [],
       "gateway.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 2 hook(s) loaded"
+        "INFO gateway.run: 2 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ]
     },
     "said": {
@@ -199,12 +207,14 @@
     "logs": {
       "agent.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
-        "INFO gateway.run: Starting Hermes Gateway"
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ],
       "errors.log": [],
       "gateway.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
-        "INFO gateway.run: Starting Hermes Gateway"
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ]
     },
     "said": {
@@ -396,13 +406,15 @@
       "agent.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 2 hook(s) loaded"
+        "INFO gateway.run: 2 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ],
       "errors.log": [],
       "gateway.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 2 hook(s) loaded"
+        "INFO gateway.run: 2 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ]
     },
     "said": {
@@ -425,13 +437,15 @@
       "agent.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 1 hook(s) loaded"
+        "INFO gateway.run: 1 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ],
       "errors.log": [],
       "gateway.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 1 hook(s) loaded"
+        "INFO gateway.run: 1 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ]
     },
     "said": {
@@ -485,13 +499,15 @@
       "agent.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 2 hook(s) loaded"
+        "INFO gateway.run: 2 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ],
       "errors.log": [],
       "gateway.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 2 hook(s) loaded"
+        "INFO gateway.run: 2 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ]
     },
     "said": {
@@ -519,13 +535,15 @@
       "agent.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 2 hook(s) loaded"
+        "INFO gateway.run: 2 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ],
       "errors.log": [],
       "gateway.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 2 hook(s) loaded"
+        "INFO gateway.run: 2 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ]
     },
     "said": {
@@ -553,13 +571,15 @@
       "agent.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 1 hook(s) loaded"
+        "INFO gateway.run: 1 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ],
       "errors.log": [],
       "gateway.log": [
         "INFO gateway.control_socket: Gateway control socket listening",
         "INFO gateway.run: Starting Hermes Gateway",
-        "INFO gateway.run: 1 hook(s) loaded"
+        "INFO gateway.run: 1 hook(s) loaded",
+        "INFO gateway.run: Press Ctrl+C to stop"
       ]
     },
     "said": {

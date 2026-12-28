@@ -265,15 +265,22 @@ impl Plugins {
             return Ok(());
         };
         self.are_hooks_loaded.store(true, Ordering::Release);
-        if !end_the_start() || count == 0 {
+        if !end_the_start() {
             return Ok(());
         }
         let _running = events.token();
-        tracing::info!(target: "gateway.run", "{count} hook(s) loaded");
-        // The platforms of the chat apps. None of them runs yet.
-        let context = Map::from_iter([("platforms".to_owned(), json!([]))]);
-        self.loader
-            .send_to_hooks(&self.home, "gateway:startup", &context)?;
+        let mut goes_on = true;
+        if count > 0 {
+            tracing::info!(target: "gateway.run", "{count} hook(s) loaded");
+            // The platforms of the chat apps. None of them runs yet.
+            let context = Map::from_iter([("platforms".to_owned(), json!([]))]);
+            goes_on = self
+                .loader
+                .send_to_hooks(&self.home, "gateway:startup", &context)?;
+        }
+        if goes_on {
+            tracing::info!(target: "gateway.run", "Press Ctrl+C to stop");
+        }
         Ok(())
     }
 
