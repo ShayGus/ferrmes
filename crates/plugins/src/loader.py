@@ -36,6 +36,7 @@ from ferrmes_plugin_manifests import (  # noqa: F401 - Rust calls the first four
 from hermes_cli import plugin_capabilities as capabilities
 from hermes_cli.agent_plugins import load_agent_plugin
 from hermes_cli.config import _LAST_EXPANDED_CONFIG_BY_PATH, get_config_path
+from hermes_cli.config_backups import backup_config  # noqa: F401 - Rust calls it
 from hermes_cli.middleware import VALID_MIDDLEWARE
 from hermes_cli.plugin_events import PluginInventory, RegisteredPlugin
 from hermes_cli.plugins import VALID_HOOKS
@@ -696,19 +697,19 @@ def _remove_tree(path: Path) -> None:
         shutil.rmtree(path, onexc=on_error)
 
 
-def answer_reload(home: str, parameters: str) -> tuple[bool, str]:
+def answer_reload(home: str, parameters: str, adapters: int) -> tuple[bool, str]:
     """The answer to the verb `reload-plugins` of the control socket: whether it worked, and JSON or the error. `home` is
-    the one of the gateway.
+    the one of the gateway, and `adapters` the number of its channels.
 
     Hermes: handle_request_line in gateway/control_socket.py.
     """
     try:
-        return True, json.dumps(with_home(home, _reload_plugins, json.loads(parameters)), default=str)
+        return True, json.dumps(with_home(home, _reload_plugins, json.loads(parameters), adapters), default=str)
     except Exception as error:
         return False, f"{type(error).__name__}: {error}"
 
 
-def _reload_plugins(parameters: dict) -> dict:
+def _reload_plugins(parameters: dict, adapters: int) -> dict:
     """Hermes: reload_plugins_verb in gateway/run_plugin_rewire.py."""
     own = get_hermes_home()
     requested = Path(str(parameters.get("home") or own)).expanduser()
@@ -720,4 +721,4 @@ def _reload_plugins(parameters: dict) -> dict:
     activations = activation_summaries(manager) + dependency_blocked_summaries(manager)
     # A plugin cannot bring a channel yet, so there is none to connect again.
     return {"reloaded": True, "home": str(requested), "plugins": names, "activations": activations,
-            "adapters_rewired": 0, "platforms_restarted": [], "platforms_pending": False}
+            "adapters_rewired": adapters, "platforms_restarted": [], "platforms_pending": False}

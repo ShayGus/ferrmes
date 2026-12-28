@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     Gateway, Identity,
-    config::{Config, ConfigError, present},
+    config::{ConfigError, present},
     home_of_the_person,
     ids::{AdmissionId, Generation, SessionId, SubscriptionId, random_hex},
     outbox::Outbox,
@@ -699,7 +699,7 @@ impl Client {
         if self.gateway.drain.is_cancelled() {
             return Err(Refusal::Draining);
         }
-        let config = Config::read(self.gateway.home.path()).await?;
+        let config = self.gateway.read_settings().await?;
         // The person sees a problem with the model server as the answer to the first message.
         let route = config
             .route(params.model.as_deref())

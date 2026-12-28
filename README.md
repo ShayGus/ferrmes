@@ -193,7 +193,7 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 
 ### The loader for plugins
 
-`crates/plugins` finds the plugins of a home, reads what each one says about itself, decides which ones load and in which order, and calls their `register(ctx)`. The gateway does this at each start, at the moment when Hermes does and with the same lines in its log, and [again when a program asks for it](#loading-plugins-again). Tests compare it with saved answers of Hermes: [81 homes, 15 homes whose plugins come and go, a profile whose folder moves, and 29 rows of calls into plugins](test-kit/README.md#answers-for-the-loader-for-plugins), and [twenty-one gateways](test-kit/README.md#answers-for-the-gateway-in-rust).
+`crates/plugins` finds the plugins of a home, reads what each one says about itself, decides which ones load and in which order, and calls their `register(ctx)`. The gateway does this at each start, at the moment when Hermes does and with the same lines in its log, and [again when a program asks for it](#loading-plugins-again). Tests compare it with saved answers of Hermes: [81 homes, 15 homes whose plugins come and go, a profile whose folder moves, and 29 rows of calls into plugins](test-kit/README.md#answers-for-the-loader-for-plugins), and [37 gateways](test-kit/README.md#answers-for-the-gateway-in-rust).
 
 The loader looks in these places. When two plugins have the same key, the later place wins. Only a Python package never wins over a folder.
 
@@ -239,7 +239,7 @@ The loader has a part of what Hermes has:
 The verb `reload-plugins` on the [control socket](#contract-of-the-program-today) unloads all plugins of the home, and finds and loads them again. The programs of Hermes send it after they change a plugin. The answer names the plugins and what each one brings, as in Hermes. Its parts about channels and MCP servers are those of a gateway that has none from a plugin, because a plugin cannot bring one yet.
 
 - The loader takes back what a plugin registered, the last registration first, and calls the functions that the plugin gave to `ctx.on_unload`. When one of them fails, the log has a warning and the others still run.
-- The folders and `config.yaml` are read again. When `config.yaml` has a mistake, the settings from before the mistake stay, and the log has one warning for each change of the file.
+- The folders and `config.yaml` are read again. When `config.yaml` has a mistake, the settings from before the mistake stay, and the log has one warning for each change of the file. When it had the mistake at the start already, the settings of [the newest good copy](#contract-of-the-program-today) count.
 - The answer comes after the last plugin. The chats go on during that time.
 - When the code of a plugin takes longer than `plugins.load_timeout_seconds`, the loader goes on without it. What the plugin registers after that does not count.
 - When a plugin raises `KeyboardInterrupt`, the gateway stops without an answer, as in Hermes.
@@ -266,7 +266,7 @@ A hook is a moment at which Hermes calls its plugins. Middleware is a function o
 - `${NAME}` gets its value from `.env` or from the environment of the gateway. The settings of the administrator come on top. Both also count for `plugins.enabled` and `plugins.disabled`.
 - `set_config` uses the code of Hermes for the file. It keeps comments, the order and each `${NAME}`, and it waits for other processes that write the file.
 - It writes nothing when the file has a mistake, when the administrator owns the setting, or when a package manager owns the installation. The plugin gets the error of Hermes.
-- While the file has a mistake, `get_config` gives the values from before.
+- While the file has a mistake, `get_config` gives the values from before, or those of the newest good copy.
 
 These differences from Hermes remain:
 
@@ -277,7 +277,7 @@ These differences from Hermes remain:
 
 ### The hooks of the gateway
 
-A hook is a folder in `<home>/hooks` with a `HOOK.yaml`, which has its `name` and `events`, and a `handler.py` with a function `handle(event_type, context)`. It can be an `async def`. A hook is no plugin: no setting turns it on or off, and safe mode loads it too. Two tests compare the hooks with saved answers of Hermes: [seventeen starts of a gateway](test-kit/README.md#answers-for-the-gateway-in-rust), and [events for the profiles of one gateway](test-kit/README.md#answers-for-the-loader-for-plugins).
+A hook is a folder in `<home>/hooks` with a `HOOK.yaml`, which has its `name` and `events`, and a `handler.py` with a function `handle(event_type, context)`. It can be an `async def`. A hook is no plugin: no setting turns it on or off, and safe mode loads it too. Two tests compare the hooks with saved answers of Hermes: [22 starts of a gateway](test-kit/README.md#answers-for-the-gateway-in-rust), and [events for the profiles of one gateway](test-kit/README.md#answers-for-the-loader-for-plugins).
 
 - The gateway loads the hooks at its start, after the plugins. Then the state file says `running` in place of `starting`, and the hooks get `gateway:startup` with the context `{"platforms": []}`. No chat app runs in the gateway yet, so the list is empty.
 - First the handlers for the name of an event run, then those for `gateway:*`. The gateway prints the lines of Hermes, such as `[hooks] Loaded hook 'log' for events: ['gateway:startup']`. An error in a handler is one more line.
@@ -359,6 +359,8 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `logging.max_size_mb`, `logging.backup_count` | When `agent.log` is full, and how many full files stay. Default: 5 and 3 |
 
 A mistake in `config.yaml` does not stop the gateway. It writes a warning and starts with its defaults, and refuses each new chat with `internal error` until the file is correct. A saved chat opens, and its next message gets the reason as its answer. The file is read again for each chat that opens. A wrong value of `model.context_length`, `gateway.unmanaged_idle_exit_seconds` or a setting of `agent` counts as no value. The gateway reads the settings for its stop only when it starts. The gateway does not start when it cannot read `.env`.
+
+The plugins do not lose their settings with such a mistake. Each time the gateway reads a new `config.yaml` without a mistake, for its plugins or for a chat, it keeps a copy as `config.yaml.good.<time>` in `backups/config`, as Hermes does. Five of these copies stay. When the gateway starts with a mistake in the file, the plugins get the settings of the newest copy, also of one that Hermes made. The model and the other settings in the table above do not use this copy. In Hermes, some of them do.
 
 Hermes stops working in four cases in which ferrmes goes on: a date anywhere in `config.yaml`, a list as the `gateway` section, a list as the name of the model, and a value of `logging` that has the wrong type.
 

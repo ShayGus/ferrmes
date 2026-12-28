@@ -1277,6 +1277,9 @@ def lines_of_plugins(text, loggers, counts=False):
             if match[1].endswith("hook(s) loaded"):
                 start = match[1]
             counts, is_known, one = match[2] in loggers or start is not None, True, start or match[1]
+        if one.startswith("Last-known-good backup "):
+            # Before it has a log, Hermes prints this each time when a part of it reads the settings.
+            counts = False
         if one.startswith("Thread 0x"):
             # The other threads are not the same in ferrmes. An empty line is above each one.
             is_known = False
@@ -1308,6 +1311,25 @@ def of_the_watchdog(home):
         "knows_the_memory": "host_memory_pressure" in ledger,
         "restart_requested": json.loads((home / "gateway_state.json").read_text())["restart_requested"],
     }
+
+
+async def open_a_chat(run):
+    client = await Client.connect(run)
+    assert "session_id" in await client.call("session.create", request_id="a chat", source="cli", cwd="/")
+    await client.socket.close()
+
+
+def copies_of_the_settings(home, case):
+    """The copies of a good `config.yaml`, with their last line, and their rights without those of the group, which come from
+    the umask of the person who runs this. A new copy has the time in its name."""
+    old = [Path(name).name for name in case["files"]]
+    found = [*home.glob("config.yaml.*"), *home.glob("backups/config/*")]
+    rights = lambda path: oct(path.stat().st_mode & 0o707) if case["copies"] == "with rights" else ""
+    files = [[str(path.relative_to(home)) if path.name in old else "a new copy", rights(path),
+              path.read_text().splitlines()[-1]] for path in found if ".corrupt." not in path.name]
+    # Hermes warns each time when a part of it reads the settings. It has more of these parts than ferrmes.
+    warnings = re.findall(r"WARNING hermes_cli\.config_backups: (.* is unreadable):", (home / "logs" / "agent.log").read_text())
+    return {"files": sorted(files), "warnings": sorted({line.replace(str(home), "HOME") for line in warnings})}
 
 
 def in_plugins(cases):
@@ -1352,6 +1374,9 @@ def in_plugins(cases):
                         for name, text in ask.get("files", {}).items():
                             (run.home / name).parent.mkdir(parents=True, exist_ok=True)
                             (run.home / name).write_text(text)
+                        if ask.get("opens_a_chat"):
+                            asyncio.run(open_a_chat(run))
+                            continue
                         request = json.loads(json.dumps(ask["request"]).replace("HOME", str(run.home)))
                         reply = run.without_names(json.dumps(run.request(request)))
                         # The JSON library of Rust cannot read half of a surrogate pair.
@@ -1381,6 +1406,8 @@ def in_plugins(cases):
                 found["state"]["has_pid_file"] = (run.home / "gateway.pid").exists()
             if "watchdog" in case:
                 found["watchdog"] = of_the_watchdog(run.home)
+            if "copies" in case:
+                found["copies"] = copies_of_the_settings(run.home, case)
             return found
 
     return at_the_same_time(answer, cases)

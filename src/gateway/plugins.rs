@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
     pin::pin,
     sync::{
-        Arc, OnceLock,
+        Arc, LazyLock, OnceLock,
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
@@ -36,6 +36,14 @@ use crate::logging;
 
 /// A process can start Python once.
 static LOADER: OnceLock<Loader> = OnceLock::new();
+/// The settings that the plugins see. They belong to [`LOADER`].
+static LIVE_SETTINGS: LazyLock<LiveSettings> = LazyLock::new(|| {
+    LiveSettings::new(|home| {
+        if let Some(loader) = LOADER.get() {
+            loader.back_up_settings(home);
+        }
+    })
+});
 /// How long the end of the program waits for the last words of the plugins.
 const TIME_TO_FLUSH: Duration = Duration::from_secs(2);
 /// How long it waits for the tasks that hooks left behind. `POST_TEARDOWN_EXIT_GRACE_S` in Hermes.
@@ -184,6 +192,12 @@ impl Search {
     }
 }
 
+/// The settings of this home had no mistake a moment ago. If the file is new, a copy stays for a start that finds a mistake.
+/// Nobody waits for the copy, because a plugin can hold Python.
+pub(super) fn settings_are_good(home: PathBuf) {
+    tokio::task::spawn_blocking(move || LIVE_SETTINGS.read(&home));
+}
+
 fn start_python(
     home: Option<PathBuf>,
     variables: Variables,
@@ -200,11 +214,10 @@ fn start_python(
         log_level,
     };
     let root = folder.root().to_owned();
-    let live_settings = LiveSettings::default();
     let read_rules = move |home: &Path| Rules {
         // A gateway of Hermes never loads the plugins of a project.
         places: Places::new(&root, variables.built_in.as_deref(), None, &root),
-        settings: Settings::new(live_settings.plugins(home), variables.safe_mode.as_deref()),
+        settings: Settings::new(LIVE_SETTINGS.plugins(home), variables.safe_mode.as_deref()),
     };
     let write = |line| logging::write_python(&line);
     let loader = Loader::start(&folder, surroundings, read_rules, write)?;
@@ -338,13 +351,15 @@ impl Plugins {
 
     /// Loads the plugins again, and returns what the control socket answers, or the text of the error. `parameters` is
     /// the JSON of a map, and `connection` the number of the socket that they came from. Nothing means that the client gets
-    /// no answer: a plugin raised what is no `Exception`, and some of those errors end the gateway.
+    /// no answer: a plugin raised what is no `Exception`, and some of those errors end the gateway. `has_chats`: somebody
+    /// opened a chat in this gateway. From then on, Hermes counts one more channel, for the chats of this computer.
     pub(super) fn reload(
         &self,
         parameters: &str,
+        has_chats: bool,
         connection: i32,
     ) -> Option<Result<Box<RawValue>, String>> {
-        match self.loader.reload(&self.home, parameters) {
+        match self.loader.reload(&self.home, parameters, has_chats.into()) {
             Ok(answer) => {
                 Some(answer.and_then(|text| {
                     RawValue::from_string(text).map_err(|error| error.to_string())

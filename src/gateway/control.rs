@@ -505,7 +505,7 @@ fn handle(
         }
         Some("reload-plugins") => {
             let params = params.map_or_else(|| "{}".to_owned(), Value::to_string);
-            let answer = plugins.reload(&params, connection);
+            let answer = plugins.reload(&params, !gateway.sessions().is_empty(), connection);
             return Ok(answer.ok_or(Failure::Unanswered)??);
         }
         _ => {

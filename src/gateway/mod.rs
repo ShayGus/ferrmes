@@ -854,7 +854,7 @@ impl Gateway {
         let source = if source == "desktop" { "gui" } else { source }.to_owned();
         let model = session.details.model;
         // A person can read a chat also when the settings have a mistake.
-        let route = match Config::read(self.home.path()).await {
+        let route = match self.read_settings().await {
             Ok(config) => config
                 .route(model.as_deref())
                 .map_err(|error| error.to_string()),
@@ -886,6 +886,13 @@ impl Gateway {
     fn sessions(&self) -> Vec<Arc<Session>> {
         let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         sessions.values().cloned().collect()
+    }
+
+    /// The settings for a chat, as they are now.
+    async fn read_settings(&self) -> Result<Config, ConfigError> {
+        let config = Config::read(self.home.path()).await?;
+        plugins::settings_are_good(self.home.path().to_owned());
+        Ok(config)
     }
 
     fn running_turns(&self) -> usize {

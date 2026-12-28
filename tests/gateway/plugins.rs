@@ -3,7 +3,7 @@
 
 use std::{
     fs,
-    os::unix::process::ExitStatusExt,
+    os::unix::{fs::PermissionsExt, process::ExitStatusExt},
     path::Path,
     process::Command,
     time::{Duration, Instant},
@@ -190,16 +190,23 @@ async fn run(case: &Value, expected: &Value) -> Value {
     let exit_code = ended.code().or(ended.signal().map(|signal| -signal));
     let mut found = found();
     found["exit_code"] = json!(exit_code);
-    if case.get("state").is_some() {
-        found["state"] = state_at_the_end(&gateway);
-    }
     if case.get("asks").is_some() {
         found["answers"] = answers;
     }
-    if case.get("watchdog").is_some() {
-        found["watchdog"] = of_the_watchdog(&gateway);
-    }
+    add_what_the_home_has(&mut found, &gateway, case);
     found
+}
+
+fn add_what_the_home_has(found: &mut Value, gateway: &Gateway, case: &Value) {
+    if case.get("state").is_some() {
+        found["state"] = state_at_the_end(gateway);
+    }
+    if case.get("watchdog").is_some() {
+        found["watchdog"] = of_the_watchdog(gateway);
+    }
+    if case.get("copies").is_some() {
+        found["copies"] = copies_of_the_settings(gateway, case);
+    }
 }
 
 async fn send_signals(gateway: &Gateway, names: &[String]) {
@@ -221,6 +228,50 @@ fn state_at_the_end(gateway: &Gateway) -> Value {
         "exit_reason": state["exit_reason"],
         "has_pid_file": gateway.home().join("gateway.pid").exists(),
     })
+}
+
+/// The copies of a good `config.yaml`, and the warnings about damaged ones. The oracle has the same function.
+fn copies_of_the_settings(gateway: &Gateway, case: &Value) -> Value {
+    let home = gateway.home();
+    let is_old = |name: &str| {
+        let mut files = case["files"].as_object().unwrap().keys();
+        files.any(|file| file.rsplit('/').next() == Some(name))
+    };
+    let mut files = Vec::new();
+    for folder in ["", "backups/config/"] {
+        for file in fs::read_dir(home.join(folder)).unwrap() {
+            let file = file.unwrap();
+            let name = file.file_name().into_string().unwrap();
+            if folder.is_empty() && !name.starts_with("config.yaml.") {
+                continue;
+            }
+            let shown = if is_old(&name) {
+                format!("{folder}{name}")
+            } else {
+                "a new copy".to_owned()
+            };
+            // Hermes takes the rights of others away from each copy when it saves the broken file, see ferrmes-7th.19.13.
+            let rights = if case["copies"] == "with rights" {
+                let mode = file.metadata().unwrap().permissions().mode();
+                format!("0o{:o}", mode & 0o707)
+            } else {
+                String::new()
+            };
+            let text = fs::read_to_string(file.path()).unwrap();
+            files.push((shown, rights, text.lines().last().unwrap().to_owned()));
+        }
+    }
+    files.sort();
+    let log = fs::read_to_string(home.join("logs/agent.log")).unwrap();
+    let log = log.replace(home.to_str().unwrap(), "HOME");
+    let warnings = log.lines().filter_map(|line| {
+        let (_, text) = line.split_once("WARNING hermes_cli.config_backups: ")?;
+        text.split_once(':').map(|(warning, _)| warning)
+    });
+    let mut warnings: Vec<_> = warnings.collect();
+    warnings.sort_unstable();
+    warnings.dedup();
+    json!({ "files": files, "warnings": warnings })
 }
 
 /// What the watchdog of the loop left in the home: the parts that are the same in each run. The oracle has the same function.
@@ -271,14 +322,36 @@ async fn answers_to(asks: &Value, gateway: &Gateway) -> Value {
     gateway.wait_for_the_log(LAST_LINE).await;
     let mut answers = Vec::new();
     for ask in asks {
-        answers.push(answer_to(ask, gateway).await);
+        change_the_home(gateway.home(), ask);
+        if ask.get("opens_a_chat").is_some() {
+            open_a_chat(gateway).await;
+        } else {
+            answers.push(answer_to(ask, gateway).await);
+        }
     }
     answers.into()
 }
 
+/// The new `config.yaml` leaves a copy. ferrmes does not wait for it, because a plugin can hold Python.
+async fn open_a_chat(gateway: &Gateway) {
+    let copies = || {
+        let files = fs::read_dir(gateway.home().join("backups/config"));
+        files.map_or(0, Iterator::count)
+    };
+    let before = copies();
+    let mut client = gateway.connect().await;
+    client.new_chat().await;
+    client.close().await;
+    soon(async {
+        while copies() == before {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
+}
+
 /// Null when the gateway ends without an answer.
 async fn answer_to(ask: &Value, gateway: &Gateway) -> Value {
-    change_the_home(gateway.home(), ask);
     let home = gateway.home().to_str().unwrap();
     let request = ask["request"].to_string().replace("HOME", home);
     let request = serde_json::from_str(&request).unwrap();

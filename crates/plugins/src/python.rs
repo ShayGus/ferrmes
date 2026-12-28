@@ -267,6 +267,21 @@ impl Loader {
         })
     }
 
+    /// Keeps a copy of the `config.yaml` of this home, which has no mistake, and removes the oldest copies. The log says what
+    /// goes wrong.
+    ///
+    /// Hermes: `backup_config` in `hermes_cli/config_backups.py`.
+    pub fn back_up_settings(&self, home: &Path) {
+        Python::attach(|python| {
+            let function = self.module.getattr(python, "backup_config");
+            let result = function.and_then(|function| {
+                let arguments = (home, function, home.join("config.yaml"), "good");
+                self.module.call_method1(python, "with_home", arguments)
+            });
+            report(python, result);
+        });
+    }
+
     pub(crate) fn rules(&self, home: &Path) -> Rules {
         (self.read_rules)(home)
     }
@@ -309,8 +324,8 @@ impl Loader {
     }
 
     /// Answers the verb `reload-plugins` of the control socket: unloads the plugins of the home, and finds and loads them
-    /// again. `parameters` are those of the request, as JSON. The inner result has the answer as JSON, or the error for the
-    /// client.
+    /// again. `parameters` are those of the request, as JSON, and `adapters` is the number of channels that the gateway has.
+    /// The inner result has the answer as JSON, or the error for the client.
     ///
     /// # Errors
     ///
@@ -320,11 +335,12 @@ impl Loader {
         &self,
         home: &Path,
         parameters: &str,
+        adapters: usize,
     ) -> Result<Result<String, String>, PluginError> {
         Python::attach(|python| {
-            let answer = self
-                .module
-                .call_method1(python, "answer_reload", (home, parameters))?;
+            let answer =
+                self.module
+                    .call_method1(python, "answer_reload", (home, parameters, adapters))?;
             let (is_done, text): (bool, PythonText) = answer.extract(python)?;
             let text = text.0.to_string();
             Ok(if is_done { Ok(text) } else { Err(text) })
