@@ -1,0 +1,314 @@
+//! The tools and the system text of the chats.
+
+mod prompt;
+mod toolsets;
+
+use std::{
+    ffi::OsString,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
+};
+
+use ferrmes_file_tools::{FileToolSettings, FileTools};
+use ferrmes_prompt::{EnvironmentProbeCache, SessionPromptCache, StoredSessionPrompt};
+use ferrmes_terminal_tool::{EnvMap, Host, TerminalTool};
+use ferrmes_tools::{
+    RegistryError, SchemaContext, ToolContext, ToolRegistry, get_tool_definitions,
+};
+use ferrmes_types::SessionId as SavedId;
+use ferrmes_yaml::Yaml;
+use serde_json::{Value, json};
+
+use self::{prompt::Facts, toolsets::Toolsets};
+use super::plugins::live_settings;
+
+/// What Hermes puts into its own environment when its gateway starts, so that each command finds it there.
+const OWN_VARIABLES: [(&str, &str); 5] = [
+    ("_HERMES_GATEWAY", "1"),
+    ("HERMES_QUIET", "1"),
+    ("HERMES_EXEC_ASK", "1"),
+    ("AI_AGENT", "hermes-agent"),
+    ("HERMES_AGENT", "true"),
+];
+
+/// The tools, and all that the chats of one gateway share.
+pub(super) struct Agent {
+    home: PathBuf,
+    /// The home without a profile.
+    root: PathBuf,
+    registry: Arc<ToolRegistry>,
+    probe: EnvironmentProbeCache,
+}
+
+impl Agent {
+    pub(super) fn new(home: &Path) -> Result<Self, RegistryError> {
+        let root = super::home::named_profile(home).map_or(home, |(root, _)| root);
+        let registry = Arc::new(ToolRegistry::new());
+        let of_files = home.to_owned();
+        FileTools::new(move || {
+            FileToolSettings::from_config(&live_settings().all(&of_files).to_json())
+        })
+        .register(&registry)?;
+        let of_commands = home.to_owned();
+        let terminal = TerminalTool::new(move |call| host(&of_commands, call));
+        registry.register(terminal.registration(), false)?;
+        Ok(Self {
+            home: home.to_owned(),
+            root: root.to_owned(),
+            registry,
+            probe: EnvironmentProbeCache::new(),
+        })
+    }
+
+    /// Looks for the programs of Python before the first chat needs the line about them.
+    pub(super) fn warm_up(&self) {
+        self.probe.warm_async();
+    }
+
+    /// The settings of the person as they are now. It reads files.
+    fn settings(&self) -> Yaml {
+        live_settings().all(&self.home)
+    }
+
+    fn variable(&self, name: &str) -> Option<String> {
+        live_settings().variables(&self.home).value(name)
+    }
+}
+
+/// The facts for one command.
+fn host(home: &Path, _call: Option<&ToolContext>) -> Host {
+    let live = live_settings();
+    let variables = live.variables(home);
+    let mut env: EnvMap = variables.all().collect();
+    env.shift_remove(&OsString::from("HERMES_SERVE_HEADLESS"));
+    for (name, value) in OWN_VARIABLES {
+        env.entry(name.into()).or_insert_with(|| value.into());
+    }
+    let mut host = Host::new(env, home.to_owned(), live.all(home));
+    host.raw_config = live
+        .read(home)
+        .map_or(Yaml::Null, |settings| (*settings).clone());
+    host.secret_names = variables.names().map(str::to_owned).collect();
+    host
+}
+
+/// What one chat has from the agent.
+pub(super) struct ChatAgent {
+    agent: Arc<Agent>,
+    /// The first part of the chat.
+    chat: SavedId,
+    cwd: Option<PathBuf>,
+    is_one_shot: bool,
+    /// The settings at the time when the gateway opened the chat.
+    settings: Yaml,
+    toolsets: Toolsets,
+    ready: Mutex<Ready>,
+}
+
+/// What each request of the chat begins with.
+#[derive(Default)]
+struct Ready {
+    /// The part of the chat that this belongs to.
+    part: Option<SavedId>,
+    prompt: SessionPromptCache,
+    tools: Arc<[Value]>,
+    /// What the file does not have yet.
+    unsaved: ToSave,
+}
+
+/// The state of the chat at the start of a turn.
+pub(super) struct Before<'a> {
+    pub(super) part: SavedId,
+    pub(super) started_at: f64,
+    pub(super) model: &'a str,
+    pub(super) provider: &'a str,
+    pub(super) context_length: Option<u64>,
+    /// What the person wrote before this turn.
+    pub(super) questions: Vec<&'a str>,
+    pub(super) has_history: bool,
+    pub(super) saved: SavedHead,
+}
+
+/// The start of the requests as the file has it.
+#[derive(Default)]
+pub(super) struct SavedHead {
+    pub(super) prompt: Option<String>,
+    pub(super) pin: Option<String>,
+    /// `prompt_refresh_epoch` of the chat.
+    pub(super) epoch: i64,
+}
+
+/// The start of each request in a turn.
+pub(super) struct Head {
+    pub(super) system: Arc<str>,
+    pub(super) tools: Arc<[Value]>,
+    /// The file must have these from now on.
+    pub(super) to_save: ToSave,
+    /// For the model, before the question: the person changed from one kind of program to another.
+    pub(super) note: Option<String>,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct ToSave {
+    pub(super) prompt: Option<String>,
+    pub(super) pin: Option<String>,
+}
+
+impl ChatAgent {
+    /// `wanted` is the list of toolsets that the client asked for. The error says what is wrong with it.
+    pub(super) fn new(
+        agent: Arc<Agent>,
+        chat: SavedId,
+        source: &str,
+        cwd: Option<PathBuf>,
+        wanted: Option<&Value>,
+        has_named_folder: bool,
+    ) -> Result<Self, String> {
+        let settings = agent.settings();
+        let is_one_shot = source == "oneshot";
+        let folder = cwd.as_deref().filter(|_| has_named_folder);
+        let toolsets = Toolsets::of(&settings, wanted, folder, is_one_shot, &agent.registry)?;
+        Ok(Self {
+            agent,
+            chat,
+            cwd,
+            is_one_shot,
+            settings,
+            toolsets,
+            ready: Mutex::default(),
+        })
+    }
+
+    /// Whether the file has to give the start of the requests for this part.
+    pub(super) fn needs_saved_head(&self, part: &SavedId) -> bool {
+        self.ready().part.as_ref() != Some(part)
+    }
+
+    /// The start of each request in this turn. It reads files and can wait for programs.
+    pub(super) fn head(&self, before: Before<'_>) -> Head {
+        let mut ready = self.ready();
+        if ready.part.as_ref() != Some(&before.part) {
+            let (tools, pin) = self.tools(before.saved.pin.as_deref());
+            *ready = Ready {
+                part: Some(before.part.clone()),
+                prompt: SessionPromptCache::new(),
+                tools,
+                unsaved: ToSave { prompt: None, pin },
+            };
+        }
+        let input = self.agent.prompt_input(Facts {
+            settings: &self.settings,
+            model: before.model,
+            provider: before.provider,
+            part: before.part.as_str(),
+            first_part: self.chat.as_str(),
+            started_at: before.started_at,
+            cwd: self.cwd.clone(),
+            context_length: before.context_length,
+            is_one_shot: self.is_one_shot,
+            tools: names(&ready.tools).map(str::to_owned).collect(),
+        });
+        let stored = StoredSessionPrompt {
+            system_prompt: before.saved.prompt,
+            applied_refresh_epoch: before.saved.epoch,
+        };
+        let prompt = ready.prompt.restore_or_build(
+            &input,
+            before.has_history,
+            Some(&stored),
+            before.saved.epoch,
+            false,
+            &before.questions,
+        );
+        for warning in &prompt.warnings {
+            tracing::warn!(target: "agent.prompt_builder", "{warning}");
+        }
+        if prompt.rebuilt {
+            ready.unsaved = ToSave {
+                prompt: Some(prompt.system_prompt.clone()),
+                pin: Some(pin_of(&ready.tools)),
+            };
+        }
+        let texts = [prompt.system_prompt, self.agent.personality(&self.settings)];
+        let texts: Vec<_> = texts.into_iter().filter(|text| !text.is_empty()).collect();
+        Head {
+            system: texts.join("\n\n").into(),
+            tools: Arc::clone(&ready.tools),
+            to_save: ready.unsaved.clone(),
+            note: prompt.surface_switch_note,
+        }
+    }
+
+    /// The file has the start of the requests of this part.
+    pub(super) fn is_saved(&self, part: &SavedId) {
+        let mut ready = self.ready();
+        if ready.part.as_ref() == Some(part) {
+            ready.unsaved = ToSave::default();
+        }
+    }
+
+    /// The tools of the chat in the order in which the model already got them, and a new pin if it changed.
+    ///
+    /// Hermes: `restore_agent_tool_prefix` in `agent/tool_snapshot.py`.
+    fn tools(&self, pin: Option<&str>) -> (Arc<[Value]>, Option<String>) {
+        let registry = &self.agent.registry;
+        let context = SchemaContext {
+            code_execution: Value::Null,
+            config_version: None,
+        };
+        let mut fresh = get_tool_definitions(registry, self.toolsets.request(), &context, None);
+        let pin: Value = pin
+            .and_then(|pin| serde_json::from_str(pin).ok())
+            .unwrap_or_default();
+        // An old Hermes saved only the names.
+        let (pinned, version) = match &pin {
+            Value::Object(pin) => (
+                pin.get("tools").and_then(Value::as_array),
+                pin.get("version"),
+            ),
+            pin => (pin.as_array(), None),
+        };
+        let Some(pinned) = pinned.filter(|pinned| !pinned.is_empty()) else {
+            return (fresh.into(), None);
+        };
+        let is_same_program = version.and_then(Value::as_str) == Some(PIN_VERSION);
+        let allowed = self.toolsets.allowed(registry);
+        let mut tools = Vec::with_capacity(fresh.len());
+        for item in pinned {
+            let Some(name) = item.as_str().or_else(|| name_of(item)) else {
+                continue;
+            };
+            let place = fresh.iter().position(|tool| name_of(tool) == Some(name));
+            let new = place.map(|place| fresh.remove(place));
+            let is_kept = new.is_some() || allowed.contains(name);
+            let tool = if is_same_program && item.is_object() {
+                Some(item.clone())
+            } else {
+                new.or_else(|| registry.definition_for(name))
+            };
+            tools.extend(tool.filter(|_| is_kept));
+        }
+        tools.append(&mut fresh);
+        let new_pin = (!is_same_program || tools != *pinned).then(|| pin_of(&tools));
+        (tools.into(), new_pin)
+    }
+
+    fn ready(&self) -> std::sync::MutexGuard<'_, Ready> {
+        self.ready.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The program that wrote a pin. The tools of another one can have the same names and other fields.
+const PIN_VERSION: &str = concat!("ferrmes ", env!("CARGO_PKG_VERSION"));
+
+fn pin_of(tools: &[Value]) -> String {
+    json!({"version": PIN_VERSION, "tools": tools}).to_string()
+}
+
+fn name_of(tool: &Value) -> Option<&str> {
+    tool.get("function")?.get("name")?.as_str()
+}
+
+fn names(tools: &[Value]) -> impl Iterator<Item = &str> {
+    tools.iter().filter_map(name_of)
+}

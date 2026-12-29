@@ -58,6 +58,9 @@ pub(super) enum Refusal {
         parameter: &'static str,
         rule: &'static str,
     },
+    /// The chat cannot have the tools that the client asked for. The text says why.
+    #[error("invalid_params")]
+    WrongToolsets(String),
     /// A second request for a chat has the name of another request. The text names what is not the same.
     #[error("invalid_params")]
     ChangedRequest(String),
@@ -119,6 +122,10 @@ impl Refusal {
             Self::InvalidValue { parameter, rule } => {
                 data["field"] = (*parameter).into();
                 data["detail"] = (*rule).into();
+            }
+            Self::WrongToolsets(why) => {
+                data["field"] = "toolsets".into();
+                data["detail"] = why.as_str().into();
             }
             Self::ChangedRequest(changed) => {
                 data["field"] = "request_id".into();
@@ -287,10 +294,19 @@ struct CreateParams {
     /// The folder for the row in the database, if it is not `cwd`. An empty text means none.
     row_cwd: Option<String>,
     model: Option<String>,
+    /// The groups of tools for the chat, in place of those of the settings.
+    toolsets: Option<Value>,
 }
 
 /// The options of a new chat that this gateway follows. The client refuses all others.
-const CREATE_PARAMETERS: [&str; 5] = ["cwd", "model", "request_id", "row_cwd", "source"];
+const CREATE_PARAMETERS: [&str; 6] = [
+    "cwd",
+    "model",
+    "request_id",
+    "row_cwd",
+    "source",
+    "toolsets",
+];
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -496,7 +512,9 @@ impl Client {
             Refusal::AdmissionConflict => {
                 tracing::info!(target: "gateway.session_controls", "{line}");
             }
-            Refusal::InvalidValue { .. } | Refusal::ChangedRequest(_) => {
+            Refusal::InvalidValue { .. }
+            | Refusal::WrongToolsets(_)
+            | Refusal::ChangedRequest(_) => {
                 tracing::warn!(target: "gateway.session_controls", "{line}");
             }
             // A client can ask again and again, so only the first one is a warning.
@@ -711,6 +729,7 @@ impl Client {
         let route = config
             .route(params.model.as_deref())
             .map_err(|error| error.to_string());
+        let has_named_folder = params.cwd.is_some();
         // As in Hermes, a chat works in the folder of the person if the client names none.
         let cwd = params.cwd.or_else(home_of_the_person);
         let row_cwd = match params.row_cwd {
@@ -718,6 +737,20 @@ impl Client {
             None => cwd.clone(),
         };
         let saved_id: SavedId = id.to_string().try_into().map_err(|_| Refusal::NotFound)?;
+        let source = params.source.name();
+        // Also a pick that is `null` is a pick.
+        let wanted = request.get("toolsets").cloned();
+        let agent = self
+            .gateway
+            .chat_agent(
+                saved_id.clone(),
+                source,
+                cwd.clone(),
+                wanted,
+                has_named_folder,
+            )
+            .await
+            .map_err(Refusal::WrongToolsets)?;
         Ok(ControlFlow::Continue(NewChat {
             request,
             request_id,
@@ -732,9 +765,10 @@ impl Client {
                 request: session::Request::Known(Map::new()),
                 gateway: Arc::clone(identity),
                 owner: identity.user.clone(),
-                source: params.source.name().to_owned(),
+                source: source.to_owned(),
                 cwd,
                 route,
+                agent: Some(agent),
             },
         }))
     }
@@ -1037,6 +1071,7 @@ mod tests {
             host: String::new(),
             tickets: Tickets::default(),
             llm: Arc::new(LlmClient::new().unwrap()),
+            agent: Arc::new(crate::gateway::Agent::new(path).unwrap()),
             storage: Arc::new(storage),
             sessions: Mutex::new(HashMap::new()),
             creates: tokio::sync::Mutex::default(),
@@ -2063,6 +2098,7 @@ mod tests {
             source: "cli".to_owned(),
             cwd: Some("/".to_owned()),
             route: Err("unused".to_owned()),
+            agent: None,
         };
         let prepared = creation_receipt(&about, "1").unwrap();
         let actual_ts = iso_local(1000.0);

@@ -2,23 +2,29 @@
 
 use std::{error::Error, io, sync::Arc, time::Duration};
 
+use ferrmes_tools::IncomingToolCall;
 use futures_util::StreamExt;
 use reqwest::{
     Client, Response, StatusCode, Url,
     header::{self, HeaderMap},
 };
-use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeMap};
+use serde::{
+    Deserialize, Deserializer, Serialize, Serializer,
+    ser::{SerializeMap, SerializeSeq},
+};
 use serde_json::{Map, Value, json, value::RawValue};
 use sse_stream::SseByteStream;
 use tokio::time::{Instant, timeout_at};
 
 use super::{
     config::Route,
+    dialect::{self, Dialect, Thinking},
     limits::{self, Limit, Words},
     network::Network,
     repetition::Watch,
     text::{self, read_json},
     thoughts,
+    tool_calls::{self, CallPart, Calls},
     usage::TokenUsage,
 };
 use crate::with_causes;
@@ -41,7 +47,7 @@ const DONE: &str = "[DONE]";
 pub(super) enum Role {
     User,
     Assistant,
-    /// What a tool gave back. Only a chat from Hermes has it.
+    /// What a tool gave back.
     Tool,
 }
 
@@ -51,7 +57,7 @@ pub(super) struct Message {
     pub(super) content: Arc<str>,
     /// The message has no content. This is not the same as an empty one for a model server.
     pub(super) is_null: bool,
-    /// What the message says about tools. This port has none, but a chat from Hermes can.
+    /// The calls of an answer, or the call that a result belongs to.
     pub(super) of_tools: Map<String, Value>,
     /// The message is a summary of older messages.
     pub(super) is_summary: bool,
@@ -103,9 +109,14 @@ impl Message {
 
 /// What the model server gets for one answer.
 pub(super) struct Question {
+    /// The rules for the model. They stand before the messages.
+    pub(super) system: Option<Arc<str>>,
     pub(super) messages: Vec<Message>,
+    /// What the model can call.
+    pub(super) tools: Arc<[Value]>,
     /// The longest answer. Without it, the model server uses its own limit.
     pub(super) max_tokens: Option<u32>,
+    pub(super) thinking: Thinking,
     pub(super) form: AnswerForm,
 }
 
@@ -121,10 +132,19 @@ pub(super) enum AnswerForm {
 
 impl Question {
     /// The body of the request.
-    pub(super) fn to_json(&self, model: &str) -> serde_json::Result<Vec<u8>> {
+    pub(super) fn to_json(&self, route: &Route) -> serde_json::Result<Vec<u8>> {
+        let dialect = Dialect::new(&route.model, &route.url);
         serde_json::to_vec(&Request {
-            model,
-            messages: &self.messages,
+            model: &route.model,
+            messages: Messages {
+                role: dialect.system_role(),
+                system: self.system.as_deref(),
+                messages: &self.messages,
+                dialect,
+            },
+            tools: &self.tools,
+            reasoning_effort: dialect.effort(&self.thinking),
+            think: dialect.turns_thoughts_off(&self.thinking).then_some(false),
             stream: self.form != AnswerForm::Whole,
             stream_options: (self.form == AnswerForm::Stream { with_usage: true }).then_some(
                 StreamOptions {
@@ -139,13 +159,48 @@ impl Question {
 #[derive(Serialize)]
 struct Request<'a> {
     model: &'a str,
-    messages: &'a [Message],
+    messages: Messages<'a>,
+    #[serde(skip_serializing_if = "<[Value]>::is_empty")]
+    tools: &'a [Value],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    think: Option<bool>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     stream: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     stream_options: Option<StreamOptions>,
     #[serde(skip_serializing_if = "Option::is_none")]
     max_tokens: Option<u32>,
+}
+
+struct Messages<'a> {
+    role: &'static str,
+    system: Option<&'a str>,
+    messages: &'a [Message],
+    dialect: Dialect,
+}
+
+impl Serialize for Messages<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Rules<'a> {
+            role: &'static str,
+            content: &'a str,
+        }
+
+        let mut list = serializer.serialize_seq(None)?;
+        if let Some(content) = self.system {
+            let role = self.role;
+            list.serialize_element(&Rules { role, content })?;
+        }
+        for message in self.messages {
+            let mut message = message.clone();
+            tool_calls::write_for(&mut message, self.dialect);
+            list.serialize_element(&message)?;
+        }
+        list.end()
+    }
 }
 
 #[derive(Serialize)]
@@ -159,6 +214,8 @@ pub(super) enum Part<'a> {
     Text(&'a str),
     /// The model still thinks.
     Thoughts,
+    /// The model begins to write a call of the tool with this name.
+    Call(&'a str),
     Other,
 }
 
@@ -172,6 +229,9 @@ pub(super) struct Answered {
     /// Not each model server sends it.
     pub(super) usage: Option<TokenUsage>,
     pub(super) has_thoughts: bool,
+    pub(super) calls: Vec<IncomingToolCall>,
+    /// The tools of the calls that did not arrive as a whole. Then there are no `calls`.
+    pub(super) lost_calls: Vec<String>,
 }
 
 /// How an answer ended.
@@ -213,6 +273,8 @@ pub(super) enum LlmError {
         largest_request: Option<usize>,
         /// The server does not know the option that asks for the number of tokens.
         rejects_usage: bool,
+        /// All that the server says, if it does not take what the request says about thoughts.
+        refused_thinking: Option<Box<str>>,
     },
     /// The server did not begin an answer.
     #[error("{reason}")]
@@ -441,6 +503,16 @@ impl LlmError {
         )
     }
 
+    /// The problem of the server with what the request says about thoughts.
+    pub(super) fn refused_thinking(&self) -> Option<&str> {
+        match self {
+            Self::Refused {
+                refused_thinking, ..
+            } => refused_thinking.as_deref(),
+            _ => None,
+        }
+    }
+
     /// Whether the server says that it has no streams.
     pub(super) fn rejects_streams(&self) -> bool {
         let text = self.to_string().to_lowercase();
@@ -562,6 +634,7 @@ impl LlmClient {
         let mut refusal = String::new();
         let mut reason = String::new();
         let mut usage = None;
+        let mut calls = Calls::default();
         let mut watches = Watches::new();
         let silence = longest_silence(&route.url);
         let mut heard = Instant::now();
@@ -607,6 +680,8 @@ impl LlmClient {
                     reason,
                     usage,
                     has_thoughts: watches.saw_thoughts(),
+                    calls: Vec::new(),
+                    lost_calls: Vec::new(),
                 });
             }
             on_part(match &new {
@@ -617,6 +692,11 @@ impl LlmClient {
             if let Some((said, new_reason)) = new {
                 text += &said.text;
                 refusal += &said.refusal;
+                for part in said.calls {
+                    if let Some(name) = calls.add(part) {
+                        on_part(Part::Call(name));
+                    }
+                }
                 if let Some(new) = new_reason.filter(|reason| !reason.is_empty()) {
                     reason = new;
                 }
@@ -630,11 +710,32 @@ impl LlmClient {
         // Hermes takes a text between marks as thoughts here, but not in a whole answer.
         let has_thoughts = watches.saw_thoughts() || thoughts::has_pair(&text);
         let is_broken = reason.is_empty();
-        if is_broken && text.is_empty() && refusal.is_empty() && !has_thoughts {
+        if is_broken && text.is_empty() && refusal.is_empty() && !has_thoughts && calls.is_empty() {
             return Err(LlmError::Empty);
         }
+        let names = calls.names();
+        let mut calls = calls.finish(!is_broken);
+        let mut lost_calls = Vec::new();
         // The number of tokens comes after the last part of the answer.
-        let ending = if is_broken && usage.is_none() && (!text.is_empty() || has_thoughts) {
+        let ending = if calls.is_cut && is_broken {
+            // The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+            tracing::warn!(
+                target: "agent.chat_completion_helpers",
+                parent: None,
+                "Clean EOF, no finish_reason: server ended the stream (no transport exception) while a tool call's \
+                 arguments were still incomplete (tools={names:?}). The server or a proxy closed the stream cleanly; \
+                 not an output-length truncation."
+            );
+            calls.calls.clear();
+            lost_calls = names;
+            Ending::BrokenOff
+        } else if calls.is_cut {
+            Ending::CutAtLimit
+        } else if is_broken
+            && usage.is_none()
+            && calls.calls.is_empty()
+            && (!text.is_empty() || has_thoughts)
+        {
             Ending::BrokenOff
         } else {
             Ending::from_reason(&reason)
@@ -645,6 +746,8 @@ impl LlmClient {
             reason,
             usage,
             has_thoughts,
+            calls: calls.calls,
+            lost_calls,
         }
         .or_refused(refusal))
     }
@@ -678,6 +781,8 @@ impl LlmClient {
             usage: answer.usage,
             has_thoughts: said.has_thoughts(),
             text: said.text,
+            calls: tool_calls::of_whole_answer(said.calls),
+            lost_calls: Vec::new(),
         }
         .or_refused(said.refusal);
         if is_plain && answered.ending != Ending::Refused {
@@ -726,7 +831,7 @@ impl LlmClient {
 impl Answered {
     /// `refusal` is the reason of a model that did not want to answer. It counts only without another text.
     fn or_refused(mut self, refusal: String) -> Self {
-        if self.text.trim().is_empty() && !refusal.trim().is_empty() {
+        if self.text.trim().is_empty() && !refusal.trim().is_empty() && self.calls.is_empty() {
             self.text = refusal;
             if self.ending == Ending::Finished {
                 self.ending = Ending::Refused;
@@ -791,6 +896,8 @@ async fn refusal(route: &Route, response: Response) -> LlmError {
         limit: Limit::read(status, &head, &json, &words),
         largest_request: limits::largest_request(&words.error),
         rejects_usage: matches!(code, 400 | 422) && rejects_usage(&words.all),
+        refused_thinking: (matches!(code, 400 | 422) && dialect::refuses_thinking(&words.all))
+            .then(|| words.all.as_str().into()),
     }
 }
 
@@ -842,6 +949,7 @@ fn reported(route: &Route, problem: &Value) -> LlmError {
         ),
         largest_request: limits::largest_request(&words.error),
         rejects_usage: false,
+        refused_thinking: None,
     }
 }
 
@@ -904,6 +1012,8 @@ struct Delta {
     /// The reason of a model that does not want to answer.
     #[serde(deserialize_with = "readable_or_null")]
     refusal: String,
+    #[serde(deserialize_with = "null_as_default")]
+    tool_calls: Vec<CallPart>,
 }
 
 /// The body of an answer that is not a stream.
@@ -925,6 +1035,7 @@ struct Said {
     thoughts: String,
     detailed_thoughts: String,
     refusal: String,
+    calls: Vec<CallPart>,
 }
 
 impl Said {
@@ -954,6 +1065,7 @@ impl Delta {
             thoughts: self.thoughts().to_owned(),
             detailed_thoughts: self.detailed_thoughts().collect(),
             refusal: self.refusal,
+            calls: self.tool_calls,
         }
     }
 

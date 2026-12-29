@@ -4,6 +4,7 @@
 //! model to go on, as Hermes does.
 
 use std::{
+    borrow::Cow,
     mem,
     ops::ControlFlow,
     slice,
@@ -43,6 +44,14 @@ const GO_ON_AFTER_BREAK: &str = "[System: The previous response was cut off by a
     transport interruption, NOT a change in your capabilities. Your tools are still fully available; call \
     them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you \
     left off. Do not restart or repeat prior text.]";
+/// The two sides of the names of the calls that a broken connection took away.
+const LOST_CALLS: [&str; 2] = [
+    "[System: Your previous tool call (",
+    ") was too large and the stream timed out before it could be delivered. Do NOT retry the same tool call with the \
+     same large content. Instead, break the content into multiple smaller tool calls (e.g. use multiple patch calls \
+     or write smaller files). Each tool call's arguments must be under ~8K tokens to avoid stream timeouts. The cut \
+     was a transport interruption, not a capability change — your tools remain fully available.]",
+];
 const NO_TEXT_BEFORE_LIMIT: &str = "⚠️ **No visible answer was produced.** The model hit its output-token \
     limit on every continuation attempt — its reasoning consumed the entire budget each time.\n\n\
     To fix this:\n→ Lower reasoning effort: `/reasoning low` or `/reasoning none`\n\
@@ -235,6 +244,8 @@ pub(super) struct Turn {
     health: Health,
     /// The next request reminds the model that it gave no answer.
     reminds: bool,
+    /// The thoughts took all the space for the last answer, so the next request asks for none.
+    wants_no_thoughts: bool,
     /// The number of requests, without those that only repeat a failed request.
     calls: u64,
     usage: TokenUsage,
@@ -246,6 +257,29 @@ pub(super) struct Turn {
 struct Part {
     text: String,
     is_from_broken_stream: bool,
+}
+
+/// An answer that ended too soon.
+struct Cut<'a> {
+    text: String,
+    has_thoughts: bool,
+    is_from_broken_stream: bool,
+    /// The names of the calls that did not come completely.
+    lost_calls: &'a [String],
+    /// The tokens of the request, and the space of the model.
+    context: Option<(TokenUsage, u64)>,
+}
+
+impl<'a> Cut<'a> {
+    fn by_break(text: String, lost_calls: &'a [String]) -> Self {
+        Self {
+            text,
+            has_thoughts: false,
+            is_from_broken_stream: true,
+            lost_calls,
+            context: None,
+        }
+    }
 }
 
 /// Why a turn ended.
@@ -365,9 +399,17 @@ impl Turn {
             recovery: Recovery::new(fastrand::f64),
             health,
             reminds: false,
+            wants_no_thoughts: false,
             calls: 0,
             usage: TokenUsage::default(),
             counted: 0,
+        }
+    }
+
+    /// Adds a text for the model to the question.
+    pub(super) fn add_note(&mut self, note: &str) {
+        if let Some(question) = self.chat.last_mut() {
+            question.append(&format!("\n\n{note}"));
         }
     }
 
@@ -387,6 +429,11 @@ impl Turn {
     /// Whether the next request does not only repeat a failed one.
     pub(super) fn needs_new_call(&self) -> bool {
         self.asked_at.is_none()
+    }
+
+    /// Whether the next request asks for an answer without thoughts. Only this one request does.
+    pub(super) fn wants_no_thoughts(&mut self) -> bool {
+        mem::take(&mut self.wants_no_thoughts)
     }
 
     /// The elapsed time for the current answer part.
@@ -561,7 +608,7 @@ impl Turn {
                     "Partial stream delivered before error; returning length-truncated stub with {length} chars of \
                      recovered content so the loop can continue from where the stream died: {error}"
                 );
-                self.go_on(text, false, true, None)
+                self.go_on(Cut::by_break(text, &[]))
             }
             Err(error) => {
                 if error.name_of_drop().is_none() {
@@ -696,9 +743,13 @@ impl Turn {
                          delivering text with no tool calls. The server or a proxy closed the stream cleanly."
                     );
                 }
-                let context = answer.usage.zip(route.context_length);
-                let has_thoughts = answer.has_thoughts;
-                self.go_on(answer.text, has_thoughts, is_from_broken_stream, context)
+                self.go_on(Cut {
+                    text: answer.text,
+                    has_thoughts: answer.has_thoughts,
+                    is_from_broken_stream,
+                    lost_calls: &answer.lost_calls,
+                    context: answer.usage.zip(route.context_length),
+                })
             }
             Ending::Finished => {
                 self.log_answer(&answer, route, now);
@@ -795,13 +846,14 @@ impl Turn {
     }
 
     /// Keeps a part of an answer that was cut, and asks for the next part if that makes sense.
-    fn go_on(
-        &mut self,
-        text: String,
-        has_thoughts: bool,
-        is_from_broken_stream: bool,
-        context: Option<(TokenUsage, u64)>,
-    ) -> ControlFlow<Stop, Step> {
+    fn go_on(&mut self, cut: Cut<'_>) -> ControlFlow<Stop, Step> {
+        let Cut {
+            text,
+            has_thoughts,
+            is_from_broken_stream,
+            lost_calls,
+            context,
+        } = cut;
         self.log_cut();
         let visible = without_thoughts(&text);
         let visible = visible.trim();
@@ -811,7 +863,8 @@ impl Turn {
         if repetition::fills(visible) {
             return repeats_itself(Found::AfterACut);
         }
-        if !text.is_empty() {
+        let is_empty = text.is_empty();
+        if !is_empty {
             self.added.push(Added {
                 has_only_thoughts: visible.is_empty()
                     && (has_thoughts || thoughts::has_pair(&text)),
@@ -836,23 +889,27 @@ impl Turn {
             return ControlFlow::Break(Stop::Incomplete(Incomplete::TooManyParts));
         }
         self.cuts += 1;
+        self.wants_no_thoughts = is_empty && !is_from_broken_stream;
         self.limit = Some(boosted_output_cap(self.last_limit, self.cuts));
         self.start_call();
-        let more = if is_from_broken_stream {
-            GO_ON_AFTER_BREAK
+        let more = if !lost_calls.is_empty() {
+            let names = lost_calls[..lost_calls.len().min(3)].join(", ");
+            Cow::Owned(LOST_CALLS.join(&names))
+        } else if is_from_broken_stream {
+            GO_ON_AFTER_BREAK.into()
         } else {
-            GO_ON_AFTER_LIMIT
+            GO_ON_AFTER_LIMIT.into()
         };
         // Some model servers refuse a chat with two messages of the person in a row.
         match self.added.last_mut() {
-            None => self.after_question.extend(["\n\n", more]),
+            None => self.after_question.extend(["\n\n", &*more]),
             Some(last) if last.message.role == Role::User => {
                 last.before_addition = Some(Arc::clone(&last.message.content));
                 last.message.append(&format!("\n\n{more}"));
             }
             Some(_) => self.added.push(Added {
                 is_of_a_cut: true,
-                ..Added::new(Role::User, more, None)
+                ..Added::new(Role::User, &more, None)
             }),
         }
         ControlFlow::Continue(Step::Ask)
@@ -1705,6 +1762,7 @@ mod tests {
             limit: Limit::default(),
             largest_request: None,
             rejects_usage: false,
+            refused_thinking: None,
         }
     }
 
@@ -1733,6 +1791,8 @@ mod tests {
             reason: String::new(),
             usage: None,
             has_thoughts: false,
+            calls: Vec::new(),
+            lost_calls: Vec::new(),
         };
         turn.add_good_answer(answered, &Route::example(), Instant::now())
     }
@@ -2033,6 +2093,7 @@ mod tests {
                 limit: Limit::read(status, &head, &body, &words),
                 largest_request: None,
                 rejects_usage: false,
+                refused_thinking: None,
             });
             end(turn, next).error_surface(None)
         };
@@ -2217,6 +2278,8 @@ mod tests {
             reason: String::new(),
             usage: None,
             has_thoughts: true,
+            calls: Vec::new(),
+            lost_calls: Vec::new(),
         };
         let next = turn.add_good_answer(answered, &Route::example(), Instant::now());
         let (chat, _) = next_part(&mut turn, &next);
@@ -2241,6 +2304,8 @@ mod tests {
                 reason: "length".to_owned(),
                 usage: Some(usage(prompt_tokens)),
                 has_thoughts: false,
+                calls: Vec::new(),
+                lost_calls: Vec::new(),
             };
             let next = turn.add_good_answer(answered, &route, Instant::now());
             (turn, next)

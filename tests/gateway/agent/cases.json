@@ -1,0 +1,31 @@
+[
+  {"name": "two rounds with a text before the first",
+   "files": {"work/old.txt": "one\ntwo\n"},
+   "replies": [
+     {"text": "I read it first.", "calls": [["read_file", "{\"path\": \"old.txt\"}"]]},
+     {"text": null, "calls": [["patch", "{\"path\": \"old.txt\", \"old_string\": \"two\", \"new_string\": \"TWO\"}"], ["terminal", "{\"command\": \"cat old.txt\"}"]]},
+     {"text": "It is ready."}],
+   "do": [{"ask": "Change it"}, {"until_done": true}, {"result": true}, {"resume": true}]},
+  {"name": "a person allows a command once and a person refuses the next",
+   "files": {"work/a/x": "1", "work/b/x": "1"},
+   "config": {"approvals": {"mode": "manual"}},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf WORK/a\"}"]]},
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf WORK/b\"}"]]},
+     {"text": "One is gone."}],
+   "do": [{"ask": "Remove both"}, {"wait_for": "approval.request"}, {"resume": true}, {"respond": {"choice": "maybe"}},
+     {"respond": {"choice": "once"}}, {"respond": {"choice": "once"}}, {"wait_for": "approval.request"},
+     {"slash": "deny keep it"}, {"until_done": true}, {"slash": "approve"}, {"result": true}]},
+  {"name": "a person stops a command that runs",
+   "replies": [{"text": null, "calls": [["terminal", "{\"command\": \"sleep 30\"}"], ["read_file", "{\"path\": \"no.txt\"}"]]}, {"text": "Next answer."}],
+   "do": [{"ask": "Sleep"}, {"wait_for": "tool.start"}, {"pause": 1.5}, {"interrupt": true}, {"until_done": true}, {"result": true},
+     {"ask": "Go on"}, {"until_done": true}]},
+  {"name": "a chat with tools goes on after a restart",
+   "files": {"work/old.txt": "one\ntwo\n"},
+   "replies": [{"text": null, "calls": [["read_file", "{\"path\": \"old.txt\"}"]]}, {"text": "It has two lines."},
+     {"text": null, "calls": [["terminal", "{\"command\": \"cat old.txt\"}"]]}, {"text": "Still two."}],
+   "do": [{"ask": "Read it"}, {"until_done": true}, {"restart": "INT"}, {"ask": "And now?"}, {"until_done": true}]},
+  {"name": "the gateway is killed while a command runs",
+   "replies": [{"text": "I wait.", "calls": [["terminal", "{\"command\": \"sleep 30\"}"]]}, {"text": "I am back."}],
+   "do": [{"ask": "Sleep"}, {"wait_for": "tool.start"}, {"pause": 1.5}, {"restart": "KILL"}, {"ask": "Go on"}, {"until_done": true}]}
+]

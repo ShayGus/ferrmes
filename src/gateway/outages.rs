@@ -6,7 +6,7 @@
 
 use std::{
     ops::ControlFlow,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -21,6 +21,7 @@ use tokio::{
 
 use super::{
     config::{Config, Route},
+    dialect::Thinking,
     llm::{AnswerForm, LlmClient, Message, Part, Question, Role},
     recovery::{Health, Notice, Sent, Step},
     turn::{Added, Kept, Stop, Turn, TurnEnd},
@@ -315,11 +316,14 @@ impl<'a> Run<'a> {
             AnswerForm::Whole
         };
         let question = Question {
+            system: None,
             messages,
+            tools: Arc::default(),
             max_tokens,
+            thinking: Thinking::Unsaid,
             form,
         };
-        let body = question.to_json(&self.route.model).unwrap();
+        let body = question.to_json(&self.route).unwrap();
         let route = self.route.clone();
         let sent = Sent {
             route: &route,
@@ -345,7 +349,7 @@ impl<'a> Run<'a> {
             parts.lock().unwrap().push(match part {
                 Part::Text(text) => Some(text.to_owned()),
                 Part::Thoughts => None,
-                Part::Other => return,
+                Part::Call(_) | Part::Other => return,
             });
         };
         let answered = self.llm.answer(&route, body, on_part).await;

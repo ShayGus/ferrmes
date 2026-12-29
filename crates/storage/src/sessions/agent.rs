@@ -138,10 +138,11 @@ mod tests {
 
     use super::*;
     use crate::StoreOptions;
-    
+
     fn with_a_chat() -> (tempfile::TempDir, Store, SessionId) {
         let folder = tempfile::tempdir().unwrap();
-        let mut store = Store::open(&folder.path().join("state.db"), StoreOptions::default()).unwrap();
+        let mut store =
+            Store::open(&folder.path().join("state.db"), StoreOptions::default()).unwrap();
         let id = SessionId::try_from("20260101_120000_abcdef".to_owned()).unwrap();
         let chat = NewSession::new(id.clone(), Source::try_from("cli".to_owned()).unwrap());
         store.create_session(&chat).unwrap();
@@ -182,10 +183,16 @@ mod tests {
         let (_folder, mut store, id) = with_a_chat();
         let changes = |text: &str| Json::parse(text).unwrap().to_object().unwrap();
         store
-            .change_model_config(&id, &changes(r#"{"_reset_from": "a", "_usage_anchor": {"n": 1}}"#))
+            .change_model_config(
+                &id,
+                &changes(r#"{"_reset_from": "a", "_usage_anchor": {"n": 1}}"#),
+            )
             .unwrap();
         store
-            .change_model_config(&id, &changes(r#"{"_usage_anchor": null, "model": "small"}"#))
+            .change_model_config(
+                &id,
+                &changes(r#"{"_usage_anchor": null, "model": "small"}"#),
+            )
             .unwrap();
         let conn = rusqlite::Connection::open(store.path()).unwrap();
         let text: String = conn

@@ -1,0 +1,487 @@
+//! What a request looks like for the model and the server of a chat. Servers of the same form differ in a few fields.
+//!
+//! The rules are those of `agent/reasoning_effort.py`, `agent/error_classifier.py`, `agent/request_compat.py`,
+//! `agent/transports/chat_completions.py` and `hermes_constants.py` in Hermes (MIT, see test-kit/HERMES-LICENSE).
+
+use std::{collections::HashSet, sync::LazyLock};
+
+use ferrmes_yaml::Yaml;
+use regex::Regex;
+use reqwest::Url;
+use sha2::{Digest, Sha256};
+
+use super::text::pattern;
+
+/// From the weakest to the strongest.
+const LEVELS: [&str; 9] = [
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+    "ultra",
+    "persistent",
+];
+/// The levels after this one are only for this program.
+const LAST_LEVEL_OF_SERVERS: usize = 6;
+const DEFAULT_LEVEL: &str = "medium";
+/// For a server that refuses a model without thoughts.
+const LOWEST_LEVEL: &str = "low";
+
+/// How long the model thinks before it answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Thinking {
+    Off,
+    /// One of [`LEVELS`], or a name that only this server knows.
+    Level(String),
+    /// The server does not know the field, so it decides.
+    Unsaid,
+}
+
+impl Thinking {
+    /// `resolve_reasoning_config`: the setting for this model, or the one for all models.
+    pub(super) fn from_settings(agent: Option<&Yaml>, model: &str) -> Self {
+        let setting = |name| agent?.get(name);
+        let of_model = setting("reasoning_overrides").and_then(|all| for_model(all, model));
+        let of_all = || {
+            let level = setting("reasoning_effort")?;
+            let thinking = parse(level);
+            let text = level.to_text();
+            if thinking.is_none() && !matches!(level, Yaml::Null) && !text.trim().is_empty() {
+                tracing::warn!(
+                    target: "hermes_constants",
+                    "Unknown reasoning_effort '{text}', using default (medium)"
+                );
+            }
+            thinking
+        };
+        of_model
+            .or_else(of_all)
+            .unwrap_or_else(|| Self::Level(DEFAULT_LEVEL.to_owned()))
+    }
+
+    /// What the next request says, after the server refused this one with `problem`, and the line about it for the
+    /// person.
+    pub(super) fn after_refusal(&self, problem: &str, model: &str) -> (Self, Option<String>) {
+        let Self::Level(level) = self else {
+            let is_needed = says_near_field(problem, 48, 96, &NEEDED)
+                || says_near_field(problem, 48, 96, &WRONG_LEVEL);
+            let next = if is_needed {
+                Self::Level(LOWEST_LEVEL.to_owned())
+            } else {
+                Self::Unsaid
+            };
+            return (next, None);
+        };
+        let known = levels_in(problem);
+        let nearest = nearest(level, &known);
+        if nearest == level {
+            let line = format!(
+                "⚠️  {model} rejects reasoning effort {level} — using the route's default until the route changes, \
+                 retrying..."
+            );
+            tracing::warn!(
+                target: "agent.turn_recovery",
+                "Reasoning-effort recovery: dropping reasoning config for {model}"
+            );
+            return (Self::Unsaid, Some(line));
+        }
+        let line = format!(
+            "⚠️  {model} rejects reasoning effort {level} — using {nearest} (it accepts {}), retrying...",
+            known.join(", ")
+        );
+        (Self::Level(nearest.to_owned()), Some(line))
+    }
+}
+
+/// `parse_reasoning_effort`. `None` is no setting, or a wrong one.
+fn parse(setting: &Yaml) -> Option<Thinking> {
+    if let Yaml::Map(_) = setting {
+        if matches!(setting.get("enabled"), Some(Yaml::Bool(false))) {
+            return Some(Thinking::Off);
+        }
+        let level = setting.get("effort")?;
+        let is_empty = match level {
+            Yaml::Null | Yaml::Bool(false) => true,
+            Yaml::Integer(_) | Yaml::Float(_) => level.to_float() == Some(0.0),
+            _ => false,
+        };
+        let level = level.to_text().trim().to_owned();
+        return (!is_empty && !level.is_empty()).then_some(Thinking::Level(level));
+    }
+    let level = match setting {
+        Yaml::Null | Yaml::Bool(true) => return None,
+        Yaml::Bool(false) => return Some(Thinking::Off),
+        setting => setting.to_text().trim().to_lowercase(),
+    };
+    match level.as_str() {
+        "none" | "false" | "disabled" => Some(Thinking::Off),
+        level => LEVELS
+            .contains(&level)
+            .then(|| Thinking::Level(level.to_owned())),
+    }
+}
+
+/// `resolve_per_model_reasoning_effort`: people write the name of a model with or without the name of its provider,
+/// and with dots or lines.
+fn for_model(settings: &Yaml, model: &str) -> Option<Thinking> {
+    let Yaml::Map(all) = settings else {
+        return None;
+    };
+    if model.is_empty() {
+        return None;
+    }
+    let names = names_of(model);
+    let exact = names
+        .iter()
+        .filter_map(|name| parse(settings.get(name)?))
+        .next();
+    exact.or_else(|| {
+        let names: HashSet<_> = names.iter().map(String::as_str).collect();
+        all.iter().find_map(|(name, setting)| {
+            let Yaml::Text(name) = name else { return None };
+            let (_, rest) = name.split_once('/')?;
+            let last = rest.rsplit('/').next().unwrap_or(rest);
+            let mut others = names_of(last);
+            if rest.contains('/') {
+                others.extend(names_of(rest));
+            }
+            let is_same = others.iter().any(|name| names.contains(name.as_str()));
+            is_same.then(|| parse(setting)).flatten()
+        })
+    })
+}
+
+/// `_canonical_model_variants`: the other ways to write the name, the closest ones first.
+fn names_of(model: &str) -> Vec<String> {
+    const PROVIDERS: [&str; 12] = [
+        "anthropic",
+        "openai",
+        "google",
+        "openrouter",
+        "groq",
+        "mistral",
+        "xai",
+        "cohere",
+        "perplexity",
+        "together",
+        "fireworks",
+        "deepseek",
+    ];
+    const RESELLERS: [&str; 5] = ["openrouter", "opencode", "fireworks", "groq", "together"];
+    static WITH_DASH: LazyLock<Regex> = LazyLock::new(|| pattern(r"(\d)-(\d)"));
+    static WITH_DOT: LazyLock<Regex> = LazyLock::new(|| pattern(r"(\d)\.(\d)"));
+
+    fn add(names: &mut Vec<String>, name: String) {
+        if !name.is_empty() && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    fn add_spellings(names: &mut Vec<String>, name: &str) {
+        let to_dots = |name: &str| WITH_DASH.replace_all(name, "$1.$2").into_owned();
+        let to_dashes = |name: &str| WITH_DOT.replace_all(name, "$1-$2").into_owned();
+        let (dashed, dotted) = (name.replace('.', "-"), name.replace('-', "."));
+        let numbers = [
+            to_dots(name),
+            to_dashes(name),
+            to_dots(&dashed),
+            to_dashes(&dotted),
+        ];
+        for name in [name.to_owned(), dashed, dotted].into_iter().chain(numbers) {
+            add(names, name);
+        }
+    }
+    let mut names = Vec::new();
+    add_spellings(&mut names, model);
+    if let Some((_, rest)) = model.split_once('/') {
+        add_spellings(&mut names, rest.rsplit('/').next().unwrap_or(rest));
+        if rest.contains('/') {
+            add_spellings(&mut names, rest);
+        }
+    }
+    for (slashes, before) in [(0, &PROVIDERS[..]), (1, &RESELLERS[..])] {
+        let known = names.clone();
+        for name in known
+            .iter()
+            .filter(|name| name.matches('/').count() == slashes)
+        {
+            for provider in before {
+                add(&mut names, format!("{provider}/{name}"));
+            }
+        }
+    }
+    names
+}
+
+/// `clamp_effort`: the next weaker one of the levels, or the weakest one.
+fn nearest<'a>(level: &'a str, levels: &[&'a str]) -> &'a str {
+    let strength = |level: &str| LEVELS.iter().position(|known| *known == level);
+    let asked = level.trim().to_lowercase();
+    if levels.contains(&asked.as_str()) {
+        return level;
+    }
+    let Some(asked) = strength(&asked) else {
+        return level;
+    };
+    // No level turns thoughts off that the person asked for.
+    let levels = levels.iter().copied().filter(|level| *level != "none");
+    let weaker = levels.clone().filter(|level| strength(level) < Some(asked));
+    let nearest = weaker.max_by_key(|level| strength(level));
+    let weakest = || levels.min_by_key(|level| strength(level));
+    nearest.or_else(weakest).unwrap_or(level)
+}
+
+/// `rejection_listed_efforts`: the levels that the server says it takes.
+fn levels_in(problem: &str) -> Vec<&'static str> {
+    static LISTS: LazyLock<[Regex; 2]> = LazyLock::new(|| {
+        [
+            pattern(r"\bsupported levels?\s*:\s*([\w ,-]+)"),
+            // As a JSON field. Words without quotes can name the levels that the server refuses.
+            pattern(r#"\\?['"]supported\\?['"]\s*:\s*\[([^\]]*)\]"#),
+        ]
+    });
+
+    let problem = problem.to_lowercase();
+    let mut lists = LISTS
+        .iter()
+        .filter_map(|list| list.captures(&problem)?.get(1));
+    let Some(list) = lists.next() else {
+        return Vec::new();
+    };
+    let is_other = |letter: char| !(letter.is_alphanumeric() || matches!(letter, '_' | '-'));
+    let mut found = Vec::new();
+    for word in list.as_str().split(is_other) {
+        // A request never carries the levels that are only for this program.
+        let levels = &LEVELS[..=LAST_LEVEL_OF_SERVERS];
+        if let Some(level) = levels.iter().find(|level| **level == word)
+            && !found.contains(level)
+        {
+            found.push(*level);
+        }
+    }
+    found
+}
+
+/// A name of the field for thoughts. Not a part of the name of a model, and not `reasoning models`.
+static FIELD: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        "reasoning_effort|thinking_config|thinking_budget|enable_thinking|thinkingconfig|thinkingbudget|reasoning|\
+         thinking|think",
+    )
+});
+static AFTER_MODELS: LazyLock<Regex> = LazyLock::new(|| pattern(r"^\s+models?\b"));
+
+const NEEDED: [&str; 7] = [
+    "mandatory",
+    "cannot be disabled",
+    "can't be disabled",
+    "must be enabled",
+    "is required",
+    "always enabled",
+    "cannot be turned off",
+];
+const WRONG_LEVEL: [&str; 2] = ["must be one of", "invalid value for"];
+
+/// The places of the names of the field.
+fn fields(problem: &str) -> impl Iterator<Item = regex::Match<'_>> {
+    let is_of_word = |letter: char| letter.is_alphanumeric() || matches!(letter, '_' | '-' | '/');
+    FIELD.find_iter(problem).filter(move |field| {
+        let (before, after) = (&problem[..field.start()], &problem[field.end()..]);
+        !before.ends_with(is_of_word)
+            && !after.starts_with(is_of_word)
+            && !AFTER_MODELS.is_match(after)
+    })
+}
+
+/// Whether one of the words stands near the first name of the field.
+fn says_near_field(problem: &str, before: usize, after: usize, words: &[&str]) -> bool {
+    let problem = problem.to_lowercase();
+    let field = fields(&problem).next();
+    field.is_some_and(|field| {
+        let near = near(&problem, &field, before, after);
+        words.iter().any(|word| near.contains(word))
+    })
+}
+
+fn near(text: &str, place: &regex::Match<'_>, before: usize, after: usize) -> String {
+    let head = text[..place.start()].chars().rev().take(before);
+    let head: Vec<_> = head.collect();
+    let head = head.into_iter().rev();
+    head.chain(text[place.start()..place.end()].chars())
+        .chain(text[place.end()..].chars().take(after))
+        .collect()
+}
+
+/// Whether the server refuses what the request says about thoughts.
+pub(super) fn refuses_thinking(problem: &str) -> bool {
+    const UNKNOWN: [&str; 13] = [
+        "unsupported parameter",
+        "unsupported_parameter",
+        "not supported",
+        "does not support",
+        "doesn't support",
+        "is deprecated for this model",
+        "unknown parameter",
+        "unrecognized request argument",
+        "unrecognized parameter",
+        "invalid parameter",
+        "extra inputs are not permitted",
+        "invalid option: expected one of",
+        "reasoning is mandatory",
+    ];
+    const CONFLICT: [&str; 4] = [
+        "conflicting values",
+        "both provided",
+        "mutually exclusive",
+        "cannot be used together",
+    ];
+    static NAMES_FIELD: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(concat!(
+            r#"['"]param['"]\s*:\s*['"](?:reasoning(?:[._]effort)?|thinking(?:_config|_budget)?|enable_thinking)['"]"#,
+            "|invalid_reasoning_effort"
+        ))
+    });
+
+    let problem = problem.to_lowercase();
+    if NAMES_FIELD.is_match(&problem) {
+        return true;
+    }
+    if fields(&problem).next().is_none() {
+        return false;
+    }
+    says_near_field(&problem, 32, 32, &["unsupported"])
+        || says_near_field(&problem, 48, 96, &WRONG_LEVEL)
+        || UNKNOWN.iter().any(|words| problem.contains(words))
+        || fields(&problem).any(|field| {
+            let near = near(&problem, &field, 64, 96);
+            CONFLICT.iter().any(|words| near.contains(words))
+        })
+}
+
+/// What a server and a model need.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is a rule of its own"
+)]
+pub(super) struct Dialect {
+    /// The model reads its rules under this role, and not as `system`.
+    pub(super) has_developer: bool,
+    /// The model wants the signatures of its thoughts back with its calls.
+    pub(super) keeps_signatures: bool,
+    /// The ids of the calls must have nine letters and digits.
+    pub(super) has_short_ids: bool,
+    /// Each answer must come back with a text for its thoughts.
+    pub(super) needs_thoughts: bool,
+    always_thinks: bool,
+    knows_only_default: bool,
+    is_ollama: bool,
+}
+
+impl Dialect {
+    pub(super) fn new(model: &str, url: &Url) -> Self {
+        const MISTRAL: [&str; 8] = [
+            "mistral",
+            "magistral",
+            "mixtral",
+            "devstral",
+            "codestral",
+            "ministral",
+            "pixtral",
+            "voxtral",
+        ];
+        const GEMINI: [&str; 2] = [
+            "generativelanguage.googleapis.com",
+            "aiplatform.googleapis.com",
+        ];
+        const WITH_THOUGHTS: [&str; 6] = [
+            "api.kimi.com",
+            "moonshot.ai",
+            "moonshot.cn",
+            "api.deepseek.com",
+            "api.xiaomimimo.com",
+            "xiaomimimo.com",
+        ];
+        /// These servers refuse each field that they do not know.
+        const STRICT: [&str; 5] = [
+            "mistral.ai",
+            "groq.com",
+            "cerebras.ai",
+            "sambanova.ai",
+            "hunyuan.cloud.tencent.com",
+        ];
+
+        let model = model.to_lowercase();
+        let has = |words: &[&str]| words.iter().any(|word| model.contains(word));
+        let is_at = |hosts: &[&str]| hosts.iter().any(|host| is_host(url, host));
+        let last_name = model.trim().rsplit('/').next().unwrap_or_default();
+        Self {
+            has_developer: has(&["gpt-5", "codex"]),
+            keeps_signatures: has(&["gemini", "gemma"]) || is_at(&GEMINI),
+            has_short_ids: has(&MISTRAL) || is_at(&["mistral.ai"]),
+            needs_thoughts: (has(&["deepseek", "mimo", "stealth/missingno"])
+                || is_at(&WITH_THOUGHTS))
+                && !is_at(&STRICT),
+            always_thinks: ["minimax-m4", "minimax-m3.1-flash"].contains(&last_name),
+            knows_only_default: is_at(&["api.groq.com"]),
+            is_ollama: url.port() == Some(11434)
+                || is_at(&["ollama.com"])
+                || url
+                    .host_str()
+                    .is_some_and(|host| host.split('.').any(|part| part == "ollama")),
+        }
+    }
+
+    pub(super) fn system_role(self) -> &'static str {
+        if self.has_developer {
+            "developer"
+        } else {
+            "system"
+        }
+    }
+
+    /// The text for `reasoning_effort`.
+    pub(super) fn effort(self, thinking: &Thinking) -> Option<&str> {
+        match thinking {
+            Thinking::Unsaid => None,
+            Thinking::Off if self.always_thinks => Some(LOWEST_LEVEL),
+            Thinking::Off => Some("none"),
+            Thinking::Level(_) if self.knows_only_default => Some("default"),
+            Thinking::Level(level) => Some(nearest(level, &LEVELS[..=LAST_LEVEL_OF_SERVERS])),
+        }
+    }
+
+    /// Ollama looks only at a field of its own for a model that does not think.
+    pub(super) fn turns_thoughts_off(self, thinking: &Thinking) -> bool {
+        self.is_ollama && *thinking == Thinking::Off
+    }
+}
+
+fn is_host(url: &Url, host: &str) -> bool {
+    let name = url.host_str().unwrap_or_default().trim_end_matches('.');
+    let before = name.strip_suffix(host);
+    before.is_some_and(|before| before.is_empty() || before.ends_with('.'))
+}
+
+/// `_mistral_tool_id`: an id with nine letters and digits, always the same one for the same id.
+pub(super) fn short_id(id: &str) -> String {
+    const LETTERS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    const LENGTH: usize = 9;
+
+    if id.len() == LENGTH && id.bytes().all(|letter| letter.is_ascii_alphanumeric()) {
+        return id.to_owned();
+    }
+    let digest = Sha256::digest(id.as_bytes());
+    let mut number = digest
+        .iter()
+        .take(8)
+        .fold(0_u64, |number, byte| number << 8 | u64::from(*byte));
+    let letters = (0..LENGTH).map(|_| {
+        let letter = LETTERS[usize::try_from(number % 62).unwrap_or_default()];
+        number /= 62;
+        char::from(letter)
+    });
+    letters.collect()
+}

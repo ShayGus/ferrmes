@@ -3,11 +3,13 @@
 //! One gateway serves one home. [`run`] takes the home, opens the control socket and the WebSocket,
 //! and serves chats until a signal comes or, if a client started it, until nobody uses it.
 
+mod agent;
 #[cfg(test)]
 mod bridge;
 mod command;
 mod config;
 mod control;
+mod dialect;
 mod disk;
 mod home;
 mod host;
@@ -39,6 +41,7 @@ mod takeover;
 mod text;
 mod thoughts;
 mod tickets;
+mod tool_calls;
 mod turn;
 mod usage;
 mod wire;
@@ -76,6 +79,7 @@ pub use plugins::end_gateway;
 pub(crate) use plugins::program_folder;
 pub(crate) use profiles::Profiles;
 
+use agent::{Agent, ChatAgent};
 use config::{Config, ConfigError, Environment};
 use control::{ControlError, ControlSocket};
 use home::{HomeError, ProfileHome};
@@ -168,6 +172,8 @@ enum Problem {
     Signals(#[source] io::Error),
     #[error("cannot prepare the connection to model servers")]
     Llm(#[from] reqwest::Error),
+    #[error("cannot prepare the tools")]
+    Tools(#[source] ferrmes_tools::RegistryError),
 }
 
 impl GatewayError {
@@ -290,6 +296,7 @@ struct Gateway {
     host: String,
     tickets: Tickets,
     llm: Arc<LlmClient>,
+    agent: Arc<Agent>,
     storage: Arc<Storage>,
     sessions: Mutex<HashMap<SessionId, Arc<Session>>>,
     /// Two requests with the same name must not both make their chat.
@@ -406,6 +413,8 @@ async fn serve(
     }
     reads.at(Moment::Runtime).await;
     let storage = open_storage(&home, &config, &ownership).await?;
+    let agent = Agent::new(home.path()).map_err(Problem::Tools)?;
+    agent.warm_up();
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
         supervisor,
@@ -415,6 +424,7 @@ async fn serve(
         host: address,
         tickets: Tickets::default(),
         llm,
+        agent: Arc::new(agent),
         storage: Arc::new(storage),
         sessions: Mutex::default(),
         creates: tokio::sync::Mutex::default(),
@@ -964,6 +974,10 @@ impl Gateway {
                 .map_err(|error| error.to_string()),
             Err(error) => Err(error.to_string()),
         };
+        let cwd = cwd.or_else(home_of_the_person);
+        let agent = self.chat_agent(session.id.clone(), &source, cwd.clone(), None, true);
+        // The settings chose the tools, so there is nothing to refuse.
+        let agent = agent.await.ok();
         let about = About {
             id: session.id.to_string().into(),
             saved_id: session.id,
@@ -976,10 +990,30 @@ impl Gateway {
             gateway: Arc::clone(&self.identity),
             owner,
             source,
-            cwd: cwd.or_else(home_of_the_person),
+            cwd,
             route,
+            agent,
         };
         Ok(self.add_session(about, session.generation, session.revision))
+    }
+
+    /// The tools of a chat. The error says why it cannot have the ones that the client `wanted`.
+    async fn chat_agent(
+        &self,
+        chat: ferrmes_types::SessionId,
+        source: &str,
+        cwd: Option<String>,
+        wanted: Option<Value>,
+        has_named_folder: bool,
+    ) -> Result<Arc<ChatAgent>, String> {
+        let (agent, source) = (Arc::clone(&self.agent), source.to_owned());
+        let cwd = cwd.map(PathBuf::from);
+        let new =
+            move || ChatAgent::new(agent, chat, &source, cwd, wanted.as_ref(), has_named_folder);
+        match tokio::task::spawn_blocking(new).await {
+            Ok(agent) => Ok(Arc::new(agent?)),
+            Err(problem) => Err(problem.to_string()),
+        }
     }
 
     fn is_first_refusal(&self, method: &str) -> bool {

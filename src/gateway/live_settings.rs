@@ -102,6 +102,23 @@ impl LiveSettings {
         self.with_overlay(home, file.as_deref(), read_managed_config().as_ref())
     }
 
+    /// The same for all settings.
+    pub(super) fn all(&self, home: &Path) -> Yaml {
+        let file = self.read(home);
+        let variables = self.variables(home);
+        let expand = |text: String| {
+            if text.contains("${") {
+                variables.expand(&text)
+            } else {
+                text
+            }
+        };
+        let managed = read_managed_config();
+        let [file, managed] =
+            [file.as_deref(), managed.as_ref()].map(|config| Some(expand_texts(config?, &expand)));
+        merged_section(file.as_ref(), managed.as_ref()).unwrap_or(Yaml::Null)
+    }
+
     /// Hermes: `_merge_managed_overlay` in `hermes_cli/config.py`.
     fn with_overlay(&self, home: &Path, file: Option<&Yaml>, managed: Option<&Yaml>) -> Yaml {
         let expand = |text: String| {
@@ -233,7 +250,7 @@ impl LiveSettings {
     }
 
     /// As in Hermes, a file that nobody can read has no variables.
-    fn variables(&self, home: &Path) -> Arc<Environment> {
+    pub(super) fn variables(&self, home: &Path) -> Arc<Environment> {
         let text = fs::read(home.join(".env")).unwrap_or_default();
         let mut homes = self.homes();
         let known = homes.entry(name_of(home)).or_default();

@@ -14,9 +14,10 @@ use std::{
 
 use axum::extract::ws::Utf8Bytes;
 use chrono::Local;
+use ferrmes_prompt::SESSION_EPOCH_KEY;
 use ferrmes_storage::{Appended, NextPart, Notices, Store, StoreError, TurnQuestion, TurnUsage};
 use ferrmes_types::{
-    BatchMessage, MessageId, MessageUid, Route as SavedRoute, Session as SavedSession,
+    BatchMessage, MessageId, MessageUid, ModelConfig, Route as SavedRoute, Session as SavedSession,
     SessionId as SavedId, Timestamp,
 };
 use serde::Serialize;
@@ -30,7 +31,9 @@ use tracing::Instrument;
 
 use super::{
     Identity,
+    agent::{Before, ChatAgent, SavedHead, ToSave},
     config::Route,
+    dialect::Thinking,
     ids::{
         AdmissionId, Generation, Revision, Sequence, SessionId, SubmissionId, SubscriptionId,
         random_hex,
@@ -46,6 +49,7 @@ use super::{
     saved,
     storage::{Storage, StorageError},
     text::WireText,
+    tool_calls,
     turn::{Added, GATEWAY_RESTARTS, GATEWAY_STOPS, Kept, Stop, Turn, TurnEnd},
     usage::{self, ChatUsage, TokenUsage},
     wire::{
@@ -88,6 +92,8 @@ pub(super) struct About {
     pub(super) cwd: Option<String>,
     /// The model server, or the reason why this chat cannot ask one.
     pub(super) route: Result<Route, String>,
+    /// Without it, the chat has no tools and no system text.
+    pub(super) agent: Option<Arc<ChatAgent>>,
 }
 
 #[derive(Clone)]
@@ -167,8 +173,17 @@ struct State {
     usage: ChatUsage,
     /// The model server refused a request that asked for the number of tokens.
     server_counts_no_tokens: bool,
+    thoughts: Thoughts,
     /// What the chat knows about its model server. During a turn, the turn has it.
     health: Health,
+}
+
+/// What the requests of the chat say about thoughts, after the model server refused what the settings say.
+#[derive(Default)]
+struct Thoughts {
+    allowed: Option<Thinking>,
+    /// The model cannot answer without thoughts.
+    are_needed: bool,
 }
 
 struct Watcher {
@@ -274,6 +289,11 @@ struct Running {
     is_in_older_question: bool,
     /// The chat before the question.
     history: Vec<Message>,
+    /// For the model, after the question: the person now uses another kind of program.
+    note: Option<String>,
+    /// The start of each request.
+    system: Option<Arc<str>>,
+    tools: Arc<[Value]>,
     turn: Turn,
     cancel: CancellationToken,
     /// A person stopped the turn, or their program ended.
@@ -283,6 +303,17 @@ struct Running {
     began: Instant,
     /// When the model sent something, or was asked.
     heard: tokio::time::Instant,
+}
+
+impl Thoughts {
+    fn for_request(&self, route: Option<&Route>, is_off_once: bool) -> Thinking {
+        if is_off_once && !self.are_needed {
+            return Thinking::Off;
+        }
+        let of_settings = route.map(|route| &route.thinking);
+        let usual = self.allowed.as_ref().or(of_settings);
+        usual.cloned().unwrap_or(Thinking::Unsaid)
+    }
 }
 
 impl Running {
@@ -342,6 +373,7 @@ impl Session {
                 kept: None,
                 usage: ChatUsage::default(),
                 server_counts_no_tokens: false,
+                thoughts: Thoughts::default(),
                 health: Health::default(),
             }),
             about,
@@ -651,6 +683,7 @@ impl Session {
             let turn = async {
                 let stop = match started {
                     Ok(cancel) => {
+                        let prepared = self.prepare().await;
                         self.save_question().await;
                         tokio::select! {
                             biased;
@@ -663,7 +696,12 @@ impl Session {
                                 }
                                 Stop::Interrupted
                             }
-                            stop = self.ask(&llm) => stop,
+                            stop = async {
+                                match prepared {
+                                    Ok(route) => self.ask(&llm, route).await,
+                                    Err(problem) => Stop::NoRoute(problem),
+                                }
+                            } => stop,
                         }
                     }
                     Err(NoHistory) => Stop::NoHistory,
@@ -835,6 +873,9 @@ impl Session {
             last_row,
             is_in_older_question,
             history,
+            note: None,
+            system: None,
+            tools: Arc::default(),
             turn,
             cancel: cancel.clone(),
             is_stopped: false,
@@ -949,6 +990,11 @@ impl Session {
         let running = state.running.as_ref()?;
         let Admission { id, message, .. } = &state.admissions[running.admission];
         let for_model = message.text_for_model.as_ref().map(WireText::readable);
+        let with_note = running.note.as_ref().map(|note| {
+            let text = for_model.unwrap_or(text).trim();
+            format!("{text}\n\n{note}")
+        });
+        let for_model = with_note.as_deref().or(for_model);
         let submission = &message.submission_id;
         let mut question = saved::question(&self.about.id, id, submission, text, for_model);
         question.message.uid = Some(running.question_uid.clone());
@@ -956,11 +1002,7 @@ impl Session {
     }
 
     /// Asks the model until the answer is complete, and asks again after a problem that can pass.
-    async fn ask(&self, llm: &LlmClient) -> Stop {
-        let route = match &self.about.route {
-            Ok(route) => route,
-            Err(problem) => return Stop::NoRoute(problem.clone()),
-        };
+    async fn ask(&self, llm: &LlmClient, route: &Route) -> Stop {
         let mut now = Step::Ask;
         loop {
             let next = match now {
@@ -999,6 +1041,111 @@ impl Session {
         }
     }
 
+    /// Gets the start of all requests of this turn, and saves what the file does not have of it.
+    async fn prepare(&self) -> Result<&Route, String> {
+        let route = self.about.route.as_ref().map_err(String::clone)?;
+        let Some(agent) = &self.about.agent else {
+            return Ok(route);
+        };
+        let (part, history) = {
+            let state = self.state();
+            let Some(running) = &state.running else {
+                return Ok(route);
+            };
+            (state.part.clone(), running.history.clone())
+        };
+        let saved = if agent.needs_saved_head(&part.id) {
+            self.saved_head(part.id.clone()).await
+        } else {
+            SavedHead::default()
+        };
+        let id = part.id.clone();
+        let (model, provider) = (route.model.clone(), route.provider.clone());
+        let (context_length, agent_of_task) = (route.context_length, Arc::clone(agent));
+        let head = move || {
+            let questions = history.iter().filter(|message| message.role == Role::User);
+            agent_of_task.head(Before {
+                part: part.id,
+                started_at: part.started_at,
+                model: &model,
+                provider: &provider,
+                context_length,
+                questions: questions.map(|message| &*message.content).collect(),
+                has_history: !history.is_empty(),
+                saved,
+            })
+        };
+        let head = tokio::task::spawn_blocking(head).await;
+        let head = head.map_err(|problem| problem.to_string())?;
+        if let Some(running) = &mut self.state().running {
+            running.system = Some(head.system);
+            running.tools = head.tools;
+            if let Some(note) = &head.note {
+                running.turn.add_note(note);
+            }
+            running.note = head.note;
+        }
+        self.save_head(agent, id, head.to_save).await;
+        Ok(route)
+    }
+
+    /// The start of the requests as the file has it. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    async fn saved_head(&self, part: SavedId) -> SavedHead {
+        let id = part.clone();
+        let read = self.storage.read(move |reader| {
+            let chat = reader.session(&id)?;
+            let pin = reader.tool_pin(&id)?;
+            Ok((chat, pin))
+        });
+        let (chat, pin) = match read.await {
+            Ok(saved) => saved,
+            Err(problem) => {
+                tracing::warn!(
+                    target: "agent.conversation_loop",
+                    "Session DB get_session failed for {part}: {problem}. Falling back to a fresh system prompt."
+                );
+                return SavedHead::default();
+            }
+        };
+        let config = chat.as_ref().map(|chat| &chat.model_config);
+        let epoch = match config {
+            Some(ModelConfig::Known(config)) => config
+                .get(SESSION_EPOCH_KEY)
+                .and_then(|epoch| epoch.to_string().parse().ok()),
+            _ => None,
+        };
+        SavedHead {
+            prompt: chat.and_then(|chat| chat.details.system_prompt),
+            pin,
+            epoch: epoch.unwrap_or_default(),
+        }
+    }
+
+    /// The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    async fn save_head(&self, agent: &ChatAgent, part: SavedId, head: ToSave) {
+        if head.prompt.is_none() && head.pin.is_none() {
+            return;
+        }
+        let id = part.clone();
+        let save = move |store: &mut Store| {
+            if let Some(prompt) = &head.prompt {
+                store.set_system_prompt(&id, prompt)?;
+            }
+            match &head.pin {
+                Some(pin) => store.set_tool_pin(&id, pin),
+                None => Ok(()),
+            }
+        };
+        match self.storage.write(save).await {
+            Ok(()) => agent.is_saved(&part),
+            Err(problem) => tracing::warn!(
+                target: "agent.conversation_loop",
+                "Session DB update_system_prompt failed for session {part}: {problem}. Subsequent turns will rebuild the \
+                 system prompt and miss the prefix cache."
+            ),
+        }
+    }
+
     /// Waits. As in Hermes, a turn that waits is not one that hangs, so a restart waits for it too.
     async fn pause(&self, pause: Duration) {
         const SIGN_OF_LIFE: Duration = Duration::from_secs(30);
@@ -1019,11 +1166,15 @@ impl Session {
             return ControlFlow::Break(Stop::Interrupted);
         };
         let on_part = |part: AnswerPart<'_>| self.add_part(part);
+        let mut refusals = 0;
         loop {
             let at = Instant::now();
             let body = to_body(&question, route)?;
             let size = body.len();
             let answered = llm.answer(route, body, on_part).await;
+            if self.changes_thinking(&answered, &mut question, &mut refusals, route) {
+                continue;
+            }
             let knows_usage = question.form == AnswerForm::Stream { with_usage: true };
             if knows_usage && answered.as_ref().is_err_and(LlmError::rejects_usage) {
                 self.state().server_counts_no_tokens = true;
@@ -1032,6 +1183,47 @@ impl Session {
             }
             return self.add_answer(answered, &Sent { route, at, size });
         }
+    }
+
+    /// Whether the model server refused what the request says about thoughts. Then the request says what this server
+    /// takes, and the later requests of the chat say it too.
+    ///
+    /// Hermes: `_recover_reasoning_rejection` in `agent/turn_recovery.py`.
+    fn changes_thinking(
+        &self,
+        answered: &Result<Answered, LlmError>,
+        question: &mut Question,
+        refusals: &mut u32,
+        route: &Route,
+    ) -> bool {
+        const MOST_REFUSALS: u32 = 2;
+        let Err(problem) = answered else {
+            return false;
+        };
+        let can_change = *refusals < MOST_REFUSALS && question.thinking != Thinking::Unsaid;
+        let Some(problem) = problem.refused_thinking().filter(|_| can_change) else {
+            return false;
+        };
+        *refusals += 1;
+        let line = {
+            let thoughts = &mut self.state().thoughts;
+            let usual = thoughts.allowed.as_ref().unwrap_or(&route.thinking);
+            if question.thinking == Thinking::Off && *usual != Thinking::Off {
+                question.thinking = usual.clone();
+                thoughts.are_needed = true;
+                *refusals = MOST_REFUSALS;
+                None
+            } else {
+                let (next, line) = question.thinking.after_refusal(problem, &route.model);
+                question.thinking = next.clone();
+                thoughts.allowed = Some(next);
+                line
+            }
+        };
+        if let Some(line) = line {
+            self.tell(&line);
+        }
+        true
     }
 
     fn gets_no_stream(&self) -> bool {
@@ -1055,8 +1247,14 @@ impl Session {
                 self.add_part(AnswerPart::Text(text));
             }
         };
-        let body = to_body(&question, route)?;
-        let answered = llm.whole_answer(route, body, on_text).await;
+        let mut refusals = 0;
+        let answered = loop {
+            let body = to_body(&question, route)?;
+            let answered = llm.whole_answer(route, body, on_text).await;
+            if !self.changes_thinking(&answered, &mut question, &mut refusals, route) {
+                break answered;
+            }
+        };
         self.end_text(&answered);
         self.of_turn(|turn| turn.add_whole_answer(answered, route, Instant::now()))
     }
@@ -1084,15 +1282,22 @@ impl Session {
         self.change_text(Turn::end_filter);
         let mut state = self.state();
         let with_usage = !state.server_counts_no_tokens;
+        let is_off_once = state.running.as_mut()?.turn.wants_no_thoughts();
+        let route = self.about.route.as_ref().ok();
+        let thinking = state.thoughts.for_request(route, is_off_once);
         let running = state.running.as_mut()?;
         let now = Instant::now();
         running.heard = tokio::time::Instant::now();
         let (messages, max_tokens) = running.turn.ask(now);
+        let (system, tools) = (running.system.clone(), Arc::clone(&running.tools));
         drop(state);
         self.show_notices();
         Some(Question {
-            messages,
+            system,
+            messages: tool_calls::repair(messages),
+            tools,
             max_tokens,
+            thinking,
             form: AnswerForm::Stream { with_usage },
         })
     }
@@ -1104,7 +1309,7 @@ impl Session {
                 turn.hide_face();
                 None
             }
-            AnswerPart::Other => None,
+            AnswerPart::Call(_) | AnswerPart::Other => None,
         });
     }
 
@@ -1314,6 +1519,7 @@ impl Session {
                 state.kept = None;
                 state.usage = ChatUsage::default();
                 state.server_counts_no_tokens = false;
+                state.thoughts = Thoughts::default();
             }
             // The next message is too large again, and then the gateway tries again.
             Err(problem) => {
@@ -1944,7 +2150,7 @@ fn saved_turn(end: &TurnEnd, question: MessageId, answers: &[Appended]) -> Saved
 }
 
 fn to_body(question: &Question, route: &Route) -> ControlFlow<Stop, Vec<u8>> {
-    match question.to_json(&route.model) {
+    match question.to_json(route) {
         Ok(body) => ControlFlow::Continue(body),
         Err(error) => ControlFlow::Break(Stop::NoRoute(format!(
             "the question has no form as JSON: {error}"
@@ -2001,6 +2207,7 @@ mod tests {
                 source: "cli".to_owned(),
                 cwd: None,
                 route: Err("no model".to_owned()),
+                agent: None,
             },
             (Generation::default(), Revision::default()),
             Arc::new(storage),
