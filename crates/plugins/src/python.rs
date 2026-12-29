@@ -180,6 +180,36 @@ pub(crate) fn prepare_environment(
     Ok(())
 }
 
+/// Gives `write` each line that code in Python logs from now on. `level` is a number of `logging`.
+pub(crate) fn connect_log(
+    python: Python<'_>,
+    level: u8,
+    write: impl Fn(LogLine) + Send + Sync + 'static,
+) -> Result<(), PluginError> {
+    let log = PyModule::from_code(
+        python,
+        &code(include_str!("log.py"))?,
+        c"log.py",
+        c"ferrmes_plugin_log",
+    )?;
+    let write = move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+        let (level, level_name, logger, text, details) = arguments.extract()?;
+        let line = LogLine {
+            level,
+            level_name,
+            logger,
+            text,
+            details,
+        };
+        // A log on a slow terminal must not stop the plugins that do not write.
+        arguments.py().detach(|| write(line));
+        Ok::<_, PyErr>(())
+    };
+    let write = PyCFunction::new_closure(python, None, None, write)?;
+    log.call_method1("connect", (level, write))?;
+    Ok(())
+}
+
 impl Loader {
     /// Starts Python, which a process can do once. It uses the Python and the library of the folder. The calling thread
     /// is the main thread of Python from now on, so it must not end before the program.
@@ -209,6 +239,7 @@ impl Loader {
                 log_level,
             } = surroundings;
             prepare_environment(python, folder, home.as_deref().map(Path::as_os_str))?;
+            connect_log(python, log_level, write)?;
             // Each one imports those before it.
             module(
                 include_str!("manifests.py"),
@@ -236,21 +267,7 @@ impl Loader {
                 c"ferrmes_plugin_loader",
             )?;
             module(include_str!("turn.py"), c"turn.py", c"ferrmes_plugin_turn")?;
-            let write = move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
-                let (level, level_name, logger, text, details) = arguments.extract()?;
-                let line = LogLine {
-                    level,
-                    level_name,
-                    logger,
-                    text,
-                    details,
-                };
-                // A log on a slow terminal must not stop the plugins that do not write.
-                arguments.py().detach(|| write(line));
-                Ok::<_, PyErr>(())
-            };
-            let write = PyCFunction::new_closure(python, None, None, write)?;
-            loader.call_method1("connect", (command, log_level, write))?;
+            loader.call_method1("connect", (command,))?;
             let hooks = module(
                 include_str!("hooks.py"),
                 c"hooks.py",

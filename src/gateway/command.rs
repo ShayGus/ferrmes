@@ -29,12 +29,8 @@ pub(crate) struct CommandHome {
 impl CommandHome {
     pub(crate) async fn open(sources: HomeSources) -> Result<Self, String> {
         let given = sources.setup_path().await?;
-        let config = Config::read(&given)
-            .await
-            .unwrap_or_else(|_| Config::without_files());
+        let (config, log) = read_config_and_start_log(&given).await;
         let path = fs::canonicalize(&given).unwrap_or_else(|_| given.clone());
-        let is_managed = privacy::is_managed(&given, |name| env::var(name).ok());
-        let log = Log::start(&given, is_managed, config.log(), LevelFilter::OFF);
         let options = options(&path, &config);
         Ok(Self {
             given,
@@ -51,6 +47,20 @@ impl CommandHome {
     pub(crate) fn admin(&self) -> Result<StoreAdmin, StoreError> {
         StoreAdmin::new(self.store_path(), self.options.clone())
     }
+}
+
+/// Begins the log of a command that needs no store.
+pub(crate) async fn start_log(home: &Path) -> Log {
+    read_config_and_start_log(home).await.1
+}
+
+async fn read_config_and_start_log(home: &Path) -> (Config, Log) {
+    let config = Config::read(home)
+        .await
+        .unwrap_or_else(|_| Config::without_files());
+    let is_managed = privacy::is_managed(home, |name| env::var(name).ok());
+    let log = Log::start(home, is_managed, config.log(), LevelFilter::OFF);
+    (config, log)
 }
 
 /// The options of a profile, which can be the one in `ours`. A profile without settings uses those of the one in `ours`, but

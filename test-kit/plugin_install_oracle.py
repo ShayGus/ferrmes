@@ -19,7 +19,6 @@ import difflib
 import fcntl
 import hashlib
 import importlib.util
-import itertools
 import json
 import os
 from pathlib import Path
@@ -41,6 +40,8 @@ COMMIT = "a6a705983d77be85fa50121eb5f7768f4f6c321d"
 # The command without the first start of Hermes, which gets default plugins from the network.
 INSTALL = """\
 import argparse
+from hermes_logging import setup_logging
+setup_logging(mode='cli')
 from hermes_cli.plugins_cmd import plugins_command
 from hermes_cli.subcommands.plugins import build_plugins_parser
 root = argparse.ArgumentParser(prog='hermes')
@@ -210,6 +211,7 @@ class Run:
         text = re.sub(r"\.install-(?!metadata)[a-z0-9_]{8}\b", ".install-<stage>", text)
         text = re.sub(r"\.previous-[0-9a-f]{32}\b", ".previous-<stage>", text)
         text = re.sub(r"\S*/getpass\.py:\d+", "getpass.py", text)
+        text = re.sub(r"\.corrupt\.\d{8}-\d{6}\b", ".corrupt.<time>", text)
         # A panel is as wide as the longest path in it.
         return re.sub(r"─{3,}", "───", re.sub(r"│ {20,}", "│ ", re.sub(r" {2,}│", " │", text)))
 
@@ -353,12 +355,19 @@ class Run:
         put(target, {"plugin.yaml": "name: demo\nversion: 9\n"})
         metadata.write_bytes(after)
 
+    def logs(self, home):
+        """The files of the log that have lines. The programs do not make an empty one at the same moment, and `RUN` has no
+        log."""
+        if any({"stop", "fail"} & step.keys() for step in self.case.get("steps", ())):
+            return []
+        return [name for name in ("logs/agent.log", "logs/errors.log")
+                if (path := home / name).exists() and path.stat().st_size]
+
     def files(self):
         found = {}
-        for home, top in itertools.product(
-            (self.home, *self.home.glob("profiles/*")),
-            ("plugins", "plugins-backup", "config.yaml", ".env", "demo-link", "outside"),
-        ):
+        tops = ("plugins", "plugins-backup", "config.yaml", ".env", "demo-link", "outside")
+        for home, top in ((home, top) for home in (self.home, *self.home.glob("profiles/*"))
+                          for top in (*tops, *self.logs(home))):
             path = home / top
             if path.is_symlink() or path.is_file():
                 found[str(path.relative_to(self.home))] = self.file(path)
@@ -390,6 +399,10 @@ class Run:
             text = path.read_bytes().decode()
             if path.suffix == ".lock":  # the process that had the lock
                 text = re.sub(r"^\d+$", "<process>", text)
+            if path.suffix == ".log":
+                text = re.sub(r"(?m)^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ", "<time> ", text)
+                # At its first start, Hermes changes a home of an older version. ferrmes has no part that does this.
+                text = re.sub(r"(?m)^<time> \w+ hermes_cli\.(boot_bootstrap|post_update): .*\n", "", text)
             return f"{mode}: {self.tidy(text)}"
         except PermissionError:
             return mode

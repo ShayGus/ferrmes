@@ -23,6 +23,13 @@ LACKS = {**CODE, "__init__.py": "from hermes_cli.config import load_config\n\nde
 NAMES = [("/repo...\n\n", "/repo...\nWarning: __init__.py:1, more.py:1: ferrmes does not have "
           "hermes_cli.config.load_config of Hermes v1.0.8 yet. If this runs while loading and the error escapes, the plugin "
           "will not load.\n\n")]
+# ferrmes-7th.19.13: no command of ferrmes warns about a broken settings file and keeps a copy of it yet.
+BROKEN = [(start + "Your settings file (<root>/home/config.yaml) has a formatting error at line 2. Hermes is running on default "
+           "settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line "
+           "2, then run `hermes config check`. A copy of the broken file was saved to "
+           "<root>/home/backups/config/config.yaml.corrupt.<time>." + end, "") for start, end in (
+               ("", " Details: expected ',' or ']', but got '<stream end>'\n"),
+               ("⚠️  hermes config: ", "\n    Details: expected ',' or ']', but got '<stream end>'\n"))]
 SCAN = "Only continue if you trust the source. [y/N]: "
 ENABLE = "Enable 'demo' now? [y/N]: "
 USE = "Use 'demo' as the memory provider now? [y/N]: "
@@ -89,7 +96,8 @@ STUB = {
     # The clone of the second installation ends after the first installation.
     "takes turns": 'case " $* " in *" clone "*) mkdir "$HOME/first" 2>/dev/null || until [ -e '
                    '"$HERMES_HOME/plugins/.install-metadata.json" ] && ! ls "$HERMES_HOME"/installs/*/publication.json '
-                   '>/dev/null 2>&1; do sleep 0.02; done;; esac\n',
+                   '>/dev/null 2>&1 && flock -n "$HERMES_HOME/cache/plugin-update-locks/demo.lock" true; do sleep 0.02; '
+                   'done;; esac\n',
     # The clone has a file that nobody may read. The second one gives that right to nobody again.
     "hides": 'case " $* " in *" clone "*) /usr/bin/git "$@" || exit; for last; do :; done; chmod 000 "$last/note.txt"; '
              'chmod 000 "$last/data"; exit;; esac\n',
@@ -281,7 +289,7 @@ CASES = [
     one("enable-keeps-the-file", CODE, ON, home={"config.yaml": {"text": (
         "# mine\nmodel: invented # why\nplugins:\n  # chosen\n  enabled: [zoo, bird]\n  disabled:\n  - demo\n  - other\n"
         "  disabled_by_update: {demo: 1, other: 2}\n  entries: {demo: {settings: {x: 1}}}\nempty:\n"), "mode": 0o640}}),
-    one("enable-in-a-broken-file", CODE, ON, home={"config.yaml": "plugins: [broken\n"}),
+    one("enable-in-a-broken-file", CODE, ON, home={"config.yaml": "plugins: [broken\n"}, differs=BROKEN),
     one("enable-in-a-list", CODE, ON, home={"config.yaml": "plugins: [a, b]\n"}),
     one("enable-is-managed", CODE, ON, env={"HERMES_MANAGED": "nix"}),
     one("enabled-before", CODE, home={"config.yaml": "plugins: {enabled: [demo]}\n"}),

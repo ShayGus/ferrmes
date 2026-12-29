@@ -5,8 +5,8 @@ use ferrmes_plugins::{Dependencies, Enable, Install};
 use ferrmes_redact::Redactor;
 
 use crate::{
-    gateway::{HomeSources, program_folder},
-    with_causes,
+    gateway::{HomeSources, program_folder, start_log},
+    logging, with_causes,
 };
 
 use super::argparse::{Arguments, Command, Flag, Stop, Takes, unknown};
@@ -117,7 +117,11 @@ impl Options {
                 Dependencies::Ask
             },
         };
-        match options.run(&folder, &home, redact) {
+        let level = start_log(&home).await.level_for_python();
+        let write = |line| logging::write_python(&line);
+        let ended = options.run(&folder, &home, redact, level, write);
+        logging::close();
+        match ended {
             Ok(code) => ExitCode::from(code),
             Err(error) => {
                 eprintln!("ferrmes: {}", redact(&with_causes(&error)));

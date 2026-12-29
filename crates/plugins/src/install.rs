@@ -7,7 +7,7 @@ use pyo3::{
     types::{PyCFunction, PyDict, PyTuple},
 };
 
-use crate::{PluginError, python};
+use crate::{LogLine, PluginError, python};
 
 /// Whether to ask about selecting the installed plugin.
 #[derive(Clone, Copy, Debug)]
@@ -36,7 +36,8 @@ pub struct Install<'a> {
 }
 
 impl Install<'_> {
-    /// Runs the install command without importing code from the candidate checkout.
+    /// Runs the install command without importing code from the candidate checkout. `write` gets each line of the log from
+    /// `log_level` on, a number of `logging` in Python.
     ///
     /// # Errors
     ///
@@ -46,11 +47,14 @@ impl Install<'_> {
         folder: &ProgramFolder,
         home: &Path,
         redact: impl Fn(&str) -> String + Send + Sync + 'static,
+        log_level: u8,
+        write: impl Fn(LogLine) + Send + Sync + 'static,
     ) -> Result<u8, PluginError> {
         python::start_library(folder)?;
         Python::attach(|py| {
             py.import("ferrmes_library")?;
             python::prepare_environment(py, folder, Some(home.as_os_str()))?;
+            python::connect_log(py, log_level, write)?;
             PyModule::from_code(
                 py,
                 python::code(include_str!("catalog.py"))?.as_c_str(),
