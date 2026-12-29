@@ -66,7 +66,8 @@ logger = logging.getLogger("hermes_cli.plugins_cmd_install")
 
 def run(*options):
     """Hermes does each command with `run_command`, and it refuses this one while a variable hides the settings."""
-    signal.signal(signal.SIGINT, signal.default_int_handler)
+    if signal.getsignal(signal.SIGINT) == signal.SIG_DFL:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
     run_command(SimpleNamespace(command="plugins", func=lambda _: install(*options)))
 
 
