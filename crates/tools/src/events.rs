@@ -9,7 +9,10 @@ use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use tokio::sync::mpsc;
 
-use crate::{json_fmt::json_loads, traits::ToolOutput};
+use crate::{
+    json_fmt::json_loads,
+    traits::{BoxFuture, ToolOutput},
+};
 
 /// Tool lifecycle events emitted to UI/gateway surfaces.
 ///
@@ -154,8 +157,11 @@ fn parsed_result<S: Serializer>(result: &ToolOutput, serializer: S) -> Result<S:
 
 /// Sink that receives [`ToolLifecycleEvent`] notifications during tool execution.
 pub trait ToolEventSink: Send + Sync {
-    /// Emits a single lifecycle event. Must never panic or block indefinitely.
-    fn emit(&self, event: ToolLifecycleEvent);
+    /// Emits one event. A tool starts only after its event: a surface can read the file of an edit before it changes.
+    fn emit(&self, event: ToolLifecycleEvent) -> BoxFuture<'_, ()>;
+
+    /// A line for the person that belongs to no call (`_vprint` with `force`).
+    fn print(&self, _line: String) {}
 }
 
 /// Event sink that discards all events.
@@ -163,7 +169,9 @@ pub trait ToolEventSink: Send + Sync {
 pub struct NoopEventSink;
 
 impl ToolEventSink for NoopEventSink {
-    fn emit(&self, _event: ToolLifecycleEvent) {}
+    fn emit(&self, _event: ToolLifecycleEvent) -> BoxFuture<'_, ()> {
+        Box::pin(async {})
+    }
 }
 
 /// Event sink that records all emitted events in memory (useful for tests and inspection).
@@ -198,11 +206,12 @@ impl RecordingEventSink {
 }
 
 impl ToolEventSink for RecordingEventSink {
-    fn emit(&self, event: ToolLifecycleEvent) {
+    fn emit(&self, event: ToolLifecycleEvent) -> BoxFuture<'_, ()> {
         self.events
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(event);
+        Box::pin(async {})
     }
 }
 
@@ -221,9 +230,10 @@ impl ChannelEventSink {
 }
 
 impl ToolEventSink for ChannelEventSink {
-    fn emit(&self, event: ToolLifecycleEvent) {
+    fn emit(&self, event: ToolLifecycleEvent) -> BoxFuture<'_, ()> {
         if self.tx.send(event).is_err() {
             tracing::debug!("tool event dropped: its receiver is gone");
         }
+        Box::pin(async {})
     }
 }

@@ -80,8 +80,9 @@ impl Default for Surface {
 }
 
 impl ToolEventSink for Surface {
-    fn emit(&self, event: ToolLifecycleEvent) {
+    fn emit(&self, event: ToolLifecycleEvent) -> BoxFuture<'_, ()> {
         self.0.send_modify(|events| events.push(event));
+        Box::pin(async {})
     }
 }
 
@@ -1055,11 +1056,12 @@ async fn a_program_that_ends_early_loses_nothing() -> Outcome {
         results: Mutex<Vec<usize>>,
     }
     impl ToolEventSink for Reader {
-        fn emit(&self, event: ToolLifecycleEvent) {
+        fn emit(&self, event: ToolLifecycleEvent) -> BoxFuture<'_, ()> {
             if matches!(event, ToolLifecycleEvent::Completed { .. }) {
                 let rows = saved_rows(&self.home).unwrap_or_default();
                 locked(&self.results).push(rows.len());
             }
+            Box::pin(async {})
         }
     }
     let work = tool(|_, ctx| async move {

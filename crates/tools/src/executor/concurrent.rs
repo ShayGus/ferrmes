@@ -160,7 +160,8 @@ impl Group<'_, '_> {
                 && !self.batch.ctx.is_cancelled()
                 && let Some(index) = self.slots.iter().position(Slot::is_queued)
             {
-                self.start(index, &ctx, &mut workers, &mut slot_of_worker);
+                self.start(index, &ctx, &mut workers, &mut slot_of_worker)
+                    .await;
                 continue;
             }
             if workers.is_empty() && !self.may_still_start() {
@@ -177,6 +178,14 @@ impl Group<'_, '_> {
             None => return None,
             Some(GroupStop::Deadline) => self.abandon(),
             Some(GroupStop::Turn) => {
+                let open = self.slots.iter();
+                let open = open.filter(|slot| {
+                    matches!(slot.state, SlotState::Queued | SlotState::Running { .. })
+                });
+                self.batch.ctx.events.print(format!(
+                    "⚡ Interrupt: cancelling {} pending concurrent tool(s)",
+                    open.count()
+                ));
                 let all_ended = async {
                     while let Some(ended) = workers.join_next_with_id().await {
                         self.record(ended, &slot_of_worker);
@@ -197,7 +206,7 @@ impl Group<'_, '_> {
         self.batch.save_error.is_none() && self.slots.iter().any(Slot::is_queued)
     }
 
-    fn start(
+    async fn start(
         &mut self,
         index: usize,
         ctx: &ToolContext,
@@ -217,7 +226,7 @@ impl Group<'_, '_> {
             });
             return;
         }
-        self.batch.begin(&slot.call);
+        self.batch.begin(&slot.call).await;
         let ctx = slot.call.context(ctx);
         slot.state = SlotState::Running {
             started,

@@ -46,12 +46,12 @@ pub use batch::{
 pub use browser_input::mask_typed_browser_text;
 pub use calls::{
     IncomingToolCall, ToolValidationState, ToolValidationVerdict, VIDEO_READ_TOOL,
-    ValidationErrorResult, accepted_tool_names, arguments_text, canonical_tool_name,
-    cap_delegate_task_calls, coalesce_tool_call_id, deduplicate_tool_calls, deterministic_call_id,
-    fill_missing_call_ids, fold_tool_name, handle_function_call, invalid_name_results,
-    invalid_tool_name_error_content, normalize_provider_tool_call_ids, parse_tool_arguments,
-    repair_tool_call_arguments, repair_tool_call_name, suggest_tool_name, uniquify_tool_call_ids,
-    validate_tool_calls,
+    ValidationErrorResult, ValidationLine, accepted_tool_names, arguments_text,
+    canonical_tool_name, cap_delegate_task_calls, coalesce_tool_call_id, deduplicate_tool_calls,
+    deterministic_call_id, fill_missing_call_ids, fold_tool_name, handle_function_call,
+    invalid_name_results, invalid_tool_name_error_content, normalize_provider_tool_call_ids,
+    parse_tool_arguments, repair_tool_call_arguments, repair_tool_call_name, suggest_tool_name,
+    uniquify_tool_call_ids, validate_tool_calls,
 };
 pub use context::{
     ActiveModel, ApprovalMode, CallIds, Interrupt, PictureSupport, ThreatScan, ToolContext,

@@ -19,8 +19,8 @@ use crate::{
     arg_coercion::coerce_tool_args_with_registry,
     context::ToolContext,
     json_fmt::{
-        compact_ascii_json, compile_regex, is_space, json_to_value, python_json, sha256_hex,
-        sorted_ascii_json, strip,
+        compact_ascii_json, compile_regex, is_space, json_to_value, python_json, python_repr,
+        sha256_hex, sorted_ascii_json, strip,
     },
     registry::{ToolRegistry, tool_error},
     traits::ToolOutput,
@@ -801,10 +801,23 @@ pub fn repair_tool_call_arguments(raw_args: &str, tool_name: &str) -> String {
 // --- Turn-level tool call validation (agent/turn_tool_validation.py) ---
 
 /// Retry counters persisted across consecutive tool rounds within one turn.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ToolValidationState {
     pub invalid_tool_retries: usize,
     pub invalid_json_retries: usize,
+    /// What the check has to say to the person. The caller takes the lines after each round.
+    pub lines: Vec<ValidationLine>,
+}
+
+/// A line about bad calls for the person.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ValidationLine {
+    /// Shown now (`_vprint` with `force`).
+    Now(String),
+    /// Shown only if the turn fails (`_buffer_vprint`).
+    IfTheTurnFails(String),
+    /// The turn fails: all lines that wait are shown now (`_flush_status_buffer`).
+    ShowWaiting,
 }
 
 /// Synthetic error result generated for an invalid tool call during turn validation.
@@ -863,6 +876,10 @@ pub fn validate_tool_calls<S1: BuildHasher, S2: BuildHasher, S3: BuildHasher>(
         if !valid_tool_names.contains(&tc.name)
             && let Some(repaired) = repair_tool_call_name(&tc.name, offered_tool_names)
         {
+            state.lines.push(ValidationLine::Now(format!(
+                "🔧 Auto-repaired tool name: '{}' -> '{repaired}'",
+                tc.name
+            )));
             tc.name = repaired;
         }
     }
@@ -872,13 +889,18 @@ pub fn validate_tool_calls<S1: BuildHasher, S2: BuildHasher, S3: BuildHasher>(
         .filter(|tc| !valid_tool_names.contains(&tc.name))
         .map(|tc| tc.name.clone())
         .collect();
-    let has_valid = tool_calls
+    let valid = tool_calls
         .iter()
-        .any(|tc| valid_tool_names.contains(&tc.name));
-    let mixed_invalid_batch = !invalid_names.is_empty() && has_valid;
+        .filter(|tc| valid_tool_names.contains(&tc.name));
+    let valid = valid.count();
+    let mixed_invalid_batch = !invalid_names.is_empty() && valid > 0;
 
     if mixed_invalid_batch {
         state.invalid_tool_retries = 0;
+        state.lines.push(ValidationLine::IfTheTurnFails(format!(
+            "⚠️  Unknown tool '{}' in batch — erroring that call, executing {valid} valid call(s)",
+            preview_name(&invalid_names[0])
+        )));
     } else if !invalid_names.is_empty() {
         return handle_invalid_tool_names(
             tool_calls,
@@ -949,8 +971,16 @@ fn handle_invalid_tool_names<S1: BuildHasher, S2: BuildHasher>(
 ) -> ToolValidationVerdict {
     state.invalid_tool_retries += 1;
     let preview = preview_name(first_invalid);
+    state.lines.push(ValidationLine::IfTheTurnFails(format!(
+        "⚠️  Unknown tool '{preview}' — sending error to model for agent-correction ({}/3)",
+        state.invalid_tool_retries
+    )));
     if state.invalid_tool_retries >= 3 {
         state.invalid_tool_retries = 0;
+        state.lines.push(ValidationLine::ShowWaiting);
+        state.lines.push(ValidationLine::Now(
+            "❌ Max retries (3) for invalid tool calls exceeded. Stopping as partial.".to_owned(),
+        ));
         return ToolValidationVerdict::PartialExit {
             final_response: format!("Model generated invalid tool call: {preview}"),
             failure_reason: "truncated",
@@ -1012,6 +1042,10 @@ fn validate_tool_calls_json<S: BuildHasher>(
                 .ends_with(['}', ']'])
     });
     if truncated {
+        let reason = python_repr(&finish_reason.into());
+        state.lines.push(ValidationLine::Now(format!(
+            "⚠️  Truncated tool call arguments detected (finish_reason={reason}) — refusing to execute."
+        )));
         state.invalid_json_retries = 0;
         let copy = if finish_reason == Some("length") {
             TRUNCATED_COPY
@@ -1025,12 +1059,23 @@ fn validate_tool_calls_json<S: BuildHasher>(
     }
 
     state.invalid_json_retries += 1;
+    let mut say_later = |line| state.lines.push(ValidationLine::IfTheTurnFails(line));
+    if let Some((name, error)) = invalid_json.first() {
+        say_later(format!(
+            "⚠️  Invalid JSON in tool call arguments for '{name}': {error}"
+        ));
+    }
     if state.invalid_json_retries < 3 {
+        say_later(format!(
+            "🔄 Retrying API call ({}/3)...",
+            state.invalid_json_retries
+        ));
         return Some(ToolValidationVerdict::Continue {
             append_assistant_and_results: false,
             error_results: Vec::new(),
         });
     }
+    say_later("⚠️  Injecting recovery tool results for invalid JSON...".to_owned());
     state.invalid_json_retries = 0;
     let error_results = tool_calls
         .iter()

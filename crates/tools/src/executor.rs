@@ -509,6 +509,7 @@ impl Batch<'_> {
     async fn run_in_order(&mut self, calls: &[IncomingToolCall]) {
         for (index, incoming) in calls.iter().enumerate() {
             if self.ctx.is_cancelled() {
+                self.print_skipped(calls.len() - index, "tool call(s)");
                 self.skip(&calls[index..], "cancelled tool result", |name, why| {
                     format!("[Tool execution cancelled — {name} was skipped. {why}]")
                 })
@@ -530,6 +531,7 @@ impl Batch<'_> {
             }
             let rest = &calls[index + 1..];
             if self.ctx.is_cancelled() && !rest.is_empty() {
+                self.print_skipped(rest.len(), "remaining tool call(s)");
                 self.skip(rest, "skipped tool result", |name, why| {
                     format!("[Tool execution skipped — {name} was not started. {why}]")
                 })
@@ -537,6 +539,11 @@ impl Batch<'_> {
                 return;
             }
         }
+    }
+
+    fn print_skipped(&self, count: usize, what: &str) {
+        let line = format!("⚡ Interrupt: skipping {count} {what}");
+        self.ctx.events.print(line);
     }
 
     /// Gives a result to calls that do not start, until one of them cannot be saved.
@@ -607,13 +614,14 @@ impl Batch<'_> {
     }
 
     /// Announces a call that runs now, and gives its context.
-    fn begin(&self, call: &Call) -> ToolContext {
-        self.ctx.events.emit(ToolLifecycleEvent::Started {
+    async fn begin(&self, call: &Call) -> ToolContext {
+        let event = ToolLifecycleEvent::Started {
             tool_id: call.id.clone(),
             name: call.name.clone(),
             args: self.display_args(&call.name, &call.args),
             view: Box::default(),
-        });
+        };
+        self.ctx.events.emit(event).await;
         call.context(self.ctx)
     }
 
@@ -626,7 +634,7 @@ impl Batch<'_> {
                 ..Ended::with_output(name, refusal, started.elapsed())
             };
         }
-        let ctx = self.begin(call);
+        let ctx = self.begin(call).await;
         let interrupt = ctx.interrupt.clone();
         let deadline = Deadline::new(self.executor.sequential_limit(call), self.ctx);
         let mut worker = JoinSet::new();
@@ -722,7 +730,7 @@ impl Batch<'_> {
             saved,
         };
         if saved {
-            self.announce(&result, risk);
+            self.announce(&result, risk).await;
         }
         result
     }
@@ -773,10 +781,10 @@ impl Batch<'_> {
         }
     }
 
-    fn announce(&self, result: &ExecutedToolResult, risk: Option<OutputRisk>) {
+    async fn announce(&self, result: &ExecutedToolResult, risk: Option<OutputRisk>) {
         let (tool_id, name) = (&result.tool_call_id, &result.tool_name);
         if !result.blocked {
-            self.ctx.events.emit(ToolLifecycleEvent::Completed {
+            let event = ToolLifecycleEvent::Completed {
                 tool_id: tool_id.clone(),
                 name: name.clone(),
                 args: self.display_args(name, &result.args),
@@ -784,14 +792,16 @@ impl Batch<'_> {
                 result: result.display_output.clone(),
                 is_error: result.is_error,
                 view: Box::default(),
-            });
+            };
+            self.ctx.events.emit(event).await;
         }
         if let Some(risk) = risk.filter(|risk| risk.risk != RiskLevel::Low) {
-            self.ctx.events.emit(ToolLifecycleEvent::OutputRisk {
+            let event = ToolLifecycleEvent::OutputRisk {
                 tool_id: tool_id.clone(),
                 name: name.clone(),
                 risk,
-            });
+            };
+            self.ctx.events.emit(event).await;
         }
     }
 
