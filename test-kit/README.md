@@ -420,9 +420,9 @@ test-kit/venv/bin/python -I test-kit/sqlite_oracle.py > "$answers.new" &&
 
 ## Answers for plugin installation
 
-`plugin_install_oracle.py` runs `plugins install` in Hermes and in ferrmes with invented plugins in local Git repositories. The 182 cases are in `crates/plugins/tests/hermes/install_cases.py`. They have questions at a terminal, a Git that is slow or refuses, two installations at once, a gateway that answers, and programs that stop in the middle.
+`plugin_install_oracle.py` runs `plugins install` in Hermes and in ferrmes with invented plugins in local Git repositories. The 186 cases are in `crates/plugins/tests/hermes/install_cases.py`. They have questions at a terminal, a Git that is slow or refuses, two installations at once, a gateway that answers, and programs that stop in the middle.
 
-An answer has the exit code, the whole output, and each file, link and permission in `plugins`, with `config.yaml`, `.env` and an unfinished installation. The answers of Hermes are in `install-answers.json` beside the cases. `cargo test --test cli_plugin_install` compares ferrmes with them, and needs no Hermes and no network. A case names each text that differs, with its reason. 7 cases have an answer of Hermes, but ferrmes refuses them for now: a name from the catalog, and plugins with packages.
+An answer has the exit code, the whole output, and each file, link and permission in `plugins`, with `config.yaml`, `.env`, the lines of `agent.log` and `errors.log`, and an unfinished installation. The answers of Hermes are in `install-answers.json` beside the cases. `cargo test --test cli_plugin_install` compares ferrmes with them, and needs no Hermes and no network. A case names each text that differs, with its reason. One case has an answer of Hermes, but ferrmes refuses it for now: a name from the catalog. The installation of a plugin with packages is in [the next part](#answers-for-the-packages-of-a-plugin).
 
 To record Hermes again, get its tools once. Only `prepare` uses the network. The tools stay in the folder of `HERMES_RUNTIME_DIR`.
 
@@ -435,6 +435,21 @@ $oracle hermes test-kit/hermes > "$answers.new" && mv "$answers.new" "$answers"
 ```
 
 `$oracle names test-kit/hermes` prints the variables of Hermes in `crates/plugin-library/own/ferrmes_env_names.py`.
+
+## Answers for the packages of a plugin
+
+These three files in `crates/plugins/tests/hermes` have the answers of Hermes. The scripts beside them ask Hermes and ferrmes the same questions. They need `uv` and no network: the packages are invented wheels, and a small server on this computer has invented programs in place of `uv`, Node and npm.
+
+| File | What it has | How to make it again |
+| --- | --- | --- |
+| `dependencies.json` | What a plugin can declare, and the questions to the user | `python test-kit/plugin_dependencies_oracle.py HERMES` |
+| `dependency_generation.json` | An installation, two conflicts, and a process that takes the new packages while it runs and after a restart | `python crates/plugins/tests/hermes/dependency_environment.py SCRATCH HERMES`, with `HOME=SCRATCH` and `HERMES_HOME=SCRATCH/home` |
+| `dependency_cases.json` | 55 cases in six groups: `tools`, `resolver`, `admission`, `publication`, `members`, and `installation` for the whole command `plugins install` | `python crates/plugins/tests/hermes/dependency_cases.py GROUP HERMES` for each group. The file has one entry for each |
+
+- `HERMES` is the folder with Hermes v1.0.8, and `python` is the Python of its environment. `SCRATCH` is a new, empty folder.
+- `CASE=NAME` runs only one case of a group.
+- A case whose name starts with `own_` has no answer of Hermes, and `crates/plugins/tests/dependencies.rs` says what it has to give.
+- `cargo test --locked -p ferrmes-plugins --test dependencies` compares the library with these files.
 
 ## All 72,747 original test functions
 
@@ -464,18 +479,3 @@ $oracle hermes test-kit/hermes > "$answers.new" && mv "$answers.new" "$answers"
 - With the Rust test server in place of the gateway, 479 of the 583 gateway tests were run, and all 479 fail. The other 104 were run only with no gateway.
 - Tests that do not pass on Python Hermes on this computer are in `results/not_passing_on_python.json`. The causes that I found: the tests run as root, there is no IPv6, no SSH and no network for `uv sync`, and one uses the path `/opt/nvm`. I did not look for the cause of each one.
 - The provider tests keep up to 38 gateways of about 380 MB each. `quick.sh` and `full.sh` set `HKIT_SMALL=1`, which stops each gateway early.
-
-### Answers for the packages of a plugin
-
-These three files in `crates/plugins/tests/hermes` have the answers of Hermes. The scripts beside them ask Hermes and ferrmes the same questions. They need `uv` and no network: the packages are invented wheels, and a small server on this computer has invented programs in place of `uv`, Node and npm.
-
-| File | What it has | How to make it again |
-| --- | --- | --- |
-| `dependencies.json` | What a plugin can declare, and the questions to the user | `python test-kit/plugin_dependencies_oracle.py HERMES` |
-| `dependency_generation.json` | An installation, two conflicts, and a process that takes the new packages while it runs and after a restart | `python crates/plugins/tests/hermes/dependency_environment.py SCRATCH HERMES`, with `HOME=SCRATCH` and `HERMES_HOME=SCRATCH/home` |
-| `dependency_cases.json` | 53 cases in five groups: `tools`, `resolver`, `admission`, `publication` and `members` | `python crates/plugins/tests/hermes/dependency_cases.py GROUP HERMES` for each group. The file has one entry for each |
-
-- `HERMES` is the folder with Hermes v1.0.8, and `python` is the Python of its environment. `SCRATCH` is a new, empty folder.
-- `CASE=NAME` runs only one case of a group.
-- A case whose name starts with `own_` has no answer of Hermes, and `crates/plugins/tests/dependencies.rs` says what it has to give.
-- `cargo test --locked -p ferrmes-plugins --test dependencies` compares the library with these files.

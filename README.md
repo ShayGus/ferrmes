@@ -202,15 +202,18 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 | `-f`, `--force` | Replaces the plugin. A reinstall from the same source carries local files over and saves copies of edits to tracked files. It cannot bypass a dangerous scan result |
 | `--enable`, `--no-enable` | Answers the enable question. A running gateway can load an enabled plugin without a restart |
 | `--allow-removed` | Skips the check for a removed plugin |
-| `--no-deps`, `--yes-deps` | Answers the question about packages. ferrmes cannot install packages of Python or Node yet, so it refuses each plugin that declares some, with both options too |
+| `--no-deps`, `--yes-deps` | `--yes-deps` says yes to [the Python packages](#the-python-and-node-packages-of-a-plugin) without a question. `--no-deps` asks nothing and leaves the plugin off, and it cannot replace a plugin that is on |
 
+- The command asks for the Python packages before it puts the plugin into its place and turns it on. When the packages do not fit, an earlier version stays as it was.
+- Before the plugin is in its place, the output has one warning for [each name that the plugin needs and ferrmes does not have](#the-loader-for-plugins). A plugin without such a name gets the output of Hermes.
 - After the installation, the command copies the `.example` files, asks for the variables in `requires_env` that are not set, shows `after-install.md` and offers the settings of the plugin. A memory provider becomes the memory of the home and needs no entry in `plugins.enabled`.
-- A running gateway loads an enabled plugin at once. The output names each part that needs a new session or a restart.
+- A running gateway loads an enabled plugin at once. The output names each part that needs a new session or a restart. The command waits up to 30 seconds for a gateway that starts or that a plugin blocks. After that, it says that the gateway needs a restart.
 - A plugin that asks for rights is installed without them, and the output says so. ferrmes cannot give rights yet.
 - The output shows an address without its user name and password. The `.git/config` of the plugin and the saved source do not have them either.
 - An installation that stops in the middle leaves the same `installs/<id>/publication.json` as in Hermes. The next installation and the next start of the gateway complete or undo it, also when Hermes made this file. If they cannot, they end with an error and change nothing.
+- The command writes the lines of Hermes into `agent.log` and `errors.log` of the home, such as the result of the scan.
 
-The other `hermes plugins` commands are not available yet. A test runs 182 installations and compares the output, the exit code and each file with [saved answers of Hermes](test-kit/README.md#answers-for-plugin-installation).
+The other `hermes plugins` commands are not available yet. A test runs 186 installations and compares the output, the exit code, the log and each file with [saved answers of Hermes](test-kit/README.md#answers-for-plugin-installation).
 
 ### The loader for plugins
 
@@ -244,7 +247,7 @@ The loader looks in these places. When two plugins have the same key, the later 
 
 #### The Python and Node packages of a plugin
 
-ferrmes and its plugins share one set of Python packages, as in Hermes. `ferrmes_plugin_dependencies.py` in the library has the calls for a command that installs a plugin: `ask_dependencies`, `enable`, `replacement_is_active` and `publish_replacement`. No command of ferrmes uses them yet. Tests compare them with [saved answers of Hermes](test-kit/README.md#answers-for-the-packages-of-a-plugin).
+ferrmes and its plugins share one set of Python packages, as in Hermes. [`hermes plugins install`](#install-a-plugin) gets them. Tests compare this with [saved answers of Hermes](test-kit/README.md#answers-for-the-packages-of-a-plugin).
 
 - A plugin names its packages in `pyproject.toml`, or in `python_dependencies` of `plugin.yaml`. A `requirements.txt` alone does not count. With `python_runtime: external` the plugin takes care of its own packages.
 - The user has to say yes to the packages. Without a terminal the answer is no, unless `--yes-deps` is there. A plugin whose packages are there already gets no question.
