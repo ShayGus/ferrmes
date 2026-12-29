@@ -40,6 +40,10 @@ jobs:
       # nothing is saved.
       - name: Get Python
         run: crates/python-sys/python.sh --version
+      # The saved build files also have the folders of earlier tests, but without the files in them. Tests make a folder with
+      # ferrmes and its Python there, and `ferrmes-program-folder` takes only a new one or its own.
+      - name: Remove the folders of earlier tests
+        run: rm -rf target/tmp
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check all targets
