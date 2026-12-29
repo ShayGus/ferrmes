@@ -75,7 +75,7 @@ async fn play(case: &Value) -> Value {
     let as_text = |path: &Path| path.to_str().unwrap().to_owned();
     let user = as_text(folder.path());
     let gateway = Gateway::of(folder, prepared.home.clone(), process);
-    gateway.wait_for_the_socket().await;
+    gateway.wait_for_the_start().await;
     let client = gateway.connect().await;
     let mut player = Player {
         prepared: &prepared,
@@ -562,7 +562,7 @@ impl Player<'_> {
         let options = json!(["--sessions-only"]);
         let process = self.prepared.command(Some(&options), None).spawn();
         self.gateway.process = process.unwrap();
-        self.gateway.wait_for_the_socket().await;
+        self.gateway.wait_for_the_start().await;
         self.client = self.gateway.connect().await;
     }
 }

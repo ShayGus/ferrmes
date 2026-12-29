@@ -22,7 +22,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     Gateway, Identity,
-    config::{Config, ConfigError, present},
+    config::{ConfigError, present},
     home_of_the_person,
     ids::{AdmissionId, Generation, SessionId, SubscriptionId, random_hex},
     outbox::Outbox,
@@ -699,7 +699,7 @@ impl Client {
         if self.gateway.drain.is_cancelled() {
             return Err(Refusal::Draining);
         }
-        let config = Config::read(self.gateway.home.path()).await?;
+        let config = self.gateway.read_settings().await?;
         // The person sees a problem with the model server as the answer to the first message.
         let route = config
             .route(params.model.as_deref())
@@ -1039,6 +1039,7 @@ mod tests {
             drain: CancellationToken::new(),
             halt: Arc::default(),
             hang_up: CancellationToken::new(),
+            loop_limits: None,
         })
     }
 
@@ -1075,7 +1076,8 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let gateway = gateway(folder.path()).await;
         let state = folder.path().join("gateway_state.json");
-        let keeper = tokio::spawn(Arc::clone(&gateway).keep_the_state());
+        let (ready, _) = tokio::sync::oneshot::channel();
+        let keeper = tokio::spawn(Arc::clone(&gateway).keep_the_state(ready));
         for _ in 0..2 {
             tokio::time::sleep(Duration::from_secs(59)).await;
             assert!(!state.exists());

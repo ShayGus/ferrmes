@@ -75,6 +75,12 @@ impl HomeSources {
             .map(|(path, _)| path)
     }
 
+    /// The home of the profile that the command line names, as Hermes puts it into `HERMES_HOME`.
+    pub(super) fn named_home(&self) -> Option<PathBuf> {
+        self.profile.as_ref()?;
+        self.gateway_path()
+    }
+
     /// Reads the environment. A `HERMES_HOME` with only space in it is the same as none.
     pub(crate) fn from_env(profile: Option<String>) -> Self {
         let user_home = env::home_dir();

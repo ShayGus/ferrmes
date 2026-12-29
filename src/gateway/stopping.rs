@@ -13,7 +13,10 @@ use std::{
 
 use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{Map, Value};
-use tokio::signal::unix::{Signal, SignalKind, signal};
+use tokio::{
+    signal::unix::{Signal, SignalKind, signal},
+    sync::mpsc::UnboundedReceiver,
+};
 
 use super::{home::ProfileHome, ownership::ProcessRecord};
 
@@ -33,6 +36,8 @@ pub(super) struct Signals {
     terminate: Signal,
     interrupt: Signal,
     restart: Signal,
+    /// The numbers of the signals that a hook took for itself. The gateway follows them too, as in Hermes.
+    of_hooks: UnboundedReceiver<i32>,
 }
 
 /// What somebody asked for.
@@ -43,20 +48,32 @@ pub(super) enum Asked {
 }
 
 impl Signals {
-    pub(super) fn listen() -> io::Result<Self> {
+    /// `interrupt` is Ctrl-C, which the gateway hears earlier than the others.
+    pub(super) fn listen(interrupt: Signal, of_hooks: UnboundedReceiver<i32>) -> io::Result<Self> {
         Ok(Self {
             terminate: signal(SignalKind::terminate())?,
-            interrupt: signal(SignalKind::interrupt())?,
+            interrupt,
             restart: signal(SignalKind::user_defined1())?,
+            of_hooks,
         })
     }
 
     /// Returns the name of the next signal.
     async fn next(&mut self) -> &'static str {
-        tokio::select! {
-            _ = self.terminate.recv() => "SIGTERM",
-            _ = self.interrupt.recv() => "SIGINT",
-            _ = self.restart.recv() => RESTART,
+        loop {
+            let kind = tokio::select! {
+                _ = self.terminate.recv() => SignalKind::terminate(),
+                _ = self.interrupt.recv() => SignalKind::interrupt(),
+                _ = self.restart.recv() => SignalKind::user_defined1(),
+                Some(number) = self.of_hooks.recv() => SignalKind::from_raw(number),
+            };
+            if kind == SignalKind::terminate() {
+                return "SIGTERM";
+            } else if kind == SignalKind::interrupt() {
+                return "SIGINT";
+            } else if kind == SignalKind::user_defined1() {
+                return RESTART;
+            }
         }
     }
 }
@@ -244,6 +261,11 @@ mod tests {
     use serde::Deserialize;
     use serde_json::json;
 
+    fn no_signals() -> Signals {
+        let (_, of_hooks) = tokio::sync::mpsc::unbounded_channel();
+        Signals::listen(signal(SignalKind::interrupt()).unwrap(), of_hooks).unwrap()
+    }
+
     fn notes(home: &Path) -> Notes {
         Notes {
             home: home.to_owned(),
@@ -286,7 +308,7 @@ mod tests {
                 fs::write(folder.path().join(name), note.to_string()).unwrap();
             }
             let mut requests = StopRequests {
-                signals: Signals::listen().unwrap(),
+                signals: no_signals(),
                 notes: notes(folder.path()),
                 was_planned: false,
                 was_unexpected: false,
@@ -310,7 +332,7 @@ mod tests {
         let text = json!({"target_pid": 4321, "written_at": Utc::now().to_rfc3339()});
         fs::write(&note, text.to_string()).unwrap();
         let mut requests = StopRequests {
-            signals: Signals::listen().unwrap(),
+            signals: no_signals(),
             notes: notes(folder.path()),
             was_planned: false,
             was_unexpected: false,

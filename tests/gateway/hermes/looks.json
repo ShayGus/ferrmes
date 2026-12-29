@@ -1,0 +1,211 @@
+[
+  {
+    "name": "a list that somebody wrote just now",
+    "looks": [
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "- one\n"
+      },
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "- one\n"
+      },
+      {
+        "enabled": null,
+        "newest_copy": "- one\n"
+      },
+      {
+        "enabled": null,
+        "newest_copy": "- one\n"
+      }
+    ]
+  },
+  {
+    "name": "a list that is there for some time",
+    "looks": [
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "- one\n"
+      },
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "- one\n"
+      }
+    ]
+  },
+  {
+    "name": "a text, and no copy",
+    "looks": [
+      {
+        "enabled": null,
+        "newest_copy": "one\n"
+      },
+      {
+        "enabled": null,
+        "newest_copy": "one\n"
+      }
+    ]
+  },
+  {
+    "name": "a second list",
+    "looks": [
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "- one\n"
+      },
+      {
+        "enabled": null,
+        "newest_copy": "- two\n"
+      }
+    ]
+  },
+  {
+    "name": "a list between two good files that are the same",
+    "looks": [
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "plugins: {enabled: [one]}\n"
+      },
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "- one\n"
+      },
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "plugins: {enabled: [one]}\n"
+      },
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "plugins: {enabled: [one]}\n"
+      }
+    ]
+  },
+  {
+    "name": "a list between two good files",
+    "looks": [
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "plugins: {enabled: [one]}\n"
+      },
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "- one\n"
+      },
+      {
+        "enabled": [
+          "two"
+        ],
+        "newest_copy": "plugins: {enabled: [two]}\n"
+      }
+    ]
+  },
+  {
+    "name": "a list after a missing file",
+    "looks": [
+      {
+        "enabled": null,
+        "newest_copy": "plugins: {enabled: [one]}\n"
+      },
+      {
+        "enabled": null,
+        "newest_copy": "- one\n"
+      }
+    ]
+  },
+  {
+    "name": "a missing file after a list",
+    "looks": [
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "- one\n"
+      },
+      {
+        "enabled": null,
+        "newest_copy": "- one\n"
+      },
+      {
+        "enabled": null,
+        "newest_copy": "- one\n"
+      }
+    ]
+  },
+  {
+    "name": "a mistake that somebody wrote just now",
+    "looks": [
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "plugins: {enabled: [one]}\n"
+      },
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "plugins: {enabled: [one]}\n"
+      }
+    ]
+  },
+  {
+    "name": "a mistake between two good files that are the same",
+    "looks": [
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "plugins: {enabled: [one]}\n"
+      },
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "plugins: {enabled: [one]}\n"
+      },
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "plugins: {enabled: [one]}\n"
+      }
+    ]
+  },
+  {
+    "name": "a list and then a mistake",
+    "looks": [
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "- one\n"
+      },
+      {
+        "enabled": null,
+        "newest_copy": "- one\n"
+      }
+    ]
+  }
+]

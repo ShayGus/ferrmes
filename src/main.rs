@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 use clap::Parser;
-use ferrmes::{Cli, with_causes};
+use ferrmes::{Cli, Ended, end_gateway, with_causes};
 use tokio::runtime::Runtime;
 
 fn main() -> ExitCode {
@@ -33,14 +33,15 @@ fn main() -> ExitCode {
     // A thread that waits for a disk must not hold up the end.
     runtime.shutdown_background();
     match ended {
-        Ok(code) => code,
+        Ok(Ended::Command(code)) => code,
+        Ok(Ended::Gateway(code)) => end_gateway(code),
         Err(error) => {
             if let Some(notice) = error.command_disk_notice() {
                 eprintln!("Error: {notice}");
             } else {
                 eprintln!("ferrmes: {}", with_causes(&error));
             }
-            ExitCode::FAILURE
+            end_gateway(1)
         }
     }
 }

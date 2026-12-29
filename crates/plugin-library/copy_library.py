@@ -9,7 +9,8 @@ HERMES is a checkout of the tag v1.0.8. The script only reads it. It needs Pytho
 A name is copied only when all code behind it is copied too. Code of Hermes often answers with a default value after an
 error, so a copied function above a missing part could give a wrong answer without an error. Such a name stays out, and
 `library/names.json` says which name it waits for. When a later task adds that name in `own/`, the next run copies all
-names that waited only for it.
+names that waited only for it. It also copies the names that ferrmes itself takes from Hermes: those that `own/` and the
+loader in `../plugins/src` import with `from ... import`.
 
 The script cannot see everything in a source text: a value that changes in memory, a module that is loaded by a
 computed name, a line that does something when the module is imported. It stops at each such place until
@@ -33,6 +34,7 @@ from pathlib import Path
 CRATE = Path(__file__).resolve().parent
 LIBRARY = CRATE / "library"
 CHECKSUMS = CRATE / "library.sha256"
+LOADER = CRATE.parent / "plugins/src"
 VERSION = "1.0.8"
 HEADER = """\
 # Copied from Hermes Agent v{version}, file {path}.
@@ -533,6 +535,7 @@ class Library:
         self.waits_for: dict[Name, Name] = {}
         self.problems: list[str] = []
         self.wanted = self.read_wanted()
+        self.for_ferrmes = self.read_for_ferrmes()
         self.copied = self.choose()
 
     def literal(self, module: str, name: str) -> object:
@@ -644,6 +647,13 @@ class Library:
             module, _, inner = text.partition(":")
             result[text] = (self.current(module), inner or None)
         return result
+
+    def read_for_ferrmes(self) -> set[Name]:
+        """The names of Hermes that the own Python code of ferrmes imports."""
+        imports = [node for path in [*(CRATE / "own").rglob("*.py"), *LOADER.glob("*.py")]
+                   for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(node, ast.ImportFrom)]
+        return {self.place((node.module, alias.name)) for node in imports if self.current(node.module) in self.module_names
+                for alias in node.names}
 
     def public_names(self, source: Module) -> set[str]:
         """The names without an underscore that a module of the public list makes itself or takes from Hermes."""
@@ -769,7 +779,7 @@ class Library:
     def choose(self) -> set[Name]:
         start = {self.place(name) for name in self.wanted.values()}
         start = {name for name in start if self.exists(name)}
-        start |= set(self.decisions.at_import)
+        start |= set(self.decisions.at_import) | self.for_ferrmes
         start |= {(module, f"{cls}.{member}") for module, cls in self.decisions.split
                   for member in self.split_class((module, cls)).members}
 
@@ -797,6 +807,8 @@ class Library:
         copied = self.closure(start - self.waits_for.keys(), lambda name: False)
         for module, inner in sorted(set(self.decisions.at_import) - copied):
             self.problems.append(f"{module}:{inner}: it must run at the import, and it is not here")
+        for name in sorted(self.for_ferrmes - copied, key=str):
+            self.problems.append(f"{name[0]}:{name[1]}: ferrmes itself imports it, and it is not here")
         self.check_decisions(copied)
         return copied
 

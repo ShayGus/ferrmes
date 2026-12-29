@@ -1,0 +1,450 @@
+{
+ "a second search and a forced one": [
+  {
+   "plugins": {
+    "home/a": "from .part import WORD\n\n\ndef register(ctx):\n    say(\"a\", WORD)\n    ctx.register_hook(\"post_tool_call\", print)\n",
+    "home/a_b": "def register(ctx):\n    say(\"a_b\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of a_b\"))\n",
+    "home/unused": "def register(ctx):\n    say(\"unused\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of unused\"))\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"a_b\"]}}",
+    "home/plugins/a/part.py": "WORD = \"one\"\n"
+   },
+   "discover": "home"
+  },
+  {
+   "files": {
+    "home/plugins/a/part.py": "WORD = \"another one\"\n"
+   },
+   "discover": "home"
+  },
+  {
+   "reload": "home"
+  },
+  {
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a_b\", \"unused\"]}}"
+   },
+   "reload": "home"
+  }
+ ],
+ "plugins that change, go and come": [
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    ctx.on_unload(lambda: say(\"a first\"))\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"a last\"))\n",
+    "home/b": "def register(ctx):\n    ctx.on_unload(lambda: say(\"b first\"))\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"b last\"))\n",
+    "home/c": "def register(ctx):\n    ctx.on_unload(lambda: say(\"c first\"))\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"c last\"))\n",
+    "home/fails": "def register(ctx):\n    raise ValueError('broken')\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\", \"c\", \"the d\", \"fails\"]}}",
+    "bundled/platforms/chat/plugin.yaml": "name: chat\nkind: platform\n",
+    "bundled/platforms/chat/__init__.py": ""
+   },
+   "listen": "home",
+   "discover": "home"
+  },
+  {
+   "remove": [
+    "home/plugins/b"
+   ],
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"the d\", \"fails\"]}}",
+    "home/plugins/d/plugin.yaml": "name: the d\nprovides_tools: [draw]\npython_dependencies: [no-such-package-1ca2]\n",
+    "home/plugins/d/__init__.py": "def register(ctx):\n    for hook in (\"transform_llm_output\", \"pre_command\", \"post_tool_call\", \"post_tool_call\"):\n        ctx.register_hook(hook, print)\n    ctx.on_unload(print)\n"
+   },
+   "plugins": {
+    "home/fails": "def register(ctx):\n    say('works now')\n"
+   },
+   "reload": "home"
+  },
+  {
+   "reload": "home"
+  },
+  {
+   "listen": "home",
+   "listeners_fail": true,
+   "plugins": {
+    "home/c": "def register(ctx):\n    ctx.on_unload(lambda: say(\"c first\"))\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"c last\"))\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"c\"]}}"
+   },
+   "reload": "home"
+  }
+ ],
+ "the end of a plugin fails": [
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    def end():\n        say(\"fails\")\n        raise ValueError(\"no end\")\n    ctx.on_unload(lambda: say(\"first\"))\n    ctx.on_unload(end)\n    ctx.on_unload(lambda: say(\"last\"))\n",
+    "home/b": "def register(ctx):\n    say(\"b\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of b\"))\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\"]}}"
+   },
+   "discover": "home"
+  },
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    def end():\n        say(\"stops\")\n        raise SystemExit(\"no end\")\n    ctx.on_unload(lambda: say(\"first\"))\n    ctx.on_unload(end)\n    ctx.on_unload(lambda: say(\"last\"))\n    ctx.register_hook(\"post_tool_call\", print)\n"
+   },
+   "reload": "home"
+  },
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    say(\"a\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of a\"))\n"
+   },
+   "reload": "home"
+  },
+  {
+   "reload": "home"
+  }
+ ],
+ "no function as the end of a plugin": [
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    ctx.on_unload('no function')\n",
+    "home/b": "def register(ctx):\n    handle = ctx.on_unload(lambda: say(\"the end\"))\n    say(type(handle).__name__, handle.kind, handle.key, handle.plugin_key, handle.active)\n    handle.dispose()\n    handle.dispose()\n    say(handle.active)\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\"]}}"
+   },
+   "discover": "home"
+  },
+  {
+   "reload": "home"
+  }
+ ],
+ "a load that fails": [
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    say(\"a\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of a\"))\n",
+    "home/b": "def register(ctx):\n    ctx.on_unload(lambda: say(\"takes back\"))\n    ctx.register_hook(\"post_tool_call\", print)\n    raise ValueError('broken')\n",
+    "home/c": "def register(ctx):\n    ctx.on_unload(lambda: say(\"takes back\"))\n    ctx.register_hook(\"post_tool_call\", print)\n    raise SystemExit(3)\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\", \"c\"]}}"
+   },
+   "discover": "home"
+  },
+  {
+   "plugins": {
+    "home/b": "def register(ctx):\n    say(\"b\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of b\"))\n"
+   },
+   "discover": "home"
+  },
+  {
+   "reload": "home"
+  }
+ ],
+ "a search that fails": [
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    say(\"a\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of a\"))\n",
+    "home/b": "def register(ctx):\n    ctx.on_unload(lambda: say(\"takes back\"))\n    ctx.register_hook(\"post_tool_call\", print)\n    raise KeyboardInterrupt\n",
+    "home/c": "def register(ctx):\n    say(\"c\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of c\"))\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\", \"c\"]}}"
+   },
+   "listen": "home",
+   "discover": "home"
+  },
+  {
+   "plugins": {
+    "home/b": "def register(ctx):\n    say(\"b\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of b\"))\n"
+   },
+   "discover": "home"
+  },
+  {
+   "discover": "home"
+  },
+  {
+   "plugins": {
+    "home/b": "def register(ctx):\n    ctx.on_unload(lambda: say(\"takes back\"))\n    ctx.register_hook(\"post_tool_call\", print)\n    raise KeyboardInterrupt\n"
+   },
+   "reload": "home"
+  },
+  {
+   "plugins": {
+    "home/b": "def register(ctx):\n    say(\"b, again\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of b, again\"))\n"
+   },
+   "discover": "home"
+  },
+  {
+   "reload": "home"
+  }
+ ],
+ "one plugin unloads": [
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    say(\"a\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of a\"))\n",
+    "home/b": "def register(ctx):\n    say(\"b\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of b\"))\n",
+    "home/group/c": "def register(ctx):\n    say(\"c\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of c\"))\n",
+    "home/other/c": "def register(ctx):\n    say(\"another c\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of another c\"))\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\", \"group/c\", \"other/c\"]}}"
+   },
+   "discover": "home"
+  },
+  {
+   "unload": "home",
+   "plugin": "a"
+  },
+  {
+   "unload": "home",
+   "plugin": "a"
+  },
+  {
+   "unload": "home",
+   "plugin": "group/c"
+  },
+  {
+   "unload": "home",
+   "plugin": "c"
+  },
+  {
+   "discover": "home"
+  },
+  {
+   "unload": "home"
+  },
+  {
+   "unload": "home"
+  },
+  {
+   "discover": "home"
+  }
+ ],
+ "a plugin asks for a search": [
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    from hermes_cli.plugins import discover_plugins\n    say(\"begins\")\n    discover_plugins()\n    say(\"ends\")\n    ctx.register_hook(\"post_tool_call\", print)\n",
+    "home/b": "def register(ctx):\n    say(\"b\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of b\"))\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\"]}}"
+   },
+   "discover": "home"
+  },
+  {
+   "reload": "home"
+  },
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    from hermes_cli.plugins import discover_plugins\n    flag = Path(__file__).with_name(\"flag\")\n    say(\"begins\")\n    if not flag.exists():\n        flag.touch()\n        discover_plugins(force=True)\n        say(\"ends\", ctx.register_hook(\"post_tool_call\", print))\n        (get_hermes_home() / \"done\").touch()\n    else:\n        ctx.register_hook(\"post_tool_call\", print)\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\"], \"load_timeout_seconds\": 1}}"
+   },
+   "reload": "home",
+   "goes_on": "home"
+  }
+ ],
+ "a plugin asks for a forced search without a time limit": [
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    from hermes_cli.plugins import discover_plugins\n    flag = Path(__file__).with_name(\"flag\")\n    say(\"begins\")\n    ctx.on_unload(lambda: say(\"the end\"))\n    if not flag.exists():\n        flag.touch()\n        discover_plugins(force=True)\n    say(\"ends\")\n    ctx.register_hook(\"post_tool_call\", print)\n",
+    "home/b": "def register(ctx):\n    say(\"b\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of b\"))\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\"], \"load_timeout_seconds\": 0}}"
+   },
+   "discover": "home"
+  },
+  {
+   "reload": "home"
+  }
+ ],
+ "the safe mode": [
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    say(\"a\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of a\"))\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\"]}}"
+   },
+   "listen": "home",
+   "discover": "home"
+  },
+  {
+   "safe_mode": "1",
+   "discover": "home"
+  },
+  {
+   "safe_mode": "1",
+   "reload": "home"
+  },
+  {
+   "discover": "home"
+  },
+  {
+   "reload": "home"
+  }
+ ],
+ "two homes with the same plugin": [
+  {
+   "plugins": {
+    "home/same": "def register(ctx):\n    say(\"one\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of one\"))\n",
+    "other/same": "def register(ctx):\n    say(\"two\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of two\"))\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"same\"]}}",
+    "other/config.yaml": "{\"plugins\": {\"enabled\": [\"same\"]}}"
+   },
+   "listen": "home",
+   "discover": "home"
+  },
+  {
+   "discover": "other"
+  },
+  {
+   "reload": "home"
+  },
+  {
+   "unload": "home"
+  },
+  {
+   "reload": "other"
+  },
+  {
+   "discover": "home"
+  }
+ ],
+ "the name of a profile moves": [
+  {
+   "plugins": {
+    "old/a": "def register(ctx):\n    say(\"a\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of a\"))\n",
+    "other/b": "def register(ctx):\n    say(\"b\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of b\"))\n"
+   },
+   "files": {
+    "old/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\"]}}",
+    "other/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\"]}}"
+   },
+   "links": {
+    "root/profiles/ops": "old"
+   },
+   "discover": "root/profiles/ops"
+  },
+  {
+   "links": {
+    "root/profiles/ops": "other"
+   },
+   "reload": "root/profiles/ops"
+  },
+  {
+   "unload": "old"
+  },
+  {
+   "links": {
+    "root/profiles/ops": "old"
+   },
+   "discover": "root/profiles/ops"
+  },
+  {
+   "links": {
+    "root/profiles/ops": null,
+    "root/profiles/new": "old"
+   },
+   "unload": "old",
+   "plugin": "a"
+  },
+  {
+   "discover": "old"
+  },
+  {
+   "reload": "root/profiles/new"
+  },
+  {
+   "remove": [
+    "old"
+   ],
+   "links": {
+    "root/profiles/new": null
+   },
+   "unload": "old"
+  }
+ ],
+ "a plugin that comes back too late": [
+  {
+   "plugins": {
+    "home/late": "def register(ctx):\n    import time\n    go, done = (get_hermes_home() / name for name in (\"go\", \"done\"))\n    ctx.on_unload(lambda: say(\"takes back\"))\n    ctx.register_hook(\"post_tool_call\", print)\n    while not go.exists():\n        time.sleep(0.01)\n    say(ctx.on_unload(print), ctx.register_hook(\"pre_command\", print))\n    done.touch()\n",
+    "home/other": "def register(ctx):\n    say(\"other\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of other\"))\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"late\", \"other\"], \"load_timeout_seconds\": 1}}"
+   },
+   "discover": "home",
+   "goes_on": "home"
+  },
+  {
+   "plugins": {
+    "home/late": "def register(ctx):\n    say(\"late\")\n    ctx.register_hook(\"post_tool_call\", print)\n    ctx.on_unload(lambda: say(\"the end of late\"))\n"
+   },
+   "reload": "home"
+  }
+ ],
+ "registrations for the whole process": [
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    for_the_process(ctx, \"door\", \"front\", lambda: say(\"closes\", \"front\"))\n    for_the_process(ctx, \"door\", \"back\", lambda: say(\"closes\", \"back\"))\n    ctx.on_unload(lambda: say('the end'))\n",
+    "home/b": "def register(ctx):\n    for_the_process(ctx, \"door\", \"side\", lambda: say(\"closes\", \"side\"))\n    ctx.on_unload(lambda: say('the end'))\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\", \"b\"]}}"
+   },
+   "discover": "home"
+  },
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    for_the_process(ctx, \"door\", \"front\", lambda: say(\"closes\", \"front\"))\n    ctx.on_unload(lambda: say('the end'))\n"
+   },
+   "reload": "home"
+  },
+  {
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"a\"]}}"
+   },
+   "reload": "home"
+  },
+  {
+   "safe_mode": "1",
+   "reload": "home"
+  },
+  {
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"b\"]}}"
+   },
+   "reload": "home"
+  },
+  {
+   "unload": "home",
+   "plugin": "b"
+  }
+ ],
+ "a plugin loads the plugins of another home, and one of them takes too long": [
+  {
+   "plugins": {
+    "home/outer": "def register(ctx):\n    import threading\n    go, done = (get_hermes_home() / name for name in (\"go\", \"done\"))\n    thread = threading.current_thread()\n    thread.words = \"the thread of outer\"\n    ctx.on_unload(lambda: say(\"takes back outer\"))\n    say(\"outer\")\n    search_in(get_hermes_home().with_name(\"other\"))\n    say([one.register_hook(\"pre_tool_call\", print) is None for one in (ctx, thread.ready)])\n    done.touch()\n",
+    "other/a_ready": "def register(ctx):\n    import threading\n    thread = threading.current_thread()\n    thread.ready = ctx\n    say(\"ready\", getattr(thread, \"words\", None))\n    ctx.on_unload(lambda: say(\"the end of ready\"))\n    ctx.register_hook(\"post_tool_call\", print)\n",
+    "other/hung": "def register(ctx):\n    import time\n    ctx.on_unload(lambda: say(\"takes back hung\"))\n    ctx.register_hook(\"post_tool_call\", print)\n    while not (get_hermes_home().with_name(\"home\") / \"go\").exists():\n        time.sleep(0.01)\n    say([ctx.on_unload(print) is None, ctx.register_hook(\"pre_command\", print) is None])\n"
+   },
+   "files": {
+    "home/config.yaml": "{\"plugins\": {\"enabled\": [\"outer\"], \"load_timeout_seconds\": 2}}",
+    "other/config.yaml": "{\"plugins\": {\"enabled\": [\"a_ready\", \"hung\"], \"load_timeout_seconds\": 30}}"
+   },
+   "discover": "home",
+   "goes_on": "home"
+  },
+  {
+   "discover": "other"
+  },
+  {
+   "reload": "other"
+  },
+  {
+   "unload": "other"
+  }
+ ]
+}

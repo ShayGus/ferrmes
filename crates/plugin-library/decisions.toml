@@ -50,7 +50,7 @@ agent.auxiliary_client:_aux_stream_deadline agent.conversation_compression:_COMP
 agent.delegation_context:_DELEGATED_CHILD_CONTEXT agent.delegation_context:_DELEGATION_ID
 agent.delegation_context:_NON_DISPATCHER_OWNED_CONTEXT agent.portal_tags:_affinity_scope
 agent.portal_tags:_conversation_id agent.relay_runtime:_CURRENT_TURN agent.relay_runtime:_SCOPE_OP_EXECUTOR
-agent.runtime_cwd:_SESSION_CWD agent.runtime_session_store:_worker_process agent.safe_worker_policy:_policy
+agent.runtime_cwd:_SESSION_CWD agent.runtime_session_store:_worker_process
 agent.session_client_env:_BOUND agent.subagent_lifecycle:_ACTIVE_PARENT_AGENT agent.turn_facade:_FORK_ORIGIN
 approval.context:_approval_session_id approval.context:_approval_session_key approval.context:_approval_tool_call_id
 approval.context:_approval_turn_id approval.context:_hermes_interactive_ctx approval.notify_lease:_current
@@ -89,7 +89,7 @@ reason = "It is a list that the program and its plugins fill while they start. T
 names = """
 agent.context_references:_context_reference_owners
 agent.context_references:_context_reference_providers agent.delegation_registry:_registry agent.i18n_layers:_packs
-agent.redact:_PLUGIN_PREFIX_PATTERNS agent.redact:_PREFIX_RE agent.redact:_PREFIX_SUBSTRINGS
+agent.redact:_PLUGIN_PREFIX_PATTERNS agent.redact:_PREFIX_RE
 agent.redact:_PREFIX_SUB_RE agent.relay_runtime:_PLUGIN_CONFIGURATION
 agent.secret_sources.registry:_BOOTSTRAP_DECLS agent.secret_sources.registry:_BUILTINS_LOADED
 agent.secret_sources.registry:_SOURCE_ORIGINS agent.secret_sources.registry:_registry
@@ -111,6 +111,18 @@ reason = "The list has only the parts that this process imported, and the librar
 names = "hermes_cli.config_schema:validate_registered_sections"
 
 [[live]]
+reason = "It loads the tools of Hermes and gives their names. In ferrmes the tools are in Rust."
+names = "tools.registry:discover_builtin_tools"
+
+[[live]]
+reason = "It counts or remembers what the code that reads and writes config.yaml did. In ferrmes a part of this code is Rust."
+names = "hermes_cli.config_backend:config_write_generation hermes_cli.config_read_errors:get_active_config_parse_failure"
+
+[[live]]
+reason = "It tells the log what to hide. The log is in Rust."
+names = "hermes_cli.config:_note_policy"
+
+[[live]]
 reason = "It holds keys and passwords, or it says whose keys a call may see. Rust reads them and hides them."
 names = """
 agent.redact:_CONFIG_POLICY_BY_HOME agent.redact:_ENV_POLICY_BY_HOME agent.redact_secret_sources:_VALUES_BY_HOME
@@ -118,7 +130,7 @@ agent.redact_vault_values:_VAULT_REDACTION_VALUES agent.secret_scope:_AUTO_PINNE
 agent.secret_scope:_LAUNCH_BODY_SCOPE agent.secret_scope:_MULTIPLEX_ACTIVE agent.secret_scope:_MULTIPLEX_CONTEXT
 agent.secret_scope:_OVERRIDE_SCOPE_MEMO agent.secret_sources.base:_SOURCE_ENVIRONMENT
 agent.vault_backends.unlock:_callback_tls agent.vault_backends.unlock:_current_session_tls
-hermes_cli.config_env_refs:_env_ref_lookup hermes_cli.config_env_refs:one_override_scope_per_read
+hermes_cli.config_env_refs:one_override_scope_per_read
 hermes_cli.env_loader:_DOTENV_PUBLISHED hermes_cli.env_loader:_LAUNCH_ENVIRON
 hermes_cli.env_loader:_LOADED_DOTENV_KEYS hermes_cli.env_loader:_MANAGED_DOTENV_KEYS
 hermes_cli.env_loader:_SECRET_SOURCES hermes_cli.env_loader:_SECRET_SOURCE_RESTORE_BY_HOME
@@ -209,7 +221,8 @@ approval.detection.git_options:_GIT approval.detection.git_options:_GIT_OPTION
 approval.detection.patterns:DANGEROUS_PATTERNS_COMPILED approval.detection.patterns:HARDLINE_PATTERNS
 approval.detection.patterns:_WHATIF_STRICT approval.detection.pipe_launchers:_PIPE_WRAPPERS_RE
 approval.threat_patterns:_COMPILED gateway.platforms.base:_ROOT_CREDENTIAL_PATHS hermes_cli.auth:_REGISTRY_ROWS
-hermes_cli.config_defaults:DEFAULT_CONFIG hermes_cli.kanban_workflow:DEFAULT_WORKFLOW
+hermes_cli.config_backend:_FILE_BACKEND hermes_cli.config_defaults:DEFAULT_CONFIG
+hermes_cli.kanban_workflow:DEFAULT_WORKFLOW
 hermes_cli.managed_scope:_DEFAULT_MANAGED_DIR hermes_cli.plugin_capabilities:CAPABILITY_REGISTRY
 hermes_platform.resolver.app:LOCATION_KINDS hermes_platform.resolver.core:ABSENT hermes_scope:LOCAL_OWNER
 persistence_assembly:_FORWARDED pm.downloader:_OPENER process_identity:_UNSUPPORTED
@@ -241,11 +254,14 @@ names = """
 agent.lsp.workspace:_profile_paths agent.lsp.workspace:_workspace_cache agent.ssl_verify:_CA_CONTEXTS
 agent.ssl_verify:_STALE_BUNDLE_OUTCOMES agent.ssl_verify:_openssl_bundle_state
 gateway.platforms.base:_macos_proxy_cache hermes_cli._subprocess_compat:_safe_directory_cache
-hermes_cli.auth:_global_auth_store_cache hermes_cli.managed_scope:_ENV_CACHE hermes_cli.profile_env:_ENV_FILE_CACHE
-hermes_cli.profile_env:_ENV_FILE_GENERATION hermes_cli.profiles_cache:_PROFILE_FILE_CACHE
+hermes_cli.auth:_global_auth_store_cache hermes_cli.config_strict_read:_STRICT_READ_CACHE
+hermes_cli.managed_scope:_CONFIG_CACHE hermes_cli.managed_scope:_ENV_CACHE hermes_cli.profile_env:_ENV_FILE_CACHE
+hermes_cli.profile_env:_ENV_FILE_GENERATION hermes_cli.profiles:_STANDALONE_MEMO
+hermes_cli.profiles_cache:_PROFILE_FILE_CACHE
 hermes_cli.profiles_run_elsewhere:_HOME_ANSWERS hermes_constants:_HOME_KEY_CACHE
 hermes_platform.resolver.git:_CLT_CACHE hermes_time:_tz_cache persistence.core.context:_resolve_cache
-pm.packages:_release_digest_cache utils.files:_YAML_FILE_CACHE
+pm.packages:_release_digest_cache tools.website_policy:_cached_policy tools.website_policy:_cached_policy_path
+tools.website_policy:_cached_policy_time utils.files:_YAML_FILE_CACHE
 """
 
 [[same]]
@@ -266,8 +282,11 @@ names = "cron.lifecycle_guard:_HOST_INTERPRETER_NAME"
 reason = "It only keeps a warning or a clean-up from running two times in one process."
 names = """
 agent.estop:_logged_components bots.live_delivery:_warned_unhardened bots.live_delivery:_warned_unusable
-gateway.session_dm_threads:_warned_modes gateway.status_lock_dir:_warned hermes_cli.config_providers:_PROVIDER_NORMALIZE_WARNED
-hermes_cli.config_read_errors:_SECTION_WARNED hermes_cli.profiles_run_elsewhere:_logged
+gateway.session_dm_threads:_warned_modes gateway.status_lock_dir:_warned hermes_cli.config_backend:_BOOTSTRAPPED
+hermes_cli.config_backend:_BOOTSTRAP_OWNER hermes_cli.config_providers:_PROVIDER_NORMALIZE_WARNED
+hermes_cli.config_read_errors:_CONFIG_PARSE_WARNED hermes_cli.config_read_errors:_SECTION_WARNED
+hermes_cli.env_loader:_WARNED_KEYS
+hermes_cli.profiles:_STANDALONE_WARNED hermes_cli.profiles:_parked_default_warned hermes_cli.profiles_run_elsewhere:_logged
 hermes_cli.terminal_env:_WARNED_LEGACY_TERMINAL_KEYS hermes_constants:_profile_fallback_warned
 hermes_constants:_scratch_pruned_roots tools.mcp.schema:_clamped_names_warned
 """
@@ -282,11 +301,12 @@ agent.estop:_log_lock agent.plugin_live_notes:_LOCK agent.process_bootstrap:_OPE
 agent.retry_utils:_jitter_lock agent.ssl_verify:_CA_CONTEXTS_LOCK agent.ssl_verify:_STALE_BUNDLE_LOCK
 approval.detection.parser_budget:_scans_lock gateway.rich_sent_store:_LOCK
 hermes_cli.auth:_auth_target_lock_holders hermes_cli.auth:_auth_target_lock_holders_guard
-hermes_cli.config:_CONFIG_LOCK hermes_cli.config_backend:_WRITE_LOCK_GUARD
+hermes_cli.config:_CONFIG_LOCK hermes_cli.config_backend:_BOOTSTRAP_LOCK
+hermes_cli.config_backend:_WRITE_GENERATION_LOCK hermes_cli.config_backend:_WRITE_LOCK_GUARD
 hermes_cli.config_backend:_WRITE_LOCK_HOLDERS
 hermes_cli.managed_scope:_CACHE_LOCK hermes_cli.plugins_state:_PLUGIN_STATE_LOCKS
 hermes_cli.plugins_state:_PLUGIN_STATE_LOCKS_GUARD hermes_cli.profile_env:_ENV_FILE_CACHE_LOCK
-hermes_time:_cache_lock providers.base:_RESOLVE_LOCK
+hermes_time:_cache_lock providers.base:_RESOLVE_LOCK tools.website_policy:_cache_lock
 utils.files:_YAML_FILE_CACHE_LOCK
 """
 
@@ -303,7 +323,8 @@ reason = "It loads another package or a copied module at the first use."
 names = """
 agent.auxiliary_client:OpenAI agent.process_bootstrap:_OPENAI_CLS_CACHE agent.skill_utils:_yaml_load_fn
 hermes_agent.compat.finder:Finder hermes_agent.compat.finder:_Alias hermes_agent.compat.moves:MOVES
-hermes_agent.compat:install pm:_EXPORTS pm:__getattr__ tools.mcp.auth.flows:_DEVICE_OAUTH_METADATA_CLS
+hermes_agent.compat:install hermes_cli.config_backend:_BACKENDS_PACKAGE hermes_cli.config_backend:_backend_for
+pm:_EXPORTS pm:__getattr__ tools.mcp.auth.flows:_DEVICE_OAUTH_METADATA_CLS
 tools.mcp.auth.storage:_OAUTH_AVAILABLE tools.mcp.auth.storage:_SDK_CLASSES
 tools.connectors:_LAZY_EXPORTS tools.connectors:__getattr__
 """
@@ -361,6 +382,22 @@ names = "bots.desktop.lease:_listeners bots.desktop.lease:_lock"
 [[same]]
 reason = "It is a file or a name of the copied module itself."
 names = "hermes_cli.oauth_callback_page:_ASSETS_DIR persistence.core.aio:_refusal"
+
+[[same]]
+reason = "Only a pattern of a plugin changes it, and ferrmes does not take such patterns yet."
+names = "agent.redact:_PREFIX_SUBSTRINGS"
+
+[[same]]
+reason = "It holds the settings that a plugin read or wrote last. The own code of ferrmes for these settings fills it."
+names = "hermes_cli.config:_LAST_EXPANDED_CONFIG_BY_PATH"
+
+[[same]]
+reason = "Copied code only writes it. The names that read it are in a list of live names."
+names = "hermes_cli.config_backend:_WRITE_GENERATION hermes_cli.config_read_errors:_CONFIG_PARSE_FAILURES"
+
+[[same]]
+reason = "Only a worker that another program of Hermes starts has a policy. No program of ferrmes is such a worker."
+names = "agent.safe_worker_policy:_policy"
 
 # ----------------------------------------------------------------------------------------------------------------------
 # at_import: names of a package file that do something when Python makes them. Python runs this file before each module in

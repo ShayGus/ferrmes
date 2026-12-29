@@ -111,25 +111,35 @@ impl Redactor {
     }
 
     /// Formats a log entry using the current redaction setting. `head` includes the separator before the message.
-    /// `logger` is the Hermes logger name. Access logs also get strict URL filtering when redaction is off.
+    /// `logger` is the Hermes logger name. Access logs also get strict URL filtering when redaction is off. `details`
+    /// are the lines below the message, such as a traceback. They keep their line breaks.
     #[must_use]
-    pub fn log_line(&self, logger: &str, head: &str, message: &str) -> String {
-        // A text from outside cannot make a line that looks like another event.
-        let ends_line = |sign: char| {
-            matches!(
-                sign,
-                '\0'..='\x1f' | '\x7f' | '\u{85}' | '\u{2028}' | '\u{2029}'
+    pub fn log_entry(&self, logger: &str, head: &str, message: &str, details: &str) -> String {
+        /// `hermes logs` takes each line with a time for a new event.
+        static TIME: LazyLock<Pattern> = LazyLock::new(|| {
+            anywhere(
+                r"(?<=\d{4}-\d{2}-\d{2})[T ](?=\d{2}:\d{2}:\d{2})",
+                Flags::NONE,
             )
-        };
+        });
+        // A text from outside cannot make a line that looks like another event.
         let message = self.redact(message, Options::default());
-        let line = [head, &message.replace(ends_line, " ")].concat();
+        let message = message.replace(|sign| sign == '\n' || is_unsafe_in_log(sign), " ");
+        let separator = if details.is_empty() { "" } else { "\n" };
         // The name of a key can be in the head.
-        let line = self.redact(&line, Options::default());
-        if logger == WEB_SERVER || self.is_on && line.contains("://") {
-            address::redact_strictly(line).unwrap_or_else(|_| UNAVAILABLE.to_owned())
+        let entry = [head, &message, separator, details].concat();
+        let entry = self.redact(&entry, Options::default());
+        let entry = if logger == WEB_SERVER || self.is_on && entry.contains("://") {
+            address::redact_strictly(entry).unwrap_or_else(|_| UNAVAILABLE.to_owned())
         } else {
-            line
-        }
+            entry
+        };
+        let Some((line, details)) = entry.split_once('\n') else {
+            return entry;
+        };
+        let details = details.replace(is_unsafe_in_log, " ");
+        let details = TIME.replace(details, |_| Ok(Some("_".to_owned())));
+        format!("{line}\n{}", details.as_deref().unwrap_or(UNAVAILABLE))
     }
 
     /// The form of a command or a question for the person who has to answer: without keys, and with a name for each
@@ -212,6 +222,15 @@ impl Outgoing<'_> {
     }
 }
 
+/// A sign that a program can take for the end of a line. The details of an entry can have the usual line break.
+fn is_unsafe_in_log(sign: char) -> bool {
+    sign != '\n'
+        && matches!(
+            sign,
+            '\0'..='\x1f' | '\x7f' | '\u{85}' | '\u{2028}' | '\u{2029}'
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -228,7 +247,7 @@ mod tests {
         assert_eq!(redactor.redact(text, Options::default()), hidden);
         assert_eq!(redactor.redact_shown(text, Shown::Command, false), hidden);
         assert_eq!(redactor.outgoing(false).redact(text), hidden);
-        let line = redactor.log_line("gateway.run", "INFO gateway.run: ", text);
+        let line = redactor.log_entry("gateway.run", "INFO gateway.run: ", text, "");
         assert_eq!(line, format!("INFO gateway.run: {hidden}"));
     }
 }

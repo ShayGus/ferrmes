@@ -5,11 +5,13 @@ use std::{
     env, fmt, fs, io,
     num::NonZeroU32,
     path::{Path, PathBuf},
+    string::FromUtf8Error,
     time::Duration,
 };
 
+use ferrmes_plugins::LoopLimits;
 use ferrmes_storage::DatabaseSettings;
-use ferrmes_yaml::{Yaml, safe_load};
+use ferrmes_yaml::{Yaml, YamlError, safe_load};
 use reqwest::Url;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -26,6 +28,11 @@ const DEFAULT_ROUNDS: u32 = 5;
 const DEFAULT_NETWORK_WAIT: Duration = Duration::from_hours(6);
 const DEFAULT_RESTART_WARNING: Duration = Duration::from_mins(30);
 const DEFAULT_SILENCE: Duration = Duration::from_mins(30);
+const DEFAULT_LOOP_LIMITS: LoopLimits = LoopLimits {
+    interval: Duration::from_secs(30),
+    timeout: Duration::from_secs(10),
+    max_strikes: 3,
+};
 /// Hermes sends this text to a server that needs no key.
 const NO_KEY: &str = "no-key-required";
 
@@ -393,6 +400,44 @@ impl Config {
         (enabled, time)
     }
 
+    /// When the loop of the hooks counts as dead. `None`: the person turned the watchdog off. A number outside its limits
+    /// counts as no number.
+    ///
+    /// Hermes: `GatewayConfig.from_dict` in `gateway/config.py`.
+    pub(super) fn loop_limits(&self, managed: Option<&Yaml>) -> Option<LoopLimits> {
+        let file = super::disk::merged_section(Some(&self.file), managed)?;
+        let setting = |name| {
+            let value = file.get(name).or_else(|| file.get("gateway")?.get(name))?;
+            Some(match value {
+                Yaml::Text(text) => Yaml::Text(self.env.expand(text)),
+                value => value.clone(),
+            })
+        };
+        let time = |name, default, most: Duration| {
+            let seconds = setting(name).and_then(|value| value.to_float());
+            seconds
+                .filter(|seconds| (1.0..=most.as_secs_f64()).contains(seconds))
+                .map_or(default, Duration::from_secs_f64)
+        };
+        let strikes = setting("loop_watchdog_max_strikes").and_then(|value| value.to_integer());
+        is_on(setting("loop_watchdog").as_ref(), true).then(|| LoopLimits {
+            interval: time(
+                "loop_watchdog_probe_interval_s",
+                DEFAULT_LOOP_LIMITS.interval,
+                Duration::from_hours(1),
+            ),
+            timeout: time(
+                "loop_watchdog_probe_timeout_s",
+                DEFAULT_LOOP_LIMITS.timeout,
+                Duration::from_mins(10),
+            ),
+            max_strikes: strikes
+                .and_then(|strikes| u32::try_from(strikes).ok())
+                .filter(|strikes| (1..=1000).contains(strikes))
+                .unwrap_or(DEFAULT_LOOP_LIMITS.max_strikes),
+        })
+    }
+
     fn number(&self, section: &str, name: &str) -> Option<f64> {
         self.setting(section, name)?.to_float()
     }
@@ -568,31 +613,64 @@ impl Config {
     }
 }
 
-/// The settings in `config.yaml`, also if other parts of them have a mistake. A missing file has none. The error is the
-/// kind of the problem, as the log of Hermes names it.
-pub(super) fn settings_alone(home: &Path) -> Result<Yaml, &'static str> {
-    let text = match fs::read(home.join("config.yaml")) {
-        Ok(text) => String::from_utf8(text).map_err(|_| "UnicodeDecodeError")?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Yaml::Null),
-        Err(error) => {
-            return Err(match error.kind() {
+/// Why nobody can read the settings in `config.yaml`.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum Mistake {
+    #[error(transparent)]
+    Read(#[from] io::Error),
+    #[error(transparent)]
+    Text(#[from] FromUtf8Error),
+    /// The line of the mistake, if it has one.
+    #[error("{0}")]
+    Yaml(#[source] YamlError, Option<usize>),
+}
+
+impl Mistake {
+    /// The kind of the problem, as the log of Hermes names it.
+    pub(super) fn class(&self) -> &'static str {
+        match self {
+            Self::Read(error) => match error.kind() {
                 io::ErrorKind::PermissionDenied => "PermissionError",
                 io::ErrorKind::IsADirectory => "IsADirectoryError",
                 _ => "OSError",
-            });
+            },
+            Self::Text(_) => "UnicodeDecodeError",
+            Self::Yaml(..) => "YAMLError",
         }
-    };
-    safe_load(&text).map_err(|_| "YAMLError")
+    }
+}
+
+/// The settings in `config.yaml`, also if other parts of them have a mistake. A missing file has none.
+pub(super) fn settings_alone(home: &Path) -> Result<Yaml, Mistake> {
+    match fs::read(home.join("config.yaml")) {
+        Ok(text) => settings_in(text),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Yaml::Null),
+        Err(error) => Err(error.into()),
+    }
+}
+
+pub(super) fn settings_in(text: Vec<u8>) -> Result<Yaml, Mistake> {
+    let text = String::from_utf8(text)?;
+    safe_load(&text).map_err(|error| {
+        let line = error.line(&text);
+        Mistake::Yaml(error, line)
+    })
 }
 
 /// See [`Config::is_standalone`].
 pub(super) fn is_standalone(file: &Yaml) -> bool {
-    match file
-        .get("gateway")
-        .and_then(|section| section.get("standalone"))
-    {
-        None | Some(Yaml::Null) => false,
-        Some(Yaml::Text(text)) => is_yes(text),
+    is_on(
+        file.get("gateway")
+            .and_then(|section| section.get("standalone")),
+        false,
+    )
+}
+
+/// `_gateway_bool` of Hermes: a word that is no yes and no no counts as no value.
+fn is_on(value: Option<&Yaml>, default: bool) -> bool {
+    match value {
+        None | Some(Yaml::Null) => default,
+        Some(Yaml::Text(text)) => is_yes(text) || default && !is_no(text),
         Some(Yaml::List(list)) => !list.is_empty(),
         Some(Yaml::Map(map)) => !map.is_empty(),
         Some(value) => value.to_float() != Some(0.0),
@@ -656,7 +734,7 @@ impl Environment {
         Ok(Self::from_bytes(text.unwrap_or_default()))
     }
 
-    fn from_bytes(text: Vec<u8>) -> Self {
+    pub(super) fn from_bytes(text: Vec<u8>) -> Self {
         match String::from_utf8(text) {
             Ok(text) => Self::parse(&text),
             // Hermes reads it as Latin-1 then, where each byte is one letter.
@@ -700,7 +778,7 @@ impl Environment {
     }
 
     /// Replaces `${NAME}` and `${env:NAME}`. A name that has no value stays as it is.
-    fn expand(&self, text: &str) -> String {
+    pub(super) fn expand(&self, text: &str) -> String {
         ferrmes_storage::expand_variables(text, |name| self.value(name))
     }
 
@@ -1187,7 +1265,8 @@ unknown_section: {a: [1, 2]}
         }
     }
 
-    /// Rule YAML-001, with the answers of Hermes in `tests/gateway/hermes/numbers.json`.
+    /// Rule YAML-001, with the answers of Hermes in `tests/gateway/hermes/numbers.json`. The settings of the watchdog of the
+    /// loop are a finding of the check of the plugin runtime.
     #[test]
     fn each_form_of_a_number_is_the_time_and_the_size_of_hermes() {
         let answers = include_str!("../../tests/gateway/hermes/numbers.json");
@@ -1199,7 +1278,10 @@ unknown_section: {a: [1, 2]}
             let value = hermes["name"].as_str().unwrap();
             let yaml = format!(
                 "model: {{provider: custom, default: m, base_url: 'http://127.0.0.1:1'}}\n\
-                 gateway: {{unmanaged_idle_exit_seconds: {value}}}\n\
+                 gateway: {{unmanaged_idle_exit_seconds: {value}, loop_watchdog: {value}, \
+                 loop_watchdog_probe_interval_s: {value}, loop_watchdog_probe_timeout_s: 20, \
+                 loop_watchdog_max_strikes: {value}}}\n\
+                 loop_watchdog_probe_timeout_s: {value}\n\
                  agent: {{restart_drain_timeout: {value}, restart_after_turn_timeout: {value}, \
                  gateway_timeout: {value}, offline_wait_minutes: {value}}}\n\
                  logging: {{max_size_mb: {value}}}"
@@ -1224,6 +1306,13 @@ unknown_section: {a: [1, 2]}
             assert_eq!(config.longest_silence(), silence, "{value}");
             let wait = config.route(None).unwrap().network_wait;
             assert_eq!(wait, time("network_wait"), "{value}");
+            let limits = config.loop_limits(None);
+            assert_eq!(limits.is_some(), hermes["loop_watchdog"], "{value}");
+            if let Some(limits) = limits {
+                assert_eq!(limits.interval, time("loop_interval"), "{value}");
+                assert_eq!(limits.timeout, time("loop_timeout"), "{value}");
+                assert_eq!(limits.max_strikes, hermes["loop_strikes"], "{value}");
+            }
             // A size that is no number stops Hermes with this error. The port takes the usual size.
             let size = match &hermes["log_size"] {
                 Value::String(error) => {

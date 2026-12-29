@@ -121,11 +121,12 @@ fn is_shared(root: &Path, env: &Environment) -> bool {
 
 fn has_own_gateway(home: &Path) -> bool {
     settings_alone(home)
-        .inspect_err(|kind| {
+        .inspect_err(|mistake| {
             tracing::warn!(
                 target: "hermes_cli.profiles",
-                "Cannot read gateway.standalone from {} ({kind}); treating as not standalone",
+                "Cannot read gateway.standalone from {} ({}); treating as not standalone",
                 home.join("config.yaml").display(),
+                mistake.class(),
             );
         })
         .is_ok_and(|settings| is_standalone(&settings))

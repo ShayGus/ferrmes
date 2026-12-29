@@ -1,0 +1,16 @@
+[package]
+name = "ferrmes-program-folder"
+version.workspace = true
+edition.workspace = true
+description = "Makes the folder in which ferrmes runs: the program, its Python with all packages, and the library for plugins."
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base16ct.workspace = true
+ferrmes-plugin-library.workspace = true
+sha2.workspace = true
+thiserror.workspace = true

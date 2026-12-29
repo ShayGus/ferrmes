@@ -13,12 +13,15 @@ mod home;
 mod host;
 mod ids;
 mod limits;
+mod live_settings;
 mod llm;
+mod loop_guard;
 mod network;
 #[cfg(test)]
 mod outages;
 mod outbox;
 mod ownership;
+mod plugins;
 mod privacy;
 mod profiles;
 mod recovery;
@@ -44,7 +47,6 @@ use std::{
     net::{Ipv4Addr, SocketAddr},
     path::{Path, PathBuf},
     pin::pin,
-    process::ExitCode,
     sync::{Arc, Mutex, OnceLock, PoisonError},
     time::{Duration, Instant, SystemTime},
 };
@@ -52,7 +54,12 @@ use std::{
 use ferrmes_storage::{LocalChat, Store, StoreOptions};
 use ferrmes_types::{Session as SavedSession, Source};
 use serde_json::Value;
-use tokio::{net::TcpListener, sync::Notify, task::JoinHandle};
+use tokio::{
+    net::TcpListener,
+    signal::unix::{Signal, SignalKind, signal},
+    sync::{Notify, mpsc::UnboundedReceiver, oneshot},
+    task::JoinHandle,
+};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::level_filters::LevelFilter;
 
@@ -63,6 +70,7 @@ pub(crate) use home::{HomeSources, root_of};
 pub(crate) use host::Manner;
 pub(crate) use host::describe_gateway;
 pub(crate) use ownership::replace_lifecycle_file;
+pub use plugins::end_gateway;
 pub(crate) use profiles::Profiles;
 
 use config::{Config, ConfigError, Environment};
@@ -71,7 +79,9 @@ use home::{HomeError, ProfileHome};
 use host::{Declined, Host, HostRole};
 use ids::{InstanceId, ProfileId, SessionId, random_hex};
 use llm::LlmClient;
+use loop_guard::LoopGuard;
 use ownership::{Ownership, OwnershipError, RuntimeStatus, SessionStore};
+use plugins::{Plugins, PythonEnd, PythonError, Search, Variables};
 use rpc::Refusal;
 use session::{About, Halt, Part, Request, Session};
 use stopping::{Asked, Signals, StopRequests};
@@ -79,6 +89,7 @@ use storage::{Storage, StorageError};
 use tickets::Tickets;
 
 use ferrmes_channels::HERMES_VERSION;
+use ferrmes_plugins::LoopLimits;
 /// The exit code that asks a supervisor to start the gateway again.
 pub(crate) const RESTART_ME: u8 = 75;
 /// How long the connections have to send their last events when the gateway stops.
@@ -145,6 +156,8 @@ enum Problem {
     Log { folder: PathBuf, source: io::Error },
     #[error("{} did not open", path.display())]
     Storage { path: PathBuf, source: StorageError },
+    #[error(transparent)]
+    Python(#[from] PythonError),
     #[error("cannot open a network port on this computer")]
     Port(#[source] io::Error),
     #[error("cannot listen for the signals that stop a program")]
@@ -190,6 +203,19 @@ struct Identity {
     shown_home: String,
 }
 
+impl Identity {
+    fn new(home: &ProfileHome) -> Self {
+        Self {
+            instance_id: random_hex().into(),
+            profile_id: home.id().clone(),
+            profile_name: home.name().to_owned(),
+            user: format!("uid:{}", rustix::process::getuid().as_raw()),
+            home: home.path().to_owned(),
+            shown_home: shown_path(home.path()),
+        }
+    }
+}
+
 /// Why the gateway stops.
 #[derive(Debug)]
 enum Ending {
@@ -199,13 +225,16 @@ enum Ending {
     Restart,
     /// Nobody used the gateway for this time.
     Idle(Duration),
+    /// Code in Python ended the program: a hook, or a plugin that raised `SystemExit` or `KeyboardInterrupt` at a reload.
+    /// The code of the exit is not in the state file, as in Hermes.
+    Python,
 }
 
 impl Ending {
     /// The `hermes` command starts a new gateway when it sees `idle_exit`.
     fn drain_reason(&self) -> Option<&'static str> {
         match self {
-            Self::Signal | Self::Restart => None,
+            Self::Signal | Self::Restart | Self::Python => None,
             Self::Idle(_) => Some("idle_exit"),
         }
     }
@@ -213,7 +242,7 @@ impl Ending {
     /// The text for `gateway_state.json`, as in Hermes.
     fn exit_reason(&self) -> Option<String> {
         match self {
-            Self::Signal | Self::Restart => None,
+            Self::Signal | Self::Restart | Self::Python => None,
             Self::Idle(window) => Some(format!(
                 "auto-started gateway idle for {:.0}s (gateway.unmanaged_idle_exit_seconds)",
                 window.as_secs_f64()
@@ -265,6 +294,8 @@ struct Gateway {
     halt: Arc<Halt>,
     /// Ends the connections, after the turns.
     hang_up: CancellationToken,
+    /// `None`: the loop of the hooks has no watchdog while the gateway runs.
+    loop_limits: Option<LoopLimits>,
 }
 
 /// Serves one home, and begins the log of the process. Returns the exit code when the gateway has stopped.
@@ -273,7 +304,7 @@ pub(crate) async fn run(
     level_of_stderr: LevelFilter,
     idle_exit: bool,
     manner: Manner,
-) -> Result<ExitCode, GatewayError> {
+) -> Result<u8, GatewayError> {
     let home = sources.gateway_path();
     serve(sources, level_of_stderr, idle_exit, manner)
         .await
@@ -285,8 +316,8 @@ async fn serve(
     level_of_stderr: LevelFilter,
     idle_exit: bool,
     manner: Manner,
-) -> Result<ExitCode, Problem> {
-    let signals = Signals::listen().map_err(Problem::Signals)?;
+) -> Result<u8, Problem> {
+    let (shown_home, named_home) = (sources.gateway_path(), sources.named_home());
     let home = tokio::task::spawn_blocking(move || ProfileHome::open(sources))
         .await
         .map_err(Problem::HomeTask)??;
@@ -297,15 +328,31 @@ async fn serve(
     let is_managed = privacy::is_managed(home.path(), |name| env::var(name).ok());
     let mut log = Log::start(home.path(), is_managed, config.log(), level_of_stderr);
     let env = Environment::read(home.path()).await?;
+    // Before Python starts: if its first thread imports `signal` while nobody has Ctrl-C, Python takes it.
+    let mut interrupts = signal(SignalKind::interrupt()).map_err(Problem::Signals)?;
+    // Beside the other work, because Python needs some time. As in Hermes, the lines of the plugins come before the ones
+    // of the gateway.
+    let (search, from_python) = Search::begin(
+        shown_home.unwrap_or_else(|| home.path().to_owned()),
+        named_home,
+        Variables {
+            built_in: env.get("HERMES_BUNDLED_PLUGINS").map(Into::into),
+            safe_mode: env.get("HERMES_SAFE_MODE"),
+        },
+        log.level_for_python(),
+    )?;
     let host = Host::new(&home, config.is_standalone(), |name| env.get(name));
-    let make_room = {
-        let host = host.clone();
-        move |home: &ProfileHome| host.make_room(home, manner)
-    };
-    if let Err(declined) = with_other_gateways(&home, make_room).await? {
-        return Ok(decline(&declined));
+    if let Some(exit_code) = make_room(host.clone(), &home, manner, &mut interrupts).await? {
+        return Ok(exit_code);
     }
     home.close(|name| env.get(name));
+    let plugins = match search.end(&mut interrupts).await? {
+        Ok(plugins) => plugins,
+        Err(end) => return Ok(end_by_python(end).await),
+    };
+    // Not before the plugins: one of them can take all the time that it wants, and until then SIGTERM has to end the
+    // process.
+    let signals = Signals::listen(interrupts, from_python.signals).map_err(Problem::Signals)?;
     let supervisor = control::supervisor(|name| env.get(name));
     // Whoever watches this gateway starts it again when it ends, so it must stay.
     let window = config
@@ -339,27 +386,11 @@ async fn serve(
     if idle_exit {
         announce_idle_exit(supervisor, window);
     }
-    let storage = match open_storage(&home, &config).await {
-        Ok(storage) => storage,
-        Err(problem) => {
-            ownership.announce_the_session_store(SessionStore::Unavailable);
-            ownership.remove_process();
-            return Err(problem);
-        }
-    };
-    ownership.announce_the_session_store(SessionStore::Ok);
-    ownership.publish(&ownership.status(0));
+    let storage = open_storage(&home, &config, &ownership).await?;
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
         supervisor,
-        identity: Arc::new(Identity {
-            instance_id: random_hex().into(),
-            profile_id: home.id().clone(),
-            profile_name: home.name().to_owned(),
-            user: format!("uid:{}", rustix::process::getuid().as_raw()),
-            home: home.path().to_owned(),
-            shown_home: shown_path(home.path()),
-        }),
+        identity: Arc::new(Identity::new(&home)),
         ownership,
         home,
         host: address,
@@ -382,9 +413,12 @@ async fn serve(
         drain: CancellationToken::new(),
         halt: Arc::default(),
         hang_up: CancellationToken::new(),
+        loop_limits: config.loop_limits(managed.as_ref()),
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
-    gateway.run(listener, role, requests, window).await
+    gateway
+        .run(listener, role, requests, window, plugins, from_python.ends)
+        .await
 }
 
 fn open_gateway_log(
@@ -425,7 +459,11 @@ fn announce_idle_exit(supervisor: Option<&str>, window: Option<Duration>) {
 
 /// Opens `state.db`, which has the chats. As in Hermes, a gateway without it does not start. The texts are from Hermes
 /// (MIT, see test-kit/HERMES-LICENSE).
-async fn open_storage(home: &ProfileHome, config: &Config) -> Result<Storage, Problem> {
+async fn open_storage(
+    home: &ProfileHome,
+    config: &Config,
+    ownership: &Ownership,
+) -> Result<Storage, Problem> {
     let path = home.path().join("state.db");
     let options = StoreOptions {
         profile: Some(home.name().to_owned()),
@@ -433,13 +471,17 @@ async fn open_storage(home: &ProfileHome, config: &Config) -> Result<Storage, Pr
         database: config.database(home.path()),
         opened_by: Some("open_storage"),
     };
-    Storage::open(path.clone(), options).await.map_err(|source| {
+    let storage = Storage::open(path.clone(), options).await.map_err(|source| {
         tracing::warn!(target: "gateway.run", "SQLite session store not available: {source}");
         host::say(&format!(
             "[gateway] Warning: SQLite session store unavailable, falling back to JSONL: {source}"
         ));
+        ownership.announce_the_session_store(SessionStore::Unavailable);
+        ownership.remove_process();
         Problem::Storage { path, source }
-    })
+    })?;
+    ownership.announce_the_session_store(SessionStore::Ok);
+    Ok(storage)
 }
 
 /// Looks at the other gateways of this user. That can take seconds.
@@ -453,12 +495,64 @@ async fn with_other_gateways<T: Send + 'static>(
         .map_err(Problem::HostTask)
 }
 
+/// Looks at the other gateways of the user, and ends them if this one takes their place. Returns an exit code when this
+/// one does not start.
+async fn make_room(
+    host: Host,
+    home: &ProfileHome,
+    manner: Manner,
+    interrupts: &mut Signal,
+) -> Result<Option<u8>, Problem> {
+    let room = tokio::select! {
+        _ = interrupts.recv() => return Ok(Some(end_as_after_an_interrupt())),
+        room = with_other_gateways(home, move |home| host.make_room(home, manner)) => room?,
+    };
+    Ok(room.err().map(|declined| decline(&declined)))
+}
+
+/// Tells the person that the gateway ended, as Hermes does after a `KeyboardInterrupt`. Returns the exit code.
+fn end_as_after_an_interrupt() -> u8 {
+    host::say("\nGateway stopped.");
+    0
+}
+
+/// The exit code of a gateway that no code in Python ended. A service manager starts it again after each code but 0.
+fn exit_code(wants_restart: bool, was_unexpected: bool) -> u8 {
+    if wants_restart {
+        return RESTART_ME;
+    }
+    if !was_unexpected {
+        return 0;
+    }
+    tracing::info!(
+        target: "gateway.run",
+        "Exiting with code 1 (signal-initiated shutdown without restart request) so the service \
+         manager can revive the gateway."
+    );
+    1
+}
+
+/// Tells the person how code in Python ended the gateway, as Python does. Returns the exit code.
+async fn end_by_python(end: PythonEnd) -> u8 {
+    match end {
+        PythonEnd::Exit(exit) if exit.is_interrupt => end_as_after_an_interrupt(),
+        PythonEnd::Exit(exit) => exit.code,
+        PythonEnd::Failure(error) => {
+            let print = move || plugins::print_error(&error);
+            if let Err(error) = tokio::task::spawn_blocking(print).await {
+                tracing::error!(target: "gateway.run", "Printing the error of a plugin or a hook failed: {error}");
+            }
+            1
+        }
+    }
+}
+
 /// Tells the person why no gateway starts. Hermes writes it to stdout.
-fn decline(declined: &Declined) -> ExitCode {
+fn decline(declined: &Declined) -> u8 {
     if !declined.message.is_empty() {
         host::say(&declined.message);
     }
-    declined.exit_code.into()
+    declined.exit_code
 }
 
 impl Gateway {
@@ -469,7 +563,9 @@ impl Gateway {
         mut role: Option<HostRole>,
         mut requests: StopRequests,
         window: Option<Duration>,
-    ) -> Result<ExitCode, Problem> {
+        plugins: Arc<Plugins>,
+        mut python_ends: UnboundedReceiver<PythonEnd>,
+    ) -> Result<u8, Problem> {
         let control = match ControlSocket::open(&self.home).await {
             Ok(control) => control,
             Err(error) => {
@@ -492,31 +588,37 @@ impl Gateway {
             }
         });
         crate::startup_watchdog::disarm();
-        let state = tokio::spawn(Arc::clone(&self).keep_the_state());
+        let (ready, is_ready) = oneshot::channel();
+        let state = tokio::spawn(Arc::clone(&self).keep_the_state(ready));
         tokio::spawn(disk::keep_reserve(
             self.home.path().to_owned(),
             self.hang_up.clone(),
         ));
-        if self.is_only_for_chats {
-            tracing::info!(
-                target: "gateway.run_sessions_only",
-                "Sessions-only gateway: messaging platforms and the cron ticker stay off (manual Run now still \
-                 works)"
-            );
-        }
-        tracing::info!(target: "gateway.run", "Starting Hermes Gateway...");
-        tracing::info!(
-            target: "gateway.run",
-            "Session storage: {}",
-            self.home.path().join("sessions").display()
-        );
-        tracing::info!(target: "gateway.run", "Press Ctrl+C to stop");
+        self.say_that_it_starts();
+        let hook_events = TaskTracker::new();
+        let loop_guard = LoopGuard::new(&self);
+        let (start, events, gateway) =
+            (Arc::clone(&plugins), hook_events.clone(), Arc::clone(&self));
+        let guard = Arc::clone(&loop_guard);
+        tokio::task::spawn_blocking(move || {
+            guard.start(&start, gateway.loop_limits);
+            // Python keeps the function until the process ends.
+            let channels = Arc::downgrade(&gateway);
+            let count_channels = move || channels.upgrade().map_or(0, |gateway| gateway.channels());
+            start.start(&events, || gateway.end_the_start(is_ready), count_channels);
+        });
 
+        let mut python_end = None;
         let end = async {
             let ending = tokio::select! {
                 ending = self.asked_to_end(&mut requests) => ending,
                 window = self.idle(window) => Ending::Idle(window),
+                Some(end) = python_ends.recv() => {
+                    python_end = Some(end);
+                    Ending::Python
+                }
             };
+            loop_guard.begin_the_stop(&plugins);
             let mut stopped = pin!(self.stop(ending));
             loop {
                 tokio::select! {
@@ -531,31 +633,51 @@ impl Gateway {
             }
         };
         tokio::select! {
-            never = control.serve(&self) => never,
+            never = control.serve(&self, &plugins) => never,
             () = end => {}
         }
         drop(control);
         let wants_restart = self.ownership.wants_restart();
         let was_unexpected = requests.was_unexpected() && !wants_restart;
-        self.write_the_last_state(state, was_unexpected).await;
+        let last_state = if was_unexpected {
+            "running"
+        } else if python_end.is_some() && !plugins.are_hooks_loaded() {
+            // In Hermes, the start is not over before the hooks are there.
+            "starting"
+        } else {
+            "stopped"
+        };
+        self.write_the_last_state(state, last_state).await;
         self.storage.close().await;
         // Other parts of the program can still have a store. No lock may stay after the end of the gateway.
         if let Ok(closed @ 1..) = tokio::task::spawn_blocking(Store::close_all).await {
             tracing::debug!(target: "gateway.run", "Closed {closed} shared store(s) at shutdown");
         }
+        LoopGuard::end_the_stop(&plugins);
+        // As in Hermes, a handler of an event that runs now holds up the end of the process, and can change the exit code.
+        hook_events.close();
+        hook_events.wait().await;
         self.ownership.remove_process();
-        if wants_restart {
-            return Ok(RESTART_ME.into());
+        if let Some(end) = python_end.or_else(|| python_ends.try_recv().ok()) {
+            return Ok(end_by_python(end).await);
         }
-        if !was_unexpected {
-            return Ok(ExitCode::SUCCESS);
+        Ok(exit_code(wants_restart, was_unexpected))
+    }
+
+    fn say_that_it_starts(&self) {
+        if self.is_only_for_chats {
+            tracing::info!(
+                target: "gateway.run_sessions_only",
+                "Sessions-only gateway: messaging platforms and the cron ticker stay off (manual Run now still \
+                 works)"
+            );
         }
+        tracing::info!(target: "gateway.run", "Starting Hermes Gateway...");
         tracing::info!(
             target: "gateway.run",
-            "Exiting with code 1 (signal-initiated shutdown without restart request) so the service \
-             manager can revive the gateway."
+            "Session storage: {}",
+            self.home.path().join("sessions").display()
         );
-        Ok(ExitCode::FAILURE)
     }
 
     /// What the gateway says about itself, in the state file and on the control socket.
@@ -567,9 +689,19 @@ impl Gateway {
         status
     }
 
+    /// Lets [`Self::keep_the_state`] write that the gateway is ready, and waits for it. Returns false when the gateway
+    /// stops already.
+    fn end_the_start(&self, is_ready: oneshot::Receiver<()>) -> bool {
+        self.ownership.end_the_start();
+        self.turns_changed.notify_one();
+        is_ready.blocking_recv().is_ok() && !self.drain.is_cancelled()
+    }
+
     /// Writes the state file when a turn begins or ends, and each minute, until the connections end. A gateway
-    /// that waits for its turns writes it more often.
-    async fn keep_the_state(self: Arc<Self>) {
+    /// that waits for its turns writes it more often. `ready` gets its message when the file has the first state after the
+    /// start.
+    async fn keep_the_state(self: Arc<Self>, ready: oneshot::Sender<()>) {
+        let mut ready = Some(ready);
         loop {
             let pause = if self.ownership.is_draining() {
                 STATUS_TIME
@@ -581,18 +713,22 @@ impl Gateway {
                 () = self.turns_changed.notified() => {}
                 () = tokio::time::sleep(pause) => {}
             }
+            let is_ready = self.ownership.is_ready();
             let gateway = Arc::clone(&self);
             let write = move || gateway.ownership.publish(&gateway.status());
             if let Err(error) = tokio::task::spawn_blocking(write).await {
                 tracing::error!(target: "gateway.run", "Writing the runtime status failed: {error}");
+            }
+            if is_ready && let Some(ready) = ready.take() {
+                ready.send(()).ok();
             }
         }
     }
 
     /// Waits for the task `older`, which writes the other states, and then writes the last one. A disk that does not
     /// answer does not hold up the end. The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
-    async fn write_the_last_state(self: &Arc<Self>, older: JoinHandle<()>, was_unexpected: bool) {
-        if was_unexpected {
+    async fn write_the_last_state(self: &Arc<Self>, older: JoinHandle<()>, state: &'static str) {
+        if state == "running" {
             tracing::info!(
                 target: "gateway.run",
                 "Gateway stopped by an unexpected signal — persisting gateway_state=running so container_boot \
@@ -604,7 +740,7 @@ impl Gateway {
         let last = tokio::spawn(async move {
             // No older state can come after the last one.
             older.await?;
-            tokio::task::spawn_blocking(move || gateway.announce_the_end(was_unexpected)).await
+            tokio::task::spawn_blocking(move || gateway.announce_the_end(state)).await
         });
         let last = tokio::time::timeout(TIME_TO_WRITE, last).await;
         match last.map(Result::flatten) {
@@ -620,8 +756,7 @@ impl Gateway {
     }
 
     /// Writes the last state. Returns whether the file has it.
-    fn announce_the_end(&self, was_unexpected: bool) -> bool {
-        let state = if was_unexpected { "running" } else { "stopped" };
+    fn announce_the_end(&self, state: &'static str) -> bool {
         let exit_reason = self.ending.get().and_then(Ending::exit_reason);
         let restart = || "Gateway restart requested".to_owned();
         let exit_reason = exit_reason.or_else(|| self.ownership.wants_restart().then(restart));
@@ -720,7 +855,7 @@ impl Gateway {
         let source = if source == "desktop" { "gui" } else { source }.to_owned();
         let model = session.details.model;
         // A person can read a chat also when the settings have a mistake.
-        let route = match Config::read(self.home.path()).await {
+        let route = match self.read_settings().await {
             Ok(config) => config
                 .route(model.as_deref())
                 .map_err(|error| error.to_string()),
@@ -752,6 +887,18 @@ impl Gateway {
     fn sessions(&self) -> Vec<Arc<Session>> {
         let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         sessions.values().cloned().collect()
+    }
+
+    /// How many channels Hermes counts. From the first chat on, it has one for the chats of this computer.
+    fn channels(&self) -> usize {
+        usize::from(!self.sessions().is_empty())
+    }
+
+    /// The settings for a chat, as they are now.
+    async fn read_settings(&self) -> Result<Config, ConfigError> {
+        let config = Config::read(self.home.path()).await?;
+        plugins::settings_are_good(self.home.path().to_owned());
+        Ok(config)
     }
 
     fn running_turns(&self) -> usize {

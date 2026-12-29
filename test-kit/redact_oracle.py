@@ -59,7 +59,8 @@ def answer(case):
             return redact.redact_approval_display(text, force=force, prose=True)
         case {"log": text, "head": head, "logger": logger}:
             formatter = redact.RedactingFormatter(head.replace("%", "%%") + "%(message)s")
-            return formatter.format(logging.makeLogRecord({"name": logger, "msg": text}))
+            record = {"name": logger, "msg": text, "exc_text": case.get("details")}
+            return formatter.format(logging.makeLogRecord(record))
         case {"growing": text, "steps": steps}:
             return growing(text, steps, case.get("before", 0), *case.get("plugins", ([], [])))
         case {"part": text, "shown": shown, "done": done}:

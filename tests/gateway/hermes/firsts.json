@@ -110,6 +110,16 @@
     "output": null
   },
   {
+    "name": "Ctrl-C while the first one ends",
+    "stays": false,
+    "first_runs": [
+      true,
+      true
+    ],
+    "exit_code": 0,
+    "output": "┌─────────────────────────────────────────────────────────┐\n│           ☤ Hermes Gateway Starting...                 │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                    │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘\n\n\nGateway stopped.\n"
+  },
+  {
     "name": "--replace, and it does not take this profile",
     "stays": false,
     "first_runs": [

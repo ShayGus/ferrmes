@@ -37,6 +37,36 @@ impl YamlError {
             Self::TooLarge => "MemoryError",
         }
     }
+
+    /// The line where Hermes sees the mistake, from one, in the text that has it. Nothing for a mistake whose line Hermes
+    /// does not know either.
+    #[must_use]
+    pub fn line(&self, text: &str) -> Option<usize> {
+        match self {
+            Self::Syntax(error) => Some(line_of(error, text)),
+            Self::Parser { line, .. }
+            | Self::SecondDocument { line }
+            | Self::DuplicateKey { line }
+            | Self::Constructor { line, .. } => Some(*line),
+            Self::Character | Self::Value { .. } | Self::TooLarge => None,
+        }
+    }
+}
+
+/// The parser of ferrmes names the line where the wrong part begins. Hermes reads on, and names the line where it stops.
+fn line_of(error: &ScanError, text: &str) -> usize {
+    use ErrorKind as E;
+    let line = error.marker().line();
+    let end = || text.matches('\n').count() + 1;
+    match error.kind() {
+        E::UnclosedFlowCollection { .. } | E::UnclosedQuotedScalar => end(),
+        E::SimpleKeyExpected | E::TabInPlainScalar => {
+            let mut rest = text.lines().enumerate().skip(line);
+            rest.find(|(_, line)| !line.trim().is_empty())
+                .map_or_else(end, |(before, _)| before + 1)
+        }
+        _ => line,
+    }
 }
 
 fn syntax_class(kind: &ErrorKind) -> &'static str {

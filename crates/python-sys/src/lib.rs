@@ -7,10 +7,11 @@
 //! one that Python brings.
 
 use std::{
-    ffi::{CStr, CString, c_char},
+    ffi::{CStr, CString, OsStr, c_char, c_int},
     mem::MaybeUninit,
-    os::unix::ffi::OsStrExt,
+    os::unix::ffi::{OsStrExt, OsStringExt},
     path::Path,
+    process::ExitCode,
     ptr,
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -36,8 +37,9 @@ unsafe extern "C" {
     fn ferrmes_PyInit__sqlite3() -> *mut ffi::PyObject;
 }
 
-/// Starts Python. `executable` is the Python program of an environment: its packages are the ones that `import` finds,
-/// and it becomes `sys.executable`. The variables of the environment for Python, such as `PYTHONPATH`, have no effect.
+/// Starts Python. `executable` is the Python program in the folder `bin` of a complete Python: the modules in `lib`
+/// beside it are the ones that `import` finds, and it becomes `sys.executable`. The variables of the environment for
+/// Python, such as `PYTHONPATH`, have no effect.
 ///
 /// The calling thread does not hold Python afterwards. `pyo3::Python::attach` works from each thread.
 ///
@@ -47,6 +49,8 @@ unsafe extern "C" {
 pub fn start(executable: &Path) -> Result<(), StartError> {
     static STARTED: AtomicBool = AtomicBool::new(false);
 
+    let home = executable.ancestors().nth(2).unwrap_or(executable);
+    let home = CString::new(home.as_os_str().as_bytes())?;
     let executable = CString::new(executable.as_os_str().as_bytes())?;
     if STARTED.swap(true, Ordering::SeqCst) {
         return Err(StartError::StartedBefore);
@@ -61,11 +65,62 @@ pub fn start(executable: &Path) -> Result<(), StartError> {
             return Err(StartError::StartedBefore);
         }
         use_own_sqlite();
-        initialize(&executable)?;
+        initialize(&executable, &home)?;
         // `Py_InitializeFromConfig` leaves this thread attached. The other threads would wait for it forever.
         ffi::PyEval_SaveThread();
     }
     Ok(())
+}
+
+/// Runs the command `python` with the arguments of this process, and returns its exit code. It is the Python program of
+/// an environment, so that this process too has one SQLite.
+pub fn run_command() -> ExitCode {
+    // An argument of a process has no zero byte.
+    let arguments: Vec<_> = std::env::args_os()
+        .filter_map(|argument| CString::new(argument.into_vec()).ok())
+        .collect();
+    let mut pointers: Vec<_> = arguments
+        .iter()
+        .map(|argument| argument.as_ptr().cast_mut())
+        .collect();
+    let count = c_int::try_from(pointers.len()).unwrap_or(c_int::MAX);
+    pointers.push(ptr::null_mut());
+    #[expect(unsafe_code, reason = "the command of Python is a C function")]
+    // SAFETY: this is the start of the process, so nothing else runs Python. The texts and their list, which ends with
+    // a null as in C, live longer than the call, and Python does not write to them.
+    let code = unsafe {
+        use_own_sqlite();
+        ffi::Py_BytesMain(count, pointers.as_mut_ptr())
+    };
+    ExitCode::from(u8::try_from(code & 0xff).unwrap_or(1))
+}
+
+/// Ends the process now, as `os._exit` does. The usual end of a process first runs the last functions of each C library,
+/// and a thread of Python that still works then uses what they took away.
+pub fn exit_now(code: u8) -> ! {
+    #[expect(unsafe_code, reason = "a C function")]
+    // SAFETY: it takes each number and does not return.
+    unsafe {
+        libc::_exit(code.into())
+    }
+}
+
+/// Changes a variable of this process, or removes it. It waits for each thread that reads one with `std::env`. Before glibc
+/// 2.41, `setenv` of C can free the text that such a thread still reads, and Python calls `setenv` without this lock.
+///
+/// # Panics
+///
+/// Panics when `name` is empty or has a `=`, and when a text has a zero byte.
+pub fn set_variable(name: &OsStr, value: Option<&OsStr>) {
+    #[expect(unsafe_code, reason = "C code can read a variable without the lock")]
+    // SAFETY: code in Rust reads variables only through `std::env`, with its lock. A library in C that calls `getenv` while
+    // Python changes a variable has the same risk in Hermes, and nothing in this process can take it away.
+    unsafe {
+        match value {
+            Some(value) => std::env::set_var(name, value),
+            None => std::env::remove_var(name),
+        }
+    }
 }
 
 /// Puts the own `_sqlite3` into the list of the built-in modules, in the place of the one of Python. A Python that has
@@ -98,8 +153,8 @@ unsafe fn use_own_sqlite() {
     unsafe_code,
     reason = "the settings are C structures that Python fills"
 )]
-unsafe fn initialize(executable: &CStr) -> Result<(), StartError> {
-    // SAFETY: Python fills each structure before another call reads it, and copies the text of `executable`.
+unsafe fn initialize(executable: &CStr, home: &CStr) -> Result<(), StartError> {
+    // SAFETY: Python fills each structure before another call reads it, and copies both texts.
     unsafe {
         let mut before = MaybeUninit::uninit();
         ffi::PyPreConfig_InitIsolatedConfig(before.as_mut_ptr());
@@ -115,6 +170,11 @@ unsafe fn initialize(executable: &CStr) -> Result<(), StartError> {
             &raw mut (*config).program_name,
             executable.as_ptr(),
         );
+        if ffi::PyStatus_Exception(status) == 0 {
+            // Without it, Python takes the modules beside the libpython that this process has. A program that is not in
+            // the folder of ferrmes, such as a test, has the one of the build.
+            status = ffi::PyConfig_SetBytesString(config, &raw mut (*config).home, home.as_ptr());
+        }
         if ffi::PyStatus_Exception(status) == 0 {
             status = ffi::Py_InitializeFromConfig(config);
         }

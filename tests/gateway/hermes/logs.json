@@ -1002,7 +1002,8 @@
       ],
       "stderr": [
         "WARNING dotenv.main: python-dotenv could not parse statement starting at line",
-        "WARNING gateway.run: Shutdown context"
+        "WARNING gateway.run: Shutdown context",
+        "python-dotenv could not parse statement starting at line"
       ]
     }
   },

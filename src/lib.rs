@@ -11,8 +11,8 @@ pub mod startup_watchdog;
 
 use std::error::Error;
 
-pub use cli::Cli;
-pub use gateway::GatewayError;
+pub use cli::{Cli, Ended};
+pub use gateway::{GatewayError, end_gateway};
 
 /// The text of an error and of all errors that caused it.
 #[must_use]

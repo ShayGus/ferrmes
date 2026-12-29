@@ -6,7 +6,7 @@ use std::{
     fmt::Display,
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex},
     time::{Duration, Instant},
 };
 
@@ -18,6 +18,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
+use ferrmes_program_folder::Programs;
 use futures_util::{SinkExt, StreamExt, stream};
 use serde_json::{Value, json};
 use socket2::SockRef;
@@ -39,6 +40,8 @@ use tokio_tungstenite::{
 pub const PATIENCE: Duration = Duration::from_secs(60);
 /// The time between two looks at something that gives no signal.
 pub const A_MOMENT: Duration = Duration::from_millis(5);
+/// The last line of a start in the log. It comes after the state `running` and after the hooks of the start.
+pub const LAST_LINE: &str = "Press Ctrl+C to stop";
 
 /// The end of a test that waits for something that does not come.
 pub async fn soon<T>(work: impl Future<Output = T>) -> T {
@@ -256,7 +259,7 @@ impl Gateway {
         Self::start_with(model, "home", "", &[]).await
     }
 
-    /// Starts the program and waits until the control socket answers.
+    /// Starts the program and waits until its start is over.
     pub async fn start_with(
         model: &Model,
         home: &str,
@@ -277,7 +280,7 @@ impl Gateway {
             home,
             process,
         };
-        gateway.wait_for_the_socket().await;
+        gateway.wait_for_the_start().await;
         gateway
     }
 
@@ -286,7 +289,7 @@ impl Gateway {
         self.send_signal(rustix::process::Signal::TERM);
         self.wait().await;
         self.process = command(&self.home).spawn().unwrap();
-        self.wait_for_the_socket().await;
+        self.wait_for_the_start().await;
     }
 
     /// The gateway of a test that started the program itself.
@@ -298,10 +301,24 @@ impl Gateway {
         }
     }
 
-    /// Waits until the program takes connections. The file of the socket exists a moment before that.
-    pub async fn wait_for_the_socket(&self) {
+    /// Waits until the program takes connections and its start is over. The file of the socket exists a moment before
+    /// that.
+    pub async fn wait_for_the_start(&self) {
         soon(async {
-            while UnixStream::connect(self.socket_path()).await.is_err() {
+            while UnixStream::connect(self.socket_path()).await.is_err()
+                || self.state()["gateway_state"] == "starting"
+            {
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await;
+    }
+
+    /// Waits until the log of the gateway has this text.
+    pub async fn wait_for_the_log(&self, text: &str) {
+        let log = self.home.join("logs/gateway.log");
+        soon(async {
+            while !std::fs::read_to_string(&log).is_ok_and(|log| log.contains(text)) {
                 tokio::time::sleep(A_MOMENT).await;
             }
         })
@@ -338,6 +355,11 @@ impl Gateway {
 
     /// Sends one line to the control socket and returns the line that comes back.
     pub async fn control(&self, request: &Value) -> Value {
+        serde_json::from_str(&self.control_line(request).await).unwrap()
+    }
+
+    /// As [`Self::control`], but the answer is text. It is empty when the gateway ends without one.
+    pub async fn control_line(&self, request: &Value) -> String {
         soon(async {
             // No `await` before the line is sent: the gateway waits only two seconds for it, and the other parts
             // of a test can hold this thread.
@@ -348,7 +370,7 @@ impl Gateway {
             let mut socket = UnixStream::from_std(socket).unwrap();
             let mut reply = String::new();
             socket.read_to_string(&mut reply).await.unwrap();
-            serde_json::from_str(&reply).unwrap()
+            reply
         })
         .await
     }
@@ -442,9 +464,44 @@ pub async fn output_of(command: Command) -> (Option<i32>, String) {
     (output.status.code(), text)
 }
 
+/// The program in a folder with its Python, without which no gateway starts.
+pub fn program() -> &'static Path {
+    static PROGRAM: LazyLock<PathBuf> = LazyLock::new(|| {
+        let programs = Programs {
+            ferrmes: env!("CARGO_BIN_EXE_ferrmes").as_ref(),
+            python: env!("CARGO_BIN_EXE_ferrmes-python").as_ref(),
+        };
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("gateway-program");
+        ferrmes_program_folder::make(&folder, programs)
+            .unwrap()
+            .hermes()
+    });
+    &PROGRAM
+}
+
+/// A library for `LD_PRELOAD`, from a file in `tests/fixtures`. Its functions take the place of those of the C library.
+#[cfg(target_os = "linux")]
+pub fn compiled(folder: &Path, source: &str) -> PathBuf {
+    let library = folder.join(source).with_extension("so");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let compiled = Command::new("cc")
+        .args(["-Wall", "-Werror", "-shared", "-fPIC", "-o"])
+        .arg(&library)
+        .arg(fixtures.join(source))
+        .arg("-ldl")
+        .output()
+        .unwrap();
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+    library
+}
+
 /// The command that starts a gateway for a home, without the settings of the person who runs the tests.
 pub fn command(home: &Path) -> Command {
-    let mut command = for_home(home, Command::new(env!("CARGO_BIN_EXE_ferrmes")), true);
+    let mut command = for_home(home, Command::new(program()), true);
     command.arg("--quiet");
     command
 }
@@ -454,7 +511,7 @@ pub fn command(home: &Path) -> Command {
 pub fn command_with_umask(home: &Path, umask: &str, names_profile: bool) -> Command {
     let mut shell = Command::new("/bin/sh");
     shell.args(["-c", r#"umask "$0" && exec "$@""#, umask]);
-    shell.arg(env!("CARGO_BIN_EXE_ferrmes"));
+    shell.arg(program());
     for_home(home, shell, names_profile)
 }
 

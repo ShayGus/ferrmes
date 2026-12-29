@@ -8,6 +8,7 @@ publish.workspace = true
 links = "ferrmes-python"
 
 [dependencies]
+libc = "0.2.192"
 # The SQLite of rusqlite. The module _sqlite3 of Python is built and linked against the same one.
 libsqlite3-sys = { version = "0.41.0", features = ["bundled"] }
 pyo3-ffi.workspace = true
@@ -16,6 +17,7 @@ thiserror.workspace = true
 [dev-dependencies]
 pyo3.workspace = true
 rusqlite.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true
 
 [build-dependencies]

@@ -9,6 +9,7 @@ Single source of truth shared by CLI, TUI, gateway, dashboard, ``terminal_tool``
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any, Mapping, Optional
 
@@ -42,6 +43,11 @@ def _warn_legacy_terminal_key_once(key: str, message: str) -> None:
         return
     _WARNED_LEGACY_TERMINAL_KEYS.add(key)
     logger.warning(message)
+
+
+def terminal_env_value(value: Any) -> str:
+    """Encode a terminal config value for its ``TERMINAL_*`` env carrier."""
+    return json.dumps(value) if isinstance(value, (list, dict)) else str(value)
 
 
 def terminal_config_value_is_bridgeable(key: str, value: Any) -> bool:

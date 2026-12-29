@@ -3,7 +3,7 @@ use std::{collections::HashSet, fs, time::Duration};
 use rustix::fs::{CWD, Mode, mkfifoat};
 use serde_json::Value;
 
-use super::kit::{A_MOMENT, Gateway, Model, command};
+use super::kit::{A_MOMENT, Gateway, Model, command, program};
 
 fn answers() -> Value {
     serde_json::from_str(include_str!("hermes/disk-watchdog.json")).unwrap()
@@ -58,7 +58,7 @@ async fn disk_watchdog_managed_zero_disables_the_root_reserve() {
         .spawn()
         .unwrap();
     let mut gateway = Gateway::of(folder, home, process);
-    gateway.wait_for_the_socket().await;
+    gateway.wait_for_the_start().await;
     let expected = answers()["reserve"]["managed_off_exists"]
         .as_bool()
         .unwrap();
@@ -85,27 +85,6 @@ async fn disk_watchdog_managed_zero_disables_the_root_reserve() {
     assert!(log.contains(&warning), "{log}");
 }
 
-#[cfg(target_os = "linux")]
-fn disk_fault_library(folder: &std::path::Path) -> std::path::PathBuf {
-    let library = folder.join("disk_full.so");
-    let compiled = std::process::Command::new("cc")
-        .args(["-Wall", "-Werror", "-shared", "-fPIC", "-o"])
-        .arg(&library)
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/fixtures/disk_full.c"
-        ))
-        .arg("-ldl")
-        .output()
-        .unwrap();
-    assert!(
-        compiled.status.success(),
-        "{}",
-        String::from_utf8_lossy(&compiled.stderr)
-    );
-    library
-}
-
 // DISK-002: a failed gateway publication must report the CLI disk notice, not a raw I/O error.
 #[cfg(target_os = "linux")]
 #[tokio::test]
@@ -113,7 +92,7 @@ async fn disk_watchdog_gateway_reports_a_full_disk_when_it_cannot_publish_its_pi
     let folder = tempfile::tempdir().unwrap();
     let home = folder.path().join("home");
     fs::create_dir(&home).unwrap();
-    let library = disk_fault_library(folder.path());
+    let library = super::kit::compiled(folder.path(), "disk_full.c");
     let stderr = folder.path().join("stderr");
     let process = command(&home)
         .env("LD_PRELOAD", &library)
@@ -122,9 +101,7 @@ async fn disk_watchdog_gateway_reports_a_full_disk_when_it_cannot_publish_its_pi
         .spawn()
         .unwrap();
     let mut gateway = Gateway::of(folder, home, process);
-    let status = tokio::time::timeout(Duration::from_secs(10), gateway.wait())
-        .await
-        .expect("the gateway did not report the failed PID write");
+    let status = gateway.wait().await;
     assert_eq!(status.code(), Some(1));
     let expected = answers()["command"]["write_error"]
         .as_str()
@@ -140,7 +117,7 @@ async fn disk_watchdog_releases_the_reserve_when_opening_state_db_fills_the_disk
     let folder = tempfile::tempdir().unwrap();
     let home = folder.path().join("home");
     fs::create_dir(&home).unwrap();
-    let library = disk_fault_library(folder.path());
+    let library = super::kit::compiled(folder.path(), "disk_full.c");
     let reserve = home.join(".disk_reserve");
     ferrmes_storage::disk_space::Reserve::at(&home).ensure(1);
     assert!(reserve.exists());
@@ -150,9 +127,7 @@ async fn disk_watchdog_releases_the_reserve_when_opening_state_db_fills_the_disk
         .spawn()
         .unwrap();
     let mut gateway = Gateway::of(folder, home, process);
-    let status = tokio::time::timeout(Duration::from_secs(10), gateway.wait())
-        .await
-        .expect("the gateway did not report the failed database open");
+    let status = gateway.wait().await;
     assert_eq!(status.code(), Some(1));
     assert_eq!(reserve.exists(), answers()["store"]["reserve_exists"]);
 }
@@ -165,7 +140,7 @@ async fn disk_watchdog_arms_before_reading_the_active_profile() {
     fs::create_dir(&home).unwrap();
     mkfifoat(CWD, home.join("active_profile"), Mode::RUSR | Mode::WUSR).unwrap();
     // The kit names the default explicitly; this invocation must follow the sticky-profile path.
-    let process = std::process::Command::new(env!("CARGO_BIN_EXE_ferrmes"))
+    let process = std::process::Command::new(program())
         .args(["gateway", "run", "--quiet"])
         .env_clear()
         .env("HOME", folder.path())

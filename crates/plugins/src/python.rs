@@ -1,28 +1,37 @@
 use std::{
-    ffi::{CString, OsStr, OsString},
+    ffi::{CStr, CString, OsStr, OsString},
     fmt,
+    os::unix::ffi::OsStrExt,
+    panic,
     path::{Path, PathBuf},
     sync::{
-        Mutex, PoisonError,
+        Arc, Mutex, PoisonError,
         mpsc::{self, RecvTimeoutError},
     },
-    thread::{self, JoinHandle},
+    thread::{self, JoinHandle, ScopedJoinHandle},
     time::Duration,
 };
 
-use ferrmes_plugin_library::unpack;
+use ferrmes_plugin_library::ProgramFolder;
 use ferrmes_python_sys::StartError;
-use ferrmes_types::Wtf8Buf;
 use pyo3::{
-    exceptions::{PyException, PySystemExit},
+    exceptions::{
+        PyException, PyKeyboardInterrupt, PyNotImplementedError, PyRuntimeError, PySystemExit,
+        PyValueError,
+    },
     prelude::*,
     types::{PyCFunction, PyDict, PyTuple},
 };
 
 use crate::{
-    LOG, log,
-    settings::Settings,
-    value::{PythonText, Value},
+    discovery,
+    log::{self, path_text},
+    manifest::Manifest,
+    places::{Places, Source},
+    plugins::{Plugins, State},
+    settings::{Rules, Settings},
+    value::PythonText,
+    yaml,
 };
 
 const DEFAULT_TIMEOUT: f64 = 10.0;
@@ -36,354 +45,615 @@ static ABANDONED: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
 pub enum PluginError {
     #[error(transparent)]
     Start(#[from] StartError),
-    #[error("cannot write the library for plugins: {0}")]
-    Library(#[source] std::io::Error),
-    #[error("cannot start a thread for a plugin: {0}")]
-    Thread(#[source] std::io::Error),
+    #[error("the library for plugins of this ferrmes is missing: {path}", path = .0.display())]
+    NoLibrary(PathBuf),
+    #[error("the context of an event has no JSON form")]
+    Context(#[source] serde_json::Error),
     #[error("Python: {0}")]
     Python(#[from] PyErr),
 }
 
-/// The Python inside ferrmes, ready for plugins.
-#[derive(Debug)]
-pub struct Loader {
-    module: Py<PyModule>,
-}
-
-/// A plugin that is not loaded yet, with its `PluginManifest` for Python.
-pub(crate) struct Manifest {
-    /// YAML can give a value that is no text, and then no list in the settings means it.
-    pub(crate) name: Value,
-    pub(crate) key: Value,
-    pub(crate) kind: String,
-    pub(crate) version: String,
-    pub(crate) description: Value,
-    pub(crate) object: Py<PyAny>,
-}
-
-/// What the plugins of one home registered.
-pub(crate) struct Registry(Py<PyAny>);
-
-impl fmt::Debug for Registry {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_tuple("Registry").finish_non_exhaustive()
-    }
-}
-
-impl Registry {
-    /// The home without links. Hermes names the files of plugins below it.
-    pub(crate) fn real_home(&self) -> Result<PathBuf, PluginError> {
-        Python::attach(|python| Ok(self.0.getattr(python, "scope_key")?.extract(python)?))
+impl PluginError {
+    /// Python can print and log only an error of its own. In Hermes, the other failures are errors of Python too.
+    pub(crate) fn for_python(&self, python: Python<'_>) -> PyErr {
+        match self {
+            Self::Python(error) => error.clone_ref(python),
+            other => PyRuntimeError::new_err(other.to_string()),
+        }
     }
 
-    /// The name of the profile that leads to this home now. Hermes looks again before each plugin.
-    pub(crate) fn owner_home(&self) -> Result<OsString, PluginError> {
-        Python::attach(|python| Ok(self.0.call_method0(python, "owner_home")?.extract(python)?))
-    }
-
-    /// `ctx.has_plugin` finds this plugin from now on.
-    pub(crate) fn turned_on(&self, manifest: &Manifest) -> Result<(), PluginError> {
+    /// Whether Hermes goes on after it: `except Exception`. `KeyboardInterrupt` and `SystemExit` end the program.
+    #[must_use]
+    pub fn is_exception(&self) -> bool {
         Python::attach(|python| {
-            self.0
-                .call_method1(python, "turned_on", (&manifest.object,))?;
+            self.for_python(python)
+                .is_instance_of::<PyException>(python)
+        })
+    }
+
+    /// Whether it is a `SystemExit` or a `KeyboardInterrupt`. [`Loader::exit_of`] says how such a program ends.
+    #[must_use]
+    pub fn is_exit(&self) -> bool {
+        Python::attach(|python| {
+            let error = self.for_python(python);
+            error.is_instance_of::<PySystemExit>(python)
+                || error.is_instance_of::<PyKeyboardInterrupt>(python)
+        })
+    }
+}
+
+/// What the program with this Python was started with.
+#[derive(Clone, Debug)]
+pub struct Surroundings {
+    /// `sys.argv`: the name of the program and its arguments.
+    pub command: Vec<OsString>,
+    /// The new value of `HERMES_HOME`, when the command line names a profile.
+    pub home: Option<PathBuf>,
+    /// The lowest level that some log takes, as a number of `logging`: 10 for DEBUG, 20 for INFO, 30 for WARNING.
+    pub log_level: u8,
+}
+
+/// A line that code in Python writes with `logging`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LogLine {
+    pub level: i64,
+    /// Such as `WARNING`, or `Level 25`.
+    pub level_name: String,
+    pub logger: String,
+    pub text: String,
+    /// The lines below it, such as a traceback. Empty when there are none.
+    pub details: String,
+}
+
+type ReadRules = dyn Fn(&Path) -> Rules + Send + Sync;
+
+/// The Python inside ferrmes, ready for plugins. A clone uses the same Python.
+#[derive(Clone)]
+pub struct Loader {
+    pub(crate) module: Arc<Py<PyModule>>,
+    /// `hooks.py`.
+    pub(crate) hooks: Arc<Py<PyModule>>,
+    /// `loop_watchdog.py`.
+    pub(crate) loop_watchdog: Arc<Py<PyModule>>,
+    read_rules: Arc<ReadRules>,
+}
+
+impl fmt::Debug for Loader {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Loader")
+            .field("module", &self.module)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Loader {
+    /// Starts Python, which a process can do once. It uses the Python and the library of the folder. The calling thread
+    /// is the main thread of Python from now on, so it must not end before the program.
+    ///
+    /// `read_rules` gets a home, and gives the rules for its plugins. The loader asks again for each search, because the
+    /// files of the home can change. `write` gets each line of the log, also those of plugins.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the folder has another library than this program, and when Python or the library does not
+    /// start.
+    pub fn start(
+        folder: &ProgramFolder,
+        surroundings: Surroundings,
+        read_rules: impl Fn(&Path) -> Rules + Send + Sync + 'static,
+        write: impl Fn(LogLine) + Send + Sync + 'static,
+    ) -> Result<Self, PluginError> {
+        let library = folder.library();
+        if !library.is_dir() {
+            return Err(PluginError::NoLibrary(library));
+        }
+        ferrmes_python_sys::start(&folder.python())?;
+        Python::attach(|python| {
+            // The folder lets Python find it. Before it, a name of Hermes that the library does not have gives no clear
+            // error.
+            python.import("ferrmes_library")?;
+            let module = |code, file: &CStr, name: &CStr| {
+                let code = CString::new(code).map_err(StartError::from)?;
+                Ok::<_, PluginError>(PyModule::from_code(python, &code, file, name)?)
+            };
+            let Surroundings {
+                command,
+                home,
+                log_level,
+            } = surroundings;
+            let environment = module(
+                include_str!("environment.py"),
+                c"environment.py",
+                c"ferrmes_plugin_environment",
+            )?;
+            let change = |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+                let (name, value): (Vec<u8>, Option<Vec<u8>>) = arguments.extract()?;
+                let value = value.as_deref().map(OsStr::from_bytes);
+                ferrmes_python_sys::set_variable(OsStr::from_bytes(&name), value);
+                Ok::<_, PyErr>(())
+            };
+            let change = PyCFunction::new_closure(python, None, None, change)?;
+            // `os.environ` takes only text, and a `PathBuf` arrives as a `pathlib.Path`.
+            environment.call_method1("prepare", (home.map(PathBuf::into_os_string), change))?;
+            // Each one imports those before it.
+            module(
+                include_str!("manifests.py"),
+                c"manifests.py",
+                c"ferrmes_plugin_manifests",
+            )?;
+            module(
+                include_str!("catalog.py"),
+                c"catalog.py",
+                c"ferrmes_plugin_catalog",
+            )?;
+            module(
+                include_str!("activation.py"),
+                c"activation.py",
+                c"ferrmes_plugin_activation",
+            )?;
+            let manager = module(
+                include_str!("manager.py"),
+                c"manager.py",
+                c"ferrmes_plugin_manager",
+            )?;
+            let loader = module(
+                include_str!("loader.py"),
+                c"loader.py",
+                c"ferrmes_plugin_loader",
+            )?;
+            module(include_str!("turn.py"), c"turn.py", c"ferrmes_plugin_turn")?;
+            let write = move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+                let (level, level_name, logger, text, details) = arguments.extract()?;
+                let line = LogLine {
+                    level,
+                    level_name,
+                    logger,
+                    text,
+                    details,
+                };
+                // A log on a slow terminal must not stop the plugins that do not write.
+                arguments.py().detach(|| write(line));
+                Ok::<_, PyErr>(())
+            };
+            let write = PyCFunction::new_closure(python, None, None, write)?;
+            loader.call_method1("connect", (command, log_level, write))?;
+            let hooks = module(
+                include_str!("hooks.py"),
+                c"hooks.py",
+                c"ferrmes_gateway_hooks",
+            )?;
+            let loop_watchdog = module(
+                include_str!("loop_watchdog.py"),
+                c"loop_watchdog.py",
+                c"ferrmes_loop_watchdog",
+            )?;
+            let loader = Self {
+                module: Arc::new(loader.unbind()),
+                hooks: Arc::new(hooks.unbind()),
+                loop_watchdog: Arc::new(loop_watchdog.unbind()),
+                read_rules: Arc::new(read_rules),
+            };
+            loader.serve(&manager)?;
+            Ok(loader)
+        })
+    }
+
+    /// Gives `manager.py` the functions that it needs from Rust.
+    fn serve(&self, manager: &Bound<'_, PyModule>) -> PyResult<()> {
+        let reader = Arc::clone(&self.read_rules);
+        let read_settings = move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+            let home: PathBuf = arguments.get_item(0)?.extract()?;
+            let names: Vec<String> = arguments.get_slice(1, arguments.len()).extract()?;
+            let rules = arguments.py().detach(|| reader(&home));
+            rules.settings.value(&names).map(yaml::object).transpose()
+        };
+        manager.setattr(
+            "read_settings",
+            PyCFunction::new_closure(manager.py(), None, None, read_settings)?,
+        )?;
+        let searcher = self.clone();
+        let search = move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+            let (manager,) = arguments.extract()?;
+            let python = arguments.py();
+            python
+                .detach(|| searcher.search(&Plugins { manager }))
+                .map_err(|error| error.for_python(python))
+        };
+        manager.setattr(
+            "search",
+            PyCFunction::new_closure(manager.py(), None, None, search)?,
+        )?;
+        Ok(())
+    }
+
+    /// The plugins of this home. The first call for a home finds none: [`Plugins::discover`] loads them.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the own code in Python fails.
+    pub fn plugins(&self, home: &Path) -> Result<Plugins, PluginError> {
+        Python::attach(|python| {
+            let function = self.module.getattr(python, "get_plugin_manager")?;
+            let manager = self
+                .module
+                .call_method1(python, "with_home", (home, function))?;
+            Ok(Plugins { manager })
+        })
+    }
+
+    /// Keeps a copy of the `config.yaml` of this home, which has no mistake, and removes the oldest copies. The log says what
+    /// goes wrong.
+    ///
+    /// Hermes: `backup_config` in `hermes_cli/config_backups.py`.
+    pub fn back_up_settings(&self, home: &Path) {
+        Python::attach(|python| {
+            let function = self.module.getattr(python, "backup_config");
+            let result = function.and_then(|function| {
+                let arguments = (home, function, home.join("config.yaml"), "good");
+                self.module.call_method1(python, "with_home", arguments)
+            });
+            report(python, result);
+        });
+    }
+
+    pub(crate) fn rules(&self, home: &Path) -> Rules {
+        (self.read_rules)(home)
+    }
+
+    /// Finds the plugins as [`Plugins::discover`] does, in a thread that is only for this. After an error, which the log or
+    /// stderr has then, the next call of [`Plugins::discover`] tries again.
+    ///
+    /// Hermes: `start_background_plugin_discovery` in `hermes_cli/plugins.py`.
+    pub fn discover_in_background(&self, plugins: &Plugins) {
+        const NAME: &str = "plugin-discovery";
+        let discover = |python: Python<'_>| {
+            let result = self
+                .module
+                .call_method1(python, "discover_in_background", (NAME, &plugins.manager))
+                .map(drop)
+                .map_err(PluginError::from);
+            if let Err(error) = &result
+                && !error.is_exception()
+            {
+                self.print_failure(error);
+            }
+            result
+        };
+        let (result, logger, text) = thread::scope(|scope| {
+            // Python forgets the name of a thread that did not begin in Python as soon as its outermost `attach` ends.
+            let thread = thread::Builder::new()
+                .name(NAME.to_owned())
+                .spawn_scoped(scope, || Python::attach(discover));
+            match thread.map(ScopedJoinHandle::join) {
+                Ok(Ok(result)) => (result, log::LOADER, "background plugin discovery failed"),
+                Ok(Err(panic)) => panic::resume_unwind(panic),
+                Err(_) => (
+                    Err(no_new_thread().into()),
+                    log::PROGRAM,
+                    "plugin discovery failed at CLI startup",
+                ),
+            }
+        });
+        if let Err(error) = result
+            && error.is_exception()
+        {
+            self.log_failure(logger, log::WARNING, text, &error);
+        }
+    }
+
+    /// From now on, the log says after each new load of these plugins how many channels of the gateway have their functions.
+    /// `count_channels` gives the number of channels at that moment. Each call adds one more line.
+    ///
+    /// Hermes: `_subscribe_plugin_rewire` in `gateway/run_plugin_rewire.py`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the own code in Python fails.
+    pub fn tell_of_channels(
+        &self,
+        plugins: &Plugins,
+        count_channels: impl Fn() -> usize + Send + Sync + 'static,
+    ) -> Result<(), PluginError> {
+        Python::attach(|python| {
+            let count = move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+                arguments.py().detach(&count_channels)
+            };
+            let count = PyCFunction::new_closure(python, None, None, count)?;
+            self.module
+                .call_method1(python, "tell_of_channels", (&plugins.manager, count))?;
             Ok(())
         })
     }
 
-    /// The places of these manifests in the order of their keys.
-    pub(crate) fn sorted_by_key(&self, objects: &[&Py<PyAny>]) -> Result<Vec<usize>, PluginError> {
-        Python::attach(|python| {
-            Ok(self
-                .0
-                .call_method1(python, "sorted_by_key", (objects,))?
-                .extract(python)?)
-        })
-    }
-
-    pub(crate) fn hooks(&self) -> Result<Vec<(Value, usize)>, PluginError> {
-        Python::attach(|python| {
-            Ok(self
-                .0
-                .call_method0(python, "hook_counts")?
-                .extract(python)?)
-        })
-    }
-}
-
-/// How the time for one plugin ended.
-enum Outcome {
-    Returned(PyResult<bool>),
-    TooLate(String),
-}
-
-impl Loader {
-    /// Starts Python, which a process can do once. `python` is the program of a Python environment with the packages of
-    /// [`ferrmes_plugin_library::REQUIREMENTS`]. The library for plugins goes into a folder below `folder`.
+    /// Answers the verb `reload-plugins` of the control socket: unloads the plugins of the home, and finds and loads them
+    /// again. `parameters` are those of the request, as JSON, and `adapters` is the number of channels that the gateway has.
+    /// The inner result has the answer as JSON, or the error for the client.
     ///
     /// # Errors
     ///
-    /// Returns an error when the library cannot be written, and when Python or the library does not start.
-    pub fn start(python: &Path, folder: &Path) -> Result<Self, PluginError> {
-        let library = unpack(folder).map_err(PluginError::Library)?;
-        ferrmes_python_sys::start(python)?;
+    /// Returns an error when a plugin raises what is no `Exception`, such as a `KeyboardInterrupt`. The client gets no
+    /// answer then, and [`Self::fail_connection`] says what else it does.
+    pub fn reload(
+        &self,
+        home: &Path,
+        parameters: &str,
+        adapters: usize,
+    ) -> Result<Result<String, String>, PluginError> {
         Python::attach(|python| {
-            python
-                .import("sys")?
-                .getattr("path")?
-                .call_method1("insert", (0, library.as_os_str()))?;
-            // Before it, a name of Hermes that the library does not have gives no clear error.
-            python.import("ferrmes_library")?;
-            let code = CString::new(include_str!("loader.py")).map_err(StartError::from)?;
-            let module =
-                PyModule::from_code(python, &code, c"loader.py", c"ferrmes_plugin_loader")?;
-            let write = PyCFunction::new_closure(python, None, None, write_log)?;
-            module.call_method1("send_log_to", (write,))?;
-            Ok(Self {
-                module: module.unbind(),
-            })
+            let answer =
+                self.module
+                    .call_method1(python, "answer_reload", (home, parameters, adapters))?;
+            let (is_done, text): (bool, PythonText) = answer.extract(python)?;
+            let text = text.0.to_string();
+            Ok(if is_done { Ok(text) } else { Err(text) })
         })
     }
 
-    pub(crate) fn registry(&self, home: &Path) -> Result<Registry, PluginError> {
+    /// Writes a line with the traceback of the error. `logger` is the name in Hermes, and `level` is the number that
+    /// Python has for it.
+    pub fn log_failure(&self, logger: &str, level: u8, text: &str, error: &PluginError) {
         Python::attach(|python| {
-            Ok(Registry(self.module.call_method1(
-                python,
-                "Registry",
-                (home,),
-            )?))
-        })
+            let arguments = (logger, level, text, error.for_python(python));
+            let result = self.module.call_method1(python, "log_failure", arguments);
+            report(python, result);
+        });
     }
 
-    /// Reads one `plugin.yaml` with the code of Hermes. A file that is wrong gives a warning in the log and no plugin.
-    pub(crate) fn manifest(
-        &self,
-        home: &OsStr,
-        file: &Path,
-        folder: &Path,
-        category: &OsStr,
-    ) -> Result<Option<Manifest>, PluginError> {
+    /// Prints the traceback of an error that ends the program.
+    pub fn print_error(&self, error: &PluginError) {
+        Python::attach(|python| error.for_python(python).print(python));
+    }
+
+    /// Prints the error as Python does when it ends a thread.
+    fn print_failure(&self, error: &PluginError) {
         Python::attach(|python| {
-            let object = self.module.call_method1(
-                python,
-                "read_manifest",
-                (home, file, folder, category),
-            )?;
-            if object.is_none(python) {
-                return Ok(None);
-            }
-            let (name, key, description, kind, version) = self
-                .module
-                .call_method1(python, "description", (&object,))?
-                .extract(python)?;
-            Ok(Some(Manifest {
-                name,
-                key,
-                kind,
-                version,
-                description,
-                object,
-            }))
-        })
+            let arguments = (error.for_python(python),);
+            let result = self.module.call_method1(python, "print_failure", arguments);
+            report(python, result);
+        });
     }
 
-    /// The manifests that count, in the order in which Hermes looks at them. A later one with the same key wins.
-    pub(crate) fn winners(&self, manifests: Vec<Manifest>) -> Result<Vec<Manifest>, PluginError> {
-        self.choose("winners", manifests)
-    }
-
-    /// The order in which the plugins load: first those that another one needs.
-    pub(crate) fn load_order(
-        &self,
-        manifests: Vec<Manifest>,
-    ) -> Result<Vec<Manifest>, PluginError> {
-        self.choose("load_order", manifests)
-    }
-
-    /// The manifests at the places that a function of `loader.py` gives.
-    fn choose(
-        &self,
-        function: &str,
-        manifests: Vec<Manifest>,
-    ) -> Result<Vec<Manifest>, PluginError> {
-        let places = Python::attach(|python| {
-            let objects: Vec<_> = manifests.iter().map(|manifest| &manifest.object).collect();
+    /// Deletes the plugins that an earlier gateway still used when the person removed them.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the folder with them cannot be read.
+    pub fn sweep_pending_deletes(&self, home: &Path) -> Result<(), PluginError> {
+        Python::attach(|python| {
             self.module
-                .call_method1(python, function, (objects,))?
-                .extract::<Vec<usize>>(python)
-        })?;
-        let mut manifests: Vec<_> = manifests.into_iter().map(Some).collect();
-        Ok(places
-            .into_iter()
-            .filter_map(|place| manifests.get_mut(place)?.take())
-            .collect())
+                .call_method1(python, "sweep_pending_deletes", (home,))?;
+            Ok(())
+        })
     }
 
-    /// Imports a plugin and calls its `register(ctx)`. The inner result has its hooks, or why it did not load.
+    /// Writes what the plugins printed. It waits for a plugin that holds stdout, so not each caller can wait for it.
+    pub fn flush(&self) {
+        Python::attach(|python| report(python, self.module.call_method0(python, "flush")));
+    }
+
+    /// Loads a plugin, and notes what became of it: runs its code, or takes the parts of a package without code.
     pub(crate) fn load(
         &self,
-        registry: &Registry,
+        plugins: &Plugins,
         manifest: &Manifest,
+        rules: &Rules,
+    ) -> Result<(), PluginError> {
+        let home = plugins.owner_home()?;
+        log::debug(&[
+            "Loading plugin '".as_ref(),
+            manifest.key.text(),
+            "' (source=".as_ref(),
+            manifest.source.as_str().as_ref(),
+            ", kind=".as_ref(),
+            manifest.kind.as_str().as_ref(),
+            ", path=".as_ref(),
+            &path_text(&manifest.path),
+            ")".as_ref(),
+        ])?;
+        if manifest.is_package {
+            return Python::attach(|python| {
+                let arguments = (home, &manifest.object, &plugins.manager);
+                self.module
+                    .call_method1(python, "load_package", arguments)?;
+                Ok(())
+            });
+        }
+        let is_on = self.load_code(plugins, manifest, &home, &rules.settings)?;
+        if !is_on && matches!(manifest.source, Source::User | Source::Project) {
+            self.name_the_copy(&home, manifest, &rules.places)?;
+        }
+        Ok(())
+    }
+
+    /// `warn_if_override`: this plugin replaced a built-in one, and now none of them works.
+    fn name_the_copy(
+        &self,
+        home: &OsStr,
+        manifest: &Manifest,
+        places: &Places,
+    ) -> Result<(), PluginError> {
+        let built_in = discovery::built_in(self, home, places)?;
+        if built_in.iter().any(|twin| twin.key == manifest.key) {
+            log::write(
+                log::OVERRIDES,
+                log::WARNING,
+                &[
+                    "Your copy of '".as_ref(),
+                    manifest.key.text(),
+                    "' at ".as_ref(),
+                    &path_text(&manifest.path),
+                    " is off. Delete or rename that folder to use the built-in copy.".as_ref(),
+                ],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Runs `tools.py` of a built-in platform. The tools that send something work before the platform itself loads.
+    pub(crate) fn load_client_tools(
+        &self,
+        plugins: &Plugins,
+        manifest: &Manifest,
+    ) -> Result<(), PluginError> {
+        let home = plugins.owner_home()?;
+        Python::attach(|python| {
+            self.module.call_method1(
+                python,
+                "register_client_tools",
+                (home, &manifest.object, &plugins.manager),
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Imports a plugin and calls its `register(ctx)`. Returns whether the plugin is on.
+    fn load_code(
+        &self,
+        plugins: &Plugins,
+        manifest: &Manifest,
+        home: &OsStr,
         settings: &Settings,
-    ) -> Result<Result<Vec<Value>, Wtf8Buf>, PluginError> {
-        let home = registry.owner_home()?;
-        let refused: Option<PythonText> = Python::attach(|python| {
-            self.module
-                .call_method1(python, "requires_hermes_error", (&manifest.object,))?
-                .extract(python)
-        })?;
-        if let Some(PythonText(reason)) = refused {
+    ) -> Result<bool, PluginError> {
+        if let Some(reason) = self.fit_error(manifest)? {
             log::warn(&[
                 "Plugin '".as_ref(),
                 manifest.key.text(),
                 "' skipped: ".as_ref(),
                 &reason,
-            ]);
-            return Ok(Err(reason));
+            ])?;
+            plugins.record(manifest, State::Off(reason))?;
+            return Ok(false);
         }
-        let context = Python::attach(|python| {
-            self.module
-                .call_method1(python, "PluginContext", (&manifest.object, &registry.0))
+        let (load, needs_own_process) = Python::attach(|python| {
+            let arguments = (home, &manifest.object, &plugins.manager);
+            let load = self.module.call_method1(python, "Load", arguments)?;
+            let needs_own_process = load.getattr(python, "needs_own_process")?.extract(python)?;
+            Ok::<_, PyErr>((load, needs_own_process))
         })?;
-        let outcome = if settings.own_process {
-            Outcome::TooLate(
-                "ferrmes does not have plugins.isolation: host of Hermes v1.0.8 yet".into(),
-            )
+        let result = if needs_own_process {
+            Err(PyNotImplementedError::new_err(
+                "ferrmes does not have plugins.isolation: host of Hermes v1.0.8 yet",
+            ))
         } else {
-            self.run(manifest, home, &context, settings)?
+            self.run(manifest, &load, settings)?
         };
-        let dispose = || Python::attach(|python| context.call_method0(python, "dispose"));
-        let error = match outcome {
-            Outcome::Returned(Ok(true)) => {
-                let hooks = Python::attach(|python| {
-                    context.call_method0(python, "loaded")?.extract(python)
-                })?;
-                return Ok(Ok(hooks));
-            }
-            Outcome::Returned(Ok(false)) => {
-                log::warn(&[
-                    "Plugin '".as_ref(),
-                    manifest.name.text(),
-                    "' has no register() function".as_ref(),
-                ]);
-                return Ok(Err("no register() function".into()));
-            }
-            Outcome::Returned(Err(error)) => {
-                let is_failure = Python::attach(|python| {
-                    error.is_instance_of::<PyException>(python)
-                        || error.is_instance_of::<PySystemExit>(python)
-                });
-                if !is_failure {
-                    return Err(error.into());
-                }
-                // Before the text of the error: it is code of the plugin, and can fail too.
-                dispose()?;
-                Python::attach(|python| {
-                    self.module
-                        .call_method1(python, "load_error_text", (error.value(python),))?
-                        .extract::<PythonText>(python)
-                })?
-                .0
-            }
-            Outcome::TooLate(error) => {
-                dispose()?;
-                error.into()
-            }
-        };
-        log::warn(&[
-            "Failed to load plugin '".as_ref(),
-            manifest.name.text(),
-            "': ".as_ref(),
-            &error,
-        ]);
-        Ok(Err(error))
+        Python::attach(|python| {
+            let is_on = matches!(result, Ok(true));
+            match result {
+                Ok(true) => load.call_method0(python, "succeed"),
+                Ok(false) => load.call_method0(python, "end_without_register"),
+                Err(error) => load.call_method1(python, "fail", (error.value(python),)),
+            }?;
+            Ok(is_on)
+        })
     }
 
-    /// Gives the plugin a thread of its own and waits for it, but not longer than the settings say.
+    /// Gives the plugin a thread of its own and waits for it, but not longer than the settings say. The inner result is that
+    /// of the plugin, and false when it has no `register`.
     fn run(
         &self,
         manifest: &Manifest,
-        home: OsString,
-        context: &Py<PyAny>,
+        load: &Py<PyAny>,
         settings: &Settings,
-    ) -> Result<Outcome, PluginError> {
-        let timeout = self.load_timeout(settings)?;
-        let (function, argument) = Python::attach(|python| {
-            let function = self.module.getattr(python, "import_and_register")?;
-            Ok::<_, PyErr>((function, context.clone_ref(python)))
-        })?;
-        let work = move || {
-            Python::attach(|python| {
-                function
-                    .call1(python, (home, argument))?
-                    .extract::<bool>(python)
-            })
+    ) -> Result<PyResult<bool>, PluginError> {
+        let run_here = |method| {
+            Python::attach(|python| load.call_method0(python, method)?.extract::<bool>(python))
         };
-        if timeout.is_zero() {
-            return Ok(Outcome::Returned(work()));
+        if Python::attach(|python| load.getattr(python, "is_inside")?.extract(python))? {
+            return Ok(run_here("run_inside"));
+        }
+        let seconds = self.load_timeout(settings)?;
+        if seconds <= 0.0 {
+            return Ok(run_here("run_here"));
         }
         let mut abandoned = ABANDONED.lock().unwrap_or_else(PoisonError::into_inner);
         abandoned.retain(|thread| !thread.is_finished());
-        if abandoned.len() >= MOST_ABANDONED {
-            return Ok(Outcome::TooLate(format!(
+        let is_full = abandoned.len() >= MOST_ABANDONED;
+        drop(abandoned);
+        if is_full {
+            return self.too_late(&format!(
                 "not loaded: {MOST_ABANDONED} abandoned plugin loader thread(s) are still running \
                  (plugins.load_timeout_seconds); restart Hermes to retry"
-            )));
+            ));
         }
-        drop(abandoned);
 
+        let name = format!("plugin-load:{}", manifest.key);
         let (sender, receiver) = mpsc::channel();
-        let thread = thread::Builder::new()
-            .name(format!("plugin-load:{}", manifest.key))
+        let its_load = Python::attach(|python| load.clone_ref(python));
+        // Rust takes no name with a NUL, so only Python gets it.
+        let thread = thread::Builder::new().spawn(move || {
+            let result = Python::attach(|python| {
+                its_load
+                    .call_method1(python, "run_in_thread", (name,))?
+                    .extract::<bool>(python)
+            });
             // The receiver is gone when the plugin returns too late.
-            .spawn(move || drop(sender.send(work())))
-            .map_err(PluginError::Thread)?;
+            drop(sender.send(result));
+        });
+        let Ok(thread) = thread else {
+            return Ok(Err(no_new_thread()));
+        };
+        // Only `.nan` in the settings has no duration. As in Hermes, the plugin fails and its thread goes on.
+        let Ok(timeout) = Duration::try_from_secs_f64(seconds) else {
+            let text = "Invalid value NaN (not a number)";
+            return Ok(Err(PyValueError::new_err(text)));
+        };
         // A caller that holds Python would stop the plugin that it waits for.
         let answer = Python::attach(|python| python.detach(move || receiver.recv_timeout(timeout)));
         match answer {
-            Ok(result) => Ok(Outcome::Returned(result)),
-            Err(RecvTimeoutError::Disconnected) => Ok(Outcome::TooLate(
-                "the thread of the plugin ended without a result".into(),
-            )),
+            Ok(result) => Ok(result),
+            Err(RecvTimeoutError::Disconnected) => Ok(Err(PyRuntimeError::new_err(
+                "the thread of the plugin ended without a result",
+            ))),
             Err(RecvTimeoutError::Timeout) => {
-                Python::attach(|python| context.call_method0(python, "abandon"))?;
+                Python::attach(|python| load.call_method0(python, "abandon"))?;
                 ABANDONED
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .push(thread);
-                Ok(Outcome::TooLate(format!(
+                self.too_late(&format!(
                     "load timed out after {}s (import + register() never returned)",
-                    self.short_number(timeout.as_secs_f64())?
-                )))
+                    self.short_number(seconds)?
+                ))
             }
         }
     }
 
-    /// `_resolve_plugin_load_timeout`. Zero means that the plugin has all the time that it wants.
-    fn load_timeout(&self, settings: &Settings) -> Result<Duration, PluginError> {
+    fn too_late(&self, reason: &str) -> Result<PyResult<bool>, PluginError> {
+        Python::attach(|python| {
+            let module = self.module.bind(python);
+            let error = module.call_method1("PluginLoadTimeout", (reason,))?;
+            Ok(Err(PyErr::from_value(error)))
+        })
+    }
+
+    /// `_resolve_plugin_load_timeout`, in seconds. Zero means that the plugin has all the time that it wants.
+    fn load_timeout(&self, settings: &Settings) -> Result<f64, PluginError> {
         const NAME: &str = "plugins.load_timeout_seconds";
         let mut seconds = DEFAULT_TIMEOUT;
-        if let Some(value) = &settings.load_timeout {
-            match value.to_float() {
-                None => {
-                    tracing::warn!(target: LOG, "{NAME} is not a number; using default {DEFAULT_TIMEOUT}s");
-                }
+        // Hermes judges it again for each plugin, and warns each time.
+        if let Some(value) = settings.value(&["load_timeout_seconds"]) {
+            let wanted = value.to_float();
+            let text = self.short_number(wanted.unwrap_or_default())?;
+            let line = match wanted {
+                None => format!("{NAME} is not a number; using default {DEFAULT_TIMEOUT}s"),
                 Some(wanted) if wanted < 0.0 => {
-                    let wanted = self.short_number(wanted)?;
-                    tracing::warn!(target: LOG, "{NAME}={wanted} is negative; using default {DEFAULT_TIMEOUT}s");
+                    format!("{NAME}={text} is negative; using default {DEFAULT_TIMEOUT}s")
                 }
                 Some(wanted) if wanted > LONGEST_TIMEOUT => {
-                    let wanted = self.short_number(wanted)?;
-                    tracing::warn!(target: LOG, "{NAME}={wanted} exceeds max {LONGEST_TIMEOUT}s; clamping");
                     seconds = LONGEST_TIMEOUT;
+                    format!("{NAME}={text} exceeds max {LONGEST_TIMEOUT}s; clamping")
                 }
-                Some(wanted) => seconds = wanted,
+                Some(wanted) => {
+                    seconds = wanted;
+                    String::new()
+                }
+            };
+            if !line.is_empty() {
+                log::warn(&[line.as_str().as_ref()])?;
             }
         }
-        // Only `.nan` in the settings has no duration.
-        Ok(
-            Duration::try_from_secs_f64(seconds)
-                .unwrap_or(Duration::from_secs_f64(DEFAULT_TIMEOUT)),
-        )
+        Ok(seconds)
     }
 
     /// The text of `%g` in Python.
@@ -397,14 +667,14 @@ impl Loader {
     }
 }
 
-/// Takes a line that the copied code of Hermes writes with `logging`, with the number of its level. A line with half of a
-/// surrogate pair is an error, and `LogHandler` prints it.
-fn write_log(arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>) -> PyResult<()> {
-    let (level, line): (u8, String) = arguments.extract()?;
-    match level {
-        40.. => tracing::error!(target: LOG, "{line}"),
-        30.. => tracing::warn!(target: LOG, "{line}"),
-        _ => tracing::info!(target: LOG, "{line}"),
+/// The error of `threading.Thread.start` when the system gives no thread.
+fn no_new_thread() -> PyErr {
+    PyRuntimeError::new_err("can't start new thread")
+}
+
+/// Python prints an error of the log itself, so only a failure of `loader.py` gets here.
+pub(crate) fn report(python: Python<'_>, result: PyResult<Py<PyAny>>) {
+    if let Err(error) = result {
+        error.print(python);
     }
-    Ok(())
 }

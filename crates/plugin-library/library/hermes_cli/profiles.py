@@ -5,6 +5,7 @@
 
 import contextlib
 import json
+import logging
 import os
 import re
 import shlex
@@ -17,7 +18,7 @@ from agent.file_safety import HOME_CREDENTIAL_DIRS
 from hermes_cli.home_data_layout import CREDENTIAL_STORE_DIRS, HOME_ENV_FILES, SECRET_CACHE_STORES
 from hermes_cli.profiles_remove import delete_incomplete_message
 from hermes_cli.profiles_export_scrub import GATEWAY_CONNECTION_STORES as _GATEWAY_CONNECTION_STORES
-from hermes_cli.profiles_run_elsewhere import own_profile_dir_when_unlistable
+from hermes_cli.profiles_run_elsewhere import own_profile_dir_when_unlistable, without_profiles_run_elsewhere
 from hermes_constants import (
     PROFILE_ID_RE,
     named_profile_delete_incomplete,
@@ -25,8 +26,10 @@ from hermes_constants import (
     named_profile_is_live,
     profile_layout_root,
 )
+from hermes_cli.config_backend import config_cache_version
 from hermes_cli.profiles_cache import _cached_profile_read, json_safe_dumps
 
+logger = logging.getLogger(__name__)
 _PROFILE_ID_RE = PROFILE_ID_RE  # legacy alias; hermes_constants.PROFILE_ID_RE is canonical
 # OS credential dirs (file_safety.HOME_CREDENTIAL_DIRS) + direnv .envrc (_BLOCKED_PROJECT_ENV_BASENAMES).
 _OS_CREDENTIAL_STORES = (*HOME_CREDENTIAL_DIRS, ".envrc")
@@ -393,6 +396,114 @@ def write_profile_meta(
     # See #51356.
     from utils import atomic_yaml_write
     atomic_yaml_write(path, existing, sort_keys=False)
+
+
+#: One signature/result per home: the webhook and
+#: api-server callers run :func:`profiles_to_serve` per inbound request, so the reader
+#: must not re-parse a profile's config.yaml every time.
+_STANDALONE_MEMO: dict[str, tuple[Optional[tuple], Optional[bool]]] = {}
+_STANDALONE_WARNED = False
+_STANDALONE_DEFAULT_WARNING = (
+    "gateway.standalone is ignored on the default profile: it is the host gateway")
+
+
+def profile_is_standalone(home: Path) -> bool:
+    """Does ``home``'s own config.yaml opt this profile out of the host multiplexer
+    (``gateway.standalone: true``)? Memoised by file signature. The DEFAULT profile is
+    never standalone — it IS the host — and warns once per process if the key is set there."""
+    global _STANDALONE_WARNED
+    from hermes_yaml import YAMLError
+
+    home = Path(home)
+    cfg_path = home / "config.yaml"
+    key = str(home)
+    try:
+        signature = config_cache_version(cfg_path)
+    except FileNotFoundError:
+        signature = None
+    except OSError as exc:
+        signature = ("stat-error", exc.errno)
+        if _STANDALONE_MEMO.get(key) != (signature, False):
+            logger.warning("Cannot read gateway.standalone from %s (%s); treating as not standalone",
+                           cfg_path, type(exc).__name__)
+        _STANDALONE_MEMO[key] = (signature, False)
+        return False
+    cached = _STANDALONE_MEMO.get(key)
+    if cached is not None and cached[0] == signature and cached[1] is not None:
+        return cached[1]
+    value = None
+    if signature is not None:
+        from hermes_cli.config import read_user_config_raw
+        try:
+            cfg = read_user_config_raw(cfg_path) or {}
+        except (YAMLError, OSError, UnicodeError) as exc:
+            if cached is None or cached[0] != signature:
+                logger.warning("Cannot read gateway.standalone from %s (%s); treating as not standalone",
+                               cfg_path, type(exc).__name__)
+            # Access can recover without changing the signature. None retains the
+            # warning receipt without caching a transient failure as config.
+            _STANDALONE_MEMO[key] = (signature, False if isinstance(exc, YAMLError) else None)
+            return False
+        if isinstance(cfg.get("gateway"), dict):
+            value = cfg["gateway"].get("standalone")
+    result = _standalone_truthy(value)
+    if home == _get_default_hermes_home():
+        if result and not _STANDALONE_WARNED:
+            logger.warning(_STANDALONE_DEFAULT_WARNING)
+            _STANDALONE_WARNED = True
+        result = False
+    _STANDALONE_MEMO[key] = (signature, result)
+    return result
+
+
+def _standalone_truthy(value: object) -> bool:
+    """``gateway.standalone`` truthiness via the shared bool parser; only the
+    ``gateway:`` section's ``standalone`` key is read (no top-level alias)."""
+    from utils.booleans import parse_bool_token
+    if isinstance(value, str):
+        return parse_bool_token(value) is True
+    return bool(value)
+
+
+def parked_marker_path(home: Path) -> Path:
+    return Path(home) / "gateway.parked"
+
+
+def profile_is_parked(home: Path) -> bool:
+    """Marker contents are deliberately irrelevant, including for provisioning."""
+    return parked_marker_path(home).exists()
+
+
+_parked_default_warned: set[Path] = set()
+
+
+def profiles_to_serve(multiplex: bool, *, include_standalone: bool = False, include_parked: bool = False,
+                      include_run_elsewhere: bool = False) -> list[tuple[str, Path]]:
+    """``(profile_name, hermes_home)`` pairs a gateway should serve — the single chokepoint
+    for "which profiles does the inbound gateway handle".
+
+    ``multiplex=False``: exactly one entry for the *active* profile (byte-for-byte the
+    historical single-profile behavior; name is ``"default"`` or the named profile's id).
+    ``multiplex=True``: default plus every live named profile under ``profiles/`` (tombstoned
+    and parked profiles skipped). Pure directory read: never creates a profile dir (#94590).
+
+    Named profiles that authored ``gateway.standalone: true`` are skipped because they opted
+    out of the host multiplexer; a ``gateway.parked`` marker (``hermes -p X gateway stop``) skips
+    a profile the host would otherwise serve; a profile a plugin runs elsewhere (default included,
+    ``profiles_run_elsewhere``) is never served here. Callers enumerating INSTALLED profiles pass
+    the ``include_*`` flags they need; serving/ticking callers pass none."""
+    active = get_active_profile_name() or "default"
+    default = _get_default_hermes_home()
+    if profile_is_parked(default) and default not in _parked_default_warned:
+        logger.warning("Ignoring gateway.parked for the default profile; stop the host gateway instead")
+        _parked_default_warned.add(default)
+    if not multiplex:
+        return [(active, get_profile_dir(active))]
+    serve: list[tuple[str, Path]] = [("default", default)]
+    serve.extend((entry.name, entry) for entry in _iter_named_profile_dirs()
+                 if (include_standalone or not profile_is_standalone(entry))
+                 and (include_parked or not profile_is_parked(entry)))
+    return serve if include_run_elsewhere else without_profiles_run_elsewhere(serve)
 
 
 def get_active_profile(root: Path | None = None) -> str:

@@ -13,6 +13,79 @@ and an ``__init__.py`` exposing ``register(ctx)``. Plugins register callbacks fo
 
 from __future__ import annotations
 
+# From here to the next line of dashes: the own version of ferrmes, from own/hermes_cli/plugins.py.
+# The functions with "Hermes:" in their text are from Hermes Agent v1.0.8, with small changes.
+# Copyright (c) 2025 Nous Research. MIT License: see HERMES-LICENSE.
+#
+# The loader of ferrmes makes `ferrmes_plugin_manager` before a plugin can call these functions. The library works without
+# the loader too, so each function imports it itself.
+
+
+def discover_plugins(force: bool = False) -> None:
+    """Finds and loads the plugins of the active home, once. `force` unloads all of them and does it again."""
+    from ferrmes_plugin_manager import get_plugin_manager
+
+    get_plugin_manager().discover_and_load(force=force)
+
+
+def _delivery_manager():
+    """The plugins of the active home. It searches for them if nobody did before."""
+    from ferrmes_plugin_manager import delivery_manager
+
+    return delivery_manager()
+
+
+def _resolve_hook_callback_timeout() -> float:
+    """How many seconds a function of a plugin has: `plugins.hook_callback_timeout`. Zero means all the time that it wants.
+
+    Hermes: hermes_cli/plugins.py.
+    """
+    from ferrmes_plugin_manager import read_settings
+    from hermes_cli.plugins_dispatch import _HOOK_CALLBACK_TIMEOUT_SECS, _MAX_HOOK_CALLBACK_TIMEOUT_SECS, logger
+    from hermes_constants import get_hermes_home
+
+    default = _HOOK_CALLBACK_TIMEOUT_SECS
+    try:
+        value = read_settings(str(get_hermes_home()), "hook_callback_timeout")
+        if value is None:
+            return default
+        timeout = float(value)
+    except (TypeError, ValueError):
+        logger.warning("plugins.hook_callback_timeout is not a number; using default %gs", default)
+        return default
+    except Exception:
+        return default
+    if timeout < 0:
+        logger.warning("plugins.hook_callback_timeout=%g is negative; using default %gs", timeout, default)
+        return default
+    if timeout > _MAX_HOOK_CALLBACK_TIMEOUT_SECS:
+        logger.warning("plugins.hook_callback_timeout=%g exceeds max %gs; clamping", timeout, _MAX_HOOK_CALLBACK_TIMEOUT_SECS)
+        return _MAX_HOOK_CALLBACK_TIMEOUT_SECS
+    return timeout
+
+
+def hook_unused_nowait(hook_name: str) -> bool:
+    """Whether the plugins of the active home are loaded and none has this hook. It never waits: while a search runs, the
+    answer is False."""
+    from ferrmes_plugin_manager import get_plugin_manager
+
+    manager = get_plugin_manager()
+    if not manager.discovery_lock.acquire(blocking=False):
+        return False
+    try:
+        return manager.discovered and not manager.has_hook(hook_name)
+    finally:
+        manager.discovery_lock.release()
+
+
+def iter_hook_callbacks(hook_name: str) -> tuple:
+    """The functions of a hook. It does not search for plugins."""
+    from ferrmes_plugin_manager import get_plugin_manager
+
+    return get_plugin_manager().iter_hook_callbacks(hook_name)
+# ----------------------------------------------------------------------------------------------------
+
+from typing import Any
 from utils import env_var_enabled
 from hermes_cli.plugins_manifest import PluginManifest, parse_manifest_file
 from hermes_cli.plugins_state import _plugin_settings_entry
@@ -138,5 +211,56 @@ VALID_HOOKS: set[str] = {
 # Hooks whose directive the shell-hook response parser has no channel for. VALID_HOOKS doubles as
 # the shell-hook allow-list, so these are refused loudly instead of having output silently ignored.
 SHELL_UNSUPPORTED_HOOKS: set[str] = {"transform_api_error_classification", "pre_background_review"}
+
+
+def invoke_hook(hook_name: str, **kwargs: Any) -> list[Any]:
+    """Invoke a lifecycle hook (lazy-discovers first); return non-``None`` callback results.
+
+    Hot-path / observer hooks in ``_HOOK_TIMEOUT_BOUNDED_HOOKS`` and the policy hook ``pre_tool_call`` are
+    bounded by ``plugins.hook_callback_timeout`` (default 30s). On timeout the worker is abandoned (not
+    joined) so we do not reintroduce the #6622 hang. Timed-out or still-running ``pre_tool_call`` callbacks
+    fail closed with a block directive; other bounded hooks fail open (skip).
+    Ensures plugins are discovered on first invocation so callers in processes that never explicitly call
+    ``discover_plugins()`` (gateway platform events, TUI slash workers, query mode, cron) still fire
+    callbacks registered by user plugins (tracking #64178).
+    """
+    return _delivery_manager().invoke_hook(hook_name, **kwargs)
+
+
+async def ainvoke_hook(hook_name: str, **kwargs: Any) -> list[Any]:
+    """:func:`invoke_hook` for callers on an event loop: ``async def`` callbacks are awaited
+    there instead of bridged through a helper thread (see ``PluginManager.ainvoke_hook``)."""
+    return await _delivery_manager().ainvoke_hook(hook_name, **kwargs)
+
+
+def invoke_middleware(kind: str, **kwargs: Any) -> list[Any]:
+    """Invoke registered middleware callbacks (lazy-discovers like :func:`invoke_hook`).
+
+    Lazy-discovers plugins on first use — same delivery-parity guarantee as :func:`invoke_hook` (tracking
+    #64178).
+    """
+    return _delivery_manager().invoke_middleware(kind, **kwargs)
+
+
+def has_middleware(kind: str) -> bool:
+    """True when middleware is registered for ``kind``; lazy-discovers first since callers gate
+    :func:`invoke_middleware` on it.
+
+    Lazy-discovers first: callers use this as a gate before :func:`invoke_middleware`, so a pre-discovery
+    ``False`` here would silently skip delivery on surfaces that never ran discovery (#64178).
+    """
+    manager = _delivery_manager()
+    method = getattr(manager, "has_middleware", None)
+    if callable(method):
+        return bool(method(kind))
+    return bool(getattr(manager, "_middleware", {}).get(kind))
+
+
+def has_hook(hook_name: str) -> bool:
+    """True when a loaded plugin handles a hook (lazy-discovers first, like :func:`has_middleware`).
+
+    Lazy-discovers first — same gate-before-invoke rationale as :func:`has_middleware` (tracking #64178).
+    """
+    return _delivery_manager().has_hook(hook_name)
 
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

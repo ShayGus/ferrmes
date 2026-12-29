@@ -16,6 +16,8 @@ from utils.env import env_float, env_int, env_var_enabled, is_truthy_value, norm
 from utils.files import (
     atomic_json_write,
     atomic_replace,
+    atomic_roundtrip_yaml_save,
+    atomic_roundtrip_yaml_update,
     atomic_write_text,
     atomic_yaml_write,
     fast_safe_load,
@@ -25,6 +27,7 @@ from utils.files import (
     load_yaml_file_readonly,
     mkstemp_beside,
     publish_new_file,
+    racy_content_digest,
     read_json_or_empty,
     unlink_files_older_than,
 )

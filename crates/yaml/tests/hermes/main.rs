@@ -29,6 +29,18 @@ fn each_text_has_the_value_of_hermes() {
     );
 }
 
+/// The warning of Hermes about a mistake in `config.yaml` names its line: `format_config_parse_failure` in
+/// `hermes_cli/config_read_errors.py`.
+#[test]
+fn each_mistake_is_at_the_line_that_hermes_names() {
+    let cases: Vec<String> = from_str(include_str!("mistake_cases.json")).unwrap();
+    let lines: Vec<Option<usize>> = from_str(include_str!("mistakes.json")).unwrap();
+    assert_eq!(cases.len(), lines.len());
+    for (text, line) in cases.iter().zip(lines) {
+        assert_eq!(safe_load(text).unwrap_err().line(text), line, "{text:?}");
+    }
+}
+
 /// Hermes reads these texts, or refuses them with another error. The owner accepts that ferrmes refuses them, but no
 /// other value without an error: decision `ferrmes-mma.29`.
 #[test]

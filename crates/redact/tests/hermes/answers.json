@@ -5137,5 +5137,8 @@
 "{\"private_\u212aey\": \"Zq7mW2...6pD1\"}",
 "{'my_priva\u00a6TE_key': 'abc123'}",
 "{'my_priva\u00a6TE_key': '***'}",
-"{\"my_priva\u00a6TE_key\": \"Zq7mW2...6pD1\"}"
+"{\"my_priva\u00a6TE_key\": \"Zq7mW2...6pD1\"}",
+"2026-12-25 10:10:24,667 WARNING gateway.run: a plugin failed\nTraceback (most recent call last):\n  File \"/home/user/plugin.py\", line 3, in register\nValueError: key sk-pro...6pD1\n2026-12-\u00a625_10:10:25,000 ERROR other: a false event and a tab end\n12:00:2026-07-\u00a609_12:00:00",
+"2026-12-25 10:10:24,667 WARNING gateway.run: failed\n2026-12-\u00a625_10:10:25 https://mcp.example.com/mcp?token=***&page=2\n[REDACTED PRIVATE KEY]\n",
+"2026-12-25 10:10:24,667 WARNING gateway.run: failed\nGET /hook?password=***\nsk-proj-\u00a6Zq7mW2xV\u00a69rT4kL8v\u00a6B3nH6pD1\u00a6Zq7mW2xV\u00a69rT4kL8v\u00a6B3nH6pD1"
 ]

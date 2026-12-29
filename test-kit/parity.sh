@@ -8,7 +8,9 @@ set -eu
 # Match Hermes CI so test homes are not group-writable.
 umask 022
 kit=$(dirname "$(readlink -f "$0")")
-cargo build --release --locked --manifest-path "$kit/../Cargo.toml"
+cargo build --release --locked --workspace --manifest-path "$kit/../Cargo.toml"
+# A gateway starts only in a folder with its Python.
+program=$("$kit/../target/release/ferrmes-program-folder" "$kit/../target/program")
 HKIT_BRIDGE_COMMAND=$(cargo test --locked --lib --no-run --message-format=json --manifest-path "$kit/../Cargo.toml" |
     python3 -I -c 'import json, sys
 for line in map(json.loads, sys.stdin):
@@ -20,7 +22,7 @@ trap 'rm -rf "$out"' EXIT
 
 run() { # SET VENV CHECKOUT
     new=$kit/venv-parity-$1
-    "$kit/make_env.sh" "$2" "$new" "$3" "$kit/../target/release/ferrmes"
+    "$kit/make_env.sh" "$2" "$new" "$3" "$program"
     rm -f "$new/results.jsonl" "$new/run.log"
     touch "$new/results.jsonl"
     for batch in 10 1; do

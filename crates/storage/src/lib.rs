@@ -55,7 +55,7 @@ pub use messages::{
     view::{ShownMessage, has_notes},
 };
 pub use notices::{Notices, RECOVERY_GUIDE, StorageFailure, cause_in, failure_details};
-pub use options::{DatabaseSettings, StoreOptions, expand_variables, profile_option};
+pub use options::{DatabaseSettings, StoreOptions, expand_texts, expand_variables, profile_option};
 pub use recovery::{
     CopyProgress, Recovery, RecoveryError, RecoveryReport, inspect_for_recovery, recover,
     with_user_home,

@@ -87,6 +87,14 @@ struct Run {
     force: bool,
 }
 
+/// How a command ended.
+#[derive(Debug)]
+pub enum Ended {
+    Command(ExitCode),
+    /// The process has to end with [`crate::end_gateway`].
+    Gateway(u8),
+}
+
 struct ProcessGuard;
 
 impl Drop for ProcessGuard {
@@ -118,28 +126,32 @@ impl Cli {
     ///
     /// # Errors
     ///
-    /// Returns a [`GatewayError`] when the gateway cannot start.
-    pub async fn run(self) -> Result<ExitCode, GatewayError> {
+    /// Returns a [`GatewayError`] when the gateway cannot start. The process has to end with [`crate::end_gateway`] then.
+    pub async fn run(self) -> Result<Ended, GatewayError> {
         let home = HomeSources::from_env(self.profile);
         let result = match self.command {
-            Command::Gateway(Gateway::Run(options)) => return run_gateway(home, options).await,
-            Command::Sessions(options) => return Ok(options.run(home).await),
-            Command::Doctor(options) => return Ok(options.run(home).await),
+            Command::Gateway(Gateway::Run(options)) => {
+                return run_gateway(home, options).await.map(Ended::Gateway);
+            }
+            Command::Sessions(options) => Ok(options.run(home).await),
+            Command::Doctor(options) => Ok(options.run(home).await),
             Command::WhatsApp(options) => match home.setup_path().await {
-                Ok(path) => return Ok(options.run(path).await),
-                Err(error) => error,
+                Ok(path) => Ok(options.run(path).await),
+                Err(error) => Err(error),
             },
             Command::Webhook(options) => match home.setup_path().await {
-                Ok(path) => return Ok(options.run(path).await),
-                Err(error) => error,
+                Ok(path) => Ok(options.run(path).await),
+                Err(error) => Err(error),
             },
         };
-        eprintln!("Error: {result}");
-        Ok(ExitCode::FAILURE)
+        Ok(Ended::Command(result.unwrap_or_else(|error| {
+            eprintln!("Error: {error}");
+            ExitCode::FAILURE
+        })))
     }
 }
 
-async fn run_gateway(home: HomeSources, options: Run) -> Result<ExitCode, GatewayError> {
+async fn run_gateway(home: HomeSources, options: Run) -> Result<u8, GatewayError> {
     let level_of_stderr = match (options.quiet, options.verbose) {
         (true, _) => LevelFilter::OFF,
         (false, 0) => LevelFilter::WARN,

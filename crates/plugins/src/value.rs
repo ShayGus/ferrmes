@@ -1,7 +1,11 @@
 use std::fmt;
 
 use ferrmes_types::{Wtf8, Wtf8Buf};
-use pyo3::{exceptions::PyValueError, prelude::*, types::PyString};
+use pyo3::{
+    exceptions::PyValueError,
+    prelude::*,
+    types::{PyBytes, PyString},
+};
 
 /// What a plugin gives where Hermes expects a text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,5 +61,15 @@ impl<'py> FromPyObject<'_, 'py> for PythonText {
         Wtf8Buf::from_bytes(bytes.extract()?)
             .map(Self)
             .map_err(|_| PyValueError::new_err("the text of Python has no WTF-8 form"))
+    }
+}
+
+impl<'py> IntoPyObject<'py> for &PythonText {
+    type Target = PyAny;
+    type Output = Bound<'py, PyAny>;
+    type Error = PyErr;
+
+    fn into_pyobject(self, python: Python<'py>) -> PyResult<Self::Output> {
+        PyBytes::new(python, self.0.as_bytes()).call_method1("decode", ("utf-8", "surrogatepass"))
     }
 }

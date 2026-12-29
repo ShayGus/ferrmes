@@ -1,0 +1,29 @@
+# Copied from Hermes Agent v1.0.8, file hermes_cli/config_backend_selection.py.
+# Copyright (c) 2025 Nous Research. MIT License: see HERMES-LICENSE.
+# copy_library.py made this file. Do not change it by hand.
+"""The config backend kind this process selects, decided after the deployment bootstrap.
+
+A module of its own, not a function on ``hermes_cli.config_backend``: ``hermes update`` rewrites a
+source checkout under a long-lived process (a REPL, a TUI backend) that already holds the older
+``config_backend``, and a caller it imports from the new tree later (``pm.plugins_state``) must ask
+that module only for names older releases define too. This module is new, so such a process loads it
+from the new tree.
+"""
+
+from __future__ import annotations
+
+import os
+
+
+def selected_backend_name() -> str:
+    """The backend kind ``HERMES_CONFIG_BACKEND`` selects (default ``file``), without constructing it.
+
+    Decided after the deployment bootstrap: a ``.env`` can select a remote backend that the process
+    env does not name yet, so the process env alone can call a remote deployment file-backed.
+    """
+    from hermes_cli import config_backend
+
+    config_backend._ensure_bootstrap_env()
+    return os.environ.get(config_backend.BACKEND_ENV, "").strip().lower() or config_backend.FileBackend.name
+
+__import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

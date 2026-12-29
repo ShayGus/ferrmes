@@ -124,10 +124,14 @@ pub(super) struct Ownership {
     state_mode: u32,
     /// The state file could not be written the last time.
     has_failed: AtomicBool,
+    /// The start is over.
+    is_ready: AtomicBool,
     /// The gateway waits for its turns, and then it stops.
     is_draining: AtomicBool,
     /// Somebody asked for a restart. The program that watches the gateway starts it again.
     wants_restart: AtomicBool,
+    /// Why a watchdog ends the process now.
+    given_up: OnceLock<String>,
     session_store: OnceLock<SessionStore>,
 }
 
@@ -152,8 +156,10 @@ impl Ownership {
             state_path: home.path().join("gateway_state.json"),
             state_mode: FOR_A_STATE_FILE & !umask(),
             has_failed: AtomicBool::new(false),
+            is_ready: AtomicBool::new(false),
             is_draining: AtomicBool::new(false),
             wants_restart: AtomicBool::new(false),
+            given_up: OnceLock::new(),
             session_store: OnceLock::new(),
         }
     }
@@ -163,6 +169,15 @@ impl Ownership {
         let process = ProcessRecord::of_this_process(home);
         Self::without_lock(home, process)
             .announce_the_end("startup_failed", Some(exit_reason.to_owned()));
+    }
+
+    /// The next states say that the start is over.
+    pub(super) fn end_the_start(&self) {
+        self.is_ready.store(true, Relaxed);
+    }
+
+    pub(super) fn is_ready(&self) -> bool {
+        self.is_ready.load(Relaxed)
     }
 
     /// The next states say that the gateway waits for its turns.
@@ -182,6 +197,11 @@ impl Ownership {
         self.wants_restart.load(Relaxed)
     }
 
+    /// The next states say that a watchdog ends the process. A chat that ends in this moment cannot change that.
+    pub(super) fn give_up(&self, reason: &str) {
+        self.given_up.get_or_init(|| reason.to_owned());
+    }
+
     pub(super) fn process(&self) -> &ProcessRecord {
         &self.process
     }
@@ -189,12 +209,16 @@ impl Ownership {
     pub(super) fn status(&self, active_agents: usize) -> RuntimeStatus {
         RuntimeStatus {
             process: self.process.clone(),
-            gateway_state: if self.is_draining() {
+            gateway_state: if self.given_up.get().is_some() {
+                "degraded"
+            } else if self.is_draining() {
                 "draining"
-            } else {
+            } else if self.is_ready() {
                 "running"
+            } else {
+                "starting"
             },
-            exit_reason: None,
+            exit_reason: self.given_up.get().cloned(),
             restart_requested: self.wants_restart(),
             active_agents,
             active_work: None,
@@ -215,10 +239,7 @@ impl Ownership {
 
     /// Writes that the gateway is not ready yet.
     pub(super) fn announce_the_start(&self) {
-        self.publish(&RuntimeStatus {
-            gateway_state: "starting",
-            ..self.status(0)
-        });
+        self.publish(&self.status(0));
     }
 
     /// Writes the state file. As in Hermes, the gateway goes on when that does not work. Returns whether it worked.

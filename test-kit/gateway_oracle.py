@@ -15,6 +15,10 @@
     gateway_oracle.py HERMES CASES records                      judges the records of a first gateway in the JSON file
     gateway_oracle.py HERMES CASES limits                       reads what model servers say about their limits
     gateway_oracle.py HERMES CASES numbers [PART OF A NAME]     reads each value as a time and as the size of the log
+    gateway_oracle.py HERMES CASES plugins [PART OF A NAME]     starts gateways with plugins in their homes
+    gateway_oracle.py HERMES CASES hooks [PART OF A NAME]       starts gateways with hooks in their homes
+    gateway_oracle.py HERMES CASES rights [PART OF A NAME]      starts gateways with a plugin that asks for a right
+    gateway_oracle.py HERMES CASES looks                        reads config.yaml again and again, with a clock of its own
 
 HERMES is the Hermes source directory. See test-kit/README.md, "Answers for the gateway in Rust",
 for the test environment and how to save a complete set of answers.
@@ -27,6 +31,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import sqlite3
@@ -41,12 +46,14 @@ from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from random import Random
+from types import SimpleNamespace
 
 HERMES, CASES, PART, *ARGUMENTS = sys.argv[1:]
 COMMAND = [str(Path(sys.executable).with_name("hermes")), "--profile", "default", "gateway", "run"]
 # The first start of Hermes in a new home takes long. More of them at the same time do not end sooner.
 AT_THE_SAME_TIME = 4
 PATIENCE = 120
+HALF_OF_A_PAIR = "<half of a pair>"
 # Each home gets thousands of files. A small /tmp in memory cannot hold them.
 WORK = Path.home() / ".cache" / "ferrmes-gateway-oracle"
 CONFIG = """\
@@ -105,6 +112,10 @@ EVENTS = {
     ("tui_gateway.ws", "ws parse error peer"),
 }
 
+# The lines of the gateway that `plugins` looks for. The first three show how far the start is.
+START_LINES = ("INFO gateway.control_socket: Gateway control socket listening", "INFO gateway.run: Starting Hermes Gateway",
+               "INFO gateway.run: Press Ctrl+C to stop", "WARNING gateway.run: plugin discovery failed at gateway startup")
+
 
 def start_time(pid):
     return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19])
@@ -130,6 +141,11 @@ class Run:
             (self.home / "gateway_state.json").chmod(int(mode, 8))
         if text := case.get("dotenv"):
             self.write_settings(".env", text, case.get("dotenv_is"))
+        for name, text in case.get("files", {}).items():
+            (self.home / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.home / name).write_text(text.replace("HOME/", f"{self.home}/"))
+        for name in case.get("read_only", []):
+            (self.home / name).chmod(0o555)
         if case.get("log_is_a_file"):
             (self.home / "logs").touch()
         if case.get("managed"):
@@ -158,6 +174,7 @@ class Run:
             self.shown = folder / "link"
             self.shown.symlink_to(self.home)
         self.errors = folder / "errors"
+        self.wait_until_settled()
         with self.output.open("w") as output, self.errors.open("w") as errors:
             self.process = self.start(case.get("options", []), {}, output, errors)
 
@@ -170,24 +187,34 @@ class Run:
         if kind == "closed":
             path.chmod(0)
 
+    def wait_until_settled(self):
+        """Hermes reads a file again that was less than two seconds old at the last time, see `mtime_is_racy` in `utils/files.py`."""
+        if self.case.get("settles"):
+            time.sleep(max(0, (self.home / "config.yaml").stat().st_ctime + 2.1 - time.time()))
+
     def start(self, options, env, output, errors=subprocess.DEVNULL):
         env = {"PATH": f"{self.bin}:{Path(COMMAND[0]).parent}:/usr/bin:/bin", "HOME": str(self.user),
                "TMPDIR": str(self.user), "XDG_CONFIG_HOME": str(self.user / "config"),
                "HERMES_HOME": str(self.shown), "LANG": "C.UTF-8", "HERMES_DISABLE_LAZY_INSTALLS": "1",
                **self.case.get("env", {}), **env}
+        env = {name: value.replace("HOME/", f"{self.home}/") for name, value in env.items()}
         command = [COMMAND[0], *COMMAND[3:]] if "profile" in self.case else COMMAND
         return subprocess.Popen([*command, *options], env=env, stdin=subprocess.DEVNULL, stdout=output,
                                 stderr=errors, umask=int(self.case.get("umask", "022"), 8))
 
     def control(self, verb, **params):
         """Sends one request to the control socket. Returns nothing if the gateway does not listen yet."""
+        return self.request({"protocol": 1, "verb": verb, "params": params}, 10)
+
+    def request(self, request, patience=PATIENCE):
+        """Sends any request to the control socket. Returns nothing if no answer comes."""
         pointer = self.home / "gateway.sock.path"
         try:
             path = pointer.read_text() if pointer.exists() else str(self.home / "gateway.sock")
             with socket.socket(socket.AF_UNIX) as client:
-                client.settimeout(10)
+                client.settimeout(patience)
                 client.connect(path)
-                client.sendall(json.dumps({"protocol": 1, "verb": verb, "params": params}).encode() + b"\n")
+                client.sendall(json.dumps(request).encode() + b"\n")
                 return json.loads(client.makefile().readline())
         except OSError, ValueError:
             return None
@@ -449,6 +476,13 @@ def in_firsts(cases):
             env = case.get("env", {}) | {"HERMES_GATEWAY_LOCK_DIR": str(first.locks)}
             run = Run(Path(folder), case | {"env": env})
             try:
+                if name := case.get("signal"):
+                    begin = time.monotonic()
+                    while b"Replacing existing gateway" not in read(run.home / "logs" / "agent.log"):
+                        if time.monotonic() - begin > PATIENCE:
+                            raise RuntimeError("it does not replace the first one")
+                        time.sleep(0.1)
+                    run.process.send_signal(getattr(signal, name))
                 run.wait_until_ready()
                 found = {"stays": True} | first.left()
                 run.process.send_signal(signal.SIGINT)
@@ -1166,12 +1200,15 @@ def in_limits(cases):
 
 
 def events_of(text):
-    """The level, the name and the first words of each line, without the names and numbers of this run."""
+    """The level, the name and the first words of each line, without the names and numbers of this run. A warning from before
+    the log is open has only its words."""
     line = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ([A-Z]+)( \[[^]]+\])? ([^ :]+): (.*)")
     found = [line.fullmatch(one) for one in text.splitlines()]
     found = [(level, " [chat]" if chat else "", name, re.split(r"\b[0-9a-f]{32}\b|[=:#(0-9/~]", words)[0].strip())
              for level, chat, name, words in (match.groups() for match in found if match)]
-    return sorted({f"{level}{chat} {name}: {words}" for level, chat, name, words in found if (name, words) in EVENTS})
+    first = "python-dotenv could not parse statement starting at line"
+    return sorted({f"{level}{chat} {name}: {words}" for level, chat, name, words in found if (name, words) in EVENTS}
+                  | {first for one in text.splitlines() if one.startswith(first)})
 
 
 async def ask_for_the_log(run, case, outage):
@@ -1233,6 +1270,203 @@ def in_logs(cases):
             return found | {"events": {name: events_of(text) for name, text in texts.items()}}
 
     return at_the_same_time(answer, cases)
+
+
+def lines_of_plugins(text, loggers, counts=False):
+    """The lines of these loggers without their time, and the lines that say how far the start of the gateway is."""
+    line = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ([A-Z][A-Za-z0-9 ]*? ([^ :]+): .*)")
+    found, is_known, is_stderr = [], True, counts
+    for one in text.splitlines():
+        if one.endswith(" WARNING gateway.run: No messaging platforms enabled."):
+            # It never has more lines. An error that Python prints below it is one of its own.
+            counts = is_stderr
+            continue
+        if match := line.fullmatch(one):
+            start = next((start for start in START_LINES if match[1].startswith(start)), None)
+            if match[1].endswith("hook(s) loaded"):
+                start = match[1]
+            counts, is_known, one = match[2] in loggers or start is not None, True, start or match[1]
+        if one.startswith("[plugins] "):
+            counts = is_known = True  # HERMES_PLUGINS_DEBUG=1 writes it. The lines of an error can come after it.
+        if one.startswith("Last-known-good backup "):
+            # Before it has a log, Hermes prints this each time when a part of it reads the settings.
+            counts = False
+        if one.startswith("Thread 0x"):
+            # The other threads are not the same in ferrmes. An empty line is above each one.
+            is_known = False
+            if found and not found[-1]:
+                found.pop()
+            continue
+        # In a traceback, only the places in the home are the same in ferrmes.
+        if one.startswith('  File "'):
+            is_known = one.startswith('  File "HOME')
+        # A line without a time belongs to the line before it.
+        if counts and (is_known or not one.startswith("  ")):
+            found.append(re.sub(r"(fd=|^\((?=\d+ more threads))\d+", r"\1N", one))
+    return found
+
+
+def of_the_watchdog(home):
+    """What the watchdog of the loop left in the home: the parts that are the same in each run."""
+    text = (home / "logs" / "gateway-shutdown-watchdog.log").read_text().replace(str(home), "HOME")
+    header, *lines = text.splitlines()
+    header = json.loads(header)
+    snapshot = header.pop("snapshot")
+    ledger = json.loads((home / "state" / "gateway.lifecycle.json").read_text())
+    return {
+        "header": {name: header[name] for name in ("event", "delay_s", "monitored_loop_thread_name")},
+        "names": sorted(header), "snapshot": sorted(snapshot),
+        "strikes": [snapshot["strikes"], snapshot["probe_interval_s"]],
+        "lines": [line for line in lines if line.startswith(("---", '  File "HOME'))],
+        "ledger": {name: ledger[name] for name in ("phase", "exit_code", "exit_reason")},
+        "knows_the_memory": ("host_memory_pressure" in ledger
+                             and ledger["host_memory_pressure"] == snapshot["host_memory_pressure"]),
+        "restart_requested": json.loads((home / "gateway_state.json").read_text())["restart_requested"],
+    }
+
+
+async def open_a_chat(run):
+    client = await Client.connect(run)
+    assert "session_id" in await client.call("session.create", request_id="a chat", source="cli", cwd="/")
+    await client.socket.close()
+
+
+def copies_of_the_settings(home, case):
+    """The copies of a good `config.yaml`, with their last line, and their rights without those of the group, which come from
+    the umask of the person who runs this. A new copy has the time in its name."""
+    old = [Path(name).name for name in case["files"]]
+    found = [*home.glob("config.yaml.*"), *home.glob("backups/config/*")]
+    rights = lambda path: oct(path.stat().st_mode & 0o707) if case["copies"] == "with rights" else ""
+    files = [[str(path.relative_to(home)) if path.name in old else "a new copy", rights(path),
+              path.read_text().splitlines()[-1]] for path in found if ".corrupt." not in path.name]
+    # Hermes warns each time when a part of it reads the settings. It has more of these parts than ferrmes.
+    warnings = re.findall(r"WARNING hermes_cli\.config_backups: (.* is unreadable):", (home / "logs" / "agent.log").read_text())
+    return {"files": sorted(files), "warnings": sorted({line.replace(str(home), "HOME") for line in warnings})}
+
+
+def in_plugins(cases):
+    """Starts a gateway with plugins, waits for the files that they write, asks it on its control socket, and stops it."""
+    WORK.mkdir(parents=True, exist_ok=True)
+
+    def answer(case):
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            empty = Path(folder) / "no-plugins"
+            empty.mkdir()
+            # The plugins that come with Hermes need parts that ferrmes does not have yet.
+            run = Run(Path(folder), {**case, "env": {"HERMES_BUNDLED_PLUGINS": str(empty), **case.get("env", {})}})
+            read_text = lambda path: run.without_names(path.read_text()) if path.exists() else ""
+            answers = []
+            begin = time.monotonic()
+            try:
+                if signals := case.get("signals"):
+                    # The plugin loads, and the command waits for it when the banner is there for some time.
+                    while not (run.home / "loading").exists() or "Press Ctrl+C" not in run.output.read_text():
+                        if time.monotonic() - begin > PATIENCE:
+                            raise NotReady(run.process.poll(), run.errors.read_text())
+                        time.sleep(0.1)
+                    time.sleep(4)
+                    for name in signals:
+                        run.process.send_signal(getattr(signal, name))
+                        time.sleep(0.5)
+                    (run.home / "go").touch()
+                elif not case.get("ends"):
+                    run.wait_until_ready()
+                    while not all((run.home / name).exists() for name in case.get("waits_for", [])):
+                        if time.monotonic() - begin > PATIENCE:
+                            raise NotReady(run.process.poll(), run.errors.read_text())
+                        time.sleep(0.1)
+                    if asks := case.get("asks"):
+                        # The gateway answers before it writes all lines of its start.
+                        while "Press Ctrl+C to stop" not in read_text(run.home / "logs" / "gateway.log"):
+                            time.sleep(0.1)
+                    for ask in asks or []:
+                        for name in ask.get("remove", []):
+                            path = run.home / name
+                            shutil.rmtree(path) if path.is_dir() else path.unlink()
+                        for name, text in ask.get("files", {}).items():
+                            (run.home / name).parent.mkdir(parents=True, exist_ok=True)
+                            (run.home / name).write_text(text)
+                        run.wait_until_settled()
+                        if ask.get("opens_a_chat"):
+                            asyncio.run(open_a_chat(run))
+                            continue
+                        request = json.loads(json.dumps(ask["request"]).replace("HOME", str(run.home)))
+                        reply = run.without_names(json.dumps(run.request(request)))
+                        # The JSON library of Rust cannot read half of a surrogate pair.
+                        answers.append(json.loads(reply.replace("\\ud83d", HALF_OF_A_PAIR)))
+                    if not case.get("ends_after_it"):
+                        run.process.send_signal(signal.SIGTERM)
+                exit_code = run.process.wait(PATIENCE)
+            finally:
+                end_all(folder)
+            for name in case.get("read_only", []):
+                if (run.home / name).exists():
+                    (run.home / name).chmod(0o755)
+            loggers = {"hermes_cli.plugins", "hermes_cli.plugin_capabilities", "gateway.run_plugin_rewire", *case.get("loggers", [])}
+            logs = {name: lines_of_plugins(read_text(run.home / "logs" / name), loggers)
+                    for name in ("agent.log", "errors.log", "gateway.log")}
+            said = {"stderr": lines_of_plugins(read_text(run.errors), loggers, True),
+                    "stdout": [line for line in read_text(run.output).splitlines() if line and line[0] not in "┌│├└"]}
+            ran = run.home / "ran.json"
+            found = {"name": case["name"], "exit_code": exit_code, "logs": logs, "said": said,
+                     "ran": json.loads(ran.read_text()) if ran.exists() else None,
+                     "left": [name for name in case.get("looks_for", []) if (run.home / name).exists()]}
+            if "reads" in case:
+                found["files"] = {name: [f"{path.stat().st_mode & 0o777:o}", path.read_text()]
+                                  for name in case["reads"] if (path := run.home / name).is_file()}
+            if "asks" in case:
+                found["answers"] = answers
+            if "state" in case:
+                last = json.loads((run.home / "gateway_state.json").read_text())
+                found["state"] = {name: last[name] for name in ("gateway_state", "exit_reason")}
+                found["state"]["has_pid_file"] = (run.home / "gateway.pid").exists()
+            if "watchdog" in case:
+                found["watchdog"] = of_the_watchdog(run.home)
+            if "copies" in case:
+                found["copies"] = copies_of_the_settings(run.home, case)
+            return found
+
+    return at_the_same_time(answer, cases)
+
+
+def in_looks(cases):
+    """Reads `config.yaml` in the two ways of a gateway: for its plugins, and for the rest. The age of the file is that of the case."""
+    sys.path.insert(0, HERMES)
+    from hermes_cli import config, config_backups
+    from hermes_cli.config_effective import load_user_config_effective
+    from utils import files
+
+    os.environ["HERMES_MANAGED_DIR"] = os.devnull
+    clock, seconds = SimpleNamespace(), iter(range(100, 1000))
+    files.time = clock
+    # Each copy gets a later name than the one before, also in the same second.
+    config_backups.time = SimpleNamespace(strftime=lambda _: f"20260101-000{next(seconds)}")
+
+    def answer(case):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            os.environ["HERMES_HOME"] = folder
+            path, copies = home / "config.yaml", home / "backups" / "config"
+            copies.mkdir(parents=True)
+            for number, text in enumerate(case["copies"]):
+                (copies / f"config.yaml.good.20260101-00000{number}").write_text(text)
+            looks = []
+            for number, look in enumerate(case["looks"]):
+                if "text" in look:
+                    path.unlink(missing_ok=True)
+                    if look["text"] is not None:
+                        path.write_text(look["text"])
+                        # Two writes in the same moment can leave the same times.
+                        os.utime(path, (number, number))
+                last = path.stat().st_ctime_ns if path.exists() else 0
+                clock.time_ns = lambda last=last, look=look: last + look["age"] * 10**9
+                plugins = config.load_config().get("plugins") or {}
+                load_user_config_effective()
+                newest = max(copies.iterdir(), default=None)
+                looks.append({"enabled": plugins.get("enabled"), "newest_copy": newest and newest.read_text()})
+            return {"name": case["name"], "looks": looks}
+
+    return [answer(case) for case in cases]
 
 
 def in_rotations(cases):
@@ -1534,9 +1768,13 @@ try:
 except Exception as error:
     log_size = type(error).__name__
 from agent.turn_recovery_autorecover import offline_wait_seconds
+from gateway.config import load_gateway_config
 from gateway.run import GatewayRunner, _float_env
 from gateway.run_idle_exit import idle_exit_seconds
+gateway = load_gateway_config()
 print(json.dumps({
+    "loop_watchdog": gateway.loop_watchdog, "loop_interval": gateway.loop_watchdog_probe_interval_s,
+    "loop_timeout": gateway.loop_watchdog_probe_timeout_s, "loop_strikes": gateway.loop_watchdog_max_strikes,
     "idle_exit": idle_exit_seconds(None), "drain": GatewayRunner._load_restart_drain_timeout(),
     "restart_warning": GatewayRunner._load_restart_after_turn_timeout(), "silence": _float_env("HERMES_AGENT_TIMEOUT", 1800),
     "network_wait": offline_wait_seconds(), "log_size": log_size,
@@ -1545,12 +1783,15 @@ print(json.dumps({
 
 
 def in_numbers(cases):
-    """Reads each value in the place of a time and of the size of the log. The times are in seconds."""
+    """Reads each value in the place of a time, of the size of the log, and of the settings for the watchdog of the loop. The
+    times are in seconds."""
     def answer(case):
         value = case["name"]
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "config.yaml").write_text(
-                f"gateway: {{unmanaged_idle_exit_seconds: {value}}}\n"
+                f"gateway: {{unmanaged_idle_exit_seconds: {value}, loop_watchdog: {value}, "
+                f"loop_watchdog_probe_interval_s: {value}, loop_watchdog_probe_timeout_s: 20, "
+                f"loop_watchdog_max_strikes: {value}}}\nloop_watchdog_probe_timeout_s: {value}\n"
                 f"agent: {{restart_drain_timeout: {value}, restart_after_turn_timeout: {value}, gateway_timeout: {value}, "
                 f"offline_wait_minutes: {value}}}\nlogging: {{max_size_mb: {value}}}\n"
             )
@@ -1579,6 +1820,12 @@ PARTS = {
     "records": in_records,
     "limits": in_limits,
     "numbers": in_numbers,
+    "plugins": in_plugins,
+    "hooks": in_plugins,
+    "rights": in_plugins,
+    "looks": in_looks,
 }
+# A shell that starts this script in the background lets it ignore Ctrl-C, and Hermes would inherit that.
+signal.signal(signal.SIGINT, signal.default_int_handler)
 cases = json.loads(Path(CASES).read_text())[PART]
 print(json.dumps(PARTS[PART](cases), indent=2, ensure_ascii=False))

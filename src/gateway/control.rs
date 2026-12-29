@@ -3,12 +3,15 @@
 //! The `hermes` command finds the gateway here, and gets a ticket for the WebSocket here.
 
 use std::{
-    env, fs,
+    env, fmt, fs,
     fs::{DirBuilder, Permissions},
     io::{self, Read, Write},
-    os::unix::{
-        ffi::OsStrExt,
-        fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+    os::{
+        fd::{AsRawFd, RawFd},
+        unix::{
+            ffi::OsStrExt,
+            fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+        },
     },
     path::{Path, PathBuf},
     sync::Arc,
@@ -16,8 +19,11 @@ use std::{
 };
 
 use rustix::{fs::OFlags, io::Errno};
-use serde::Deserialize;
-use serde_json::{Map, Value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::{
+    Map, Value, json,
+    value::{RawValue, to_raw_value},
+};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 use tokio::{
@@ -30,11 +36,20 @@ use super::{
     home::ProfileHome,
     ids::{InstanceId, ProfileId},
     ownership::replace_file,
+    plugins::Plugins,
     privacy, tickets,
     wire::AUTHORITY_EPOCH,
 };
 
 const PROTOCOL: u32 = 1;
+/// As in Hermes, `session-ticket` is not in the list.
+const VERBS: [&str; 5] = [
+    "active-work",
+    "identify",
+    "reload-plugins",
+    "rescan-profiles",
+    "status",
+];
 /// The system cuts longer paths of sockets. Hermes uses the same limit.
 const LONGEST_PATH: usize = 100;
 const LONGEST_REQUEST: u64 = 64 * 1024;
@@ -152,17 +167,14 @@ impl ControlSocket {
     }
 
     /// Answers requests until the future is dropped.
-    pub(super) async fn serve(&self, gateway: &Arc<Gateway>) -> ! {
+    pub(super) async fn serve(&self, gateway: &Arc<Gateway>, plugins: &Arc<Plugins>) -> ! {
         loop {
             match self.listener.accept().await {
                 Ok((stream, _)) => {
-                    let gateway = Arc::clone(gateway);
-                    // The task ends by itself after the timeout.
+                    let (gateway, plugins) = (Arc::clone(gateway), Arc::clone(plugins));
                     tokio::spawn(async move {
                         // As in Hermes, a client that is slow or goes away gets no line in the log.
-                        tokio::time::timeout(TIMEOUT, converse(stream, gateway))
-                            .await
-                            .ok();
+                        converse(stream, gateway, plugins).await.ok();
                     });
                 }
                 Err(error) => {
@@ -336,23 +348,31 @@ fn check_private(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-async fn converse(mut stream: UnixStream, gateway: Arc<Gateway>) -> io::Result<()> {
+async fn converse(
+    mut stream: UnixStream,
+    gateway: Arc<Gateway>,
+    plugins: Arc<Plugins>,
+) -> io::Result<()> {
     if stream.peer_cred()?.uid() != rustix::process::getuid().as_raw() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let mut line = Vec::new();
-    BufReader::new((&mut stream).take(LONGEST_REQUEST + 1))
-        .read_until(b'\n', &mut line)
-        .await?;
+    let mut reader = BufReader::new((&mut stream).take(LONGEST_REQUEST + 1));
+    tokio::time::timeout(TIMEOUT, reader.read_until(b'\n', &mut line)).await??;
     // As in Hermes, such a client gets no answer.
     if line.is_empty() || line.len() as u64 > LONGEST_REQUEST {
         return Ok(());
     }
-    // The check of the home can ask the system about its accounts.
-    let answered = tokio::task::spawn_blocking(move || answer(&gateway, &line));
-    let mut reply = answered.await?;
-    reply.push('\n');
-    stream.write_all(reply.as_bytes()).await
+    // The check of the home can ask the system about its accounts, and a plugin takes all the time that it wants. So the
+    // answer has no time limit, as in Hermes.
+    let connection = stream.as_raw_fd();
+    let answered =
+        tokio::task::spawn_blocking(move || answer(&gateway, &plugins, connection, &line));
+    if let Some(mut reply) = answered.await? {
+        reply.push('\n');
+        tokio::time::timeout(TIMEOUT, stream.write_all(reply.as_bytes())).await??;
+    }
+    Ok(())
 }
 
 /// The fields of a request. Only `session-ticket` refuses others.
@@ -381,64 +401,121 @@ fn no_wait() -> String {
     "refuse".to_owned()
 }
 
-fn answer(gateway: &Gateway, line: &[u8]) -> String {
-    let (id, answer) = match serde_json::from_slice::<Request>(line) {
-        Ok(request) => (request.get("id").cloned(), handle(gateway, request)),
-        Err(error) => (None, Err(json!({"error": format!("ValueError: {error}")}))),
-    };
-    let mut reply = match answer {
-        Ok(result) => json!({"ok": true, "result": result}),
-        Err(mut problem) => {
-            problem["ok"] = false.into();
-            problem
+#[derive(Serialize)]
+struct Reply<'a> {
+    ok: bool,
+    #[serde(flatten)]
+    problem: Request,
+    /// Plugins can have names that only Python can hold. The JSON of Python then stays as it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    result: Option<Box<RawValue>>,
+    protocol: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<&'a Value>,
+}
+
+impl<'a> Reply<'a> {
+    fn new(answer: Result<Box<RawValue>, Request>, id: Option<&'a Value>) -> Self {
+        let ok = answer.is_ok();
+        let (result, problem) = match answer {
+            Ok(result) => (Some(result), Request::new()),
+            Err(problem) => (None, problem),
+        };
+        Self {
+            ok,
+            problem,
+            result,
+            protocol: PROTOCOL,
+            id,
         }
+    }
+}
+
+impl fmt::Display for Reply<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&serde_json::to_string(self).map_err(|_| fmt::Error)?)
+    }
+}
+
+/// Why a request has no result.
+enum Failure {
+    /// The fields that explain the problem.
+    Problem(Request),
+    /// A plugin raised an error that is no `Exception`, and the client gets no answer.
+    Unanswered,
+}
+
+impl From<String> for Failure {
+    fn from(error: String) -> Self {
+        Self::Problem(Request::from_iter([("error".to_owned(), error.into())]))
+    }
+}
+
+/// Returns nothing when a plugin raised an error that leaves the client without an answer. `connection` is the number of
+/// the socket.
+fn answer(gateway: &Gateway, plugins: &Plugins, connection: RawFd, line: &[u8]) -> Option<String> {
+    let (id, answer) = match serde_json::from_slice::<Request>(line) {
+        Ok(request) => (
+            request.get("id").cloned(),
+            handle(gateway, plugins, connection, request),
+        ),
+        Err(error) => (None, Err(format!("ValueError: {error}").into())),
     };
-    reply["protocol"] = PROTOCOL.into();
-    if let Some(id) = id.filter(|id| !id.is_null()) {
-        reply["id"] = id;
-    }
-    let text = reply.to_string();
+    let answer = match answer {
+        Ok(result) => Ok(result),
+        Err(Failure::Problem(problem)) => Err(problem),
+        Err(Failure::Unanswered) => return None,
+    };
+    let id = id.filter(|id| !id.is_null());
+    let text = Reply::new(answer, id.as_ref()).to_string();
     if text.len() <= LONGEST_ANSWER {
-        return text;
+        return Some(text);
     }
-    let mut refusal = json!({
-        "ok": false,
-        "error": "response_too_large",
-        "code": "response_too_large",
-        "limit": LONGEST_ANSWER,
-        "protocol": PROTOCOL,
-    });
-    let id = reply["id"].take();
-    let is_short = match &id {
+    let is_short = |id: &&Value| match id {
         Value::String(name) => name.chars().count() <= LONGEST_ID,
         Value::Number(number) => number.to_string().len() <= LONGEST_ID,
         _ => false,
     };
-    if is_short {
-        refusal["id"] = id;
-    }
-    refusal.to_string()
+    let refusal = Request::from_iter([
+        ("error".to_owned(), "response_too_large".into()),
+        ("code".to_owned(), "response_too_large".into()),
+        ("limit".to_owned(), LONGEST_ANSWER.into()),
+    ]);
+    Some(Reply::new(Err(refusal), id.as_ref().filter(is_short)).to_string())
 }
 
-/// Returns the result, or the fields that explain the problem.
-fn handle(gateway: &Gateway, request: Request) -> Result<Value, Value> {
-    let profile = request
-        .get("params")
+fn handle(
+    gateway: &Gateway,
+    plugins: &Plugins,
+    connection: RawFd,
+    request: Request,
+) -> Result<Box<RawValue>, Failure> {
+    let params = request.get("params").filter(|params| params.is_object());
+    let profile = params
         .and_then(|params| params["profile"].as_str())
         .filter(|profile| !profile.is_empty());
     let verb = request.get("verb").unwrap_or(&Value::Null);
-    match verb.as_str() {
-        Some("identify") => Ok(identify(gateway)),
-        Some("active-work") => Ok(active_work(gateway, profile)),
-        Some("rescan-profiles") => Ok(rescan(gateway)),
-        Some("status") => status(gateway).map_err(|error| json!({"error": error.to_string()})),
-        Some("session-ticket") => ticket(gateway, request)
-            .map_err(|reason| json!({"error": format!("PermissionError: {reason}")})),
-        _ => Err(json!({
-            "error": format!("unknown verb: {verb}"),
-            "supported_verbs": ["active-work", "identify", "rescan-profiles", "status"],
-        })),
-    }
+    let result = match verb.as_str() {
+        Some("identify") => identify(gateway),
+        Some("active-work") => active_work(gateway, profile),
+        Some("rescan-profiles") => rescan(gateway),
+        Some("status") => status(gateway).map_err(|error| error.to_string())?,
+        Some("session-ticket") => {
+            ticket(gateway, request).map_err(|reason| format!("PermissionError: {reason}"))?
+        }
+        Some("reload-plugins") => {
+            let params = params.map_or_else(|| "{}".to_owned(), Value::to_string);
+            let answer = plugins.reload(&params, gateway.channels(), connection);
+            return Ok(answer.ok_or(Failure::Unanswered)??);
+        }
+        _ => {
+            return Err(Failure::Problem(Request::from_iter([
+                ("error".to_owned(), format!("unknown verb: {verb}").into()),
+                ("supported_verbs".to_owned(), json!(VERBS)),
+            ])));
+        }
+    };
+    to_raw_value(&result).map_err(|error| error.to_string().into())
 }
 
 /// The program that started this gateway and starts it again when it ends. `None` means a person or
