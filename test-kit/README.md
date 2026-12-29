@@ -3,7 +3,7 @@
 The kit runs the original tests of Hermes v1.0.8 (commit `a6a705983d77`) against another gateway or another storage program.
 Python Hermes is the oracle: a test counts only if it passes on Python Hermes. The Hermes checkout is not changed.
 
-The recorded sessions in `sessions/golden/` contain prompts and tool texts from Hermes. The license of Hermes for them is in [HERMES-LICENSE](HERMES-LICENSE).
+The recorded sessions in `sessions/golden/` and `sessions/golden_local_agent/` contain prompts and tool texts from Hermes. The license of Hermes for them is in [HERMES-LICENSE](HERMES-LICENSE).
 
 ## The three checks
 
@@ -38,6 +38,16 @@ Use `-` for GATEWAY_PROGRAM to keep the Python gateway (for example, to test onl
 
 `HKIT_JOBS=2` runs fewer files at the same time. Each part prints how many tests pass and names each test that does not.
 One file: `python3 run_files.py hermes venv-rust/bin/python out.json tests/gateway/test_session_commands.py`, then `python3 compare.py results/gateway.json out.json --list`.
+
+### Sessions with only the tools for files and `terminal`
+
+`sessions/golden_local_agent/` has 12 of the sessions again. Its `config.yaml` goes into the settings of each session, so Hermes gives the model only `read_file`, `write_file`, `patch`, `search_files` and `terminal`. ferrmes has these tools and not the others.
+
+```
+python3 sessions/sessions.py check $PWD/venv-rust/bin/hermes --golden sessions/golden_local_agent
+```
+
+The system text in a recording names the kind of the computer and its Python tools. These recordings are from Linux in WSL, with `uv` and a `python3` that has no pip. On another kind of computer, record them again with Hermes: `sessions.py record $PWD/venv/bin/hermes -k NAMES --golden FOLDER`.
 
 ## What a gateway program must do
 
