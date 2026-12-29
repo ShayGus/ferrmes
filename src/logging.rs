@@ -4,7 +4,7 @@
 //! events are from Hermes (MIT, see test-kit/HERMES-LICENSE).
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fmt::{self, Write as _},
     fs::{self, File, Metadata, OpenOptions, Permissions},
     io::{self, Write},
@@ -16,7 +16,7 @@ use std::{
 
 use chrono::Local;
 use ferrmes_plugins::LogLine;
-use ferrmes_redact::Redactor;
+use ferrmes_redact::{Options, Redactor};
 use serde::Deserialize;
 use tracing::{
     Event, Level, Subscriber,
@@ -341,232 +341,64 @@ where
         }
         write!(head, "{logger}: ")?;
         let (text, details) = (&fields.text, &fields.details);
-        writeln!(
-            writer,
-            "{}",
-            redact_log_entry(&self.redactor, logger, &head, text, details)
-        )
+        let entry = self.redactor.log_entry(logger, &head, text, details);
+        let entry = keep_missing_names(&[text, details], entry, |text| {
+            self.redactor.redact(text, Options::default())
+        });
+        writeln!(writer, "{entry}")
     }
 }
 
-const MISSING_PREFIX: &str = "ferrmes does not have ";
-const MISSING_SUFFIX: &str = " of Hermes v1.0.8 yet.";
-const WAITS_PREFIX: &str = " It waits for ";
-const NOT_IN_HERMES_NAME_PREFIX: &str = "Hermes v1.0.8 does not have the name ";
-const NOT_IN_HERMES_SUFFIX: &str = " either.";
-
-#[derive(Default)]
-struct MissingNamesInventory {
-    modules: HashMap<String, String>,
-    waits_for: HashSet<String>,
-}
-
-impl MissingNamesInventory {
-    fn load() -> Self {
-        #[derive(Deserialize)]
-        struct RawModule {
-            #[serde(default)]
-            missing: String,
-        }
-        #[derive(Deserialize)]
-        struct RawInventory {
-            #[serde(default)]
-            modules: HashMap<String, RawModule>,
-            #[serde(default)]
-            waits_for: HashMap<String, String>,
-        }
-        let Ok(raw) = serde_json::from_str::<RawInventory>(ferrmes_plugin_library::NAMES) else {
-            return Self::default();
-        };
-        let modules = raw
-            .modules
-            .into_iter()
-            .map(|(name, info)| (name, info.missing))
-            .collect();
-        let waits_for = raw.waits_for.into_values().collect();
-        Self { modules, waits_for }
-    }
-
-    fn is_missing_name(&self, name: &str) -> bool {
-        if let Some(module) = name.strip_prefix("the program ") {
-            return self.modules.contains_key(module);
-        }
-        let Some((module, symbol)) = name.rsplit_once('.') else {
-            return false;
-        };
-        let Some(missing) = self.modules.get(module) else {
-            return false;
-        };
-        if symbol == "*" {
-            missing
-                .split_ascii_whitespace()
-                .any(|item| item == "__all__" || !item.starts_with('_'))
-        } else {
-            missing.split_ascii_whitespace().any(|item| item == symbol)
-        }
-    }
-
-    fn is_waits_for(&self, target: &str) -> bool {
-        self.waits_for.contains(target)
-    }
-
-    fn is_known_module(&self, module: &str) -> bool {
-        self.modules.contains_key(module)
-    }
-}
-
-fn missing_names_inventory() -> &'static MissingNamesInventory {
-    static INVENTORY: LazyLock<MissingNamesInventory> = LazyLock::new(MissingNamesInventory::load);
-    &INVENTORY
-}
-
-fn has_missing_name_marker(text: &str) -> bool {
-    text.contains(MISSING_PREFIX) || text.contains(NOT_IN_HERMES_NAME_PREFIX)
-}
-
-fn unique_marker(texts: &[&str]) -> String {
-    let mut tag = 0usize;
-    loop {
-        let candidate = format!("ferrmesmissing{tag}sym");
-        if !texts.iter().any(|text| text.contains(&candidate)) {
-            return candidate;
-        }
-        tag += 1;
-    }
-}
-
-fn push_placeholder(
-    output: &mut String,
-    value: &str,
-    marker: &str,
-    replacements: &mut Vec<(String, String)>,
-) {
-    let placeholder = format!("{marker}{}end", replacements.len());
-    output.push_str(&placeholder);
-    replacements.push((placeholder, value.to_owned()));
-}
-
-/// Replaces verified Hermes v1.0.8 missing-name symbols inside `ferrmes` diagnostic sentences with
-/// inert placeholders so Hermes's secret redactor (e.g. `fal_...` or `secret_scope:...`) does not
-/// hide them. Unverified text and real secrets are left untouched for the redactor.
-fn mask_missing_names(
-    input: &str,
-    marker: &str,
-    replacements: &mut Vec<(String, String)>,
+/// Puts back the names in "ferrmes does not have ... of Hermes v1.0.8 yet." that `redact` hid in `texts`. It takes a name
+/// such as `fal_key_is_configured` for a key of fal.ai. Only the names of the library come back, and never another text.
+fn keep_missing_names(
+    texts: &[&str],
+    mut redacted: String,
+    redact: impl Fn(&str) -> String,
 ) -> String {
-    if !has_missing_name_marker(input) {
-        return input.to_owned();
-    }
-    let inventory = missing_names_inventory();
-    let mut out = String::with_capacity(input.len());
-    let mut cursor = 0;
-    while cursor < input.len() {
-        let rest = &input[cursor..];
-        let next_missing = rest.find(MISSING_PREFIX);
-        let next_not_in_hermes = rest.find(NOT_IN_HERMES_NAME_PREFIX);
-        let Some((offset, is_missing)) = (match (next_missing, next_not_in_hermes) {
-            (Some(a), Some(b)) => Some(if a <= b { (a, true) } else { (b, false) }),
-            (Some(a), None) => Some((a, true)),
-            (None, Some(b)) => Some((b, false)),
-            (None, None) => None,
-        }) else {
-            out.push_str(rest);
-            break;
-        };
-        out.push_str(&rest[..offset]);
-        cursor += offset;
-        if is_missing {
-            out.push_str(MISSING_PREFIX);
-            cursor += MISSING_PREFIX.len();
-            let after_prefix = &input[cursor..];
-            let line_end = after_prefix.find('\n').unwrap_or(after_prefix.len());
-            if let Some(end) = after_prefix[..line_end].find(MISSING_SUFFIX) {
-                let candidate = &after_prefix[..end];
-                if inventory.is_missing_name(candidate) {
-                    push_placeholder(&mut out, candidate, marker, replacements);
-                } else {
-                    out.push_str(candidate);
-                }
-                out.push_str(MISSING_SUFFIX);
-                cursor += end + MISSING_SUFFIX.len();
-                if let Some(after_waits) = input[cursor..].strip_prefix(WAITS_PREFIX) {
-                    let waits_line_end = after_waits.find('\n').unwrap_or(after_waits.len());
-                    let token_end = after_waits[..waits_line_end]
-                        .find(|ch: char| ch.is_ascii_whitespace())
-                        .unwrap_or(waits_line_end);
-                    if let Some(target) = after_waits[..token_end].strip_suffix('.')
-                        && inventory.is_waits_for(target)
-                    {
-                        out.push_str(WAITS_PREFIX);
-                        push_placeholder(&mut out, target, marker, replacements);
-                        out.push('.');
-                        cursor += WAITS_PREFIX.len() + token_end;
-                    }
-                }
-            }
-        } else {
-            out.push_str(NOT_IN_HERMES_NAME_PREFIX);
-            cursor += NOT_IN_HERMES_NAME_PREFIX.len();
-            let after_prefix = &input[cursor..];
-            let line_end = after_prefix.find('\n').unwrap_or(after_prefix.len());
-            if let Some(end) = after_prefix[..line_end].find(NOT_IN_HERMES_SUFFIX) {
-                let candidate = &after_prefix[..end];
-                if let Some((module, attr)) = candidate.rsplit_once('.')
-                    && inventory.is_known_module(module)
-                {
-                    push_placeholder(&mut out, module, marker, replacements);
-                    out.push('.');
-                    out.push_str(attr);
-                } else {
-                    out.push_str(candidate);
-                }
-                out.push_str(NOT_IN_HERMES_SUFFIX);
-                cursor += end + NOT_IN_HERMES_SUFFIX.len();
-            }
+    const BEFORE: &str = "ferrmes does not have ";
+    const AFTER: &str = " of Hermes v1.0.8 yet";
+    for part in texts.iter().flat_map(|text| text.split(BEFORE).skip(1)) {
+        if let Some((name, _)) = part.split_once(AFTER)
+            && is_missing_name(name)
+        {
+            let sentence = [BEFORE, name, AFTER].concat();
+            redacted = redacted.replacen(&redact(&sentence), &sentence, 1);
         }
     }
-    out
+    redacted
 }
 
-fn restore_missing_names(mut text: String, replacements: &[(String, String)]) -> String {
-    for (placeholder, original) in replacements {
-        text = text.replace(placeholder, original);
+/// Whether the inventory of the library has this name of a function, a module (`module.*`) or a program.
+fn is_missing_name(name: &str) -> bool {
+    #[derive(Deserialize)]
+    struct Inventory {
+        modules: HashMap<String, Module>,
     }
-    text
+    #[derive(Deserialize)]
+    struct Module {
+        #[serde(default)]
+        missing: String,
+    }
+    #[expect(clippy::expect_used, reason = "the file is a part of the program")]
+    static INVENTORY: LazyLock<Inventory> = LazyLock::new(|| {
+        serde_json::from_str(ferrmes_plugin_library::NAMES).expect("names.json has the names")
+    });
+    let modules = &INVENTORY.modules;
+    if let Some(program) = name.strip_prefix("the program ") {
+        return modules.contains_key(program);
+    }
+    name.rsplit_once('.').is_some_and(|(module, name)| {
+        modules.get(module).is_some_and(|module| {
+            name == "*" || module.missing.split(' ').any(|missing| missing == name)
+        })
+    })
 }
 
-fn redact_log_entry(
-    redactor: &Redactor,
-    logger: &str,
-    head: &str,
-    text: &str,
-    details: &str,
-) -> String {
-    if !has_missing_name_marker(text) && !has_missing_name_marker(details) {
-        return redactor.log_entry(logger, head, text, details);
-    }
-    let marker = unique_marker(&[head, text, details]);
-    let mut replacements = Vec::new();
-    let masked_text = mask_missing_names(text, &marker, &mut replacements);
-    let masked_details = mask_missing_names(details, &marker, &mut replacements);
-    if replacements.is_empty() {
-        return redactor.log_entry(logger, head, text, details);
-    }
-    let redacted = redactor.log_entry(logger, head, &masked_text, &masked_details);
-    restore_missing_names(redacted, &replacements)
-}
-
+/// [`Redactor::outgoing`] for a text that can name what ferrmes does not have.
 pub(crate) fn redact_outgoing(redactor: &Redactor, text: &str) -> String {
-    if !has_missing_name_marker(text) {
-        return redactor.outgoing(true).redact(text);
-    }
-    let marker = unique_marker(&[text]);
-    let mut replacements = Vec::new();
-    let masked = mask_missing_names(text, &marker, &mut replacements);
-    if replacements.is_empty() {
-        return redactor.outgoing(true).redact(text);
-    }
-    restore_missing_names(redactor.outgoing(true).redact(&masked), &replacements)
+    let redact = |text: &str| redactor.outgoing(true).redact(text);
+    keep_missing_names(&[text], redact(text), redact)
 }
 
 /// A log file that other programs write and rename too.
@@ -772,80 +604,33 @@ mod tests {
         }
     }
 
+    /// Intent: ferrmes-1ca.23, "The check names each missing name". Hermes hides each word with `fal_` as a key.
     #[test]
-    fn every_redacted_hermes_missing_name_survives_log_redaction() {
+    fn a_missing_name_stays_readable_and_a_key_does_not() {
         let redactor = Redactor::new(true);
-        let head = "2026-12-29 12:00:00,000 WARNING hermes_cli.plugins: ";
-        let inventory = missing_names_inventory();
+        let names: Value = serde_json::from_str(ferrmes_plugin_library::NAMES).unwrap();
+        let modules = names["modules"].as_object().unwrap().iter();
+        let names = modules.flat_map(|(module, names)| {
+            let names = names["missing"].as_str().unwrap_or_default().split(' ');
+            names.map(move |name| format!("{module}.{name}"))
+        });
+        let hidden: Vec<_> = names
+            .filter(|name| name.contains("fal_"))
+            .filter(|name| !redactor.outgoing(true).redact(name).contains(name))
+            .map(|name| format!("ferrmes does not have {name} of Hermes v1.0.8 yet."))
+            .chain([
+                "ferrmes does not have tools.fal_media_inputs.* of Hermes v1.0.8 yet.".to_owned(),
+                "ferrmes does not have the program tools.fal_media_inputs of Hermes v1.0.8 yet."
+                    .to_owned(),
+            ])
+            .collect();
+        assert_eq!(hidden.len(), 73 + 2);
+        let text = hidden.join("\n");
+        assert_eq!(redact_outgoing(&redactor, &text), text);
 
-        // Check every `fal_` missing name in Hermes v1.0.8 (all 73 entries that Hermes's redactor masks).
-        let mut checked_missing = 0usize;
-        for (module, missing) in &inventory.modules {
-            let module_has_fal = module.contains("fal_");
-            for symbol in missing.split_ascii_whitespace() {
-                if !module_has_fal && !symbol.contains("fal_") {
-                    continue;
-                }
-                let full = format!("{module}.{symbol}");
-                let line = format!(
-                    "Plugin 'demo': __init__.py:1: ferrmes does not have {full} of Hermes v1.0.8 yet."
-                );
-                let plain = redactor.log_entry("hermes_cli.plugins", head, &line, "");
-                if !plain.contains(&full) {
-                    checked_missing += 1;
-                    let preserved =
-                        redact_log_entry(&redactor, "hermes_cli.plugins", head, &line, "");
-                    assert!(
-                        preserved.contains(&full),
-                        "missing name {full} was redacted: {preserved}"
-                    );
-                    let outgoing = redact_outgoing(&redactor, &line);
-                    assert!(
-                        outgoing.contains(&full),
-                        "outgoing missing name {full} was redacted: {outgoing}"
-                    );
-                }
-            }
-        }
-        assert_eq!(checked_missing, 73);
-
-        // Star imports, program names, waits_for targets, and unknown attributes on a known Hermes module stay readable.
-        for expected in [
-            "ferrmes does not have tools.fal_media_inputs.* of Hermes v1.0.8 yet.",
-            "ferrmes does not have the program tools.fal_media_inputs of Hermes v1.0.8 yet.",
-            "ferrmes does not have tools.fal_media_inputs.prepare_media_inputs of Hermes v1.0.8 yet. It waits for agent.secret_scope:_AUTO_PINNED_HOME.",
-            "Hermes v1.0.8 does not have the name tools.fal_media_inputs.not_real either.",
-        ] {
-            let preserved = redact_log_entry(&redactor, "hermes_cli.plugins", head, expected, "");
-            assert!(preserved.contains(expected), "{preserved}");
-        }
-
-        // Real secrets, spoofed missing-name sentences, and colliding placeholder text stay redacted.
-        let mixed = concat!(
-            "ferrmesmissing0sym0end ",
-            "ferrmes does not have tools.fal_media_inputs.prepare_media_inputs of Hermes v1.0.8 yet. ",
-            "ferrmes does not have fal_spoofedsecret12345 of Hermes v1.0.8 yet. ",
-            "key=fal_realsecret1234567890"
-        );
-        let details = "ferrmes_library.MissingName: ferrmes does not have tools.tool_backend_helpers.fal_key_is_configured of Hermes v1.0.8 yet.\ntoken=fal_tracebacksecret12345";
-        let preserved = redact_log_entry(&redactor, "hermes_cli.plugins", head, mixed, details);
-        assert!(preserved.contains("ferrmesmissing0sym0end"), "{preserved}");
-        assert!(
-            preserved.contains("tools.fal_media_inputs.prepare_media_inputs"),
-            "{preserved}"
-        );
-        assert!(
-            preserved.contains("tools.tool_backend_helpers.fal_key_is_configured"),
-            "{preserved}"
-        );
-        assert!(!preserved.contains("fal_spoofedsecret12345"), "{preserved}");
-        assert!(
-            !preserved.contains("fal_realsecret1234567890"),
-            "{preserved}"
-        );
-        assert!(
-            !preserved.contains("fal_tracebacksecret12345"),
-            "{preserved}"
-        );
+        let key = "ferrmes does not have tools.fal_inventedkey1234 of Hermes v1.0.8 yet. fal_inventedkey5678";
+        let shown = redact_outgoing(&redactor, &format!("{key} {}", hidden[0]));
+        assert!(!shown.contains("inventedkey"), "{shown}");
+        assert!(shown.ends_with(&hidden[0]), "{shown}");
     }
 }
