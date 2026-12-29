@@ -50,7 +50,7 @@ static LOADER: LazyLock<Mutex<Loader>> =
 /// The Python of this process, which has only one.
 fn start_python(write_log: impl Fn(LogLine) + Send + Sync + 'static) -> Loader {
     // Rust never drops a static, so a temporary folder would stay after each run.
-    let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join("plugin-loader");
+    let place = Path::new(env!("CARGO_TARGET_TMPDIR")).join("loader-program");
     let python = Path::new(env!("CARGO_MANIFEST_DIR")).join("../python-sys/python.sh");
     let output = Command::new(python)
         .args(["-I", "-c", "import sys; print(sys.executable)"])
