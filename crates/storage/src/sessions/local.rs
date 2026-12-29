@@ -17,7 +17,7 @@ const CREATE: &str = include_str!("create_local.sql");
 const ADD_USAGE: &str = include_str!("usage.sql");
 const RESET: &str = include_str!("reset.sql");
 /// Counts the new starts of a place, for example of the direct chat with a person.
-const COUNT_RESET: &str = "INSERT INTO conversation_generations (source, session_key, generation)
+pub(super) const COUNT_RESET: &str = "INSERT INTO conversation_generations (source, session_key, generation)
      SELECT trim(source), trim(session_key), 1 FROM sessions
      WHERE id = ? AND trim(source) != '' AND trim(session_key) != ''
      ON CONFLICT (source, session_key) DO UPDATE SET generation = generation + 1";
