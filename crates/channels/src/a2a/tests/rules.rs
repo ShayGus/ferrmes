@@ -44,6 +44,65 @@ fn only_a_live_socket_owned_by_this_user_or_root_is_local() {
     }
 }
 
+/// The cases of `test_a_closed_client_end_has_no_owner` of Hermes v1.0.8. A live
+/// connection must also not wait for the tables of all connections: on a busy
+/// computer one read took longer than the 12 seconds of the A2A event test.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_live_connection_has_an_owner_without_the_tables_and_an_ownerless_one_has_none() {
+    use socket2::{Domain, Socket, Type};
+    use std::{
+        cell::Cell,
+        io::{self, Read},
+        net,
+        os::unix::fs::MetadataExt as _,
+    };
+    struct Table<'a>(fs::File, &'a Cell<bool>);
+    impl Read for Table<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            self.1.set(true);
+            self.0.read(buffer)
+        }
+    }
+    let owner = |client, local| {
+        let read = Cell::new(false);
+        let uid = peer::owner(client, local, |table| {
+            Ok(Table(fs::File::open(table)?, &read))
+        });
+        (uid, read.get())
+    };
+    let hidden = |_: &str| Err::<fs::File, _>(io::ErrorKind::NotFound.into());
+    let current = fs::metadata("/proc/self").unwrap().uid();
+    let ipv6 = net::TcpListener::bind("[::1]:0").is_ok();
+    // Hermes looks for an IPv4 socket before an IPv6 socket with the same IPv4 ends.
+    for (bind, host, reads) in [
+        ("127.0.0.1", "127.0.0.1", false),
+        ("::1", "::1", false),
+        ("127.0.0.1", "::ffff:127.0.0.1", true),
+    ] {
+        if !ipv6 && host.contains(':') {
+            continue;
+        }
+        let listener = net::TcpListener::bind((bind, 0)).unwrap();
+        let local = listener.local_addr().unwrap();
+        let address = net::SocketAddr::new(host.parse().unwrap(), local.port());
+        let socket = Socket::new(Domain::for_address(address), Type::STREAM, None).unwrap();
+        if address.is_ipv6() {
+            socket.set_only_v6(false).unwrap();
+        }
+        socket.connect(&address.into()).unwrap();
+        let client = socket.local_addr().unwrap().as_socket().unwrap();
+        // A closed end cannot stand here: a program that another test starts can
+        // hold a copy of it. No program has this one before `accept`.
+        assert_eq!(owner(local, client), (None, true), "{host} not accepted");
+        let _served = listener.accept().unwrap();
+        assert_eq!(owner(client, local), (Some(current), reads), "{host}");
+        assert_eq!(peer::owner(client, local, hidden), None, "no tables");
+        let unconnected = net::SocketAddr::new(local.ip(), 9);
+        assert_eq!(owner(local, unconnected), (None, true), "{host} listener");
+    }
+}
+
 fn check(case: &Value) -> Value {
     let mut env = BTreeMap::<String, String>::from([
         ("A2A_AGENT_NAME".to_owned(), "Ada".to_owned()),
