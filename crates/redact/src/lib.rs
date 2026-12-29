@@ -19,6 +19,8 @@ pub mod python;
 mod settings;
 mod shown;
 mod stores;
+mod stream;
+mod terminal;
 mod tokens;
 
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, RwLock};
@@ -27,6 +29,7 @@ pub use growing::Growing;
 pub use known::{KnownSecrets, Sureness};
 pub use prefix::AddError;
 pub use shown::Shown;
+pub use stream::StreamRedactor;
 
 use mask::Hide;
 use pattern::{Flags, Pattern, Result, anywhere};

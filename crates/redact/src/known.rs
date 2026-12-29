@@ -42,6 +42,30 @@ struct Values {
     vault: Vec<String>,
 }
 
+impl Values {
+    /// A value can be a part of a longer one. Two of the same length keep their order, as in Python: if both are in a
+    /// text and share some letters, only the first one is found.
+    fn longest_first(&self, with_vault: bool) -> Vec<(&str, &'static str)> {
+        let vault = self.vault.iter().filter(|_| with_vault);
+        let sources = self.sources.iter().flat_map(|(_, values)| values);
+        let mut values: Vec<_> = vault
+            .map(|value| (value.as_str(), VAULT_HIDDEN))
+            .chain(sources.map(|value| (value.as_str(), SOURCE_HIDDEN)))
+            .collect();
+        values.sort_by_key(|(value, _)| std::cmp::Reverse(value.chars().count()));
+        values
+    }
+}
+
+pub(crate) fn hide_all(mut text: String, values: &[(&str, &'static str)]) -> String {
+    for (value, hidden) in values {
+        if text.contains(value) {
+            text = text.replace(value, hidden);
+        }
+    }
+    text
+}
+
 impl std::fmt::Debug for Values {
     /// Without the values.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -115,23 +139,12 @@ impl KnownSecrets {
     }
 
     fn hide(&self, text: &str, with_vault: bool) -> String {
-        let all = self.read();
-        let vault = all.vault.iter().filter(|_| with_vault);
-        let sources = all.sources.iter().flat_map(|(_, values)| values);
-        let mut values: Vec<(&str, &str)> = vault
-            .map(|value| (value.as_str(), VAULT_HIDDEN))
-            .chain(sources.map(|value| (value.as_str(), SOURCE_HIDDEN)))
-            .collect();
-        // A value can be a part of a longer one. Two of the same length keep their order, as in Python: if both are in
-        // a text and share some letters, only the first one is found.
-        values.sort_by_key(|(value, _)| std::cmp::Reverse(value.chars().count()));
-        let mut text = text.to_owned();
-        for (value, hidden) in values {
-            if text.contains(value) {
-                text = text.replace(value, hidden);
-            }
-        }
-        text
+        hide_all(text.to_owned(), &self.read().longest_first(with_vault))
+    }
+
+    /// Gives `work` each value and the text in its place, the longest one first.
+    pub(crate) fn with_all<T>(&self, work: impl FnOnce(&[(&str, &'static str)]) -> T) -> T {
+        work(&self.read().longest_first(true))
     }
 
     fn read(&self) -> RwLockReadGuard<'_, Values> {

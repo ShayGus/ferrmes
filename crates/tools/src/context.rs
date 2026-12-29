@@ -101,6 +101,8 @@ pub struct Interrupt {
     turn: CancellationToken,
     /// A child of `turn` in the context of a call; `None` for the turn itself.
     call: Option<CancellationToken>,
+    /// The calls that go on after an earlier stop. `turn` stays stopped, so only this list brings them the next one.
+    cleared: Arc<Mutex<Vec<CancellationToken>>>,
     reason: Arc<Mutex<Option<String>>>,
 }
 
@@ -116,6 +118,26 @@ impl Interrupt {
             .filter(|reason| !reason.is_empty())
             .map(str::to_owned);
         self.turn.cancel();
+        let mut cleared = self.cleared.lock().unwrap_or_else(PoisonError::into_inner);
+        for call in cleared.drain(..) {
+            call.cancel();
+        }
+    }
+
+    /// For work that the user allowed after a stop: the stops until now do not count for it, but the next one does
+    /// (`clear_current_thread_interrupt`).
+    #[must_use]
+    pub fn cleared(&self) -> Self {
+        let mut cleared = self.clone();
+        if self.is_stopped() {
+            let call = CancellationToken::new();
+            self.cleared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(call.clone());
+            cleared.call = Some(call);
+        }
+        cleared
     }
 
     /// True if the turn stopped, or if this call is past its deadline.

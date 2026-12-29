@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use ferrmes_redact::{KnownSecrets, Options, Redactor, Shown, Sureness};
+use ferrmes_redact::{KnownSecrets, Options, Redactor, Shown, StreamRedactor, Sureness};
 use pretty_assertions::assert_eq;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -102,6 +102,17 @@ enum Call {
         plugins: Vec<(String, Vec<Value>)>,
         texts: Vec<String>,
     },
+    /// The output of a command.
+    Output {
+        output: String,
+        #[serde(rename = "of")]
+        command: Option<String>,
+    },
+    /// Values that a password manager or a page got before the parts of an output.
+    Stream {
+        known: Vec<Step>,
+        stream: Vec<String>,
+    },
     /// Values that a password manager or a page got before the texts.
     Known {
         known: Vec<Step>,
@@ -142,25 +153,7 @@ fn answer(case: &Value) -> Value {
     let outgoing = redactor.outgoing(case.keeps_phone_numbers);
     match case.call {
         Call::Redact { redact } => redactor.redact(&redact, options).into(),
-        Call::Long { long, patterns } => {
-            let patterns: Vec<&str> = patterns.iter().map(String::as_str).collect();
-            redactor.add_patterns("plugin", &patterns).unwrap();
-            let parts = long.iter().map(|(part, times)| part.repeat(*times));
-            let text = parts.collect::<String>();
-            // The tests of Hermes have a limit of 2 seconds. But this build is slower, other programs can run beside it,
-            // and some texts here have more than a million letters. The time must not grow faster than the text.
-            let megabytes = u32::try_from(text.len() / 1_000_000).unwrap();
-            let limit = Duration::from_secs(10) * (1 + megabytes);
-            let start = Instant::now();
-            let text = redactor.redact(&text, options);
-            assert!(start.elapsed() < limit, "{long:?}");
-            let letters: Vec<char> = text.chars().collect();
-            let start: String = letters.iter().take(100).collect();
-            let end: String = letters[letters.len().saturating_sub(100)..]
-                .iter()
-                .collect();
-            json!({"length": letters.len(), "start": start, "end": end})
-        }
+        Call::Long { long, patterns } => answer_to_long(&redactor, options, &long, &patterns),
         Call::Outgoing { outgoing: text } => outgoing.redact(&text).into(),
         Call::UntilStable { until_stable } => outgoing.redact_until_stable(&until_stable).into(),
         Call::Command { command } => redactor
@@ -226,11 +219,55 @@ fn answer(case: &Value) -> Value {
             };
             plugins.iter().map(add).collect()
         }
-        Call::Known { known, texts } => with_known_values(&known, &texts),
+        Call::Output { output, command } => {
+            let is_in_home = |path: &str| path.starts_with("/homes/one/");
+            let output =
+                redactor.redact_terminal(&output, command.as_deref(), is_in_home, case.always);
+            output.into()
+        }
+        Call::Stream { known, stream } => {
+            let mut redactor = StreamRedactor::new(Arc::new(known_values(&known)));
+            let mut clear: Vec<String> = stream.iter().map(|part| redactor.feed(part)).collect();
+            clear.push(redactor.finish());
+            clear.into()
+        }
+        Call::Known { known, texts } => {
+            let secrets = known_values(&known);
+            let texts = texts.iter().map(
+                |text| json!({"cut": secrets.redact(text), "result": secrets.redact_sources(text)}),
+            );
+            texts.collect()
+        }
     }
 }
 
-fn with_known_values(steps: &[Step], texts: &[String]) -> Value {
+/// The length, the start and the end of the answer to a long text.
+fn answer_to_long(
+    redactor: &Redactor,
+    options: Options,
+    long: &[(String, usize)],
+    patterns: &[String],
+) -> Value {
+    let patterns: Vec<&str> = patterns.iter().map(String::as_str).collect();
+    redactor.add_patterns("plugin", &patterns).unwrap();
+    let parts = long.iter().map(|(part, times)| part.repeat(*times));
+    let text = parts.collect::<String>();
+    // The tests of Hermes have a limit of 2 seconds. But this build is slower, other programs can run beside it,
+    // and some texts here have more than a million letters. The time must not grow faster than the text.
+    let megabytes = u32::try_from(text.len() / 1_000_000).unwrap();
+    let limit = Duration::from_secs(10) * (1 + megabytes);
+    let start = Instant::now();
+    let text = redactor.redact(&text, options);
+    assert!(start.elapsed() < limit, "{long:?}");
+    let letters: Vec<char> = text.chars().collect();
+    let start: String = letters.iter().take(100).collect();
+    let end: String = letters[letters.len().saturating_sub(100)..]
+        .iter()
+        .collect();
+    json!({"length": letters.len(), "start": start, "end": end})
+}
+
+fn known_values(steps: &[Step]) -> KnownSecrets {
     let secrets = KnownSecrets::new();
     for step in steps {
         match step {
@@ -251,10 +288,7 @@ fn with_known_values(steps: &[Step], texts: &[String]) -> Value {
             }
         }
     }
-    let texts = texts
-        .iter()
-        .map(|text| json!({"cut": secrets.redact(text), "result": secrets.redact_sources(text)}));
-    texts.collect()
+    secrets
 }
 
 /// The result of `work`, and what it writes to the log. The log uses the same redactor, as in the gateway.

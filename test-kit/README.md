@@ -337,7 +337,7 @@ PROPTEST_CASES=300 PROPTEST_RNG_SEED=1 cargo test --locked -p ferrmes-channels -
 
 ## Answers for the search for keys in Rust
 
-`redact_oracle.py` gives the same texts to the search for keys of Hermes that a test of `crates/redact` gives to Rust. The cases are in `crates/redact/tests/hermes/cases.json`, and the answers of Hermes in `answers.json` beside it. The Rust test needs no Python. Most texts come from the tests of Hermes, and all keys in them are made up. Each long word in the files has a `¦` after eight letters, so that no scanner takes one for a real key. The test and the script take it out again. A case with `known` has values that Hermes got from a password manager or typed into a page, and must hide in each text.
+`redact_oracle.py` gives the same texts to the search for keys of Hermes that a test of `crates/redact` gives to Rust. The cases are in `crates/redact/tests/hermes/cases.json`, and the answers of Hermes in `answers.json` beside it. The Rust test needs no Python. Most texts come from the tests of Hermes, and all keys in them are made up. Each long word in the files has a `¦` after eight letters, so that no scanner takes one for a real key. The test and the script take it out again. A case with `known` has values that Hermes got from a password manager or typed into a page, and must hide in each text. With `stream`, the text comes in parts. A case with `output` is the output of the command in `of`: in the output of `env` or `cat .env`, more counts as a key than in a program.
 
 Run it from the root of the repository after a change of the cases, with the environment from the [first section](#make-the-test-environment-one-time):
 
@@ -412,6 +412,33 @@ test-kit/venv/bin/python test-kit/tools_rounds_oracle.py test-kit/hermes answers
 FILE=crates/tools/tests/hermes/tool_rounds.json
 test-kit/venv/bin/python test-kit/tools_batch_oracle.py test-kit/hermes "$(mktemp -d)" answers "$FILE" > "$FILE".tmp &&
   mv "$FILE".tmp "$FILE"
+```
+
+## Answers for the tool `terminal` in Rust
+
+`terminal_oracle.py` asks Hermes what is right for `crates/terminal-tool`. The cases and the answers of Hermes are in `crates/terminal-tool/tests/hermes`. The Rust tests need no Python. The script explains the fields of its cases at its top.
+
+| File | What it asks |
+| --- | --- |
+| `texts.json` | Single functions: checks of a command, notes, scripts for bash, names of keys, long output, questions to a terminal, and which command checks a project |
+| `sessions.json` | Whole chats with the real tool. The commands really run, each chat in a new folder, for Hermes and for Rust. Some of them also read the database `verification_evidence.db` |
+| `log.json` | Chats whose lines in the log count too. One of them waits 14 seconds, as Hermes does before it tries a command again |
+
+No chat uses the real `sudo` or a real password. A program in the folder of the chat stands in for it.
+
+To add a case, write it without `expected`. Then run the script from the root of the repository, with the environment from the [first section](#make-the-test-environment-one-time). The chats take about a minute, and the other files less:
+
+```sh
+export HERMES_HOME=$(mktemp -d)
+FILE=crates/terminal-tool/tests/hermes/sessions.json
+test-kit/venv/bin/python test-kit/terminal_oracle.py test-kit/hermes answers "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
+The package also has texts and lists of Hermes in `crates/terminal-tool/src/data`: the names of keys that no command gets, the ones among them that Hermes finds in its plugins, the usual settings, and two scripts for `sudo`. This writes them again:
+
+```sh
+test-kit/venv/bin/python test-kit/terminal_oracle.py test-kit/hermes data crates/terminal-tool/src/data
 ```
 
 ## Answers for the library for plugins

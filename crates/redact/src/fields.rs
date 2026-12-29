@@ -35,6 +35,11 @@ pub(crate) fn redact(
     redact_numbers(text)
 }
 
+/// Hides the keys of a `dict` in a text of a program where all other settings stay.
+pub(crate) fn redact_diagnostic(text: String) -> Result<String> {
+    redact_numbers(redact_printed(text)?)
+}
+
 fn redact_json(
     mut text: String,
     hide: Hide<'_>,

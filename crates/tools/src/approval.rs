@@ -112,6 +112,10 @@ pub struct EarlierApproval {
     pub pattern_key: String,
     pub description: String,
     pub scope: ApprovalScope,
+    /// The entry of `command_allowlist` in `config.yaml`, if such an entry covers the action. A tool names it to the
+    /// model in place of `scope`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<String>,
 }
 
 /// Why an action must not run.

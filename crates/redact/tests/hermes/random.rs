@@ -317,6 +317,56 @@ const STARTS: &[&str] = &[
     "AGE-",
 ];
 
+/// Parts of the files where programs keep keys, and of the lines where pytest and Python explain an error.
+const PARTS_OF_OUTPUTS: &[&str] = &[
+    "machine ",
+    "login ",
+    "password ",
+    "default ",
+    "port ",
+    "\n[default]\n",
+    "[ -f x ]",
+    "credential_process = ",
+    "aws_secret_access_key = ",
+    "//registry.npmjs.org/:_authToken=",
+    ":_password=",
+    "${NPM_TOKEN}",
+    "db:5432:app:me:",
+    "\nE   ",
+    "\nValueError: ",
+    "{'api_key': '",
+    "'token': 12345678",
+    "'}",
+    "Password={0};Host=db",
+    "host=db password=${PW}",
+    "PWD={Zq7x;LmP2};",
+    "{pw}",
+    "{pw!r}",
+    "postgresql://me:{pw}@db",
+];
+/// Commands whose output has keys, others, and some that only look like them.
+const COMMANDS: &[&str] = &[
+    "env",
+    "env | sort",
+    "'env'",
+    "FOO=1 env",
+    "echo 'a; env'",
+    "set 'a",
+    "cat .env",
+    "cat ~/.netrc",
+    "type C:\\Users\\me\\.env",
+    "Get-Content -Path:~\\_netrc",
+    "grep -n key ~/.hermes/config.yaml",
+    "grep .bashrc app.py",
+    "cat ~/.aws/credentials",
+    "cat credentials",
+    "cat config.yaml",
+    "cat /homes/one/config.yaml",
+    "cat $HERMES_HOME/config.yaml.good.1",
+    "cat $X/.env",
+    "python app.py",
+];
+
 /// Letters, and others that are the same for Python in some of its functions: `lower`, `casefold`, `isdigit`, `isspace`,
 /// or a search for which the case does not count.
 const OTHER_FORMS: &[(&str, &str)] = &[
@@ -388,6 +438,41 @@ fn new_text() -> impl Strategy<Value = String> {
     vec(part, 1..14).prop_map(|parts| parts.concat())
 }
 
+/// The output of a command.
+fn output() -> impl Strategy<Value = Value> {
+    let part = prop_oneof![3 => select(PARTS_OF_OUTPUTS), 2 => select(PARTS)];
+    let text = prop_oneof![
+        1 => text(),
+        2 => vec(part, 1..12).prop_map(|parts| parts.concat()),
+    ];
+    let command = prop::option::weighted(0.95, select(COMMANDS));
+    (text, command).prop_map(|(text, command)| json!({"output": text, "of": command}))
+}
+
+/// An output in parts, with values that start like each other.
+fn stream() -> impl Strategy<Value = Value> {
+    const VALUES: &[&str] = &[
+        "1234123412",
+        "12341234",
+        "aabaabaaab",
+        "aabaab-é",
+        "é-aabaabaaab",
+    ];
+    let part = "(1234|12|a|aab|aabaab|-|é|x){0,6}";
+    (vec(select(VALUES), 0..4), any::<bool>(), vec(part, 1..6)).prop_map(
+        |(values, in_vault, parts)| {
+            let steps = values.iter().enumerate().map(|(number, value)| {
+                if in_vault && number % 2 == 0 {
+                    json!({"vault": value})
+                } else {
+                    json!({"origin": number.to_string(), "values": [["PASSWORD", value]]})
+                }
+            });
+            json!({"known": steps.collect::<Vec<_>>(), "stream": parts})
+        },
+    )
+}
+
 /// A text of the usual test with other parts at some places.
 fn changed_text() -> impl Strategy<Value = String> {
     let texts = cases().into_iter().filter_map(|case| {
@@ -414,7 +499,7 @@ fn case() -> impl Strategy<Value = Value> {
         any::<bool>(),
         prop::bool::weighted(0.05),
     );
-    let texts = (text(), text_of_plugins());
+    let texts = (text(), text_of_plugins(), output(), stream());
     let kinds_of_file = select(
         &[
             [false; 3],
@@ -424,8 +509,8 @@ fn case() -> impl Strategy<Value = Value> {
             [false, false, true],
         ][..],
     );
-    (0..18, texts, options, vec(1..9_usize, 1..4), kinds_of_file).prop_map(|(kind, texts, options, steps, kind_of_file)| {
-        let (text, ([first, later], text_of_plugins)) = texts;
+    (0..24, texts, options, vec(1..9_usize, 1..4), kinds_of_file).prop_map(|(kind, texts, options, steps, kind_of_file)| {
+        let (text, ([first, later], text_of_plugins), output, stream) = texts;
         let (always, in_addresses, keeps_phone_numbers, off) = options;
         let mut case = match kind {
             0 => json!({"outgoing": text}),
@@ -436,6 +521,8 @@ fn case() -> impl Strategy<Value = Value> {
             5 => json!({"growing": text, "steps": steps}),
             6 => json!({"growing": text_of_plugins, "steps": steps, "plugins": [first, later]}),
             7 => json!({"plugins": first, "texts": [text_of_plugins, text]}),
+            8..12 => output,
+            12..14 => stream,
             _ => {
                 let [code_file, file_read, secret_file] = kind_of_file;
                 json!({
