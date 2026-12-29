@@ -402,14 +402,14 @@ class World:
 
 
 def own_command():
-    """`Install::run` in crates/plugins/src/install.rs imports these two modules in the same way."""
+    """The `cmd_install` of ferrmes. `Install::run` in crates/plugins/src/install.rs imports these two modules so too."""
     folder = Path(__file__).resolve().parents[2] / "src"
     for name in ("catalog", "install"):
         module = types.ModuleType(f"ferrmes_plugin_{name}")
         sys.modules[module.__name__] = module
         exec(compile((folder / f"{name}.py").read_text(encoding="utf-8"), f"{name}.py", "exec"), module.__dict__)
     module.redact = str
-    return module.run
+    return module.install
 
 
 def in_this_python(operation, arguments, *, callbacks=None, pause_event=None, **_):
