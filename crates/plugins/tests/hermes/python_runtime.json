@@ -91,5 +91,36 @@
       "diagnostic": "NotADirectoryError: [Errno 20] Not a directory: 'HOME/hooks'",
       "context": "in discover_and_load"
     }
+  },
+  "installation": {
+    "during_the_startup_event": {
+      "exit": 0,
+      "last_lines": [
+        "✓ Plugin new enabled.",
+        "Gateway reloaded plugins; nothing of this plugin needs a session or restart.",
+        ""
+      ],
+      "loaded_when_it_ends": true,
+      "loaded_later": true
+    },
+    "during_a_hook_import": {
+      "exit": 0,
+      "last_lines": [
+        "✓ Plugin new enabled.",
+        "Gateway reloaded plugins; nothing of this plugin needs a session or restart.",
+        ""
+      ],
+      "loaded_when_it_ends": true,
+      "loaded_later": true
+    },
+    "during_the_first_load": {
+      "exit": 0,
+      "last_lines": [
+        "✓ Plugin new enabled.",
+        ""
+      ],
+      "loaded_when_it_ends": false,
+      "loaded_later": false
+    }
   }
 }

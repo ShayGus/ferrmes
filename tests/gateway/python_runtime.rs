@@ -15,7 +15,7 @@ use crate::{
     kit::{A_MOMENT, Client, Gateway, command, soon},
 };
 
-const QUIET_WINDOW: Duration = Duration::from_millis(250);
+pub(crate) const QUIET_WINDOW: Duration = Duration::from_millis(250);
 const HOLDS_PYTHON: &str = r"
 import ctypes, threading, time
 from hermes_constants import get_hermes_home
@@ -29,20 +29,20 @@ def register(ctx):
     threading.Thread(target=block, daemon=True).start()
 ";
 
-fn reference() -> Value {
+pub(crate) fn reference() -> Value {
     serde_json::from_str(include_str!(
         "../../crates/plugins/tests/hermes/python_runtime.json"
     ))
     .unwrap()
 }
 
-fn write(home: &Path, name: &str, text: &str) {
+pub(crate) fn write(home: &Path, name: &str, text: &str) {
     let path = home.join(name);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, text).unwrap();
 }
 
-fn start(files: &[(&str, &str)]) -> Gateway {
+pub(crate) fn start(files: &[(&str, &str)]) -> Gateway {
     let folder = tempfile::tempdir().unwrap();
     let home = folder.path().join("home");
     write(
@@ -67,7 +67,7 @@ fn start_plugin(python: &str) -> Gateway {
     ])
 }
 
-async fn marker(gateway: &Gateway, name: &str) {
+pub(crate) async fn marker(gateway: &Gateway, name: &str) {
     soon(async {
         while !gateway.home().join(name).exists() {
             tokio::time::sleep(A_MOMENT).await;
