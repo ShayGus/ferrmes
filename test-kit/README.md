@@ -386,6 +386,8 @@ mkdir calls
 
 `calls.json` has what the rest of Hermes asks of its plugins: it calls hooks and middleware, in one turn or in several, and lets a plugin use its `ctx` to read and write settings. The answer has the result or the error of each step, the lines of the log, and the text and the permissions of the files that the step names. The log also has the warnings about `config.yaml`. `calls.py` stands after `life.py`, and has the functions that a step can call.
 
+`missing_names_case.json` and `missing_names_answer.json` hold a separate case and its answer from the recorder's `case` mode. The Rust test compares the load with Hermes and checks that ferrmes adds only the approved warning for a missing name.
+
 The Rust tests need no Hermes. Recording takes about 20 seconds. From the root of the repository, as a user who is not root:
 
 ```sh

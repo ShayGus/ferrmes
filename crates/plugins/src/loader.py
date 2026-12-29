@@ -31,6 +31,7 @@ from ferrmes_library import MissingName
 from ferrmes_plugin_activation import activation_summaries, dependency_blocked_summaries
 from ferrmes_plugin_manager import (
     LOADS, Key, LoadedPlugin, PluginManager, Table, discover_at_start, get_plugin_manager, home_scope, shown, with_home)
+from ferrmes_plugin_missing_names import check_missing_names
 from ferrmes_plugin_manifests import (  # noqa: F401 - Rust calls the first four
     check, entry_points, fit_error, winners, ENTRY_POINTS_GROUP, manifest_key)
 from hermes_cli import plugin_capabilities as capabilities
@@ -461,6 +462,9 @@ class Load:
             if not is_built_in and not has_grant(self.context.plugin_id):
                 log_refusal(self.context.plugin_id, "tools.override")
             self.needs_own_process = not is_built_in and runs_in_own_process()
+            if not self.needs_own_process:
+                # The load deadline is for import and register(), not for the diagnostic scan.
+                _warn_before_load(manifest)
 
     def run_in_thread(self, name: str) -> bool:
         """Runs the code of the plugin in a thread that is only for it. False: it has no `register`."""
@@ -536,6 +540,31 @@ class Load:
         self.manager.plugins[self.context.plugin_id] = self.loaded
 
 
+def missing_names(path: Path) -> list[tuple[Path, int, str | None, str]]:
+    return [(issue.file, issue.line, issue.name, str(issue)) for issue in check_missing_names(path, MISSING)]
+
+
+def _warn_missing_names(manifest: PluginManifest, path: Path) -> None:
+    for _, _, _, message in missing_names(path):
+        logger.warning("Plugin '%s': %s", manifest_key(manifest), message)
+
+
+def _warn_before_load(manifest: PluginManifest) -> None:
+    if manifest.source != "entrypoint":
+        path = Path(manifest.path)
+        if (path / "__init__.py").is_file():
+            _warn_missing_names(manifest, path)
+        return
+    module = manifest.path.split(":", 1)[0].strip()
+    # Use discovery's source lookup. Looking up a dotted spec directly would import its parent package.
+    with suppress(ImportError, AttributeError, OSError, TypeError, ValueError):
+        origin = manifests._resolve_module_origin(module)
+        if origin and origin.endswith(".py"):
+            path = Path(origin)
+            parents = module.count(".") + (path.name == "__init__.py")
+            _warn_missing_names(manifest, path.parents[parents - 1] if parents else path)
+
+
 def _load_entrypoint_module(manifest: PluginManifest) -> object:
     """Hermes: hermes_cli/plugins_loader.py."""
     for ep in importlib.metadata.entry_points().select(group=ENTRY_POINTS_GROUP):
@@ -563,6 +592,7 @@ def _register_client_tools(manifest: PluginManifest, manager: PluginManager) -> 
             "those tools will not be available in CLI/TUI sessions.", key, declared,
         )
         return
+    _warn_before_load(manifest)
     try:
         module = _load_directory_module(manifest, manager.scope_key)
         register_tools = getattr(importlib.import_module(f"{module.__name__}.tools"), "register_tools", None)

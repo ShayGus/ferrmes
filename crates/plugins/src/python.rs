@@ -223,6 +223,11 @@ impl Loader {
                 c"manager.py",
                 c"ferrmes_plugin_manager",
             )?;
+            module(
+                include_str!("missing_names.py"),
+                c"missing_names.py",
+                c"ferrmes_plugin_missing_names",
+            )?;
             let loader = module(
                 include_str!("loader.py"),
                 c"loader.py",
