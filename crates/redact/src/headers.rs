@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use crate::{
     fields::{Surrogates, hide_json_value, json_value},
     keys::{SHELL_VARIABLE, is_secret_value, reads_a_variable},
-    mask::{is_masked, mask},
+    mask::{Hide, is_masked, mask},
     pattern::{Flags, Found, Pattern, Result, anywhere, whole},
     python::{back, is_space},
 };
@@ -256,6 +256,7 @@ fn redact_cookies(mut text: String) -> Result<String> {
 /// Hides the values of these headers in JSON. A value without its end goes to the end of the line.
 pub(crate) fn redact_json(
     mut text: String,
+    hide: Hide<'_>,
     mut surrogates: Option<&mut Surrogates<'_>>,
 ) -> Result<String> {
     const COOKIES: &str = "(?:Set-)?Cookie";
@@ -294,7 +295,7 @@ pub(crate) fn redact_json(
             } else {
                 !is_masked(&value) && !reads_a_variable(&value) && !VARIABLE.is_match(&value)?
             };
-            Ok(is_key.then(|| hide_json_value(found, &value)))
+            Ok(is_key.then(|| hide_json_value(found, &value, hide)))
         })?;
     }
     for pattern in [&KEY_WITHOUT_END, &COOKIE_WITHOUT_END] {
@@ -302,6 +303,7 @@ pub(crate) fn redact_json(
             Ok(Some(hide_json_value(
                 found,
                 &json_value(found.group(2), surrogates.as_deref_mut()),
+                hide,
             )))
         })?;
     }
@@ -321,7 +323,7 @@ fn is_cookie(value: &str, has_long_name: bool) -> Result<bool> {
 }
 
 /// Hides the value of `cookie=` and `SESSION_COOKIE=`.
-pub(crate) fn redact_cookie_setting(text: String) -> Result<String> {
+pub(crate) fn redact_cookie_setting(text: String, hide: Hide<'_>) -> Result<String> {
     static SETTING: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
             concat!(
@@ -344,6 +346,6 @@ pub(crate) fn redact_cookie_setting(text: String) -> Result<String> {
             found.place(1).end..found.place(0).end
         };
         let key = &found.text[value.clone()];
-        Ok(is_cookie(key, name.contains('_'))?.then(|| found.with(value, &mask(key))))
+        Ok(is_cookie(key, name.contains('_'))?.then(|| found.with(value, &hide.hide(key))))
     })
 }

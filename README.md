@@ -16,6 +16,7 @@ The goal is a program that does what the Hermes command line program does, with 
 | `crates/types/` | The `ferrmes-types` library: chats and messages, with one type for each role |
 | `crates/storage/` | The `ferrmes-storage` library: the database of a Hermes home |
 | `crates/channels/` | The `ferrmes-channels` library and its recorded comparisons with Hermes |
+| `crates/file-tools/` | The `ferrmes-file-tools` library: the tools that read, write, change and search files. The gateway does not use it yet |
 | `crates/plugin-library/` | The `ferrmes-plugin-library` library: the Python modules that plugins of Hermes import |
 | `crates/python-sys/` | The `ferrmes-python-sys` library: starts the Python inside ferrmes, with the SQLite of ferrmes |
 | `crates/plugins/` | The `ferrmes-plugins` library: finds and loads the plugins and the hooks of the gateway |
@@ -561,6 +562,7 @@ hermes gateway stop
 | Run one program test | `cargo test --locked --test gateway half_a_surrogate_pair` |
 | Test the database and its types | `cargo test --locked -p ferrmes-storage -p ferrmes-types` |
 | Test the channels | `cargo test --locked -p ferrmes-channels` |
+| Test the tools for files (needs Linux, and downloads ripgrep once) | `cargo test --locked -p ferrmes-file-tools` |
 | Test the library for plugins (needs Linux, where the saved answers come from) | `cargo test --locked -p ferrmes-plugin-library` |
 | Test Python inside ferrmes, the loader for plugins and the hooks of profiles (needs Linux) | `cargo test --locked -p ferrmes-python-sys -p ferrmes-plugins` |
 | Test the search for keys | `cargo test --locked -p ferrmes-redact` |
@@ -571,5 +573,7 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 ## License
 
 The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines, errors and [notices](crates/storage/src/notices.rs) of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, the statements, query rules and log texts in `crates/storage/src/search/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/`, `crates/plugins/tests/hermes/` and `crates/plugin-library/tests/hermes/`, the errors and log texts in `crates/plugins/src/` and parts of its Python files, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+
+The texts and rules in `crates/file-tools/src/`, parts of its Python files, and the cases in `crates/file-tools/tests/hermes/` are from Hermes Agent too, under the same license.
 
 The C code in `crates/python-sys/cpython/` is from CPython 3.14.9, copyright 2001 Python Software Foundation. See [its license](crates/python-sys/cpython/LICENSE).

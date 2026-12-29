@@ -51,6 +51,8 @@ pub use files::folder::make as make_profile_dir;
 pub use hermes_format::{os_error, repr::str_repr};
 pub use messages::{
     Appended, BatchError, BatchUids, CanonicalRow, RowDisposition,
+    links::{OpenCalls, call_id, call_id_forms, result_id_forms},
+    tool_rows::ToolRowChange,
     turn::TurnQuestion,
     view::{ShownMessage, has_notes},
 };

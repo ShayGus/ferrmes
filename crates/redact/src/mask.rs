@@ -30,6 +30,31 @@ pub(crate) fn mask(key: &str) -> String {
     start.chain(&['.'; 3]).chain(end).collect()
 }
 
+/// How a rule hides a key.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Hide<'p> {
+    /// As [`mask`] does.
+    KeepsEnds,
+    /// For the content of a file: a program that copies the sign back into the file must not take it for a key. Only the
+    /// known start of the key stays, which is one of these.
+    OnlyKind(&'p [String]),
+}
+
+impl Hide<'_> {
+    pub(crate) fn hide(self, key: &str) -> String {
+        let Self::OnlyKind(starts) = self else {
+            return mask(key);
+        };
+        starts
+            .iter()
+            .find(|start| !start.is_empty() && key.starts_with(*start))
+            .map_or_else(
+                || "«redacted-secret»".to_owned(),
+                |start| format!("«redacted:{start}…»"),
+            )
+    }
+}
+
 fn is_invisible(letter: char) -> bool {
     letter.is_control()
         || matches!(letter, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2064}')

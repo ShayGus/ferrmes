@@ -1,0 +1,151 @@
+//! The entry of this crate: the four tools for a registry, and what they remember between two calls.
+
+use std::{collections::HashSet, os::unix::ffi::OsStrExt, path::Path, sync::Arc};
+
+use ferrmes_tools::{
+    RegistryError, SyncToolHandler, ToolContext, ToolError, ToolOutput, ToolRegistration,
+    ToolRegistry,
+};
+use serde_json::{Map, Value};
+
+use crate::{
+    arguments::Arguments, patch_tool, posix, python, read_tool, schemas, search_tool,
+    settings::FileToolSettings, state::State, task::Task, write_tool,
+};
+
+/// `max_result_size_chars` of each file tool.
+const MOST_RESULT_CHARS: f64 = 100_000.0;
+
+type Settings = dyn Fn() -> FileToolSettings + Send + Sync;
+type Variables = dyn Fn(&str) -> Option<String> + Send + Sync;
+type ChildEnvironment = dyn Fn(&ToolContext) -> Vec<(String, String)> + Send + Sync;
+type Run = fn(&Task<'_>, &Arguments) -> Result<String, ToolError>;
+
+/// The tools `read_file`, `write_file`, `patch` and `search_files`.
+///
+/// All clones share what they remember: which chat read which file. One set has to serve all chats of a program, or a chat
+/// does not see that another one changed its file.
+#[derive(Clone)]
+pub struct FileTools {
+    settings: Arc<Settings>,
+    variables: Arc<Variables>,
+    child_environment: Option<Arc<ChildEnvironment>>,
+    ripgrep: Option<String>,
+    state: Arc<State>,
+}
+
+impl FileTools {
+    /// `settings` gives the settings of the person for each call.
+    #[must_use]
+    pub fn new(settings: impl Fn() -> FileToolSettings + Send + Sync + 'static) -> Self {
+        Self {
+            settings: Arc::new(settings),
+            variables: Arc::new(|name| {
+                std::env::var_os(name).map(|value| python::decode(value.as_bytes()))
+            }),
+            child_environment: None,
+            ripgrep: None,
+            state: Arc::default(),
+        }
+    }
+
+    /// Takes the variables of the environment from `variables` and not from this process.
+    #[must_use]
+    pub fn with_variables(
+        mut self,
+        variables: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        self.variables = Arc::new(variables);
+        self
+    }
+
+    /// The environment for a program that a tool runs, such as a linter. Without it, such a program gets a short list of
+    /// harmless variables.
+    #[must_use]
+    pub fn with_child_environment(
+        mut self,
+        environment: impl Fn(&ToolContext) -> Vec<(String, String)> + Send + Sync + 'static,
+    ) -> Self {
+        self.child_environment = Some(Arc::new(environment));
+        self
+    }
+
+    /// The ripgrep that belongs to this program. It counts before the one of the person, which can be too old. Without both,
+    /// `search_files` uses `grep` and `find`.
+    #[must_use]
+    pub fn with_ripgrep(mut self, program: &Path) -> Self {
+        self.ripgrep = Some(posix::text(program));
+        self
+    }
+
+    /// Adds the four tools to the toolset `file`. False if one of the names belongs to a tool of another toolset: that tool
+    /// stays, and the registry writes it to the log.
+    ///
+    /// # Errors
+    ///
+    /// The registry does not take a schema.
+    pub fn register(&self, registry: &ToolRegistry) -> Result<bool, RegistryError> {
+        let read = self.tool("read_file", "📖", read_tool::read_file);
+
+        let mut write = self.tool("write_file", "✍️", write_tool::write_file);
+        write.compat_args = names(&["cross_profile"]);
+        write.self_checked_args = names(&["path", "content"]);
+
+        let mut patch = self.tool("patch", "🔧", patch_tool::patch);
+        patch.compat_args = names(&["mode", "patch", "cross_profile"]);
+        let settings = Arc::clone(&self.settings);
+        patch.dynamic_schema_overrides =
+            Some(Arc::new(move || Ok(schemas::patch_overrides(&settings()))));
+
+        let mut search = self.tool("search_files", "🔎", search_tool::search_files);
+        search.self_checked_args = names(&["pattern"]);
+
+        let mut are_all_in = true;
+        for tool in [read, write, patch, search] {
+            are_all_in &= registry.register(tool, false)?;
+        }
+        Ok(are_all_in)
+    }
+
+    fn tool(&self, name: &str, emoji: &str, run: Run) -> ToolRegistration {
+        let tools = self.clone();
+        let handler = SyncToolHandler::new(move |arguments, ctx: &ToolContext| {
+            let mut task = Task::new(ctx, (tools.settings)(), &tools.state, &*tools.variables);
+            task.child_environment = tools
+                .child_environment
+                .as_ref()
+                .map(|environment| environment(ctx));
+            task.ripgrep.clone_from(&tools.ripgrep);
+            let arguments = match arguments {
+                Value::Object(arguments) => arguments,
+                _ => Map::new(),
+            };
+            run(&task, &Arguments::new(arguments, ctx)).map(ToolOutput::Text)
+        });
+        let mut tool = ToolRegistration::new(name, "file", schemas::of(name), Arc::new(handler));
+        emoji.clone_into(&mut tool.emoji);
+        tool.max_result_size_chars = Some(MOST_RESULT_CHARS);
+        tool
+    }
+
+    /// A tool that is no `read_file` and no `search_files` ran in this task. So the same read again is no loop, and the
+    /// files may be other ones.
+    pub fn other_tool_ran(&self, task: &str) {
+        self.state.other_tool_ran(task);
+    }
+
+    /// The contents that the chat had are gone from it, so the next read of a file gives its content again. Without a task:
+    /// for all of them.
+    pub fn chat_was_compressed(&self, task: Option<&str>) {
+        self.state.chat_was_compressed(task);
+    }
+
+    /// The task is over.
+    pub fn forget_task(&self, task: &str) {
+        self.state.forget_task(task);
+    }
+}
+
+fn names(names: &[&str]) -> HashSet<String> {
+    names.iter().map(|&name| name.to_owned()).collect()
+}

@@ -9,7 +9,8 @@ use std::{
 };
 
 use ferrmes_types::{
-    CallUids, MessageLinks, Role, ToolCall, ToolCallId, ToolCallUid, ToolCallUids, Wtf8, Wtf8Buf,
+    BatchMessage, CallUids, MessageLinks, Role, ToolCall, ToolCallId, ToolCallUid, ToolCallUids,
+    Wtf8, Wtf8Buf,
 };
 
 use super::Fields;
@@ -18,11 +19,20 @@ use crate::hermes_format::strip;
 /// Stands between the two ids of `call_id|response_item_id`.
 const SEPARATOR: &str = "|";
 
-/// The calls in a group of messages that a later message of the group can answer, by each form of their ids.
-#[derive(Default)]
-pub(super) struct OpenCalls(HashMap<Wtf8Buf, ToolCallUid>);
+/// The calls of earlier messages that a later message can answer, by each form of their ids.
+///
+/// The store makes one for each group. A program that saves the messages of one round in more than one group keeps its
+/// own and [links](Self::link) each message with it, or a result would not know the call that it answers.
+#[derive(Clone, Debug, Default)]
+pub struct OpenCalls(HashMap<Wtf8Buf, ToolCallUid>);
 
 impl OpenCalls {
+    /// Adds the links that the store would add if the message was in one group with the earlier ones.
+    pub fn link(&mut self, message: &mut BatchMessage) {
+        let fields = Fields::from(&message.message.body);
+        message.links = self.complete(fields, std::mem::take(&mut message.links));
+    }
+
     /// Adds the links that the caller does not know: ids for the tool calls, and the call that a result answers.
     pub(super) fn complete(&mut self, fields: Fields<'_>, mut links: MessageLinks) -> MessageLinks {
         let mut seen = HashSet::new();
@@ -52,7 +62,7 @@ impl OpenCalls {
 
     /// Adds the calls of an answer. An older call with the same id gets no more results.
     fn open(&mut self, calls: &[ToolCall], uids: &ToolCallUids) {
-        for form in calls.iter().flat_map(id_forms) {
+        for form in calls.iter().flat_map(call_id_forms) {
             self.0.remove(&form);
         }
         let mut uses = HashMap::<_, usize>::new();
@@ -72,20 +82,21 @@ impl OpenCalls {
             };
             if let Some(uid) = uid {
                 self.0
-                    .extend(id_forms(call).map(|form| (form, uid.clone())));
+                    .extend(call_id_forms(call).map(|form| (form, uid.clone())));
             }
         }
     }
 
     /// The call that a result with this id answers.
     fn find(&self, id: &ToolCallId) -> Option<&ToolCallUid> {
-        with_parts(strip(id.as_wtf8())).find_map(|form| self.0.get(form))
+        result_id_forms(id).find_map(|form| self.0.get(form))
     }
 }
 
 /// The id of a call. The Responses API puts it in `call_id`, the Chat Completions API in `id`. A bridge between the
 /// two can write `call_id|response_item_id`.
-pub(super) fn call_id(call: &ToolCall) -> Option<Wtf8Buf> {
+#[must_use]
+pub fn call_id(call: &ToolCall) -> Option<Wtf8Buf> {
     let id = ids(call, ["call_id", "id"]).next()?;
     let first_part = id.split(SEPARATOR.into()).next().map(strip);
     let first_part = first_part.filter(|part| !part.is_empty());
@@ -93,9 +104,14 @@ pub(super) fn call_id(call: &ToolCall) -> Option<Wtf8Buf> {
 }
 
 /// Each text that a result can use for the call.
-fn id_forms(call: &ToolCall) -> impl Iterator<Item = Wtf8Buf> {
+pub fn call_id_forms(call: &ToolCall) -> impl Iterator<Item = Wtf8Buf> {
     let ids = ids(call, ["call_id", "id", "response_item_id"]);
     ids.flat_map(|id| with_parts(&id).map(Wtf8::to_owned).collect::<Vec<_>>())
+}
+
+/// Each text by which a result can name its call. They match [`call_id_forms`].
+pub fn result_id_forms(id: &ToolCallId) -> impl Iterator<Item = &Wtf8> {
+    with_parts(strip(id.as_wtf8())).filter(|form| !form.is_empty())
 }
 
 /// The ids in these fields that are not empty.

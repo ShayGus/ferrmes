@@ -1,13 +1,15 @@
 //! The messages of a chat.
 
+mod archives;
 pub(crate) mod author;
 mod checkpoints;
 mod fields;
 mod identity;
 mod insert;
-mod links;
+pub(crate) mod links;
 pub(crate) mod read;
 mod repair;
+pub(crate) mod tool_rows;
 pub(crate) mod turn;
 pub(crate) mod view;
 

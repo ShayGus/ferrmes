@@ -79,7 +79,7 @@ pub fn lines(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-fn ends_line(ch: char) -> bool {
+pub(crate) fn ends_line(ch: char) -> bool {
     matches!(ch, '\n'..='\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
 

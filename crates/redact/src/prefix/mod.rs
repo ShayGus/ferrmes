@@ -14,7 +14,7 @@ pub(crate) use added::Added;
 pub(crate) use split::without_noise;
 
 use crate::{
-    mask::mask,
+    mask::Hide,
     pattern::{Flags, Found, Pattern, PatternError, Result},
 };
 
@@ -92,11 +92,11 @@ impl Prefixes {
     }
 
     /// Hides each key with a known sign.
-    pub(crate) fn redact(&self, text: String) -> Result<String> {
+    pub(crate) fn redact(&self, text: String, hide: Hide<'_>) -> Result<String> {
         if !self.starts.iter().any(|start| text.contains(start)) {
             return Ok(text);
         }
-        let text = split::redact(self, text)?;
+        let text = split::redact(self, text, hide)?;
         let mut places = Vec::new();
         for found in matches(&self.anywhere, &text)? {
             if !is_only_a_name(&found, found.group(1)) {
@@ -107,7 +107,7 @@ impl Prefixes {
         let mut end = 0;
         for place in joined(places) {
             changed.push_str(&text[end..place.start]);
-            changed.push_str(&mask(&text[place.clone()]));
+            changed.push_str(&hide.hide(&text[place.clone()]));
             end = place.end;
         }
         changed.push_str(&text[end..]);

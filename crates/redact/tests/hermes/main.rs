@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use ferrmes_redact::{Options, Redactor, Shown};
+use ferrmes_redact::{KnownSecrets, Options, Redactor, Shown, Sureness};
 use pretty_assertions::assert_eq;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -38,6 +38,12 @@ struct Case {
     in_addresses: bool,
     #[serde(default)]
     keeps_phone_numbers: bool,
+    #[serde(default)]
+    code_file: bool,
+    #[serde(default)]
+    file_read: bool,
+    #[serde(default)]
+    secret_file: bool,
 }
 
 /// The function that gets the text.
@@ -96,6 +102,30 @@ enum Call {
         plugins: Vec<(String, Vec<Value>)>,
         texts: Vec<String>,
     },
+    /// Values that a password manager or a page got before the texts.
+    Known {
+        known: Vec<Step>,
+        texts: Vec<String>,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Step {
+    ClearVault,
+    #[serde(untagged)]
+    Vault {
+        vault: String,
+    },
+    #[serde(untagged)]
+    Publish {
+        origin: String,
+        /// The names and values.
+        values: Vec<(String, String)>,
+        /// A person typed the values as passwords.
+        #[serde(default)]
+        typed: bool,
+    },
 }
 
 fn answer(case: &Value) -> Value {
@@ -105,6 +135,9 @@ fn answer(case: &Value) -> Value {
         always: case.always,
         in_addresses: case.in_addresses,
         keeps_phone_numbers: case.keeps_phone_numbers,
+        code_file: case.code_file,
+        file_read: case.file_read,
+        secret_file: case.secret_file,
     };
     let outgoing = redactor.outgoing(case.keeps_phone_numbers);
     match case.call {
@@ -193,7 +226,35 @@ fn answer(case: &Value) -> Value {
             };
             plugins.iter().map(add).collect()
         }
+        Call::Known { known, texts } => with_known_values(&known, &texts),
     }
+}
+
+fn with_known_values(steps: &[Step], texts: &[String]) -> Value {
+    let secrets = KnownSecrets::new();
+    for step in steps {
+        match step {
+            Step::Vault { vault } => secrets.add_vault_value(vault),
+            Step::ClearVault => secrets.clear_vault_values(),
+            Step::Publish {
+                origin,
+                values,
+                typed,
+            } => {
+                let values = values.iter().map(|(name, value)| (&**name, &**value));
+                let sureness = if *typed {
+                    Sureness::Password
+                } else {
+                    Sureness::Setting
+                };
+                secrets.publish(origin, &values.collect::<Vec<_>>(), sureness);
+            }
+        }
+    }
+    let texts = texts
+        .iter()
+        .map(|text| json!({"cut": secrets.redact(text), "result": secrets.redact_sources(text)}));
+    texts.collect()
 }
 
 /// The result of `work`, and what it writes to the log. The log uses the same redactor, as in the gateway.

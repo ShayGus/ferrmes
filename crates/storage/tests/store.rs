@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use ferrmes_storage::{Store, StoreError, StoreOptions};
+use ferrmes_storage::{Appended, OpenCalls, Store, StoreError, StoreOptions, ToolRowChange};
 use ferrmes_types::{
     AssistantMessage, BatchMessage, CallUids, Content, Effect, Message, MessageDetails, MessageId,
     MessageUid, NewMessage, NewSession, OtherMessage, ProviderJson, Reasoning, Role, SessionId,
@@ -926,4 +926,254 @@ fn quoted_summary_marks_keep_the_python_display_identity() {
             }
         }
     }
+}
+
+fn at(seconds: f64, message: impl Into<NewMessage>) -> BatchMessage {
+    let mut message = message.into();
+    message.timestamp = Some(Timestamp::from_secs_f64(seconds));
+    message.into()
+}
+
+fn answer_with_calls<const N: usize>(ids: [&str; N]) -> AssistantMessage {
+    AssistantMessage {
+        tool_calls: ids.map(|id| json!({"id": id}).into()).into(),
+        ..AssistantMessage::new("")
+    }
+}
+
+fn result(call_id: &str, content: &str) -> ToolMessage {
+    ToolMessage {
+        call_id: Some(call_id.into()),
+        tool_name: Some("terminal".to_owned()),
+        ..ToolMessage::new(content)
+    }
+}
+
+/// A question, two calls and their results.
+fn append_tool_round(store: &mut Store) -> Vec<Appended> {
+    let round = [
+        at(1.0, user("run it")),
+        at(2.0, answer_with_calls(["call_1", "call_2"])),
+        at(3.0, result("call_1", "long output")),
+        at(4.0, result("call_2", "other output")),
+    ];
+    store.append_batch(&id("s"), &round).unwrap()
+}
+
+fn change(row: &Appended, content: &str) -> ToolRowChange {
+    ToolRowChange {
+        id: row.id,
+        snapshot: row.snapshot.clone().unwrap(),
+        content: content.into(),
+    }
+}
+
+/// `(id, content, active, compacted, display_order, start of display_identity)` of the results.
+type ResultRow = (i64, String, i64, i64, i64, String);
+
+fn result_rows(conn: &Connection) -> Vec<ResultRow> {
+    let mut query = conn
+        .prepare(
+            "SELECT id, content, active, compacted, display_order, substr(hex(display_identity), 1, 8) FROM messages
+             WHERE role = 'tool' ORDER BY id",
+        )
+        .unwrap();
+    let rows = query.query_map([], |row| row.try_into()).unwrap();
+    rows.map(Result::unwrap).collect()
+}
+
+fn owned(rows: &[(i64, &str, i64, i64, i64, &str)]) -> Vec<ResultRow> {
+    let own = |&(id, content, active, compacted, order, identity): &(_, &str, _, _, _, &str)| {
+        (
+            id,
+            content.to_owned(),
+            active,
+            compacted,
+            order,
+            identity.to_owned(),
+        )
+    };
+    rows.iter().map(own).collect()
+}
+
+/// `rewrite_pruned_rows` of Hermes gave these rows for the same messages and changes.
+#[test]
+fn a_changed_tool_result_keeps_its_place_and_its_earlier_texts() {
+    let (_home, path) = home_with_session();
+    let mut store = open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let mut row = append_tool_round(&mut store).remove(2);
+    let live = |content, identity| (3, content, 1, 0, 3, identity);
+    let other = (4, "other output", 1, 0, 4, "B39FEE28");
+    let archived = [
+        (5, "long output", 0, 1, 3, "3E95C449"),
+        (6, "[pruned]", 0, 1, 3, "30F6B2E7"),
+        (7, "[again]", 0, 1, 3, "97C48699"),
+    ];
+    for (count, (content, identity)) in [
+        ("[pruned]", "30F6B2E7"),
+        ("[again]", "97C48699"),
+        ("long output", "3E95C449"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let snapshots = store
+            .change_tool_rows(&id("s"), &[change(&row, content)])
+            .unwrap();
+        let mut expected = vec![live(content, identity), other];
+        expected.extend(&archived[..=count]);
+        assert_eq!(result_rows(&conn), owned(&expected));
+        row.snapshot = snapshots.into_iter().next();
+    }
+    // Only the columns above tell a copy from its row.
+    let copies: i64 = conn
+        .query_one(
+            "SELECT count(*) FROM messages AS copy JOIN messages AS row ON row.id = 3 WHERE copy.compacted = 1
+                 AND (copy.tool_call_id, copy.tool_name, copy.timestamp, copy.message_uid, copy.tool_call_uid)
+                   = (row.tool_call_id, row.tool_name, row.timestamp, row.message_uid, row.tool_call_uid)",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(copies, 3);
+    let session = store.session(&id("s")).unwrap().unwrap();
+    assert_eq!(
+        (session.message_count, session.tool_call_count),
+        (Some(4), Some(2))
+    );
+}
+
+/// `test_rewrite_pruned_rows_refuses_before_any_write`, and the other rows that Hermes does not change at their place.
+#[test]
+fn a_change_of_a_moved_row_writes_nothing() {
+    let (_home, path) = home_with_session();
+    let mut store = open(&path).unwrap();
+    store.create_session(&session("other")).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let rows = append_tool_round(&mut store);
+    let taken_back = store
+        .append_batch(&id("s"), &[at(5.0, result("call_1", "taken back"))])
+        .unwrap()
+        .remove(0);
+    conn.execute(
+        "UPDATE messages SET active = 0 WHERE id = ?",
+        [taken_back.id.get()],
+    )
+    .unwrap();
+    let stale = Appended {
+        snapshot: rows[2].snapshot.clone(),
+        ..rows[3].clone()
+    };
+    let missing = Appended {
+        id: MessageId::new(99),
+        ..rows[3].clone()
+    };
+    let before = result_rows(&conn);
+    for moved in [&rows[0], &rows[1], &stale, &missing, &taken_back] {
+        let changes = [change(&rows[2], "[pruned]"), change(moved, "[pruned]")];
+        let refused = store.change_tool_rows(&id("s"), &changes);
+        assert!(
+            matches!(refused, Err(StoreError::RowMoved(id)) if id == moved.id),
+            "{moved:?}"
+        );
+    }
+    let in_other_chat = store.change_tool_rows(&id("other"), &[change(&rows[2], "[pruned]")]);
+    assert!(matches!(in_other_chat, Err(StoreError::RowMoved(_))));
+    assert_eq!(result_rows(&conn), before);
+}
+
+/// Hermes writes only a row with a changed column, so a second change with the same text makes no second copy.
+#[test]
+fn a_change_to_the_same_text_leaves_the_row_and_its_snapshot() {
+    let (_home, path) = home_with_session();
+    let mut store = open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let row = append_tool_round(&mut store).remove(2);
+    let before = result_rows(&conn);
+    let snapshots = store
+        .change_tool_rows(&id("s"), &[change(&row, "long output")])
+        .unwrap();
+    assert_eq!(snapshots, [row.snapshot.unwrap()]);
+    assert_eq!(result_rows(&conn), before);
+}
+
+/// `test_chunked_batch_pairs_a_tool_result_with_its_call_across_chunks` and
+/// `test_a_folded_row_keeps_the_uid_of_every_occurrence_of_a_repeated_call_id`: the caller links the groups itself.
+#[test]
+fn a_result_in_a_later_group_has_the_link_to_its_call() {
+    let (_home, path) = home_with_session();
+    let mut store = open(&path).unwrap();
+    let mut calls = OpenCalls::default();
+    let uid = |uid: &str| ToolCallUid::new(uid).unwrap();
+    let mut folded = at(1.0, answer_with_calls(["call_1", "call_1"]));
+    let uids = CallUids::Each(vec![uid("first"), uid("second")]);
+    folded
+        .links
+        .tool_calls
+        .insert("call_1".into(), uids.clone());
+    let messages = [
+        folded,
+        at(2.0, result("call_1", "ok")),
+        at(3.0, user("next")),
+        at(4.0, result("call_1", "too late")),
+    ];
+    for mut message in messages {
+        calls.link(&mut message);
+        store.append_batch(&id("s"), &[message]).unwrap();
+    }
+    let saved = store.messages(&id("s")).unwrap();
+    assert_eq!(saved[0].links.tool_calls, [("call_1".into(), uids)].into());
+    let answered: Vec<_> = saved
+        .iter()
+        .map(|message| message.links.answered_call.clone())
+        .collect();
+    assert_eq!(answered, [None, Some(uid("second")), None, None]);
+}
+
+/// `test_has_any_message_and_spillover_reference_rows_read_the_whole_scope`: a file that any row names is still in use.
+#[test]
+fn each_text_that_names_an_archive_is_read() {
+    let (_home, path) = home_with_session();
+    let mut store = open(&path).unwrap();
+    store.create_session(&session("other")).unwrap();
+    let with_text_for_model = |content: &str, text: &str| {
+        let mut message = user(content);
+        message.details.api_content = Some(text.to_owned());
+        message
+    };
+    let texts = [
+        ("s", result("a", "see /tmp/spillover/abc.txt").into()),
+        ("s", user("nothing here")),
+        ("s", result("b", "cache/pruned/s_terminal_1.txt").into()),
+        (
+            "other",
+            with_text_for_model("short", "full text in spillover/def.txt"),
+        ),
+        (
+            "other",
+            with_text_for_model("spillover again", "cache/pruned/x.json"),
+        ),
+    ];
+    for (chat, message) in texts {
+        store.append(&id(chat), &message).unwrap();
+    }
+    Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE messages SET active = 0 WHERE id = 1", [])
+        .unwrap();
+    let mut seen = BTreeSet::new();
+    let see = |text: &str| {
+        seen.insert(text.to_owned());
+    };
+    store.reader().unwrap().each_text_with_archive(see).unwrap();
+    let expected = [
+        "see /tmp/spillover/abc.txt",
+        "cache/pruned/s_terminal_1.txt",
+        "short",
+        "full text in spillover/def.txt",
+        "spillover again",
+        "cache/pruned/x.json",
+    ];
+    assert_eq!(seen, expected.map(str::to_owned).into());
 }

@@ -1,6 +1,6 @@
 use std::{io, path::PathBuf, time::Duration};
 
-use ferrmes_types::{JsonError, SessionId};
+use ferrmes_types::{JsonError, MessageId, SessionId};
 use rusqlite::{ErrorCode, ffi};
 use rustix::io::Errno;
 
@@ -74,6 +74,8 @@ pub enum StoreError {
     ContentIntegerOutOfRange,
     #[error("an id or a provider text has half of a surrogate pair, and the file cannot keep it")]
     HalfCharacter,
+    #[error("row {} no longer holds the pruned tool message", .0.get())]
+    RowMoved(MessageId),
     #[error("a skipped batch message has no row address")]
     MissingBatchAddress,
     #[error("a session counter is not an integer")]

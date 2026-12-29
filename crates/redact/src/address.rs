@@ -8,7 +8,7 @@ use crate::{
     keys::{
         is_field_of_key, is_json_name, is_placeholder, is_placeholder_in_address, without_value,
     },
-    mask::mask,
+    mask::{Hide, mask},
     pattern::{Flags, Found, Pattern, Result, anywhere},
     python::{fold_case, is_letter, is_space},
 };
@@ -38,7 +38,9 @@ const NAMES: [&str; 19] = [
 
 /// Hides passwords and the keys of webhooks. The query of a web address stays, because a person or a tool still has to
 /// open such a link.
-pub(crate) fn redact(mut text: String) -> Result<String> {
+///
+/// In a program, `postgres://{user}:{password}@{host}` is a template.
+pub(crate) fn redact(mut text: String, hide: Hide<'_>, is_program: bool) -> Result<String> {
     static DATABASE: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
             r"((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|rediss?|amqps?)://[^:\s]*+:)((?:[^@\s:]++|:(?!//))++)(@)",
@@ -58,11 +60,13 @@ pub(crate) fn redact(mut text: String) -> Result<String> {
         return Ok(text);
     }
     text = DATABASE.replace(text, |found| {
-        let is_example = found.group(1).ends_with("://:") && is_placeholder(found.group(2))?;
+        let password = found.group(2);
+        let is_example = is_program && password.starts_with('{') && password.ends_with('}')
+            || found.group(1).ends_with("://:") && is_placeholder(password)?;
         Ok((!is_example).then(|| found.with(found.place(2), "***")))
     })?;
     text = redact_database_query(text)?;
-    text = redact_webhook(text)?;
+    text = redact_webhook(text, hide)?;
     text = ONLY_KEY.replace(text, |found| {
         Ok(Some(found.with(found.place(2), &mask(found.group(2)))))
     })?;
@@ -95,7 +99,7 @@ pub(crate) fn redact_network_path(text: String) -> Result<String> {
 }
 
 /// Hides the last part of a webhook. Who has it can write to the chat.
-fn redact_webhook(text: String) -> Result<String> {
+fn redact_webhook(text: String, hide: Hide<'_>) -> Result<String> {
     /// The end of a host: a dot and a port do not change the host.
     const END: &str = r"\.?(?::\d+)?/";
     static WEBHOOK: LazyLock<Pattern> = LazyLock::new(|| {
@@ -126,7 +130,7 @@ fn redact_webhook(text: String) -> Result<String> {
     });
     WEBHOOK.replace(text, |found| {
         let key = (2..=10).step_by(2).find_map(|group| found.get(group));
-        Ok(key.map(|key| found.with(key.range(), &mask(key.as_str()))))
+        Ok(key.map(|key| found.with(key.range(), &hide.hide(key.as_str()))))
     })
 }
 

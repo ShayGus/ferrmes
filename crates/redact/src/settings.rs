@@ -8,17 +8,17 @@ use crate::{
         FIELD_NAMES, SETTING_NAMES, SETTING_WORD, has_key_word, has_password_word, is_field_of_key,
         is_placeholder, is_secret, looks_random,
     },
-    mask::mask,
+    mask::Hide,
     pattern::{Flags, Found, Pattern, Result, anywhere},
     python::{back, fold_case, forward, is_digit, is_space, is_word},
 };
 
 /// The number of a line, as `grep -n` and `cat -n` write it.
-const LINE_NUMBER: &str = r"(?:[0-9]+(?:[|:\-]|\t)[ \t]*)?";
+pub(crate) const LINE_NUMBER: &str = r"(?:[0-9]+(?:[|:\-]|\t)[ \t]*)?";
 
 /// Hides the values in `NAME=value`. An address can have the same form in its query, so most of these rules leave a
 /// text with an address as it is.
-pub(crate) fn redact_equals(mut text: String) -> Result<String> {
+pub(crate) fn redact_equals(mut text: String, hide: Hide<'_>) -> Result<String> {
     /// A name in capital letters is almost never a usual word.
     static CAPITALS: LazyLock<Pattern> = LazyLock::new(|| {
         const NAMES: &str = "(?:API_?KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|PW|CREDENTIAL|AUTH)";
@@ -65,21 +65,21 @@ pub(crate) fn redact_equals(mut text: String) -> Result<String> {
     if !text.contains('=') || !can_have_name(&text) {
         return Ok(text);
     }
-    text = headers::redact_cookie_setting(text)?;
+    text = headers::redact_cookie_setting(text, hide)?;
     // A rule can hide the address itself, so each one looks again.
     let has_address = |text: &str| text.contains("://");
     // The next rule would hide only the first word of a value with spaces.
     if !has_address(&text) && SETTING_WORD.is_match(&text)? {
-        text = redact_spaced(text)?;
+        text = redact_spaced(text, hide)?;
     }
-    text = CAPITALS.replace(text, hide_setting)?;
+    text = CAPITALS.replace(text, |found| hide_setting(found, hide))?;
     if !has_address(&text) {
-        text = SMALL_LETTERS.replace(text, hide_setting)?;
+        text = SMALL_LETTERS.replace(text, |found| hide_setting(found, hide))?;
     }
     if !has_address(&text) && SETTING_WORD.is_match(&text)? {
-        text = WITH_DOTS.replace(text, hide_setting)?;
-        text = AT_LINE_START.replace(text, hide_setting)?;
-        text = redact_spaced(text)?;
+        text = WITH_DOTS.replace(text, |found| hide_setting(found, hide))?;
+        text = AT_LINE_START.replace(text, |found| hide_setting(found, hide))?;
+        text = redact_spaced(text, hide)?;
     }
     Ok(text)
 }
@@ -104,7 +104,7 @@ fn can_have_name(text: &str) -> bool {
     .any(|word| text.contains(word))
 }
 
-fn hide_setting(found: &Found<'_>) -> Result<Option<String>> {
+fn hide_setting(found: &Found<'_>, hide: Hide<'_>) -> Result<Option<String>> {
     let (name, value) = (found.group(1), found.group(2));
     let (quote, value) = match without_quotes(value) {
         (_, "") => ("", value),
@@ -113,11 +113,11 @@ fn hide_setting(found: &Found<'_>) -> Result<Option<String>> {
     if !is_secret(name, value)? {
         return Ok(None);
     }
-    Ok(Some([name, "=", quote, &mask(value), quote].concat()))
+    Ok(Some([name, "=", quote, &hide.hide(value), quote].concat()))
 }
 
 /// Hides the value in `name = value`. Programs are written in this form too, so the value must look like a setting.
-fn redact_spaced(text: String) -> Result<String> {
+fn redact_spaced(text: String, hide: Hide<'_>) -> Result<String> {
     static SPACED: LazyLock<Pattern> = LazyLock::new(|| anywhere(r"[ \t]=|=[ \t]", Flags::NONE));
     const VALUE: &str = concat!(
         r"(?:[ \t]++=(?![=>~])[ \t]*+|=(?![=>~])[ \t]++)",
@@ -145,11 +145,15 @@ fn redact_spaced(text: String) -> Result<String> {
     if !SPACED.is_match(&text)? {
         return Ok(text);
     }
-    let text = WITH_DOTS.replace(text, |found| hide_spaced(found, names_key_after_dot))?;
-    AT_LINE_START.replace(text, |found| hide_spaced(found, names_key))
+    let text = WITH_DOTS.replace(text, |found| hide_spaced(found, names_key_after_dot, hide))?;
+    AT_LINE_START.replace(text, |found| hide_spaced(found, names_key, hide))
 }
 
-fn hide_spaced(found: &Found<'_>, names_key: fn(&str) -> Result<bool>) -> Result<Option<String>> {
+fn hide_spaced(
+    found: &Found<'_>,
+    names_key: fn(&str) -> Result<bool>,
+    hide: Hide<'_>,
+) -> Result<Option<String>> {
     let (key, name) = (found.group(1), found.group(2));
     let quoted = found.named("quoted").map(|quoted| quoted.range());
     let place = match (&quoted, found.named("uv")) {
@@ -166,7 +170,7 @@ fn hide_spaced(found: &Found<'_>, names_key: fn(&str) -> Result<bool>) -> Result
     if !names_key(name)? || !looks_like_key || !is_secret(key, value)? {
         return Ok(None);
     }
-    Ok(Some(found.with(place, &mask(value))))
+    Ok(Some(found.with(place, &hide.hide(value))))
 }
 
 /// If a name without a dot names a key. Only `api.key` and `api key` can have a sign inside.
@@ -234,7 +238,7 @@ fn is_quoted_key(key: &str, value: &str) -> bool {
 }
 
 /// Hides the values in `name: value`.
-pub(crate) fn redact_yaml(text: String) -> Result<String> {
+pub(crate) fn redact_yaml(text: String, hide: Hide<'_>) -> Result<String> {
     /// A value in quotes that has no end goes to the end of its line.
     static SETTING: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
@@ -272,7 +276,14 @@ pub(crate) fn redact_yaml(text: String) -> Result<String> {
             return Ok(None);
         }
         Ok(Some(
-            [found.group(1), found.group(2), quote, &mask(value), quote].concat(),
+            [
+                found.group(1),
+                found.group(2),
+                quote,
+                &hide.hide(value),
+                quote,
+            ]
+            .concat(),
         ))
     })
 }
@@ -295,7 +306,7 @@ fn is_template(value: &str) -> bool {
 }
 
 /// Hides the values in a list of fields, as some programs print it: `field password: CONCEALED = "…"`.
-pub(crate) fn redact_labelled(text: String) -> Result<String> {
+pub(crate) fn redact_labelled(text: String, hide: Hide<'_>) -> Result<String> {
     static FIELD: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
             &[
@@ -327,6 +338,6 @@ pub(crate) fn redact_labelled(text: String) -> Result<String> {
         if !is_secret(if is_token { "api_token" } else { name }, value)? {
             return Ok(None);
         }
-        Ok(Some([name, sign, quote, &mask(value), quote].concat()))
+        Ok(Some([name, sign, quote, &hide.hide(value), quote].concat()))
     })
 }

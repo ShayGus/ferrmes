@@ -11,19 +11,23 @@ use crate::{
         JSON_NAMES, is_field_of_key, is_field_of_numeric_key, is_secret_json_field,
         is_secret_value, reads_a_variable,
     },
-    mask::mask,
+    mask::Hide,
     pattern::{Flags, Found, Pattern, Result, anywhere},
 };
 
 /// A name of any field.
 const NAME: &str = r"[A-Za-z0-9_.\-]{1,128}+";
 
-pub(crate) fn redact(mut text: String, surrogates: Option<&mut Surrogates<'_>>) -> Result<String> {
+pub(crate) fn redact(
+    mut text: String,
+    hide: Hide<'_>,
+    surrogates: Option<&mut Surrogates<'_>>,
+) -> Result<String> {
     if !text.contains(':') {
         return Ok(text);
     }
     if text.contains('"') {
-        text = redact_json(text, surrogates)?;
+        text = redact_json(text, hide, surrogates)?;
     }
     if text.contains('\'') {
         text = redact_printed(text)?;
@@ -31,7 +35,11 @@ pub(crate) fn redact(mut text: String, surrogates: Option<&mut Surrogates<'_>>) 
     redact_numbers(text)
 }
 
-fn redact_json(mut text: String, surrogates: Option<&mut Surrogates<'_>>) -> Result<String> {
+fn redact_json(
+    mut text: String,
+    hide: Hide<'_>,
+    surrogates: Option<&mut Surrogates<'_>>,
+) -> Result<String> {
     static KNOWN: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
             &[r#"(""#, JSON_NAMES, r#"")\s*:\s*"([^"]+)""#].concat(),
@@ -63,7 +71,7 @@ fn redact_json(mut text: String, surrogates: Option<&mut Surrogates<'_>>) -> Res
             Flags::NONE,
         )
     });
-    text = headers::redact_json(text, surrogates)?;
+    text = headers::redact_json(text, hide, surrogates)?;
     let is_in_text = text.contains("\\\"");
     text = KNOWN.replace(text, |found| {
         let (name, value) = (found.group(1), found.group(2));
@@ -71,7 +79,7 @@ fn redact_json(mut text: String, surrogates: Option<&mut Surrogates<'_>>) -> Res
         if is_header || !is_secret_value(name, value)? {
             return Ok(None);
         }
-        Ok(Some(format!("{name}: \"{}\"", mask(value))))
+        Ok(Some(format!("{name}: \"{}\"", hide.hide(value))))
     })?;
     if is_in_text {
         text = KNOWN_IN_TEXT.replace(text, |found| {
@@ -79,7 +87,10 @@ fn redact_json(mut text: String, surrogates: Option<&mut Surrogates<'_>>) -> Res
             if !is_secret_value(name, value)? {
                 return Ok(None);
             }
-            Ok(Some(format!("{name}: {signs}\"{}{signs}\"", mask(value))))
+            Ok(Some(format!(
+                "{name}: {signs}\"{}{signs}\"",
+                hide.hide(value)
+            )))
         })?;
     }
     text = ANY.replace(text, |found| {
@@ -87,7 +98,11 @@ fn redact_json(mut text: String, surrogates: Option<&mut Surrogates<'_>>) -> Res
         if !is_secret_json_field(found.group(2), value)? {
             return Ok(None);
         }
-        Ok(Some(format!("{}: \"{}\"", found.group(1), mask(value))))
+        Ok(Some(format!(
+            "{}: \"{}\"",
+            found.group(1),
+            hide.hide(value)
+        )))
     })?;
     if is_in_text {
         text = ANY_IN_TEXT.replace(text, |found| {
@@ -95,7 +110,7 @@ fn redact_json(mut text: String, surrogates: Option<&mut Surrogates<'_>>) -> Res
             if !is_secret_json_field(found.group(3), value)? {
                 return Ok(None);
             }
-            let (name, value) = (found.group(1), mask(value));
+            let (name, value) = (found.group(1), hide.hide(value));
             Ok(Some(format!("{name}: {signs}\"{value}{signs}\"")))
         })?;
     }
@@ -270,12 +285,12 @@ pub(crate) fn json_value(text: &str, mut surrogates: Option<&mut Surrogates<'_>>
 }
 
 /// The key of a JSON string, hidden, as a text between quotes.
-pub(crate) fn mask_json(value: &str) -> String {
-    let quoted = Value::String(mask(value)).to_string();
+fn hide_in_json(value: &str, hide: Hide<'_>) -> String {
+    let quoted = Value::String(hide.hide(value)).to_string();
     quoted[1..quoted.len() - 1].to_owned()
 }
 
 /// Hides the value of a header in JSON, which is the second group.
-pub(crate) fn hide_json_value(found: &Found<'_>, value: &str) -> String {
-    found.with(found.place(2), &mask_json(value))
+pub(crate) fn hide_json_value(found: &Found<'_>, value: &str, hide: Hide<'_>) -> String {
+    found.with(found.place(2), &hide_in_json(value, hide))
 }

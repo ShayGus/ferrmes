@@ -337,7 +337,7 @@ PROPTEST_CASES=300 PROPTEST_RNG_SEED=1 cargo test --locked -p ferrmes-channels -
 
 ## Answers for the search for keys in Rust
 
-`redact_oracle.py` gives the same texts to the search for keys of Hermes that a test of `crates/redact` gives to Rust. The cases are in `crates/redact/tests/hermes/cases.json`, and the answers of Hermes in `answers.json` beside it. The Rust test needs no Python. Most texts come from the tests of Hermes, and all keys in them are made up. Each long word in the files has a `¦` after eight letters, so that no scanner takes one for a real key. The test and the script take it out again.
+`redact_oracle.py` gives the same texts to the search for keys of Hermes that a test of `crates/redact` gives to Rust. The cases are in `crates/redact/tests/hermes/cases.json`, and the answers of Hermes in `answers.json` beside it. The Rust test needs no Python. Most texts come from the tests of Hermes, and all keys in them are made up. Each long word in the files has a `¦` after eight letters, so that no scanner takes one for a real key. The test and the script take it out again. A case with `known` has values that Hermes got from a password manager or typed into a page, and must hide in each text.
 
 Run it from the root of the repository after a change of the cases, with the environment from the [first section](#make-the-test-environment-one-time):
 
@@ -368,6 +368,50 @@ CASES=$ROOT/crates/approval/tests/fixtures/hermes_v1_0_8_oracle.json
 (cd / && HOME=/home/testuser HERMES_HOME=/home/testuser/.hermes \
   "$ROOT"/test-kit/venv/bin/python -B "$ROOT"/test-kit/approval_oracle.py "$ROOT"/test-kit/hermes "$CASES") > "$CASES".new &&
   mv "$CASES".new "$CASES"
+```
+
+## Answers for the tools for files in Rust
+
+`file_tools_oracle.py` runs the tools `read_file`, `write_file`, `patch` and `search_files` of Hermes for `crates/file-tools`. The cases are in `crates/file-tools/tests/hermes`, in one file for each part, with the answers of Hermes and the files that it left. The Rust tests need no Hermes. The script explains the fields of a case at its top.
+
+To add a case, write it without `expected`. Then run the script from the root of the repository, with the environment from the [first section](#make-the-test-environment-one-time). Hermes needs the same ripgrep as the Rust tests, and `ripgrep.sh` downloads it once:
+
+```sh
+export HERMES_HOME=$(mktemp -d)
+RIPGREP=$(crates/file-tools/tests/ripgrep.sh "$PWD/target/ripgrep")
+FILE=crates/file-tools/tests/hermes/read.json
+test-kit/venv/bin/python test-kit/file_tools_oracle.py test-kit/hermes "$RIPGREP" answers "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
+Each file takes less than a minute. Never search in a case above its own folder: the answer would hold the names of your own files. The script stops when it finds the path of your home folder.
+
+## Answers for the tool calls in Rust
+
+Four scripts ask Hermes what is right for `crates/tools`. The cases and the answers of Hermes are in `crates/tools/tests/hermes`, in one file for each part. The Rust tests need no Python. Each script explains the fields of its cases at its top.
+
+| Script | Files | What it asks |
+| --- | --- | --- |
+| `tools_schema_oracle.py` | `arg_coercion`, `arg_validation`, `schema_sanitizer`, `tool_schemas`, `toolsets_and_validation` | Toolsets, tool schemas, and the check of arguments |
+| `tools_calls_oracle.py` | `calls_and_repair`, `results_and_limits`, `browser_input` | Repair of calls, long results, errors, and texts typed into a browser |
+| `tools_rounds_oracle.py` | `guardrails`, `batch_planning`, `replay`, `saved_chats` | Guards against loops, calls at the same time, and saved chats |
+| `tools_batch_oracle.py` | `tool_rounds` | The real agent with a real `state.db`. Only the work of the tools is made up |
+
+To add a case, write it without `expected`. Then run the script of the file from the root of the repository, with the environment from the [first section](#make-the-test-environment-one-time):
+
+```sh
+export HERMES_HOME=$(mktemp -d)
+FILE=crates/tools/tests/hermes/guardrails.json
+test-kit/venv/bin/python test-kit/tools_rounds_oracle.py test-kit/hermes answers "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
+`tools_batch_oracle.py` needs an empty folder too, and takes about 16 seconds:
+
+```sh
+FILE=crates/tools/tests/hermes/tool_rounds.json
+test-kit/venv/bin/python test-kit/tools_batch_oracle.py test-kit/hermes "$(mktemp -d)" answers "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
 ```
 
 ## Answers for the library for plugins

@@ -255,6 +255,23 @@ const PARTS: &[&str] = &[
     "eyJ",
     "eyJhbGciOiJIUzI1NiJ9",
     "mfa.",
+    "machine ",
+    "machine h login u password ",
+    "login ",
+    "password ",
+    "default ",
+    "localhost:5432:db:me:",
+    "*:*:*:*:",
+    "//registry.example.com/:_authToken=",
+    ":_password = ",
+    "[default]\n",
+    "\n[profile dev]\n",
+    "\ncredential_process = ",
+    "\npassword = ",
+    "\npassword: ",
+    "aws_secret_access_key = ",
+    "{password}",
+    "{0}",
     "+972541234567",
     "+1202555",
     "sha256:",
@@ -398,7 +415,16 @@ fn case() -> impl Strategy<Value = Value> {
         prop::bool::weighted(0.05),
     );
     let texts = (text(), text_of_plugins());
-    (0..14, texts, options, vec(1..9_usize, 1..4)).prop_map(|(kind, texts, options, steps)| {
+    let kinds_of_file = select(
+        &[
+            [false; 3],
+            [true, false, false],
+            [false, true, false],
+            [false, true, true],
+            [false, false, true],
+        ][..],
+    );
+    (0..18, texts, options, vec(1..9_usize, 1..4), kinds_of_file).prop_map(|(kind, texts, options, steps, kind_of_file)| {
         let (text, ([first, later], text_of_plugins)) = texts;
         let (always, in_addresses, keeps_phone_numbers, off) = options;
         let mut case = match kind {
@@ -410,7 +436,16 @@ fn case() -> impl Strategy<Value = Value> {
             5 => json!({"growing": text, "steps": steps}),
             6 => json!({"growing": text_of_plugins, "steps": steps, "plugins": [first, later]}),
             7 => json!({"plugins": first, "texts": [text_of_plugins, text]}),
-            _ => json!({"redact": text, "in_addresses": in_addresses}),
+            _ => {
+                let [code_file, file_read, secret_file] = kind_of_file;
+                json!({
+                    "redact": text,
+                    "in_addresses": in_addresses,
+                    "code_file": code_file,
+                    "file_read": file_read,
+                    "secret_file": secret_file,
+                })
+            }
         };
         case["always"] = always.into();
         case["keeps_phone_numbers"] = keeps_phone_numbers.into();

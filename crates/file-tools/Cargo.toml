@@ -1,0 +1,42 @@
+[package]
+name = "ferrmes-file-tools"
+version.workspace = true
+edition.workspace = true
+description = "The tools read_file, write_file, patch and search_files of ferrmes, matching Hermes Agent v1.0.8."
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base16ct.workspace = true
+chrono.workspace = true
+fastrand = "2.5.0"
+ferrmes-plugin-library.workspace = true
+ferrmes-redact.workspace = true
+ferrmes-tools = { path = "../tools" }
+ferrmes-types.workspace = true
+indexmap.workspace = true
+nix = { version = "0.29.0", default-features = false, features = ["fs", "user"] }
+pyo3.workspace = true
+regex.workspace = true
+rustix = { workspace = true, features = ["fs", "process"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
+sha2.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+unicase = "2.10.0"
+unicode-general-category.workspace = true
+unicode-normalization = "0.1.26"
+
+[dev-dependencies]
+ferrmes-program-folder = { path = "../program-folder" }
+ferrmes-python-sys = { path = "../python-sys" }
+futures-util.workspace = true
+pretty_assertions.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[build-dependencies]
+pyo3-build-config.workspace = true

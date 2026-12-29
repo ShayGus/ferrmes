@@ -10,6 +10,7 @@ mod fields;
 mod growing;
 mod headers;
 mod keys;
+mod known;
 mod mask;
 pub mod pattern;
 mod prefix;
@@ -17,14 +18,17 @@ mod private_key;
 pub mod python;
 mod settings;
 mod shown;
+mod stores;
 mod tokens;
 
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, RwLock};
 
 pub use growing::Growing;
+pub use known::{KnownSecrets, Sureness};
 pub use prefix::AddError;
 pub use shown::Shown;
 
+use mask::Hide;
 use pattern::{Flags, Pattern, Result, anywhere};
 use prefix::{Added, Prefixes};
 
@@ -45,6 +49,10 @@ pub struct Redactor {
 }
 
 /// How to search. The default is for a text that stays on this computer.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is a switch of its own, and a caller names the ones that it needs"
+)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Options {
     /// Hides the keys also if the person turned the search off, and looks for more kinds of them.
@@ -53,6 +61,13 @@ pub struct Options {
     pub in_addresses: bool,
     /// The setting `security.redact_phone_numbers: false`.
     pub keeps_phone_numbers: bool,
+    /// The text is a part of a program. Then `MAX_TOKENS=100` and `"apiKey": "test"` are no keys.
+    pub code_file: bool,
+    /// The text is the content of a file, which a model can write back. Each key becomes `«redacted:…»`, so that nobody
+    /// takes the sign for a key. It includes `code_file`.
+    pub file_read: bool,
+    /// The file is one that holds keys, such as `.env` or `.netrc`. It wins over `code_file`.
+    pub secret_file: bool,
 }
 
 /// Hides the keys in a text that leaves this computer, for example in a message to a chat.
@@ -184,27 +199,43 @@ impl Redactor {
         &self,
         mut text: String,
         options: Options,
-        surrogates: Option<&mut fields::Surrogates<'_>>,
+        mut surrogates: Option<&mut fields::Surrogates<'_>>,
     ) -> Result<String> {
+        let prefixes = self.prefixes();
+        let hide = if options.file_read {
+            Hide::OnlyKind(prefixes.starts())
+        } else {
+            Hide::KeepsEnds
+        };
+        let is_program = (options.code_file || options.file_read) && !options.secret_file;
         text = private_key::redact(text)?;
-        text = self.prefixes().redact(text)?;
-        text = tokens::redact_dotted(text)?;
-        text = settings::redact_equals(text)?;
-        text = fields::redact(text, surrogates)?;
-        text = settings::redact_yaml(text)?;
-        text = command_line::redact(text)?;
-        text = settings::redact_labelled(text)?;
+        text = prefixes.redact(text, hide)?;
+        text = tokens::redact_dotted(text, hide)?;
+        let mut commands = Vec::new();
+        if options.secret_file {
+            text = stores::redact(text, hide)?;
+            commands = stores::names_of_commands(&text)?;
+        }
+        if !is_program {
+            text = stores::outside(text, &commands, |text| {
+                let text = settings::redact_equals(text, hide)?;
+                let text = fields::redact(text, hide, surrogates.as_deref_mut())?;
+                settings::redact_yaml(text, hide)
+            })?;
+        }
+        text = command_line::redact(text, hide)?;
+        text = settings::redact_labelled(text, hide)?;
         if options.always {
             text = address::redact_user_setting(text)?;
         }
         text = headers::redact_authorization(text)?;
         text = headers::redact(text)?;
         text = tokens::redact_telegram(text)?;
-        text = address::redact(text)?;
+        text = address::redact(text, hide, is_program)?;
         if options.always {
             text = address::redact_network_path(text)?;
         }
-        text = connection::redact(text)?;
+        text = connection::redact(text, is_program)?;
         text = tokens::redact_jwt(text)?;
         text = tokens::redact_sign_in_link(text)?;
         if options.in_addresses {
