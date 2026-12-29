@@ -3,6 +3,7 @@
 The same script runs in ferrmes and, once, in Hermes v1.0.8 to save its answer. Nothing here reaches the internet.
 """
 
+import contextlib
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import tarfile
 import threading
+import types
 from unittest.mock import patch
 import zipfile
 
@@ -134,7 +136,7 @@ def archive(kind, files):
 
 
 # This uv notes each call. A line in `uv-breaks` breaks the first call that has its first word. By itself uv compiles the
-# packages with one Python for each processor, and these wheels have one line each.
+# packages with one Python for each processor, and these wheels have one line each. Hermes does not hand UV_OFFLINE on.
 UV = """#!/bin/sh
 if [ "$1" = --version ]; then echo "uv {version}"; exit; fi
 printf '%s\\n' "$*" >> "{state}/uv-calls"
@@ -145,7 +147,7 @@ if [ -s "{state}/uv-breaks" ]; then
     printf "$text\\n" >&2; exit 2;;
   esac
 fi
-UV_CONCURRENT_INSTALLS=1 exec "{uv}" "$@"
+UV_OFFLINE=1 UV_CONCURRENT_INSTALLS=1 exec "{uv}" "$@"
 """
 # This Node runs a file of shell text, so its npm is one too.
 NODE = """#!/bin/sh
@@ -186,7 +188,7 @@ class World:
         self.packages()
         self.program()
         self.tools()
-        os.environ.update(UV_OFFLINE="1", UV_NO_INDEX="1", UV_FIND_LINKS=str(self.wheels))
+        os.environ["UV_FIND_LINKS"] = str(self.wheels)
         self.config(self.home, "# keep this comment\nmodel: fixture\nplugins:\n  enabled: []\n")
         self.config(self.profile, "plugins:\n  enabled: []\n")
         self.connect()
@@ -316,6 +318,28 @@ class World:
             "staged": str(staged), "target": str(target), "old_metadata": old, "new_metadata": new,
             "target_digest": digest}))
 
+    def git(self, repo, *args):
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                        "-c", "commit.gpgSign=false", *args], cwd=repo, check=True)
+
+    def install(self, source, **options):
+        """`hermes plugins install` without a terminal: its exit code and its output."""
+        options = {"force": False, "enable": None, "ref": None, "allow_removed": False, "no_deps": False,
+                   "yes_deps": False} | options
+        if self.reference is None:
+            command = own_command()
+        else:
+            from hermes_cli.plugins_cmd_install import cmd_install as command
+        output, code = io.StringIO(), 0
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output), open(os.devnull) as nobody, \
+                patch.object(sys, "stdin", nobody), patch.dict(os.environ, COLUMNS="1000", NO_COLOR="1", TERM="unknown"):
+            try:
+                command(source, **options)
+            except SystemExit as end:
+                code = end.code
+        text = re.sub(r"last \d+ lines of output:\n( {6}.*\n)*", "...\n", self.clean(output.getvalue()))  # the words of uv
+        return code, re.sub(r"─{3,}", "───", re.sub(r" {2,}│", " │", text)).splitlines()
+
     # What is there afterwards.
 
     def state(self):
@@ -375,6 +399,17 @@ class World:
                             (str(self.directory), "DIR")]:
             text = text.replace(value, name)
         return re.sub(r"[0-9a-f]{12,}", "HASH", re.sub(r"\.staging-\w+", ".staging", text))
+
+
+def own_command():
+    """`Install::run` in crates/plugins/src/install.rs imports these two modules in the same way."""
+    folder = Path(__file__).resolve().parents[2] / "src"
+    for name in ("catalog", "install"):
+        module = types.ModuleType(f"ferrmes_plugin_{name}")
+        sys.modules[module.__name__] = module
+        exec(compile((folder / f"{name}.py").read_text(encoding="utf-8"), f"{name}.py", "exec"), module.__dict__)
+    module.redact = str
+    return module.run
 
 
 def in_this_python(operation, arguments, *, callbacks=None, pause_event=None, **_):

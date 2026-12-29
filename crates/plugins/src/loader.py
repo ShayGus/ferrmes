@@ -28,10 +28,10 @@ from pathlib import Path
 import ferrmes_plugin_catalog as catalog
 import ferrmes_plugin_manifests as manifests
 from ferrmes_library import MissingName
+from ferrmes_missing_names import MISSING_CONTEXT, missing_names
 from ferrmes_plugin_activation import activation_summaries, dependency_blocked_summaries
 from ferrmes_plugin_manager import (
     LOADS, Key, LoadedPlugin, PluginManager, Table, discover_at_start, get_plugin_manager, home_scope, shown, with_home)
-from ferrmes_plugin_missing_names import check_missing_names
 from ferrmes_plugin_manifests import (  # noqa: F401 - Rust calls the first four
     check, entry_points, fit_error, winners, ENTRY_POINTS_GROUP, manifest_key)
 from hermes_cli import plugin_capabilities as capabilities
@@ -56,25 +56,6 @@ PARENT = "hermes_plugins"
 # The home that has the short name of a module. Another home with a plugin of the same name gets a longer one.
 _BARE_MODULE_SCOPE: dict[str, str] = {}
 _MODULE_NAMESPACE_LOCK = threading.Lock()
-# What a plugin can use in Hermes and not here. Its error says so. An AttributeError would look like a fault of the plugin.
-MISSING = frozenset("""
-    _MCP_RESULT_CHAR_CAP _fork_tool_names _gateway_injection_allowed _granted_in_own_home _llm _manager _mcp_allowlist
-    _mcp_envelope _own_tool_names _refuse _register_entry _register_scoped_provider _staged _tool_override_allowed _track
-    _track_callback _track_mapping_entry _track_replacement _wrong_type
-    active_clients apost_card apost_message ask_choice call_mcp cron_agent_scheduling_allowed cron_delivery_platforms
-    current_cron_execution delegation_backends dispatch_tool emit emit_to_session fork_origin fork_session
-    in_delegated_child inject_message llm media platform_actions post_card post_message redact_text
-    register_approval_transport register_automation_blueprint register_auxiliary_task register_browser_page_backend
-    register_browser_provider register_cli_command register_command register_context_engine register_context_reference
-    register_dashboard_auth_provider register_delegation_provider register_idle_task register_image_gen_provider
-    register_locale register_locale_dir register_login_backend register_memory_provider register_platform
-    register_platform_handler register_redaction_patterns register_rpc register_secret_source register_session_env
-    register_skill register_slack_action_handler register_subagent_observer register_system_prompt_section
-    register_telegram_handler register_terminal_environment_provider register_tool register_transcription_provider
-    register_tts_provider register_video_gen_provider register_web_search_provider request_client session_cwd
-    session_source session_surface session_viewers side_question spawn_task state subagent_lifecycle subscribe
-    turn_client turn_origin webhook_delivery_platforms
-""".split())
 
 
 # These libraries write too much, so Hermes takes only their warnings: `_NOISY_LOGGERS` in hermes_logging.py.
@@ -225,7 +206,7 @@ class PluginContext:
         self._load_abandoned = False
 
     def __getattr__(self, name: str) -> object:
-        if name in MISSING:
+        if name in MISSING_CONTEXT:
             raise MissingName(f"hermes_cli.plugins_context.PluginContext.{name}")
         raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}", name=name, obj=self)
 
@@ -540,13 +521,9 @@ class Load:
         self.manager.plugins[self.context.plugin_id] = self.loaded
 
 
-def missing_names(path: Path) -> list[tuple[Path, int, str | None, str]]:
-    return [(issue.file, issue.line, issue.name, str(issue)) for issue in check_missing_names(path, MISSING)]
-
-
 def _warn_missing_names(manifest: PluginManifest, path: Path) -> None:
-    for _, _, _, message in missing_names(path):
-        logger.warning("Plugin '%s': %s", manifest_key(manifest), message)
+    for line in missing_names(path):
+        logger.warning("Plugin '%s': %s", manifest_key(manifest), line)
 
 
 def _warn_before_load(manifest: PluginManifest) -> None:

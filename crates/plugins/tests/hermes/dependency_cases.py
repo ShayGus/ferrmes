@@ -1007,6 +1007,53 @@ def members_missing_packages(world):
     return answers | {"no folder": missing_python_dependencies(PluginManifest(name="entry", python_dependencies=wanted))}
 
 
+def install(world, options, *requirements, **files):
+    """`plugins install` of the plugin `example`: its exit code, its output and what is there afterwards."""
+    repo = world.directory / "repo"
+    if not repo.exists():
+        repo.mkdir()
+        world.git(repo, "init", "--quiet")
+    plugin(repo, "example", *requirements, **files)
+    world.git(repo, "add", "--all")
+    world.git(repo, "commit", "--quiet", "--allow-empty", "--message", "Fixture")
+    code, output = world.install(f"{repo.as_uri()}#plugins/example", **options)
+    # An environment without a package of a plugin is the program folder in ferrmes, and Hermes builds one more.
+    installed = [each for each in world.installed() or () if not re.match("fixture_(core|base|all)-", each)]
+    if not installed:
+        output = [line for line in output if not line.startswith(("  → ", "  ✓ "))]
+    target = world.home / "plugins" / "example"
+    return {"code": code, "output": output, "installed": installed,
+            "tree": {path.name: path.read_text(encoding="utf-8") for path in sorted(target.iterdir())},
+            "config": (world.home / "config.yaml").read_text(encoding="utf-8")}
+
+
+@case
+def installation_with_packages(world):
+    """The environment of an active plugin is ready before its new version is in its place."""
+    on = {"enable": True, "yes_deps": True}
+    return {
+        "nobody says yes": install(world, {"enable": True}, "fixture-dep==1.0"),
+        "a yes": install(world, {**on, "force": True}, "fixture-dep==1.0"),
+        "another version": install(world, {"yes_deps": True, "force": True}, "fixture-dep==2.0", **{"new.txt": "new\n"}),
+        "nobody says yes to a new package": install(world, {"force": True}, "fixture-extra"),
+        "a package that is nowhere": install(world, {**on, "force": True}, "fixture-nowhere==1.0"),
+        "no packages": install(world, {**on, "force": True}),
+    }
+
+
+@case
+def installation_of_a_memory_provider(world):
+    """`memory.provider` turns it on, and only with its packages."""
+    code = "class Example(MemoryProvider):\n    pass\n"
+    world.config(world.home, "plugins:\n  enabled: []\n  disabled: [example]\n")
+    on = {"enable": True, "yes_deps": True, "force": True}
+    return {
+        "a package that is nowhere": install(world, on, "fixture-nowhere==1.0", **{"__init__.py": code}),
+        "a package": install(world, on, "fixture-dep==1.0", **{"__init__.py": code}),
+        "another version": install(world, on, "fixture-dep==2.0", **{"__init__.py": code}),
+    }
+
+
 @contextlib.contextmanager
 def inner_world(world, name):
     """One more home for the same case. The answers of two trees must not meet."""

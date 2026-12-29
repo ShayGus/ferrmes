@@ -57,12 +57,6 @@ impl Install<'_> {
                 c"catalog.py",
                 c"ferrmes_plugin_catalog",
             )?;
-            PyModule::from_code(
-                py,
-                python::code(include_str!("install_transaction.py"))?.as_c_str(),
-                c"install_transaction.py",
-                c"ferrmes_plugin_install_transaction",
-            )?;
             let module = PyModule::from_code(
                 py,
                 python::code(include_str!("install.py"))?.as_c_str(),

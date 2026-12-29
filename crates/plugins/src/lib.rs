@@ -6,8 +6,7 @@
 //! Rust finds the plugins in folders, decides which ones load, and watches the time. The Python files have the parts
 //! that work with Python objects: `manifests.py` what a plugin says about itself, `catalog.py` what the catalog of
 //! Hermes took back, `manager.py` what each home has loaded and how it goes away again, `activation.py` what a loaded
-//! plugin gives to a running gateway, `turn.py` the calls of a turn, and `loader.py` the rest. `missing_names.py` reads
-//! Python source without running it. [`Loader::check_missing_names`] gives its findings before a plugin is installed.
+//! plugin gives to a running gateway, `turn.py` the calls of a turn, and `loader.py` the rest.
 
 mod discovery;
 mod gate;
@@ -16,7 +15,6 @@ mod install;
 mod log;
 mod loop_watchdog;
 mod manifest;
-mod missing_names;
 mod places;
 mod plugins;
 mod python;
@@ -28,7 +26,6 @@ mod yaml;
 pub use hooks::HookExit;
 pub use install::{Dependencies, Enable, Install};
 pub use loop_watchdog::{LoopLimits, Watched};
-pub use missing_names::MissingNameFinding;
 pub use places::{Places, Source, project_plugins_notice};
 pub use plugins::{Plugin, Plugins};
 pub use python::{Loader, LogLine, PluginError, Surroundings};

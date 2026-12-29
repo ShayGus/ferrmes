@@ -14,6 +14,25 @@ from hermes_agent.compat.finder import _child_names, current_name
 _SKIP_DIRS = {"tests", "test", "node_modules", "__pycache__", "venv", "site-packages"}
 _IMPORT_HANDLERS = {"ImportError", "Exception", "BaseException"}
 _CONTEXT = "hermes_cli.plugins_context.PluginContext"
+# What a plugin can use in Hermes and not here. Its error says so. An AttributeError would look like a fault of the plugin.
+MISSING_CONTEXT = frozenset("""
+    _MCP_RESULT_CHAR_CAP _fork_tool_names _gateway_injection_allowed _granted_in_own_home _llm _manager _mcp_allowlist
+    _mcp_envelope _own_tool_names _refuse _register_entry _register_scoped_provider _staged _tool_override_allowed _track
+    _track_callback _track_mapping_entry _track_replacement _wrong_type
+    active_clients apost_card apost_message ask_choice call_mcp cron_agent_scheduling_allowed cron_delivery_platforms
+    current_cron_execution delegation_backends dispatch_tool emit emit_to_session fork_origin fork_session
+    in_delegated_child inject_message llm media platform_actions post_card post_message redact_text
+    register_approval_transport register_automation_blueprint register_auxiliary_task register_browser_page_backend
+    register_browser_provider register_cli_command register_command register_context_engine register_context_reference
+    register_dashboard_auth_provider register_delegation_provider register_idle_task register_image_gen_provider
+    register_locale register_locale_dir register_login_backend register_memory_provider register_platform
+    register_platform_handler register_redaction_patterns register_rpc register_secret_source register_session_env
+    register_skill register_slack_action_handler register_subagent_observer register_system_prompt_section
+    register_telegram_handler register_terminal_environment_provider register_tool register_transcription_provider
+    register_tts_provider register_video_gen_provider register_web_search_provider request_client session_cwd
+    session_source session_surface session_viewers side_question spawn_task state subagent_lifecycle subscribe
+    turn_client turn_origin webhook_delivery_platforms
+""".split())
 # The source inventory does not list attributes that Python puts on a module object.
 _PYTHON_NAMES = {"__builtins__", "__cached__", "__dict__", "__dir__", "__doc__", "__file__", "__getattr__",
                  "__loader__", "__name__", "__package__", "__path__", "__spec__"}
@@ -25,9 +44,9 @@ class Finding(NamedTuple):
     name: str | None
     message: str
 
-    def __str__(self):
-        file = self.file.as_posix().encode("utf-8", "backslashreplace").decode()
-        return f"{file}:{self.line}: {self.message}"
+    @property
+    def place(self):
+        return f"{self.file.as_posix().encode('utf-8', 'backslashreplace').decode()}:{self.line}"
 
 
 @cache
@@ -156,11 +175,10 @@ def _error_types(handler):
 
 
 class _Scan(ast.NodeVisitor):
-    def __init__(self, tree, file, local, missing_context, can_register):
+    def __init__(self, tree, file, local, can_register):
         self.file = file
         self.local = local
         self.can_register = can_register
-        self.missing_context = missing_context
         self.found = set()
         nodes = list(ast.walk(tree))
         self.rebound = set(_bindings(nodes))
@@ -236,7 +254,7 @@ class _Scan(ast.NodeVisitor):
 
     def visit_Attribute(self, node):
         if (self.context is not None and isinstance(node.ctx, ast.Load) and isinstance(node.value, ast.Name) and
-                node.value.id == self.context and node.attr in self.missing_context and node.attr not in self.context_writes):
+                node.value.id == self.context and node.attr in MISSING_CONTEXT and node.attr not in self.context_writes):
             self._missing(node, f"{_CONTEXT}.{node.attr}")
         self.generic_visit(node)
 
@@ -318,8 +336,8 @@ class _Scan(ast.NodeVisitor):
             self.visit(stmt)
 
 
-def check_missing_names(source: Path, missing_context: frozenset[str]) -> list[Finding]:
-    """The same scan for a plugin folder or a single source file before installation and at load time."""
+def check_missing_names(source: Path) -> list[Finding]:
+    """`source` is the folder of a plugin or one source file."""
     root, files = _files(source)
     local = _local_modules(root, files)
     findings = []
@@ -329,7 +347,7 @@ def check_missing_names(source: Path, missing_context: frozenset[str]) -> list[F
             tree = ast.parse((root / file).read_bytes(), filename=file.as_posix())
         except (OSError, SyntaxError, ValueError, RecursionError):
             continue
-        scan = _Scan(tree, file, local, missing_context, source.suffix == ".py" or file.parts == ("__init__.py",))
+        scan = _Scan(tree, file, local, source.suffix == ".py" or file.parts == ("__init__.py",))
         try:
             scan.visit(tree)
         except RecursionError:
@@ -337,3 +355,11 @@ def check_missing_names(source: Path, missing_context: frozenset[str]) -> list[F
             pass
         findings.extend(sorted(scan.found, key=lambda f: (f.line, f.name or "")))
     return findings
+
+
+def missing_names(source: Path) -> list[str]:
+    """One line for each message, with all places in the code that it is about."""
+    places = {}
+    for finding in check_missing_names(source):
+        places.setdefault(finding.message, []).append(finding.place)
+    return [f"{', '.join(where)}: {message}" for message, where in places.items()]

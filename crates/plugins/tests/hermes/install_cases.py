@@ -17,6 +17,12 @@ CODE = {"plugin.yaml": "name: demo\nversion: 1\n", "__init__.py": "def register(
 CAUTION = {**DEMO, "test.so": "fixture\n"}
 MEMORY = {"plugin.yaml": "name: demo\n", "__init__.py": "class DemoProvider(MemoryProvider):\n    pass\n"}
 MODEL = {"plugin.yaml": "name: demo\nkind: model-provider\n"}
+LACKS = {**CODE, "__init__.py": "from hermes_cli.config import load_config\n\ndef register(ctx):\n    load_config()\n",
+         "more.py": "from hermes_cli.config import load_config\n"}
+# ferrmes also says what the plugin needs and ferrmes does not have, once, before the plugin is in its place.
+NAMES = [("/repo...\n\n", "/repo...\nWarning: __init__.py:1, more.py:1: ferrmes does not have "
+          "hermes_cli.config.load_config of Hermes v1.0.8 yet. If this runs while loading and the error escapes, the plugin "
+          "will not load.\n\n")]
 SCAN = "Only continue if you trust the source. [y/N]: "
 ENABLE = "Enable 'demo' now? [y/N]: "
 USE = "Use 'demo' as the memory provider now? [y/N]: "
@@ -110,7 +116,6 @@ esac
 PRIVATE = ["https://github.com/invented/demo", "--no-enable"]
 PACKAGES = {"python": ("pyproject.toml", '[project]\nname = "demo"\nversion = "1"\ndependencies = ["invented-package"]\n'),
             "node": ("package.json", '{"name": "demo", "version": "1.0.0", "dependencies": {"invented-package": "1.0.0"}}\n')}
-NO_PACKAGES = "ferrmes cannot install the Python or Node packages of a plugin yet"
 BLOCKED_CONFIG = "plugins:\n  enabled: [other]\n  disabled: [demo, memory/demo]\n"
 
 CASES = [
@@ -233,8 +238,9 @@ CASES = [
     one("check-is-off", CAUTION, OFF, home={"config.yaml": "plugins: {scan_on_install: false}\n"}),
 
     # What comes after.
-    one("examples", {**DEMO, "config.ini.example": "sample\n", "other.example": {"link": "plugin.yaml"},
-                     "kept.txt": "from the plugin\n", "kept.txt.example": "sample\n"}, OFF),
+    one("examples", {**DEMO, "config.ini.example": "sample\n", "kept.txt": "from the plugin\n", "kept.txt.example": "sample\n"},
+        OFF),
+    one("example-is-a-link", {**DEMO, "other.example": {"link": "plugin.yaml"}}, OFF),
     one("example-is-a-folder", {**DEMO, "all.example/one.txt": "sample\n"}, OFF),
     one("after-install", {**DEMO, "after-install.md": "# Next\n\nAn *invented* note with `code`.\n\n- one\n- two\n"}, OFF),
     one("environment", tree(ENVIRONMENT), OFF, stdin="first value\n\nsecret value\n"),
@@ -259,8 +265,10 @@ CASES = [
     one("rights-at-a-terminal", tree(RIGHTS), ON, talk=[(RIGHTS_QUESTION, "n\n")], ferrmes_talk=[],
         differs=[(f"  {RIGHTS_QUESTION}n\n", "")]),
     one("no-deps", CODE, ["{url}", "--no-deps"]),
-    *(one(f"{label}-packages-{option}", {**CODE, name: text}, ["{url}", f"--{option}"], refused=NO_PACKAGES)
+    *(one(f"{label}-packages-{option}", {**CODE, name: text}, ["{url}", f"--{option}"])
       for option in ("no-deps", "no-enable", "enable") for label, (name, text) in PACKAGES.items()),
+    {"name": "packages-without-a-yes-over-an-active-plugin", "commits": [CODE, {**CODE, "pyproject.toml": PACKAGES["python"][1]}],
+     "steps": [{"args": ON, "commit": 0}, {"args": [*ON, "--force"], "commit": 1}]},
     {"name": "no-deps-over-an-active-plugin", "commits": [CODE],
      "steps": [{"args": ON}, {"args": ["{url}", "--no-deps", "--force"]}]},
 
@@ -340,6 +348,9 @@ CASES = [
                          "plugins/demo/way": {"link": "guide.md"}},
                 "args": [*OFF, "--force"], "commit": 1},
                {"args": [*OFF, "--force"]}]},
+    one("names-are-missing", LACKS, ON, differs=NAMES),
+    {"name": "names-are-missing-in-both-versions", "commits": [LACKS, {**LACKS, "new.txt": "new\n"}], "differs": NAMES,
+     "steps": [{"args": ON, "commit": 0}, {"args": ["{url}", "--force"], "commit": 1}]},
     {"name": "two-plugins-at-once",
      "commits": [{"a/plugin.yaml": "name: first\n", "b/plugin.yaml": "name: second\n"}],
      "steps": [{"together": [{"args": ["{url}#a", "--no-enable"]}, {"args": ["{url}#b", "--no-enable"]}]}]},

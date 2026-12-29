@@ -1124,20 +1124,37 @@
   "steps": [
    {
     "code": 0,
-    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nWarning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.\nCloning file://<root>/repo...\nWarning: Skipped other.example: other or its example is a symlink\n  Created config.ini from config.ini.example\n\n╭─── ✓ Installed ───╮\n│ Plugin installed: file://<root>/repo │\n│ Location: <root>/home/plugins/demo │\n╰───╯\n\nPlugin installed but not enabled. Run `hermes plugins enable demo` to activate.\n\n"
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nWarning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.\nCloning file://<root>/repo...\n  Created config.ini from config.ini.example\n\n╭─── ✓ Installed ───╮\n│ Plugin installed: file://<root>/repo │\n│ Location: <root>/home/plugins/demo │\n╰───╯\n\nPlugin installed but not enabled. Run `hermes plugins enable demo` to activate.\n\n"
    }
   ],
   "files": {
-   "plugins/.install-metadata.json": "600: {\n  \"demo\": {\n    \"pinned\": false,\n    \"revision\": \"fca620be0746e00d6b5443ee309f72f2ed01bdf8\",\n    \"source\": \"file://<root>/repo\"\n  }\n}\n",
+   "plugins/.install-metadata.json": "600: {\n  \"demo\": {\n    \"pinned\": false,\n    \"revision\": \"ec1c6036edd9df2c05128851a95ef35af24bcc39\",\n    \"source\": \"file://<root>/repo\"\n  }\n}\n",
    "plugins/.install-metadata.json.lock": "644: ",
    "plugins/demo": "folder 755",
    "plugins/demo/.git/HEAD": "644: ref: refs/heads/main\n",
    "plugins/demo/.git/config": "644: [core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = file://<root>/repo\n\tfetch = +refs/heads/main:refs/remotes/origin/main\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
-   "plugins/demo/.git/shallow": "644: fca620be0746e00d6b5443ee309f72f2ed01bdf8\n",
+   "plugins/demo/.git/shallow": "644: ec1c6036edd9df2c05128851a95ef35af24bcc39\n",
    "plugins/demo/config.ini": "644: sample\n",
    "plugins/demo/config.ini.example": "644: sample\n",
    "plugins/demo/kept.txt": "644: from the plugin\n",
    "plugins/demo/kept.txt.example": "644: sample\n",
+   "plugins/demo/plugin.yaml": "644: name: demo\nversion: 1\n"
+  }
+ },
+ "example-is-a-link": {
+  "steps": [
+   {
+    "code": 0,
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nWarning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.\nCloning file://<root>/repo...\nWarning: Skipped other.example: other or its example is a symlink\n\n╭─── ✓ Installed ───╮\n│ Plugin installed: file://<root>/repo │\n│ Location: <root>/home/plugins/demo │\n╰───╯\n\nPlugin installed but not enabled. Run `hermes plugins enable demo` to activate.\n\n"
+   }
+  ],
+  "files": {
+   "plugins/.install-metadata.json": "600: {\n  \"demo\": {\n    \"pinned\": false,\n    \"revision\": \"ae3254b99926c600ad7739cc64281a80984a2d89\",\n    \"source\": \"file://<root>/repo\"\n  }\n}\n",
+   "plugins/.install-metadata.json.lock": "644: ",
+   "plugins/demo": "folder 755",
+   "plugins/demo/.git/HEAD": "644: ref: refs/heads/main\n",
+   "plugins/demo/.git/config": "644: [core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = file://<root>/repo\n\tfetch = +refs/heads/main:refs/remotes/origin/main\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+   "plugins/demo/.git/shallow": "644: ae3254b99926c600ad7739cc64281a80984a2d89\n",
    "plugins/demo/other.example": "link to plugin.yaml",
    "plugins/demo/plugin.yaml": "644: name: demo\nversion: 1\n"
   }
@@ -1559,6 +1576,29 @@
    "plugins/demo/.git/shallow": "644: a3cfb15ff91967e93aba3ce5c63049c568f0e460\n",
    "plugins/demo/__init__.py": "644: def register(ctx):\n    pass\n",
    "plugins/demo/package.json": "644: {\"name\": \"demo\", \"version\": \"1.0.0\", \"dependencies\": {\"invented-package\": \"1.0.0\"}}\n",
+   "plugins/demo/plugin.yaml": "644: name: demo\nversion: 1\n"
+  }
+ },
+ "packages-without-a-yes-over-an-active-plugin": {
+  "steps": [
+   {
+    "code": 0,
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nWarning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.\nCloning file://<root>/repo...\n\n╭─── ✓ Installed ───╮\n│ Plugin installed: file://<root>/repo │\n│ Location: <root>/home/plugins/demo │\n╰───╯\n\n✓ Plugin demo enabled.\n\n"
+   },
+   {
+    "code": 1,
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nWarning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.\nCloning file://<root>/repo...\n\ndemo declares Python dependencies:\n  - invented-package\nNon-interactive install — skipping dependency install. Run `hermes plugins enable` when ready to prepare them.\n\nError: Plugin 'demo' was not published: Reinstall declined: dependency install skipped (non-interactive). The installed plugin and active environment are unchanged.\n"
+   }
+  ],
+  "files": {
+   "config.yaml": "600: _config_version: 60\nplugins:\n  enabled:\n    - demo\n  disabled: []\n",
+   "plugins/.install-metadata.json": "600: {\n  \"demo\": {\n    \"pinned\": false,\n    \"revision\": \"62e789f2459e98733b3bd4ff97c633cd2a61e746\",\n    \"source\": \"file://<root>/repo\"\n  }\n}\n",
+   "plugins/.install-metadata.json.lock": "644: ",
+   "plugins/demo": "folder 755",
+   "plugins/demo/.git/HEAD": "644: ref: refs/heads/main\n",
+   "plugins/demo/.git/config": "644: [core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = file://<root>/repo\n\tfetch = +refs/heads/main:refs/remotes/origin/main\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+   "plugins/demo/.git/shallow": "644: 62e789f2459e98733b3bd4ff97c633cd2a61e746\n",
+   "plugins/demo/__init__.py": "644: def register(ctx):\n    pass\n",
    "plugins/demo/plugin.yaml": "644: name: demo\nversion: 1\n"
   }
  },
@@ -2288,6 +2328,51 @@
    "plugins/demo/plugin.yaml": "644: name: demo\nversion: 1\n",
    "plugins/demo/same.txt": "644: same\n",
    "plugins/demo/way": "link to guide.md"
+  }
+ },
+ "names-are-missing": {
+  "steps": [
+   {
+    "code": 0,
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nWarning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.\nCloning file://<root>/repo...\n\n╭─── ✓ Installed ───╮\n│ Plugin installed: file://<root>/repo │\n│ Location: <root>/home/plugins/demo │\n╰───╯\n\n✓ Plugin demo enabled.\n\n"
+   }
+  ],
+  "files": {
+   "config.yaml": "600: _config_version: 60\nplugins:\n  enabled:\n    - demo\n  disabled: []\n",
+   "plugins/.install-metadata.json": "600: {\n  \"demo\": {\n    \"pinned\": false,\n    \"revision\": \"f7606e307322923f6b9bd915c6631aaa118cfe6c\",\n    \"source\": \"file://<root>/repo\"\n  }\n}\n",
+   "plugins/.install-metadata.json.lock": "644: ",
+   "plugins/demo": "folder 755",
+   "plugins/demo/.git/HEAD": "644: ref: refs/heads/main\n",
+   "plugins/demo/.git/config": "644: [core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = file://<root>/repo\n\tfetch = +refs/heads/main:refs/remotes/origin/main\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+   "plugins/demo/.git/shallow": "644: f7606e307322923f6b9bd915c6631aaa118cfe6c\n",
+   "plugins/demo/__init__.py": "644: from hermes_cli.config import load_config\n\ndef register(ctx):\n    load_config()\n",
+   "plugins/demo/more.py": "644: from hermes_cli.config import load_config\n",
+   "plugins/demo/plugin.yaml": "644: name: demo\nversion: 1\n"
+  }
+ },
+ "names-are-missing-in-both-versions": {
+  "steps": [
+   {
+    "code": 0,
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nWarning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.\nCloning file://<root>/repo...\n\n╭─── ✓ Installed ───╮\n│ Plugin installed: file://<root>/repo │\n│ Location: <root>/home/plugins/demo │\n╰───╯\n\n✓ Plugin demo enabled.\n\n"
+   },
+   {
+    "code": 0,
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nWarning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.\nCloning file://<root>/repo...\n\n╭─── ✓ Installed ───╮\n│ Plugin installed: file://<root>/repo │\n│ Location: <root>/home/plugins/demo │\n╰───╯\n\nReplacement installed; plugin selection was not changed.\n\n"
+   }
+  ],
+  "files": {
+   "config.yaml": "600: _config_version: 60\nplugins:\n  enabled:\n    - demo\n  disabled: []\n",
+   "plugins/.install-metadata.json": "600: {\n  \"demo\": {\n    \"pinned\": false,\n    \"revision\": \"e0ca2664d6b764f71c2a86ce2994bd9db8e50b19\",\n    \"source\": \"file://<root>/repo\"\n  }\n}\n",
+   "plugins/.install-metadata.json.lock": "644: ",
+   "plugins/demo": "folder 755",
+   "plugins/demo/.git/HEAD": "644: ref: refs/heads/main\n",
+   "plugins/demo/.git/config": "644: [core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = file://<root>/repo\n\tfetch = +refs/heads/main:refs/remotes/origin/main\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+   "plugins/demo/.git/shallow": "644: e0ca2664d6b764f71c2a86ce2994bd9db8e50b19\n",
+   "plugins/demo/__init__.py": "644: from hermes_cli.config import load_config\n\ndef register(ctx):\n    load_config()\n",
+   "plugins/demo/more.py": "644: from hermes_cli.config import load_config\n",
+   "plugins/demo/new.txt": "644: new\n",
+   "plugins/demo/plugin.yaml": "644: name: demo\nversion: 1\n"
   }
  },
  "two-plugins-at-once": {

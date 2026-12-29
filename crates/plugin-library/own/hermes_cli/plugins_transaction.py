@@ -2,15 +2,18 @@
 def publish_plugin(staged, target, old_metadata, new_metadata, *, target_digest=None, require_consent=False,
                    assume_consent=False):
     # Hermes gives the change to its package manager, which has programs that ferrmes does not have.
+    from ferrmes_missing_names import missing_names
     from ferrmes_plugin_dependencies import ask_dependencies, publish_replacement, replacement_is_active
-    from hermes_cli.plugins_cmd import PluginOperationError, _console
+    from hermes_cli.plugins_cmd import PluginOperationError, _console, _literal
     from hermes_cli.plugins_cmd_install import _read_manifest_for_install
     from pm.paths import repo_root
     from pm.store import tree_digest
 
-    root = repo_root()
+    root, console = repo_root(), _console()
+    for line in missing_names(staged):
+        console.print("[yellow]Warning:[/yellow]", _literal(line))
     if require_consent and not assume_consent and replacement_is_active(root, staged, target):
-        consented, reason = ask_dependencies(root, staged, _read_manifest_for_install(staged), _console())
+        consented, reason = ask_dependencies(root, staged, _read_manifest_for_install(staged), console)
         if not consented:
             outcome = ("Reinstall declined: {}. The installed plugin and active environment are unchanged."
                        if target.exists() else "Install declined: {}. Nothing was installed.")

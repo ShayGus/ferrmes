@@ -2,21 +2,19 @@
 # Copyright (c) 2025 Nous Research. MIT License: see test-kit/HERMES-LICENSE.
 """The command `plugins install`. The library has the installation of Hermes; this module is what stands around it.
 
-`ferrmes_library`, `ferrmes_plugin_catalog` and `ferrmes_plugin_install_transaction` have to be imported before, and
-`install.rs` puts `redact` here.
+`ferrmes_library` and `ferrmes_plugin_catalog` have to be imported before, and `install.rs` puts `redact` here.
 """
 
 import io
 import logging
 import os
 import signal
-import sys
 from dataclasses import replace
 from pathlib import Path
 
 from ferrmes_env_names import PASSWORDS
-from ferrmes_plugin_dependencies import ask_dependencies, enable as enable_plugin
-from ferrmes_plugin_install_transaction import recover_stopped_installations
+from ferrmes_plugin_dependencies import (
+    ask_dependencies, enable as enable_plugin, lift_disable, prepare_memory_provider)
 from hermes_cli.cli_output import line_input
 from hermes_cli.config import (
     _env_line_defines_key, _env_write_blocked, _env_write_lock, _is_secret_config_key, _platform_manifest_env_entries,
@@ -40,7 +38,7 @@ from hermes_cli.plugins_activation import activation_hint, find_activation, relo
 from hermes_cli.plugins_admission import DependencyConflict
 from hermes_cli.plugins_cmd import (
     PluginOperationError, PluginScanBlocked, _ask_yes, _config_value, _console, _default_on, _discover_all_plugins, _fail,
-    _get_current_memory_provider, _get_disabled_set, _get_enabled_set, _is_tty, _leaf_matches, _literal,
+    _get_current_memory_provider, _get_disabled_set, _is_tty, _leaf_matches, _literal,
     _looks_like_plugin_dir, _plugin_aliases, _read_manifest, _refuse_recalled_entry, _resolve_git_url, masked_secret_prompt,
 )
 from hermes_cli.plugins_cmd_capabilities import _declared_capabilities_from_manifest
@@ -65,11 +63,6 @@ logger = logging.getLogger("hermes_cli.plugins_cmd_install")
 def run(identifier, force, enable, ref, allow_removed, no_deps, yes_deps):
     """Hermes: cmd_install in hermes_cli/plugins_cmd_install.py."""
     signal.signal(signal.SIGINT, signal.default_int_handler)
-    try:
-        recover_stopped_installations()
-    except RuntimeError as error:
-        print(f"ferrmes: {error}", file=sys.stderr)
-        raise SystemExit(1) from None
     console = _console()
     if looks_like_catalog_name(identifier):
         _fail(console, "[red]Error:[/red] Installing by catalog name is not available in ferrmes yet. "
@@ -177,29 +170,46 @@ def _enable(name, console):
     try:
         enable_plugin(repo_root(), get_hermes_home(), name)
     except Exception as exc:
-        if isinstance(exc, DependencyConflict):
-            console.print("[red]✗[/red]", _literal(exc))
-            retry = ""
-        else:
-            console.print("[red]✗[/red]", _literal(f"Enable '{name}' refused: {exc}"))
-            retry = " Run `hermes pm install` to resolve dependencies, then retry."
-        console.print(f"[dim]config.yaml and the active environment are unchanged.{retry}[/dim]")
+        _explain_refusal(f"Enable '{name}'", exc, console)
         console.print("[dim]The plugin stays installed but disabled; re-enable after resolving the conflict.[/dim]")
         return False
     console.print(f"[green]✓[/green] Plugin [bold]{name}[/bold] enabled.")
     return True
 
 
+def _explain_refusal(action, exc, console):
+    """Hermes: _admit_and_save_plugin_sets in hermes_cli/plugins_cmd.py."""
+    is_conflict = isinstance(exc, DependencyConflict)
+    console.print("[red]✗[/red]", _literal(exc if is_conflict else f"{action} refused: {exc}"))
+    retry = "" if is_conflict else " Run `hermes pm install` to resolve dependencies, then retry."
+    console.print(f"[dim]config.yaml and the active environment are unchanged.{retry}[/dim]")
+
+
 def _select_memory_provider(name, console, *, select):
-    """Hermes: hermes_cli/plugins_cmd_install.py. The packages of the plugin were asked about before."""
+    """Hermes: hermes_cli/plugins_cmd_install.py."""
     if not select:
         console.print(
             f"[dim]Memory provider installed but not active. Run `hermes memory setup` "
             f"(or set memory.provider: {name}) to use it.[/dim]")
         return
-    if not any(_is_memory_provider_dir(folder / name) for folder in _external_source_dirs()):
+    folder = next((folder / name for folder in _external_source_dirs() if _is_memory_provider_dir(folder / name)), None)
+    if folder is None:
         console.print(f"[red]✗[/red] {name} does not resolve as a memory provider; memory.provider is unchanged.")
         return
+    try:
+        prepare_memory_provider(repo_root(), name, folder)
+    except Exception as exc:
+        logger.debug("memory provider %s dependency preparation failed", name, exc_info=True)
+        console.print(f"[red]✗[/red] Could not prepare {name}'s dependencies: {exc}")
+        console.print("[dim]memory.provider is unchanged; run `hermes memory setup` after resolving it.[/dim]")
+        return
+    if _get_disabled_set() & (aliases := _plugin_aliases(name)):
+        try:
+            lift_disable(repo_root(), get_hermes_home(), aliases)
+        except Exception as exc:
+            _explain_refusal(f"Re-enable '{name}'", exc, console)
+            console.print("[dim]memory.provider is unchanged.[/dim]")
+            return
     previous = _get_current_memory_provider()
     _save_memory_provider(name)
     console.print(
@@ -209,7 +219,7 @@ def _select_memory_provider(name, console, *, select):
 
 
 def _save_memory_provider(name):
-    """Hermes writes config.yaml twice: first without the name in plugins.disabled, then with the provider."""
+    """Hermes: _write_config_value in hermes_cli/plugins_cmd.py."""
     if is_managed():
         managed_error("save configuration")
         return
@@ -218,11 +228,6 @@ def _save_memory_provider(name):
         require_readable_strict_config(path)
         yaml = roundtrip_yaml()
         config = (yaml.load(path.read_text(encoding="utf-8-sig")) if path.exists() else None) or {}
-        plugins = config.get("plugins")
-        disabled = _get_disabled_set()
-        if disabled & (aliases := _plugin_aliases(name)):
-            plugins["enabled"] = sorted(_get_enabled_set())
-            plugins["disabled"] = sorted(disabled - aliases)
         memory = config.get("memory")
         if not isinstance(memory, dict):
             memory = config["memory"] = {}

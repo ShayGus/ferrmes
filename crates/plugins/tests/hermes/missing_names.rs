@@ -1,8 +1,26 @@
 //! Intent: ferrmes-1ca.23.1 and ferrmes-mma.20 point 5. Discovery warns about missing Hermes names but still loads the plugin.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use pyo3::prelude::*;
 
 use super::{BTreeMap, LOADER, Places, Value, discover, fs, home, json, new_log, read, write};
+
+type Finding = (PathBuf, usize, Option<String>, String);
+
+/// The findings, and the lines that a user sees of them.
+fn check(source: &Path) -> (Vec<Finding>, Vec<String>) {
+    let _python = LOADER.lock().unwrap();
+    Python::attach(|python| {
+        let module = python.import("ferrmes_missing_names")?;
+        let findings = module
+            .call_method1("check_missing_names", (source,))?
+            .extract()?;
+        let lines = module.call_method1("missing_names", (source,))?.extract()?;
+        Ok::<_, PyErr>((findings, lines))
+    })
+    .unwrap()
+}
 
 #[test]
 fn a_staged_plugin_is_checked_without_running_it() {
@@ -33,8 +51,7 @@ fn a_staged_plugin_is_checked_without_running_it() {
         ),
     ]);
     write(&staged, &files);
-    let loader = LOADER.lock().unwrap();
-    assert_eq!(loader.check_missing_names(&staged).unwrap(), []);
+    assert_eq!(check(&staged), (vec![], vec![]));
     assert!(!staged.join("ran").exists());
 
     // Compare the next version before it replaces the installed one. No update command is needed for this contract.
@@ -59,10 +76,15 @@ fn a_staged_plugin_is_checked_without_running_it() {
         )
     );
     fs::write(staged.join("__init__.py"), code).unwrap();
-    let found = loader.check_missing_names(&staged).unwrap();
+    let provider = format!(
+        "{}from hermes_cli.config import load_config\n",
+        files["provider.py"]
+    );
+    fs::write(staged.join("provider.py"), provider).unwrap();
+    let (found, lines) = check(&staged);
     let where_and_what: Vec<_> = found
         .iter()
-        .map(|issue| (issue.file.as_path(), issue.line, issue.name.as_deref()))
+        .map(|(file, line, name, _)| (file.as_path(), *line, name.as_deref()))
         .collect();
     let init = Path::new("__init__.py");
     assert_eq!(
@@ -78,24 +100,31 @@ fn a_staged_plugin_is_checked_without_running_it() {
             (init, 19, Some("hermes_cli.config.load_config")),
             (init, 20, Some("gateway.run.*")),
             (init, 22, Some("hermes_cli.config.no_calendar_helper")),
+            (
+                Path::new("provider.py"),
+                5,
+                Some("hermes_cli.config.load_config")
+            ),
         ]
-    );
-    assert_eq!(
-        found[1].message,
-        "__init__.py:17: Module name is computed; ferrmes cannot check it."
     );
     let cannot_load = "If this runs while loading and the error escapes, the plugin will not load.";
     assert_eq!(
-        found[2].message,
-        format!(
-            "__init__.py:18: Hermes v1.0.8 does not have the module hermes_cli.calendar_api either. {cannot_load}"
-        )
-    );
-    assert_eq!(
-        found[5].message,
-        format!(
-            "__init__.py:22: Hermes v1.0.8 does not have the name hermes_cli.config.no_calendar_helper either. {cannot_load}"
-        )
+        lines[1..],
+        [
+            "__init__.py:17: Module name is computed; ferrmes cannot check it.".to_owned(),
+            format!(
+                "__init__.py:18: Hermes v1.0.8 does not have the module hermes_cli.calendar_api either. {cannot_load}"
+            ),
+            format!(
+                "__init__.py:19, provider.py:5: ferrmes does not have hermes_cli.config.load_config of Hermes v1.0.8 yet. {cannot_load}"
+            ),
+            format!(
+                "__init__.py:20: ferrmes does not have gateway.run.* of Hermes v1.0.8 yet. {cannot_load}"
+            ),
+            format!(
+                "__init__.py:22: Hermes v1.0.8 does not have the name hermes_cli.config.no_calendar_helper either. {cannot_load}"
+            ),
+        ]
     );
     assert!(!staged.join("ran").exists());
 }

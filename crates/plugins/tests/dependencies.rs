@@ -23,7 +23,7 @@ fn run(script: &Path, argument: &str) -> Value {
             .trim_end()
             .to_owned()
     };
-    let python = uv_value(&["python", "find", "--offline", "--no-project", "3.14.6"]);
+    let python = uv_value(&["python", "find", "--offline", "--no-project", "3.14.9"]);
     let cache = uv_value(&["cache", "dir"]);
     let output = Command::new("uv")
         .args([
@@ -120,5 +120,11 @@ fn publishes_a_plugin_whole_or_not_at_all() {
 #[test]
 fn counts_the_plugins_of_all_homes_as_hermes_does() {
     let (actual, expected) = cases("members");
+    pretty_assertions::assert_eq!(actual, expected);
+}
+
+#[test]
+fn installs_a_plugin_with_its_packages_as_hermes_does() {
+    let (actual, expected) = cases("installation");
     pretty_assertions::assert_eq!(actual, expected);
 }

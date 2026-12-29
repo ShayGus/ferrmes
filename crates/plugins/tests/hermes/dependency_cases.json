@@ -389,6 +389,251 @@
    ]
   }
  },
+ "installation": {
+  "of_a_memory_provider": {
+   "a package": {
+    "code": 0,
+    "config": "plugins:\n  enabled: []\n  disabled: []\nmemory:\n  provider: example\n",
+    "installed": [],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "",
+     "example declares Python dependencies:",
+     "  - fixture-dep==1.0",
+     "Consent given up front — preparing them without prompting.",
+     "",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "✓ example set as memory.provider. Run `hermes memory setup example` to configure it; new sessions use it.",
+     ""
+    ],
+    "tree": {
+     "__init__.py": "class Example(MemoryProvider):\n    pass\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==1.0\"]\n"
+    }
+   },
+   "a package that is nowhere": {
+    "code": 0,
+    "config": "plugins:\n  enabled: []\n  disabled: [example]\n",
+    "installed": [],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "",
+     "example declares Python dependencies:",
+     "  - fixture-nowhere==1.0",
+     "Consent given up front — preparing them without prompting.",
+     "",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "  ✗ Resolving Python dependencies failed; ...",
+     "✗ Could not prepare example's dependencies: venv: uv lock exited 1: ..."
+    ],
+    "tree": {
+     "__init__.py": "class Example(MemoryProvider):\n    pass\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-nowhere==1.0\"]\n"
+    }
+   },
+   "another version": {
+    "code": 0,
+    "config": "plugins:\n  enabled: []\n  disabled: []\nmemory:\n  provider: example\n",
+    "installed": [
+     "fixture_dep-2.0"
+    ],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "  → Resolving Python dependencies…",
+     "  ✓ Resolving Python dependencies",
+     "  → Installing Python dependencies…",
+     "  ✓ Installing Python dependencies",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "✓ example set as memory.provider. Run `hermes memory setup example` to configure it; new sessions use it.",
+     ""
+    ],
+    "tree": {
+     "__init__.py": "class Example(MemoryProvider):\n    pass\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==2.0\"]\n"
+    }
+   }
+  },
+  "with_packages": {
+   "a package that is nowhere": {
+    "code": 1,
+    "config": "# keep this comment\nmodel: fixture\nplugins:\n  enabled:\n    - example\n  disabled: []\n",
+    "installed": [
+     "fixture_dep-2.0"
+    ],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "  → Resolving Python dependencies…",
+     "  ✗ Resolving Python dependencies failed; ...",
+     "Error: Plugin 'example' was not published: venv: uv lock exited 1: ..."
+    ],
+    "tree": {
+     "__init__.py": "def register(ctx): pass\n",
+     "new.txt": "new\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==2.0\"]\n"
+    }
+   },
+   "a yes": {
+    "code": 0,
+    "config": "# keep this comment\nmodel: fixture\nplugins:\n  enabled:\n    - example\n  disabled: []\n",
+    "installed": [
+     "fixture_dep-1.0"
+    ],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "",
+     "example declares Python dependencies:",
+     "  - fixture-dep==1.0",
+     "Consent given up front — preparing them without prompting.",
+     "",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "  → Resolving Python dependencies…",
+     "  ✓ Resolving Python dependencies",
+     "  → Installing Python dependencies…",
+     "  ✓ Installing Python dependencies",
+     "✓ Plugin example enabled.",
+     ""
+    ],
+    "tree": {
+     "__init__.py": "def register(ctx): pass\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==1.0\"]\n"
+    }
+   },
+   "another version": {
+    "code": 0,
+    "config": "# keep this comment\nmodel: fixture\nplugins:\n  enabled:\n    - example\n  disabled: []\n",
+    "installed": [
+     "fixture_dep-2.0"
+    ],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "  → Resolving Python dependencies…",
+     "  ✓ Resolving Python dependencies",
+     "  → Installing Python dependencies…",
+     "  ✓ Installing Python dependencies",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "Replacement installed; plugin selection was not changed.",
+     ""
+    ],
+    "tree": {
+     "__init__.py": "def register(ctx): pass\n",
+     "new.txt": "new\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==2.0\"]\n"
+    }
+   },
+   "no packages": {
+    "code": 0,
+    "config": "# keep this comment\nmodel: fixture\nplugins:\n  enabled:\n    - example\n  disabled: []\n",
+    "installed": [],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "Replacement installed; plugin selection was not changed.",
+     ""
+    ],
+    "tree": {
+     "__init__.py": "def register(ctx): pass\n",
+     "new.txt": "new\n",
+     "plugin.yaml": "name: example\n"
+    }
+   },
+   "nobody says yes": {
+    "code": 0,
+    "config": "# keep this comment\nmodel: fixture\nplugins:\n  enabled: []\n",
+    "installed": [],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "",
+     "example declares Python dependencies:",
+     "  - fixture-dep==1.0",
+     "Non-interactive install — skipping dependency install. Run `hermes plugins enable` when ready to prepare them.",
+     "",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "✗ Cannot enable example: dependency install skipped (non-interactive)",
+     "The plugin stays installed but disabled; re-enable after resolving the conflict.",
+     "Plugin installed but not enabled. Run `hermes plugins enable example` to activate.",
+     ""
+    ],
+    "tree": {
+     "__init__.py": "def register(ctx): pass\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==1.0\"]\n"
+    }
+   },
+   "nobody says yes to a new package": {
+    "code": 1,
+    "config": "# keep this comment\nmodel: fixture\nplugins:\n  enabled:\n    - example\n  disabled: []\n",
+    "installed": [
+     "fixture_dep-2.0"
+    ],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "",
+     "example declares Python dependencies:",
+     "  - fixture-extra",
+     "Non-interactive install — skipping dependency install. Run `hermes plugins enable` when ready to prepare them.",
+     "",
+     "Error: Plugin 'example' was not published: Reinstall declined: dependency install skipped (non-interactive). The installed plugin and active environment are unchanged."
+    ],
+    "tree": {
+     "__init__.py": "def register(ctx): pass\n",
+     "new.txt": "new\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==2.0\"]\n"
+    }
+   }
+  }
+ },
  "members": {
   "by_another_name": {
    "['Flat'] without []": [],

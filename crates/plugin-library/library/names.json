@@ -1,6 +1,6 @@
 {
  "hermes": "1.0.8",
- "ferrmes_files": ["ferrmes_dependency_runtime.py", "ferrmes_env_names.py", "ferrmes_library.py", "ferrmes_plugin_dependencies.py"],
+ "ferrmes_files": ["ferrmes_dependency_runtime.py", "ferrmes_env_names.py", "ferrmes_library.py", "ferrmes_missing_names.py", "ferrmes_plugin_dependencies.py"],
  "moved": {
   "agent.message_content": "session_rules.turns",
   "hermes_state_wal": "sqlite_support",

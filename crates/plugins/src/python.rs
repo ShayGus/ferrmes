@@ -16,8 +16,8 @@ use ferrmes_plugin_library::ProgramFolder;
 use ferrmes_python_sys::StartError;
 use pyo3::{
     exceptions::{
-        PyException, PyKeyboardInterrupt, PyNotImplementedError, PyRuntimeError, PySystemExit,
-        PyValueError,
+        PyException, PyKeyboardInterrupt, PyNotImplementedError, PyOSError, PyRuntimeError,
+        PySystemExit, PyValueError,
     },
     prelude::*,
     types::{PyCFunction, PyDict, PyTuple},
@@ -47,6 +47,9 @@ pub enum PluginError {
     Start(#[from] StartError),
     #[error("the library for plugins of this ferrmes is missing: {path}", path = .0.display())]
     NoLibrary(PathBuf),
+    /// Hermes names its own command for the repair, also when it wrote the files that are damaged.
+    #[error("{0}; run `hermes pm repair`")]
+    Packages(String),
     #[error("the context of an event has no JSON form")]
     Context(#[source] serde_json::Error),
     #[error(transparent)]
@@ -163,7 +166,16 @@ pub(crate) fn prepare_environment(
     environment.call_method1("prepare", (home, change))?;
     python
         .import("ferrmes_dependency_runtime")?
-        .call_method1("boot", (folder.root(),))?;
+        .call_method1("start", (folder.root(),))
+        .map_err(|error| {
+            if error.is_instance_of::<PyRuntimeError>(python)
+                || error.is_instance_of::<PyOSError>(python)
+            {
+                PluginError::Packages(error.value(python).to_string())
+            } else {
+                error.into()
+            }
+        })?;
     environment.call_method0("load_dotenv")?;
     Ok(())
 }
@@ -208,11 +220,6 @@ impl Loader {
                 c"catalog.py",
                 c"ferrmes_plugin_catalog",
             )?;
-            let changes = module(
-                include_str!("install_transaction.py"),
-                c"install_transaction.py",
-                c"ferrmes_plugin_install_transaction",
-            )?;
             module(
                 include_str!("activation.py"),
                 c"activation.py",
@@ -222,11 +229,6 @@ impl Loader {
                 include_str!("manager.py"),
                 c"manager.py",
                 c"ferrmes_plugin_manager",
-            )?;
-            module(
-                include_str!("missing_names.py"),
-                c"missing_names.py",
-                c"ferrmes_plugin_missing_names",
             )?;
             let loader = module(
                 include_str!("loader.py"),
@@ -249,7 +251,6 @@ impl Loader {
             };
             let write = PyCFunction::new_closure(python, None, None, write)?;
             loader.call_method1("connect", (command, log_level, write))?;
-            changes.call_method0("recover_stopped_installations")?;
             let hooks = module(
                 include_str!("hooks.py"),
                 c"hooks.py",

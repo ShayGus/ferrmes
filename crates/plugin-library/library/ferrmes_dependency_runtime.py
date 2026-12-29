@@ -6,7 +6,8 @@ import sys
 
 from hermes_cli.runtime_state import collect_generations, lease_generation, recover_publication, runtime_lock
 from pm.environments import (
-    base_venv, committed_venv, install_state_dir, named_install_state_dir, site_packages, venv_bin_dir, venv_python_version,
+    _foreign_python, _publication_may_expose_plugin_code, _warn_publication_recovery_failure, base_venv, committed_venv,
+    install_state_dir, installs_root, named_install_state_dir, site_packages, venv_bin_dir,
 )
 
 _ROOT = None
@@ -21,8 +22,36 @@ def boot_separate_python():
     boot(executable.parents[2])
 
 
+def start(root):
+    """Finish what a stopped process left in this home, and take the packages of the plugins.
+
+    Hermes finishes only the changes of its own checkout. ferrmes and Hermes share the plugins of a home, and ferrmes
+    cannot know the checkout that wrote a journal, so it takes each one.
+    """
+    own = install_state_dir(root)
+    for journal in sorted(installs_root().glob("*/publication.json")):
+        if journal.parent != own:
+            # The holder of the lock is at work and finishes its own journal. Like Hermes, a start waits ten seconds.
+            with runtime_lock(journal.parent) as held:
+                if held:
+                    _recover(journal.parent)
+    boot(root)
+
+
+def _recover(project):
+    try:
+        recover_publication(project)
+    except RuntimeError as exc:
+        if _publication_may_expose_plugin_code(project):
+            raise
+        _warn_publication_recovery_failure(project, exc)
+
+
 def boot(root):
-    """Select a dependency generation with the same interpreter and standard library."""
+    """Select a dependency generation with the same interpreter and standard library.
+
+    Hermes: `activate_dependencies` in pm/environments.py.
+    """
     global _ROOT, _SELECTED
     if _ROOT is not None:
         return
@@ -31,7 +60,7 @@ def boot(root):
         return
     with runtime_lock(root) as held:
         if held:
-            recover_publication(root)
+            _recover(root)
         selected = committed_venv(root)
         if selected is None:
             return
@@ -40,9 +69,10 @@ def boot(root):
             release()
             selected = current
             release = lease_generation(current)
-    if (version := venv_python_version(selected)) != sys.version_info[:2]:
+    if (built := _foreign_python(selected)) is not None:
         release()
-        raise RuntimeError(f"dependency environment uses Python {version}, not {sys.version_info[:2]}")
+        raise RuntimeError("the dependency environment is built for Python {}.{}, but this process runs Python {}.{}"
+                           .format(*built, *sys.version_info[:2]))
     import site
 
     base, packages = site_packages(base_venv(root)), site_packages(selected)

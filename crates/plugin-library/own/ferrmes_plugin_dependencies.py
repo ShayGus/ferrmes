@@ -1,7 +1,7 @@
 """Dependency admission for the program folder, without replacing its Python.
 
 Hermes does the work: `hermes_cli.plugins_admission` and `pm`. This file says where the program folder is, and it has the
-four calls that the command `hermes plugins install` needs.
+calls that the command `hermes plugins install` needs.
 """
 
 import copy
@@ -17,14 +17,15 @@ from hermes_cli.config import (
     user_config_ignored)
 from hermes_cli.managed_scope import apply_managed_overlay
 from hermes_cli.plugins_admission import admit_plugin_set_change
-from hermes_cli.plugins_cmd_install import _install_plugin_python_deps
+from hermes_cli.plugins_cmd import PluginOperationError
+from hermes_cli.plugins_cmd_install import _install_plugin_python_deps, _read_manifest_for_install
 from hermes_cli.runtime_state import collect_generations
 from pm.client import _raise_worker_error, sync_venv
 from pm.filesystem import file_digest
 from pm.package import InstallError
-from pm.plugin_inputs import StagedUpdate
+from pm.plugin_inputs import Candidates, StagedUpdate
 from pm.plugins_state import read_home_selection
-from pm.workspace import staged_plugin_active
+from pm.workspace import _is_member_candidate, staged_plugin_active
 
 
 _ROOT = ContextVar("ferrmes_program_root", default=None)
@@ -88,16 +89,41 @@ def replacement_is_active(root, staged, target):
 
 def enable(root, home, name, *, aliases=()):
     """Turn a plugin on and give it its packages, both or none. The refusals are those of `admit_plugin_set_change`."""
+    turned_on = {name, name.rsplit("/", 1)[-1], *aliases}
+    _select(root, home, {name}, turned_on, plugin=name, settled=(name, *aliases))
+
+
+def lift_disable(root, home, names):
+    """Take these names out of `plugins.disabled`, and give the plugins that count then their packages."""
+    _select(root, home, set(), names)
+
+
+def _select(root, home, added, no_longer_disabled, **who):
     with program_at(root):
         home = Path(home).resolve()
         # Read before the selection: a write between the two reads then counts as a change, and PM refuses.
         expected_config = file_digest(home / "config.yaml") or "missing"
         plugins = (read_home_selection(home) or {}).get("plugins") or {}
-        enabled = set(plugins.get("enabled") or ()) | {name}
-        disabled = set(plugins.get("disabled") or ()) - {name, name.rsplit("/", 1)[-1], *aliases}
-        admit_plugin_set_change(enabled, disabled, active_plugins_dir=home / "plugins",
-                                expected_config=expected_config, plugin=name, settled=(name, *aliases))
+        admit_plugin_set_change(set(plugins.get("enabled") or ()) | added,
+                                set(plugins.get("disabled") or ()) - no_longer_disabled,
+                                active_plugins_dir=home / "plugins", expected_config=expected_config, **who)
         collect_generations(program_root())
+
+
+def prepare_memory_provider(root, name, folder):
+    """Give a memory provider its packages before `memory.provider` names it.
+
+    Hermes: `prepare_memory_provider_dependencies` in hermes_cli/memory_setup.py, which also looks for built-in providers.
+    """
+    with program_at(root):
+        try:
+            extra, member = _read_manifest_for_install(folder).get("extra"), _is_member_candidate(folder)
+        except (PluginOperationError, OSError, ValueError) as exc:
+            raise InstallError(name, str(exc)) from exc
+        extras = [extra] if isinstance(extra, str) and extra else []
+        if extras or member:
+            sync_venv(extras, explicit=True, plugins=Candidates([folder]) if member else None)
+            collect_generations(program_root())
 
 
 def publish_replacement(root, staged, target, old_metadata, new_metadata, target_digest):

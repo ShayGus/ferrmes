@@ -38,7 +38,7 @@ def sync_venv(extras=None, *, explicit=False, plugins=None):
         _commit_selection, _publication, _publish_unbuilt, _refuse_lazy, _runtime_state_matches, _venv_install_lock,
         lazy_installs_allowed)
     from pm.lock import Facts
-    from pm.publication import StagedPlugin
+    from pm.publication import StagedPlugin, candidate_members
     from pm.receipt import begin, finalize, record_feature_list, record_step, record_venv_rebuild
     from pm.registry import get_package
     from pm.workspace import _recorded_extras
@@ -53,24 +53,27 @@ def sync_venv(extras=None, *, explicit=False, plugins=None):
         with _venv_install_lock(patient=explicit):
             root = paths.repo_root()
             recover_publication(root)
-            change = _publication(plugins)
+            change = _publication(plugins)  # None for candidates: only the environment changes then.
+            members = change.members if change is not None else candidate_members(plugins.dirs)
             facts = Facts(paths.runtime_facts_path())
             fact = facts.get("venv") or {}
             if isinstance(change, StagedPlugin) and not change.active:
                 _publish_unbuilt(change, "inactive plugin")
-            elif not change.members:
+            elif not members:
                 record_feature_list(_recorded_extras())
                 try:
-                    change.publish(root)
+                    if change is not None:
+                        change.publish(root)
                     if fact:
                         facts.forget({"venv"})
-                    finish_publication(root)
+                    if change is not None:
+                        finish_publication(root)
                 except BaseException:
                     recover_publication(root)
                     raise
                 record_venv_rebuild(False, "already in sync")
             else:
-                inputs, enabled = {"plugin_dirs": change.members}, _recorded_extras()
+                inputs, enabled = {"plugin_dirs": members}, _recorded_extras()
                 stamp = package.expected_stamp(enabled, **inputs)
                 current = _runtime_state_matches(fact, stamp)
                 if not current and not explicit and not lazy_installs_allowed():

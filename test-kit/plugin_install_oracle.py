@@ -90,8 +90,11 @@ subprocess.Popen.__init__ = start_worker
 RUN = """
 import sys, types
 import ferrmes_library
+from ferrmes_dependency_runtime import start
+from pm.paths import repo_root
+start(repo_root())
 folder, _, _, source, *options = sys.argv[1:]
-for name in ('catalog', 'install_transaction', 'install'):
+for name in ('catalog', 'install'):
     module = types.ModuleType(f'ferrmes_plugin_{name}')
     sys.modules[module.__name__] = module
     exec(open(f'{folder}/{name}.py').read(), module.__dict__)
