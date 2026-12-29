@@ -12,13 +12,13 @@ def _resolve_git_executable():
 def _config_value(*keys, default):
     # The gateway reads this config in Rust. The separate command uses the same local and managed files.
     from hermes_cli.config import cfg_get, get_config_path
-    from hermes_cli.config_backend import read_config_doc
+    from hermes_cli.config_backend import read_config_doc, user_config_ignored
     from hermes_cli.managed_scope import load_managed_config
 
     try:
         managed = cfg_get(load_managed_config(), *keys, default=None)
         if managed is not None:
             return managed
-        return cfg_get(read_config_doc(get_config_path()), *keys, default=default)
+        return default if user_config_ignored() else cfg_get(read_config_doc(get_config_path()), *keys, default=default)
     except (OSError, ValueError):
         return default

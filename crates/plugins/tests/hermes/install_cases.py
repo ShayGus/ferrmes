@@ -4,9 +4,10 @@ A case has `commits` (the whole tree of each commit of the plugin repository; on
 `home` (the files of the home before the first step), `root` (files beside the home), `git` (lines of a shell script
 that stand before the real git) and `steps`. A step changes `home` again, resets the repository to `commit`, leaves the
 `journal` of an installation that stopped, and then runs `args`. `stop` ends the program in the middle, after it put a
-file in its place for the given time. `fail` refuses that file. `talk` runs it at a terminal: each pair is a question
-and the answer to it. `refused` is the text of ferrmes for something that it cannot install yet: without `refused`, the
-case compares with Hermes. `differs` has the texts of Hermes that are another text in ferrmes, each with its reason.
+file in its place for the given time. `fail` refuses that file. `interrupt` presses Ctrl-C when a file of this name is
+there. `talk` runs it at a terminal: each pair is a question and the answer to it. `refused` is the text of ferrmes for
+something that it cannot install yet: without `refused`, the case compares with Hermes. `differs` has the texts of Hermes
+that are another text in ferrmes, each with its reason.
 `{url}`, `{root}`, `{rev0}` and `{REV0}` stand for the address, the folder and the commits.
 """
 
@@ -60,7 +61,8 @@ def package(app=None, system="linux", **files):
 
 def one(name, files=None, args=None, **case):
     """One commit and one run."""
-    step = {key: case.pop(key) for key in ("talk", "ferrmes_talk", "stdin", "env", "umask", "busy", "gateway", "start", "journal", "before", "fail") if key in case}
+    step = {key: case.pop(key) for key in ("talk", "ferrmes_talk", "stdin", "env", "umask", "busy", "gateway", "start", "journal", "before", "fail",
+                                          "interrupt") if key in case}
     return {"name": name, "commits": [files or DEMO], "steps": [{"args": args or ["{url}"], **step}], **case}
 
 
@@ -95,6 +97,7 @@ STUB = {
     "repeats the address": 'for last; do case "$last" in https:*) echo "fatal: unable to access $last: 404" >&2; exit 128;; '
                            'esac; done\n',
     "slow clone": 'case " $* " in *" clone "*) exec sleep 60;; esac\n',
+    "says when it clones": 'case " $* " in *" clone "*) : > "$HOME/clones"; exec sleep 60;; esac\n',
     "slow fetch": 'case " $* " in *" fetch "*) exec sleep 60;; esac\n',
     "slow checkout": 'case " $* " in *" checkout HEAD "*) exec sleep 60;; esac\n',
     "no fetch": 'case " $* " in *" fetch "*) echo "fatal: no such commit" >&2; exit 128;; esac\n',
@@ -148,9 +151,15 @@ CASES = [
         differs=[("user:invented-key@", "")]),
     one("key-in-a-refused-address", args=["https://user:invented-key@example.invalid/demo.git#../outside"],
         differs=[("user:invented-key@", "")]),
+    one("key-in-an-address-with-capitals", args=["https://user:invented-key@Example.invalid/Demo.git?token=invented-word#tools"],
+        git=STUB["refuses"], differs=[("user:invented-key@", ""), ("?token=invented-word", "")]),
     one("key-in-an-error-of-git", args=["https://user:invented-key@example.invalid/demo.git"],
         git=STUB["repeats the address"], differs=[
             ("Cloning https://user:invented-key@", "Cloning https://"), ("from https://user:invented-key@", "from https://")]),
+    # A person copied the line end too. The output repeats the address as it is.
+    *(one(f"line-end-{label}", args=[source, "--no-enable"], git=STUB["refuses"]) for label, source in {
+        "after-a-short-name": "invented/demo\n", "after-an-address": "https://example.invalid/invented/demo.git\n",
+        "before-a-short-name": "\ninvented/demo"}.items()),
     one("source-is-refused", args=["{url}"], git=STUB["refuses"]),
     one("private-repository", args=["https://example.invalid/invented/demo", "--no-enable"], git=STUB["private"]),
     {"name": "private-repository-at-a-commit", "commits": [DEMO, tree("name: demo\nversion: 2\n")], "git": STUB["private"],
@@ -165,6 +174,8 @@ CASES = [
         git=STUB["private"].replace("password=fixture-key", "password=wrong-key")),
     one("git-is-not-in-the-path", env={"PATH": "/nowhere"}),
     one("clone-timeout", args=["{url}"], git=STUB["slow clone"], home={"config.yaml": "plugins: {clone_timeout_seconds: 1}\n"}),
+    one("ctrl-c-in-the-download", args=[*OFF, "--force"], git=STUB["says when it clones"], interrupt="clones",
+        home={"plugins/demo/plugin.yaml": "name: demo\nversion: 0\n"}),
     one("fetch-timeout", args=["{url}", "--ref", "{rev0}"], git=STUB["slow fetch"],
         home={"config.yaml": "plugins: {clone_timeout_seconds: 1}\n"}),
     one("checkout-timeout", {"tools/demo/plugin.yaml": "name: demo\n"}, ["{url}#tools/demo"], git=STUB["slow checkout"],
@@ -249,6 +260,12 @@ CASES = [
     {"name": "danger-in-a-replacement", "commits": [DEMO, {**DEMO, "way": {"link": "../../../../outside.txt"}}],
      "root": {"outside.txt": "outside\n"}, "steps": [{"args": ON, "commit": 0}, {"args": [*OFF, "--force"], "commit": 1}]},
     one("check-is-off", CAUTION, OFF, home={"config.yaml": "plugins: {scan_on_install: false}\n"}),
+    # An installation that would not see the settings of the user does not begin. `start` is the whole program.
+    *(one(f"settings-are-ignored-{label}", CAUTION, ON, start=True, **{
+          **case, "home": {"config.yaml": "plugins: {scan_on_install: false}\n", **case.get("home", {})}})
+      for label, case in {
+          "by-the-environment": {"env": {"HERMES_IGNORE_USER_CONFIG": "1"}},
+          "by-the-home": {"home": {".env": "HERMES_IGNORE_USER_CONFIG=1\n"}}}.items()),
 
     # What comes after.
     one("examples", {**DEMO, "config.ini.example": "sample\n", "kept.txt": "from the plugin\n", "kept.txt.example": "sample\n"},

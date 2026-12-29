@@ -210,10 +210,12 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 - A running gateway loads an enabled plugin at once. The output names each part that needs a new session or a restart. The command waits up to 30 seconds for a gateway that starts or that a plugin blocks. After that, it says that the gateway needs a restart.
 - A plugin that asks for rights is installed without them, and the output says so. ferrmes cannot give rights yet.
 - The output shows an address without its user name and password. The `.git/config` of the plugin and the saved source do not have them either.
+- With `HERMES_IGNORE_USER_CONFIG=1`, in the environment or in `<home>/.env`, the command installs nothing and ends with an error, because it could not see the settings of the user.
+- Ctrl-C during the download changes nothing. The command shows where it was and ends by the signal, so a script that called it stops too.
 - An installation that stops in the middle leaves the same `installs/<id>/publication.json` as in Hermes. The next installation and the next start of the gateway complete or undo it. If they cannot, they change nothing and end with an error, which says how to start without the packages of the plugins. Each program folder has its own `<id>`. ferrmes does not touch what another ferrmes or a Hermes left unfinished in the same home, as in Hermes.
 - The command writes the lines of Hermes into `agent.log` and `errors.log` of the home, such as the result of the scan.
 
-The other `hermes plugins` commands are not available yet. A test runs 188 installations and compares the output, the exit code, the log and each file with [saved answers of Hermes](test-kit/README.md#answers-for-plugin-installation).
+The other `hermes plugins` commands are not available yet. A test runs 195 installations and compares the output, the exit code, the log and each file with [saved answers of Hermes](test-kit/README.md#answers-for-plugin-installation).
 
 ### The loader for plugins
 

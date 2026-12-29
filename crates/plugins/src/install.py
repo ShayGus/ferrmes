@@ -8,9 +8,13 @@
 import io
 import logging
 import os
+import re
 import signal
+import sys
+import traceback
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 from ferrmes_env_names import PASSWORDS
 from ferrmes_plugin_dependencies import (
@@ -31,6 +35,7 @@ from hermes_cli.credential_lifecycle import _scrub_config_yaml_mirrors
 from hermes_cli.curses_ui import curses_single_select
 from hermes_cli.env_loader import load_env_file
 from hermes_cli.left_core_migration import legacy_plugin_alias
+from hermes_cli.main_ignored_config import run_command
 from hermes_cli.plugin_capabilities import CAPABILITY_REGISTRY, GRANTED_KEY
 from hermes_cli.plugin_oauth import _idp_hosts, parse_oauth_clients
 from hermes_cli.plugin_provider_requests import declared_auth_providers
@@ -43,7 +48,6 @@ from hermes_cli.plugins_cmd import (
 )
 from hermes_cli.plugins_cmd_capabilities import _declared_capabilities_from_manifest
 from hermes_cli.plugins_cmd_catalog import looks_like_catalog_name, raise_if_removed
-from hermes_cli.plugins_cmd_git import _canonical_source, _scrub_git_url
 from hermes_cli.plugins_cmd_install import _display_after_install, _install_plugin_core, interactive_scan_decision
 from hermes_cli.plugins_settings.cli import _EDITORS, _UNCHANGED, _missing_required, _print_field_help, _row, humanize_key
 from hermes_cli.plugins_settings.fields import _field_type, _manifest_config_schema, save_plugin_settings, secret_env_name
@@ -60,9 +64,19 @@ from providers import _manifest_field
 logger = logging.getLogger("hermes_cli.plugins_cmd_install")
 
 
-def run(identifier, force, enable, ref, allow_removed, no_deps, yes_deps):
-    """Hermes: cmd_install in hermes_cli/plugins_cmd_install.py."""
+def run(*options):
+    """Hermes does each command with `run_command`, and it refuses this one while a variable hides the settings."""
     signal.signal(signal.SIGINT, signal.default_int_handler)
+    run_command(SimpleNamespace(command="plugins", func=lambda _: install(*options)))
+
+
+def print_traceback(error):
+    """It can repeat an error of Git before it, with the address of the plugin."""
+    sys.stderr.write(redact("".join(traceback.format_exception(error))))
+
+
+def install(identifier, force, enable, ref, allow_removed, no_deps, yes_deps):
+    """Hermes: cmd_install in hermes_cli/plugins_cmd_install.py."""
     console = _console()
     if looks_like_catalog_name(identifier):
         _fail(console, "[red]Error:[/red] Installing by catalog name is not available in ferrmes yet. "
@@ -148,14 +162,16 @@ def run(identifier, force, enable, ref, allow_removed, no_deps, yes_deps):
 def _hidden(identifier):
     """Takes the key out of each text that names the source. Hermes shows it as the user wrote it."""
     try:
-        source, subdir = _resolve_git_url(identifier)
-        shown = _scrub_git_url(source)
+        source, _ = _resolve_git_url(identifier)
     except ValueError:
         return redact
-    if shown == source:
-        return lambda text: text
-    whole = _canonical_source(source, subdir)
-    return lambda text: text.replace(identifier, whole).replace(source, shown)
+    # Some texts name only the source.
+    return lambda text: text.replace(identifier, _without_key(identifier)).replace(source, _without_key(source))
+
+
+def _without_key(address):
+    """The user, the password and the query are the parts of an address that `_scrub_git_url` takes for a key."""
+    return re.sub(r"^(https?://)(?:[^/?#]*@)?([^?#]*)(?:\?[^#]*)?", r"\1\2", address)
 
 
 def _is_default_on_provider(target):

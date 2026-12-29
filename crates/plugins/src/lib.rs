@@ -24,7 +24,7 @@ mod value;
 mod yaml;
 
 pub use hooks::HookExit;
-pub use install::{Dependencies, Enable, Install};
+pub use install::{Dependencies, Enable, Install, InstallEnd, end_by_interrupt};
 pub use loop_watchdog::{LoopLimits, Watched};
 pub use places::{Places, Source, project_plugins_notice};
 pub use plugins::{Plugin, Plugins};

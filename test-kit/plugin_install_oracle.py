@@ -25,6 +25,7 @@ from pathlib import Path
 import pty
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -252,12 +253,24 @@ class Run:
         if "talk" in step:
             code, output = self.talk(command, env, step["talk"] if self.side.hermes else step.get("ferrmes_talk", step["talk"]))
             return {"code": code, "terminal": self.tidy(output)}
-        done = subprocess.run(command, env=env, cwd=self.root, input=step.get("stdin", ""), capture_output=True, text=True,
-                              timeout=PATIENCE, umask=step.get("umask", 0o022), start_new_session=True)
-        answer = {"code": done.returncode, "stdout": self.tidy(done.stdout)}
-        if done.stderr:
+        with subprocess.Popen(command, env=env, cwd=self.root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True, umask=step.get("umask", 0o022), start_new_session=True) as child:
+            alarm = threading.Timer(PATIENCE, os.killpg, (child.pid, signal.SIGKILL))
+            alarm.start()
+            try:
+                if "interrupt" in step:
+                    while child.poll() is None and not (self.root / step["interrupt"]).exists():
+                        time.sleep(0.01)
+                    os.killpg(child.pid, signal.SIGINT)  # Ctrl-C at a terminal reaches each program of the command.
+                stdout, stderr = child.communicate(step.get("stdin", ""))
+            finally:
+                alarm.cancel()
+        answer = {"code": child.returncode, "stdout": self.tidy(stdout)}
+        if stderr:
+            # Each program has its own lines of code in a traceback.
+            stderr = re.sub(r"(?m)^ .*\n", "", stderr) if "interrupt" in step else stderr
             # An error that nobody expected: Python prints its own traceback for Hermes, and ferrmes prints one line.
-            text = re.sub(r"(?s)Traceback .*\n(?=\S+: )|^ferrmes: (?=\w+Error: )", "", done.stderr)
+            text = re.sub(r"(?s)Traceback .*\n(?=\S+: )|^ferrmes: (?=\w+Error: )", "", stderr)
             answer["stderr"] = self.tidy(re.sub(r"^(hermes|ferrmes): ", "<program>: ", text))
         return answer
 

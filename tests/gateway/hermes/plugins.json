@@ -1234,7 +1234,8 @@
     "ran": [
       {
         "user": null,
-        "added": null
+        "added": null,
+        "user in the library": null
       },
       "ConfigIgnoredError: config.yaml is ignored in this run (--ignore-user-config, --safe-mode): start Hermes without it to change settings",
       "model: {provider: custom, base_url: \"http://127.0.0.1:9/v1\", default: small, api_key: secret-1, context_length: 131072}\nplugins: {enabled: [two], entries: {one: {settings: {user: 1}}}}\n"

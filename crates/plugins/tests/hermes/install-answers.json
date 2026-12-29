@@ -149,11 +149,47 @@
   ],
   "files": {}
  },
+ "key-in-an-address-with-capitals": {
+  "steps": [
+   {
+    "code": 1,
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nCloning https://user:invented-key@Example.invalid/Demo.git?token=invented-word (subdir: tools)...\nError: Could not download the plugin from https://user:invented-key@Example.invalid/Demo.git?token=invented-word. Check the address (browse the catalog with `hermes plugins search`), check your internet connection, or, if the repository is private, sign in first with `gh auth login` (or set GITHUB_TOKEN in your .env).\nDetails: fatal: repository not found\n"
+   }
+  ],
+  "files": {}
+ },
  "key-in-an-error-of-git": {
   "steps": [
    {
     "code": 1,
     "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nCloning https://user:invented-key@example.invalid/demo.git...\nError: Could not download the plugin from https://user:invented-key@example.invalid/demo.git. Check the address (browse the catalog with `hermes plugins search`), check your internet connection, or, if the repository is private, sign in first with `gh auth login` (or set GITHUB_TOKEN in your .env).\nDetails: fatal: unable to access https://example.invalid/demo.git: 404\n"
+   }
+  ],
+  "files": {}
+ },
+ "line-end-after-a-short-name": {
+  "steps": [
+   {
+    "code": 1,
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nCloning https://github.com/invented/demo\n.git...\nError: Could not download the plugin from https://github.com/invented/demo\n.git. Check the address (browse the catalog with `hermes plugins search`), check your internet connection, or, if the repository is private, sign in first with `gh auth login` (or set GITHUB_TOKEN in your .env).\nDetails: fatal: repository not found\n"
+   }
+  ],
+  "files": {}
+ },
+ "line-end-after-an-address": {
+  "steps": [
+   {
+    "code": 1,
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nCloning https://example.invalid/invented/demo.git\n...\nError: Could not download the plugin from https://example.invalid/invented/demo.git\n. Check the address (browse the catalog with `hermes plugins search`), check your internet connection, or, if the repository is private, sign in first with `gh auth login` (or set GITHUB_TOKEN in your .env).\nDetails: fatal: repository not found\n"
+   }
+  ],
+  "files": {}
+ },
+ "line-end-before-a-short-name": {
+  "steps": [
+   {
+    "code": 1,
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nCloning https://github.com/\ninvented/demo.git...\nError: Could not download the plugin from https://github.com/\ninvented/demo.git. Check the address (browse the catalog with `hermes plugins search`), check your internet connection, or, if the repository is private, sign in first with `gh auth login` (or set GITHUB_TOKEN in your .env).\nDetails: fatal: repository not found\n"
    }
   ],
   "files": {}
@@ -303,6 +339,19 @@
   ],
   "files": {
    "config.yaml": "644: plugins: {clone_timeout_seconds: 1}\n"
+  }
+ },
+ "ctrl-c-in-the-download": {
+  "steps": [
+   {
+    "code": -2,
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nWarning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.\nCloning file://<root>/repo...\n",
+    "stderr": "Traceback (most recent call last):\nKeyboardInterrupt\n"
+   }
+  ],
+  "files": {
+   "plugins/demo": "folder 755",
+   "plugins/demo/plugin.yaml": "644: name: demo\nversion: 0\n"
   }
  },
  "fetch-timeout": {
@@ -1158,6 +1207,31 @@
    "plugins/demo/.git/shallow": "644: e3d9d4b129d318d288a32bf2f745f20114879e40\n",
    "plugins/demo/plugin.yaml": "644: name: demo\nversion: 1\n",
    "plugins/demo/test.so": "644: fixture\n"
+  }
+ },
+ "settings-are-ignored-by-the-environment": {
+  "steps": [
+   {
+    "code": 1,
+    "stdout": "",
+    "stderr": "Error: config.yaml is ignored in this run (--ignore-user-config, --safe-mode): start Hermes without it to change settings\n"
+   }
+  ],
+  "files": {
+   "config.yaml": "644: plugins: {scan_on_install: false}\n"
+  }
+ },
+ "settings-are-ignored-by-the-home": {
+  "steps": [
+   {
+    "code": 1,
+    "stdout": "",
+    "stderr": "Error: config.yaml is ignored in this run (--ignore-user-config, --safe-mode): start Hermes without it to change settings\n"
+   }
+  ],
+  "files": {
+   ".env": "644: HERMES_IGNORE_USER_CONFIG=1\n",
+   "config.yaml": "644: plugins: {scan_on_install: false}\n"
   }
  },
  "examples": {

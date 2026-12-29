@@ -1,7 +1,7 @@
 use std::{ffi::OsString, process::ExitCode, sync::LazyLock};
 
 use clap::Args;
-use ferrmes_plugins::{Dependencies, Enable, Install};
+use ferrmes_plugins::{Dependencies, Enable, Install, InstallEnd, end_by_interrupt};
 use ferrmes_redact::Redactor;
 
 use crate::{
@@ -121,13 +121,14 @@ impl Options {
         let write = |line| logging::write_python(&line);
         let ended = options.run(&folder, &home, redact, level, write);
         logging::close();
-        match ended {
-            Ok(code) => ExitCode::from(code),
-            Err(error) => {
-                eprintln!("ferrmes: {}", redact(&with_causes(&error)));
-                ExitCode::FAILURE
-            }
-        }
+        let ended = ended.and_then(|end| match end {
+            InstallEnd::Code(code) => Ok(ExitCode::from(code)),
+            InstallEnd::Interrupted => end_by_interrupt().map(|()| ExitCode::FAILURE),
+        });
+        ended.unwrap_or_else(|error| {
+            eprintln!("ferrmes: {}", redact(&with_causes(&error)));
+            ExitCode::FAILURE
+        })
     }
 }
 
