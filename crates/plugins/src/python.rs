@@ -83,6 +83,27 @@ impl PluginError {
                 || error.is_instance_of::<PyKeyboardInterrupt>(python)
         })
     }
+
+    /// Whether it is a `KeyboardInterrupt`.
+    #[must_use]
+    pub fn is_interrupt(&self) -> bool {
+        Python::attach(|python| {
+            self.for_python(python)
+                .is_instance_of::<PyKeyboardInterrupt>(python)
+        })
+    }
+
+    /// Prints this Python error to stderr and flushes stderr, without requiring a finished [`Loader`].
+    pub fn print_to_stderr(&self) {
+        Python::attach(|python| {
+            self.for_python(python).print(python);
+            if let Ok(sys) = python.import("sys")
+                && let Ok(stderr) = sys.getattr("stderr")
+            {
+                stderr.call_method0("flush").ok();
+            }
+        });
+    }
 }
 
 /// What the program with this Python was started with.
@@ -166,8 +187,8 @@ pub(crate) fn prepare_environment(
     environment.call_method1("prepare", (home, change))?;
     let packages = python.import("ferrmes_dependency_runtime")?;
     let unusable = packages.getattr("UnusablePackages")?;
-    packages
-        .call_method1("start", (folder.root(),))
+    environment
+        .call_method1("start_packages", (folder.root(),))
         .map_err(|error| {
             if error.is_instance(python, &unusable) {
                 PluginError::Packages(error.value(python).to_string())

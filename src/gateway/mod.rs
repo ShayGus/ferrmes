@@ -84,7 +84,7 @@ use ids::{InstanceId, ProfileId, SessionId, random_hex};
 use llm::LlmClient;
 use loop_guard::LoopGuard;
 use ownership::{Ownership, OwnershipError, RuntimeStatus, SessionStore};
-use plugins::{Plugins, PythonEnd, PythonError, Search, Variables};
+use plugins::{Plugins, Prepared, PythonEnd, PythonError, Search, Variables};
 use rpc::Refusal;
 use session::{About, Halt, Part, Request, Session};
 use settings_reads::{Moment, SettingsReads};
@@ -347,10 +347,9 @@ async fn serve(
     plugins::live_settings().read_before_the_log(home.path());
     let mut log = Log::start(home.path(), is_managed, config.log(), level_of_stderr);
     let env = Arc::new(Environment::read(home.path()).await?);
-    // Before Python starts: if its first thread imports `signal` while nobody has Ctrl-C, Python takes it.
-    let mut interrupts = signal(SignalKind::interrupt()).map_err(Problem::Signals)?;
     let level = log.level_for_python();
-    let (search, from_python) = begin_plugins(names, &home, &env, level, is_managed)?;
+    let (search, from_python, mut interrupts) =
+        prepare_plugins_and_interrupts(names, &home, &env, level, is_managed).await?;
     let supervisor = control::supervisor(|name| env.get(name));
     // Whoever watches this gateway starts it again when it ends, so it must stay.
     let window = config
@@ -590,17 +589,17 @@ fn decline(declined: &Declined) -> u8 {
     declined.exit_code
 }
 
-fn begin_plugins(
+/// Starts Python and waits for package recovery before Tokio installs its SIGINT handler, so Ctrl-C during
+/// lost-package repair stops the process at once as in Hermes.
+async fn prepare_plugins_and_interrupts(
     (shown_home, named_home): (Option<PathBuf>, Option<PathBuf>),
     home: &ProfileHome,
     env: &Environment,
     log_level: u8,
     is_managed: bool,
-) -> Result<(Search, plugins::FromPython), PythonError> {
-    // Beside the other work, because Python needs some time. As in Hermes, the lines of the plugins come before the ones
-    // of the gateway.
+) -> Result<(Search, plugins::FromPython, Signal), Problem> {
     let check_hooks_path = !is_managed && home.path().join("hooks").is_file();
-    Search::begin(
+    let started = Search::begin(
         shown_home.unwrap_or_else(|| home.path().to_owned()),
         named_home,
         Variables {
@@ -609,7 +608,18 @@ fn begin_plugins(
         },
         log_level,
         check_hooks_path,
-    )
+    )?;
+    let allow_discovery = match started.prepared.await.unwrap_or(Err(PythonError::Ended))? {
+        Prepared::Ready(allow) => allow,
+        Prepared::Interrupted(re_raise) => {
+            crate::logging::close();
+            re_raise.send(()).ok();
+            match std::future::pending::<std::convert::Infallible>().await {}
+        }
+    };
+    let interrupts = signal(SignalKind::interrupt()).map_err(Problem::Signals)?;
+    allow_discovery.send(()).ok();
+    Ok((started.search, started.from_python, interrupts))
 }
 
 impl Gateway {

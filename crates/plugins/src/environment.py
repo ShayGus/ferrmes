@@ -9,8 +9,11 @@ modules read a variable at their import, and the warnings are on stderr only.
 import logging
 import os
 import posix
+import signal
 import sys
+import threading
 from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
 
 from hermes_cli.env_loader import (
@@ -39,6 +42,32 @@ def prepare(home: str | None, change: Change) -> None:
     os.unsetenv = posix.unsetenv = with_change(posix.unsetenv, 1, change)
     if home is not None:
         os.environ["HERMES_HOME"] = home
+
+
+@contextmanager
+def default_sigint():
+    """Let Python's KeyboardInterrupt handler run during package recovery, then hand SIGINT back to the host.
+
+    Importing `signal` in the main thread installs `default_int_handler` when the parent left SIGINT at SIG_DFL,
+    while respecting SIG_IGN (such as background `&`). Resetting to SIG_DFL afterward prevents `asyncio.Runner`
+    from taking SIGINT away from Tokio's gateway signal handler later.
+    """
+    is_main = threading.current_thread() is threading.main_thread()
+    had_default = is_main and signal.getsignal(signal.SIGINT) == signal.SIG_DFL
+    if had_default:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        yield
+    finally:
+        if is_main and signal.getsignal(signal.SIGINT) is signal.default_int_handler:
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
+def start_packages(root: Path) -> None:
+    import ferrmes_dependency_runtime
+
+    with default_sigint():
+        ferrmes_dependency_runtime.start(root)
 
 
 def with_change(in_python: Callable, count: int, change: Change) -> Callable:

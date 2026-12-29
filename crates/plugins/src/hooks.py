@@ -148,13 +148,45 @@ _CLOSING = threading.Event()
 _CALLS: set[asyncio.Task] = set()
 
 
-def run(on_signal: Callable[[int], None]) -> tuple[int, bool] | None:
+class _GateSelector:
+    """Observes when the event loop is idle in select() versus running hook code.
+
+    Hermes serves clients and signals on this same event loop, so while a hook callback
+    or task blocks the loop without awaiting, clients and signals wait for the next turn.
+    """
+
+    def __init__(self, inner: object, on_state: Callable[[int], None]):
+        self._inner = inner
+        self._on_state = on_state
+
+    def select(self, timeout: float | None = None):
+        if timeout != 0:
+            self._on_state(0)
+        try:
+            return self._inner.select(timeout)
+        finally:
+            self._on_state(1)
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._inner, name)
+
+
+def run(
+    on_signal: Callable[[int], None],
+    on_state: Callable[[int], None] | None = None,
+) -> tuple[int, bool] | None:
     """Runs the loop until `end`, or until a handler or one of its tasks ends the program. Then it gives the exit code,
     and whether it was a KeyboardInterrupt. Only the main thread of Python can call it.
+
+    `on_state`, when given, receives 0 when the loop enters an idle wait, 1 when it leaves it to run callbacks, and 2
+    when the loop has closed.
 
     Hermes: run_gateway in hermes_cli/gateway.py, for the exit codes.
     """
     _BEGAN.set()
+    if on_state is not None:
+        on_state(1)
+        _LOOP._selector = _GateSelector(_LOOP._selector, on_state)
     try:
         with _RUNNER:
             try:
@@ -165,7 +197,20 @@ def run(on_signal: Callable[[int], None]) -> tuple[int, bool] | None:
         return exit_of(error)
     finally:
         _ENDED.set()
+        if on_state is not None:
+            on_state(2)
     return None
+
+
+def take_turn(callback: Callable[[], None]) -> None:
+    """Runs `callback` on the hook loop's next turn, or at once when the loop is not running."""
+    if not _BEGAN.is_set() or _ENDED.is_set() or _LOOP.is_closed():
+        callback()
+        return
+    try:
+        _LOOP.call_soon_threadsafe(callback)
+    except RuntimeError:
+        callback()
 
 
 def exit_of(error: BaseException) -> tuple[int, bool] | None:

@@ -146,6 +146,177 @@ async def handle(event, context):
     assert!(gateway.wait().await.success());
 }
 
+/// Intent: ferrmes-1ca.10.2 and ferrmes-mma.39. A startup hook that blocks without awaiting holds up clients
+/// until it returns or yields, matching Hermes's single event loop.
+#[tokio::test]
+async fn blocking_startup_hook_delays_clients_until_it_returns() {
+    for (label, handler) in [
+        (
+            "sync",
+            r"
+import time
+from hermes_constants import get_hermes_home
+home = get_hermes_home()
+def handle(event, context):
+    (home / 'blocking').touch()
+    while not (home / 'release').exists():
+        time.sleep(0.02)
+",
+        ),
+        (
+            "async",
+            r"
+import asyncio, time
+from hermes_constants import get_hermes_home
+home = get_hermes_home()
+async def handle(event, context):
+    (home / 'blocking').touch()
+    while not (home / 'release').exists():
+        time.sleep(0.02)
+    (home / 'awaiting').touch()
+    while not (home / 'finish').exists():
+        await asyncio.sleep(0.02)
+",
+        ),
+    ] {
+        // First hook yields with await so the test can read api_origin before the second hook blocks the loop.
+        let mut gateway = start(&[
+            (
+                "hooks/01_origin/HOOK.yaml",
+                "name: origin\nevents: [gateway:startup]\n",
+            ),
+            (
+                "hooks/01_origin/handler.py",
+                r"
+import asyncio
+from hermes_constants import get_hermes_home
+home = get_hermes_home()
+async def handle(event, context):
+    (home / 'ready_for_origin').touch()
+    while not (home / 'go_block').exists():
+        await asyncio.sleep(0.02)
+",
+            ),
+            (
+                "hooks/02_block/HOOK.yaml",
+                "name: block\nevents: [gateway:startup]\n",
+            ),
+            ("hooks/02_block/handler.py", handler),
+        ]);
+        marker(&gateway, "ready_for_origin").await;
+        let identity = gateway.identity().await;
+        let origin = identity["api_origin"].as_str().unwrap().to_owned();
+        assert_eq!(identity["state"], "starting", "{label}");
+
+        write(gateway.home(), "go_block", "");
+        marker(&gateway, "blocking").await;
+        {
+            let ask = gateway.identity();
+            let web = http(&origin, "/api/status");
+            tokio::pin!(ask, web);
+            let (control_delay, web_delay) = tokio::join!(
+                timeout(QUIET_WINDOW, &mut ask),
+                timeout(QUIET_WINDOW, &mut web),
+            );
+            assert!(
+                control_delay.is_err(),
+                "{label}: identify was not delayed during blocking startup hook"
+            );
+            assert!(
+                web_delay.is_err(),
+                "{label}: HTTP was not delayed during blocking startup hook"
+            );
+            write(gateway.home(), "release", "");
+            let (id, response) = soon(async { tokio::join!(ask, web) }).await;
+            assert!(id["pid"].is_number(), "{label}: {id}");
+            if label == "async" {
+                marker(&gateway, "awaiting").await;
+                assert_eq!(id["state"], "starting", "{label}");
+                assert_eq!(
+                    response.status(),
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "{label}"
+                );
+                write(gateway.home(), "finish", "");
+            }
+        }
+        gateway.wait_for_the_start().await;
+        assert_eq!(gateway.identity().await["state"], "ready", "{label}");
+        gateway.send_signal(Signal::INT);
+        assert!(gateway.wait().await.success(), "{label}");
+    }
+}
+
+/// Intent: ferrmes-1ca.10.2 and ferrmes-mma.39. A background hook task that blocks without awaiting holds up
+/// open chats, control requests, and HTTP requests until it returns or yields, matching Hermes.
+#[tokio::test]
+async fn blocking_hook_task_delays_open_chat_and_clients() {
+    let mut gateway = start(&[
+        (
+            "hooks/sample/HOOK.yaml",
+            "name: sample\nevents: [gateway:startup]\n",
+        ),
+        (
+            "hooks/sample/handler.py",
+            r"
+import asyncio, time
+from hermes_constants import get_hermes_home
+home = get_hermes_home()
+async def background():
+    while not (home / 'go').exists():
+        await asyncio.sleep(0.02)
+    (home / 'blocking').touch()
+    while not (home / 'release').exists():
+        time.sleep(0.02)
+async def handle(event, context):
+    asyncio.get_running_loop().create_task(background())
+",
+        ),
+    ]);
+    gateway.wait_for_the_start().await;
+    let identity = gateway.identity().await;
+    let origin = identity["api_origin"].as_str().unwrap().to_owned();
+    let mut chat = gateway.connect().await;
+    assert_eq!(
+        chat.call("gateway.ping", json!({})).await["result"]["ok"],
+        true
+    );
+
+    write(gateway.home(), "go", "");
+    marker(&gateway, "blocking").await;
+    {
+        let ask = gateway.identity();
+        let web = http(&origin, "/api/status");
+        let rpc = chat.call("gateway.ping", json!({}));
+        tokio::pin!(ask, web, rpc);
+        let (control_delay, web_delay, chat_delay) = tokio::join!(
+            timeout(QUIET_WINDOW, &mut ask),
+            timeout(QUIET_WINDOW, &mut web),
+            timeout(QUIET_WINDOW, &mut rpc),
+        );
+        assert!(
+            control_delay.is_err(),
+            "identify was not delayed by blocking hook task"
+        );
+        assert!(
+            web_delay.is_err(),
+            "HTTP was not delayed by blocking hook task"
+        );
+        assert!(
+            chat_delay.is_err(),
+            "gateway.ping was not delayed by blocking hook task"
+        );
+        write(gateway.home(), "release", "");
+        let (id, response, ping) = soon(async { tokio::join!(ask, web, rpc) }).await;
+        assert_eq!(id["state"], "ready");
+        assert_ne!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(ping["result"]["ok"], true);
+    }
+    chat.close().await;
+    gateway.send_signal(Signal::INT);
+    assert!(gateway.wait().await.success());
+}
+
 #[tokio::test]
 async fn hook_import_delays_control_until_discovery_resumes() {
     let mut gateway = start(&[
@@ -450,6 +621,74 @@ async fn hooks_file_reports_the_hermes_storage_or_discovery_failure() {
         assert_eq!(
             fs::read_to_string(home.join("hooks")).unwrap(),
             "not a directory\n"
+        );
+    }
+}
+
+/// Intent: ferrmes-1ca.23. Log redaction keeps verified Hermes v1.0.8 missing names (such as
+/// `tools.fal_media_inputs.*` and `fal_key_is_configured`) readable while still redacting real or spoofed secrets.
+#[tokio::test]
+async fn missing_names_with_secret_like_prefixes_are_logged_in_full() {
+    let mut gateway = start(&[
+        ("plugins/fal_demo/plugin.yaml", "name: fal_demo\n"),
+        (
+            "plugins/fal_demo/__init__.py",
+            concat!(
+                "from tools.fal_media_inputs import prepare_media_inputs\n",
+                "from tools.tool_backend_helpers import fal_key_is_configured\n",
+                "def register(ctx):\n",
+                "    pass\n",
+            ),
+        ),
+        ("plugins/secret_demo/plugin.yaml", "name: secret_demo\n"),
+        (
+            "plugins/secret_demo/__init__.py",
+            concat!(
+                "def register(ctx):\n",
+                "    raise RuntimeError(\n",
+                "        'ferrmes does not have fal_spoofedsecret12345 of Hermes v1.0.8 yet. '\n",
+                "        'key=fal_realsecret1234567890'\n",
+                "    )\n",
+            ),
+        ),
+        (
+            "config.yaml",
+            &format!("{CONFIG}plugins:\n  enabled: [fal_demo, secret_demo]\n"),
+        ),
+    ]);
+    gateway.wait_for_the_start().await;
+    gateway.send_signal(Signal::INT);
+    assert!(gateway.wait().await.success());
+
+    for log_name in ["agent.log", "errors.log"] {
+        let content = fs::read_to_string(gateway.home().join("logs").join(log_name)).unwrap();
+        assert!(
+            content.contains(
+                "ferrmes does not have tools.fal_media_inputs.prepare_media_inputs of Hermes v1.0.8 yet."
+            ),
+            "{log_name} did not keep tools.fal_media_inputs.prepare_media_inputs:\n{content}"
+        );
+        assert!(
+            content.contains(
+                "ferrmes does not have tools.tool_backend_helpers.fal_key_is_configured of Hermes v1.0.8 yet."
+            ),
+            "{log_name} did not keep tools.tool_backend_helpers.fal_key_is_configured:\n{content}"
+        );
+        assert!(
+            !content.contains("tools.***.prepare_media_inputs"),
+            "{log_name} redacted fal_media_inputs:\n{content}"
+        );
+        assert!(
+            !content.contains("fal_ke...ured"),
+            "{log_name} redacted fal_key_is_configured:\n{content}"
+        );
+        assert!(
+            !content.contains("fal_spoofedsecret12345"),
+            "{log_name} leaked spoofed secret:\n{content}"
+        );
+        assert!(
+            !content.contains("fal_realsecret1234567890"),
+            "{log_name} leaked real secret:\n{content}"
         );
     }
 }

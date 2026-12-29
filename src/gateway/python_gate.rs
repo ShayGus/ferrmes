@@ -10,13 +10,14 @@ use std::{
     io,
     pin::{Pin, pin},
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, Ordering},
     },
     task::{Context, Poll, ready},
     time::Duration,
 };
 
+use ferrmes_plugins::Loader;
 use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
     sync::Notify,
@@ -26,12 +27,34 @@ use tokio_util::sync::CancellationToken;
 
 static HAD_A_TURN: Notify = Notify::const_new();
 static IS_WAITING_FOR_A_TURN: AtomicBool = AtomicBool::new(false);
+static LOOP_LOADER: OnceLock<&'static Loader> = OnceLock::new();
+static LOOP_BUSY: AtomicBool = AtomicBool::new(false);
+static HAD_A_LOOP_TURN: Notify = Notify::const_new();
+static IS_WAITING_FOR_A_LOOP_TURN: AtomicBool = AtomicBool::new(false);
 static IMPORTED_HOOKS: Notify = Notify::const_new();
 static IMPORTING_HOOKS: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     /// Whether the gate held back what this thread polls now.
     static HELD_A_WRITE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Registers the loader whose hook event loop shares Hermes's main event loop.
+pub(super) fn register_loop(loader: &'static Loader) {
+    LOOP_LOADER.set(loader).ok();
+}
+
+/// Updates whether the hook event loop is idle (`0`), running callbacks (`1`), or closed (`2`).
+pub(super) fn set_loop_state(state: u8) {
+    match state {
+        0 => LOOP_BUSY.store(false, Ordering::Release),
+        1 => LOOP_BUSY.store(true, Ordering::Release),
+        _ => {
+            LOOP_BUSY.store(false, Ordering::Release);
+            IS_WAITING_FOR_A_LOOP_TURN.store(false, Ordering::Release);
+            HAD_A_LOOP_TURN.notify_waiters();
+        }
+    }
 }
 
 /// Keeps the gate closed while the gateway imports hooks. Hermes discovers and imports them on its event loop, even when
@@ -56,19 +79,50 @@ fn is_importing() -> bool {
     IMPORTING_HOOKS.load(Ordering::Acquire)
 }
 
+fn is_loop_busy() -> bool {
+    LOOP_BUSY.load(Ordering::Acquire)
+}
+
 fn is_open() -> bool {
-    !is_importing() && !ferrmes_python_sys::gil_is_held()
+    !is_importing() && !is_loop_busy() && !ferrmes_python_sys::gil_is_held()
 }
 
 pub(super) async fn wait() {
     while !is_open() {
-        // Each of these futures exists before the check that follows it, so no notification can come in between.
-        let imported = IMPORTED_HOOKS.notified();
+        // Enable each notified future before the check that follows it, so no notification can be missed in between.
+        let mut imported = pin!(IMPORTED_HOOKS.notified());
+        imported.as_mut().enable();
         if is_importing() {
             imported.await;
             continue;
         }
-        let had_a_turn = HAD_A_TURN.notified();
+        if is_loop_busy() {
+            let mut had_a_turn = pin!(HAD_A_LOOP_TURN.notified());
+            had_a_turn.as_mut().enable();
+            if !is_loop_busy() {
+                continue;
+            }
+            if !IS_WAITING_FOR_A_LOOP_TURN.swap(true, Ordering::AcqRel) {
+                if let Some(&loader) = LOOP_LOADER.get() {
+                    tokio::task::spawn_blocking(move || {
+                        loader.take_loop_turn(|| {
+                            IS_WAITING_FOR_A_LOOP_TURN.store(false, Ordering::Release);
+                            HAD_A_LOOP_TURN.notify_waiters();
+                        });
+                    });
+                } else {
+                    IS_WAITING_FOR_A_LOOP_TURN.store(false, Ordering::Release);
+                    HAD_A_LOOP_TURN.notify_waiters();
+                }
+            }
+            had_a_turn.await;
+            if !is_importing() {
+                return;
+            }
+            continue;
+        }
+        let mut had_a_turn = pin!(HAD_A_TURN.notified());
+        had_a_turn.as_mut().enable();
         if !IS_WAITING_FOR_A_TURN.swap(true, Ordering::AcqRel) {
             tokio::task::spawn_blocking(|| {
                 // While the thread has the lock, so that no turn from before a block opens the gate during that block.
@@ -79,7 +133,7 @@ pub(super) async fn wait() {
             });
         }
         had_a_turn.await;
-        if !is_importing() {
+        if !is_importing() && !is_loop_busy() {
             return;
         }
     }

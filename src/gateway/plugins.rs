@@ -107,6 +107,21 @@ pub(super) struct Variables {
     pub(super) safe_mode: Option<String>,
 }
 
+/// What the Python startup phase sends before discovery starts.
+pub(super) enum Prepared {
+    /// Python and package recovery finished. Send on this channel once `SIGINT` is handled by Tokio.
+    Ready(oneshot::Sender<()>),
+    /// Ctrl-C interrupted package recovery before the gateway started; close logs and send to re-raise `SIGINT`.
+    Interrupted(oneshot::Sender<()>),
+}
+
+/// The handles returned when Python starts beside gateway setup.
+pub(super) struct StartedSearch {
+    pub(super) prepared: oneshot::Receiver<Result<Prepared, PythonError>>,
+    pub(super) search: Search,
+    pub(super) from_python: FromPython,
+}
+
 /// The start of Python and the first search for plugins. They run beside the other work of the start.
 pub(super) struct Search(oneshot::Receiver<Result<Plugins, PythonError>>);
 
@@ -119,7 +134,8 @@ impl Search {
         variables: Variables,
         log_level: u8,
         check_hooks_path: bool,
-    ) -> Result<(Self, FromPython), PythonError> {
+    ) -> Result<StartedSearch, PythonError> {
+        let (prepared_sender, prepared) = oneshot::channel();
         let (sender, receiver) = oneshot::channel();
         let (signal_sender, signals) = unbounded_channel();
         let (end_sender, ends) = unbounded_channel();
@@ -130,24 +146,58 @@ impl Search {
             (None, None)
         };
         let work = move || {
-            let plugins = start_python(new_home, variables, log_level).and_then(|loader| {
+            let started = start_python(new_home, variables, log_level);
+            let runtime = match started {
+                Ok(loader) => {
+                    let (allow_sender, allow_receiver) = oneshot::channel();
+                    if prepared_sender
+                        .send(Ok(Prepared::Ready(allow_sender)))
+                        .is_err()
+                    {
+                        loop {
+                            thread::park();
+                        }
+                    }
+                    if allow_receiver.blocking_recv().is_err() {
+                        loop {
+                            thread::park();
+                        }
+                    }
+                    Ok(loader)
+                }
+                Err(PythonError::Loader(error)) if error.is_interrupt() => {
+                    error.print_to_stderr();
+                    let (close_sender, close_receiver) = oneshot::channel();
+                    prepared_sender
+                        .send(Ok(Prepared::Interrupted(close_sender)))
+                        .ok();
+                    close_receiver.blocking_recv().ok();
+                    ferrmes_plugins::end_by_interrupt().ok();
+                    ferrmes_python_sys::exit_now(130);
+                }
+                Err(error) => {
+                    prepared_sender.send(Err(error)).ok();
+                    Err(PythonError::Ended)
+                }
+            };
+            let plugins = runtime.and_then(|loader| {
                 if let Some(checked) = checked {
                     let result = loader.check_hooks_path(&home);
                     let failed = result.is_err();
-                    drop(checked.send(result));
+                    checked.send(result).ok();
                     if failed {
                         return Err(PythonError::Ended);
                     }
                 }
-                let loaded = loader.plugins(&home)?;
-                loader.discover_in_background(&loaded);
+                let discovered = loader.plugins(&home)?;
+                loader.discover_in_background(&discovered);
                 let reloads = TaskTracker::new();
                 // Status needs to wait for the currently active reloads, without preventing the next reload.
                 reloads.close();
                 Ok(Plugins {
                     loader,
                     home,
-                    loaded,
+                    loaded: discovered,
                     are_hooks_loaded: AtomicBool::new(false),
                     reloads,
                     ends: end_sender.clone(),
@@ -157,13 +207,14 @@ impl Search {
             // A gateway that gives way to another one does not wait for it.
             drop(sender.send(plugins));
             if let Some(loader) = loader {
+                python_gate::register_loop(loader);
                 let on_signal = move |number| _ = signal_sender.send(number);
-                let end = match loader.run_hooks(on_signal) {
+                let end = match loader.run_hooks_observed(on_signal, python_gate::set_loop_state) {
                     Ok(exit) => exit.map(PythonEnd::Exit),
                     Err(error) => Some(PythonEnd::Failure(error)),
                 };
                 if let Some(end) = end {
-                    drop(end_sender.send(end));
+                    end_sender.send(end).ok();
                 }
             }
             // Python takes the thread that starts it for its main thread, as long as the process lives.
@@ -175,14 +226,15 @@ impl Search {
             .name("python".to_owned())
             .spawn(work)
             .map_err(PythonError::Thread)?;
-        Ok((
-            Self(receiver),
-            FromPython {
+        Ok(StartedSearch {
+            prepared,
+            search: Self(receiver),
+            from_python: FromPython {
                 signals,
                 ends,
                 hooks_path,
             },
-        ))
+        })
     }
 
     /// Waits for the plugins. The inner error means that the gateway ends: a plugin raised what is no `Exception`, or the

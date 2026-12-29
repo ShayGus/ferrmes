@@ -77,7 +77,13 @@ impl Install<'_> {
         python::start_library(folder)?;
         Python::attach(|py| {
             py.import("ferrmes_library")?;
-            python::prepare_environment(py, folder, Some(home.as_os_str()))?;
+            if let Err(error) = python::prepare_environment(py, folder, Some(home.as_os_str())) {
+                if error.is_interrupt() {
+                    error.print_to_stderr();
+                    return Ok(InstallEnd::Interrupted);
+                }
+                return Err(error);
+            }
             python::connect_log(py, log_level, write)?;
             PyModule::from_code(
                 py,

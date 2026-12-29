@@ -205,7 +205,12 @@ def register(ctx):
     while not (home / 'release').exists():
         time.sleep(0.02)
 ";
+    let config = format!(
+        "{}\nplugins: {{enabled: [sample], load_timeout_seconds: 60}}\n",
+        crate::hermes::CONFIG
+    );
     let files = [
+        ("config.yaml", config.as_str()),
         ("plugins/sample/plugin.yaml", "name: sample\n"),
         ("plugins/sample/__init__.py", plugin),
     ];
@@ -300,4 +305,120 @@ async fn the_start_ends_when_it_cannot_repair_an_installation() {
     gateway.wait_for_the_start().await;
     gateway.send_signal(Signal::TERM);
     assert_eq!(gateway.wait().await.code(), Some(1));
+}
+
+/// Writes a stub `uv` matching `pm/lock.json` so `recover_if_needed` runs offline without downloading.
+fn write_slow_uv_stub(tools_dir: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let uv_dir = tools_dir.join("uv-stub");
+    fs::create_dir_all(&uv_dir).unwrap();
+    let lock: serde_json::Value = serde_json::from_str(include_str!(
+        "../../crates/plugin-library/library/pm/lock.json"
+    ))
+    .unwrap();
+    let uv_pkg = &lock["packages"]["uv"];
+    let target = if cfg!(target_arch = "aarch64") {
+        "linux-arm64"
+    } else {
+        "linux-x64"
+    };
+    let sha = uv_pkg["artifacts"][target]["sha256"].as_str().unwrap();
+    let version = uv_pkg["version"].as_str().unwrap();
+    let uv_bin = uv_dir.join("uv");
+    let uv_script = format!(
+        "#!/bin/sh\nif [ \"$1\" = --version ]; then echo \"uv {version}\"; exit 0; fi\n: > \"$HERMES_HOME/repairing\"\nexec /bin/sleep 30\n"
+    );
+    fs::write(&uv_bin, &uv_script).unwrap();
+    fs::set_permissions(&uv_bin, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut tree = Sha256::new();
+    tree.update(b"uv\0");
+    tree.update(uv_script.as_bytes());
+    let digest = base16ct::lower::encode_string(&tree.finalize());
+    fs::write(
+        tools_dir.join("facts.json"),
+        json!({
+            "schema": 1,
+            "packages": {
+                "uv": {
+                    "entry": "uv-stub",
+                    "version": version,
+                    "env": {},
+                    "target": target,
+                    "artifacts": [sha],
+                    "digest": digest,
+                }
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+}
+
+/// Intent: ferrmes-1ca.20 (Hermes `_early_recovery.recover_if_needed`). Ctrl-C during lost-package repair ends
+/// promptly by `SIGINT` and leaves `.repair-incomplete` intact.
+#[tokio::test]
+async fn ctrl_c_during_lost_package_repair_stops_at_once_and_keeps_marker() {
+    use std::os::unix::process::ExitStatusExt as _;
+    use std::time::{Duration, Instant};
+
+    let folder = tempfile::tempdir().unwrap();
+    let home = folder.path().canonicalize().unwrap().join("home");
+    let records_dir = home.join(records());
+    let tools_dir = home.join("tools");
+    fs::create_dir_all(&records_dir).unwrap();
+    fs::write(home.join("config.yaml"), crate::hermes::CONFIG).unwrap();
+    write_slow_uv_stub(&tools_dir);
+
+    // Record a committed venv whose folder is gone so recover_if_needed starts repairing it.
+    let lost_gen = records_dir.join("environments/lost");
+    fs::create_dir_all(&lost_gen).unwrap();
+    fs::write(lost_gen.join("uv.lock"), "version = 1\n").unwrap();
+    fs::write(
+        records_dir.join("facts.json"),
+        json!({
+            "schema": 1,
+            "packages": {
+                "venv": {
+                    "environment": lost_gen.join("venv"),
+                    "resolved_lock": lost_gen.join("uv.lock"),
+                    "extras": [],
+                    "stamp": "test-stamp",
+                }
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let mut command = crate::kit::command(&home);
+    command.env("HERMES_RUNTIME_DIR", &tools_dir);
+    let process = command.spawn().unwrap();
+    let mut gateway = Gateway::of(folder, home.clone(), process);
+    marker(&gateway, "repairing").await;
+    let marker_file = records_dir.join(".repair-incomplete");
+    assert!(
+        marker_file.is_file(),
+        "repair marker should exist during repair"
+    );
+
+    let sent = Instant::now();
+    gateway.send_signal(Signal::INT);
+    let status = tokio::time::timeout(Duration::from_secs(3), gateway.wait())
+        .await
+        .expect("gateway did not stop promptly on Ctrl-C during package repair");
+    assert!(
+        sent.elapsed() < Duration::from_secs(3),
+        "took {:?}",
+        sent.elapsed()
+    );
+    assert_eq!(
+        status.signal(),
+        Some(Signal::INT.as_raw()),
+        "expected exit by SIGINT, got {status:?}"
+    );
+    assert_eq!(
+        fs::read_to_string(&marker_file).unwrap(),
+        "{\"attempts\": 0}"
+    );
 }
