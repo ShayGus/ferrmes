@@ -216,11 +216,8 @@ def register(ctx):
 fn records() -> PathBuf {
     let root = program().ancestors().nth(3).unwrap();
     let digest = Sha256::digest(root.canonicalize().unwrap().as_os_str().as_encoded_bytes());
-    let key: String = digest[..8]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    Path::new("installs").join(key)
+    let start = u64::from_be_bytes(digest[..8].try_into().unwrap());
+    Path::new("installs").join(format!("{start:016x}"))
 }
 
 /// A home with a plugin that this program began to install, and the journal of that installation. `target` is its folder
