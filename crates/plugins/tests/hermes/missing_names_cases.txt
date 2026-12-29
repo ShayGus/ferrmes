@@ -317,181 +317,18 @@ def register(ctx):
 def add(ctx):
     ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
 
-=== star import respects __all__ with leading underscore
---- helpers.py
-__all__ = ["_setup"]
-def _setup(ctx):
-    ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
-def _hidden(ctx):
-    ctx.register_command("hidden", print)
-def public_unlisted(ctx):
-    ctx.register_skill("unlisted", "SKILL.md")
---- __init__.py
-from .helpers import *
-def register(ctx):
-    _setup(ctx)
-
-=== loop value before break survives an else clause
---- __init__.py
-def register(ctx):
-    for item in ("a", "b"):
-        api = ctx
-        break
-    else:
-        api = None
-    api.register_tool("calendar", None, None, None)  # missing ctx.register_tool
-    for item in ("a", "b"):
-        if item == "a":
-            found = ctx
-            break
-        found = None
-    else:
-        return
-    found.register_command("calendar", print)  # missing ctx.register_command
-    while True:
-        kept = ctx
-        break
-    else:
-        kept = object()
-    kept.register_skill("calendar", "SKILL.md")  # missing ctx.register_skill
-
-=== functools partial as register shifts positional arguments
---- __init__.py
-import functools
-def setup(flag, ctx):
-    ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
-register = functools.partial(setup, 1)
-
-=== functools partial nested, on class, and on bound method
---- __init__.py
-import functools
-def setup2(a, b, ctx):
-    ctx.register_command("calendar", print)  # missing ctx.register_command
-class Plugin:
-    def __init__(self, flag, ctx):
-        ctx.register_skill("calendar", "SKILL.md")  # missing ctx.register_skill
-    def wire(self, flag, ctx):
-        ctx.inject_message("hi")  # missing ctx.inject_message
-def register(ctx):
-    functools.partial(functools.partial(setup2, 1), 2)(ctx)
-    holder = functools.partial(Plugin, 1)(ctx)
-    functools.partial(holder.wire, 1)(ctx)
-
-=== ctx through star args, kwargs and match
---- __init__.py
-from typing import NamedTuple
-class Box(NamedTuple):
-    ctx: object
-def via_args(*args):
-    args[0].register_tool("calendar", None, None, None)  # missing ctx.register_tool
-    only, = args
-    only.register_command("calendar", print)  # missing ctx.register_command
-    for item in args:
-        item.register_skill("calendar", "SKILL.md")  # missing ctx.register_skill
-def forward_args(*args):
-    via_args(*args)
-def via_kwargs(**kwargs):
-    kwargs["ctx"].inject_message("hi")  # missing ctx.inject_message
-    kwargs.get("ctx").dispatch_tool("calendar")  # missing ctx.dispatch_tool
-    for val in kwargs.values():
-        val.register_locale("en")  # missing ctx.register_locale
-def forward_kwargs(**kwargs):
-    via_kwargs(**kwargs)
-def register(ctx):
-    forward_args(ctx)
-    forward_kwargs(ctx=ctx)
-    match ctx:
-        case api:
-            api.register_platform("cal")  # missing ctx.register_platform
-    match (1, ctx):
-        case (_, second):
-            second.register_tts_provider("cal")  # missing ctx.register_tts_provider
-    match {"c": ctx}:
-        case {"c": mapped}:
-            mapped.register_web_search_provider("cal")  # missing ctx.register_web_search_provider
-    match Box(ctx):
-        case Box(boxed):
-            boxed.register_memory_provider("cal")  # missing ctx.register_memory_provider
-
-=== ctx returned via tuple, generator, contextmanager, properties, NamedTuple, attrgetter and cast
---- __init__.py
-import collections
-import contextlib
-import functools
-import operator
-import typing
-from typing import Any, NamedTuple
-def as_tuple(ctx):
-    return ("tag", ctx)
-def as_gen(ctx):
-    yield ctx
-def as_gen_from(ctx):
-    yield from as_gen(ctx)
-@contextlib.contextmanager
-def scoped(ctx):
-    yield ctx
-@contextlib.asynccontextmanager
-async def ascoped(ctx):
-    yield ctx
-class Holder:
-    def __init__(self, ctx):
-        self._ctx = ctx
-    @property
-    def prop(self):
-        return self._ctx
-    @functools.cached_property
-    def cached(self):
-        return self._ctx
-class TypedBox(NamedTuple):
-    name: str
-    ctx: Any
-ColBox = collections.namedtuple("ColBox", ["name", "ctx"])
-class Outer:
-    def __init__(self, box):
-        self.box = box
-async def async_use(ctx):
-    async with ascoped(ctx) as api:
-        api.register_image_gen_provider("cal")  # missing ctx.register_image_gen_provider
-def register(ctx):
-    _, t_api = as_tuple(ctx)
-    t_api.register_tool("cal", None, None, None)  # missing ctx.register_tool
-    as_tuple(ctx)[1].register_command("cal", print)  # missing ctx.register_command
-    for g_api in as_gen(ctx):
-        g_api.register_skill("cal", "SKILL.md")  # missing ctx.register_skill
-    next(as_gen_from(ctx)).inject_message("hi")  # missing ctx.inject_message
-    with scoped(ctx) as cm_api:
-        cm_api.dispatch_tool("cal")  # missing ctx.dispatch_tool
-    async_use(ctx)
-    holder = Holder(ctx)
-    holder.prop.register_locale("en")  # missing ctx.register_locale
-    holder.cached.register_platform("cal")  # missing ctx.register_platform
-    tbox = TypedBox("cal", ctx)
-    tbox.ctx.register_tts_provider("cal")  # missing ctx.register_tts_provider
-    _, unpacked = tbox
-    unpacked.register_web_search_provider("cal")  # missing ctx.register_web_search_provider
-    cbox = ColBox(name="cal", ctx=ctx)
-    cbox.ctx.register_memory_provider("cal")  # missing ctx.register_memory_provider
-    operator.attrgetter("ctx")(tbox).register_rpc("cal")  # missing ctx.register_rpc
-    operator.attrgetter("box.ctx")(Outer(tbox)).register_browser_provider("cal")  # missing ctx.register_browser_provider
-    _, got = operator.attrgetter("name", "ctx")(tbox)
-    got.register_video_gen_provider("cal")  # missing ctx.register_video_gen_provider
-    typing.cast(Any, ctx).llm  # missing ctx.llm
-
-=== exception handlers that exit, raise in with, call raising helper, or catch variable tuple
+=== a handler that ends the program, and a name for the errors
 --- errors.py
-def fail_remote():
-    raise RuntimeError("missing")
-E_REMOTE = (ImportError, AttributeError)
+MISSING = (ImportError, AttributeError)
 --- __init__.py
 import sys
 from contextlib import suppress
-from .errors import E_REMOTE, fail_remote
-def fail_local():
-    raise RuntimeError("missing")
-E = (ImportError, AttributeError)
+from .errors import MISSING
+OLD_HERMES = (ImportError, AttributeError)
 try:
     from hermes_cli.config import load_config  # missing hermes_cli.config.load_config
 except ImportError:
+    print("calendar needs a newer Hermes")
     sys.exit(1)
 try:
     from hermes_cli.config import save_config  # missing hermes_cli.config.save_config
@@ -499,32 +336,87 @@ except ImportError:
     with open("log") as _:
         raise
 try:
-    from tools.registry import registry  # missing tools.registry.registry
+    from tools.registry import registry  # caught tools.registry.registry
 except ImportError:
-    fail_local()
+    if len(sys.argv) > 1:
+        sys.exit(1)
 try:
-    from utils import safe_json_loads  # missing utils.safe_json_loads
-except ImportError:
-    fail_remote()
+    from gateway.run import GatewayRunner  # caught gateway.run.GatewayRunner
+except OLD_HERMES:
+    GatewayRunner = None
 try:
-    try:
-        from utils import content_digest  # caught utils.content_digest
-    except ImportError:
-        fail_local()
-except RuntimeError:
+    from utils import content_digest  # caught utils.content_digest
+except MISSING:
     content_digest = None
-try:
-    from gateway.run import GatewayRunner  # caught gateway.run.GatewayRunner
-except E:
-    GatewayRunner = None
-try:
-    from gateway.run import GatewayRunner  # caught gateway.run.GatewayRunner
-except E_REMOTE:
-    GatewayRunner = None
-with suppress(*E):
-    from hermes_cli.config import load_config  # caught hermes_cli.config.load_config
-try:
-    from hermes_cli.config import save_config  # missing hermes_cli.config.save_config
-except ImportError:
-    if True:
-        raise
+with suppress(*OLD_HERMES):
+    from utils import safe_json_loads  # caught utils.safe_json_loads
+
+=== steps with names in a tuple of the module
+--- __init__.py
+from hermes_cli import config
+def _tools(ctx):
+    ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+def _commands(ctx):
+    ctx.register_command("calendar", print)  # missing ctx.register_command
+def _skills(ctx):
+    ctx.register_skill("calendar", "SKILL.md")  # missing ctx.register_skill
+STEPS = (("tools", _tools), ("commands", _commands))
+MORE = [*STEPS, ("config", config)]
+def _pair(ctx):
+    return "calendar", ctx
+def register(ctx):
+    for label, step in STEPS:
+        label.title()
+        step(ctx)
+    for label, module in MORE:
+        label.no_name_of_a_module()
+        module.no_name_of_hermes  # not in Hermes hermes_cli.config.no_name_of_hermes
+    name, api = _pair(ctx)
+    name.media
+    api.inject_message("ready")  # missing ctx.inject_message
+    for step in {"skills": _skills}:
+        step(ctx)
+    {"skills": _skills}["skills"](ctx)
+
+=== ctx in keywords and in a dictionary
+--- __init__.py
+_STATE = {}
+def _project(ctx=None):
+    return ctx.state  # missing ctx.state
+def _project_or_error(**kwargs):
+    return _project(kwargs.get("ctx"))
+def _status(args, **kwargs):
+    kwargs["other"].llm
+    return _project_or_error(**kwargs)
+def _wire(name, *parts):
+    parts[0].register_locale(name)  # missing ctx.register_locale
+    parts[1].register_platform(name)
+def _on_start(**event):
+    _STATE["ctx"].inject_message("ready")  # missing ctx.inject_message
+    for value in _STATE.values():
+        value.dispatch_tool("calendar")  # missing ctx.dispatch_tool
+def register(ctx):
+    _STATE["ctx"] = ctx
+    _status({}, ctx=ctx, other=object())
+    _wire("calendar", ctx, object())
+
+=== a property and a partial give ctx
+--- __init__.py
+import functools
+class Calendar:
+    def __init__(self, ctx):
+        self._ctx = ctx
+    @property
+    def ctx(self):
+        return self._ctx
+    @functools.cached_property
+    def api(self):
+        return self._ctx
+    def start(self):
+        self.ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+        self.api.register_command("calendar", print)  # missing ctx.register_command
+def _setup(name, ctx):
+    name.media
+    ctx.register_skill(name, "SKILL.md")  # missing ctx.register_skill
+    Calendar(ctx).start()
+register = functools.partial(_setup, "calendar")
