@@ -183,6 +183,9 @@ class World:
         self.server = Server()
         # uv leaves a lock file for each project and each Python in the folder for temporary files.
         os.environ["TMPDIR"] = str(self.directory)
+        # With one of these, Hermes shows each line of uv and npm (pm/progress.py). GitHub sets the first two.
+        for name in ("CI", "GITHUB_ACTIONS", "HERMES_VERBOSE"):
+            os.environ.pop(name, None)
         for folder in (self.profile, self.wheels, self.staging):
             folder.mkdir(parents=True)
         self.packages()
