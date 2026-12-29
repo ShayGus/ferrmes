@@ -1175,6 +1175,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrmes-approval"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "ferrmes-redact",
+ "ferrmes-yaml",
+ "indexmap",
+ "nix",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror",
+ "tracing",
+ "unicode-normalization",
+ "uuid",
+]
+
+[[package]]
 name = "ferrmes-channels"
 version = "0.1.0"
 dependencies = [

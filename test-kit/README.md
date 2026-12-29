@@ -356,6 +356,20 @@ PROPTEST_CASES=12000 cargo test --release --locked -p ferrmes-redact --test herm
 
 This takes about 20 seconds after the build. As for the [random steps](#random-steps), `PROPTEST_RNG_SEED` repeats a run, and Proptest prints the smallest text with a difference. Fix the Rust code, and add the text to `cases.json` with the answer of Hermes.
 
+## Answers for permissions in Rust
+
+`approval_oracle.py` asks Hermes about dangerous commands, the paths that a tool may write or read, the `approvals` settings, who may answer a request, and the other cases in `crates/approval/tests/fixtures/hermes_v1_0_8_oracle.json`. It prints the file again with the answers of Hermes, one case in a line. The Rust test `hermes_oracle_parity` compares ferrmes with them and needs no Python. Hermes only reads the commands. All of them are made up.
+
+To add a case, write only its inputs into its group. Then run this from the root of the repository, with the environment from the [first section](#make-the-test-environment-one-time). It takes about half a minute. Some settings in the file have mistakes on purpose, so Hermes prints warnings:
+
+```sh
+ROOT=$PWD
+CASES=$ROOT/crates/approval/tests/fixtures/hermes_v1_0_8_oracle.json
+(cd / && HOME=/home/testuser HERMES_HOME=/home/testuser/.hermes \
+  "$ROOT"/test-kit/venv/bin/python -B "$ROOT"/test-kit/approval_oracle.py "$ROOT"/test-kit/hermes "$CASES") > "$CASES".new &&
+  mv "$CASES".new "$CASES"
+```
+
 ## Answers for the library for plugins
 
 `plugin_oracle.py` asks Hermes about the names that `crates/plugin-library` copies. The [plugin library tests](../README.md#development-commands) compare the library with `crates/plugin-library/tests/hermes/answers.json`. It holds checksums of values that are stable across imports and records what function calls return, raise, print and change in their arguments. The lists at the top of the script name what this test cannot compare, with the reason.

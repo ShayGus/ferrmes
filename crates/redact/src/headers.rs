@@ -3,7 +3,7 @@
 use std::sync::LazyLock;
 
 use crate::{
-    fields::{hide_json_value, json_value},
+    fields::{Surrogates, hide_json_value, json_value},
     keys::{SHELL_VARIABLE, is_secret_value, reads_a_variable},
     mask::{is_masked, mask},
     pattern::{Flags, Found, Pattern, Result, anywhere, whole},
@@ -254,7 +254,10 @@ fn redact_cookies(mut text: String) -> Result<String> {
 }
 
 /// Hides the values of these headers in JSON. A value without its end goes to the end of the line.
-pub(crate) fn redact_json(mut text: String) -> Result<String> {
+pub(crate) fn redact_json(
+    mut text: String,
+    mut surrogates: Option<&mut Surrogates<'_>>,
+) -> Result<String> {
     const COOKIES: &str = "(?:Set-)?Cookie";
     const LETTER: &str = r#"(?:\\[^\r\n]|[^"\\\r\n])"#;
     static KEY: LazyLock<Pattern> = LazyLock::new(|| {
@@ -284,7 +287,7 @@ pub(crate) fn redact_json(mut text: String) -> Result<String> {
     static VARIABLE: LazyLock<Pattern> = LazyLock::new(|| whole(SHELL_VARIABLE, Flags::NONE));
     for pattern in [&KEY, &COOKIE] {
         text = pattern.replace(text, |found| {
-            let value = json_value(found.group(2));
+            let value = json_value(found.group(2), surrogates.as_deref_mut());
             // The pattern also finds `COOKİE`, but its small letters are not `cookie`.
             let is_key = if found.group(1).to_lowercase().contains("cookie") {
                 is_cookie(&value, false)?
@@ -296,7 +299,10 @@ pub(crate) fn redact_json(mut text: String) -> Result<String> {
     }
     for pattern in [&KEY_WITHOUT_END, &COOKIE_WITHOUT_END] {
         text = pattern.replace(text, |found| {
-            Ok(Some(hide_json_value(found, &json_value(found.group(2)))))
+            Ok(Some(hide_json_value(
+                found,
+                &json_value(found.group(2), surrogates.as_deref_mut()),
+            )))
         })?;
     }
     Ok(text)

@@ -11,10 +11,10 @@ mod growing;
 mod headers;
 mod keys;
 mod mask;
-mod pattern;
+pub mod pattern;
 mod prefix;
 mod private_key;
-mod python;
+pub mod python;
 mod settings;
 mod shown;
 mod tokens;
@@ -106,7 +106,7 @@ impl Redactor {
         if text.is_empty() || !(self.is_on || options.always) {
             return text.to_owned();
         }
-        self.search(text.to_owned(), options)
+        self.search(text.to_owned(), options, None)
             .unwrap_or_else(|_| UNAVAILABLE.to_owned())
     }
 
@@ -146,11 +146,28 @@ impl Redactor {
     /// sign that has no picture. `always` is the one of [`Options`].
     #[must_use]
     pub fn redact_shown(&self, text: &str, shown: Shown, always: bool) -> String {
+        if text.is_empty() {
+            return String::new();
+        }
         let options = Options {
             always,
             ..Options::default()
         };
-        shown::show(&self.redact(text, options), shown).unwrap_or_else(|_| UNAVAILABLE.to_owned())
+        let mut surrogates = fields::Surrogates::new(text);
+        let redacted = if self.is_on || options.always {
+            self.search(
+                text.to_owned(),
+                options,
+                (shown == Shown::Command).then_some(&mut surrogates),
+            )
+            .unwrap_or_else(|_| {
+                surrogates.clear();
+                UNAVAILABLE.to_owned()
+            })
+        } else {
+            text.to_owned()
+        };
+        shown::show(&redacted, shown, &surrogates).unwrap_or_else(|_| UNAVAILABLE.to_owned())
     }
 
     /// For a text that leaves this computer. The phone numbers are the setting `security.redact_phone_numbers`.
@@ -163,12 +180,17 @@ impl Redactor {
     }
 
     /// Each rule sees the text that the one before it wrote, so the order is a part of the result.
-    fn search(&self, mut text: String, options: Options) -> Result<String> {
+    fn search(
+        &self,
+        mut text: String,
+        options: Options,
+        surrogates: Option<&mut fields::Surrogates<'_>>,
+    ) -> Result<String> {
         text = private_key::redact(text)?;
         text = self.prefixes().redact(text)?;
         text = tokens::redact_dotted(text)?;
         text = settings::redact_equals(text)?;
-        text = fields::redact(text)?;
+        text = fields::redact(text, surrogates)?;
         text = settings::redact_yaml(text)?;
         text = command_line::redact(text)?;
         text = settings::redact_labelled(text)?;
@@ -249,5 +271,95 @@ mod tests {
         assert_eq!(redactor.outgoing(false).redact(text), hidden);
         let line = redactor.log_entry("gateway.run", "INFO gateway.run: ", text, "");
         assert_eq!(line, format!("INFO gateway.run: {hidden}"));
+    }
+
+    #[test]
+    fn approval_display_keeps_lone_surrogate_escapes_in_json_headers() {
+        // Recorded directly from Hermes v1.0.8 `agent.redact.redact_approval_display`
+        // (ferrmes-euo.5 lone-surrogate regression).
+        let redactor = Redactor::new(true);
+        let cases = [
+            (
+                r#"{"x-api-key": "\ud800abcdefghijklmnopqrst"}"#,
+                r#"{"x-api-key": "\ud800abcde...qrst"}"#,
+            ),
+            (
+                r#"{"apikey": "\ud800abcdefghijklmnopqrst"}"#,
+                r#"{"apikey": "\ud800abcde...qrst"}"#,
+            ),
+            (
+                r#"{"x-api-key": "\ud800\ud800\ud800\ud800abcdefghijklmnop"}"#,
+                "{\"x-api-key\": \"⟨\\ud800 ×4⟩ab...mnop\"}",
+            ),
+            (
+                r#"{"x-api-key": "\ud800\ud800\ud800abcdefghijklmnopq"}"#,
+                r#"{"x-api-key": "\ud800\ud800\ud800abc...nopq"}"#,
+            ),
+            (
+                r#"{"x-api-key": "\ud800\ud801abcdefghijklmnopqr"}"#,
+                r#"{"x-api-key": "\ud800\ud801abcd...opqr"}"#,
+            ),
+            (
+                r#"{"x-api-key": "abcdefghijklmnopqrs\ud800"}"#,
+                r#"{"x-api-key": "abcdef...qrs\ud800"}"#,
+            ),
+            (
+                r#"{"x-api-key": "abcdefghijklmnop\ud800\ud800\ud800\ud800"}"#,
+                "{\"x-api-key\": \"abcdef...⟨\\ud800 ×4⟩\"}",
+            ),
+            (
+                r#"{"x-api-key": "\ud800\udc00abcdefghijklmnopqrst"}"#,
+                "{\"x-api-key\": \"\u{10000}abcde...qrst\"}",
+            ),
+            (
+                r#"{"x-api-key": "\ud800\ud800\udc00abcdefghijklmnopqr"}"#,
+                "{\"x-api-key\": \"\\ud800\u{10000}abcd...opqr\"}",
+            ),
+            (
+                r#"{"x-api-key": "\udca5\ud83dabcd123456789012"}"#,
+                r#"{"x-api-key": "\udca5\ud83dabcd...9012"}"#,
+            ),
+            (
+                r#"{"x-api-token": "\ud800aBcDeFgHiJkLmNoPqRsTuV"}"#,
+                r#"{"x-api-token": "***"}"#,
+            ),
+            (
+                r#"{"Cookie": "\ud800=abcdefghijklmnopqrst"}"#,
+                r#"{"Cookie": "\ud800=abcd...qrst"}"#,
+            ),
+            (
+                r#"{"x-api-key": "\ud800abcdefghijklmnopqrst"#,
+                r#"{"x-api-key": "\ud800abcde...qrst"#,
+            ),
+            (
+                r#"{"x-api-key": "\ud800\\abcdefghijklmnopqr"}"#,
+                r#"{"x-api-key": "\ud800\\abcd...opqr"}"#,
+            ),
+            (
+                // Real private-use chars in the input must not collide with placeholders.
+                "{\"x-api-key\": \"\\ud800abcdefghijklmnopqrst\"} \u{f0000}",
+                "{\"x-api-key\": \"\\ud800abcde...qrst\"} \\U000f0000",
+            ),
+            (
+                // The same for a private-use char that an escape stands for, before and after the half pair.
+                r#"{"x-api-key": "\ud800abcdefghijklmnopqrst", "x-api-key": "\udb80\udc00abcdefghijklmnopqrst"}"#,
+                r#"{"x-api-key": "\ud800abcde...qrst", "x-api-key": "\U000f0000abcde...qrst"}"#,
+            ),
+            (
+                r#"{"x-api-key": "\udb80\udc00abcdefghijklmnopqrst", "x-api-key": "\ud800abcdefghijklmnopqrst"}"#,
+                r#"{"x-api-key": "\U000f0000abcde...qrst", "x-api-key": "\ud800abcde...qrst"}"#,
+            ),
+            (
+                r#"{"x-api-key": "\ud800\udb80\udc00\ud800\udb80\udc00abcdefghijklmnopqrst"}"#,
+                r#"{"x-api-key": "\ud800\U000f0000\ud800\U000f0000ab...qrst"}"#,
+            ),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(
+                redactor.redact_shown(input, Shown::Command, false),
+                expected,
+                "input: {input}"
+            );
+        }
     }
 }

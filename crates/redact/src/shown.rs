@@ -5,6 +5,7 @@ use std::{fmt::Write as _, sync::LazyLock};
 use unicode_general_category::{GeneralCategory, get_general_category};
 
 use crate::{
+    fields::Surrogates,
     pattern::{Flags, Pattern, Result, anywhere},
     python::escape,
 };
@@ -21,7 +22,7 @@ pub enum Shown {
 /// More equal signs than this are one sign with their number.
 const MOST_EQUAL: usize = 3;
 
-pub(crate) fn show(text: &str, shown: Shown) -> Result<String> {
+pub(crate) fn show(text: &str, shown: Shown, surrogates: &Surrogates<'_>) -> Result<String> {
     /// The spaces that a line can have.
     const SPACE: &str = "[ \\t\u{a0}\u{1680}\u{2000}-\u{200a}\u{202f}\u{205f}\u{3000}]";
     static EMPTY_LINES: LazyLock<Pattern> =
@@ -33,7 +34,7 @@ pub(crate) fn show(text: &str, shown: Shown) -> Result<String> {
             Flags::MULTI_LINE,
         )
     });
-    let text = EMPTY_LINES.replace(with_hidden(text, shown), |found| {
+    let text = EMPTY_LINES.replace(with_hidden(text, shown, surrogates), |found| {
         let count = found.group(0).matches('\n').count() - 1;
         Ok(Some(format!("\n⟨+{count} blank lines⟩\n")))
     })?;
@@ -44,11 +45,12 @@ pub(crate) fn show(text: &str, shown: Shown) -> Result<String> {
 }
 
 /// The text with a name in place of each hidden sign.
-fn with_hidden(text: &str, shown: Shown) -> String {
+fn with_hidden(text: &str, shown: Shown, surrogates: &Surrogates<'_>) -> String {
     let mut changed = String::with_capacity(text.len());
     let mut signs = text.chars().peekable();
     while let Some(sign) = signs.next() {
-        if !is_hidden(sign, shown) {
+        let surrogate = surrogates.code_of(sign);
+        if surrogate.is_none() && !is_hidden(sign, shown) {
             changed.push(sign);
             continue;
         }
@@ -56,7 +58,10 @@ fn with_hidden(text: &str, shown: Shown) -> String {
         while signs.next_if_eq(&sign).is_some() {
             count += 1;
         }
-        let name = escape(sign);
+        let name = match surrogate {
+            Some(code) => format!(r"\u{code:04x}"),
+            None => escape(sign),
+        };
         if count > MOST_EQUAL {
             write!(changed, "⟨{name} ×{count}⟩").ok();
         } else {

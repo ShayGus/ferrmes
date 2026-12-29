@@ -6,16 +6,16 @@ use std::{ops::Range, sync::OnceLock};
 
 use fancy_regex::{Captures, Error, Match, Regex, RegexBuilder, RegexInput};
 
-pub(crate) use syntax::{Flags, PatternError};
+pub use syntax::{Flags, PatternError};
 use syntax::{Precision, translate};
 
 /// A search fails if it has more than a million ways back. The patterns of Hermes have one for each part of a value at
 /// most, but the ones of a plugin can have one for each letter.
-pub(crate) type Result<T> = std::result::Result<T, Error>;
+pub type Result<T> = std::result::Result<T, Error>;
 
 /// A pattern of Python's `re` that is ready to search.
 #[derive(Debug)]
-pub(crate) struct Pattern {
+pub struct Pattern {
     exact: Search,
     /// Finds each place where `exact` can start, and some more. Most texts have no such place.
     rough: Option<Search>,
@@ -51,7 +51,8 @@ impl Search {
 }
 
 /// A pattern of Hermes that searches in a text.
-pub(crate) fn anywhere(pattern: &str, flags: Flags) -> Pattern {
+#[must_use]
+pub fn anywhere(pattern: &str, flags: Flags) -> Pattern {
     known(Pattern::new(pattern, flags))
 }
 
@@ -69,14 +70,24 @@ fn known(pattern: std::result::Result<Pattern, PatternError>) -> Pattern {
 }
 
 impl Pattern {
-    pub(crate) fn new(pattern: &str, flags: Flags) -> std::result::Result<Self, PatternError> {
+    /// A pattern that searches in a text.
+    ///
+    /// # Errors
+    ///
+    /// Gives the error of Python for a pattern that is wrong.
+    pub fn new(pattern: &str, flags: Flags) -> std::result::Result<Self, PatternError> {
         Ok(Self::from_translated(
             translate(pattern, flags, Precision::Exact)?,
             translate(pattern, flags, Precision::Rough)?,
         ))
     }
 
-    pub(crate) fn whole(pattern: &str, flags: Flags) -> std::result::Result<Self, PatternError> {
+    /// A pattern for the whole text, as in `re.fullmatch`.
+    ///
+    /// # Errors
+    ///
+    /// Gives the error of Python for a pattern that is wrong.
+    pub fn whole(pattern: &str, flags: Flags) -> std::result::Result<Self, PatternError> {
         let whole = |precision| {
             translate(pattern, flags, precision).map(|pattern| format!(r"\A(?:{pattern})\z"))
         };
@@ -109,7 +120,12 @@ impl Pattern {
         Ok(found.map(|found| found.start()))
     }
 
-    pub(crate) fn is_match(&self, text: &str) -> Result<bool> {
+    /// If the pattern matches a part of the text.
+    ///
+    /// # Errors
+    ///
+    /// Gives an error if the search has too many ways back.
+    pub fn is_match(&self, text: &str) -> Result<bool> {
         Ok(match self.first_place(text, 0)? {
             Some(from) => self
                 .exact
@@ -120,7 +136,11 @@ impl Pattern {
     }
 
     /// The first match that starts at `from` or later. The pattern sees the text before `from` too.
-    pub(crate) fn find<'t>(&self, text: &'t str, from: usize) -> Result<Option<Found<'t>>> {
+    ///
+    /// # Errors
+    ///
+    /// Gives an error if the search has too many ways back.
+    pub fn find<'t>(&self, text: &'t str, from: usize) -> Result<Option<Found<'t>>> {
         let Some(from) = self.first_place(text, from)? else {
             return Ok(None);
         };
@@ -129,14 +149,18 @@ impl Pattern {
     }
 
     /// The match that starts at `at`.
-    pub(crate) fn find_at<'t>(&self, text: &'t str, at: usize) -> Result<Option<Found<'t>>> {
+    ///
+    /// # Errors
+    ///
+    /// Gives an error if the search has too many ways back.
+    pub fn find_at<'t>(&self, text: &'t str, at: usize) -> Result<Option<Found<'t>>> {
         let input = RegexInput::new(text).from_pos(at).anchored(true);
         let groups = self.exact.get()?.captures_input(input)?;
         Ok(groups.map(|groups| Found { text, groups }))
     }
 
     /// The matches that share no letter, as `re.finditer` gives them.
-    pub(crate) fn find_all<'t>(&self, text: &'t str) -> impl Iterator<Item = Result<Found<'t>>> {
+    pub fn find_all<'t>(&self, text: &'t str) -> impl Iterator<Item = Result<Found<'t>>> {
         let mut from = Some(0);
         std::iter::from_fn(move || {
             let found = self.find(text, from?).transpose()?;
@@ -179,13 +203,14 @@ impl Pattern {
 }
 
 /// A match and the text in which it is.
-pub(crate) struct Found<'t> {
+pub struct Found<'t> {
     pub(crate) text: &'t str,
     groups: Captures<'t, str>,
 }
 
 impl<'t> Found<'t> {
-    pub(crate) fn get(&self, group: usize) -> Option<Match<'t>> {
+    #[must_use]
+    pub fn get(&self, group: usize) -> Option<Match<'t>> {
         self.groups.get(group)
     }
 
@@ -194,11 +219,13 @@ impl<'t> Found<'t> {
         self.get(group).map_or("", |found| found.as_str())
     }
 
-    pub(crate) fn place(&self, group: usize) -> Range<usize> {
+    #[must_use]
+    pub fn place(&self, group: usize) -> Range<usize> {
         self.get(group).map_or(0..0, |found| found.range())
     }
 
-    pub(crate) fn named(&self, name: &str) -> Option<Match<'t>> {
+    #[must_use]
+    pub fn named(&self, name: &str) -> Option<Match<'t>> {
         self.groups.name(name)
     }
 
