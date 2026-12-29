@@ -22,21 +22,18 @@ pub(crate) struct CommandHome {
     /// The same folder without links. Hermes shows this path for the store.
     pub(crate) path: PathBuf,
     pub(crate) options: StoreOptions,
-    /// It writes its last lines when it goes away.
-    _log: Log,
 }
 
 impl CommandHome {
     pub(crate) async fn open(sources: HomeSources) -> Result<Self, String> {
         let given = sources.setup_path().await?;
-        let (config, log) = read_config_and_start_log(&given).await;
+        let (config, _) = read_config_and_start_log(&given).await;
         let path = fs::canonicalize(&given).unwrap_or_else(|_| given.clone());
         let options = options(&path, &config);
         Ok(Self {
             given,
             path,
             options,
-            _log: log,
         })
     }
 
