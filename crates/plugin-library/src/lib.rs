@@ -18,6 +18,9 @@ static LIBRARY: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/library");
 /// The checksum of each file of the library.
 const CHECKSUMS: &str = include_str!("../library.sha256");
 
+/// The inventory of Hermes v1.0.8 module and symbol names (`library/names.json`).
+pub const NAMES: &str = include_str!("../library/names.json");
+
 /// The Python packages that Hermes v1.0.8 always installs and those that the copied code needs, in the format of `pip`,
 /// with the versions of Hermes.
 pub const REQUIREMENTS: &str = include_str!("../requirements.txt");

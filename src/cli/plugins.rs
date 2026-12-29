@@ -134,5 +134,5 @@ impl Options {
 
 fn redact(text: &str) -> String {
     static REDACTOR: LazyLock<Redactor> = LazyLock::new(|| Redactor::new(true));
-    REDACTOR.outgoing(true).redact(text)
+    logging::redact_outgoing(&REDACTOR, text)
 }
