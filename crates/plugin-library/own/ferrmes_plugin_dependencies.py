@@ -1,76 +1,109 @@
-"""The one place where an installation asks about the packages of a plugin and changes the active plugins.
+"""Dependency admission for the program folder, without replacing its Python.
 
-ferrmes does not install packages of Python or Node yet, so a plugin that declares some is refused here, before anything is
-in its place. Each function takes the folder of the program, because the environment with the packages belongs to it.
+Hermes does the work: `hermes_cli.plugins_admission` and `pm`. This file says where the program folder is, and it has the
+four calls that the command `hermes plugins install` needs.
 """
 
+import copy
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
+import sys
 
-from hermes_cli.config import DEFAULT_CONFIG
-from hermes_cli.runtime_state import finish_publication, recover_publication, runtime_lock
-from pm.environments import refuse_dependency_change
+from agent.ssl_verify import install_truststore
+from ferrmes_library import MissingName
+from hermes_cli.config import (
+    DEFAULT_CONFIG, _canonicalize_config, _deep_merge, _expand_env_vars, require_readable_config_before_write,
+    user_config_ignored)
+from hermes_cli.managed_scope import apply_managed_overlay
+from hermes_cli.plugins_admission import admit_plugin_set_change
+from hermes_cli.plugins_cmd_install import _install_plugin_python_deps
+from hermes_cli.runtime_state import collect_generations
+from pm.client import _raise_worker_error, sync_venv
 from pm.filesystem import file_digest
-from pm.plugin_declarations import read_python_declaration
+from pm.package import InstallError
+from pm.plugin_inputs import StagedUpdate
 from pm.plugins_state import read_home_selection
-from pm.publication import PluginSelection, StagedPlugin
 from pm.workspace import staged_plugin_active
 
 
-def ask_dependencies(root, tree, manifest, console, *, assume_yes=False):
-    """Whether the user accepts the packages of the plugin in *tree*, and why not."""
-    if reason := _refusal(Path(tree)):
-        return False, reason
-    return True, None
+_ROOT = ContextVar("ferrmes_program_root", default=None)
 
 
-def replacement_is_active(root, staged, target):
-    """Whether the plugin is on once *staged* is in the place of *target*."""
-    return staged_plugin_active(Path(staged), Path(target))
-
-
-def enable(root, home, name, *, aliases=()):
-    """Turns the plugin on in config.yaml. After an error, all is as it was."""
-    home = Path(home).resolve()
-    with _publication(root):
-        expected = file_digest(home / "config.yaml") or "missing"
-        plugins = (read_home_selection(home) or {}).get("plugins") or {}
-        enabled = set(plugins.get("enabled") or ()) | {name}
-        disabled = set(plugins.get("disabled") or ()) - {name, name.rsplit("/", 1)[-1], *aliases}
-        PluginSelection({"home": str(home), "enabled": enabled, "disabled": disabled, "expected_config": expected,
-                         "created_config": {"_config_version": DEFAULT_CONFIG["_config_version"]},
-                         "settled": (name, *aliases)}).publish(root)
-        finish_publication(root)
-
-
-def publish_replacement(root, staged, target, old_metadata, new_metadata, target_digest):
-    """Puts *staged* in the place of *target*, with its record. After an error, all is as it was."""
-    if reason := _refusal(Path(staged)):
-        raise ValueError(reason)
-    with _publication(root):
-        StagedPlugin({"staged": str(staged), "target": str(target), "old_metadata": old_metadata,
-                      "new_metadata": new_metadata, "target_digest": target_digest}).publish(root)
-        finish_publication(root)
-
-
-def _refusal(tree):
-    try:
-        declaration = read_python_declaration(tree)
-    except Exception as exc:
-        return f"invalid Python dependency declaration: {exc}"
-    if declaration.installs_packages or (tree / "package.json").is_file():
-        return "ferrmes cannot install the Python or Node packages of a plugin yet"
-    return None
+def program_root():
+    return _ROOT.get() or Path(sys.executable).resolve().parents[2]
 
 
 @contextmanager
-def _publication(root):
-    # A stop in between leaves the journal of Hermes. The next start of ferrmes or the next change finishes it.
-    refuse_dependency_change()
-    with runtime_lock(root, timeout=None):
-        recover_publication(root)
+def program_at(root):
+    token = _ROOT.set(Path(root).resolve())
+    try:
+        yield
+    finally:
+        _ROOT.reset(token)
+
+
+@contextmanager
+def as_from_worker():
+    """Hermes installs in a second Python, and only the name and the text of an error come back from there.
+
+    That Python trusts the certificates of the computer. pm.downloader makes its TLS settings when it is imported, so
+    enter this block before the first import of pm.install.
+    """
+    install_truststore()
+    try:
+        yield
+    except MissingName:
+        raise
+    except Exception as exc:
+        error = {"type": type(exc).__name__, "message": str(exc)}
+        if isinstance(exc, InstallError):
+            error |= {"package": exc.package, "cause": exc.cause, "remedy": exc.remedy}
         try:
-            yield
-        except BaseException:
-            recover_publication(root)
-            raise
+            _raise_worker_error(error)
+        except Exception as for_caller:
+            raise for_caller from exc
+
+
+def installer_settings():
+    """The settings that decide if and how PM may download. Raises when config.yaml cannot be read.
+
+    Hermes: `load_config_readonly`. It waits for a part of the log, and it reads a broken file as an empty one.
+    """
+    config = require_readable_config_before_write()
+    merged = _deep_merge(copy.deepcopy(DEFAULT_CONFIG), {} if user_config_ignored() else config or {})
+    return apply_managed_overlay(_expand_env_vars(_canonicalize_config(merged)))
+
+
+def ask_dependencies(root, tree, manifest, console, *, assume_yes=False):
+    """Return (accepted, refusal) without writing Python packages or config."""
+    with program_at(root):
+        return _install_plugin_python_deps(manifest, Path(tree), console, assume_yes=assume_yes)
+
+
+def replacement_is_active(root, staged, target):
+    with program_at(root):
+        return staged_plugin_active(Path(staged), Path(target))
+
+
+def enable(root, home, name, *, aliases=()):
+    """Turn a plugin on and give it its packages, both or none. The refusals are those of `admit_plugin_set_change`."""
+    with program_at(root):
+        home = Path(home).resolve()
+        # Read before the selection: a write between the two reads then counts as a change, and PM refuses.
+        expected_config = file_digest(home / "config.yaml") or "missing"
+        plugins = (read_home_selection(home) or {}).get("plugins") or {}
+        enabled = set(plugins.get("enabled") or ()) | {name}
+        disabled = set(plugins.get("disabled") or ()) - {name, name.rsplit("/", 1)[-1], *aliases}
+        admit_plugin_set_change(enabled, disabled, active_plugins_dir=home / "plugins",
+                                expected_config=expected_config, plugin=name, settled=(name, *aliases))
+        collect_generations(program_root())
+
+
+def publish_replacement(root, staged, target, old_metadata, new_metadata, target_digest):
+    """Put a checked tree in its place, with the environment that it needs when it is turned on."""
+    with program_at(root):
+        sync_venv(explicit=True, plugins=StagedUpdate({
+            "staged": str(Path(staged).resolve()), "target": str(Path(target).absolute()),
+            "old_metadata": old_metadata, "new_metadata": new_metadata, "target_digest": target_digest}))
+        collect_generations(program_root())

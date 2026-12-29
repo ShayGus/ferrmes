@@ -7,16 +7,12 @@ from __future__ import annotations
 
 # From here to the next line of dashes: the own version of ferrmes, from own/pm/paths.py.
 def repo_root():
-    # The program folder: it takes the place of the checkout of Hermes, and holds the environment of the separate Python.
-    from pathlib import Path
-    import sys
+    from ferrmes_plugin_dependencies import program_root
 
-    return Path(sys.executable).resolve().parents[2]
+    return program_root()
 
 
 def install_root():
-    from pm.paths import repo_root
-
     return repo_root()
 # ----------------------------------------------------------------------------------------------------
 
@@ -37,5 +33,48 @@ def install_stamp_path(project_root: Path) -> Path:
     if root.resolve() == repo_root():
         root = install_root()
     return root / "install-stamp.json"
+
+
+def lockfile_path() -> Path:
+    return Path(__file__).resolve().parent / "lock.json"
+
+
+def store_root() -> Path:
+    from pm.environments import store_root as resolve
+
+    return resolve(repo_root())
+
+
+def partials_root() -> Path:
+    """The downloader's managed partials area: machine-scoped and shared
+    (keyed by sha256(url), so two callers or two profiles reuse one
+    partial), but anchored to the DEFAULT hermes root — NOT the byte
+    store. The store can live inside a read-only sealed payload
+    (WindowsApps/agent-payload), and partials are mutable state the
+    downloader writes continuously, so they must land somewhere writable
+    on every install kind: ``%LOCALAPPDATA%\\hermes\\cache\\partials`` on
+    Windows, ``~/.hermes/cache/partials`` on POSIX.
+    """
+    from hermes_constants import get_default_hermes_root
+
+    return get_default_hermes_root() / "cache" / "partials"
+
+
+def facts_path() -> Path:
+    return store_root() / "facts.json"
+
+
+def writable_store_root() -> Path:
+    if not (store_root().parent / "manifest.json").is_file():
+        return store_root()
+    from hermes_constants import get_default_hermes_root
+
+    return get_default_hermes_root() / "tools"
+
+
+def runtime_facts_path() -> Path:
+    from pm.environments import runtime_facts_path as resolve
+
+    return resolve(repo_root())
 
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

@@ -298,6 +298,15 @@ def dependency_homes() -> list[Path]:
     return homes
 
 
+def enabled_plugins_ordered(*, proposed_home=None, enabled=None, disabled=None,
+                            installing: Path | None = None,
+                            skip_invalid_secondary: bool = False) -> dict[Path, list[str]]:
+    """plugins_dir → ordered enabled list, per home: the entries of :func:`enabled_selection`."""
+    selection = enabled_selection(proposed_home=proposed_home, enabled=enabled, disabled=disabled,
+                                  installing=installing, skip_invalid_secondary=skip_invalid_secondary)
+    return {plugins_dir: list(dict.fromkeys(name for name, _tree in pairs)) for plugins_dir, pairs in selection.items()}
+
+
 def enabled_selection(*, proposed_home=None, enabled=None, disabled=None, installing: Path | None = None,
                       skip_invalid_secondary: bool = False,
                       staged: Path | None = None) -> dict[Path, list[tuple[str, Optional[Path]]]]:

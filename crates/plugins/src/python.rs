@@ -139,8 +139,10 @@ pub(crate) fn code(text: &str) -> Result<CString, StartError> {
     CString::new(text).map_err(StartError::from)
 }
 
+/// Sets the profile, takes the packages that the plugins of the home have, and reads `.env`, in the order of Hermes.
 pub(crate) fn prepare_environment(
     python: Python<'_>,
+    folder: &ProgramFolder,
     home: Option<&OsStr>,
 ) -> Result<(), PluginError> {
     let environment = PyModule::from_code(
@@ -159,6 +161,10 @@ pub(crate) fn prepare_environment(
     };
     let change = PyCFunction::new_closure(python, None, None, change)?;
     environment.call_method1("prepare", (home, change))?;
+    python
+        .import("ferrmes_dependency_runtime")?
+        .call_method1("boot", (folder.root(),))?;
+    environment.call_method0("load_dotenv")?;
     Ok(())
 }
 
@@ -190,7 +196,7 @@ impl Loader {
                 home,
                 log_level,
             } = surroundings;
-            prepare_environment(python, home.as_deref().map(Path::as_os_str))?;
+            prepare_environment(python, folder, home.as_deref().map(Path::as_os_str))?;
             // Each one imports those before it.
             module(
                 include_str!("manifests.py"),

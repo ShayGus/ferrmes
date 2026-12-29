@@ -14,7 +14,8 @@ import importlib
 import importlib.metadata
 import importlib.util
 import re
-from typing import Optional
+from pathlib import Path
+from typing import Any, Optional
 
 
 def _dist_name(req: str) -> str:
@@ -75,6 +76,72 @@ def _extra_requirements(found: importlib.metadata.Distribution, extra: str) -> l
         except (InvalidRequirement, ValueError, KeyError):
             continue
     return wanted
+
+
+def missing_python_dependencies(manifest: Any) -> list[str]:
+    """The plugin's effective Python requirements (:func:`_declared_requirements`) this process
+    cannot import.
+
+    A requirement whose environment marker excludes this interpreter is never missing: PM does not
+    install it here, so reporting it would ask for a restart or repair that can never help."""
+    return unsatisfied_python_requirements(_declared_requirements(manifest))
+
+
+def unsatisfied_python_requirements(requirements: tuple[str, ...]) -> list[str]:
+    return [req for req in requirements if _applies_here(req) and _dist_installed(req) is False]
+
+
+def _declared_requirements(manifest: Any) -> tuple[str, ...]:
+    """What PM installs into Hermes's environment for this plugin: its declaration read the way
+    admission reads it (``pm.plugin_declarations.read_python_declaration`` — an authored
+    ``pyproject.toml`` first, then ``python_dependencies`` / ``pip_dependencies``; nothing for a
+    ``python_runtime: external`` sidecar). A plugin with no directory (an entry point) has only its
+    manifest list."""
+    path = getattr(manifest, "path", None)
+    if not path or not Path(path).is_dir():
+        return tuple(getattr(manifest, "python_dependencies", None) or ())
+    return _directory_requirements(Path(path))
+
+
+def _directory_requirements(path: Path) -> tuple[str, ...]:
+    from pm.plugin_declarations import read_python_declaration
+    try:
+        return read_python_declaration(path).install_requirements
+    except (OSError, ValueError):  # a declaration PM cannot read is refused at admission, not ours to report
+        return ()
+
+
+def hermes_fit_error(manifest: Any) -> Optional[str]:
+    """Why this Hermes is not one the plugin accepts: ``requires_hermes``, then the plugin's own
+    requirement on ``hermes-agent``. PM's build leaves such a plugin out by the same gate
+    (``pm.workspace.hermes_fit_error``), so it is skipped here rather than imported without its
+    dependencies, and loads again once Hermes fits."""
+    from hermes_cli.plugins_manifest import requires_hermes_error
+
+    reason = requires_hermes_error(manifest)
+    path = getattr(manifest, "path", None)
+    if reason or not path or not Path(path).is_dir():
+        return reason
+    from pm.plugin_declarations import read_python_declaration
+    from pm.workspace import core_requirement_error
+    try:
+        return core_requirement_error(read_python_declaration(Path(path)))
+    except (OSError, ValueError):  # a declaration PM cannot read is refused at admission, not ours to report
+        return None
+
+
+def _applies_here(req: str) -> bool:
+    if ";" not in req:
+        return True
+    try:
+        from packaging.requirements import InvalidRequirement, Requirement
+    except ImportError:
+        return True
+    try:
+        marker = Requirement(req).marker
+        return marker is None or marker.evaluate()
+    except (InvalidRequirement, ValueError, KeyError):  # unparseable: keep reporting it
+        return True
 
 
 def installed_in_selected_environment(requirements: list[str]) -> bool:

@@ -50,7 +50,7 @@ impl Install<'_> {
         python::start_library(folder)?;
         Python::attach(|py| {
             py.import("ferrmes_library")?;
-            python::prepare_environment(py, Some(home.as_os_str()))?;
+            python::prepare_environment(py, folder, Some(home.as_os_str()))?;
             PyModule::from_code(
                 py,
                 python::code(include_str!("catalog.py"))?.as_c_str(),

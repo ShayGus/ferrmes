@@ -15,3 +15,15 @@ def install_state_dir(project_root):
     if Path(project_root).parent == installs_root():
         return Path(project_root)
     return named_install_state_dir() or installs_root() / install_key(project_root)
+
+
+def store_root(project_root, *, honor_runtime_override=True):
+    # The folder of the program is no installation of Hermes: it has no manifest and no stamp that names another store.
+    import os
+    from pathlib import Path
+
+    from hermes_constants import get_default_hermes_root
+
+    if honor_runtime_override and (override := os.environ.get("HERMES_RUNTIME_DIR")):
+        return Path(override).resolve()
+    return get_default_hermes_root() / "tools"

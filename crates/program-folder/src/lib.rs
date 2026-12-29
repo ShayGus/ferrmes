@@ -13,7 +13,7 @@ use std::{
     process::Command,
 };
 
-use ferrmes_plugin_library::{ProgramFolder, REQUIREMENTS, unpack};
+use ferrmes_plugin_library::{PROJECT, ProgramFolder, REQUIREMENTS, unpack};
 use sha2::{Digest, Sha256};
 
 /// The version for which `crates/python-sys` is built. A module of Python in C works only with its own version.
@@ -80,6 +80,9 @@ pub fn make(root: &Path, programs: Programs<'_>) -> Result<ProgramFolder, MakeEr
     }
     // Python has to be there for the library.
     put_program(programs.python, &folder.python())?;
+    for (name, text) in PROJECT {
+        put_text(text, &folder.root().join(name))?;
+    }
     put_library(&folder)?;
     put_program(programs.ferrmes, &folder.hermes())?;
     let plugins = folder.plugins();
@@ -135,7 +138,7 @@ fn make_bytecode(folder: &ProgramFolder, sources: &Path) -> Result<(), MakeError
     let python = folder.programs().join("python3.14");
     // Its result does not count: some packages have files for other versions of Python, and it fails for those.
     Command::new(&python)
-        .args(["-I", "-m", "compileall", "-q", "-j", "0"])
+        .args(["-I", "-S", "-m", "compileall", "-q", "-j", "0"])
         .args(["--invalidation-mode", "unchecked-hash"])
         .arg(sources)
         .output()
@@ -180,11 +183,18 @@ fn put_library(folder: &ProgramFolder) -> Result<(), MakeError> {
         .environment()
         .join("lib/python3.14/site-packages/ferrmes.pth");
     let version = wanted.file_name().unwrap_or_default().to_string_lossy();
-    let text = format!("../../../../library/{version}\nimport ferrmes_library\n");
-    // A process that starts now reads the old file or the new one, and never a half.
+    let text = format!(
+        "../../../../library/{version}\nimport ferrmes_library; import ferrmes_dependency_runtime; \
+         ferrmes_dependency_runtime.boot_separate_python()\n"
+    );
+    put_text(&text, &path)
+}
+
+/// A process that starts now reads the old file or the new one, and never a half.
+fn put_text(text: &str, path: &Path) -> Result<(), MakeError> {
     let new = path.with_extension("new");
     fs::write(&new, text).map_err(at(&new))?;
-    fs::rename(&new, &path).map_err(at(&path))
+    fs::rename(&new, path).map_err(at(path))
 }
 
 /// Puts a program in its place. A process that runs the older one keeps it.

@@ -228,4 +228,73 @@ def _hf_headers() -> dict:
         headers["Authorization"] = f"Bearer {token}"
     return headers
 
+
+def github_release_tags(repo: str, *, strip_prefix: str = "", include_prereleases: bool = False) -> list[str]:
+    """Newest-first release tag names for a GitHub repo (releases, not all
+    tags — no drafts, and a rolling 'latest' pseudo-release is skipped).
+    ``strip_prefix`` removes a tag prefix (e.g. 'v', 'b'). Only
+    version-shaped tags survive the strip — cua-driver's repo also tags
+    sandbox/experimental builds (cua-driver-rs-vsandbox-v0.4.3) that must
+    never appear as update candidates. ``include_prereleases`` keeps
+    releases GitHub flags as prerelease; drafts are always dropped."""
+    tags = []
+    for page in range(1, 4):  # up to 90 releases — far beyond any cadence
+        data = _get_json(f"https://api.github.com/repos/{repo}/releases?per_page=30&page={page}")
+        if not data:
+            break
+        for release in data:
+            if release.get("draft") or (release.get("prerelease") and not include_prereleases):
+                continue
+            tag = release.get("tag_name", "")
+            if tag == "latest":
+                continue
+            if strip_prefix and tag.startswith(strip_prefix):
+                tag = tag[len(strip_prefix):]
+            if not tag or not tag[0].isdigit():
+                continue
+            tags.append(tag)
+        if len(data) < 30:
+            break
+    return tags
+
+
+def npm_dist_tags(name: str) -> dict:
+    from pm.index_config import npm_registry
+
+    data = _get_json(f"{npm_registry(os.environ)}-/package/{name}/dist-tags")
+    return data if isinstance(data, dict) else {}
+
+
+def node_latest_versions() -> list[str]:
+    """Newest-first node versions from nodejs.org's index (strip the 'v')."""
+    out = []
+    for entry in _get_json("https://nodejs.org/dist/index.json"):
+        v = entry.get("version", "")
+        v = v.removeprefix("v")
+        if re.fullmatch(r"\d+\.\d+\.\d+", v):
+            out.append(v)
+    return out
+
+
+def pbs_versions(minor: str, triple: str) -> list[str]:
+    """Return the exact interpreter identity advertised by the newest matching release."""
+    for page in range(1, 3):
+        data = _get_json(f"https://api.github.com/repos/astral-sh/python-build-standalone/releases?per_page=30&page={page}")
+        if not data:
+            break
+        for release in data:
+            if release.get("draft") or release.get("prerelease"):
+                continue
+            tag = release.get("tag_name", "")
+            if not re.fullmatch(r"[0-9]{8}", tag):
+                continue
+            pattern = rf"cpython-({re.escape(minor)}\.[0-9]+\+{tag})-{re.escape(triple)}-install_only\.tar\.gz"
+            for asset in release.get("assets", []):
+                match = re.fullmatch(pattern, asset.get("name", ""))
+                if match:
+                    return [match.group(1)]
+        if len(data) < 30:
+            break
+    return []
+
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

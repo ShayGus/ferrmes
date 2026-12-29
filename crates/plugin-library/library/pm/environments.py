@@ -28,6 +28,18 @@ def install_state_dir(project_root):
     if Path(project_root).parent == installs_root():
         return Path(project_root)
     return named_install_state_dir() or installs_root() / install_key(project_root)
+
+
+def store_root(project_root, *, honor_runtime_override=True):
+    # The folder of the program is no installation of Hermes: it has no manifest and no stamp that names another store.
+    import os
+    from pathlib import Path
+
+    from hermes_constants import get_default_hermes_root
+
+    if honor_runtime_override and (override := os.environ.get("HERMES_RUNTIME_DIR")):
+        return Path(override).resolve()
+    return get_default_hermes_root() / "tools"
 # ----------------------------------------------------------------------------------------------------
 
 import hashlib
@@ -69,6 +81,21 @@ def named_install_state_dir() -> Path | None:
     # health: allow HX002 -- a launcher's fact about one process tree, read at start before any config loads
     value = os.environ.get("HERMES_INSTALL_STATE_DIR", "").strip()
     return Path(value) if value and Path(value).is_absolute() else None
+
+
+# Present while a dependency generation is being built. A build a kill interrupts (SIGKILL, a
+# container stop) keeps it, and the collector reclaims that generation on its next run instead
+# of after the one-day grace a finished one gets (hermes_cli.runtime_state.collect_generations).
+INCOMPLETE_GENERATION_MARKER = ".build-incomplete"
+
+
+def mark_generation(generation: Path, *, complete: bool) -> None:
+    """Stamp a dependency generation lease-managed, as being built or as finished."""
+    (generation / ".lease-managed").touch()
+    if complete:
+        (generation / INCOMPLETE_GENERATION_MARKER).unlink(missing_ok=True)
+    else:
+        (generation / INCOMPLETE_GENERATION_MARKER).touch()
 
 
 def refuse_dependency_change() -> None:
@@ -153,6 +180,12 @@ def _payload_hermes_command(root: Path) -> Path | None:
     return _payload_path(payload[1], command, "launcher") if command else None
 
 
+def payload_command_dir(project_root: Path) -> Path | None:
+    """The directory holding a sealed payload's own launchers (``<payload>/bin``), or ``None``."""
+    command = _payload_hermes_command(Path(project_root).resolve())
+    return command.parent if command else None
+
+
 def cli_command_name(project_root: Path) -> str:
     """The name a person types to run this install's CLI.
 
@@ -161,6 +194,28 @@ def cli_command_name(project_root: Path) -> str:
     """
     command = _payload_hermes_command(Path(project_root).resolve())
     return command.name.removesuffix(".exe") if command else "hermes"
+
+
+def flush_before_selecting() -> None:
+    """Make a finished generation tree durable before a selection record names it.
+
+    The selection record (the install's facts.json, a side environment's
+    active.json) is written last, atomically and fsynced, so it doubles as the
+    generation's completion marker -- but only if every file it vouches for
+    reached the disk first. Otherwise a power loss can persist the record while
+    the tree's data is still in the page cache, selecting a half-written venv.
+    One filesystem-wide sync instead of an fsync per file: a venv holds tens of
+    thousands of files, and per-file flushes cost minutes on slow disks.
+
+    Windows has no whole-filesystem flush reachable from Python (os.sync does
+    not exist there), and FlushFileBuffers per file is the slow path rejected
+    above. There the record's atomic write is the only guarantee: it is never
+    torn, but NTFS journals metadata, not file contents, so power loss right
+    after a publish can still leave the selected tree with incomplete files.
+    """
+    sync = getattr(os, "sync", None)
+    if sync is not None:
+        sync()
 
 
 def selected_venv(project_root: Path) -> Path:
@@ -318,6 +373,92 @@ def running_from_selected_environment(project_root: Path) -> bool:
     return any(Path(entry).resolve() == selected for entry in sys.path if entry)
 
 
+class NoCommittedEnvironment(RuntimeError):
+    """PM's store Python found no dependency environment it can load: none is committed, or the
+    selected one is built for another Python."""
+
+
+def _require_own_dependencies(project_root: Path,
+                              reason: str = "no dependency environment is committed for this install") -> None:
+    """With nothing committed it can load, an interpreter keeps the packages it booted with.
+
+    PM's store Python boots with none, so for it there is nothing to keep: refuse instead of
+    running on whatever PYTHONPATH it inherited (historically the pre-PM in-tree venv).
+    """
+    import sys
+
+    if sys.prefix != sys.base_prefix:
+        return  # a venv interpreter (developer .venv, test env) carries its own packages
+    if Path(sys.base_prefix).resolve().is_relative_to(store_root(project_root).resolve()):
+        raise NoCommittedEnvironment(reason)
+
+
+def _foreign_python(environment: Path) -> tuple[int, int] | None:
+    """The Python *environment* was built for, when that is not this interpreter's."""
+    import sys
+
+    try:
+        built = venv_python_version(environment)
+    except ValueError:  # a pyvenv.cfg that is not UTF-8: unknown, as before (Windows never read it)
+        return None
+    return None if built in (None, sys.version_info[:2]) else built
+
+
+def _loads_foreign_tree(entry: str, foreign: Path) -> bool:
+    """Does the import-path *entry* load packages built for another Python: *foreign*, or the
+    site-packages of any other venv (an older generation a parent exported) whose pyvenv.cfg names
+    another Python? An entry that cannot be resolved loads nothing."""
+    if not entry:
+        return False
+    try:
+        path = Path(entry).resolve()
+    except (OSError, RuntimeError, ValueError):  # RuntimeError: a symlink loop before Python 3.13
+        return False
+    if path == foreign:
+        return True
+    if path.name != "site-packages":
+        return False
+    # <venv>/lib/pythonX.Y/site-packages on POSIX, <venv>/Lib/site-packages on Windows.
+    venv = path.parent.parent if os.name == "nt" else path.parent.parent.parent
+    return (venv / "pyvenv.cfg").is_file() and _foreign_python(venv) is not None
+
+
+_skipped_environments: set[tuple[Path, tuple[int, int]]] = set()
+
+
+def _skip_foreign_environment(project_root: Path, environment: Path, built: tuple[int, int]) -> None:
+    """Keep this interpreter's own packages instead of *environment*, built for another Python.
+
+    Its compiled modules may not load here (a cp314 ``pydantic_core`` under 3.11). Its
+    site-packages inherited through ``PYTHONPATH`` (a parent on the environment's own
+    Python) is dropped too, as is any other venv's built for another Python (the older
+    generation such a parent exported before PM committed this one), or this process and its
+    children would still import it. PM's store
+    Python owns no packages to keep, so it refuses instead. Repeated activations in one process
+    (a cron worker activates twice) log the warning once per environment and version.
+    """
+    import sys
+
+    running = sys.version_info[:2]
+    foreign = site_packages(environment).resolve()
+    sys.path[:] = [entry for entry in sys.path if not _loads_foreign_tree(entry, foreign)]
+    inherited = os.environ.get("PYTHONPATH", "").split(os.pathsep)
+    kept = [entry for entry in inherited if not _loads_foreign_tree(entry, foreign)]
+    if kept != inherited:
+        os.environ["PYTHONPATH"] = os.pathsep.join(kept)
+    mismatch = (f"the dependency environment is built for Python {built[0]}.{built[1]}, "
+                f"but this process runs Python {running[0]}.{running[1]}")
+    _require_own_dependencies(project_root, mismatch)
+    if (environment, built) in _skipped_environments:
+        return
+    _skipped_environments.add((environment, built))
+    import logging
+
+    logging.getLogger(__name__).warning(
+        "%s; keeping this interpreter's own packages (start Hermes on Python %d.%d to use them)",
+        mismatch, *built)
+
+
 _warned_publication_failures: set[tuple[Path, str]] = set()
 
 
@@ -352,6 +493,98 @@ def _publication_may_expose_plugin_code(project_root: Path) -> bool:
         return backup.exists() if row["target_existed"] else target.exists()
     except (OSError, ValueError, KeyError, TypeError):
         return True
+
+
+def activate_dependencies(project_root: Path) -> None:
+    """Select the committed tree at process boot, before third-party imports.
+
+    A process with no extension selection keeps its original launch contract.
+    Already-running processes are never switched after a dependency install.
+    """
+    import sys
+
+    state = install_state_dir(project_root)
+    # A folder a launcher named holds no selection of this process: nothing in it is read or replayed.
+    if named_install_state_dir() is None and state.is_dir():
+        from hermes_cli.runtime_state import runtime_lock, recover_publication, lease_generation
+        # The lock's holder may be another profile's backend running a full dependency rebuild;
+        # this process only reads the committed selection, so it proceeds without waiting rather
+        # than leaving the backend unbound (see runtime_lock).
+        with runtime_lock(project_root) as held:
+            if held:
+                try:
+                    recover_publication(project_root)
+                except RuntimeError as exc:
+                    if _publication_may_expose_plugin_code(project_root):
+                        raise
+                    _warn_publication_recovery_failure(project_root, exc)
+            environment = committed_venv(project_root)
+            if environment is None:
+                return _require_own_dependencies(project_root)
+            release = lease_generation(environment)
+            # Without the lock, an installer may commit a new generation between the
+            # read and the lease, leaving the leased one unselected and collectable.
+            while not held and (current := committed_venv(project_root)) not in (None, environment):
+                release()
+                environment, release = current, lease_generation(current)
+            if (built := _foreign_python(environment)) is not None:
+                release()
+                return _skip_foreign_environment(project_root, environment, built)
+            selected = site_packages(environment)
+            if not selected.is_dir() and not runtime_facts_path(project_root).is_file():
+                return
+    else:
+        # Sealed payloads still select once, before imports: the environment one ships is part of
+        # its tree, not of install state.
+        # Never consult VIRTUAL_ENV: it can describe the invoking shell's Python.
+        environment = payload_venv(project_root)
+        if environment is None:
+            return _require_own_dependencies(project_root)
+        if (built := _foreign_python(environment)) is not None:
+            return _skip_foreign_environment(project_root, environment, built)
+        selected = site_packages(environment)
+        if not selected.is_dir():
+            return  # External/Nix interpreter owns its original sys.path.
+    if not selected.is_dir():
+        raise RuntimeError(f"dependency environment has no site-packages: {selected}")
+    import site
+
+    sys.path[:] = [entry for entry in sys.path
+                   if Path(entry).name not in ("site-packages", "dist-packages")
+                   and Path(entry).resolve() != project_root.resolve()]
+    # uv editable members are activated by .pth files, not by sys.path alone.
+    site.addsitedir(str(selected))
+    sys.path[:] = [str(project_root.resolve()), str(selected),
+                   *[entry for entry in sys.path if Path(entry).resolve() != selected.resolve()]]
+    os.environ["PYTHONPATH"] = os.pathsep.join([str(project_root.resolve()), str(selected)])
+    os.environ.pop("VIRTUAL_ENV", None)
+    # The venv's own `hermes`/`hermes-acp` console scripts are editable installs bound to
+    # the build-time source snapshot, not this checkout (#124627): a child that resolves
+    # `hermes` off PATH must hit the checkout's own launcher first, never the venv's copy.
+    # A sealed payload's launchers live in <payload>/bin instead.
+    directories = [payload_command_dir(project_root) or project_root.resolve() / ".hermes" / "bin"]
+    # A sealed payload's Windows venv redirectors never go on PATH: a shipped venv's still
+    # names the build machine, and a generation built since names PM's writable Python copy,
+    # which cannot start the package's executables (see venv_command).
+    if not (os.name == "nt" and _payload_manifest(project_root.resolve()) is not None):
+        directories.append(venv_bin_dir(environment))
+    prefix = [str(path) for path in directories if path.is_dir()]
+    if prefix:
+        remember_inherited_path()
+        os.environ["PATH"] = os.pathsep.join([*prefix, os.environ.get("PATH", "")])
+
+
+# PATH as this process inherited it, kept before the first startup step that writes PATH: this
+# module's activate_dependencies() (Hermes's own command dirs), pm.install.activate() (tool dirs) or
+# a PATH line in a Hermes .env file (hermes_cli.env_loader).
+_inherited_path: str | None = None
+
+
+def remember_inherited_path() -> None:
+    """Keep PATH as it is now, unless an earlier startup step already kept it."""
+    global _inherited_path
+    if _inherited_path is None:
+        _inherited_path = os.environ.get("PATH", "")
 
 
 if __name__ == "__main__":

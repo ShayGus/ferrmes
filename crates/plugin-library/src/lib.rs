@@ -22,6 +22,13 @@ const CHECKSUMS: &str = include_str!("../library.sha256");
 /// with the versions of Hermes.
 pub const REQUIREMENTS: &str = include_str!("../requirements.txt");
 
+/// The same packages as a project of `uv`: the name and the text of each file. `pm` of Hermes looks for them at the root
+/// of the [`ProgramFolder`], and solves the packages of the plugins together with them.
+pub const PROJECT: [(&str, &str); 2] = [
+    ("pyproject.toml", include_str!("../program/pyproject.toml")),
+    ("uv.lock", include_str!("../program/uv.lock")),
+];
+
 /// The folder of ferrmes. It has the places that the container image of Hermes has in `/opt/hermes`: `plugins`,
 /// `.venv/bin/python` and `.venv/bin/hermes`.
 #[derive(Clone, Debug)]

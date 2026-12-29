@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import tempfile
 from contextlib import ExitStack
 from contextvars import ContextVar
@@ -19,6 +20,9 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 logger = logging.getLogger(__name__)
+# Answers to the dependency questions, reused while one plugin is installed into several profile
+# homes that share one environment (memory-provider migration on ``hermes update``, #125794).
+_shared_answers: ContextVar[Optional[dict]] = ContextVar("plugin_dependency_answers", default=None)
 # Pinned checkouts already cloned in this block, reused while one catalog entry is installed into
 # several profile homes (the default plugins on ``hermes update``): ``(url, commit, subdir)`` ->
 # ``(copy, head)``, with the copies under a temporary directory removed when the block ends.
@@ -57,10 +61,135 @@ def _clone_pinned(tmp_clone: Path, git_url: str, revision: Optional[str], subdir
     return head
 
 
+def _ask_yes_no(key: tuple, prompt: str, console) -> bool:
+    answers = _shared_answers.get()
+    if answers is not None and key in answers:
+        console.print(f"  [dim]Reusing your answer for the first profile: {'yes' if answers[key] else 'no'}[/dim]")
+        return answers[key]
+    try:
+        accepted = input(prompt).strip().lower() in {"y", "yes"}
+    except (EOFError, KeyboardInterrupt):
+        accepted = False
+    if answers is not None:
+        answers[key] = accepted
+    return accepted
+
+
 def _pc():
     """The facade, read at call time: tests patch ``plugins_cmd.<name>`` and sibling calls must see it."""
     from hermes_cli import plugins_cmd
     return plugins_cmd
+
+
+class _ConsentRefusal(str):
+    """A refusal reason (user-facing text) carrying its closed extension-install ``failure_class``,
+    so publication classifies the refusal without matching the copy."""
+
+    failure_class: str
+
+    def __new__(cls, text: str, failure_class: str) -> _ConsentRefusal:
+        refusal = super().__new__(cls, text)
+        refusal.failure_class = failure_class
+        return refusal
+
+    def __getnewargs_ex__(self):  # copy/pickle rebuild via __new__, which needs the class
+        return (str(self), self.failure_class), {}
+
+
+def _install_plugin_python_deps(
+    manifest: dict, target: Path, console, *, assume_yes: bool = False
+) -> tuple[bool, Optional[str]]:
+    """Consent gate for plugin python deps (settled 2026-09-02; C13 rework).
+
+    Node sidecar: y/n prompt → ``npm ci`` into the plugin's OWN
+    node_modules (separate question, failure never blocks enable).
+    Python deps: NO resolution here — the resolve runs inside the ONE
+    admission transaction when the enable commits
+    (:func:`_admit_and_save_plugin_sets`), so the environment and the
+    config always change together or not at all. Returns (consented,
+    reason): consented=True when the user accepted (or no prompt was
+    needed); a decline/skip returns False and NOTHING is installed.
+    Never raises — the caller keeps the plugin installed-but-disabled.
+    *assume_yes* is ``--yes-deps``: the user's own non-interactive answer
+    to the Python question, so a headless install is not refused (#122134).
+    """
+    from pm.plugin_declarations import assess_workspace_membership, read_python_declaration
+
+    try:
+        declaration = read_python_declaration(target)
+        assessment = assess_workspace_membership(declaration)
+        deps = assessment.unsatisfied_requirements
+        has_python = assessment.needs_member
+    except Exception as exc:
+        return False, _ConsentRefusal(f"invalid Python dependency declaration: {exc}", "manifest_invalid")
+    has_package_json = (target / "package.json").is_file()
+    if not has_python and not has_package_json:
+        return True, None  # no declared deps at all
+
+    # Node sidecar (package.json): the npm ci executor — separate consent
+    # question, same try-then-enable posture. Failure never blocks the
+    # python path below.
+    node_reason = None
+    if has_package_json:
+        console.print(f"\n[bold]{manifest.get('name', 'this plugin')}[/bold] declares Node dependencies (package.json).")
+        node_ok = sys.stdin.isatty() and sys.stdout.isatty() and _ask_yes_no(
+            ("node", manifest.get("name")), "  Install them into the plugin's own node_modules now? [y/N]: ", console)
+        if node_ok:
+            from pm.workspace import install_node_sidecar
+
+            node_reason = install_node_sidecar(target, explicit=True)
+            if node_reason:
+                console.print(f"[yellow]⚠[/yellow] Node deps: {node_reason}")
+        else:
+            console.print("[dim]Skipped Node deps — run `hermes plugins install` again to retry.[/dim]\n")
+
+    if not has_python:
+        return True, None
+    return _consent_python_deps(manifest.get("name", "this plugin"), deps, console, assume_yes=assume_yes)
+
+
+def _consent_python_deps(
+    plugin_name: str, deps: tuple[str, ...], console, *, assume_yes: bool = False
+) -> tuple[bool, Optional[str]]:
+    """The y/N gate for Python deps entering the shared environment — install,
+    reinstall AND an update that declares new ones all pass through here.
+    Returns (consented, reason); never raises. *assume_yes* (``--yes-deps``)
+    answers the question on the user's behalf ONLY because the user passed the
+    flag; the non-interactive default below stays a refusal."""
+    console.print(
+        f"\n[bold]{plugin_name}[/bold] declares Python dependencies:"
+    )
+    if deps:
+        for dep in deps:
+            console.print(f"  - {dep}")
+    else:
+        console.print("  - (declared in its pyproject.toml)")
+
+    # An explicit --yes-deps is the user's own answer, TTY or not.
+    if assume_yes:
+        console.print(
+            "[dim]Consent given up front — preparing them without prompting.[/dim]\n"
+        )
+        return True, None
+
+    # A decline or non-interactive invocation leaves the new plugin disabled.
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        console.print(
+            "[dim]Non-interactive install — skipping dependency install. "
+            "Run `hermes plugins enable` when ready to prepare them.[/dim]\n"
+        )
+        return False, _ConsentRefusal("dependency install skipped (non-interactive)", "non_interactive")
+    if not _ask_yes_no(("python", plugin_name, deps), "  Prepare these with Hermes through PM now? [y/N]: ", console):
+        console.print(
+            "[dim]Skipped — run `hermes plugins enable` when ready "
+            "to prepare them.[/dim]\n"
+        )
+        return False, _ConsentRefusal("dependency install declined", "deps_declined")
+
+    # Consent only — the python-deps resolution itself runs inside the ONE
+    # admission transaction at enable-commit time (C13): env + config move
+    # together or not at all.
+    return True, None
 
 
 def _display_after_install(plugin_dir: Path, identifier: str, *, brief: bool = False) -> None:

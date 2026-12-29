@@ -39,7 +39,6 @@ def prepare(home: str | None, change: Change) -> None:
     os.unsetenv = posix.unsetenv = with_change(posix.unsetenv, 1, change)
     if home is not None:
         os.environ["HERMES_HOME"] = home
-    load_dotenv()
 
 
 def with_change(in_python: Callable, count: int, change: Change) -> Callable:

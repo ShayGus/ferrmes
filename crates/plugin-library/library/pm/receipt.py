@@ -44,20 +44,85 @@ sync never displaces the outer update's entry.
 
 from __future__ import annotations
 
-import contextvars
-import copy
-from datetime import datetime, UTC
-from typing import Any, Optional
+# From here to the next line of dashes: the own version of ferrmes, from own/pm/receipt.py.
+def _ambient_update_id():
+    # The number of a running `hermes update`. ferrmes has no such command, so no receipt belongs to one.
+    return None
+# ----------------------------------------------------------------------------------------------------
 
+from collections.abc import Sequence
+import contextvars
+from contextlib import contextmanager, suppress
+import copy
+import json
+import os
+import threading
+import time
+import uuid
+from datetime import datetime, UTC
+from pathlib import Path
+from typing import Any, Optional
+from pm.filesystem import durable_write_bytes, lock_fd, unlock_fd
+
+_RECEIPT_KEEP = 20
+LATEST_FILENAME = "latest.json"
+LOCK_FILENAME = ".pm-write.lock"
+_LOCK_HELD = threading.local()
 # Scoped current receipt — per-context (threads get their own via
 # context isolation), same pattern as agent/context_compressor's pin.
 _current: contextvars.ContextVar[Optional[dict[str, Any]]] = contextvars.ContextVar(
     "pm_receipt_current", default=None
 )
+# Completed sync receipts, keyed by the update correlation id they were
+# begun under (copy-on-written per finalize — copied contexts never share
+# a mutated dict). The updater embeds ONLY the entry carrying ITS id, so
+# a nested update's sync can never displace the outer update's, and a
+# standalone sync (update_id None) is never embedded. Bounded: one entry
+# per distinct update id seen in this context (nesting depth).
+_completed_by_update: contextvars.ContextVar[Optional[dict[str, dict[str, Any]]]] = (
+    contextvars.ContextVar("pm_receipt_completed_by_update", default=None)
+)
+_last_completed: contextvars.ContextVar[Optional[dict[str, Any]]] = contextvars.ContextVar(
+    "pm_last_completed", default=None
+)
 
 
 def _utc_now_iso() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _receipt_dir() -> Path:
+    """The receipts dir — a pure path computation, NO mkdir side
+    effect: readers (latest()) must not create state."""
+    from hermes_constants import get_hermes_home
+
+    return get_hermes_home() / "logs" / "update_receipts"
+
+
+def begin(kind: str) -> contextvars.Token:
+    """Start recording a sync. ``kind``: 'sync' | 'update' | 'plugin-check'.
+    Returns the ContextVar token — pass it to ``finalize(token=...)`` when
+    this begin nests inside an outer begin in the same context, so the
+    outer receipt survives the inner finalize.
+
+    The receipt is stamped with the ambient update correlation id (the
+    ``hermes update`` this sync belongs to), or None for a standalone
+    sync — the id is what makes the updater's embed selective."""
+    return _current.set(
+        {
+            "schema": 1,
+            "kind": kind,
+            "update_id": _ambient_update_id(),
+            "started_at": _utc_now_iso(),
+            "steps": [],
+            "venv_rebuild": None,
+            "feature_list": None,
+            "platform": None,
+            "outcome": None,
+            "warnings": [],
+            "refusal": None,
+        }
+    )
 
 
 def _record(mutate) -> None:
@@ -71,6 +136,19 @@ def _record(mutate) -> None:
     _current.set(copy.deepcopy(updated))
 
 
+def record_step(name: str, ok: bool, detail: str = "") -> None:
+    _record(lambda r: r.update(steps=[*r["steps"],
+        {"name": name, "ok": ok, "detail": detail, "at": _utc_now_iso()}]))
+
+
+def record_venv_rebuild(ok: bool, reason: str = "") -> None:
+    _record(lambda r: r.__setitem__("venv_rebuild", {"ok": ok, "reason": reason}))
+
+
+def record_feature_list(extras: Optional[list[str]]) -> None:
+    _record(lambda r: r.__setitem__("feature_list", extras))
+
+
 def record_warning(message: str) -> None:
     """Record a warning surfaced to the user during this sync — a warning
     that reached the operator's eyes must reach the receipt too."""
@@ -80,5 +158,164 @@ def record_warning(message: str) -> None:
                       {"message": str(message), "at": _utc_now_iso()}]
         )
     )
+
+
+def record_refusal(code: str, detail: str = "") -> None:
+    """Record WHY this sync refused to act (e.g. the lazy-install policy).
+    ``outcome`` stays whatever ``finalize`` is given (refusals finalize as
+    ``failed``/``refused``) — this names the refusal class."""
+    _record(
+        lambda r: r.__setitem__(
+            "refusal", {"code": str(code), "detail": str(detail), "at": _utc_now_iso()}
+        )
+    )
+
+
+def snapshot() -> Optional[dict[str, Any]]:
+    """The in-flight receipt data — for the updater to EMBED its sync
+    sections into its own receipt (one schema, one directory). A deep
+    COPY: the authoritative in-flight dict is never exposed for the
+    caller to mutate."""
+    current = _current.get()
+    return copy.deepcopy(current) if current is not None else None
+
+
+def finalize(
+    outcome: str, exit_code: int = 0, token: Optional[contextvars.Token] = None
+) -> Optional[Path]:
+    """Write the receipt (``outcome``: ok | refused | failed | bisected)
+    and rotate. Returns its path; None when nothing was begun.
+
+    With ``token`` (from the matching ``begin``): pops only this begin's
+    receipt and restores the outer one. Without: pops whatever is
+    current (the ambient linear-consumer form)."""
+    current = snapshot()
+    if current is None:
+        return None
+    if token is not None:
+        _current.reset(token)
+    else:
+        _current.set(None)
+    current["outcome"] = outcome
+    current["exit_code"] = exit_code
+    current["finished_at"] = _utc_now_iso()
+    _last_completed.set(copy.deepcopy(current))
+    # Correlation: file this completion under its update id (copy-on-write
+    # — a deep-copied entry in a freshly copied map, never a shared dict).
+    update_id = current.get("update_id")
+    if update_id:
+        completed = dict(_completed_by_update.get() or {})
+        completed[update_id] = copy.deepcopy(current)
+        _completed_by_update.set(completed)
+    try:
+        path = _write_rotated(current)
+    except OSError:
+        return None
+    return path
+
+
+def encode_receipt(data: dict[str, Any]) -> bytes:
+    """Serialize a receipt payload with ``indent=2`` layout (parsed by hand-off scripts)."""
+    return (json.dumps(data, indent=2, default=str) + "\n").encode("utf-8")
+
+
+def write_receipt_bytes(path: Path, payload: bytes) -> None:
+    """Atomically and durably write receipt bytes through PM's stdlib-only writer."""
+    durable_write_bytes(path, payload)
+
+
+@contextmanager
+def receipt_lock(directory: Path):
+    """Hold ``<directory>/.pm-write.lock``; re-entrant per thread to avoid same-thread deadlocks."""
+    directory.mkdir(parents=True, exist_ok=True)
+    lock_path = directory / LOCK_FILENAME
+    key = os.path.realpath(lock_path)
+    held = getattr(_LOCK_HELD, "keys", None)
+    if held is None:
+        held = _LOCK_HELD.keys = {}
+    if held.get(key):
+        held[key] += 1
+        try:
+            yield
+        finally:
+            held[key] -= 1
+        return
+    with lock_path.open("a+b") as lock:
+        lock_fd(lock.fileno(), wait=True)
+        held[key] = 1
+        try:
+            yield
+        finally:
+            held.pop(key, None)
+            unlock_fd(lock.fileno())
+
+
+def publish_receipt(
+    directory: Path,
+    data: dict[str, Any],
+    *,
+    archive_path: Path,
+    pointers: Sequence[str] = (LATEST_FILENAME,),
+    rotate_pattern: Optional[str] = None,
+    keep: int = _RECEIPT_KEEP,
+) -> Path:
+    """Write an archive receipt, update its pointers, and rotate under one lock."""
+    payload = encode_receipt(data)
+    with receipt_lock(directory):
+        write_receipt_bytes(archive_path, payload)
+        for name in pointers:
+            write_receipt_bytes(directory / name, payload)
+        if rotate_pattern:
+            rotate_receipts(directory, rotate_pattern, keep=keep)
+    return archive_path
+
+
+def _receipt_name(data: dict[str, Any]) -> str:
+    """Unique name for concurrent writers: stamp + pid + full random
+    uuid4 (same pid+random convention as the updater's receipts)."""
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    kind = data.get("kind") or "sync"
+    return f"pm_{stamp}-{kind}-{os.getpid()}-{uuid.uuid4().hex}.json"
+
+
+def _write_rotated(data: dict[str, Any]) -> Path:
+    """Write a PM receipt and update ``latest.json`` only (never ``latest-update.json``)."""
+    d = _receipt_dir()
+    return publish_receipt(
+        d,
+        data,
+        archive_path=d / _receipt_name(data),
+        pointers=(LATEST_FILENAME,),
+        rotate_pattern="pm_*.json",
+        keep=_RECEIPT_KEEP,
+    )
+
+
+def safe_mtime(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return -1.0
+
+
+def rotate_receipts(
+    directory: Path,
+    pattern: str = "pm_*.json",
+    *,
+    keep: int = _RECEIPT_KEEP,
+    by_mtime: bool = False,
+) -> None:
+    """Keep the newest ``keep`` receipts matching ``pattern`` in ``directory``."""
+    keep_count = max(int(keep), 0)
+    candidates = [p for p in directory.glob(pattern) if p.is_file()]
+    if by_mtime:
+        ordered = sorted(candidates, key=safe_mtime, reverse=True)
+        stale = ordered[keep_count:]
+    else:
+        ordered = sorted(candidates, key=lambda p: p.name)
+        stale = ordered[:-keep_count] if keep_count else ordered
+    for path in stale:
+        with suppress(OSError):
+            path.unlink()
 
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

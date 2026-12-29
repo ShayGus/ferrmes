@@ -8,22 +8,17 @@
 import importlib.metadata
 import importlib.util
 import logging
-import re
-import tomllib
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 
-from hermes_cli import __version__
 from hermes_cli.agent_plugins import _HERMES_EXTENSION, read_agent_plugin_manifest
 from hermes_cli.plugin_capabilities import VALID_CAPABILITY_IDS, parse_declared_capabilities
+from hermes_cli.plugins_loader import _dist_installed, hermes_fit_error, missing_python_dependencies
 from hermes_cli.plugins_manifest import (
     PluginManifest, _config_schema_entries, _detect_kind_from_source, _display_author, _portable_data_namespace,
-    manifest_config_keys, tree_key, validate_config_schema, version_satisfies)
+    manifest_config_keys, tree_key, validate_config_schema)
 from hermes_cli.plugins_state import _plugin_settings_entry
-from packaging.markers import UndefinedComparison, UndefinedEnvironmentName, default_environment
-from packaging.requirements import InvalidRequirement, Requirement
-from packaging.utils import canonicalize_name
-from pm.plugin_declarations import PythonDeclaration, read_python_declaration
+from ferrmes_dependency_runtime import adopt, selected_site
 
 logger = logging.getLogger("hermes_cli.plugins")
 
@@ -171,82 +166,7 @@ def winners(manifests: list[PluginManifest]) -> list[int]:
 
 def fit_error(manifest: PluginManifest) -> str | None:
     """Why the plugin does not accept this version of Hermes. Hermes: hermes_cli/plugins_loader.py."""
-    if manifest.requires_hermes and not version_satisfies(manifest.requires_hermes, __version__):
-        return f"requires hermes {manifest.requires_hermes}, running {__version__}"
-    if not Path(manifest.path).is_dir():
-        return None
-    try:
-        return _core_requirement_error(read_python_declaration(Path(manifest.path)))
-    except (OSError, ValueError):  # Its installation refuses a declaration that nobody can read.
-        return None
-
-
-def _core_requirement_error(declaration: PythonDeclaration) -> str | None:
-    """Why a requirement on ``hermes-agent`` rejects this version. Hermes: pm/workspace.py.
-
-    Hermes adds the extras of its own environment. ferrmes has no such environment.
-    """
-    if declaration.external:
-        return None
-    environment = default_environment()
-    specs, installed = list(declaration.requirements), set()
-    if declaration.pyproject is not None:
-        document = tomllib.loads(declaration.pyproject.read_text(encoding="utf-8-sig"))
-        installed = _selected_member_extras(document, environment)
-        specs += [spec for name, values in document["project"].get("optional-dependencies", {}).items()
-                  if _normalize_extra(name) in installed for spec in values]
-    rejected = [str(requirement) for requirement in _self_references(specs, "hermes-agent")
-                if requirement.specifier and _reference_active(requirement, ("", *sorted(installed)), environment)
-                and not requirement.specifier.contains(__version__, prereleases=True)]
-    return f"requires {rejected[0]}, running {__version__}" if rejected else None
-
-
-def _normalize_extra(name: str) -> str:
-    """Hermes: pm/plugin_declarations.py."""
-    return re.sub(r"[-_.]+", "-", name).lower()
-
-
-def _self_references(specs: Iterable[str], own: str) -> list[Requirement]:
-    """The requirements among *specs* that name the project *own* itself. Hermes: pm/plugin_declarations.py."""
-    references = []
-    for spec in specs:
-        try:
-            requirement = Requirement(spec)
-        except InvalidRequirement:
-            continue
-        if canonicalize_name(requirement.name) == own:
-            references.append(requirement)
-    return references
-
-
-def _reference_active(requirement: Requirement, contexts: Iterable[str], target: Mapping[str, str]) -> bool:
-    """Whether *requirement* applies on *target* under any of the extras *contexts*. Hermes: pm/plugin_declarations.py."""
-    if requirement.marker is None:
-        return True
-    try:
-        return any(requirement.marker.evaluate({**target, "extra": extra}) for extra in contexts)
-    except (UndefinedComparison, UndefinedEnvironmentName):
-        return True
-
-
-def _selected_member_extras(document: dict, target: Mapping[str, str]) -> set[str]:
-    """The extras that the plugin asks for in its own requirements. Hermes: pm/plugin_declarations.py."""
-    project = document.get("project", {})
-    declared = {_normalize_extra(key): specs for key, specs in project.get("optional-dependencies", {}).items()}
-    own = canonicalize_name(str(project.get("name", "")))
-    selected: set[str] = set()
-    references = {"": _self_references(project.get("dependencies", []), own)}
-    while True:
-        for key in selected - references.keys():
-            references[key] = _self_references(declared[key], own)
-        contexts = ("", *sorted(selected))
-        reached = {key for requirements in references.values() for requirement in requirements
-                   if _reference_active(requirement, contexts, target)
-                   for key in {_normalize_extra(name) for name in requirement.extras} & declared.keys()}
-        if reached <= selected:
-            return selected
-        selected |= reached
-
+    return hermes_fit_error(manifest)
 
 def check(manifest: PluginManifest, entries: object) -> None:
     """Warns about packages that are missing and settings that do not fit. The plugin loads all the same.
@@ -257,88 +177,46 @@ def check(manifest: PluginManifest, entries: object) -> None:
     _validate_plugin_config_schema(manifest, {"plugins": {"entries": entries}})
 
 
-def missing_python_dependencies(manifest: PluginManifest) -> list[str]:
-    """Hermes: hermes_cli/plugins_loader.py."""
-    return [req for req in _declared_requirements(manifest)
-            if _applies_here(req) and _dist_installed(req, set()) is False]
-
-
 def _warn_python_dependencies(manifest: PluginManifest) -> None:
     """Hermes: hermes_cli/plugins_loader.py."""
-    if missing := missing_python_dependencies(manifest):
+    missing = missing_python_dependencies(manifest)
+    if not missing:
+        return
+    key = manifest_key(manifest)
+    if _installed_in_selection(missing) and _adopt_published():
+        missing = missing_python_dependencies(manifest)
+        if not missing:
+            logger.info("Plugin %s: loaded its Python dependencies from the dependency environment "
+                        "published after this process started.", key)
+            return
+    if _installed_in_selection(missing):
+        logger.warning(
+            "Plugin %s's Python dependencies were installed after this process started: %s. "
+            "A running process never switches dependency environments; restart Hermes "
+            "(hermes gateway restart for the gateway) to load them.", key, ", ".join(missing),
+        )
+    else:
         logger.warning(
             "Plugin %s declares Python dependencies that are not "
             "installed: %s. For an enabled plugin, run hermes pm repair, "
-            "then restart Hermes. Discovery does not install dependencies.",
-            manifest_key(manifest), ", ".join(missing),
+            "then restart Hermes. Discovery does not install dependencies.", key, ", ".join(missing),
         )
 
 
-def _declared_requirements(manifest: PluginManifest) -> tuple[str, ...]:
-    """Hermes: hermes_cli/plugins_loader.py."""
-    if not Path(manifest.path).is_dir():
-        return tuple(manifest.python_dependencies)
+def _installed_in_selection(missing):
     try:
-        return read_python_declaration(Path(manifest.path)).install_requirements
-    except (OSError, ValueError):  # Its installation refuses a declaration that nobody can read.
-        return ()
-
-
-def _applies_here(req: str) -> bool:
-    """Hermes: hermes_cli/plugins_loader.py."""
-    if ";" not in req:
-        return True
-    try:
-        marker = Requirement(req).marker
-        return marker is None or marker.evaluate()
-    except (InvalidRequirement, ValueError, KeyError):
-        return True
-
-
-def _dist_installed(req: str, walked: set[tuple[str, str]]) -> bool | None:
-    """A distribution that the requirement accepts is installed, with its extras; ``None`` when nobody can say.
-    ``walked`` is the (distribution, extra) pairs already followed in this check.
-
-    Hermes: hermes_cli/plugins_loader.py.
-    """
-    dist = re.split(r"[<>=!~\[;\s]", req, maxsplit=1)[0].strip()
-    if not dist:
-        return None
-    try:
-        found = next(iter(importlib.metadata.distributions(name=dist)), None)
-    except Exception:
-        return None
-    if found is None:
+        selected = selected_site()
+        return selected is not None and all(_dist_installed(req, [str(selected)]) for req in missing)
+    except (OSError, RuntimeError, ValueError):
         return False
+
+
+def _adopt_published():
     try:
-        parsed = Requirement(req)
-        if not parsed.specifier.contains(found.version, prereleases=True):
-            return False
-    except ValueError:  # an unparseable requirement/version: presence decides
-        return True
-    for extra in sorted(parsed.extras):
-        edge = (canonicalize_name(parsed.name), canonicalize_name(extra))
-        if edge in walked:
-            continue
-        walked.add(edge)
-        if any(_dist_installed(dep, walked) is False for dep in _extra_requirements(found, extra)):
-            return False
-    return True
-
-
-def _extra_requirements(found: importlib.metadata.Distribution, extra: str) -> list[str]:
-    """What ``found`` requires only for ``extra``, without the markers. Hermes: hermes_cli/plugins_loader.py."""
-    wanted = []
-    for line in found.requires or ():
-        try:
-            dep = Requirement(line)
-            if dep.marker is not None and dep.marker.evaluate({"extra": extra}) \
-                    and not dep.marker.evaluate({"extra": ""}):
-                dep.marker = None
-                wanted.append(str(dep))
-        except (InvalidRequirement, ValueError, KeyError):
-            continue
-    return wanted
+        return adopt()
+    except (OSError, RuntimeError, ValueError):
+        logger.debug("dependency generation adoption failed", exc_info=True)
+        return False
 
 
 def _validate_plugin_config_schema(manifest: PluginManifest, config: dict) -> None:

@@ -22,6 +22,7 @@ import errno
 import itertools
 import os
 import re
+import shutil
 import stat
 import sys
 from collections.abc import Callable, Iterator, Mapping, MutableMapping
@@ -742,16 +743,96 @@ def _candidate_node_command_names(command: str) -> list[str]:
     return _WINDOWS_NODE_SHIMS.get(base.lower(), [f"{base}.cmd", f"{base}.exe", base])
 
 
+def _run_version_probe(argv: list[str], **kwargs):
+    """Run a hidden ``--version`` probe; ``None`` when it cannot run."""
+    import subprocess
+    try:
+        from hermes_cli._subprocess_compat import windows_hide_flags
+        return subprocess.run(  # noqa: PLW1510 -- forwarding wrapper: callers pass subprocess kwargs via **kwargs (check may arrive through it); an explicit check=False would raise TypeError
+            argv, capture_output=True, timeout=10, creationflags=windows_hide_flags(), **kwargs,
+        
+        )
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+
+
+def _version_probe_ok(path: str) -> bool:
+    """True when ``<path> --version`` exits 0 under the Hermes-managed Node PATH."""
+    result = _run_version_probe([path, "--version"], env=with_hermes_node_path())
+    return result is not None and result.returncode == 0
+
+
 # Install tree root (this file lives at <install_root>/hermes_constants.py). Used by secure_parent_dir() to
 # skip chmod on the install dir — chmodding it 0700 breaks hermes-user traversal in Docker (UID 10000). See
 # #25821, #93050.
 _INSTALL_ROOT = Path(__file__).resolve().parent
 
 
+def _is_executable_file(path: str) -> bool:
+    """``exists()`` follows symlinks, so a dangling link never spawns a probe."""
+    return os.path.exists(path) and os.access(path, os.X_OK)
+
+
+def node_tool_runnable(path: str | None) -> bool:
+    """True only when *path* is a Node/npm/npx binary that actually runs (``--version`` probe)."""
+    if not path:
+        return False
+    present = Path(path).is_file() if sys.platform == "win32" else _is_executable_file(path)
+    return present and _version_probe_ok(path)
+
+
 def hermes_managed_node_tree_present(home: Path | None = None) -> bool:
     """Read-only legacy artifact detection for already-running old updaters."""
     names = [n for c in ("node", "npm", "npx") for n in _candidate_node_command_names(c)]
     return any((directory / name).is_file() for directory in iter_hermes_node_dirs(home) for name in names)
+
+
+def find_node_executable(command: str) -> str | None:
+    """Read PM's selected Node/npm/npx; ``None`` when PM has not installed it.
+
+    Never falls back to the user's PATH copy (callers ``pm.ensure`` on ``None``):
+    mixing toolchains breaks native-addon ABIs and npm caches. Explicit
+    executable paths remain caller-owned. Discovery never installs, probes,
+    repairs, or activates the retired ``HERMES_HOME/node`` layout.
+    """
+    command = str(command)
+    if any(sep in command for sep in ("/", "\\")):
+        if sys.platform == "win32":
+            return command if Path(command).is_file() else None
+        return shutil.which(command)
+    base = command.lower()
+    for suffix in (".cmd", ".exe", ".ps1"):
+        base = base.removesuffix(suffix)
+    package_name = {"node": "node", "npm": "npm", "npx": "npm"}.get(base)
+    if package_name is not None:
+        from pm import installed_package
+
+        installed = installed_package(package_name)
+        if installed is None or installed.binary is None:
+            return None
+        if base != "npx":
+            return str(installed.binary)
+        for name in _candidate_node_command_names("npx"):
+            candidate = installed.binary.parent / name
+            if candidate.is_file():
+                return str(candidate)
+        return None
+    if sys.platform != "win32":
+        return shutil.which(command)
+    directories = [d for d in os.environ.get("PATH", "").split(os.pathsep) if d]
+    for name in _candidate_node_command_names(command):
+        for directory in directories:
+            candidate = Path(directory) / name
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
+def with_hermes_node_path(env: dict[str, str] | None = None) -> dict[str, str]:
+    """Compose installed PM npm and its Node dependency without provisioning."""
+    from pm import env_for
+
+    return env_for("npm", base_env=env)
 
 
 def _legacy_path_has_content(path: Path) -> bool:

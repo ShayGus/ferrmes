@@ -448,3 +448,18 @@ $oracle hermes test-kit/hermes > "$answers.new" && mv "$answers.new" "$answers"
 - With the Rust test server in place of the gateway, 479 of the 583 gateway tests were run, and all 479 fail. The other 104 were run only with no gateway.
 - Tests that do not pass on Python Hermes on this computer are in `results/not_passing_on_python.json`. The causes that I found: the tests run as root, there is no IPv6, no SSH and no network for `uv sync`, and one uses the path `/opt/nvm`. I did not look for the cause of each one.
 - The provider tests keep up to 38 gateways of about 380 MB each. `quick.sh` and `full.sh` set `HKIT_SMALL=1`, which stops each gateway early.
+
+### Answers for the packages of a plugin
+
+These three files in `crates/plugins/tests/hermes` have the answers of Hermes. The scripts beside them ask Hermes and ferrmes the same questions. They need `uv` and no network: the packages are invented wheels, and a small server on this computer has invented programs in place of `uv`, Node and npm.
+
+| File | What it has | How to make it again |
+| --- | --- | --- |
+| `dependencies.json` | What a plugin can declare, and the questions to the user | `python test-kit/plugin_dependencies_oracle.py HERMES` |
+| `dependency_generation.json` | An installation, two conflicts, and a process that takes the new packages while it runs and after a restart | `python crates/plugins/tests/hermes/dependency_environment.py SCRATCH HERMES`, with `HOME=SCRATCH` and `HERMES_HOME=SCRATCH/home` |
+| `dependency_cases.json` | 53 cases in five groups: `tools`, `resolver`, `admission`, `publication` and `members` | `python crates/plugins/tests/hermes/dependency_cases.py GROUP HERMES` for each group. The file has one entry for each |
+
+- `HERMES` is the folder with Hermes v1.0.8, and `python` is the Python of its environment. `SCRATCH` is a new, empty folder.
+- `CASE=NAME` runs only one case of a group.
+- A case whose name starts with `own_` has no answer of Hermes, and `crates/plugins/tests/dependencies.rs` says what it has to give.
+- `cargo test --locked -p ferrmes-plugins --test dependencies` compares the library with these files.

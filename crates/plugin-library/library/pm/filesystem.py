@@ -9,13 +9,15 @@ may import a dependency or another PM module.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import errno
 import hashlib
 import ntpath
 import os
 from pathlib import Path
+import shutil
 import stat
+import sys
 import tempfile
 import time
 
@@ -95,6 +97,18 @@ def lock_fd(fd: int, *, wait: bool, timeout: float | None = None) -> bool:
             if not wait or (deadline is not None and time.monotonic() >= deadline):
                 return False
             time.sleep(_LOCK_POLL_SECONDS)
+
+
+def unlock_fd(fd: int) -> None:
+    """Release :func:`lock_fd`'s byte lock; best effort, since closing the descriptor releases it too."""
+    with suppress(OSError):
+        if os.name == "nt":
+            import msvcrt
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_UN)
 
 
 def lock_path(path: Path, *, timeout: float | None, create_dir: bool = False,
@@ -472,5 +486,44 @@ def _acl_bytes(aces: list[bytes]) -> bytes:
     body = b"".join(aces)
     # ACL header: AclRevision=ACL_REVISION, Sbz1, AclSize, AceCount, Sbz2.
     return bytes((2, 0)) + (8 + len(body)).to_bytes(2, "little") + len(aces).to_bytes(2, "little") + b"\0\0" + body
+
+
+#: A handle still open inside the tree. Windows reports antivirus and indexer scans of freshly
+#: written files this way (WinError 5 and 32 both surface as EACCES) and they clear in moments;
+#: a missing source or an occupied destination never does, so those raise at once.
+_HELD_ERRNOS = frozenset({errno.EACCES, errno.EPERM, errno.EBUSY})
+_HELD_RETRY_DELAYS = (0.1, 0.2, 0.4, 0.8, 1.6)
+
+
+def retry_held(operation):
+    """Run a rename-like mutation, riding out a transient Windows hold (~3s) before raising."""
+    for delay in (*_HELD_RETRY_DELAYS, None):
+        try:
+            return operation()
+        except OSError as error:
+            if delay is None or error.errno not in _HELD_ERRNOS:
+                raise
+            time.sleep(delay)
+
+
+def remove_tree(path: Path) -> None:
+    """``shutil.rmtree`` that clears a Windows read-only attribute and retries that one unlink.
+
+    Windows refuses to unlink read-only files (PortableGit ships ``etc/hosts`` read-only), and no
+    retry clears that bit. Every other failure, and every POSIX failure, raises as plain rmtree
+    would: a POSIX permission error is about the parent directory, and chmodding the path there
+    would follow a symlink out of the tree. Lives here, not in ``hermes_cli``: PM installs run
+    before the rest of the tree exists (the Docker toolchain stage copies only ``pm/``).
+    """
+    def _retry_writable(func, failed, error):
+        error = error[1] if isinstance(error, tuple) else error
+        if os.name != "nt" or func not in (os.unlink, os.rmdir) or not isinstance(error, PermissionError):
+            raise error
+        # Windows >= 3.13 chmod follows links; the attribute to clear is the link's own.
+        os.chmod(failed, stat.S_IWRITE, **({"follow_symlinks": False} if os.chmod in os.supports_follow_symlinks else {}))
+        func(failed)
+
+    handler = {"onexc": _retry_writable} if sys.version_info >= (3, 12) else {"onerror": _retry_writable}
+    shutil.rmtree(long_root(path), **handler)
 
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

@@ -7,49 +7,6 @@ from __future__ import annotations
 
 # From here to the next line of dashes: the own version of ferrmes, from own/pm/plugin_declarations.py.
 # Adapted from Hermes Agent v1.0.8. Copyright (c) 2025 Nous Research. MIT License: see HERMES-LICENSE.
-def _resolve_base_closure(*, project_root=None, base_site_packages=None, target_env):
-    from pathlib import Path
-
-    from pm.environments import base_venv, site_packages
-    from pm.paths import install_root
-    from pm.plugin_declarations import (
-        CoreBaseClosure, _intersect_closure_with_site, _read_site_packages_distributions, read_core_base_closure,
-    )
-
-    if base_site_packages is None:
-        root = Path(project_root) if project_root is not None else install_root()
-        base_site_packages = site_packages(base_venv(root))
-        if project_root is None or not (root / "uv.lock").is_file():
-            # The sealed program folder already contains only ferrmes's pinned requirements.
-            project_root = None
-    versions = _read_site_packages_distributions(Path(base_site_packages))
-    if versions is None:
-        return None
-    if project_root is None:
-        return CoreBaseClosure(versions=versions, extras=frozenset(), extra_targets={})
-    closure = read_core_base_closure(project_root, target_env=target_env)
-    return _intersect_closure_with_site(closure, versions) if closure is not None else None
-
-
-def _core_declared_extras(project_root=None):
-    from pathlib import Path
-    import tomllib
-
-    from pm.paths import install_root
-    from pm.plugin_declarations import _normalize_extra
-
-    root = Path(project_root) if project_root is not None else install_root()
-    try:
-        doc = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8-sig"))
-    except FileNotFoundError:
-        # ferrmes has a fixed program folder, with no selectable extras.
-        return frozenset()
-    except (OSError, tomllib.TOMLDecodeError):
-        return None
-    optional = doc.get("project", {}).get("optional-dependencies", {})
-    return frozenset(map(_normalize_extra, optional)) if isinstance(optional, dict) else None
-
-
 def _check_requires_python(declaration, *, env, project_root, allow_marker_skip, target_env):
     from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
@@ -629,6 +586,50 @@ def _intersect_closure_with_site(
     return CoreBaseClosure(versions=versions, extras=extras, extra_targets=lock_closure.extra_targets)
 
 
+def _resolve_base_closure(
+    *,
+    project_root: Path | None = None,
+    base_site_packages: Path | None = None,
+    target_env: Mapping[str, str],
+) -> CoreBaseClosure | None:
+    """Resolve the canonical core base closure for dependency satisfaction checks.
+
+    - Explicit *base_site_packages*: read directly (and intersect with *project_root*'s lock if
+      explicitly provided). Extras stay empty when checking site-packages alone (conservative).
+    - Sealed payload (``payload_venv(root)`` exists): intersect ``root / 'uv.lock'`` base closure
+      with ``payload_venv``'s ``site-packages`` (neither ever contains plugin-only packages, and
+      ``uv.lock``'s base closure excludes optional extras).
+    - Source checkout (no ``payload_venv``): use ``root / 'uv.lock'`` base closure directly, never
+      a mutable plugin generation or ad-hoc developer venv.
+    """
+    if base_site_packages is not None:
+        site_dists = _read_site_packages_distributions(Path(base_site_packages))
+        if site_dists is None:
+            return None
+        if project_root is not None:
+            lock_closure = read_core_base_closure(Path(project_root), target_env=target_env)
+            if lock_closure is None:
+                return None
+            return _intersect_closure_with_site(lock_closure, site_dists)
+        return CoreBaseClosure(versions=site_dists, extras=frozenset(), extra_targets={})
+
+    from pm.environments import payload_venv, site_packages
+
+    root = _canonical_core_root(project_root)
+    if root is None:
+        return None
+    lock_closure = read_core_base_closure(root, target_env=target_env)
+    if lock_closure is None:
+        return None
+    payload = payload_venv(root)
+    if payload is None:
+        return lock_closure
+    site_dists = _read_site_packages_distributions(site_packages(payload))
+    if site_dists is None:
+        return None
+    return _intersect_closure_with_site(lock_closure, site_dists)
+
+
 def _pyproject_uv_sources(pyproject: Path | None) -> frozenset[str] | None:
     """Canonical names overridden in ``[tool.uv.sources]``; ``None`` if unreadable/malformed."""
     if pyproject is None:
@@ -645,6 +646,28 @@ def _pyproject_uv_sources(pyproject: Path | None) -> frozenset[str] | None:
     if not isinstance(sources, Mapping):
         return None
     return frozenset(canonicalize_name(str(name)) for name in sources)
+
+
+def _core_declared_extras(project_root: Path | None = None) -> frozenset[str] | None:
+    """Normalized names of the extras Hermes core declares, or ``None`` when unreadable.
+
+    PM's ``uv sync`` names only core extras (``--extra``, or ``--all-extras`` over the root),
+    and a generation keeps only the member extras that sync selects, so these names bound
+    which plugin extras can ever install.
+    """
+    root = _canonical_core_root(project_root)
+    if root is None:
+        return None
+    try:
+        document = _load_toml(root / "pyproject.toml")
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+    optional = document.get("project", {}).get("optional-dependencies")
+    if optional is None:
+        return frozenset()
+    if not isinstance(optional, Mapping):
+        return None
+    return frozenset(_normalize_extra(str(name)) for name in optional)
 
 
 def self_references(specs: Iterable[str], own: str) -> list:

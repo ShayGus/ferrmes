@@ -7,9 +7,14 @@
     reason = "a test stops at the first fault, and so do the functions that it uses"
 )]
 
-use std::{collections::BTreeMap, fs, path::Path, process::Command};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+    process::Command,
+};
 
-use ferrmes_plugin_library::{REQUIREMENTS, unpack};
+use ferrmes_plugin_library::{PROJECT, REQUIREMENTS, unpack};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
@@ -109,6 +114,42 @@ fn nobody_changed_a_copied_file_by_hand() {
         different.is_empty(),
         "copy_library.py did not make these files: {different:?}"
     );
+}
+
+/// The program folder gets its packages from `requirements.txt`, and the packages of a plugin are solved against
+/// `uv.lock`. With two lists, a plugin gets a version that the program folder does not have.
+#[test]
+fn the_requirements_and_the_project_have_the_same_packages() {
+    let (_, lock) = PROJECT
+        .into_iter()
+        .find(|(name, _)| *name == "uv.lock")
+        .unwrap();
+    let locked: BTreeSet<String> = lock
+        .split("[[package]]\n")
+        .skip(1)
+        .filter_map(|package| {
+            let value = |key| package.lines().find_map(|line| line.strip_prefix(key));
+            let name = value("name = ").unwrap().trim_matches('"');
+            let source = value("source = ").unwrap();
+            if source.contains("virtual") {
+                return None;
+            }
+            // A lock separates the commit from the address with `#`, and a requirement with `@`.
+            Some(match source.strip_prefix("{ git = \"") {
+                Some(git) => {
+                    let (address, commit) = git.trim_end_matches("\" }").split_once('#').unwrap();
+                    let address = address.split('?').next().unwrap();
+                    format!("{name} @ git+{address}@{commit}")
+                }
+                None => format!("{name}=={}", value("version = ").unwrap().trim_matches('"')),
+            })
+        })
+        .collect();
+    let required: BTreeSet<String> = REQUIREMENTS
+        .lines()
+        .map(|line| line.split(" ; ").next().unwrap().to_owned())
+        .collect();
+    assert_eq!(required, locked);
 }
 
 #[test]

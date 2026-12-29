@@ -652,8 +652,12 @@ class Library:
         """The names of Hermes that the own Python code of ferrmes imports."""
         imports = [node for path in [*(CRATE / "own").rglob("*.py"), *LOADER.glob("*.py")]
                    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(node, ast.ImportFrom)]
-        return {self.place((node.module, alias.name)) for node in imports if self.current(node.module) in self.module_names
-                for alias in node.names}
+        wanted = {self.place((node.module, alias.name)) for node in imports if self.current(node.module) in self.module_names
+                  for alias in node.names}
+        # An import at the head of an own file also puts the name into that module, where Hermes can have it too.
+        heads = {(module, alias.asname or alias.name) for module, (source, _) in self.own.items()
+                 for node in ast.parse(source).body if isinstance(node, ast.ImportFrom) for alias in node.names}
+        return wanted | {name for name in heads if name[0] in self.modules and self.exists(name)}
 
     def public_names(self, source: Module) -> set[str]:
         """The names without an underscore that a module of the public list makes itself or takes from Hermes."""
@@ -696,8 +700,10 @@ class Library:
 
     def members_for(self, statement: Statement, uses: set[Name]) -> set[Name]:
         """The members of split classes that a statement needs. It has their name after a dot, and it uses the class or
-        the name is private. `needs` in decisions.toml has the other cases, such as `adapter.send` without the class."""
-        result = {name for dot in statement.dots for name in self.private_members.get(dot, ())}
+        the name is private and not in `shared`. `needs` in decisions.toml has the other cases, such as `adapter.send`
+        without the class."""
+        private = statement.dots - self.decisions.shared.keys()
+        result = {name for dot in private for name in self.private_members.get(dot, ())}
         for cls in {self.owner(name) for name in uses} & self.families.keys():
             for relative in self.families[cls]:
                 members = self.split_class(relative).members.keys() & statement.dots

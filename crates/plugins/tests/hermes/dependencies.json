@@ -1,0 +1,282 @@
+{
+  "both": {
+    "declaration": {
+      "external": false,
+      "files": [
+        "plugin.yaml"
+      ],
+      "install_requirements": [
+        "invented-package"
+      ],
+      "requirements": [
+        "invented-package"
+      ]
+    },
+    "headless": [
+      false,
+      "dependency install skipped (non-interactive)",
+      "\nsample declares Node dependencies (package.json).\nSkipped Node deps — run `hermes plugins install` again to retry.\n\n\nsample declares Python dependencies:\n  - invented-package\nNon-interactive install — skipping dependency install. Run `hermes plugins enable` when ready to prepare them.\n\n"
+    ],
+    "tty-n": [
+      true,
+      null,
+      [
+        "  Install them into the plugin's own node_modules now? [y/N]: "
+      ],
+      "\nsample declares Node dependencies (package.json).\nSkipped Node deps — run `hermes plugins install` again to retry.\n\n\nsample declares Python dependencies:\n  - invented-package\nConsent given up front — preparing them without prompting.\n\n"
+    ],
+    "tty-y": [
+      true,
+      null,
+      [
+        "  Install them into the plugin's own node_modules now? [y/N]: "
+      ],
+      "\nsample declares Node dependencies (package.json).\n\nsample declares Python dependencies:\n  - invented-package\nConsent given up front — preparing them without prompting.\n\n"
+    ],
+    "tty-y-failed": [
+      true,
+      null,
+      [
+        "  Install them into the plugin's own node_modules now? [y/N]: "
+      ],
+      "\nsample declares Node dependencies (package.json).\n⚠ Node deps: npm ci exited 2: fixture\n\nsample declares Python dependencies:\n  - invented-package\nConsent given up front — preparing them without prompting.\n\n"
+    ],
+    "yes": [
+      true,
+      null,
+      "\nsample declares Node dependencies (package.json).\nSkipped Node deps — run `hermes plugins install` again to retry.\n\n\nsample declares Python dependencies:\n  - invented-package\nConsent given up front — preparing them without prompting.\n\n"
+    ]
+  },
+  "empty": {
+    "declaration": {
+      "external": false,
+      "files": [],
+      "install_requirements": [],
+      "requirements": []
+    },
+    "headless": [
+      true,
+      null,
+      ""
+    ],
+    "yes": [
+      true,
+      null,
+      ""
+    ]
+  },
+  "external": {
+    "declaration": {
+      "external": true,
+      "files": [
+        "plugin.yaml"
+      ],
+      "install_requirements": [],
+      "requirements": [
+        "not valid @@@"
+      ]
+    },
+    "headless": [
+      true,
+      null,
+      ""
+    ],
+    "yes": [
+      true,
+      null,
+      ""
+    ]
+  },
+  "invalid": {
+    "declaration": {
+      "error": "invalid python_dependencies: PLUGIN/plugin.yaml",
+      "type": "ValueError"
+    },
+    "headless": [
+      false,
+      "invalid Python dependency declaration: invalid python_dependencies: PLUGIN/plugin.yaml",
+      ""
+    ],
+    "yes": [
+      false,
+      "invalid Python dependency declaration: invalid python_dependencies: PLUGIN/plugin.yaml",
+      ""
+    ]
+  },
+  "invalid-modern": {
+    "declaration": {
+      "error": "invalid project.dependencies: PLUGIN/pyproject.toml",
+      "type": "ValueError"
+    },
+    "headless": [
+      false,
+      "invalid Python dependency declaration: invalid project.dependencies: PLUGIN/pyproject.toml",
+      ""
+    ],
+    "yes": [
+      false,
+      "invalid Python dependency declaration: invalid project.dependencies: PLUGIN/pyproject.toml",
+      ""
+    ]
+  },
+  "legacy": {
+    "declaration": {
+      "external": false,
+      "files": [
+        "plugin.yaml"
+      ],
+      "install_requirements": [
+        "invented-package==1.0",
+        "other-invented"
+      ],
+      "requirements": [
+        "invented-package==1.0",
+        "other-invented"
+      ]
+    },
+    "headless": [
+      false,
+      "dependency install skipped (non-interactive)",
+      "\nsample declares Python dependencies:\n  - invented-package==1.0\n  - other-invented\nNon-interactive install — skipping dependency install. Run `hermes plugins enable` when ready to prepare them.\n\n"
+    ],
+    "yes": [
+      true,
+      null,
+      "\nsample declares Python dependencies:\n  - invented-package==1.0\n  - other-invented\nConsent given up front — preparing them without prompting.\n\n"
+    ]
+  },
+  "marker": {
+    "declaration": {
+      "external": false,
+      "files": [
+        "plugin.yaml"
+      ],
+      "install_requirements": [
+        "invented-package; python_version < '3.0'"
+      ],
+      "requirements": [
+        "invented-package; python_version < '3.0'"
+      ]
+    },
+    "headless": [
+      true,
+      null,
+      ""
+    ],
+    "yes": [
+      true,
+      null,
+      ""
+    ]
+  },
+  "modern": {
+    "declaration": {
+      "external": false,
+      "files": [
+        "plugin.yaml",
+        "pyproject.toml"
+      ],
+      "install_requirements": [
+        "invented-package>=1"
+      ],
+      "requirements": [
+        "invented-package>=1"
+      ]
+    },
+    "headless": [
+      false,
+      "dependency install skipped (non-interactive)",
+      "\nsample declares Python dependencies:\n  - invented-package>=1\nNon-interactive install — skipping dependency install. Run `hermes plugins enable` when ready to prepare them.\n\n"
+    ],
+    "yes": [
+      true,
+      null,
+      "\nsample declares Python dependencies:\n  - invented-package>=1\nConsent given up front — preparing them without prompting.\n\n"
+    ]
+  },
+  "node": {
+    "declaration": {
+      "external": false,
+      "files": [],
+      "install_requirements": [],
+      "requirements": []
+    },
+    "headless": [
+      true,
+      null,
+      "\nsample declares Node dependencies (package.json).\nSkipped Node deps — run `hermes plugins install` again to retry.\n\n"
+    ],
+    "tty-n": [
+      true,
+      null,
+      [
+        "  Install them into the plugin's own node_modules now? [y/N]: "
+      ],
+      "\nsample declares Node dependencies (package.json).\nSkipped Node deps — run `hermes plugins install` again to retry.\n\n"
+    ],
+    "tty-y": [
+      true,
+      null,
+      [
+        "  Install them into the plugin's own node_modules now? [y/N]: "
+      ],
+      "\nsample declares Node dependencies (package.json).\n"
+    ],
+    "tty-y-failed": [
+      true,
+      null,
+      [
+        "  Install them into the plugin's own node_modules now? [y/N]: "
+      ],
+      "\nsample declares Node dependencies (package.json).\n⚠ Node deps: npm ci exited 2: fixture\n"
+    ],
+    "yes": [
+      true,
+      null,
+      "\nsample declares Node dependencies (package.json).\nSkipped Node deps — run `hermes plugins install` again to retry.\n\n"
+    ]
+  },
+  "requirements-file": {
+    "declaration": {
+      "external": false,
+      "files": [],
+      "install_requirements": [],
+      "requirements": []
+    },
+    "headless": [
+      true,
+      null,
+      ""
+    ],
+    "yes": [
+      true,
+      null,
+      ""
+    ]
+  },
+  "tooling": {
+    "declaration": {
+      "external": false,
+      "files": [
+        "plugin.yml",
+        "pyproject.toml"
+      ],
+      "install_requirements": [
+        "invented-package"
+      ],
+      "requirements": [
+        "invented-package"
+      ]
+    },
+    "headless": [
+      false,
+      "dependency install skipped (non-interactive)",
+      "\nsample declares Python dependencies:\n  - invented-package\nNon-interactive install — skipping dependency install. Run `hermes plugins enable` when ready to prepare them.\n\n"
+    ],
+    "yes": [
+      true,
+      null,
+      "\nsample declares Python dependencies:\n  - invented-package\nConsent given up front — preparing them without prompting.\n\n"
+    ]
+  }
+}
