@@ -466,8 +466,8 @@ class Load:
         self.manager.plugins[self.context.plugin_id] = self.loaded
 
 
-def _warn_missing_names(manifest: PluginManifest, path: Path) -> None:
-    for line in missing_names(path):
+def _warn_missing_names(manifest: PluginManifest, *source: Path | str) -> None:
+    for line in missing_names(*source):
         logger.warning("Plugin '%s': %s", manifest_key(manifest), line)
 
 
@@ -477,14 +477,15 @@ def _warn_before_load(manifest: PluginManifest) -> None:
         if (path / "__init__.py").is_file():
             _warn_missing_names(manifest, path)
         return
-    module = manifest.path.split(":", 1)[0].strip()
+    module, _, function = (part.strip() for part in manifest.path.partition("[")[0].partition(":"))
     # Use discovery's source lookup. Looking up a dotted spec directly would import its parent package.
     with suppress(ImportError, AttributeError, OSError, TypeError, ValueError):
         origin = manifests._resolve_module_origin(module)
         if origin and origin.endswith(".py"):
             path = Path(origin)
             parents = module.count(".") + (path.name == "__init__.py")
-            _warn_missing_names(manifest, path.parents[parents - 1] if parents else path)
+            folder = path.parents[parents - 1] if parents else path.parent
+            _warn_missing_names(manifest, folder if parents else path, path.relative_to(folder), function)
 
 
 def _load_entrypoint_module(manifest: PluginManifest) -> object:
