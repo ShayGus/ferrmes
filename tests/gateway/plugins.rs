@@ -7,7 +7,7 @@ use std::{
         fs::{MetadataExt, PermissionsExt},
         process::ExitStatusExt,
     },
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
     time::{Duration, Instant, SystemTime},
 };
@@ -389,24 +389,35 @@ async fn wait_until_settled(home: &Path, case: &Value) {
     }
 }
 
-/// The new `config.yaml` leaves a copy. ferrmes does not wait for it, because a plugin can hold Python.
+/// The new `config.yaml` leaves a copy. ferrmes does not wait for it, because a plugin can hold Python. The test waits until
+/// the copy is complete, because it changes `config.yaml` again after that. Python makes an empty file, reads
+/// `config.yaml` into it, and takes the rights of others away last.
 async fn open_a_chat(gateway: &Gateway) {
-    let copies = || {
+    let copies = || -> Vec<_> {
         let files = fs::read_dir(gateway.home().join("backups/config"));
         let files = files.into_iter().flatten();
-        files.map(|file| file.unwrap().metadata().unwrap().ctime())
+        files.map(|file| file.unwrap().path()).collect()
     };
-    let before = copies().count();
+    let before = copies();
     // The name of a copy is its second. As in Hermes, a second copy in the same second does not come.
-    let last = copies().max();
+    let written = before.iter().map(|copy| copy.metadata().unwrap().ctime());
+    let last = written.max();
     while last >= Some(chrono::Utc::now().timestamp()) {
         tokio::time::sleep(A_MOMENT).await;
     }
     let mut client = gateway.connect().await;
     client.new_chat().await;
     client.close().await;
+    let settings = fs::read(gateway.home().join("config.yaml")).unwrap();
+    let is_complete = |copy: &PathBuf| {
+        let rights_of_others = copy.metadata().unwrap().permissions().mode() & 0o007;
+        rights_of_others == 0 && fs::read(copy).unwrap() == settings
+    };
     soon(async {
-        while copies().count() == before {
+        while !copies()
+            .iter()
+            .any(|copy| !before.contains(copy) && is_complete(copy))
+        {
             tokio::time::sleep(A_MOMENT).await;
         }
     })
