@@ -6,6 +6,7 @@
 
 use std::{
     collections::HashMap,
+    fmt, mem,
     panic::resume_unwind,
     sync::{Arc, Mutex, PoisonError},
 };
@@ -13,7 +14,7 @@ use std::{
 use ferrmes_storage::{Appended, OpenCalls, Store, StoreError, ToolRowChange, has_notes};
 use ferrmes_types::{
     AssistantMessage, BatchMessage, Content, Effect, Json, JsonObject, Message, MessageDetails,
-    MessageId, NewMessage, SessionId, Timestamp, ToolCall, ToolCallId, ToolMessage,
+    NewMessage, SessionId, Timestamp, ToolCall, ToolCallId, ToolMessage,
 };
 use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
@@ -23,7 +24,7 @@ use crate::{
     calls::IncomingToolCall,
     json_fmt::{python_str, strip},
     results::is_truthy_value,
-    traits::ToolOutput,
+    traits::{BoxFuture, ToolOutput},
 };
 
 /// What the model reads when a stop left a round without an answer (`_INTERRUPTED_PLACEHOLDER`).
@@ -158,29 +159,67 @@ pub fn close_interrupted_tool_sequence_json(
     true
 }
 
+/// A change of `state.db`.
+pub type ChatChange = Box<dyn FnOnce(&mut Store) -> Result<(), StoreError> + Send>;
+
+/// Makes the changes of a chat in `state.db`, one after the other. The work does not block the caller.
+pub trait ChatWriter: Send + Sync {
+    fn write(self: Arc<Self>, change: ChatChange) -> BoxFuture<'static, Result<(), StoreError>>;
+}
+
+impl ChatWriter for Mutex<Store> {
+    fn write(self: Arc<Self>, change: ChatChange) -> BoxFuture<'static, Result<(), StoreError>> {
+        Box::pin(async move {
+            let written = spawn_blocking(move || {
+                let mut store = self.lock().unwrap_or_else(PoisonError::into_inner);
+                change(&mut store)
+            });
+            match written.await {
+                Ok(result) => result,
+                Err(error) => match error.try_into_panic() {
+                    Ok(panic) => resume_unwind(panic),
+                    Err(error) => Err(StoreError::NotWritable(error.to_string())),
+                },
+            }
+        })
+    }
+}
+
+/// A row that a turn added to the chat.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoggedRow {
+    pub row: BatchMessage,
+    /// What the store gave to the row. `None` if `state.db` does not have it.
+    pub saved: Option<Appended>,
+}
+
 /// Saves the rows of one turn at the end of a chat.
 ///
 /// It remembers the calls and rows of the turn, so that each result gets the link to its call, and a result that
 /// becomes shorter later changes at its place.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct ChatLog {
     /// `None` for a chat that nobody saves.
-    chat: Option<(Arc<Mutex<Store>>, SessionId)>,
+    chat: Option<(Arc<dyn ChatWriter>, SessionId)>,
     open_calls: OpenCalls,
-    results: HashMap<String, SavedResult>,
+    rows: Vec<LoggedRow>,
+    /// The place of each result in `rows`, by the id of its call.
+    results: HashMap<String, usize>,
 }
 
-#[derive(Clone, Debug)]
-struct SavedResult {
-    id: MessageId,
-    snapshot: String,
+impl fmt::Debug for ChatLog {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ChatLog")
+            .field("rows", &self.rows)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ChatLog {
     #[must_use]
-    pub fn new(store: Arc<Mutex<Store>>, session: SessionId) -> Self {
+    pub fn new(writer: Arc<dyn ChatWriter>, session: SessionId) -> Self {
         Self {
-            chat: Some((store, session)),
+            chat: Some((writer, session)),
             ..Self::default()
         }
     }
@@ -189,6 +228,13 @@ impl ChatLog {
     #[must_use]
     pub fn unsaved() -> Self {
         Self::default()
+    }
+
+    /// The rows since the last call, also those that `state.db` did not take. Results before them do not change any
+    /// more.
+    pub fn take_rows(&mut self) -> Vec<LoggedRow> {
+        self.results.clear();
+        mem::take(&mut self.rows)
     }
 
     /// Saves these rows: all of them, or none. An unsaved chat gives an empty list.
@@ -203,24 +249,25 @@ impl ChatLog {
             keep_sent_text(&mut row.message);
             open_calls.link(row);
         }
-        let ids: Vec<_> = rows.iter().map(result_id).collect();
+        let of_store = rows.clone();
         let saved = self
-            .write(move |store, session| store.append_batch(session, &rows))
-            .await?
-            .unwrap_or_default();
-        self.open_calls = open_calls;
-        for (id, row) in ids.into_iter().zip(&saved) {
-            if let (Some(id), Some(snapshot)) = (id, row.snapshot.clone()) {
-                self.results.insert(
-                    id,
-                    SavedResult {
-                        id: row.id,
-                        snapshot,
-                    },
-                );
-            }
+            .write(move |store, session| store.append_batch(session, &of_store))
+            .await;
+        // A result must not get the link to a call that no later program can find.
+        if saved.is_ok() {
+            self.open_calls = open_calls;
         }
-        Ok(saved)
+        let mut of_rows = saved.as_ref().ok().into_iter().flatten().flatten().cloned();
+        for row in rows {
+            if let Some(id) = result_id(&row) {
+                self.results.insert(id, self.rows.len());
+            }
+            self.rows.push(LoggedRow {
+                row,
+                saved: of_rows.next(),
+            });
+        }
+        saved.map(Option::unwrap_or_default)
     }
 
     /// Saves one tool result.
@@ -244,35 +291,48 @@ impl ChatLog {
     ///
     /// False means that a saved row keeps its old text. That is no error of the turn.
     pub async fn change_results(&mut self, changes: &[(&str, &ToolOutput)]) -> bool {
+        let mut has_all_rows = true;
+        let (mut places, mut of_store) = (Vec::new(), Vec::new());
+        for (id, output) in changes {
+            let place = self.results.get(normalize_tool_call_id(id)).copied();
+            let Some((place, row)) =
+                place.and_then(|place| Some((place, self.rows.get_mut(place)?)))
+            else {
+                has_all_rows = false;
+                continue;
+            };
+            let content = saved_content(output);
+            if let Message::Tool(result) = &mut row.row.message.body {
+                result.content = content.clone();
+            }
+            let saved = row.saved.as_ref();
+            let Some((id, snapshot)) =
+                saved.and_then(|saved| Some((saved.id, saved.snapshot.clone()?)))
+            else {
+                has_all_rows = false;
+                continue;
+            };
+            places.push(place);
+            of_store.push(ToolRowChange {
+                id,
+                snapshot,
+                content,
+            });
+        }
         if self.chat.is_none() {
             return true;
         }
-        let wanted = changes.len();
-        let (ids, changes): (Vec<_>, Vec<_>) = changes
-            .iter()
-            .filter_map(|(id, output)| {
-                let id = normalize_tool_call_id(id);
-                let saved = self.results.get(id)?;
-                let change = ToolRowChange {
-                    id: saved.id,
-                    snapshot: saved.snapshot.clone(),
-                    content: saved_content(output),
-                };
-                Some((id, change))
-            })
-            .unzip();
-        let has_all_rows = changes.len() == wanted;
-        if changes.is_empty() {
+        if of_store.is_empty() {
             return has_all_rows;
         }
         let answer = self
-            .write(move |store, session| store.change_tool_rows(session, &changes))
+            .write(move |store, session| store.change_tool_rows(session, &of_store))
             .await;
         match answer {
             Ok(snapshots) => {
-                for (id, snapshot) in ids.iter().zip(snapshots.unwrap_or_default()) {
-                    if let Some(saved) = self.results.get_mut(*id) {
-                        saved.snapshot = snapshot;
+                for (place, snapshot) in places.into_iter().zip(snapshots.unwrap_or_default()) {
+                    if let Some(saved) = &mut self.rows[place].saved {
+                        saved.snapshot = Some(snapshot);
                     }
                 }
                 has_all_rows
@@ -294,20 +354,19 @@ impl ChatLog {
         &self,
         change: impl FnOnce(&mut Store, &SessionId) -> Result<T, StoreError> + Send + 'static,
     ) -> Result<Option<T>, StoreError> {
-        let Some((store, session)) = self.chat.clone() else {
+        let Some((writer, session)) = self.chat.clone() else {
             return Ok(None);
         };
-        let written = spawn_blocking(move || {
-            let mut store = store.lock().unwrap_or_else(PoisonError::into_inner);
-            change(&mut store, &session)
-        });
-        match written.await {
-            Ok(result) => result.map(Some),
-            Err(error) => match error.try_into_panic() {
-                Ok(panic) => resume_unwind(panic),
-                Err(error) => Err(StoreError::NotWritable(error.to_string())),
-            },
-        }
+        let answer = Arc::new(Mutex::new(None));
+        let of_change = Arc::clone(&answer);
+        let work = move |store: &mut Store| {
+            let result = change(store, &session)?;
+            *of_change.lock().unwrap_or_else(PoisonError::into_inner) = Some(result);
+            Ok(())
+        };
+        writer.write(Box::new(work)).await?;
+        let answer = answer.lock().unwrap_or_else(PoisonError::into_inner).take();
+        Ok(answer)
     }
 }
 

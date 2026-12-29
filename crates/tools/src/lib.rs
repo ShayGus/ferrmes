@@ -74,8 +74,8 @@ pub use guardrails::{
     toolguard_synthetic_result,
 };
 pub use persistence::{
-    ChatLog, INTERRUPTED_PLACEHOLDER, close_interrupted_tool_sequence_json, closing_row,
-    tool_calls_row, tool_result_row,
+    ChatChange, ChatLog, ChatWriter, INTERRUPTED_PLACEHOLDER, LoggedRow,
+    close_interrupted_tool_sequence_json, closing_row, tool_calls_row, tool_result_row,
 };
 pub use registry::{
     CheckFn, Clock, DeadlineFloorFn, DynamicSchemaOverridesFn, RegistryError, ToolEntry,

@@ -52,7 +52,7 @@ impl Chat {
         let store = Arc::new(Mutex::new(store));
         Ok(Self {
             _home: home,
-            log: ChatLog::new(Arc::clone(&store), session.clone()),
+            log: ChatLog::new(store.clone(), session.clone()),
             store,
             session,
         })

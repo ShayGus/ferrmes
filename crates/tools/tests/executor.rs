@@ -234,6 +234,7 @@ impl Chat {
             offered: &offered,
             taken_call_ids: &HashSet::new(),
             follows_tool_result: false,
+            on_saved: &|_| {},
         };
         let executor = self.executor();
         let (guardrails, log) = (&mut self.guardrails, &mut self.log);
@@ -531,6 +532,7 @@ async fn run_rounds(case: &Value) -> Outcome<Value> {
             offered: &offered,
             taken_call_ids: &taken,
             follows_tool_result: !results.is_empty(),
+            on_saved: &|_| {},
         };
         let (guardrails, log) = (&mut chat.guardrails, &mut chat.log);
         let verdict = executor

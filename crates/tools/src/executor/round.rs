@@ -29,7 +29,6 @@ use crate::{
 };
 
 /// An answer of the model with tool calls.
-#[derive(Debug)]
 pub struct ToolRound<'a> {
     /// Everything but the calls. The text is the one for the chat: without blocks of thinking, and with hidden keys.
     pub answer: AssistantMessage,
@@ -43,6 +42,9 @@ pub struct ToolRound<'a> {
     pub taken_call_ids: &'a HashSet<String>,
     /// The last message of the chat is a tool result.
     pub follows_tool_result: bool,
+    /// Called when the calls are in `state.db` and before the first tool starts, so that nobody sees an answer that a
+    /// restart takes away. Not called if no tool will start.
+    pub on_saved: &'a (dyn Fn(&NewMessage) + Send + Sync),
 }
 
 /// What a round did.
@@ -113,6 +115,7 @@ impl ToolExecutor {
             offered,
             taken_call_ids,
             follows_tool_result,
+            on_saved,
         } = round;
         let registered: HashSet<String> = self.registry.get_all_tool_names().into_iter().collect();
         let original = pairing_ids(&tool_calls);
@@ -169,6 +172,9 @@ impl ToolExecutor {
         let mut verdict = save_answer(answer, &tool_calls, unknown, log).await;
         if verdict.save_error.is_some() {
             return verdict;
+        }
+        if let Some(answer) = &verdict.answer {
+            on_saved(answer);
         }
 
         let accepted = accepted_tool_names(offered);
