@@ -1319,6 +1319,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrmes-prompt"
+version = "0.1.0"
+dependencies = [
+ "fancy-regex",
+ "ferrmes-yaml",
+ "indexmap",
+ "jiff",
+ "pretty_assertions",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tracing",
+ "tracing-subscriber",
+ "unicase",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "ferrmes-python-sys"
 version = "0.1.0"
 dependencies = [

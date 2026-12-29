@@ -1,0 +1,255 @@
+{
+  "_notice": "Recorded from NousResearch/hermes-agent v1.0.8 (MIT License, see test-kit/HERMES-LICENSE).",
+  "tokens": [
+    {
+      "text": "",
+      "tokens": 0
+    },
+    {
+      "text": "hello",
+      "tokens": 2
+    },
+    {
+      "text": "hello world!",
+      "tokens": 3
+    },
+    {
+      "text": "1234",
+      "tokens": 1
+    },
+    {
+      "text": "12345",
+      "tokens": 2
+    },
+    {
+      "text": "日本語テスト",
+      "tokens": 6
+    },
+    {
+      "text": "Привет мир",
+      "tokens": 5
+    },
+    {
+      "text": "مرحبا بالعالم",
+      "tokens": 7
+    },
+    {
+      "text": "Mixed ASCII and 漢字 and 🚀",
+      "tokens": 9
+    }
+  ],
+  "dynamic_caps": [
+    {
+      "context_length": null,
+      "cap": 20000
+    },
+    {
+      "context_length": 0,
+      "cap": 20000
+    },
+    {
+      "context_length": 8000,
+      "cap": 20000
+    },
+    {
+      "context_length": 32000,
+      "cap": 20000
+    },
+    {
+      "context_length": 128000,
+      "cap": 30720
+    },
+    {
+      "context_length": 200000,
+      "cap": 48000
+    },
+    {
+      "context_length": 2000000,
+      "cap": 480000
+    },
+    {
+      "context_length": 10000000,
+      "cap": 500000
+    }
+  ],
+  "truncation": {
+    "input": "# Top Section\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n## Omitted One\n```python\n# not a heading\n```\n### Omitted Two\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n## Tail Section\ncccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "max_chars": 120,
+    "read_path": "/proj/AGENTS.md",
+    "output": "# Top Section\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\n[...truncated AGENTS.md: kept 84+24 of 373 chars. The middle is omitted. Omitted sections: Omitted One; Omitted Two; Tail Section. If you need the full instructions, read the complete file with the read_file tool: /proj/AGENTS.md]\n\ncccccccccccccccccccccccc",
+    "warnings": [
+      "⚠️  Context file AGENTS.md TRUNCATED: 373 chars exceeds limit of 120 — trim the file, pin a larger context_file_max_chars, or use a larger-context model!"
+    ]
+  },
+  "frontmatter": [
+    {
+      "input": "---\nkey: value\n---\n\nBody text.",
+      "output": "Body text."
+    },
+    {
+      "input": "﻿---\nfoo: bar\n---\nBody line.",
+      "output": "Body line."
+    },
+    {
+      "input": "# No Frontmatter\n\nBody text.",
+      "output": "# No Frontmatter\n\nBody text."
+    },
+    {
+      "input": "---\nunterminated",
+      "output": "---\nunterminated"
+    }
+  ],
+  "hermes_wins": {
+    "sources": [
+      {
+        "label": ".hermes.md",
+        "path": "<ROOT>/repo/.hermes.md",
+        "chars": 34,
+        "est_tokens": 9,
+        "loaded": true,
+        "status": "loaded"
+      },
+      {
+        "label": "../AGENTS.md",
+        "path": "<ROOT>/repo/AGENTS.md",
+        "chars": 18,
+        "est_tokens": 5,
+        "loaded": false,
+        "status": "shadowed"
+      },
+      {
+        "label": "AGENTS.override.md",
+        "path": "<ROOT>/repo/pkg/AGENTS.override.md",
+        "chars": 0,
+        "est_tokens": 0,
+        "loaded": false,
+        "status": "empty"
+      },
+      {
+        "label": "AGENTS.md",
+        "path": "<ROOT>/repo/pkg/AGENTS.md",
+        "chars": 17,
+        "est_tokens": 5,
+        "loaded": false,
+        "status": "shadowed"
+      },
+      {
+        "label": "CLAUDE.md",
+        "path": "<ROOT>/repo/pkg/CLAUDE.md",
+        "chars": 13,
+        "est_tokens": 4,
+        "loaded": false,
+        "status": "shadowed"
+      },
+      {
+        "label": ".cursorrules",
+        "path": "<ROOT>/repo/pkg/.cursorrules",
+        "chars": 13,
+        "est_tokens": 4,
+        "loaded": false,
+        "status": "shadowed"
+      },
+      {
+        "label": ".cursor/rules/a.mdc",
+        "path": "<ROOT>/repo/pkg/.cursor/rules/a.mdc",
+        "chars": 11,
+        "est_tokens": 3,
+        "loaded": false,
+        "status": "shadowed"
+      },
+      {
+        "label": "SOUL.md",
+        "path": "<ROOT>/home/SOUL.md",
+        "chars": 21,
+        "est_tokens": 6,
+        "loaded": true,
+        "status": "loaded"
+      }
+    ],
+    "rendered_lines": [
+      "Context files",
+      "✓ .hermes.md          ~        9 tokens",
+      "○ ../AGENTS.md        ~        5 tokens  (not loaded — higher-priority context type wins)",
+      "○ AGENTS.override.md  ~        0 tokens  (not loaded — empty file)",
+      "○ AGENTS.md           ~        5 tokens  (not loaded — higher-priority context type wins)",
+      "○ CLAUDE.md           ~        4 tokens  (not loaded — higher-priority context type wins)",
+      "○ .cursorrules        ~        4 tokens  (not loaded — higher-priority context type wins)",
+      "○ .cursor/rules/a.mdc ~        3 tokens  (not loaded — higher-priority context type wins)",
+      "✓ SOUL.md             ~        6 tokens"
+    ],
+    "prompt": "# Project Context\n\nThe following project context files have been loaded and should be followed:\n\n## .hermes.md\n\nHermes rules."
+  },
+  "agents_chain_wins": {
+    "sources": [
+      {
+        "label": "../AGENTS.md",
+        "path": "<ROOT>/repo/AGENTS.md",
+        "chars": 18,
+        "est_tokens": 5,
+        "loaded": true,
+        "status": "loaded"
+      },
+      {
+        "label": "AGENTS.override.md",
+        "path": "<ROOT>/repo/pkg/AGENTS.override.md",
+        "chars": 0,
+        "est_tokens": 0,
+        "loaded": false,
+        "status": "empty"
+      },
+      {
+        "label": "AGENTS.md",
+        "path": "<ROOT>/repo/pkg/AGENTS.md",
+        "chars": 17,
+        "est_tokens": 5,
+        "loaded": true,
+        "status": "loaded"
+      },
+      {
+        "label": "CLAUDE.md",
+        "path": "<ROOT>/repo/pkg/CLAUDE.md",
+        "chars": 13,
+        "est_tokens": 4,
+        "loaded": false,
+        "status": "shadowed"
+      },
+      {
+        "label": ".cursorrules",
+        "path": "<ROOT>/repo/pkg/.cursorrules",
+        "chars": 13,
+        "est_tokens": 4,
+        "loaded": false,
+        "status": "shadowed"
+      },
+      {
+        "label": ".cursor/rules/a.mdc",
+        "path": "<ROOT>/repo/pkg/.cursor/rules/a.mdc",
+        "chars": 11,
+        "est_tokens": 3,
+        "loaded": false,
+        "status": "shadowed"
+      },
+      {
+        "label": "SOUL.md",
+        "path": "<ROOT>/home/SOUL.md",
+        "chars": 21,
+        "est_tokens": 6,
+        "loaded": true,
+        "status": "loaded"
+      }
+    ],
+    "rendered_lines": [
+      "Context files",
+      "✓ ../AGENTS.md        ~        5 tokens",
+      "○ AGENTS.override.md  ~        0 tokens  (not loaded — empty file)",
+      "✓ AGENTS.md           ~        5 tokens",
+      "○ CLAUDE.md           ~        4 tokens  (not loaded — higher-priority context type wins)",
+      "○ .cursorrules        ~        4 tokens  (not loaded — higher-priority context type wins)",
+      "○ .cursor/rules/a.mdc ~        3 tokens  (not loaded — higher-priority context type wins)",
+      "✓ SOUL.md             ~        6 tokens"
+    ],
+    "prompt": "# Project Context\n\nThe following project context files have been loaded and should be followed:\n\n## ../AGENTS.md\n\nRoot agents rules.\n\n## AGENTS.md\n\nPkg agents rules."
+  },
+  "claude_wins_prompt": "# Project Context\n\nThe following project context files have been loaded and should be followed:\n\n## CLAUDE.md\n\nClaude rules.",
+  "cursorrules_wins_prompt": "# Project Context\n\nThe following project context files have been loaded and should be followed:\n\n## .cursorrules\n\nCursor rules.\n\n## .cursor/rules/a.mdc\n\nMDC rule A.\n\n"
+}

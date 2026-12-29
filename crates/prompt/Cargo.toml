@@ -1,0 +1,34 @@
+[package]
+name = "ferrmes-prompt"
+version.workspace = true
+edition.workspace = true
+description = "System prompt assembly, personality, environment hints, project rule files, coding context, refresh, and prompt-size diagnostics matching Hermes Agent v1.0.8."
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fancy-regex.workspace = true
+ferrmes-yaml.workspace = true
+indexmap.workspace = true
+# Matches crates/channels: system zoneinfo database for IANA timezones and DST-accurate formatting.
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# Matches crates/redact: Python str.casefold semantics for deny-list basename checks.
+unicase = "2.10.0"
+# Already locked in workspace: NFKC normalization for prompt-injection scanning.
+unicode-normalization = "0.1.26"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["system"] }
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
+tracing-subscriber.workspace = true
