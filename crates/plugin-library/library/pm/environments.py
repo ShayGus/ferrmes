@@ -18,18 +18,6 @@ def base_venv(project_root):
     return Path(project_root).resolve() / ".venv"
 
 
-def install_state_dir(project_root):
-    from pathlib import Path
-
-    # Hermes names this folder after the path of its checkout, and nothing in the folder says that path. ferrmes also
-    # finishes what a Hermes left behind there, so it gives the folder itself in place of the checkout.
-    from pm.environments import install_key, installs_root, named_install_state_dir
-
-    if Path(project_root).parent == installs_root():
-        return Path(project_root)
-    return named_install_state_dir() or installs_root() / install_key(project_root)
-
-
 def store_root(project_root, *, honor_runtime_override=True):
     # The folder of the program is no installation of Hermes: it has no manifest and no stamp that names another store.
     import os
@@ -40,6 +28,20 @@ def store_root(project_root, *, honor_runtime_override=True):
     if honor_runtime_override and (override := os.environ.get("HERMES_RUNTIME_DIR")):
         return Path(override).resolve()
     return get_default_hermes_root() / "tools"
+
+
+def _warn_publication_recovery_failure(project_root, exc):
+    """Warn one time for each process. Hermes names `hermes pm repair`, and that command is not here."""
+    import logging
+
+    from pm.environments import _warned_publication_failures
+
+    key = (project_root.resolve(), str(exc))
+    if key in _warned_publication_failures:
+        return
+    _warned_publication_failures.add(key)
+    logging.getLogger("pm.environments").warning(
+        "%s; continuing on the last committed dependency environment (move this file away to resolve it)", exc)
 # ----------------------------------------------------------------------------------------------------
 
 import hashlib
@@ -83,6 +85,10 @@ def named_install_state_dir() -> Path | None:
     return Path(value) if value and Path(value).is_absolute() else None
 
 
+def install_state_dir(project_root: Path) -> Path:
+    return named_install_state_dir() or installs_root() / install_key(project_root)
+
+
 # Present while a dependency generation is being built. A build a kill interrupts (SIGKILL, a
 # container stop) keeps it, and the collector reclaims that generation on its next run instead
 # of after the one-day grace a finished one gets (hermes_cli.runtime_state.collect_generations).
@@ -114,6 +120,17 @@ def refuse_dependency_change() -> None:
         "and an environment built from here would never be used",
         "run the command from Hermes started outside that launcher",
     )
+
+
+def install_state_permission_message(project_root: Path, exc: PermissionError) -> str | None:
+    """Describe an access failure inside this install's dependency state."""
+    if not exc.filename:
+        return None
+    denied = Path(exc.filename).resolve()
+    if not denied.is_relative_to(install_state_dir(project_root).resolve()):
+        return None
+    return (f"install state is not writable by this user ({denied}); "
+            "run as the install owner or grant write access")
 
 
 def runtime_facts_path(project_root: Path) -> Path:
@@ -460,19 +477,6 @@ def _skip_foreign_environment(project_root: Path, environment: Path, built: tupl
 
 
 _warned_publication_failures: set[tuple[Path, str]] = set()
-
-
-def _warn_publication_recovery_failure(project_root: Path, exc: RuntimeError) -> None:
-    """Warn once per process when an unrecoverable publication journal is skipped at boot."""
-    key = (project_root.resolve(), str(exc))
-    if key in _warned_publication_failures:
-        return
-    _warned_publication_failures.add(key)
-    import logging
-
-    logging.getLogger(__name__).warning(
-        "%s; continuing on the last committed dependency environment (run `hermes pm repair` to resolve)",
-        exc)
 
 
 def _publication_may_expose_plugin_code(project_root: Path) -> bool:

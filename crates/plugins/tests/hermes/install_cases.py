@@ -30,6 +30,11 @@ BROKEN = [(start + "Your settings file (<root>/home/config.yaml) has a formattin
            "<root>/home/backups/config/config.yaml.corrupt.<time>." + end, "") for start, end in (
                ("", " Details: expected ',' or ']', but got '<stream end>'\n"),
                ("⚠️  hermes config: ", "\n    Details: expected ',' or ']', but got '<stream end>'\n"))]
+# ferrmes has no `hermes pm`. Its texts name what a user of ferrmes can do.
+REPAIR = [("Run hermes pm repair, then", "Install the plugin again with `hermes plugins install --force`, then")]
+RESOLVE = [("Run `hermes pm install` to resolve dependencies, then retry.", "To try again, install the plugin with --force.")]
+WAY_OUT = [("run `hermes pm repair`", "to start without the packages of the plugins, move the folder "
+            "<root>/home/installs/<installation> away")]
 SCAN = "Only continue if you trust the source. [y/N]: "
 ENABLE = "Enable 'demo' now? [y/N]: "
 USE = "Use 'demo' as the memory provider now? [y/N]: "
@@ -370,7 +375,8 @@ CASES = [
     # The running gateway.
     one("gateway-does-not-answer", CODE, ON, gateway=None),
     one("gateway-nothing-to-do", CODE, OFF, gateway=None),
-    *(one(f"gateway-{label}", CODE, ON, gateway=answer) for label, answer in {
+    *(one(f"gateway-{label}", CODE, ON, gateway=answer, differs=REPAIR if label == "misses-packages" else [])
+      for label, answer in {
         "loads": {"reloaded": True, "activations": [{"name": "demo", "key": "demo", "activated_now": {"hooks": 1, "commands": 2},
                                                      "deferred": {"tools": 1, "prompt": 1}}]},
         "loads-nothing": {"reloaded": True, "activations": []},
@@ -386,7 +392,7 @@ CASES = [
 
     # The disk refuses a file. All is as it was before.
     *({"name": f"disk-refuses-{file}", "commits": [CODE], "home": {"config.yaml": "other: 1\n"},
-       "steps": [{"args": ON, "fail": file}]}
+       "steps": [{"args": ON, "fail": file}], "differs": RESOLVE if file == "config.yaml 1" else []}
       for file in ("publication.json 1", "demo 1", ".install-metadata.json 1", "publication.json 2", "config.yaml 1")),
     *({"name": f"disk-refuses-a-replacement-{file}", "commits": [CODE, {**CODE, "new.txt": "new\n"}],
        "steps": [{"args": OFF, "commit": 0},
@@ -403,9 +409,20 @@ CASES = [
                  {"args": OFF, "commit": 2, "start": True}]}
       for stop in ("publication.json 1", ".previous- 1", "demo 1", ".install-metadata.json 1", "publication.json 2")),
     *(one(f"stopped-{label}", tree("name: other\n"), OFF, start=True, journal=changes,
+          differs=[] if label == "facts-changed" else WAY_OUT,
           home={"plugins/demo/plugin.yaml": "name: demo\nversion: 0\n", "outside/keep.txt": "keep\n"})
       for label, changes in {
           "target-is-outside": {"target": "{root}/home/outside"}, "backup-is-outside": {"backup": "{root}/home/outside"},
           "records-are-outside": {"metadata": "{root}/home/outside/keep.txt"}, "facts-changed": {"facts_before": "0" * 64},
           "records-changed": {"metadata_after": "e30K"}}.items()),
+
+    # Another program folder has its own records in the same home. Only that program finishes what it left there.
+    *(one(f"another-program-{label}", args=OFF, start=True,
+          home={"plugins/other/plugin.yaml": "name: other\n", f"installs/{'f' * 16}/publication.json": json.dumps(row)})
+      for label, row in {
+          "stopped": {"kind": "plugin", "target": "{root}/home/plugins/other",
+                      "backup": "{root}/home/plugins/.previous-" + "0" * 32,
+                      "metadata": "{root}/home/plugins/.install-metadata.json", "target_existed": False,
+                      "facts_before": None, "metadata_before": None, "metadata_after": None},
+          "has-a-damaged-record": {"kind": "plugin"}}.items()),
 ]

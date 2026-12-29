@@ -198,8 +198,9 @@ def _warn_python_dependencies(manifest: PluginManifest) -> None:
     else:
         logger.warning(
             "Plugin %s declares Python dependencies that are not "
-            "installed: %s. For an enabled plugin, run hermes pm repair, "
-            "then restart Hermes. Discovery does not install dependencies.", key, ", ".join(missing),
+            "installed: %s. For an enabled plugin, install it again with "
+            "hermes plugins install --force, then restart Hermes. "
+            "Discovery does not install dependencies.", key, ", ".join(missing),
         )
 
 

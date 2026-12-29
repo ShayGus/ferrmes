@@ -308,7 +308,7 @@ fn call(loader: &Loader, steps: &Value) -> Value {
 #[test]
 fn hooks_middleware_and_settings_work_as_in_hermes() {
     let calls = read("calls.json");
-    let answers = read("answers.json");
+    let answers = saved_answers();
     let calls = calls.as_object().unwrap();
     assert_eq!(calls.len(), answers["calls"].as_object().unwrap().len());
     let loader = LOADER.lock().unwrap();

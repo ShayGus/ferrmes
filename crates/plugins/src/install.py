@@ -181,7 +181,7 @@ def _explain_refusal(action, exc, console):
     """Hermes: _admit_and_save_plugin_sets in hermes_cli/plugins_cmd.py."""
     is_conflict = isinstance(exc, DependencyConflict)
     console.print("[red]✗[/red]", _literal(exc if is_conflict else f"{action} refused: {exc}"))
-    retry = "" if is_conflict else " Run `hermes pm install` to resolve dependencies, then retry."
+    retry = "" if is_conflict else " To try again, install the plugin with --force."
     console.print(f"[dim]config.yaml and the active environment are unchanged.{retry}[/dim]")
 
 

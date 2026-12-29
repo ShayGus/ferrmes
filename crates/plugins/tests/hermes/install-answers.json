@@ -3480,5 +3480,47 @@
    "plugins/demo/plugin.yaml": "644: name: demo\nversion: 9\n",
    "unfinished": "644: {\"kind\": \"plugin\", \"target\": \"<root>/home/plugins/demo\", \"backup\": \"<root>/home/plugins/.previous-<stage>\", \"metadata\": \"<root>/home/plugins/.install-metadata.json\", \"target_existed\": true, \"facts_before\": null, \"metadata_before\": null, \"metadata_after\": \"{}\\n\"}"
   }
+ },
+ "another-program-stopped": {
+  "steps": [
+   {
+    "code": 0,
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nWarning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.\nCloning file://<root>/repo...\n\n╭─── ✓ Installed ───╮\n│ Plugin installed: file://<root>/repo │\n│ Location: <root>/home/plugins/demo │\n╰───╯\n\nPlugin installed but not enabled. Run `hermes plugins enable demo` to activate.\n\n"
+   }
+  ],
+  "files": {
+   "logs/agent.log": "644: <time> INFO hermes_cli.plugins_cmd: plugin scan passed for plugin: Allowed (clean scan)\n",
+   "plugins/.install-metadata.json": "600: {\n  \"demo\": {\n    \"pinned\": false,\n    \"revision\": \"fae2ccf3dc59a7b9d21fc2b413309881c1aabc6b\",\n    \"source\": \"file://<root>/repo\"\n  }\n}\n",
+   "plugins/.install-metadata.json.lock": "644: ",
+   "plugins/demo": "folder 755",
+   "plugins/demo/.git/HEAD": "644: ref: refs/heads/main\n",
+   "plugins/demo/.git/config": "644: [core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = file://<root>/repo\n\tfetch = +refs/heads/main:refs/remotes/origin/main\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+   "plugins/demo/.git/shallow": "644: fae2ccf3dc59a7b9d21fc2b413309881c1aabc6b\n",
+   "plugins/demo/plugin.yaml": "644: name: demo\nversion: 1\n",
+   "plugins/other": "folder 755",
+   "plugins/other/plugin.yaml": "644: name: other\n",
+   "unfinished": "644: {\"kind\": \"plugin\", \"target\": \"<root>/home/plugins/other\", \"backup\": \"<root>/home/plugins/.previous-<stage>\", \"metadata\": \"<root>/home/plugins/.install-metadata.json\", \"target_existed\": false, \"facts_before\": null, \"metadata_before\": null, \"metadata_after\": null}"
+  }
+ },
+ "another-program-has-a-damaged-record": {
+  "steps": [
+   {
+    "code": 0,
+    "stdout": "Warning: custom (unreviewed) source — not from the Hermes catalog.\nWarning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.\nCloning file://<root>/repo...\n\n╭─── ✓ Installed ───╮\n│ Plugin installed: file://<root>/repo │\n│ Location: <root>/home/plugins/demo │\n╰───╯\n\nPlugin installed but not enabled. Run `hermes plugins enable demo` to activate.\n\n"
+   }
+  ],
+  "files": {
+   "logs/agent.log": "644: <time> INFO hermes_cli.plugins_cmd: plugin scan passed for plugin: Allowed (clean scan)\n",
+   "plugins/.install-metadata.json": "600: {\n  \"demo\": {\n    \"pinned\": false,\n    \"revision\": \"fae2ccf3dc59a7b9d21fc2b413309881c1aabc6b\",\n    \"source\": \"file://<root>/repo\"\n  }\n}\n",
+   "plugins/.install-metadata.json.lock": "644: ",
+   "plugins/demo": "folder 755",
+   "plugins/demo/.git/HEAD": "644: ref: refs/heads/main\n",
+   "plugins/demo/.git/config": "644: [core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tlogallrefupdates = true\n[remote \"origin\"]\n\turl = file://<root>/repo\n\tfetch = +refs/heads/main:refs/remotes/origin/main\n[branch \"main\"]\n\tremote = origin\n\tmerge = refs/heads/main\n",
+   "plugins/demo/.git/shallow": "644: fae2ccf3dc59a7b9d21fc2b413309881c1aabc6b\n",
+   "plugins/demo/plugin.yaml": "644: name: demo\nversion: 1\n",
+   "plugins/other": "folder 755",
+   "plugins/other/plugin.yaml": "644: name: other\n",
+   "unfinished": "644: {\"kind\": \"plugin\", \"facts_before\": null}"
+  }
  }
 }

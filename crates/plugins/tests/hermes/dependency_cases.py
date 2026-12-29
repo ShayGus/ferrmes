@@ -6,6 +6,7 @@ program folder takes the place of its core-only environment.
 """
 
 import contextlib
+import importlib.util
 import io
 import json
 import multiprocessing
@@ -203,7 +204,7 @@ def shown(world, call, *args, **kwargs):
     """An answer, and what the person at the terminal sees."""
     output = io.StringIO()
     with contextlib.redirect_stderr(output), patch("time.sleep", lambda _: None):
-        answer = world.attempt(call, *args, **kwargs)
+        answer = call(*args, **kwargs) if call == world.refused else world.attempt(call, *args, **kwargs)
     return answer, [line for line in world.clean(output.getvalue()).splitlines() if "retrying" in line or "again" in line]
 
 
@@ -223,6 +224,16 @@ def resolver_damaged_cache(world):
     record.write_bytes(b"\0" * 60)
     answer, notes = shown(world, world.enable, "beta")
     return {"error": answer, "shown": notes, "calls": verbs(world.uv_calls()), "installed": world.installed()}
+
+
+@case
+def resolver_damaged_cache_each_time(world):
+    """Each try finds another damaged package, until the rounds are over."""
+    plugin(world.home, "alpha", "fixture-dep==1.0")
+    breaks(world, *(f"sync error: Failed to install: other_{letter}-1.0-py3-none-any.whl (other-{letter}==1.0)\\n  "
+                    "Caused by: The wheel is invalid: missing RECORD" for letter in "abcdefghij"))
+    answer, notes = shown(world, world.refused, world.enable, "alpha")
+    return {"error": answer, "shown": notes, "calls": verbs(world.uv_calls())}
 
 
 @case
@@ -655,7 +666,7 @@ def publication_while_files_change(world):
     return answers
 
 
-def in_a_process(call):
+def in_a_process(call, quiet=False):
     """Run `call` in a copy of this process, and return its exit code."""
     child = os.fork()
     if child == 0:
@@ -664,7 +675,8 @@ def in_a_process(call):
             call()
             code = 0
         except BaseException:
-            traceback.print_exc()
+            if not quiet or not isinstance(sys.exception(), SystemExit):
+                traceback.print_exc()
         finally:
             sys.stderr.flush()
             os._exit(code)
@@ -1052,6 +1064,176 @@ def installation_of_a_memory_provider(world):
         "a package": install(world, on, "fixture-dep==1.0", **{"__init__.py": code}),
         "another version": install(world, on, "fixture-dep==2.0", **{"__init__.py": code}),
     }
+
+
+def program_start(world, wanted=("fixture_core", "fixture_dep")):
+    """Start the program: how it ends, what it prints, and the packages that it has then."""
+    errors, found = world.directory / "errors", world.directory / "found"
+
+    def boot():
+        with errors.open("w") as stream, contextlib.redirect_stderr(stream):
+            sys.path.append(str(world.purelib))
+            if world.reference is None:
+                from ferrmes_dependency_runtime import UnusablePackages, start
+
+                try:
+                    start(world.root)
+                except UnusablePackages as exc:
+                    print(f"ferrmes: {exc}", file=sys.stderr)
+                    raise SystemExit(1) from None
+            else:  # the end of hermes_bootstrap.py
+                from hermes_cli._early_recovery import recover_if_needed
+                from pm.environments import activate_dependencies, install_state_permission_message
+
+                try:
+                    recover_if_needed(world.root)
+                    activate_dependencies(world.root)
+                except (RuntimeError, OSError) as exc:
+                    text = isinstance(exc, PermissionError) and install_state_permission_message(world.root, exc)
+                    print(f"hermes: {text or f'{exc}; run `hermes pm repair`'}", file=sys.stderr)
+                    raise SystemExit(1) from None
+        versions = {name: getattr(__import__(name), "VERSION") if importlib.util.find_spec(name) else None for name in wanted}
+        found.write_text(json.dumps(versions))
+
+    found.unlink(missing_ok=True)
+    code = in_a_process(boot, quiet=True)
+    text = re.sub(r"(?m)^(hermes|ferrmes): ", "<program>: ", world.clean(errors.read_text()))
+    return {"code": code, "output": text.splitlines(), "packages": json.loads(found.read_text()) if found.exists() else None}
+
+
+def with_packages(world):
+    """A home whose plugin has a package. The answer is the folder of its environment."""
+    plugin(world.home, "example", "fixture-dep==1.0")
+    world.enable("example")
+    return world.selected().parent
+
+
+@case
+def start_after_a_lost_environment(world):
+    """The start builds it again from its record, and not from what the plugins and the settings say today."""
+    lost = with_packages(world)
+    plugin(world.home, "example", "fixture-dep==2.0")
+    world.config(world.profile, "plugins: {\n")
+    world.config(world.home, (world.home / "config.yaml").read_text() + "security:\n  allow_lazy_installs: false\n")
+    shutil.rmtree(lost / "venv")
+    answers = {"no environment": program_start(world)}
+    state, again = world.state(), world.selected().parent
+    answers |= {
+        "another folder": again != lost, "installed": world.installed(), "marker": (state / ".repair-incomplete").exists(),
+        "lock": oct(stat.S_IMODE((state / ".recovery.lock").stat().st_mode)),
+        "finished": sorted(path.name for path in again.glob(".*")),
+        "record": sorted(json.loads((state / "facts.json").read_text())["packages"]["venv"])}
+    shutil.rmtree(next(again.glob("venv/lib/python*/site-packages")))
+    return answers | {"no packages in it": program_start(world), "nothing lost": program_start(world)}
+
+
+@case
+def start_after_a_lost_generation(world):
+    """Nothing says what was in it. Three starts try, and moving the folder of the installation away helps."""
+    shutil.rmtree(with_packages(world))
+    marker = world.state() / ".repair-incomplete"
+    answers = {f"start {number}": [program_start(world), json.loads(marker.read_text())] for number in (1, 2, 3, 4)}
+    world.state().rename(world.directory / "away")
+    answers["moved away"] = program_start(world)
+    world.enable("example")
+    return answers | {"installed again": program_start(world)}
+
+
+@case
+def start_with_a_damaged_record(world):
+    with_packages(world)
+    facts, journal, marker = (world.state() / name for name in ("facts.json", "publication.json", ".repair-incomplete"))
+    good = facts.read_text()
+    venv = json.loads(good)["packages"]["venv"]
+    answers = {}
+    for name, value in {
+        "empty": "", "half": good[:40], "a list": "[]",
+        "no text": json.dumps({"schema": 1, "packages": {"venv": {**venv, "environment": 5}}}),
+        "outside": json.dumps({"schema": 1, "packages": {"venv": {**venv, "environment": str(world.root / ".venv")}}}),
+        "no lock": json.dumps({"schema": 1, "packages": {"venv": {**venv, "environment": "/nowhere", "resolved_lock": None}}}),
+        "no extras": json.dumps({"schema": 1, "packages": {"venv": {"environment": "/nowhere"}}}),
+    }.items():
+        facts.write_text(value)
+        answers[f"facts: {name}"] = [program_start(world), marker.exists() and marker.read_text()]
+        marker.unlink(missing_ok=True)
+    facts.write_text(good)
+    for name, value in {
+        "empty": "", "half": "{", "a tree without paths": '{"kind": "plugin"}',
+        "settings outside": json.dumps({"kind": "selection", "config": "/nowhere/config.yaml", "previous": None}),
+    }.items():
+        journal.write_text(value)
+        answers[f"journal: {name}"] = [program_start(world), journal.read_text() == value]
+    return answers
+
+
+@case
+def start_on_another_python(world):
+    """The packages of another Python version stay out, and the program goes on."""
+    venv = with_packages(world) / "venv"
+    config = venv / "pyvenv.cfg"
+    config.write_text(re.sub(r"(?m)^(version\w*) = 3\.\d+", r"\1 = 3.9", config.read_text()))
+    next(venv.glob("lib/python*")).rename(venv / "lib/python3.9")
+    return program_start(world)
+
+
+@case
+def start_beside_another_installation(world):
+    """The files of an installation with another folder are not for this program."""
+    with_packages(world)
+    other = world.state().with_name("0123456789abcdef")
+    target, metadata = world.home / "plugins/partial", world.home / "plugins/.install-metadata.json"
+    tree(target, {"plugin.yaml": "name: partial\n"})
+    metadata.write_text("{}")
+    unfinished = json.dumps({
+        "kind": "plugin", "target": str(target), "backup": str(target.with_name(f".previous-{'0' * 32}")),
+        "metadata": str(metadata), "target_existed": False, "facts_before": None, "metadata_before": None,
+        "metadata_after": "e30="})
+    other.mkdir()
+    answers = {}
+    for name, value in {"empty": "", "half": "{", "unfinished": unfinished}.items():
+        (other / "publication.json").write_text(value)
+        answers[name] = [program_start(world), (other / "publication.json").read_text() == value, target.exists()]
+    other.chmod(0o500)
+    answers["nobody may write"] = program_start(world)
+    other.chmod(0o700)
+    return answers
+
+
+@case
+def start_without_the_right_to_write(world):
+    shutil.rmtree(with_packages(world) / "venv")
+    world.state().chmod(0o500)
+    answer = program_start(world)
+    world.state().chmod(0o700)
+    return answer
+
+
+@case
+def start_while_another_repairs(world):
+    from hermes_cli._early_recovery import _claim_recovery_lock
+
+    shutil.rmtree(with_packages(world) / "venv")
+    lock = _claim_recovery_lock(world.root)
+    answer = program_start(world)
+    os.close(lock)
+    return [answer, (world.state() / ".repair-incomplete").exists()]
+
+
+@case
+def start_after_a_stopped_repair(world):
+    """The program stops when the new environment is recorded, and the next start repairs one more time."""
+    from pm.lock import Facts
+
+    shutil.rmtree(with_packages(world) / "venv")
+    marker, record = world.state() / ".repair-incomplete", Facts.record_state
+
+    def stop(self, *args, **kwargs):
+        record(self, *args, **kwargs)
+        os._exit(17)
+
+    with patch.object(Facts, "record_state", stop):
+        stopped = program_start(world)
+    return [stopped["code"], marker.read_text(), program_start(world), marker.exists()]
 
 
 @contextlib.contextmanager

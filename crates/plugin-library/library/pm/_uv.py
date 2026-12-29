@@ -26,13 +26,13 @@ def _toolchain(*, realize=True, explicit=False):
     if location is None:
         if not realize:
             return None
-        raise InstallError("uv", "pinned tool is unavailable", "run `hermes pm install`")
+        raise InstallError("uv", "pinned tool is unavailable", "retry")
     facts, store = location
     binary = package.binary(store.entry(facts.get("uv")["entry"]), target)
     if binary is None or not binary.is_file():
         if not realize:
             return None
-        raise InstallError("uv", "installed binary is missing", "run `hermes pm install`")
+        raise InstallError("uv", "installed binary is missing", "retry")
     return Path(native(binary)), venv_python(base_venv(repo_root()))
 # ----------------------------------------------------------------------------------------------------
 

@@ -617,3 +617,12 @@ names = "hermes_cli.plugins_cmd_install:_shared_clones"
 [[same]]
 reason = "It looks for the file of a module that an installed package names, in the Python that would load it."
 names = "hermes_cli.plugins_manifest:resolve_module_origin"
+
+[[same]]
+reason = "It finds a lost environment, locks its repair and counts the attempts, all with files of the installation."
+names = """
+hermes_cli._early_recovery:_EARLY_CORE_INSTALL_MAX_ATTEMPTS hermes_cli._early_recovery:_claim_recovery_lock
+hermes_cli._early_recovery:_count_failed_attempt hermes_cli._early_recovery:_missing_environment
+hermes_cli._early_recovery:_read_marker_attempts
+hermes_cli._early_recovery:Path hermes_cli._early_recovery:contextlib hermes_cli._early_recovery:os
+"""

@@ -210,10 +210,10 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 - A running gateway loads an enabled plugin at once. The output names each part that needs a new session or a restart. The command waits up to 30 seconds for a gateway that starts or that a plugin blocks. After that, it says that the gateway needs a restart.
 - A plugin that asks for rights is installed without them, and the output says so. ferrmes cannot give rights yet.
 - The output shows an address without its user name and password. The `.git/config` of the plugin and the saved source do not have them either.
-- An installation that stops in the middle leaves the same `installs/<id>/publication.json` as in Hermes. The next installation and the next start of the gateway complete or undo it, also when Hermes made this file. If they cannot, they end with an error and change nothing.
+- An installation that stops in the middle leaves the same `installs/<id>/publication.json` as in Hermes. The next installation and the next start of the gateway complete or undo it. If they cannot, they change nothing and end with an error, which says how to start without the packages of the plugins. Each program folder has its own `<id>`. ferrmes does not touch what another ferrmes or a Hermes left unfinished in the same home, as in Hermes.
 - The command writes the lines of Hermes into `agent.log` and `errors.log` of the home, such as the result of the scan.
 
-The other `hermes plugins` commands are not available yet. A test runs 186 installations and compares the output, the exit code, the log and each file with [saved answers of Hermes](test-kit/README.md#answers-for-plugin-installation).
+The other `hermes plugins` commands are not available yet. A test runs 188 installations and compares the output, the exit code, the log and each file with [saved answers of Hermes](test-kit/README.md#answers-for-plugin-installation).
 
 ### The loader for plugins
 
@@ -259,7 +259,10 @@ ferrmes and its plugins share one set of Python packages, as in Hermes. [`hermes
 - An old set of packages stays while a program uses it. After that, and not before it is a day old, the next start or the next installation removes it. In its container image, Hermes also restarts an idle gateway that holds an old set. ferrmes does not do this yet.
 - A plugin with a `package.json` gets a question of its own, also with `--yes-deps`. After a yes, `npm ci` or `npm install` puts the packages into the `node_modules` of the plugin.
 - `uv`, Node and npm do not have to be on the computer. As in Hermes, ferrmes gets its own copies in the versions of `pm/lock.json`, checks their SHA-256 and keeps them in `<home>/tools`. It does not use those of the computer. When it cannot get `uv`, the plugin stays off. When it cannot get Node, the plugin goes on without its Node packages, with a warning.
-- With `security.allow_lazy_installs: false`, only an installation that the user asked for gets a program or a package.
+- With `security.allow_lazy_installs: false`, only an installation that the user asked for gets a program or a package. A repair of lost packages is also possible then.
+- When the folder with the packages is lost, the next start or installation makes it again from the saved versions and says so on stderr. After three failed repairs, it does not try again.
+- When the saved record of the packages is damaged, or a repair fails, ferrmes ends with an error that names the folder `<home>/installs/<key>`. Move that folder away, and ferrmes starts without the packages of the plugins. Then install each plugin that needs packages again with `--force`. Hermes names its command `hermes pm repair` there, and ferrmes does not have it.
+- Packages that were made for another version of Python do not load. ferrmes warns and starts with the packages of its own folder. The next installation with packages makes them again.
 
 The loader has a part of what Hermes has:
 

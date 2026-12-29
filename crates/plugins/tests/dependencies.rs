@@ -82,10 +82,40 @@ fn admits_one_offline_union_and_restarts_on_the_selected_generation() {
 /// groups run at the same time.
 fn cases(group: &str) -> (Value, Value) {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/hermes/dependency_cases.py");
-    let mut saved: Value =
-        serde_json::from_str(include_str!("hermes/dependency_cases.json")).unwrap();
+    let mut saved = include_str!("hermes/dependency_cases.json").to_owned();
+    for (hermes, ferrmes) in ADVICE {
+        assert!(saved.contains(hermes), "Hermes does not say {hermes}");
+        saved = saved.replace(hermes, ferrmes);
+    }
+    let mut saved: Value = serde_json::from_str(&saved).unwrap();
     (run(&script, group), saved[group].take())
 }
+
+/// What Hermes tells its user to do with `hermes pm`, and what a user of ferrmes can do: ferrmes does not have that
+/// command. The longer texts come first.
+const ADVICE: [(&str, &str); 6] = [
+    (
+        "continuing on the last committed dependency environment (run `hermes pm repair` to resolve)",
+        "continuing on the last committed dependency environment (move this file away to resolve it)",
+    ),
+    (
+        "; run `hermes pm repair`",
+        "; to start without the packages of the plugins, move the folder HOME/installs/HASH away",
+    ),
+    ("retry, or run `hermes pm doctor`", "retry"),
+    (
+        "enable security.allow_lazy_installs or run `hermes pm install`",
+        "enable security.allow_lazy_installs",
+    ),
+    (
+        "retry in a moment, or run `hermes pm install` to install explicitly",
+        "retry in a moment",
+    ),
+    (
+        "run `hermes pm doctor --repair`, then retry",
+        "delete that cache, then retry",
+    ),
+];
 
 #[test]
 fn gets_the_tools_as_hermes_does() {
@@ -126,5 +156,13 @@ fn counts_the_plugins_of_all_homes_as_hermes_does() {
 #[test]
 fn installs_a_plugin_with_its_packages_as_hermes_does() {
     let (actual, expected) = cases("installation");
+    pretty_assertions::assert_eq!(actual, expected);
+}
+
+/// A lost environment comes back, and the text of each other failure says how to go on without `hermes pm repair`. Each
+/// start reads only the files of its own installation.
+#[test]
+fn starts_with_what_an_installation_left_as_hermes_does() {
+    let (actual, expected) = cases("start");
     pretty_assertions::assert_eq!(actual, expected);
 }

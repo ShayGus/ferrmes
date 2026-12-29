@@ -128,8 +128,8 @@ class Side:
         else:
             self.command = self.start = [str(path)]
             self.env = {}
-            # ferrmes repairs what each installation of Hermes left in the home, so this name does not matter.
-            self.key = "0123456789abcdef"
+            # `.venv/bin/hermes` in the program folder. Each program folder has its own records in a home.
+            self.key = hashlib.sha256(str(path.parents[2]).encode()).hexdigest()[:16]
 
 
 def digest(path):

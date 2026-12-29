@@ -4,10 +4,15 @@ from pathlib import Path
 import os
 import sys
 
-from hermes_cli.runtime_state import collect_generations, lease_generation, recover_publication, runtime_lock
+from hermes_cli._early_recovery import (
+    _EARLY_CORE_INSTALL_MAX_ATTEMPTS, _claim_recovery_lock, _count_failed_attempt, _missing_environment,
+    _read_marker_attempts)
+from hermes_cli.runtime_state import lease_generation, recover_publication, runtime_lock
+from hermes_cli.venv_sync import collect_superseded_generations
 from pm.environments import (
-    _foreign_python, _publication_may_expose_plugin_code, _warn_publication_recovery_failure, base_venv, committed_venv,
-    install_state_dir, installs_root, named_install_state_dir, site_packages, venv_bin_dir,
+    _foreign_python, _publication_may_expose_plugin_code, _skip_foreign_environment, _warn_publication_recovery_failure,
+    base_venv, committed_venv, install_state_dir, install_state_permission_message, named_install_state_dir, site_packages,
+    venv_bin_dir,
 )
 
 _ROOT = None
@@ -22,29 +27,61 @@ def boot_separate_python():
     boot(executable.parents[2])
 
 
+class UnusablePackages(Exception):
+    """The program cannot start with the packages of its plugins. The text is complete."""
+
+
 def start(root):
-    """Finish what a stopped process left in this home, and take the packages of the plugins.
+    """Finish or repair what a stopped or damaged installation left, and take the packages of the plugins.
 
-    Hermes finishes only the changes of its own checkout. ferrmes and Hermes share the plugins of a home, and ferrmes
-    cannot know the checkout that wrote a journal, so it takes each one.
+    Hermes: the end of hermes_bootstrap.py. There, `hermes pm repair` is the way out.
     """
-    own = install_state_dir(root)
-    for journal in sorted(installs_root().glob("*/publication.json")):
-        if journal.parent != own:
-            # The holder of the lock is at work and finishes its own journal. Like Hermes, a start waits ten seconds.
-            with runtime_lock(journal.parent) as held:
-                if held:
-                    _recover(journal.parent)
-    boot(root)
-
-
-def _recover(project):
     try:
-        recover_publication(project)
-    except RuntimeError as exc:
-        if _publication_may_expose_plugin_code(project):
+        recover_if_needed(root)
+        boot(root)
+    except (RuntimeError, OSError) as exc:
+        if isinstance(exc, PermissionError) and (message := install_state_permission_message(root, exc)):
+            raise UnusablePackages(message) from exc
+        raise UnusablePackages(f"{exc}; {way_out(root)}") from exc
+
+
+def way_out(root):
+    return f"to start without the packages of the plugins, move the folder {install_state_dir(root)} away"
+
+
+def recover_if_needed(root):
+    """Build a lost environment again from its recorded packages. After three failures, only `way_out` is left.
+
+    Hermes: hermes_cli/_early_recovery.py, and `repair_dependencies` in pm/recovery.py. The markers of its updater and the
+    first environment of its desktop program are not here.
+    """
+    if named_install_state_dir() is not None or not (root / "pyproject.toml").is_file():
+        return
+    marker = install_state_dir(root) / ".repair-incomplete"
+    if not (marker.is_file() or _missing_environment(root)) or (lock := _claim_recovery_lock(root)) is None:
+        return
+    try:
+        # Another start can finish between the look and the lock.
+        if not marker.is_file():
+            if not _missing_environment(root):
+                return
+            marker.write_text('{"attempts": 0}', encoding="utf-8")
+        if _read_marker_attempts(marker) >= _EARLY_CORE_INSTALL_MAX_ATTEMPTS:
+            print(f"ferrmes: automatic dependency repair retry limit reached; {way_out(root)}", file=sys.stderr)
+            return
+        print("ferrmes: repairing the recorded dependency environment...", file=sys.stderr)
+        from ferrmes_plugin_dependencies import repair
+
+        repair(root)
+        marker.unlink(missing_ok=True)
+        print("ferrmes: dependency environment repaired", file=sys.stderr)
+    except Exception as exc:
+        if isinstance(exc, PermissionError) and install_state_permission_message(root, exc):
             raise
-        _warn_publication_recovery_failure(project, exc)
+        _count_failed_attempt(marker)
+        print(f"ferrmes: dependency repair failed: {exc}; {way_out(root)}", file=sys.stderr)
+    finally:
+        os.close(lock)
 
 
 def boot(root):
@@ -59,8 +96,16 @@ def boot(root):
     if named_install_state_dir() is not None or not install_state_dir(root).is_dir():
         return
     with runtime_lock(root) as held:
+        # The collector starts with the unfinished change too, so it must not meet one that cannot be finished.
+        collect = held
         if held:
-            _recover(root)
+            try:
+                recover_publication(root)
+            except RuntimeError as exc:
+                if _publication_may_expose_plugin_code(root):
+                    raise
+                _warn_publication_recovery_failure(root, exc)
+                collect = False
         selected = committed_venv(root)
         if selected is None:
             return
@@ -71,8 +116,7 @@ def boot(root):
             release = lease_generation(current)
     if (built := _foreign_python(selected)) is not None:
         release()
-        raise RuntimeError("the dependency environment is built for Python {}.{}, but this process runs Python {}.{}"
-                           .format(*built, *sys.version_info[:2]))
+        return _skip_foreign_environment(root, selected, built)
     import site
 
     base, packages = site_packages(base_venv(root)), site_packages(selected)
@@ -85,8 +129,8 @@ def boot(root):
     sys.path.insert(0, str(packages))
     _use_commands(root, selected, packages)
     _SELECTED = selected
-    if held:
-        collect_generations(root)
+    if collect:
+        collect_superseded_generations(root)
 
 
 def _use_commands(root, selected, packages):

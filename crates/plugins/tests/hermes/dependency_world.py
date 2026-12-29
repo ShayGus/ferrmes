@@ -394,7 +394,7 @@ class World:
 
     def clean(self, text):
         """Leave out what differs from run to run, and what uv words in its own way."""
-        text = re.sub(r"(uv \w[\w ]*? exited \d+: ).*", r"\1...", text.split(" Resolver:")[0], flags=re.DOTALL)
+        text = re.sub(r"(uv \w[\w ]*? exited \d+: ).*?( — [^—\n]*)?\Z", r"\1...\2", text.split(" Resolver:")[0], flags=re.DOTALL)
         for value, name in [(self.server.url, "SERVER"), (str(self.home), "HOME"), (str(self.root), "PROGRAM"),
                             (str(self.directory), "DIR")]:
             text = text.replace(value, name)

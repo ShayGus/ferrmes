@@ -24,7 +24,7 @@ def ensure(name, *, base_env=None, explicit=False, verify=True, progress=None, p
                        pause_event=pause_event, download_progress=download_progress)
 
 
-def sync_venv(extras=None, *, explicit=False, plugins=None):
+def sync_venv(extras=None, *, explicit=False, plugins=None, repair=False):
     """Build the environment for a change of the plugins, and publish both together."""
     from pathlib import Path
 
@@ -50,7 +50,7 @@ def sync_venv(extras=None, *, explicit=False, plugins=None):
     with as_from_worker():
         from pm.install import sync_venv as sync
 
-        sync(extras, explicit=explicit, plugins=plugins)
+        sync(extras, explicit=explicit, plugins=plugins, repair=repair)
 # ----------------------------------------------------------------------------------------------------
 
 from pm.package import InstallError

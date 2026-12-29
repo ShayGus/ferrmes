@@ -32,6 +32,21 @@ def _gateway_present():
         except FileNotFoundError:
             continue
     return False
+
+
+# Adapted from Hermes Agent v1.0.8. Copyright (c) 2025 Nous Research. MIT License: see HERMES-LICENSE.
+def dependency_restart_hint(missing, processes):
+    """What to do when a running program cannot import the packages of a plugin. Hermes names `hermes pm repair`."""
+    from hermes_cli.plugins_activation import _RESTART_LINES
+    from hermes_cli.plugins_loader import installed_in_selected_environment
+
+    deps, restart = ", ".join(missing), "\n".join(_RESTART_LINES[process] for process in processes)
+    if installed_in_selected_environment(missing):
+        return (f"Its Python dependencies ({deps}) were installed after the running gateway or dashboard "
+                "started, and a running process never switches dependency environments. Restart them to "
+                f"load the plugin:\n{restart}")
+    return (f"Its Python dependencies ({deps}) are not installed. Install the plugin again with "
+            f"`hermes plugins install --force`, then restart:\n{restart}")
 # ----------------------------------------------------------------------------------------------------
 
 import logging
@@ -71,19 +86,6 @@ def reload_running_gateway() -> Optional[dict[str, Any]]:
 
 _RESTART_LINES = {"gateway": "  hermes gateway restart",
                   "backend": "  quit and reopen the Hermes desktop app (or restart hermes dashboard)"}
-
-
-def dependency_restart_hint(missing: list[str], processes: list[str]) -> str:
-    """What to do when running processes cannot import a plugin's dependencies: one restart line per
-    process that reported the gap (``gateway`` / ``backend``), never one that can already import them."""
-    from hermes_cli.plugins_loader import installed_in_selected_environment
-    deps = ", ".join(missing)
-    restart = "\n".join(_RESTART_LINES[p] for p in processes)
-    if installed_in_selected_environment(missing):
-        return (f"Its Python dependencies ({deps}) were installed after the running gateway or dashboard "
-                "started, and a running process never switches dependency environments. Restart them to "
-                f"load the plugin:\n{restart}")
-    return f"Its Python dependencies ({deps}) are not installed. Run hermes pm repair, then restart:\n{restart}"
 
 
 def activation_hint(result: dict[str, Any]) -> str:

@@ -16,8 +16,8 @@ use ferrmes_plugin_library::ProgramFolder;
 use ferrmes_python_sys::StartError;
 use pyo3::{
     exceptions::{
-        PyException, PyKeyboardInterrupt, PyNotImplementedError, PyOSError, PyRuntimeError,
-        PySystemExit, PyValueError,
+        PyException, PyKeyboardInterrupt, PyNotImplementedError, PyRuntimeError, PySystemExit,
+        PyValueError,
     },
     prelude::*,
     types::{PyCFunction, PyDict, PyTuple},
@@ -47,8 +47,8 @@ pub enum PluginError {
     Start(#[from] StartError),
     #[error("the library for plugins of this ferrmes is missing: {path}", path = .0.display())]
     NoLibrary(PathBuf),
-    /// Hermes names its own command for the repair, also when it wrote the files that are damaged.
-    #[error("{0}; run `hermes pm repair`")]
+    /// The start of the library says what is damaged and how to go on.
+    #[error("{0}")]
     Packages(String),
     #[error("the context of an event has no JSON form")]
     Context(#[source] serde_json::Error),
@@ -164,13 +164,12 @@ pub(crate) fn prepare_environment(
     };
     let change = PyCFunction::new_closure(python, None, None, change)?;
     environment.call_method1("prepare", (home, change))?;
-    python
-        .import("ferrmes_dependency_runtime")?
+    let packages = python.import("ferrmes_dependency_runtime")?;
+    let unusable = packages.getattr("UnusablePackages")?;
+    packages
         .call_method1("start", (folder.root(),))
         .map_err(|error| {
-            if error.is_instance_of::<PyRuntimeError>(python)
-                || error.is_instance_of::<PyOSError>(python)
-            {
+            if error.is_instance(python, &unusable) {
                 PluginError::Packages(error.value(python).to_string())
             } else {
                 error.into()

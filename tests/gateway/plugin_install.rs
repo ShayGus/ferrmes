@@ -8,6 +8,7 @@ use std::{
 
 use rustix::process::Signal;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
 use crate::{
@@ -16,7 +17,6 @@ use crate::{
 };
 
 const STARTUP_HOOK: &str = "name: sample\nevents: [gateway:startup]\n";
-const JOURNAL: &str = "installs/0123456789abcdef/publication.json";
 
 fn git(repo: &Path, args: &[&str]) {
     let output = Command::new("git")
@@ -212,14 +212,25 @@ def register(ctx):
     installs_while_it_waits("during_the_first_load", &files, false).await;
 }
 
-/// A home with a plugin that Hermes began to install, and the journal of that installation. `target` is its folder in the
-/// journal.
+/// The records of this program folder in a home. `install_key` in `pm/paths.py` of Hermes says how the folder gets its name.
+fn records() -> PathBuf {
+    let root = program().ancestors().nth(3).unwrap();
+    let digest = Sha256::digest(root.canonicalize().unwrap().as_os_str().as_encoded_bytes());
+    let key: String = digest[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Path::new("installs").join(key)
+}
+
+/// A home with a plugin that this program began to install, and the journal of that installation. `target` is its folder
+/// in the journal.
 fn stopped_installation(target: &str) -> (TempDir, PathBuf) {
     let folder = tempfile::tempdir().unwrap();
     let home = folder.path().canonicalize().unwrap().join("home");
     let plugins = home.join("plugins");
     fs::create_dir_all(plugins.join("partial")).unwrap();
-    fs::create_dir_all(home.join("installs/0123456789abcdef")).unwrap();
+    fs::create_dir_all(home.join(records())).unwrap();
     fs::write(home.join("config.yaml"), "plugins: {enabled: [partial]}\n").unwrap();
     fs::write(plugins.join("partial/plugin.yaml"), "name: partial\n").unwrap();
     fs::write(
@@ -234,33 +245,62 @@ fn stopped_installation(target: &str) -> (TempDir, PathBuf) {
         "metadata": plugins.join(".install-metadata.json"), "target_existed": false,
         "facts_before": null, "metadata_before": null, "metadata_after": "e30=",
     });
-    fs::write(home.join(JOURNAL), journal.to_string()).unwrap();
+    fs::write(
+        home.join(records()).join("publication.json"),
+        journal.to_string(),
+    )
+    .unwrap();
     (folder, home)
 }
 
+/// Ticket ferrmes-1ca.20: the start of the gateway finishes what an installation of this program left, as in Hermes.
 #[tokio::test]
 async fn the_start_repairs_a_stopped_installation() {
     let (folder, home) = stopped_installation("plugins/partial");
     let process = crate::kit::command(&home).spawn().unwrap();
     let mut gateway = Gateway::of(folder, home.clone(), process);
     gateway.wait_for_the_start().await;
-    for removed in ["plugins/partial", "plugins/.install-metadata.json", JOURNAL] {
+    let journal = records().join("publication.json");
+    for removed in [
+        "plugins/partial",
+        "plugins/.install-metadata.json",
+        journal.to_str().unwrap(),
+    ] {
         assert!(!home.join(removed).exists(), "{removed}");
     }
     gateway.send_signal(Signal::TERM);
     assert_eq!(gateway.wait().await.code(), Some(1));
 }
 
+/// Ticket ferrmes-1ca.20: a gateway that cannot finish an installation changes nothing, and names the folder to move away.
+/// After that, it starts.
 #[tokio::test]
 async fn the_start_ends_when_it_cannot_repair_an_installation() {
-    let (_folder, home) = stopped_installation("outside");
+    let (folder, home) = stopped_installation("outside");
     fs::create_dir(home.join("outside")).unwrap();
+    let records = home.join(records());
     let output = soon(tokio::process::Command::from(crate::kit::command(&home)).output())
         .await
         .unwrap();
     let error = String::from_utf8(output.stderr).unwrap();
     assert_eq!(output.status.code(), Some(1), "{error}");
-    assert!(error.contains("run `hermes pm repair`"), "{error}");
+    let advice = format!(
+        "to start without the packages of the plugins, move the folder {} away\n",
+        records.display()
+    );
+    assert!(error.ends_with(&advice), "{error}");
     assert!(home.join("plugins/partial").exists());
-    assert!(home.join(JOURNAL).exists());
+    assert!(records.join("publication.json").exists());
+
+    fs::rename(&records, home.join("away")).unwrap();
+    fs::write(
+        home.join("plugins/partial/__init__.py"),
+        "def register(ctx):\n    pass\n",
+    )
+    .unwrap();
+    let process = crate::kit::command(&home).spawn().unwrap();
+    let mut gateway = Gateway::of(folder, home, process);
+    gateway.wait_for_the_start().await;
+    gateway.send_signal(Signal::TERM);
+    assert_eq!(gateway.wait().await.code(), Some(1));
 }

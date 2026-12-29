@@ -14,42 +14,51 @@ def lazy_installs_allowed():
         return False
 
 
-def sync_venv(extras=None, *, explicit=False, plugins=None):
+def sync_venv(extras=None, *, explicit=False, plugins=None, repair=False):
     """Build one environment for ferrmes and the plugins of a change, and publish both or none.
 
     Hermes: `sync_venv` and `_sync_locked` of pm/install.py. The program folder already is the environment without
-    plugins, so a change that leaves no plugin with packages builds nothing and goes back to that folder. The extras of
-    Hermes, the repair, the plugins that an update turns off and the package for Nix are not here.
+    plugins, so a change that leaves no plugin with packages builds nothing and goes back to that folder. `repair` builds
+    the recorded environment again. The extras of Hermes, the plugins that an update turns off and the package for Nix are
+    not here.
     """
     from ferrmes_library import missing_name
     from hermes_cli.runtime_state import finish_publication, recover_publication
     from pm import paths
     from pm.environments import refuse_dependency_change
     from pm.install import (
-        _commit_selection, _publication, _publish_unbuilt, _refuse_lazy, _runtime_state_matches, _venv_install_lock,
-        lazy_installs_allowed)
+        _commit_selection, _publication, _publish_unbuilt, _refuse_lazy, _runtime_state_matches, _target_selection,
+        _venv_install_lock, lazy_installs_allowed)
     from pm.lock import Facts
     from pm.publication import StagedPlugin, candidate_members
     from pm.receipt import begin, finalize, record_feature_list, record_step, record_venv_rebuild
     from pm.registry import get_package
     from pm.workspace import _recorded_extras
 
-    if extras or plugins is None:
+    if repair and (extras is not None or plugins is not None):
+        raise ValueError("repair restores the recorded environment; it cannot change features or plugins")
+    if extras or (plugins is None and not repair):
         raise missing_name("pm.install", "_sync_locked")
     refuse_dependency_change()
     token = begin("sync")
     outcome = "failed"
     try:
         package = get_package("venv")
-        with _venv_install_lock(patient=explicit):
+        with _venv_install_lock(patient=explicit or repair):
             root = paths.repo_root()
             recover_publication(root)
-            change = _publication(plugins)  # None for candidates: only the environment changes then.
-            members = change.members if change is not None else candidate_members(plugins.dirs)
-            facts = Facts(paths.runtime_facts_path())
+            facts = Facts(paths.runtime_facts_path(), strict=repair)
             fact = facts.get("venv") or {}
+            change = None if repair else _publication(plugins)  # None for candidates: only the environment changes then.
+            members = () if repair else change.members if change is not None else candidate_members(plugins.dirs)
             if isinstance(change, StagedPlugin) and not change.active:
                 _publish_unbuilt(change, "inactive plugin")
+            elif repair and fact:
+                enabled, stamp, inputs = _target_selection(package, fact, extras=None, inputs={}, repair=True,
+                                                           shipped=None, frozen=None)
+                record_feature_list(enabled)
+                _commit_selection(package, facts, None, enabled=enabled, stamp=stamp, inputs=inputs,
+                                  current=False, repair=True, explicit=explicit)
             elif not members:
                 record_feature_list(_recorded_extras())
                 try:
@@ -78,3 +87,13 @@ def sync_venv(extras=None, *, explicit=False, plugins=None):
         raise
     finally:
         finalize(outcome, 0 if outcome == "ok" else 1, token=token)
+
+
+def _target_selection(package, fact, *, extras, inputs, repair, shipped, frozen):
+    """The packages that a repair must reach: those of the record, never those of the settings of today."""
+    from pm.package import InstallError
+
+    if (not isinstance(fact.get("extras"), list) or any(not isinstance(extra, str) for extra in fact["extras"])
+            or not isinstance(fact.get("stamp"), str) or not fact["stamp"]):
+        raise InstallError("venv", "recorded dependency selection is incomplete; refusing to change its graph")
+    return list(fact["extras"]), fact["stamp"], {"repair": True}

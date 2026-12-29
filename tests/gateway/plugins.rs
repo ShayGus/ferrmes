@@ -47,7 +47,15 @@ const AT_THE_SAME_TIME: usize = 8;
 /// ferrmes-1ca.2.5: each read of the settings warns of a damaged copy, and the gateway reads them as often as Hermes.
 #[tokio::test]
 async fn the_gateway_starts_plugins_as_in_hermes() {
-    let cases = cases("plugins", include_str!("hermes/plugins.json"));
+    // ferrmes has no `hermes pm`, so it names a command that it has.
+    let answers = include_str!("hermes/plugins.json");
+    let advice = "run hermes pm repair, then";
+    assert!(answers.contains(advice));
+    let answers = answers.replace(
+        advice,
+        "install it again with hermes plugins install --force, then",
+    );
+    let cases = cases("plugins", &answers);
     let compared =
         stream::iter(&cases).for_each_concurrent(AT_THE_SAME_TIME, async |(case, expected)| {
             let expected = without_copies(expected);
