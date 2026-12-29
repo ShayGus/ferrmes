@@ -274,7 +274,7 @@ async fn tunnel(
             .map_err(|error| progress.error(&error))
     };
     let ((), parts) = progress
-        .limit(limits, async { tokio::try_join!(exchange, driver) })
+        .limit(limits, None, async { tokio::try_join!(exchange, driver) })
         .await?;
     Ok(parts.io.into_inner().unmetered())
 }

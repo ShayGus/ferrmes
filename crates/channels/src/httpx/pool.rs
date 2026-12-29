@@ -19,13 +19,14 @@ use tokio_util::task::{AbortOnDropHandle, TaskTracker};
 
 use super::{
     HttpError, Receive, Response, Timeouts, decode,
-    progress::{Progress, Stream},
+    progress::{Driver, Progress, Stream},
 };
 
 pub(super) struct Connection {
     sender: SendRequest<Full<Bytes>>,
     progress: Progress,
-    _driver: AbortOnDropHandle<()>,
+    driver: Driver,
+    _running: AbortOnDropHandle<()>,
 }
 
 impl Connection {
@@ -34,14 +35,16 @@ impl Connection {
         let (sender, connection) = http1::handshake(TokioIo::new(measured))
             .await
             .map_err(HttpError::local)?;
-        let driver = tasks.spawn(async move {
+        let (driver, run) = Driver::new(connection);
+        let running = tasks.spawn(async move {
             // Hyper also sends protocol and I/O errors to the pending request.
-            if let Err(_closed) = connection.await {}
+            if let Err(_closed) = run.await {}
         });
         Ok(Self {
             sender,
             progress,
-            _driver: AbortOnDropHandle::new(driver),
+            driver,
+            _running: AbortOnDropHandle::new(running),
         })
     }
 
@@ -52,7 +55,7 @@ impl Connection {
         receive: Receive,
     ) -> Result<Response, HttpError> {
         self.progress
-            .limit(limits, async {
+            .limit(limits, Some(&self.driver), async {
                 let head = self
                     .sender
                     .send_request(request)

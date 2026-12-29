@@ -1,6 +1,7 @@
 //! Loopback peer for the same scripts as test-kit/httpx_oracle.py. The test
 //! inspects the request line, headers and body that reached the socket.
 
+use futures_util::stream;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use socket2::{Domain, SockRef, Socket, Type};
@@ -12,12 +13,15 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
-    net::{TcpListener, TcpStream},
+    io::{
+        AsyncBufReadExt as _, AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _,
+        BufReader, duplex, join, split,
+    },
+    net::TcpListener,
     task::{JoinHandle, JoinSet},
-    time::sleep,
+    time::{advance, sleep},
 };
-use tokio_util::sync::CancellationToken;
+use tokio_util::{io::StreamReader, sync::CancellationToken};
 
 #[derive(Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
@@ -27,6 +31,9 @@ pub(crate) struct Reply {
     pub(crate) parts: Vec<String>,
     pub(crate) pause: f64,
     pub(crate) then: Option<String>,
+    /// Seconds in which the thread of the client and the server does nothing after the text, each part that is not empty, and
+    /// the end of the connection. It needs a paused clock.
+    pub(crate) stands_still: f64,
 }
 
 struct Script {
@@ -44,7 +51,20 @@ pub(crate) enum Reads {
     Never,
 }
 
-async fn serve(socket: TcpStream, script: Arc<Mutex<Script>>, reads: Reads) -> io::Result<()> {
+async fn stand_still(seconds: f64) {
+    if seconds > 0.0 {
+        // This ends when nothing else can run. What the server did is then on its way, see `in_memory`.
+        sleep(Duration::from_millis(1)).await;
+        advance(Duration::from_secs_f64(seconds)).await;
+    }
+}
+
+async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
+    socket: S,
+    script: Arc<Mutex<Script>>,
+    reads: Reads,
+    reset: impl FnOnce(S) -> io::Result<()>,
+) -> io::Result<()> {
     if matches!(reads, Reads::Never) {
         std::future::pending::<()>().await;
     }
@@ -114,20 +134,43 @@ async fn serve(socket: TcpStream, script: Arc<Mutex<Script>>, reads: Reads) -> i
         );
         let socket = reader.get_mut();
         socket.write_all(&bytes).await?;
+        stand_still(reply.stands_still).await;
         for part in reply.parts {
             sleep(Duration::from_secs_f64(reply.pause)).await;
             socket.write_all(part.as_bytes()).await?;
+            if !part.is_empty() {
+                stand_still(reply.stands_still).await;
+            }
         }
         match reply.then.as_deref() {
-            Some("close") => return Ok(()),
-            Some("reset") => {
-                SockRef::from(&*socket).set_linger(Some(Duration::ZERO))?;
+            Some(end @ ("close" | "reset")) => {
+                let socket = reader.into_inner();
+                if end == "reset" {
+                    reset(socket)?;
+                } else {
+                    drop(socket);
+                }
+                stand_still(reply.stands_still).await;
                 return Ok(());
             }
             Some("wait") => std::future::pending::<()>().await,
             None => {}
             Some(action) => panic!("unknown action {action}"),
         }
+    }
+}
+
+/// A client that gives up leaves its server with one of these errors.
+fn check_end(result: io::Result<()>) {
+    match result {
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::BrokenPipe
+                    | io::ErrorKind::UnexpectedEof
+            ) => {}
+        result => result.unwrap(),
     }
 }
 
@@ -193,7 +236,9 @@ impl Server {
                     result=listener.accept()=>{
                         let (socket,_)=result.unwrap();
                         state.lock().unwrap().connections+=1;
-                        tasks.spawn(serve(socket,Arc::clone(&state),reads));
+                        tasks.spawn(serve(socket,Arc::clone(&state),reads,|socket|{
+                            SockRef::from(&socket).set_linger(Some(Duration::ZERO))
+                        }));
                     }
                 }
             }
@@ -201,14 +246,7 @@ impl Server {
             while let Some(result) = tasks.join_next().await {
                 match result {
                     Err(error) if error.is_cancelled() => {}
-                    Ok(Err(error))
-                        if matches!(
-                            error.kind(),
-                            io::ErrorKind::ConnectionReset
-                                | io::ErrorKind::BrokenPipe
-                                | io::ErrorKind::UnexpectedEof
-                        ) => {}
-                    result => result.unwrap().unwrap(),
+                    result => check_end(result.unwrap()),
                 }
             }
         });
@@ -220,6 +258,66 @@ impl Server {
             _reserved: reserved,
         }
     }
+
+    /// One connection without a socket. A paused clock jumps to the next deadline while the program waits for a socket, also
+    /// when bytes are on their way through it.
+    pub(crate) fn in_memory(
+        replies: VecDeque<Reply>,
+        reads: Reads,
+    ) -> (Self, impl AsyncRead + AsyncWrite + Send + Unpin + use<>) {
+        let (near, far) = duplex(65_536);
+        let (read, write) = split(near);
+        // A socket tells the runtime about news when it next looks for events, and so does this delay. Without it, the server
+        // would wake the reader at once.
+        let is_reset = CancellationToken::new();
+        let state = (read, is_reset.clone());
+        let arriving = stream::unfold(state, |(mut read, is_reset)| async {
+            let mut bytes = Vec::new();
+            let count = read.read_buf(&mut bytes).await.unwrap();
+            sleep(Duration::from_millis(10)).await;
+            let news: io::Result<_> = if count > 0 {
+                Ok(io::Cursor::new(bytes))
+            } else if is_reset.is_cancelled() {
+                Err(io::ErrorKind::ConnectionReset.into())
+            } else {
+                return None;
+            };
+            Some((news, (read, is_reset)))
+        });
+        let link = join(StreamReader::new(Box::pin(arriving)), write);
+        let script = Arc::new(Mutex::new(Script {
+            replies,
+            requests: vec![],
+            connections: 1,
+        }));
+        let stopped = CancellationToken::new();
+        let reset = move |far| {
+            is_reset.cancel();
+            drop(far);
+            Ok(())
+        };
+        let answers = stopped.clone().run_until_cancelled_owned(serve(
+            far,
+            Arc::clone(&script),
+            reads,
+            reset,
+        ));
+        let running = tokio::spawn(async move {
+            if let Some(result) = answers.await {
+                check_end(result);
+            }
+        });
+        let server = Self {
+            // Nobody listens there, so a client that opens a connection of its own fails.
+            ports: [("$SERVER", 65_535), ("$CLOSED", 65_534), ("$FULL", 65_533)],
+            script,
+            stopped,
+            running,
+            _reserved: vec![],
+        };
+        (server, link)
+    }
+
     pub(crate) async fn finish(self) -> (Vec<Value>, usize) {
         self.stopped.cancel();
         self.running.await.unwrap();

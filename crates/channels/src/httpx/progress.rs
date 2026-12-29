@@ -1,5 +1,8 @@
 //! The write deadline applies while uploading, then the read deadline
 //! restarts on every successful socket read, including partial HTTP headers.
+//! Bytes or the end of the connection that wait in the socket when the read
+//! deadline is noticed still count, as in httpx: anyio does not cancel a read
+//! that can already finish. A reset does not, because asyncio reports it later.
 
 use std::{
     io,
@@ -9,7 +12,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
-    sync::watch,
+    sync::{mpsc, oneshot, watch},
     time::{Instant, sleep_until},
 };
 
@@ -32,6 +35,43 @@ pub(super) struct Progress {
 enum Stage {
     Writing,
     Reading,
+}
+
+/// Reaches the task that reads and writes a connection.
+pub(super) struct Driver(mpsc::Sender<oneshot::Sender<()>>);
+
+impl Driver {
+    /// The second value runs the connection, in a task of its own.
+    pub(super) fn new<T>(connection: impl Future<Output = T>) -> (Self, impl Future<Output = T>) {
+        let (sender, mut questions) = mpsc::channel::<oneshot::Sender<()>>(1);
+        let run = async move {
+            tokio::pin!(connection);
+            loop {
+                tokio::select! {
+                    // The connection goes first, so an answer means that it has read, if there was something to read.
+                    biased;
+                    result = &mut connection => return result,
+                    Some(question) = questions.recv() => {
+                        // The request can be gone by now, and then nobody needs the answer.
+                        question.send(()).ok();
+                    }
+                }
+            }
+        };
+        (Self(sender), run)
+    }
+
+    /// Returns when the connection has read what is there, or has ended.
+    async fn catch_up(&self) {
+        let (question, answer) = oneshot::channel();
+        if self.0.send(question).await.is_ok() {
+            tokio::select! {
+                _ = answer => {}
+                // A connection that ends during the send can leave the question in the channel, without an answer.
+                () = self.0.closed() => {}
+            }
+        }
+    }
 }
 
 impl Progress {
@@ -60,9 +100,11 @@ impl Progress {
             .unwrap_or_default();
         HttpError::remote(error, line)
     }
+    /// `driver` is for a connection that another task runs. Without it, `work` runs the connection itself.
     pub(super) async fn limit<T>(
         &self,
         limits: Timeouts,
+        driver: Option<&Driver>,
         work: impl Future<Output = Result<T, HttpError>>,
     ) -> Result<T, HttpError> {
         self.first_line
@@ -81,8 +123,18 @@ impl Progress {
             tokio::select! {
                 biased;
                 result=&mut work=>return result,
-                _=changes.changed()=>{},
-                ()=sleep_until(at+limit)=>return Err(HttpError::timeout(kind)),
+                _=changes.changed()=>continue,
+                ()=sleep_until(at+limit)=>{},
+            }
+            // After a time in which no thread was free, the runtime can run this task before the one that reads. An upload does
+            // not ask, because in httpx an answer that waits does not save it.
+            if stage == Stage::Reading
+                && let Some(driver) = driver
+            {
+                driver.catch_up().await;
+            }
+            if !changes.has_changed().unwrap_or(false) {
+                return Err(HttpError::timeout(kind));
             }
         }
     }
@@ -111,6 +163,8 @@ impl AsyncRead for Metered {
                 let keep = length.min(8192usize.saturating_sub(line.len()));
                 line.extend_from_slice(&bytes[..keep]);
             }
+        }
+        if matches!(result, Poll::Ready(Ok(()))) {
             self.progress.advance(Stage::Reading);
         }
         result

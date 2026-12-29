@@ -1210,6 +1210,50 @@
   ]
  },
  {
+  "name": "an answer that waits counts after the program stood still",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "status": 200,
+    "body_hex": "5b5d",
+    "text": "[]",
+    "json_text": "[]"
+   }
+  ]
+ },
+ {
+  "name": "a reset that waits is too late after the program stood still",
+  "requests": [
+   {
+    "line": "GET / HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "host": "one.test:$SERVER",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "results": [
+   {
+    "error": "ReadTimeout",
+    "text": ""
+   }
+  ]
+ },
+ {
   "name": "the body stops",
   "requests": [
    {

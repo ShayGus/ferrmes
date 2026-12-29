@@ -751,6 +751,51 @@
   ]
  },
  {
+  "name": "an answer that waits counts after the program stood still",
+  "time_limits": {
+   "read": 0.4
+  },
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\n\r\n[",
+    "pause": 0.05,
+    "parts": [
+     "]",
+     ""
+    ],
+    "then": "close",
+    "stands_still": 0.6
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
+  "name": "a reset that waits is too late after the program stood still",
+  "time_limits": {
+   "read": 0.4
+  },
+  "server": [
+   {
+    "text": "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n[",
+    "pause": 0.05,
+    "parts": [
+     ""
+    ],
+    "then": "reset",
+    "stands_still": 0.6
+   }
+  ],
+  "steps": [
+   {
+    "url": "http://one.test:$SERVER/"
+   }
+  ]
+ },
+ {
   "name": "the body stops",
   "time_limits": {
    "read": 0.2

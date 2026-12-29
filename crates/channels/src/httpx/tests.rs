@@ -1,7 +1,10 @@
 mod random;
 pub(crate) mod server;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    mem,
+};
 
 use futures_util::{
     future::join_all,
@@ -12,7 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::time::sleep;
 
-use super::*;
+use super::{progress::Stream, *};
 use crate::testing::read_json;
 use server::{Reads, Reply, Server};
 
@@ -193,8 +196,18 @@ async fn send(client: &HttpClient, ports: &Ports, call: Call) -> Value {
     }
 }
 
-async fn run(case: Scenario) -> Value {
-    let server = Server::start(case.server, case.server_reads);
+async fn run(mut case: Scenario) -> Value {
+    let server = Server::start(mem::take(&mut case.server), case.server_reads);
+    exchange(case, server, None).await
+}
+
+async fn run_in_memory(mut case: Scenario) -> Value {
+    let (server, link) = Server::in_memory(mem::take(&mut case.server), case.server_reads);
+    exchange(case, server, Some(Box::new(link))).await
+}
+
+/// Sends the requests of the case, over `link` if there is one.
+async fn exchange(case: Scenario, server: Server, link: Option<Stream>) -> Value {
     let ports = Ports(server.ports);
     let env = case.env.into_iter().map(|(k, v)| (k, ports.fill(v)));
     let options = ClientOptions {
@@ -207,6 +220,13 @@ async fn run(case: Scenario) -> Value {
     let mut results = Vec::new();
     match HttpClient::new(options) {
         Ok(client) => {
+            if let Some(link) = link {
+                let connection = Connection::new(link, &client.0.drivers).await.unwrap();
+                client
+                    .0
+                    .pool
+                    .put(ports.fill("http://one.test:$SERVER".into()), connection);
+            }
             for step in case.steps {
                 match step {
                     Step::Action(action) => {
@@ -279,13 +299,41 @@ fn unusual_answers_succeed_with_the_documented_values() {
     }
 }
 
-#[tokio::test]
-async fn matches_httpx_requests_responses_and_errors() {
+/// In these cases the moment of each step decides the result. A busy computer can move a step past a time limit, and then
+/// httpx gives another result too. So they have a paused clock, which moves only when nothing else can run.
+const PAUSED_CLOCK: [&str; 4] = [
+    "the time to read counts for each part",
+    "an answer that waits counts after the program stood still",
+    "a reset that waits is too late after the program stood still",
+    "no free connection in time",
+];
+
+fn cases(paused_clock: bool) -> (Vec<Scenario>, Vec<Value>) {
     let input: Vec<Scenario> = read_json("httpx_scenarios.json");
     let expected: Vec<Value> = read_json("httpx_answers.json");
     assert_eq!(input.len(), expected.len());
+    input
+        .into_iter()
+        .zip(expected)
+        .filter(|(case, _)| PAUSED_CLOCK.contains(&case.name.as_str()) == paused_clock)
+        .unzip()
+}
+
+#[tokio::test(start_paused = true)]
+async fn time_limits_match_httpx() {
+    let (input, expected) = cases(true);
+    assert_eq!(input.len(), PAUSED_CLOCK.len());
+    for (case, want) in input.into_iter().zip(expected) {
+        pretty_assertions::assert_eq!(run_in_memory(case).await, want);
+    }
+}
+
+/// Each case has a task of its own, because a large upload keeps its thread busy and the other cases measure time.
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn matches_httpx_requests_responses_and_errors() {
+    let (input, expected) = cases(false);
     let actual = stream::iter(input)
-        .map(run)
+        .map(|case| async { tokio::spawn(run(case)).await.unwrap() })
         .buffered(8)
         .collect::<Vec<_>>()
         .await;
