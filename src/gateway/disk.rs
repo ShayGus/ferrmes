@@ -6,7 +6,7 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
     io,
     path::{Path, PathBuf},
-    sync::{LazyLock, Mutex, PoisonError},
+    sync::{Arc, LazyLock, Mutex, PoisonError},
     time::Duration,
 };
 
@@ -14,42 +14,43 @@ use ferrmes_storage::disk_space::Reserve;
 use ferrmes_yaml::{Yaml, safe_load};
 use tokio_util::sync::CancellationToken;
 
+use super::{
+    live_settings::LiveSettings,
+    plugins,
+    settings_reads::{Moment, SettingsReads},
+};
+
 const DEFAULT_MB: u64 = 16;
 
-pub(super) async fn keep_reserve(home: PathBuf, stop: CancellationToken) {
-    let root = super::home::root_of(&home);
+pub(super) async fn keep_reserve(reads: Arc<SettingsReads>, stop: CancellationToken) {
+    let root = super::home::root_of(&reads.home);
     let mut ticks = tokio::time::interval(Duration::from_secs(60));
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut last_size = None;
+    let mut is_first = true;
     loop {
         tokio::select! {
             () = stop.cancelled() => return,
             _ = ticks.tick() => {}
         }
-        let (root, home) = (root.clone(), home.clone());
+        let (root, reads) = (root.clone(), Arc::clone(&reads));
         let tended = tokio::task::spawn_blocking(move || {
             let backend = std::env::var("HERMES_CONFIG_BACKEND").unwrap_or_default();
             let managed = managed_dir();
-            tend(&root, &home, &backend, managed.as_deref(), &mut last_size);
-            last_size
+            let settings = plugins::live_settings();
+            tend(&root, &reads.home, &backend, managed.as_deref(), settings);
+            if !is_first {
+                reads.now(Moment::Minute);
+            }
         })
         .await;
-        match tended {
-            Ok(size) => last_size = size,
-            Err(error) => {
-                tracing::debug!(target: "gateway.run_housekeeping_disk", "Disk reserve: {error}");
-            }
+        is_first = false;
+        if let Err(error) = tended {
+            tracing::debug!(target: "gateway.run_housekeeping_disk", "Disk reserve: {error}");
         }
     }
 }
 
-fn tend(
-    root: &Path,
-    home: &Path,
-    backend: &str,
-    managed: Option<&Path>,
-    last_size: &mut Option<u64>,
-) {
+fn tend(root: &Path, home: &Path, backend: &str, managed: Option<&Path>, settings: &LiveSettings) {
     let reserve = Reserve::at(root);
     if reserve.release_if_full() {
         tracing::warn!(target: "gateway.run_housekeeping_disk", "{}", reserve.release_notice(home));
@@ -59,9 +60,10 @@ fn tend(
         tracing::debug!(target: "gateway.run_housekeeping_disk", "Disk reserve: config backend unavailable");
         return;
     }
-    let size = configured_size(root, managed).unwrap_or_else(|| last_size.unwrap_or(DEFAULT_MB));
-    *last_size = Some(size);
-    reserve.ensure(size);
+    reserve.ensure(configured_size(
+        settings.read_root(root).as_deref(),
+        managed,
+    ));
 }
 
 pub(super) fn read_managed_config() -> Option<Yaml> {
@@ -89,21 +91,13 @@ fn managed_dir() -> Option<PathBuf> {
     path.is_dir().then_some(path)
 }
 
-fn configured_size(root: &Path, managed: Option<&Path>) -> Option<u64> {
+fn configured_size(config: Option<&Yaml>, managed: Option<&Path>) -> u64 {
     let managed = managed_config(managed);
-    let pinned = managed.as_ref().and_then(|layer| layer.get("runtime"));
-    let Ok(config) = read_layer(root) else {
-        return pinned
-            .filter(|section| **section != Yaml::Null)
-            .and_then(reserve_size);
-    };
-    let runtime = merged_section(config.get("runtime"), pinned);
-    Some(
-        runtime
-            .as_ref()
-            .and_then(reserve_size)
-            .unwrap_or(DEFAULT_MB),
-    )
+    let [config, pinned] = [config, managed.as_ref()].map(|layer| layer?.get("runtime"));
+    merged_section(config, pinned)
+        .as_ref()
+        .and_then(reserve_size)
+        .unwrap_or(DEFAULT_MB)
 }
 
 pub(super) fn managed_config(folder: Option<&Path>) -> Option<Yaml> {
@@ -180,14 +174,6 @@ pub(super) fn merged_section(base: Option<&Yaml>, managed: Option<&Yaml>) -> Opt
     }
 }
 
-fn read_layer(folder: &Path) -> io::Result<Yaml> {
-    match fs::read_to_string(folder.join("config.yaml")) {
-        Ok(text) => parse_layer(&text),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Yaml::Null),
-        Err(error) => Err(error),
-    }
-}
-
 fn parse_layer(text: &str) -> io::Result<Yaml> {
     safe_load(text.trim_start_matches('\u{feff}')).map_err(io::Error::other)
 }
@@ -217,13 +203,13 @@ mod tests {
         )
         .unwrap();
         fs::write(managed.path().join("config.yaml"), "runtime:\n").unwrap();
-        let mut last_size = None;
+        let settings = LiveSettings::new(|_| ());
         tend(
             root.path(),
             root.path(),
             "file",
             Some(managed.path()),
-            &mut last_size,
+            &settings,
         );
         let oracle: serde_json::Value = serde_json::from_str(include_str!(
             "../../tests/gateway/hermes/disk-watchdog.json"
@@ -241,7 +227,7 @@ mod tests {
             root.path(),
             "file",
             Some(managed.path()),
-            &mut last_size,
+            &settings,
         );
         assert_eq!(
             root.path()
@@ -303,14 +289,14 @@ mod tests {
         let home = root.path().join("profiles/research");
         let config = root.path().join("config.yaml");
         let reserve = root.path().join(ferrmes_storage::disk_space::RESERVE_NAME);
-        let mut last_size = None;
+        let settings = LiveSettings::new(|_| ());
         fs::write(&config, "runtime: {disk_reserve_mb: 1}\n").unwrap();
-        tend(root.path(), &home, "file", None, &mut last_size);
+        tend(root.path(), &home, "file", None, &settings);
         let armed = fs::read(&reserve).unwrap();
         fs::write(&config, "runtime: {disk_reserve_mb: 0}\n").unwrap();
-        tend(root.path(), &home, "missing_backend", None, &mut last_size);
+        tend(root.path(), &home, "missing_backend", None, &settings);
         assert_eq!(fs::read(&reserve).unwrap(), armed);
-        tend(root.path(), &home, "file", None, &mut last_size);
+        tend(root.path(), &home, "file", None, &settings);
         assert!(!reserve.exists());
     }
 }

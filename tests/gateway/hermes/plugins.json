@@ -1234,7 +1234,8 @@
     "ran": [
       {
         "user": null,
-        "added": null
+        "added": null,
+        "user in the library": null
       },
       "ConfigIgnoredError: config.yaml is ignored in this run (--ignore-user-config, --safe-mode): start Hermes without it to change settings",
       "model: {provider: custom, base_url: \"http://127.0.0.1:9/v1\", default: small, api_key: secret-1, context_length: 131072}\nplugins: {enabled: [two], entries: {one: {settings: {user: 1}}}}\n"
@@ -4646,5 +4647,253 @@
       ],
       "warnings": []
     }
+  },
+  {
+    "name": "each read warns of a damaged copy, also that of a reload",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Your settings file (HOME/config.yaml) has a formatting error at line 3. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 3, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-104418. Details: expected the node content, but found '<stream end>'",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error at line 3. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 3, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-104418.",
+        "    Details: expected the node content, but found '<stream end>'"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "answers": [
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [],
+          "activations": [],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      },
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [],
+          "activations": [],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      }
+    ],
+    "warnings": [
+      19,
+      2,
+      15,
+      4,
+      1
+    ]
+  },
+  {
+    "name": "the reads that a variable leaves out",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO hermes_cli.plugins: HERMES_SAFE_MODE=1 — plugin discovery skipped",
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO hermes_cli.plugins: HERMES_SAFE_MODE=1 — plugin discovery skipped"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Your settings file (HOME/config.yaml) has a formatting error at line 3. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 3, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-104418. Details: expected the node content, but found '<stream end>'",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error at line 3. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 3, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-104418.",
+        "    Details: expected the node content, but found '<stream end>'"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "answers": [
+      {
+        "ok": true,
+        "protocol": 1,
+        "result": {
+          "reloaded": true,
+          "home": "HOME",
+          "plugins": [],
+          "activations": [],
+          "adapters_rewired": 0,
+          "platforms_restarted": [],
+          "platforms_pending": false
+        }
+      }
+    ],
+    "warnings": [
+      12,
+      1,
+      12,
+      1,
+      1
+    ]
+  },
+  {
+    "name": "the reads of a start that prepares no turn",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Your settings file (HOME/config.yaml) has a formatting error at line 3. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 3, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-104418. Details: expected the node content, but found '<stream end>'",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error at line 3. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 3, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-104418.",
+        "    Details: expected the node content, but found '<stream end>'"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "warnings": [
+      18,
+      2,
+      7,
+      2,
+      1
+    ]
+  },
+  {
+    "name": "the reads of a gateway that is only for chats and ends when nobody uses it",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Your settings file (HOME/config.yaml) has a formatting error at line 3. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 3, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-104418. Details: expected the node content, but found '<stream end>'",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error at line 3. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 3, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-104418.",
+        "    Details: expected the node content, but found '<stream end>'"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "warnings": [
+      19,
+      2,
+      16,
+      2,
+      1
+    ]
+  },
+  {
+    "name": "the reads of a config.yaml that nobody can read",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ],
+      "errors.log": [],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening",
+        "INFO gateway.run: Starting Hermes Gateway",
+        "INFO gateway.run: Press Ctrl+C to stop"
+      ]
+    },
+    "said": {
+      "stderr": [
+        "Your settings file (HOME/config.yaml) could not be read. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Fix the file permissions or move it aside first. Details: [Errno 13] Permission denied: 'HOME/config.yaml'",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) could not be read. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Fix the file permissions or move it aside first.",
+        "    Details: [Errno 13] Permission denied: 'HOME/config.yaml'"
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "warnings": [
+      19,
+      2,
+      16,
+      2,
+      1
+    ]
+  },
+  {
+    "name": "the reads before a start that a file at the place of the hooks ends",
+    "exit_code": 1,
+    "logs": {
+      "agent.log": [],
+      "errors.log": [],
+      "gateway.log": []
+    },
+    "said": {
+      "stderr": [
+        "Your settings file (HOME/config.yaml) has a formatting error at line 3. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 3, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-104935. Details: expected the node content, but found '<stream end>'",
+        "⚠️  hermes config: Your settings file (HOME/config.yaml) has a formatting error at line 3. Hermes is running on default settings until it is fixed, so none of your saved settings are applied. Open it with `hermes config edit`, fix line 3, then run `hermes config check`. A copy of the broken file was saved to HOME/backups/config/config.yaml.corrupt.20261229-104935.",
+        "    Details: expected the node content, but found '<stream end>'",
+        "⚠ Config issues detected in config.yaml:",
+        "  ✗ Hermes storage is unavailable: Cannot initialize Hermes directory HOME/hooks: [Errno 17] File exists: 'HOME/hooks'. Check the directory/link target, mount availability and access permissions; restore the mount or repair the link before retrying. Hermes has not replaced the link or created its missing target.",
+        "  Run 'hermes doctor' for fix suggestions.",
+        "",
+        "Traceback (most recent call last):",
+        "FileExistsError: [Errno 17] File exists: 'HOME/hooks'",
+        "",
+        "The above exception was the direct cause of the following exception:",
+        "",
+        "Traceback (most recent call last):",
+        "hermes_cli.config_home.HomeInitializationError: Cannot initialize Hermes directory HOME/hooks: [Errno 17] File exists: 'HOME/hooks'. Check the directory/link target, mount availability and access permissions; restore the mount or repair the link before retrying. Hermes has not replaced the link or created its missing target."
+      ],
+      "stdout": []
+    },
+    "ran": null,
+    "left": [],
+    "warnings": [
+      2
+    ]
   }
 ]

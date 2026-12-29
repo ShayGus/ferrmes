@@ -2,27 +2,38 @@
 
 use std::{
     net::SocketAddr,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
 use axum::{
-    Router,
+    Json, Router,
     extract::{
-        ConnectInfo, State, WebSocketUpgrade,
+        ConnectInfo, Request as HttpRequest, State, WebSocketUpgrade,
         ws::{CloseCode, CloseFrame, Message, WebSocket, close_code},
     },
     http::{HeaderMap, StatusCode, header},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
+    serve::{IncomingStream, Listener as AxumListener},
 };
 use futures_util::{Sink, SinkExt, StreamExt, stream::SplitStream};
-use tokio::{sync::mpsc, time::timeout};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    sync::mpsc,
+    time::timeout,
+};
 use tokio_util::sync::CancellationToken;
 
 use super::{
     Gateway, TIME_TO_SAY_GOODBYE,
     outbox::Outbox,
+    plugins::Plugins,
+    python_gate,
     rpc::{Client, Refusal, Request},
     wire::PROTOCOL,
 };
@@ -38,15 +49,120 @@ const MOST_URGENT_REQUESTS: usize = 8;
 /// When there is no room for a request in this time, the gateway ends the connection, as Hermes does.
 const LONGEST_WAIT_FOR_ROOM: Duration = Duration::from_secs(60);
 
-pub(super) fn router(gateway: Arc<Gateway>) -> Router {
+struct Listener {
+    port: TcpListener,
+    hang_up: CancellationToken,
+}
+
+impl AxumListener for Listener {
+    type Io = python_gate::Stream<TcpStream>;
+    type Addr = SocketAddr;
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        let (stream, address) = AxumListener::accept(&mut self.port).await;
+        let stream = python_gate::Stream::new(stream, self.hang_up.clone());
+        (stream, address)
+    }
+
+    fn local_addr(&self) -> std::io::Result<Self::Addr> {
+        self.port.local_addr()
+    }
+}
+
+#[derive(Clone)]
+struct Peer {
+    address: SocketAddr,
+    had_a_request: Arc<AtomicBool>,
+}
+
+impl axum::extract::connect_info::Connected<IncomingStream<'_, Listener>> for Peer {
+    fn connect_info(stream: IncomingStream<'_, Listener>) -> Self {
+        Self {
+            address: *stream.remote_addr(),
+            had_a_request: stream.io().had_a_request(),
+        }
+    }
+}
+
+pub(super) fn start(
+    gateway: Arc<Gateway>,
+    plugins: Arc<Plugins>,
+    listener: TcpListener,
+) -> impl Future<Output = ()> {
+    let shutdown = gateway.hang_up.clone().cancelled_owned();
+    let listener = Listener {
+        port: listener,
+        hang_up: gateway.hang_up.clone(),
+    };
+    let clients = router(gateway, plugins).into_make_service_with_connect_info::<Peer>();
+    let server = axum::serve(listener, clients).with_graceful_shutdown(shutdown);
+    let task = tokio::spawn(async move {
+        if let Err(error) = server.await {
+            tracing::error!(target: "gateway.run", "The network port failed: {error}");
+        }
+    });
+    async move {
+        if let Err(error) = task.await {
+            tracing::error!(target: "gateway.run", "HTTP server task failed: {error}");
+        }
+    }
+}
+
+fn router(gateway: Arc<Gateway>, plugins: Arc<Plugins>) -> Router {
     Router::new()
         .route("/api/ws", get(connect))
+        .layer(middleware::from_fn_with_state(
+            (Arc::clone(&gateway), plugins),
+            admit,
+        ))
         .with_state(gateway)
+}
+
+async fn admit(
+    State((gateway, plugins)): State<(Arc<Gateway>, Arc<Plugins>)>,
+    ConnectInfo(peer): ConnectInfo<Peer>,
+    request: HttpRequest,
+    next: Next,
+) -> Response {
+    peer.had_a_request.store(true, Ordering::Relaxed);
+    let websocket = request
+        .headers()
+        .get(header::UPGRADE)
+        .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"));
+    let state = gateway.runtime_state();
+    if state != "ready" {
+        return if websocket {
+            StatusCode::FORBIDDEN.into_response()
+        } else {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "gateway_not_ready", "state": state})),
+            )
+                .into_response()
+        };
+    }
+    if !websocket {
+        gateway.used.notify_one();
+        if request.method() == axum::http::Method::GET && request.uri().path() == "/api/status" {
+            // Uvicorn cancels a status reader still waiting on the plugin manager after its graceful shutdown window.
+            let shutdown = async {
+                gateway.hang_up.cancelled().await;
+                tokio::time::sleep(TIME_TO_SAY_GOODBYE).await;
+            };
+            tokio::select! {
+                () = plugins.wait_for_reloads() => {}
+                () = shutdown => {
+                    return (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response();
+                }
+            }
+        }
+    }
+    next.run(request).await
 }
 
 async fn connect(
     State(gateway): State<Arc<Gateway>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    ConnectInfo(Peer { address: peer, .. }): ConnectInfo<Peer>,
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
@@ -60,7 +176,7 @@ async fn connect(
     let ticket = upgrade
         .requested_protocols()
         .find_map(|protocol| protocol.to_str().ok()?.strip_prefix(TICKET_PREFIX));
-    if gateway.drain.is_cancelled()
+    if gateway.runtime_state() != "ready"
         || is_browser
         || !is_for_us
         || !ticket.is_some_and(|ticket| gateway.tickets.redeem(ticket))
@@ -150,8 +266,8 @@ async fn send_all(
                 continue;
             }
             let is_answer = frame.is_answer();
-            if let Ok(sent) = timeout(LONGEST_SEND, to_client.send(Message::Text(frame.text))).await
-            {
+            let send = to_client.send(Message::Text(frame.text));
+            if let Some(sent) = python_gate::timeout(LONGEST_SEND, send).await {
                 sent?;
             } else {
                 tracing::warn!(
@@ -391,6 +507,7 @@ mod tests {
 
     use axum::extract::ws::Utf8Bytes;
     use futures_util::sink;
+    use serde_json::{Value, json};
     use tokio::{
         io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
         net::UnixStream,
@@ -470,7 +587,66 @@ mod tests {
         }
     }
 
-    /// `test_progress_then_final_ordering_preserved_on_healthy_socket` in the same file of Hermes.
+    /// C code of a plugin keeps the interpreter lock during an answer. `tests/gateway/hermes/holds.json` has what a
+    /// client of Hermes gets then: the 30 seconds for a send do not run during the 34 seconds of that case. A client
+    /// that takes nothing after them has 30 seconds of its own.
+    #[tokio::test(start_paused = true)]
+    async fn the_time_for_a_send_does_not_run_while_python_is_held() {
+        let answers = include_str!("../../tests/gateway/hermes/holds.json");
+        let answers: Vec<Value> = serde_json::from_str(answers).unwrap();
+        let of_hermes = answers
+            .iter()
+            .find(|answer| answer.get("words").is_some())
+            .unwrap();
+        let held = Duration::from_secs(34);
+        for reads in [true, false] {
+            let outbox = Outbox::default();
+            for number in 0..30 {
+                assert!(publish(&outbox, &format!("word{number}")));
+            }
+            let hang_up = CancellationToken::new();
+            hang_up.cancel();
+            // Less than one word.
+            let (ours, theirs) = tokio::io::duplex(4);
+            let gated = python_gate::Stream::new(ours, CancellationToken::new());
+            let to_client = sink::unfold(gated, async |mut gated, message: Message| {
+                if let Message::Text(text) = message {
+                    let line = format!("{text}\n");
+                    let sent = gated.write_all(line.as_bytes()).await;
+                    sent.map_err(axum::Error::new)?;
+                }
+                Ok::<_, axum::Error>(gated)
+            });
+            let start = tokio::time::Instant::now();
+            let import = python_gate::HookImport::begin();
+            let send = async {
+                let goodbye = send_all(&outbox, &mut Box::pin(to_client), &hang_up, PEER).await;
+                (goodbye.unwrap(), start.elapsed())
+            };
+            let release = async {
+                tokio::time::sleep(held).await;
+                drop(import);
+            };
+            let read = async {
+                let mut lines = BufReader::new(theirs).lines();
+                let mut count = 0;
+                while reads && count < 30 && lines.next_line().await.unwrap().is_some() {
+                    count += 1;
+                }
+                (count, lines)
+            };
+            let ((goodbye, took), (), (count, _connection)) = tokio::join!(send, release, read);
+            if reads {
+                assert_eq!(json!(count), of_hermes["words"]);
+                assert_eq!(of_hermes["close_code"], Value::Null);
+                assert_eq!(goodbye, Some((close_code::RESTART, "")));
+            } else {
+                assert_eq!((goodbye, took), (None, held + LONGEST_SEND));
+            }
+        }
+    }
+
+    /// `test_progress_then_final_ordering_preserved_on_healthy_socket` in `test_ws_send_timeout.py` of Hermes.
     #[tokio::test]
     async fn a_healthy_connection_gets_progress_and_then_the_final_frames() {
         let outbox = Outbox::default();

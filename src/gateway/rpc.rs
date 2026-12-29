@@ -27,6 +27,7 @@ use super::{
     ids::{AdmissionId, Generation, SessionId, SubscriptionId, random_hex},
     outbox::Outbox,
     session::{self, About, MessageOptions, NewMessage, Part, Session},
+    settings_reads::Moment,
     stopping::whole_number,
     storage::StorageError,
     text::WireText,
@@ -699,7 +700,13 @@ impl Client {
         if self.gateway.drain.is_cancelled() {
             return Err(Refusal::Draining);
         }
-        let config = self.gateway.read_settings().await?;
+        let config = match self.gateway.read_settings().await {
+            Ok(config) => config,
+            Err(error) => {
+                self.gateway.reads.at(Moment::NewChat).await;
+                return Err(error.into());
+            }
+        };
         // The person sees a problem with the model server as the answer to the first message.
         let route = config
             .route(params.model.as_deref())
@@ -993,6 +1000,7 @@ mod tests {
         ids::random_hex,
         llm::LlmClient,
         ownership::Ownership,
+        settings_reads::SettingsReads,
         storage::Storage,
         tickets::Tickets,
     };
@@ -1016,6 +1024,13 @@ mod tests {
                 shown_home: String::new(),
             }),
             ownership: Ownership::claim(&home).unwrap(),
+            reads: Arc::new(SettingsReads {
+                home: home.path().to_owned(),
+                env: Arc::default(),
+                is_only_for_chats: false,
+                has_idle_exit: false,
+                window: None,
+            }),
             home,
             is_only_for_chats: false,
             supervisor: None,
@@ -1031,6 +1046,7 @@ mod tests {
             refused: Mutex::default(),
             used: Notify::new(),
             ending: std::sync::OnceLock::new(),
+            runtime_ready: tokio::sync::SetOnce::new_with(Some(())),
             patience: Patience {
                 drain: Duration::ZERO,
                 restart_warning: Duration::ZERO,
@@ -1465,7 +1481,7 @@ mod tests {
                 disk.accept();
             }
             let begin = tokio::time::Instant::now();
-            gateway.stop(Ending::Signal).await;
+            gateway.stop(Ending::Signal, std::future::ready(())).await;
             assert!(gateway.turns.is_empty());
             let log = disk.log();
             assert_eq!(log.contains(WARNING), warns, "{log}");

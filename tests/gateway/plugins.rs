@@ -43,10 +43,19 @@ const REST_OF_THE_START: Duration = Duration::from_secs(20);
 const AT_THE_SAME_TIME: usize = 8;
 
 /// Ticket ferrmes-1ca.2: the gateway loads plugins at the moment when Hermes does, with the same lines in each log. Ticket
-/// ferrmes-1ca.12: they get the settings that count for this gateway, and write them back as Hermes does.
+/// ferrmes-1ca.12: they get the settings that count for this gateway, and write them back as Hermes does. Ticket
+/// ferrmes-1ca.2.5: each read of the settings warns of a damaged copy, and the gateway reads them as often as Hermes.
 #[tokio::test]
 async fn the_gateway_starts_plugins_as_in_hermes() {
-    let cases = cases("plugins", include_str!("hermes/plugins.json"));
+    // ferrmes has no `hermes pm`, so it names a command that it has.
+    let answers = include_str!("hermes/plugins.json");
+    let advice = "run hermes pm repair, then";
+    assert!(answers.contains(advice));
+    let answers = answers.replace(
+        advice,
+        "install it again with hermes plugins install --force, then",
+    );
+    let cases = cases("plugins", &answers);
     let compared =
         stream::iter(&cases).for_each_concurrent(AT_THE_SAME_TIME, async |(case, expected)| {
             let expected = without_copies(expected);
@@ -147,7 +156,7 @@ async fn run(case: &Value, expected: &Value) -> Value {
     let (output, errors) = (folder.path().join("output"), folder.path().join("errors"));
     wait_until_settled(&prepared.home, case).await;
     let process = prepared
-        .command(None, None)
+        .command(case.get("options"), None)
         .stdout(fs::File::create(&output).unwrap())
         .stderr(fs::File::create(&errors).unwrap())
         .spawn()
@@ -157,8 +166,11 @@ async fn run(case: &Value, expected: &Value) -> Value {
         let names = case[name].as_array().into_iter().flatten();
         names.map(|name| as_str(name).to_owned()).collect()
     };
+    let colors = regex::Regex::new(r"\x1b\[[0-9;]*m").unwrap();
     let read = |path: &Path| {
         let text = fs::read_to_string(path).unwrap_or_default();
+        // The oracle takes them away too.
+        let text = colors.replace_all(&text, "");
         text.replace(prepared.home.to_str().unwrap(), "HOME")
             .replace(&number, "PID")
     };
@@ -190,6 +202,9 @@ async fn run(case: &Value, expected: &Value) -> Value {
         if case.get("reads").is_some() {
             found["files"] = files_in(&prepared.home, names("reads"));
         }
+        if case.get("warnings").is_some() {
+            found["warnings"] = warnings_by_moment(&prepared.home);
+        }
         found
     };
     let mut gateway = Gateway::of(folder, prepared.home.clone(), process);
@@ -212,11 +227,12 @@ async fn run(case: &Value, expected: &Value) -> Value {
         // The gateway serves its clients while the last search for plugins still runs. When something is missing after
         // the time for it, the comparison shows what.
         let end = Instant::now() + REST_OF_THE_START;
+        let before_the_stop = without_the_stop(expected);
         let is_missing = || {
             let found = found();
-            ["logs", "left", "files"]
+            ["logs", "left", "files", "warnings"]
                 .iter()
-                .any(|part| found[part] != expected[part])
+                .any(|part| found[part] != before_the_stop[part])
         };
         while is_missing() && Instant::now() < end {
             tokio::time::sleep(A_MOMENT * 10).await;
@@ -235,6 +251,15 @@ async fn run(case: &Value, expected: &Value) -> Value {
     }
     add_what_the_home_has(&mut found, &gateway, case);
     found
+}
+
+/// The answer while the gateway still runs.
+fn without_the_stop(expected: &Value) -> Value {
+    let mut expected = expected.clone();
+    if let Some(warnings) = expected["warnings"].as_array_mut() {
+        warnings.pop();
+    }
+    expected
 }
 
 /// The rights and the text of each of these files that is there.
@@ -279,6 +304,25 @@ fn state_at_the_end(gateway: &Gateway) -> Value {
         "exit_reason": state["exit_reason"],
         "has_pid_file": gateway.home().join("gateway.pid").exists(),
     })
+}
+
+/// How many warnings about a damaged copy the log has before each of these lines, and after the last one that is there.
+/// The oracle has the same function.
+fn warnings_by_moment(home: &Path) -> Value {
+    let mut moments = START_LINES[..3]
+        .iter()
+        .chain([&"INFO gateway.run: Stopping gateway"])
+        .peekable();
+    let mut counts = vec![0];
+    let log = fs::read_to_string(home.join("logs/agent.log")).unwrap_or_default();
+    for line in log.lines() {
+        if moments.next_if(|moment| line.contains(**moment)).is_some() {
+            counts.push(0);
+        } else if line.contains("WARNING hermes_cli.config_backups: Last-known-good backup") {
+            *counts.last_mut().unwrap() += 1;
+        }
+    }
+    json!(counts)
 }
 
 /// The copies of a good `config.yaml`, and the warnings about damaged ones. The oracle has the same function.
@@ -527,45 +571,6 @@ fn event_of(line: &str) -> Option<(&str, &str)> {
     chrono::NaiveDateTime::parse_from_str(time.trim_end(), "%Y-%m-%d %H:%M:%S,%3f").ok()?;
     let (head, _) = event.split_once(": ")?;
     Some((event, head.rsplit_once(' ')?.1))
-}
-
-/// Ticket ferrmes-1ca.2: a plugin that works for a long time does not stop the other work of the gateway, and not its end.
-/// This one never gives Python to another thread, because the search of a pattern in C does not.
-#[tokio::test]
-async fn a_plugin_that_holds_python_does_not_stop_the_gateway() {
-    let plugin = r#"
-import os, re, threading, time
-from pathlib import Path
-
-home = Path(os.environ["HERMES_HOME"])
-
-
-def work():
-    while not (home / "gateway.sock").exists():
-        time.sleep(0.05)
-    (home / "holds").touch()
-    re.match("(a+)+$", "a" * 60 + "b")
-    (home / "ended").touch()
-
-
-def register(ctx):
-    threading.Thread(target=work).start()
-"#;
-    let case = json!({
-        "config": format!("{CONFIG}plugins: {{enabled: [busy]}}\n"),
-        "files": {"plugins/busy/plugin.yaml": "name: busy\n", "plugins/busy/__init__.py": plugin},
-    });
-    let folder = tempfile::tempdir().unwrap();
-    let prepared = Case::prepare(&case, folder.path());
-    let process = prepared.command(None, None).spawn().unwrap();
-    let mut gateway = Gateway::of(folder, prepared.home.clone(), process);
-    wait_for_the_file(&gateway.home().join("holds")).await;
-    let mut client = gateway.connect().await;
-    client.new_chat().await;
-    client.close().await;
-    gateway.send_signal(Signal::TERM);
-    assert_eq!(gateway.wait().await.code(), Some(1));
-    assert!(!gateway.home().join("ended").exists());
 }
 
 /// Intent: a plugin changes `os.environ` in Hermes at any time. Before glibc 2.41, `setenv` can free the text that `getenv` of

@@ -1,0 +1,422 @@
+=== an own file has the name of a module of Hermes
+--- registry.py
+registry = {}
+--- load_config.py
+def load_config():
+    return {}
+--- utils.py
+def safe_json_loads(text):
+    return {}
+--- __init__.py
+from tools.registry import registry  # missing tools.registry.registry
+from hermes_cli.config import load_config  # missing hermes_cli.config.load_config
+from utils import safe_json_loads  # missing utils.safe_json_loads
+from .registry import registry as own_registry
+from .load_config import load_config as own_load_config
+from hermes_constants import get_hermes_home
+
+=== a program of the plugin finds its own files first
+--- scripts/utils.py
+def safe_json_loads(text):
+    return {}
+--- scripts/sync.py
+from utils import safe_json_loads
+from utils import content_digest  # missing utils.content_digest
+if __name__ == "__main__":
+    safe_json_loads("{}")
+--- jobs/utils.py
+logger = None
+--- jobs/worker.py
+from utils import logger
+--- __init__.py
+def register(ctx):
+    pass
+
+=== a plugin puts its folder into the path of Python
+--- lib/utils.py
+def safe_json_loads(text):
+    return {}
+--- __init__.py
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent / "lib"))
+from utils import safe_json_loads
+from tools.registry import registry  # missing tools.registry.registry
+
+=== a missing name that the plugin reads from its module
+--- __init__.py
+import gateway.run
+import hermes_cli.config as settings
+from hermes_cli import config
+from importlib import import_module
+NAME = settings.load_config().get("name")  # missing hermes_cli.config.load_config
+HOME = settings.get_config_path()
+gateway.run.GatewayRunner  # missing gateway.run.GatewayRunner
+import_module("hermes_cli.config").save_config({})  # missing hermes_cli.config.save_config
+def timezone():
+    return config.load_config().get("timezone")  # missing hermes_cli.config.load_config
+def later(config):
+    return config.load_config()
+def newest():
+    if hasattr(config, "load_config_of_a_later_version"):
+        return config.path_of_a_later_version  # not in Hermes hermes_cli.config.path_of_a_later_version
+
+=== a helper gets ctx
+--- __init__.py
+from . import commands, hooks
+from .hooks import add_hooks as more_hooks
+def _tools(plugin, *, name):
+    plugin.register_tool(name, None, None, None)  # missing ctx.register_tool
+def _unused(ctx):
+    ctx.register_tool("never")
+def _state(service):
+    service.inject_message("no ctx")
+def register(ctx):
+    _tools(ctx, name="calendar")
+    commands.add(to=ctx)
+    more_hooks(ctx)
+    _state(object())
+--- commands.py
+def add(to):
+    to.register_command("calendar", print)  # missing ctx.register_command
+--- hooks.py
+def add_hooks(ctx):
+    ctx.register_hook("pre_tool_call", print)
+    ctx.register_skill("calendar", "SKILL.md")  # missing ctx.register_skill
+
+=== register is in another file
+--- __init__.py
+from .main import register
+--- main.py
+def register(ctx):
+    ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+
+=== register is a name for a function of another file
+--- __init__.py
+from .plugin import *
+register = setup
+--- plugin/__init__.py
+from .main import start as setup
+--- plugin/main.py
+def start(ctx):
+    ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+
+=== register has a decorator and stands below an if
+--- __init__.py
+import functools
+import sys
+def once(function):
+    return functools.wraps(function)(function)
+if sys.platform == "win32":
+    @once
+    def register(ctx):
+        ctx.register_command("calendar", print)  # missing ctx.register_command
+else:
+    @once
+    def register(ctx):
+        ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+
+=== other names for ctx
+--- __init__.py
+def register(ctx):
+    api = same = ctx
+    api.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+    same.register_command("calendar", print)  # missing ctx.register_command
+    api = object()
+    api.register_skill("calendar")
+    def on_start(**event):
+        ctx.inject_message("ready")  # missing ctx.inject_message
+    ctx.register_hook("on_session_start", on_start)
+    ctx.register_hook("on_session_end", lambda **event: ctx.dispatch_tool("calendar"))  # missing ctx.dispatch_tool
+    [ctx.register_platform(name) for name in ("one", "two")]  # missing ctx.register_platform
+    {ctx.register_locale for ctx in (object(), object())}
+    getattr(ctx, "register_tts_provider", None)  # missing ctx.register_tts_provider
+    ctx.llm = None
+    ctx.llm.complete("a value of the plugin")
+
+=== a loop gives ctx to each helper
+--- __init__.py
+def _tools(ctx):
+    ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+def _commands(ctx):
+    ctx.register_command("calendar", print)  # missing ctx.register_command
+def register(ctx):
+    for add in (_tools, _commands):
+        add(ctx)
+
+=== a class keeps ctx
+--- __init__.py
+from functools import partial
+class Base:
+    def __init__(self, name, ctx):
+        ctx.register_locale(name)  # missing ctx.register_locale
+    def send(self, text):
+        self._ctx.inject_message(text)  # missing ctx.inject_message
+class Calendar(Base):
+    def __init__(self, ctx, name):
+        self._ctx = ctx
+        self.name = name
+        self.name.register_tool("a text")
+        super().__init__(name, ctx)
+    def add_tools(self):
+        self._ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+    @classmethod
+    def of(cls, ctx):
+        ctx.register_skill("calendar")  # missing ctx.register_skill
+        return cls(ctx, "calendar")
+    @staticmethod
+    def add_commands(ctx):
+        ctx.register_command("calendar", print)  # missing ctx.register_command
+def _on_start(ctx, **event):
+    ctx.dispatch_tool("calendar")  # missing ctx.dispatch_tool
+def register(ctx):
+    calendar = Calendar.of(ctx)
+    calendar.add_tools()
+    calendar.add_commands(ctx)
+    ctx.register_hook("on_session_start", partial(_on_start, ctx))
+
+=== another own file keeps ctx
+--- state.py
+ctx = None
+def add_tools():
+    ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+--- __init__.py
+from . import state
+_ctx = None
+def _on_start(**event):
+    _ctx.inject_message("ready")  # missing ctx.inject_message
+    state.ctx.register_skill("calendar", "SKILL.md")  # missing ctx.register_skill
+def register(ctx):
+    global _ctx
+    _ctx = state.ctx = ctx
+    state.add_tools()
+
+=== code after a way out
+--- __init__.py
+from contextlib import suppress
+def _name(ctx):
+    with suppress(OSError):
+        return open("name").read()
+    ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+def _try(ctx):
+    try:
+        return open("name").read()
+    except OSError:
+        raise
+    finally:
+        ctx.register_skill("calendar", "SKILL.md")  # missing ctx.register_skill
+def _loop(ctx):
+    for path in ("one", "two"):
+        if path == "two":
+            api = ctx
+            break
+    api.register_command("calendar", print)  # missing ctx.register_command
+def register(ctx):
+    _name(ctx), _try(ctx), _loop(ctx)
+
+=== a value that both ways of an if can give
+--- __init__.py
+import sys
+from hermes_cli import config
+def register(ctx):
+    if sys.platform == "win32":
+        api = None
+    else:
+        api = ctx
+    api.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+    if api is None:
+        config = {}
+        return
+    config.load_config
+
+=== the plugin imports files with the names of tests
+--- __init__.py
+from . import test_mode
+from .test.server import start
+--- test_mode.py
+from hermes_cli.config import load_config  # missing hermes_cli.config.load_config
+--- test/__init__.py
+from tools.registry import registry  # missing tools.registry.registry
+--- test/server.py
+def start():
+    from utils import safe_json_loads  # missing utils.safe_json_loads
+--- test/test_server.py
+from hermes_cli.config import save_config
+--- tests/conftest.py
+import sys
+sys.path.insert(0, ".")
+from hermes_cli.config import save_config
+--- calendar_test.py
+from hermes_cli.config import save_config
+
+=== an import with the names in a list
+--- __init__.py
+config = __import__("hermes_cli.config", fromlist=["get_config_path", "load_config"])  # missing hermes_cli.config.load_config
+config.save_config({})  # missing hermes_cli.config.save_config
+__import__("hermes_cli.config").config.save_config({})  # missing hermes_cli.config.save_config
+
+=== a handler that raises catches nothing
+--- __init__.py
+import contextlib
+from contextlib import suppress
+try:
+    from hermes_cli.config import load_config  # missing hermes_cli.config.load_config
+except ImportError as error:
+    raise RuntimeError("calendar needs a newer Hermes") from error
+try:
+    from hermes_cli.config import save_config  # missing hermes_cli.config.save_config
+except ImportError:
+    print("calendar cannot save")
+    raise
+try:
+    from tools.registry import registry  # caught tools.registry.registry
+except ImportError as error:
+    if "registry" not in str(error):
+        raise
+try:
+    try:
+        from utils import safe_json_loads  # caught utils.safe_json_loads
+    except ImportError as error:
+        raise RuntimeError("calendar needs a newer Hermes") from error
+except RuntimeError:
+    safe_json_loads = None
+try:
+    try:
+        from utils import content_digest  # missing utils.content_digest
+    except ImportError as error:
+        raise RuntimeError("calendar needs a newer Hermes") from error
+except ImportError:
+    content_digest = None
+with suppress(ImportError):
+    from gateway.run import GatewayRunner  # caught gateway.run.GatewayRunner
+with contextlib.suppress(OSError):
+    from gateway.run import GatewayRunner  # missing gateway.run.GatewayRunner
+try:
+    from hermes_cli.config import load_config  # caught hermes_cli.config.load_config
+except (AttributeError, ImportError):
+    load_config = None
+
+=== a computed name of the plugin itself
+--- __init__.py
+import importlib
+from importlib import import_module
+for name in ("month", "week"):
+    importlib.import_module(f".{name}", __package__)
+    import_module("." + name, package=__name__)
+    import_module(f"{__package__}.{name}")
+    import_module(__name__ + "." + name)
+    import_module("ics.%s" % name)
+    import_module(f"hermes_cli.{name}")  # computed
+    import_module("%s.api" % name)  # computed
+    import_module(name)  # computed
+views = import_module(".views", __package__)
+import_module(".config", "hermes_cli").load_config()  # missing hermes_cli.config.load_config
+def register(ctx):
+    views.add(ctx)
+--- views.py
+def add(ctx):
+    ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+
+=== a handler that ends the program, and a name for the errors
+--- errors.py
+MISSING = (ImportError, AttributeError)
+--- __init__.py
+import sys
+from contextlib import suppress
+from .errors import MISSING
+OLD_HERMES = (ImportError, AttributeError)
+try:
+    from hermes_cli.config import load_config  # missing hermes_cli.config.load_config
+except ImportError:
+    print("calendar needs a newer Hermes")
+    sys.exit(1)
+try:
+    from hermes_cli.config import save_config  # missing hermes_cli.config.save_config
+except ImportError:
+    with open("log") as _:
+        raise
+try:
+    from tools.registry import registry  # caught tools.registry.registry
+except ImportError:
+    if len(sys.argv) > 1:
+        sys.exit(1)
+try:
+    from gateway.run import GatewayRunner  # caught gateway.run.GatewayRunner
+except OLD_HERMES:
+    GatewayRunner = None
+try:
+    from utils import content_digest  # caught utils.content_digest
+except MISSING:
+    content_digest = None
+with suppress(*OLD_HERMES):
+    from utils import safe_json_loads  # caught utils.safe_json_loads
+
+=== steps with names in a tuple of the module
+--- __init__.py
+from hermes_cli import config
+def _tools(ctx):
+    ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+def _commands(ctx):
+    ctx.register_command("calendar", print)  # missing ctx.register_command
+def _skills(ctx):
+    ctx.register_skill("calendar", "SKILL.md")  # missing ctx.register_skill
+STEPS = (("tools", _tools), ("commands", _commands))
+MORE = [*STEPS, ("config", config)]
+def _pair(ctx):
+    return "calendar", ctx
+def register(ctx):
+    for label, step in STEPS:
+        label.title()
+        step(ctx)
+    for label, module in MORE:
+        label.no_name_of_a_module()
+        module.no_name_of_hermes  # not in Hermes hermes_cli.config.no_name_of_hermes
+    name, api = _pair(ctx)
+    name.media
+    api.inject_message("ready")  # missing ctx.inject_message
+    for step in {"skills": _skills}:
+        step(ctx)
+    {"skills": _skills}["skills"](ctx)
+
+=== ctx in keywords and in a dictionary
+--- __init__.py
+_STATE = {}
+def _project(ctx=None):
+    return ctx.state  # missing ctx.state
+def _project_or_error(**kwargs):
+    return _project(kwargs.get("ctx"))
+def _status(args, **kwargs):
+    kwargs["other"].llm
+    return _project_or_error(**kwargs)
+def _wire(name, *parts):
+    parts[0].register_locale(name)  # missing ctx.register_locale
+    parts[1].register_platform(name)
+def _on_start(**event):
+    _STATE["ctx"].inject_message("ready")  # missing ctx.inject_message
+    for value in _STATE.values():
+        value.dispatch_tool("calendar")  # missing ctx.dispatch_tool
+def register(ctx):
+    _STATE["ctx"] = ctx
+    _status({}, ctx=ctx, other=object())
+    _wire("calendar", ctx, object())
+
+=== a property and a partial give ctx
+--- __init__.py
+import functools
+class Calendar:
+    def __init__(self, ctx):
+        self._ctx = ctx
+    @property
+    def ctx(self):
+        return self._ctx
+    @functools.cached_property
+    def api(self):
+        return self._ctx
+    def start(self):
+        self.ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
+        self.api.register_command("calendar", print)  # missing ctx.register_command
+def _setup(name, ctx):
+    name.media
+    ctx.register_skill(name, "SKILL.md")  # missing ctx.register_skill
+    Calendar(ctx).start()
+register = functools.partial(_setup, "calendar")

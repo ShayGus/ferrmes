@@ -49,12 +49,17 @@ fn python_of_an_environment_starts_once() {
         ask("__import__('sqlite3').sqlite_version"),
         rusqlite::version()
     );
-    // Python 3.14.6 of uv answers 0.
+    let hermes: Value =
+        serde_json::from_str(include_str!("../../plugins/tests/hermes/runtime.json")).unwrap();
+    assert_eq!(
+        ask("__import__('platform').python_version()"),
+        hermes["python"].as_str().unwrap()
+    );
     assert_eq!(
         ask(
             "str(__import__('sqlite3').connect(':memory:').execute('PRAGMA foreign_keys').fetchone()[0])"
         ),
-        "0"
+        hermes["foreign_keys"].to_string()
     );
     // Another thread reaches Python while the thread that started it waits.
     std::thread::spawn(|| Python::attach(|_| ()))

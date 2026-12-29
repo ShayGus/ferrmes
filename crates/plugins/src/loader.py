@@ -28,6 +28,7 @@ from pathlib import Path
 import ferrmes_plugin_catalog as catalog
 import ferrmes_plugin_manifests as manifests
 from ferrmes_library import MissingName
+from ferrmes_missing_names import MISSING_CONTEXT, missing_names
 from ferrmes_plugin_activation import activation_summaries, dependency_blocked_summaries
 from ferrmes_plugin_manager import (
     LOADS, Key, LoadedPlugin, PluginManager, Table, discover_at_start, get_plugin_manager, home_scope, shown, with_home)
@@ -55,90 +56,16 @@ PARENT = "hermes_plugins"
 # The home that has the short name of a module. Another home with a plugin of the same name gets a longer one.
 _BARE_MODULE_SCOPE: dict[str, str] = {}
 _MODULE_NAMESPACE_LOCK = threading.Lock()
-# What a plugin can use in Hermes and not here. Its error says so. An AttributeError would look like a fault of the plugin.
-MISSING = frozenset("""
-    _MCP_RESULT_CHAR_CAP _fork_tool_names _gateway_injection_allowed _granted_in_own_home _llm _manager _mcp_allowlist
-    _mcp_envelope _own_tool_names _refuse _register_entry _register_scoped_provider _staged _tool_override_allowed _track
-    _track_callback _track_mapping_entry _track_replacement _wrong_type
-    active_clients apost_card apost_message ask_choice call_mcp cron_agent_scheduling_allowed cron_delivery_platforms
-    current_cron_execution delegation_backends dispatch_tool emit emit_to_session fork_origin fork_session
-    in_delegated_child inject_message llm media platform_actions post_card post_message redact_text
-    register_approval_transport register_automation_blueprint register_auxiliary_task register_browser_page_backend
-    register_browser_provider register_cli_command register_command register_context_engine register_context_reference
-    register_dashboard_auth_provider register_delegation_provider register_idle_task register_image_gen_provider
-    register_locale register_locale_dir register_login_backend register_memory_provider register_platform
-    register_platform_handler register_redaction_patterns register_rpc register_secret_source register_session_env
-    register_skill register_slack_action_handler register_subagent_observer register_system_prompt_section
-    register_telegram_handler register_terminal_environment_provider register_tool register_transcription_provider
-    register_tts_provider register_video_gen_provider register_web_search_provider request_client session_cwd
-    session_source session_surface session_viewers side_question spawn_task state subagent_lifecycle subscribe
-    turn_client turn_origin webhook_delivery_platforms
-""".split())
 
 
-# These libraries write too much, so Hermes takes only their warnings: `_NOISY_LOGGERS` in hermes_logging.py.
-NOISY_LOGGERS = """
-    openai openai._base_client httpx httpx2 httpcore asyncio hpack hpack.hpack grpc modal urllib3 urllib3.connectionpool
-    websockets charset_normalizer markdown_it
-""".split()
-# The number and the name of the level, the name of the logger, the text, and the lines below it.
-Write = Callable[[int, str, str, str, str], None]
-
-
-class LogHandler(logging.Handler):
-    def __init__(self, write: Write):
-        super().__init__()
-        self.write = write
-
-    def emit(self, record: logging.LogRecord) -> None:
-        try:
-            self.write(record.levelno, record.levelname, record.name.removeprefix("hermes_agent."),
-                       record.getMessage(), details(record))
-        except Exception:  # A value can fail or have no UTF-8 form. Hermes prints that error, and its log has no such line.
-            self.handleError(record)
-
-
-def details(record: logging.LogRecord) -> str:
-    """The error and the place in the code that belong to a line of the log, as `logging.Formatter` writes them."""
-    lines = logging.Formatter()
-    error = record.exc_text or (lines.formatException(record.exc_info) if record.exc_info else "")
-    place = lines.formatStack(record.stack_info) if record.stack_info else ""
-    return "\n".join(filter(None, (error, place)))
-
-
-def connect(command: list[str], level: int, write: Write) -> None:
-    """Gives this Python what a program of Hermes has at its start: the command line and the log."""
+def connect(command: list[str]) -> None:
+    """Gives this Python the command line and the streams of a gateway of Hermes. The log is there already."""
     sys.argv = command
-    root = logging.getLogger()
-    root.addHandler(LogHandler(write))
-    root.setLevel(level)
-    for name in NOISY_LOGGERS:
-        logging.getLogger(name).setLevel(logging.WARNING)
-    if _PLUGINS_DEBUG:
-        show_all_lines()
-    # Hermes: _line_buffer_piped_stdout in hermes_logging.py. A program without a stdout has None here.
-    if sys.stdout is not None and not sys.stdout.line_buffering:
-        with suppress(OSError, ValueError):
-            sys.stdout.reconfigure(line_buffering=True)
     # Hermes: tools/skills_sync.py, which the gateway imports at its start. A character without a UTF-8 form becomes `?`.
     for stream in (sys.stdout, sys.stderr):
         if stream is not None:
             with suppress(OSError, ValueError):
                 stream.reconfigure(encoding="utf-8", errors="replace")
-
-
-def show_all_lines() -> None:
-    """With `HERMES_PLUGINS_DEBUG=1`, a person who writes a plugin sees on stderr what the loader does.
-
-    Hermes: _install_plugin_debug_handler in hermes_cli/plugins.py.
-    """
-    handler = logging.StreamHandler(sys.stderr)
-    handler.setLevel(logging.DEBUG)
-    handler.setFormatter(logging.Formatter("[plugins] %(levelname)s %(message)s"))
-    logger.addHandler(handler)
-    logger.setLevel(logging.DEBUG)
-    logger.propagate = True
-    logger.debug("HERMES_PLUGINS_DEBUG=1 — verbose plugin discovery logging enabled")
 
 
 def flush() -> None:
@@ -224,7 +151,7 @@ class PluginContext:
         self._load_abandoned = False
 
     def __getattr__(self, name: str) -> object:
-        if name in MISSING:
+        if name in MISSING_CONTEXT:
             raise MissingName(f"hermes_cli.plugins_context.PluginContext.{name}")
         raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}", name=name, obj=self)
 
@@ -461,6 +388,9 @@ class Load:
             if not is_built_in and not has_grant(self.context.plugin_id):
                 log_refusal(self.context.plugin_id, "tools.override")
             self.needs_own_process = not is_built_in and runs_in_own_process()
+            if not self.needs_own_process:
+                # The load deadline is for import and register(), not for the diagnostic scan.
+                _warn_before_load(manifest)
 
     def run_in_thread(self, name: str) -> bool:
         """Runs the code of the plugin in a thread that is only for it. False: it has no `register`."""
@@ -536,6 +466,28 @@ class Load:
         self.manager.plugins[self.context.plugin_id] = self.loaded
 
 
+def _warn_missing_names(manifest: PluginManifest, *source: Path | str) -> None:
+    for line in missing_names(*source):
+        logger.warning("Plugin '%s': %s", manifest_key(manifest), line)
+
+
+def _warn_before_load(manifest: PluginManifest) -> None:
+    if manifest.source != "entrypoint":
+        path = Path(manifest.path)
+        if (path / "__init__.py").is_file():
+            _warn_missing_names(manifest, path)
+        return
+    module, _, function = (part.strip() for part in manifest.path.partition("[")[0].partition(":"))
+    # Use discovery's source lookup. Looking up a dotted spec directly would import its parent package.
+    with suppress(ImportError, AttributeError, OSError, TypeError, ValueError):
+        origin = manifests._resolve_module_origin(module)
+        if origin and origin.endswith(".py"):
+            path = Path(origin)
+            parents = module.count(".") + (path.name == "__init__.py")
+            folder = path.parents[parents - 1] if parents else path.parent
+            _warn_missing_names(manifest, folder if parents else path, path.relative_to(folder), function)
+
+
 def _load_entrypoint_module(manifest: PluginManifest) -> object:
     """Hermes: hermes_cli/plugins_loader.py."""
     for ep in importlib.metadata.entry_points().select(group=ENTRY_POINTS_GROUP):
@@ -563,6 +515,7 @@ def _register_client_tools(manifest: PluginManifest, manager: PluginManager) -> 
             "those tools will not be available in CLI/TUI sessions.", key, declared,
         )
         return
+    _warn_before_load(manifest)
     try:
         module = _load_directory_module(manifest, manager.scope_key)
         register_tools = getattr(importlib.import_module(f"{module.__name__}.tools"), "register_tools", None)

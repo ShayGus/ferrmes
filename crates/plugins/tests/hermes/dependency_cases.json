@@ -1,0 +1,2264 @@
+{
+ "admission": {
+  "accepts": {
+   "for-all": [
+    null,
+    {
+     "disabled": [],
+     "enabled": [
+      "for-all"
+     ]
+    },
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-2.0",
+     "fixture_extra-1.0"
+    ]
+   ],
+   "group/inner": [
+    null,
+    {
+     "disabled": [],
+     "enabled": [
+      "group/inner"
+     ]
+    },
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-1.0"
+    ]
+   ],
+   "groups": [
+    null,
+    {
+     "disabled": [],
+     "enabled": [
+      "groups"
+     ]
+    },
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-2.0"
+    ]
+   ],
+   "invented": [
+    null,
+    {
+     "disabled": [],
+     "enabled": [
+      "invented"
+     ]
+    },
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-1.0"
+    ]
+   ],
+   "legacy": [
+    null,
+    {
+     "disabled": [],
+     "enabled": [
+      "legacy"
+     ]
+    },
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-1.0"
+    ]
+   ],
+   "marker": [
+    null,
+    {
+     "disabled": [],
+     "enabled": [
+      "marker"
+     ]
+    },
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-2.0"
+    ]
+   ],
+   "modern": [
+    null,
+    {
+     "disabled": [],
+     "enabled": [
+      "modern"
+     ]
+    },
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-1.0"
+    ]
+   ],
+   "of-hermes": [
+    null,
+    {
+     "disabled": [],
+     "enabled": [
+      "of-hermes"
+     ]
+    },
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-1.0"
+    ]
+   ],
+   "own-extra": [
+    null,
+    {
+     "disabled": [],
+     "enabled": [
+      "own-extra"
+     ]
+    },
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_extra-1.0"
+    ]
+   ],
+   "sources": [
+    null,
+    {
+     "disabled": [],
+     "enabled": [
+      "sources"
+     ]
+    },
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_vendored-1.0"
+    ]
+   ]
+  },
+  "after_the_config_changed": {
+   "other key": [
+    [
+     "SelectionRaced",
+     "Plugin configuration changed since this selection was read; retry."
+    ],
+    "answer: kept\nplugins:\n  enabled: []\n",
+    null
+   ],
+   "other key, again": [
+    null,
+    {
+     "disabled": [],
+     "enabled": [
+      "alpha"
+     ]
+    },
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-1.0"
+    ]
+   ],
+   "selection": [
+    [
+     "SelectionRaced",
+     "Plugin configuration changed since this selection was read; retry."
+    ],
+    "plugins:\n  enabled: [other]\n",
+    null
+   ],
+   "selection, again": [
+    null,
+    {
+     "disabled": [],
+     "enabled": [
+      "alpha",
+      "other"
+     ]
+    },
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-1.0"
+    ]
+   ]
+  },
+  "refuses": [
+   {
+    "bad-python": [
+     "AdmissionRefused",
+     "venv: uv lock exited 2: ... — retry, or run `hermes pm doctor`"
+    ],
+    "misfit": [
+     "AdmissionRefused",
+     "Plugin 'misfit' requires hermes >=999, running 1.0.8"
+    ],
+    "new-manifest": [
+     "AdmissionRefused",
+     "Plugin 'new-manifest' requires manifest_version 999, but this installer only supports up to 2."
+    ],
+    "newer-agent": [
+     "AdmissionRefused",
+     "Plugin 'newer-agent' requires hermes-agent>=999, running 1.0.8"
+    ],
+    "not-a-list": [
+     "AdmissionRefused",
+     "invalid python_dependencies: HOME/plugins/not-a-list/plugin.yaml"
+    ],
+    "not-a-name": [
+     "AdmissionRefused",
+     "Expected semicolon (after name with no version specifier) or end\n    no name @@@\n       ^"
+    ],
+    "not-toml": [
+     "AdmissionRefused",
+     "Expected ']' at the end of a table declaration (at line 1, column 9)"
+    ],
+    "not-yaml": [
+     "AdmissionRefused",
+     "Could not read plugin manifest HOME/plugins/not-yaml/plugin.yaml: while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"<unicode string>\", line 2, column 1:\n    \n    ^ (line: 2)"
+    ],
+    "old-python": [
+     "AdmissionRefused",
+     "venv: uv lock exited 2: ... — retry, or run `hermes pm doctor`"
+    ]
+   },
+   [
+    "venv",
+    "lock",
+    "venv",
+    "lock"
+   ]
+  ],
+  "while_a_config_appears": [
+   [
+    "SelectionRaced",
+    "plugin configuration changed while preparing publication; retry"
+   ],
+   "model: theirs\n"
+  ],
+  "while_another_installs": [
+   [
+    "InstallError",
+    "venv: another Hermes process is installing dependencies (waited 0s) — retry in a moment, or run `hermes pm install` to install explicitly"
+   ],
+   null,
+   [
+    "fixture_all-1.0",
+    "fixture_base-1.0",
+    "fixture_core-1.0",
+    "fixture_dep-1.0"
+   ]
+  ],
+  "while_the_config_changes": {
+   "own other key": [
+    null,
+    "answer: kept\nplugins:\n  enabled:\n    - alpha\n  disabled: []\n",
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-1.0"
+    ]
+   ],
+   "own provider": [
+    [
+     "SelectionRaced",
+     "plugin configuration changed while preparing publication; retry"
+    ],
+    "memory:\n  provider: other\nplugins:\n  enabled: []\n",
+    null
+   ],
+   "own selection": [
+    [
+     "SelectionRaced",
+     "plugin configuration changed while preparing publication; retry"
+    ],
+    "plugins:\n  enabled: [other]\n",
+    null
+   ],
+   "second other key": [
+    null,
+    "answer: kept\nplugins:\n  enabled: []\n",
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-1.0"
+    ]
+   ],
+   "second selection": [
+    [
+     "SelectionRaced",
+     "plugin configuration changed while preparing publication; retry"
+    ],
+    "plugins:\n  enabled: [other]\n",
+    null
+   ]
+  },
+  "with_a_broken_second_profile": [
+   {
+    "memory: wrong": [
+     "AdmissionRefused",
+     "memory must be a mapping: HOME/profiles/work/config.yaml"
+    ],
+    "plugins:\n  enabled: wrong": [
+     "AdmissionRefused",
+     "plugins.enabled must be a list of names: HOME/profiles/work/config.yaml"
+    ],
+    "plugins: [invalid]\n": [
+     "AdmissionRefused",
+     "plugins must be a mapping: HOME/profiles/work/config.yaml"
+    ],
+    "{ not yaml": [
+     "AdmissionRefused",
+     "could not parse plugin selection: HOME/profiles/work/config.yaml"
+    ]
+   },
+   [
+    "fixture_all-1.0",
+    "fixture_base-1.0",
+    "fixture_core-1.0",
+    "fixture_dep-1.0"
+   ]
+  ],
+  "with_a_memory_provider": [
+   "fixture_all-1.0",
+   "fixture_base-1.0",
+   "fixture_core-1.0",
+   "fixture_dep-1.0",
+   "fixture_extra-1.0"
+  ],
+  "without_a_yes": [
+   [
+    "InstallError",
+    "venv: not installed and lazy installs are disabled: venv out of sync — enable security.allow_lazy_installs or run `hermes pm install`"
+   ],
+   [
+    "fixture_all-1.0",
+    "fixture_base-1.0",
+    "fixture_core-1.0",
+    "fixture_dep-1.0"
+   ]
+  ],
+  "writes_the_config": {
+   "dangling link": [
+    [
+     "AdmissionRefused",
+     "refusing fresh plugin publication through dangling symlink: HOME/config.yaml"
+    ],
+    true
+   ],
+   "empty": [
+    null,
+    "plugins:\n  enabled:\n    - alpha\n  disabled: []\n",
+    "0o600"
+   ],
+   "no plugins": [
+    null,
+    "model: m\nplugins:\n  enabled:\n    - alpha\n  disabled: []\n",
+    "0o600"
+   ],
+   "none": [
+    null,
+    "_config_version: 60\nplugins:\n  enabled:\n    - alpha\n  disabled: []\n",
+    "0o600"
+   ],
+   "text and values": [
+    null,
+    "# comment\nquoted: \"yes\"\nplain: true\noctal: !!int '0o10'\nplugins:\n  disabled:\n    - beta\n  other: 1\n  enabled:\n    - alpha\n",
+    "0o600"
+   ]
+  }
+ },
+ "installation": {
+  "of_a_memory_provider": {
+   "a package": {
+    "code": 0,
+    "config": "plugins:\n  enabled: []\n  disabled: []\nmemory:\n  provider: example\n",
+    "installed": [],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "",
+     "example declares Python dependencies:",
+     "  - fixture-dep==1.0",
+     "Consent given up front — preparing them without prompting.",
+     "",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "✓ example set as memory.provider. Run `hermes memory setup example` to configure it; new sessions use it.",
+     ""
+    ],
+    "tree": {
+     "__init__.py": "class Example(MemoryProvider):\n    pass\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==1.0\"]\n"
+    }
+   },
+   "a package that is nowhere": {
+    "code": 0,
+    "config": "plugins:\n  enabled: []\n  disabled: [example]\n",
+    "installed": [],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "",
+     "example declares Python dependencies:",
+     "  - fixture-nowhere==1.0",
+     "Consent given up front — preparing them without prompting.",
+     "",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "  ✗ Resolving Python dependencies failed; ...",
+     "✗ Could not prepare example's dependencies: venv: uv lock exited 1: ..."
+    ],
+    "tree": {
+     "__init__.py": "class Example(MemoryProvider):\n    pass\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-nowhere==1.0\"]\n"
+    }
+   },
+   "another version": {
+    "code": 0,
+    "config": "plugins:\n  enabled: []\n  disabled: []\nmemory:\n  provider: example\n",
+    "installed": [
+     "fixture_dep-2.0"
+    ],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "  → Resolving Python dependencies…",
+     "  ✓ Resolving Python dependencies",
+     "  → Installing Python dependencies…",
+     "  ✓ Installing Python dependencies",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "✓ example set as memory.provider. Run `hermes memory setup example` to configure it; new sessions use it.",
+     ""
+    ],
+    "tree": {
+     "__init__.py": "class Example(MemoryProvider):\n    pass\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==2.0\"]\n"
+    }
+   }
+  },
+  "with_packages": {
+   "a package that is nowhere": {
+    "code": 1,
+    "config": "# keep this comment\nmodel: fixture\nplugins:\n  enabled:\n    - example\n  disabled: []\n",
+    "installed": [
+     "fixture_dep-2.0"
+    ],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "  → Resolving Python dependencies…",
+     "  ✗ Resolving Python dependencies failed; ...",
+     "Error: Plugin 'example' was not published: venv: uv lock exited 1: ..."
+    ],
+    "tree": {
+     "__init__.py": "def register(ctx): pass\n",
+     "new.txt": "new\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==2.0\"]\n"
+    }
+   },
+   "a yes": {
+    "code": 0,
+    "config": "# keep this comment\nmodel: fixture\nplugins:\n  enabled:\n    - example\n  disabled: []\n",
+    "installed": [
+     "fixture_dep-1.0"
+    ],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "",
+     "example declares Python dependencies:",
+     "  - fixture-dep==1.0",
+     "Consent given up front — preparing them without prompting.",
+     "",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "  → Resolving Python dependencies…",
+     "  ✓ Resolving Python dependencies",
+     "  → Installing Python dependencies…",
+     "  ✓ Installing Python dependencies",
+     "✓ Plugin example enabled.",
+     ""
+    ],
+    "tree": {
+     "__init__.py": "def register(ctx): pass\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==1.0\"]\n"
+    }
+   },
+   "another version": {
+    "code": 0,
+    "config": "# keep this comment\nmodel: fixture\nplugins:\n  enabled:\n    - example\n  disabled: []\n",
+    "installed": [
+     "fixture_dep-2.0"
+    ],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "  → Resolving Python dependencies…",
+     "  ✓ Resolving Python dependencies",
+     "  → Installing Python dependencies…",
+     "  ✓ Installing Python dependencies",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "Replacement installed; plugin selection was not changed.",
+     ""
+    ],
+    "tree": {
+     "__init__.py": "def register(ctx): pass\n",
+     "new.txt": "new\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==2.0\"]\n"
+    }
+   },
+   "no packages": {
+    "code": 0,
+    "config": "# keep this comment\nmodel: fixture\nplugins:\n  enabled:\n    - example\n  disabled: []\n",
+    "installed": [],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "Replacement installed; plugin selection was not changed.",
+     ""
+    ],
+    "tree": {
+     "__init__.py": "def register(ctx): pass\n",
+     "new.txt": "new\n",
+     "plugin.yaml": "name: example\n"
+    }
+   },
+   "nobody says yes": {
+    "code": 0,
+    "config": "# keep this comment\nmodel: fixture\nplugins:\n  enabled: []\n",
+    "installed": [],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "",
+     "example declares Python dependencies:",
+     "  - fixture-dep==1.0",
+     "Non-interactive install — skipping dependency install. Run `hermes plugins enable` when ready to prepare them.",
+     "",
+     "",
+     "╭─── ✓ Installed ───╮",
+     "│ Plugin installed: file://DIR/repo#plugins/example │",
+     "│ Location: HOME/plugins/example │",
+     "╰───╯",
+     "",
+     "✗ Cannot enable example: dependency install skipped (non-interactive)",
+     "The plugin stays installed but disabled; re-enable after resolving the conflict.",
+     "Plugin installed but not enabled. Run `hermes plugins enable example` to activate.",
+     ""
+    ],
+    "tree": {
+     "__init__.py": "def register(ctx): pass\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==1.0\"]\n"
+    }
+   },
+   "nobody says yes to a new package": {
+    "code": 1,
+    "config": "# keep this comment\nmodel: fixture\nplugins:\n  enabled:\n    - example\n  disabled: []\n",
+    "installed": [
+     "fixture_dep-2.0"
+    ],
+    "output": [
+     "Warning: custom (unreviewed) source — not from the Hermes catalog.",
+     "Warning: Using insecure/local URL scheme. Consider using https:// or git@ for production installs.",
+     "Cloning file://DIR/repo (subdir: plugins/example)...",
+     "",
+     "example declares Python dependencies:",
+     "  - fixture-extra",
+     "Non-interactive install — skipping dependency install. Run `hermes plugins enable` when ready to prepare them.",
+     "",
+     "Error: Plugin 'example' was not published: Reinstall declined: dependency install skipped (non-interactive). The installed plugin and active environment are unchanged."
+    ],
+    "tree": {
+     "__init__.py": "def register(ctx): pass\n",
+     "new.txt": "new\n",
+     "plugin.yaml": "name: example\npython_dependencies: [\"fixture-dep==2.0\"]\n"
+    }
+   }
+  }
+ },
+ "members": {
+  "by_another_name": {
+   "['Flat'] without []": [],
+   "['REPO/plugin', 'flat'] without ['flat']": [
+    "REPO/plugin"
+   ],
+   "['REPO/plugin'] without []": [
+    "REPO/plugin"
+   ],
+   "['flat'] without ['same']": [],
+   "['flat'] without []": [],
+   "['google-meet'] without ['google_meet']": [],
+   "['google_meet'] without ['google-meet']": [],
+   "['google_meet'] without []": [
+    "google-meet"
+   ],
+   "['lone-name'] without []": [
+    "OTHER/plugin"
+   ],
+   "['platforms/qqbot'] without ['qqbot']": [],
+   "['platforms/qqbot'] without []": [
+    "qqbot"
+   ],
+   "['plugin'] without []": [],
+   "['qqbot'] without ['platforms/qqbot']": [],
+   "['qqbot-platform'] without []": [
+    "qqbot"
+   ],
+   "['same'] without []": [
+    "flat"
+   ],
+   "a plugin of the person has the old key": [
+    "google_meet"
+   ],
+   "model providers": [
+    [
+     "model-providers/nested",
+     "on"
+    ],
+    [],
+    [
+     "on"
+    ]
+   ],
+   "unreadable plugins/model-providers": "could not inspect plugin directory: HOME/plugins/model-providers",
+   "unreadable plugins/model-providers/nested": "could not inspect plugin directory: HOME/plugins/model-providers/nested",
+   "unreadable plugins/model-providers/nested/plugin.yaml": "Could not inspect plugin manifest HOME/plugins/model-providers/nested/plugin.yaml: [Errno 40] Too many levels of symbolic links: 'HOME/plugins/model-providers/nested/plugin.yaml'"
+  },
+  "missing_packages": {
+   "broken": [],
+   "external": [],
+   "listed": [
+    "fixture-core>=2",
+    "fixture-dep>=1"
+   ],
+   "no folder": [
+    "fixture-core>=2",
+    "fixture-dep>=1"
+   ],
+   "old name": [
+    "fixture-core>=2",
+    "fixture-dep>=1"
+   ],
+   "pyproject": [
+    "fixture-extra"
+   ]
+  },
+  "of_all_homes": {
+   "config ''": [
+    "plugins",
+    "profiles/work/plugins"
+   ],
+   "config '[]'": [
+    "ValueError",
+    "configuration must be a mapping: HOME/config.yaml"
+   ],
+   "config 'null'": [
+    "plugins",
+    "profiles/work/plugins"
+   ],
+   "config 'plugins: wrong'": [
+    "ValueError",
+    "plugins must be a mapping: HOME/config.yaml"
+   ],
+   "config 'plugins: {}'": [
+    "plugins",
+    "profiles/work/plugins"
+   ],
+   "config 'plugins:\\n  enabled: wrong'": [
+    "ValueError",
+    "plugins.enabled must be a list of names: HOME/config.yaml"
+   ],
+   "config '{ not yaml'": [
+    "ValueError",
+    "could not parse plugin selection: HOME/config.yaml"
+   ],
+   "config is a loop": [
+    "ValueError",
+    "could not read plugin selection: HOME/config.yaml"
+   ],
+   "enabled": {
+    "plugins": [
+     "one",
+     "group/two",
+     "gone",
+     "provider",
+     "model-providers/chosen",
+     "model"
+    ],
+    "profiles/work/plugins": [
+     "one",
+     "group/two",
+     "gone",
+     "provider"
+    ]
+   },
+   "homes": [
+    ".",
+    "profiles/work"
+   ],
+   "members": [
+    "plugins/group/two",
+    "plugins/model",
+    "plugins/model-providers/chosen",
+    "plugins/one",
+    "plugins/provider",
+    "profiles/work/plugins/group/two",
+    "profiles/work/plugins/one",
+    "profiles/work/plugins/provider"
+   ]
+  },
+  "shared_by_homes": {
+   "a build": {
+    "members": 2,
+    "stamp of one": false
+   },
+   "other code": {
+    "members": 1,
+    "stamp of one": true
+   },
+   "other python": {
+    "members": 2,
+    "stamp of one": false
+   },
+   "other requirement": {
+    "members": 2,
+    "stamp of one": false
+   },
+   "same": {
+    "members": 1,
+    "stamp of one": true
+   }
+  },
+  "who_needs_an_environment": {
+   "build system": {
+    "installs": true,
+    "member": "[project]\nname = \"p\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = []\n[build-system]\nrequires = [\"invented\"]\nbuild-backend = \"invented\"\n",
+    "needs": true,
+    "reasons": [
+     "pyproject.toml triggers package installation ([build-system])"
+    ],
+    "selected": true,
+    "unsatisfied": []
+   },
+   "conflict": {
+    "installs": false,
+    "member": "[project]\nname = \"hermes-plugin-conflict-HASH\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fixture-core>=2\",\n]\n",
+    "needs": true,
+    "reasons": [
+     "unsatisfied Python requirement(s) not in Hermes core base environment: fixture-core>=2"
+    ],
+    "selected": true,
+    "unsatisfied": [
+     "fixture-core>=2"
+    ]
+   },
+   "dev": {
+    "installs": true,
+    "member": "[project]\nname = \"hermes-plugin-dev-HASH\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = []\n\n[tool.uv]\n",
+    "needs": true,
+    "reasons": [
+     "pyproject.toml triggers package installation (tool.uv.dev-dependencies)"
+    ],
+    "selected": true,
+    "unsatisfied": []
+   },
+   "external": {
+    "installs": false,
+    "needs": false,
+    "reasons": [],
+    "selected": false,
+    "unsatisfied": []
+   },
+   "extra nobody selects": {
+    "installs": false,
+    "needs": false,
+    "reasons": [],
+    "selected": false,
+    "unsatisfied": []
+   },
+   "extra that the program has": {
+    "installs": false,
+    "needs": false,
+    "reasons": [],
+    "selected": false,
+    "unsatisfied": []
+   },
+   "extra with the name of one of the program": {
+    "installs": true,
+    "member": "[project]\nname = \"hermes-plugin-extra-with-the-name-of-one-of-the-program-HASH\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = []\n\n[project.optional-dependencies]\nall = [\n    \"fixture-dep\",\n]\n",
+    "needs": true,
+    "reasons": [
+     "pyproject.toml triggers package installation ([project.optional-dependencies])"
+    ],
+    "selected": true,
+    "unsatisfied": []
+   },
+   "from the extra of the program": {
+    "installs": false,
+    "member": "[project]\nname = \"hermes-plugin-from-the-extra-of-the-program-HASH\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fixture-all==1.0\",\n]\n",
+    "needs": true,
+    "reasons": [
+     "unsatisfied Python requirement(s) not in Hermes core base environment: fixture-all==1.0"
+    ],
+    "selected": true,
+    "unsatisfied": [
+     "fixture-all==1.0"
+    ]
+   },
+   "groups": {
+    "installs": true,
+    "member": "[project]\nname = \"hermes-plugin-groups-HASH\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = []\n",
+    "needs": true,
+    "reasons": [
+     "pyproject.toml triggers package installation ([dependency-groups])"
+    ],
+    "selected": true,
+    "unsatisfied": []
+   },
+   "missing": {
+    "installs": false,
+    "member": "[project]\nname = \"hermes-plugin-missing-HASH\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fixture-core\",\n    \"fixture-dep==1.0\",\n]\n",
+    "needs": true,
+    "reasons": [
+     "unsatisfied Python requirement(s) not in Hermes core base environment: fixture-dep==1.0"
+    ],
+    "selected": true,
+    "unsatisfied": [
+     "fixture-dep==1.0"
+    ]
+   },
+   "no table": {
+    "installs": false,
+    "member": "[project]\nname = \"hermes-plugin-no-table-HASH\"\nversion = \"0.0.0\"\nrequires-python = \">=3.11\"\ndependencies = [\"fixture-dep\"]\n[tool.uv]\npackage = false\n",
+    "needs": true,
+    "reasons": [
+     "unsatisfied Python requirement(s) not in Hermes core base environment: fixture-dep"
+    ],
+    "selected": true,
+    "unsatisfied": [
+     "fixture-dep"
+    ]
+   },
+   "nothing": {
+    "installs": false,
+    "needs": false,
+    "reasons": [],
+    "selected": false,
+    "unsatisfied": []
+   },
+   "own extra": {
+    "installs": true,
+    "member": "[project]\nname = \"hermes-plugin-own-extra-HASH\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"hermes-plugin-own-extra-HASH[more]\",\n]\n\n[project.optional-dependencies]\nmore = [\n    \"fixture-dep\",\n]\n",
+    "needs": true,
+    "reasons": [
+     "pyproject.toml triggers package installation ([project.optional-dependencies])",
+     "unsatisfied Python requirement(s) not in Hermes core base environment: p[more]"
+    ],
+    "selected": true,
+    "unsatisfied": [
+     "p[more]"
+    ]
+   },
+   "own extra behind another one": {
+    "installs": true,
+    "member": "[project]\nname = \"hermes-plugin-own-extra-behind-another-one-HASH\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fixture-dep\",\n    \"hermes-plugin-own-extra-behind-another-one-HASH[more]; extra == 'all'\",\n]\n\n[project.optional-dependencies]\nmore = [\n    \"fixture-extra\",\n]\nall = []\n",
+    "needs": true,
+    "reasons": [
+     "pyproject.toml triggers package installation ([project.optional-dependencies])",
+     "unsatisfied Python requirement(s) not in Hermes core base environment: fixture-dep"
+    ],
+    "selected": true,
+    "unsatisfied": [
+     "fixture-dep"
+    ]
+   },
+   "own extra for another system": {
+    "installs": false,
+    "member": "[project]\nname = \"hermes-plugin-own-extra-for-another-system-HASH\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fixture-dep\",\n    \"hermes-plugin-own-extra-for-another-system-HASH[more]; sys_platform == 'invented'\",\n]\n\n[project.optional-dependencies]\nmore = [\n    \"fixture-core>=2\",\n]\n",
+    "needs": true,
+    "reasons": [
+     "unsatisfied Python requirement(s) not in Hermes core base environment: fixture-dep"
+    ],
+    "selected": true,
+    "unsatisfied": [
+     "fixture-dep"
+    ]
+   },
+   "package": {
+    "installs": true,
+    "member": "[project]\nname = \"p\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\"fixture-core\"]\n[tool.uv]\npackage = true\n",
+    "needs": true,
+    "reasons": [
+     "pyproject.toml triggers package installation (tool.uv.package = true)"
+    ],
+    "selected": true,
+    "unsatisfied": []
+   },
+   "python": {
+    "installs": false,
+    "needs": true,
+    "reasons": [
+     "requires-python '<3.12' excludes Python PYTHON"
+    ],
+    "selected": true,
+    "unsatisfied": []
+   },
+   "satisfied": {
+    "installs": false,
+    "needs": false,
+    "reasons": [],
+    "selected": false,
+    "unsatisfied": []
+   },
+   "satisfied by a package of a package": {
+    "installs": false,
+    "needs": false,
+    "reasons": [],
+    "selected": false,
+    "unsatisfied": []
+   },
+   "satisfied, legacy": {
+    "installs": false,
+    "needs": false,
+    "reasons": [],
+    "selected": false,
+    "unsatisfied": []
+   },
+   "sources": {
+    "installs": false,
+    "member": "[project]\nname = \"hermes-plugin-sources-HASH\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fixture-core\",\n]\n\n[tool.uv.sources.fixture-core]\npath = \"x\"\n",
+    "needs": true,
+    "reasons": [
+     "pyproject.toml declares [tool.uv.sources] overrides",
+     "unsatisfied Python requirement(s) not in Hermes core base environment: fixture-core"
+    ],
+    "selected": true,
+    "unsatisfied": [
+     "fixture-core"
+    ]
+   },
+   "sources of what nobody selects": {
+    "installs": true,
+    "member": "[project]\nname = \"hermes-plugin-sources-of-what-nobody-selects-HASH\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fixture-dep\",\n]\n\n[tool.uv.sources.fixture-extra]\npath = \"x\"\n\n[tool.uv.sources.fixture-all]\npath = \"y\"\n",
+    "needs": true,
+    "reasons": [
+     "pyproject.toml triggers package installation ([dependency-groups])",
+     "pyproject.toml declares [tool.uv.sources] overrides",
+     "unsatisfied Python requirement(s) not in Hermes core base environment: fixture-dep"
+    ],
+    "selected": true,
+    "unsatisfied": [
+     "fixture-dep"
+    ]
+   },
+   "the program itself": {
+    "installs": false,
+    "needs": false,
+    "reasons": [],
+    "selected": false,
+    "unsatisfied": []
+   },
+   "tooling": {
+    "installs": false,
+    "member": "[project]\nname = \"hermes-plugin-tooling-HASH\"\nversion = \"0.0.0\"\nrequires-python = \">=3.11\"\ndependencies = [\"fixture-dep\"]\n[tool.uv]\npackage = false\n",
+    "needs": true,
+    "reasons": [
+     "unsatisfied Python requirement(s) not in Hermes core base environment: fixture-dep"
+    ],
+    "selected": true,
+    "unsatisfied": [
+     "fixture-dep"
+    ]
+   },
+   "unknown extra": {
+    "installs": false,
+    "member": "[project]\nname = \"hermes-plugin-unknown-extra-HASH\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = [\n    \"fixture-core[more]\",\n]\n",
+    "needs": true,
+    "reasons": [
+     "unsatisfied Python requirement(s) not in Hermes core base environment: fixture-core[more]"
+    ],
+    "selected": true,
+    "unsatisfied": [
+     "fixture-core[more]"
+    ]
+   },
+   "url": {
+    "installs": false,
+    "member": "[project]\nname = \"hermes-plugin-url-HASH\"\nversion = \"1.0\"\nrequires-python = \">=3.11\"\ndependencies = []\n",
+    "needs": true,
+    "reasons": [
+     "unsatisfied Python requirement(s) not in Hermes core base environment: fixture-core @ https://host.invalid/fixture_core-1.0-py3-none-any.whl"
+    ],
+    "selected": false,
+    "unsatisfied": [
+     "fixture-core @ https://host.invalid/fixture_core-1.0-py3-none-any.whl"
+    ]
+   },
+   "version of the code": {
+    "installs": false,
+    "member": "[project]\nname = \"hermes-plugin-version-of-the-code-HASH\"\ndynamic = [\n    \"version\",\n]\ndependencies = [\n    \"fixture-dep\",\n]\n",
+    "needs": true,
+    "reasons": [
+     "unsatisfied Python requirement(s) not in Hermes core base environment: fixture-dep"
+    ],
+    "selected": true,
+    "unsatisfied": [
+     "fixture-dep"
+    ]
+   }
+  }
+ },
+ "publication": {
+  "change_after_a_death": {
+   "commit": {
+    "died": 17,
+    "journal": false,
+    "tries": [
+     [
+      null,
+      {
+       "disabled": [],
+       "enabled": [
+        "example",
+        "other"
+       ]
+      },
+      [
+       "fixture_all-1.0",
+       "fixture_base-1.0",
+       "fixture_core-1.0",
+       "fixture_dep-1.0",
+       "fixture_extra-1.0"
+      ]
+     ],
+     [
+      null,
+      {
+       "disabled": [],
+       "enabled": [
+        "example",
+        "other"
+       ]
+      },
+      [
+       "fixture_all-1.0",
+       "fixture_base-1.0",
+       "fixture_core-1.0",
+       "fixture_dep-1.0",
+       "fixture_extra-1.0"
+      ]
+     ]
+    ]
+   },
+   "journal": {
+    "died": 17,
+    "journal": false,
+    "tries": [
+     [
+      null,
+      {
+       "disabled": [],
+       "enabled": [
+        "other"
+       ]
+      },
+      [
+       "fixture_all-1.0",
+       "fixture_base-1.0",
+       "fixture_core-1.0",
+       "fixture_extra-1.0"
+      ]
+     ],
+     [
+      null,
+      {
+       "disabled": [],
+       "enabled": [
+        "other"
+       ]
+      },
+      [
+       "fixture_all-1.0",
+       "fixture_base-1.0",
+       "fixture_core-1.0",
+       "fixture_extra-1.0"
+      ]
+     ]
+    ]
+   },
+   "payload": {
+    "died": 17,
+    "journal": false,
+    "tries": [
+     [
+      [
+       "SelectionRaced",
+       "Plugin configuration changed since this selection was read; retry."
+      ],
+      {
+       "enabled": []
+      },
+      null
+     ],
+     [
+      null,
+      {
+       "disabled": [],
+       "enabled": [
+        "other"
+       ]
+      },
+      [
+       "fixture_all-1.0",
+       "fixture_base-1.0",
+       "fixture_core-1.0",
+       "fixture_extra-1.0"
+      ]
+     ]
+    ]
+   }
+  },
+  "death_selection_commit": {
+   "as before": false,
+   "beside": [],
+   "code": "old",
+   "died": 17,
+   "enabled": [
+    "example"
+   ],
+   "installed": [
+    "fixture_all-1.0",
+    "fixture_base-1.0",
+    "fixture_core-1.0",
+    "fixture_dep-1.0"
+   ],
+   "journal": true,
+   "journal after": false,
+   "metadata": {
+    "example": {
+     "revision": "old"
+    }
+   },
+   "started": 0
+  },
+  "death_selection_journal": {
+   "as before": true,
+   "beside": [],
+   "code": "old",
+   "died": 17,
+   "enabled": [],
+   "installed": null,
+   "journal": true,
+   "journal after": false,
+   "metadata": {
+    "example": {
+     "revision": "old"
+    }
+   },
+   "started": 0
+  },
+  "death_selection_payload": {
+   "as before": true,
+   "beside": [],
+   "code": "old",
+   "died": 17,
+   "enabled": [],
+   "installed": null,
+   "journal": true,
+   "journal after": false,
+   "metadata": {
+    "example": {
+     "revision": "old"
+    }
+   },
+   "started": 0
+  },
+  "death_tree_backup": {
+   "as before": true,
+   "beside": [],
+   "code": "old",
+   "died": 17,
+   "enabled": [
+    "example"
+   ],
+   "installed": null,
+   "journal": true,
+   "journal after": false,
+   "metadata": {
+    "example": {
+     "revision": "old"
+    }
+   },
+   "started": 0
+  },
+  "death_tree_commit": {
+   "as before": false,
+   "beside": [],
+   "code": "new",
+   "died": 17,
+   "enabled": [
+    "example"
+   ],
+   "installed": [
+    "fixture_all-1.0",
+    "fixture_base-1.0",
+    "fixture_core-1.0",
+    "fixture_dep-1.0"
+   ],
+   "journal": true,
+   "journal after": false,
+   "metadata": {
+    "example": {
+     "revision": "new"
+    }
+   },
+   "started": 0
+  },
+  "death_tree_journal": {
+   "as before": true,
+   "beside": [],
+   "code": "old",
+   "died": 17,
+   "enabled": [
+    "example"
+   ],
+   "installed": null,
+   "journal": true,
+   "journal after": false,
+   "metadata": {
+    "example": {
+     "revision": "old"
+    }
+   },
+   "started": 0
+  },
+  "death_tree_payload": {
+   "as before": true,
+   "beside": [],
+   "code": "old",
+   "died": 17,
+   "enabled": [
+    "example"
+   ],
+   "installed": null,
+   "journal": true,
+   "journal after": false,
+   "metadata": {
+    "example": {
+     "revision": "old"
+    }
+   },
+   "started": 0
+  },
+  "death_tree_tree": {
+   "as before": true,
+   "beside": [],
+   "code": "old",
+   "died": 17,
+   "enabled": [
+    "example"
+   ],
+   "installed": null,
+   "journal": true,
+   "journal after": false,
+   "metadata": {
+    "example": {
+     "revision": "old"
+    }
+   },
+   "started": 0
+  },
+  "of_a_tree": {
+   "active=False installed=False": {
+    "beside": [],
+    "code": "new",
+    "installed": null,
+    "metadata": {
+     "example": {
+      "revision": "new"
+     }
+    },
+    "staged": false
+   },
+   "active=False installed=True": {
+    "beside": [],
+    "code": "new",
+    "installed": null,
+    "metadata": {
+     "example": {
+      "revision": "new"
+     }
+    },
+    "staged": false
+   },
+   "active=True installed=False": {
+    "beside": [],
+    "code": "new",
+    "installed": [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-1.0"
+    ],
+    "metadata": {
+     "example": {
+      "revision": "new"
+     }
+    },
+    "staged": false
+   },
+   "active=True installed=True": {
+    "beside": [],
+    "code": "new",
+    "installed": [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-1.0"
+    ],
+    "metadata": {
+     "example": {
+      "revision": "new"
+     }
+    },
+    "staged": false
+   }
+  },
+  "of_an_inactive_tree": {
+   "turned on": [
+    [
+     "SelectionChanged",
+     "Plugin enablement changed while preparing the update; retry."
+    ],
+    {
+     "beside": [],
+     "code": "old",
+     "installed": null,
+     "metadata": {
+      "example": {
+       "revision": "old"
+      }
+     }
+    },
+    true
+   ],
+   "with a broken sibling": {
+    "beside": [],
+    "code": "new",
+    "installed": null,
+    "metadata": {
+     "example": {
+      "revision": "new"
+     }
+    }
+   }
+  },
+  "refuses": {
+   "a link": [
+    "ValueError",
+    "plugin publication paths escape or overlap their home"
+   ],
+   "another name": [
+    "ValueError",
+    "The updated plugin changed its installed name; reinstall it explicitly."
+   ],
+   "conflict": [
+    "ResolutionConflict",
+    "venv: uv lock exited 1: ... — retry, or run `hermes pm doctor`"
+   ],
+   "inside its target": [
+    "ValueError",
+    "plugin publication paths escape or overlap their home"
+   ],
+   "manifest is not yaml": [
+    "ValueError",
+    "Could not read plugin manifest DIR/staging/plugins/example/plugin.yaml: while parsing a flow node\nexpected the node content, but found '<stream end>'\n  in \"<unicode string>\", line 1, column 8:\n    name: [\n           ^ (line: 1)"
+   ],
+   "newer hermes": [
+    "ValueError",
+    "Plugin 'example' requires hermes >=999, running 1.0.8"
+   ],
+   "newer manifest": [
+    "ValueError",
+    "Plugin 'example' requires manifest_version 999, but this installer only supports up to 2."
+   ],
+   "no record": [
+    "ValueError",
+    "Plugin publication omitted its install metadata record."
+   ],
+   "not in plugins": [
+    "ValueError",
+    "plugin publication paths escape or overlap their home"
+   ],
+   "other old record": [
+    "ValueError",
+    "Plugin install metadata changed while preparing the update; retry."
+   ],
+   "other old tree": [
+    "ValueError",
+    "Plugin files changed while preparing the update; retry."
+   ],
+   "outside the home": [
+    "ValueError",
+    "plugin publication paths escape or overlap their home"
+   ]
+  },
+  "under_the_old_key": [
+   "fixture_all-1.0",
+   "fixture_base-1.0",
+   "fixture_core-1.0",
+   "fixture_dep-1.0"
+  ],
+  "while_files_change": {
+   "broken metadata": [
+    [
+     "ValueError",
+     "Plugin install metadata changed while preparing the update; retry."
+    ],
+    "old\n",
+    "{",
+    null
+   ],
+   "metadata": [
+    [
+     "ValueError",
+     "Plugin install metadata changed while preparing the update; retry."
+    ],
+    "old\n",
+    "{\"example\": {\"revision\": \"theirs\"}}\n",
+    null
+   ],
+   "other metadata": [
+    null,
+    "new\n",
+    "{\n  \"example\": {\n    \"revision\": \"new\"\n  },\n  \"sibling\": {\n    \"revision\": \"theirs\"\n  }\n}\n",
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-1.0",
+     "fixture_extra-1.0"
+    ]
+   ],
+   "sibling": [
+    [
+     "ValueError",
+     "Dependency inputs changed while preparing publication; retry."
+    ],
+    "old\n",
+    "{\"example\": {\"revision\": \"old\"}}\n",
+    null
+   ],
+   "staged": [
+    [
+     "ValueError",
+     "Staged plugin files changed while preparing the update; retry."
+    ],
+    "old\n",
+    "{\"example\": {\"revision\": \"old\"}}\n",
+    null
+   ],
+   "target": [
+    [
+     "ValueError",
+     "Plugin files changed while preparing the update; retry."
+    ],
+    "theirs\n",
+    "{\"example\": {\"revision\": \"old\"}}\n",
+    null
+   ]
+  },
+  "while_the_config_changes": {
+   "other key": [
+    [
+     "SelectionRaced",
+     "plugin configuration changed while publishing; retry"
+    ],
+    "answer: kept\nplugins:\n  enabled: []\n",
+    null
+   ],
+   "selection": [
+    [
+     "SelectionRaced",
+     "plugin configuration changed while publishing; retry"
+    ],
+    "plugins:\n  enabled: [other]\n",
+    null
+   ],
+   "with the lock": [
+    null,
+    "# keep this comment\nmodel: fixture\nplugins:\n  enabled:\n    - alpha\n  disabled: []\nanswer: kept\n",
+    [
+     "fixture_all-1.0",
+     "fixture_base-1.0",
+     "fixture_core-1.0",
+     "fixture_dep-1.0"
+    ]
+   ]
+  }
+ },
+ "resolver": {
+  "builds_a_plugin": [
+   [
+    "fixture_all-1.0",
+    "fixture_base-1.0",
+    "fixture_core-1.0",
+    "fixture_dep-1.0",
+    "invented_build-1.0"
+   ],
+   [
+    "AdmissionRefused",
+    "venv: uv sync exited 1: ... — retry, or run `hermes pm doctor`"
+   ]
+  ],
+  "bytecode_fails": {
+   "calls": [
+    "venv",
+    "lock",
+    "sync --compile-bytecode",
+    "sync",
+    "pip check"
+   ],
+   "error": null,
+   "installed": [
+    "fixture_all-1.0",
+    "fixture_base-1.0",
+    "fixture_core-1.0",
+    "fixture_dep-1.0"
+   ],
+   "shown": [
+    "Bytecode compile failed; retrying the install without it. Modules will compile on first import."
+   ]
+  },
+  "check_fails": [
+   [
+    "AdmissionRefused",
+    "venv: dependency validation failed: error: invented failure of the check\n — retry, or run `hermes pm doctor`"
+   ],
+   []
+  ],
+  "conflicts": {
+   "core": [
+    "DependencyConflict",
+    "Plugin 'core' conflicts with the dependencies pinned by Hermes core or an enabled plugin, so it was not admitted."
+   ],
+   "core-range": [
+    "DependencyConflict",
+    "Plugin 'core-range' conflicts with the dependencies pinned by Hermes core or an enabled plugin, so it was not admitted."
+   ],
+   "extra-of-core": [
+    "DependencyConflict",
+    "Plugin 'extra-of-core' conflicts with the dependencies pinned by Hermes core or an enabled plugin, so it was not admitted."
+   ],
+   "nowhere": [
+    "DependencyConflict",
+    "Plugin 'nowhere' conflicts with the dependencies pinned by Hermes core or an enabled plugin, so it was not admitted."
+   ],
+   "other-plugin": [
+    "DependencyConflict",
+    "Plugin 'other-plugin' conflicts with the dependencies pinned by Hermes core or an enabled plugin, so it was not admitted."
+   ]
+  },
+  "damaged_cache": {
+   "calls": [
+    "venv",
+    "lock",
+    "sync --compile-bytecode",
+    "cache clean",
+    "sync --compile-bytecode",
+    "pip check"
+   ],
+   "error": null,
+   "installed": [
+    "fixture_all-1.0",
+    "fixture_base-1.0",
+    "fixture_core-1.0",
+    "fixture_dep-1.0",
+    "fixture_extra-1.0"
+   ],
+   "shown": [
+    "The cached copy of fixture-dep is corrupt; removing it from the uv cache and retrying the install."
+   ]
+  },
+  "damaged_cache_each_time": {
+   "calls": [
+    "venv",
+    "lock",
+    "sync --compile-bytecode",
+    "cache clean",
+    "sync --compile-bytecode",
+    "cache clean",
+    "sync --compile-bytecode",
+    "cache clean",
+    "sync --compile-bytecode"
+   ],
+   "error": [
+    "AdmissionRefused",
+    "venv: uv sync exited 2: ... — run `hermes pm doctor --repair`, then retry"
+   ],
+   "shown": [
+    "The cached copy of other-a is corrupt; removing it from the uv cache and retrying the install.",
+    "The cached copy of other-b is corrupt; removing it from the uv cache and retrying the install.",
+    "The cached copy of other-c is corrupt; removing it from the uv cache and retrying the install."
+   ]
+  },
+  "git_connection": {
+   "calls": [
+    "venv",
+    "lock",
+    "lock",
+    "lock"
+   ],
+   "never": [
+    "AdmissionRefused",
+    "venv: could not download https://host.invalid/a.git/ after 3 tries (uv lock exited 2: ... — this is a network problem between this computer and the repository's host (usually GitHub), not a problem with the plugin: check the internet connection, VPN or proxy, then run the same command again"
+   ],
+   "once": [
+    "venv",
+    "lock",
+    "lock",
+    "sync --compile-bytecode",
+    "pip check"
+   ]
+  },
+  "moves_a_package_of_a_package": [
+   "fixture_all-1.0",
+   "fixture_base-2.0",
+   "fixture_core-1.0"
+  ],
+  "slow_download": {
+   "calls": [
+    "venv",
+    "lock",
+    "sync --compile-bytecode",
+    "sync --compile-bytecode",
+    "pip check"
+   ],
+   "error": null,
+   "installed": [
+    "fixture_all-1.0",
+    "fixture_base-1.0",
+    "fixture_core-1.0",
+    "fixture_dep-1.0"
+   ],
+   "shown": [
+    "Downloading fixture-dep==1.0 timed out; retrying once, waiting up to 120s."
+   ]
+  },
+  "slow_download_twice": {
+   "calls": [
+    "venv",
+    "lock",
+    "sync --compile-bytecode",
+    "sync --compile-bytecode"
+   ],
+   "error": [
+    "AdmissionRefused",
+    "venv: downloading fixture-dep==1.0 kept timing out, also when waiting up to 120s (a slow or unstable connection) — uv timed out. If your network needs a package mirror, set index-url in pip.conf (bridged to uv automatically) or UV_INDEX_URL. On a slow link, lower UV_CONCURRENT_DOWNLOADS (e.g. 1) or raise UV_HTTP_TIMEOUT."
+   ],
+   "shown": [
+    "Downloading fixture-dep==1.0 timed out; retrying once, waiting up to 120s."
+   ]
+  }
+ },
+ "start": {
+  "after_a_lost_environment": {
+   "another folder": true,
+   "finished": [
+    ".lease-managed"
+   ],
+   "installed": [
+    "fixture_all-1.0",
+    "fixture_base-1.0",
+    "fixture_core-1.0",
+    "fixture_dep-1.0"
+   ],
+   "lock": "0o600",
+   "marker": false,
+   "no environment": {
+    "code": 0,
+    "output": [
+     "<program>: repairing the recorded dependency environment...",
+     "  → Installing Python dependencies…",
+     "  ✓ Installing Python dependencies",
+     "<program>: dependency environment repaired"
+    ],
+    "packages": {
+     "fixture_core": "1.0",
+     "fixture_dep": "1.0"
+    }
+   },
+   "no packages in it": {
+    "code": 0,
+    "output": [
+     "<program>: repairing the recorded dependency environment...",
+     "  → Installing Python dependencies…",
+     "  ✓ Installing Python dependencies",
+     "<program>: dependency environment repaired"
+    ],
+    "packages": {
+     "fixture_core": "1.0",
+     "fixture_dep": "1.0"
+    }
+   },
+   "nothing lost": {
+    "code": 0,
+    "output": [],
+    "packages": {
+     "fixture_core": "1.0",
+     "fixture_dep": "1.0"
+    }
+   },
+   "record": [
+    "environment",
+    "extras",
+    "resolved_lock",
+    "stamp"
+   ]
+  },
+  "after_a_lost_generation": {
+   "installed again": {
+    "code": 0,
+    "output": [],
+    "packages": {
+     "fixture_core": "1.0",
+     "fixture_dep": "1.0"
+    }
+   },
+   "moved away": {
+    "code": 0,
+    "output": [],
+    "packages": {
+     "fixture_core": "1.0",
+     "fixture_dep": null
+    }
+   },
+   "start 1": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: repairing the recorded dependency environment...",
+      "<program>: dependency repair failed: venv: recorded dependency lock is missing; refusing to drop plugins — retry, or run `hermes pm doctor`; run `hermes pm repair`",
+      "<program>: dependency environment is missing or outside this install: HOME/installs/HASH/environments/HASH/venv; run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    {
+     "attempts": 1
+    }
+   ],
+   "start 2": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: repairing the recorded dependency environment...",
+      "<program>: dependency repair failed: venv: recorded dependency lock is missing; refusing to drop plugins — retry, or run `hermes pm doctor`; run `hermes pm repair`",
+      "<program>: dependency environment is missing or outside this install: HOME/installs/HASH/environments/HASH/venv; run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    {
+     "attempts": 2
+    }
+   ],
+   "start 3": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: repairing the recorded dependency environment...",
+      "<program>: dependency repair failed: venv: recorded dependency lock is missing; refusing to drop plugins — retry, or run `hermes pm doctor`; run `hermes pm repair`",
+      "<program>: dependency environment is missing or outside this install: HOME/installs/HASH/environments/HASH/venv; run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    {
+     "attempts": 3
+    }
+   ],
+   "start 4": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: automatic dependency repair retry limit reached; run `hermes pm repair`",
+      "<program>: dependency environment is missing or outside this install: HOME/installs/HASH/environments/HASH/venv; run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    {
+     "attempts": 3
+    }
+   ]
+  },
+  "after_a_stopped_repair": [
+   17,
+   "{\"attempts\": 0}",
+   {
+    "code": 0,
+    "output": [
+     "<program>: repairing the recorded dependency environment...",
+     "  → Installing Python dependencies…",
+     "  ✓ Installing Python dependencies",
+     "<program>: dependency environment repaired"
+    ],
+    "packages": {
+     "fixture_core": "1.0",
+     "fixture_dep": "1.0"
+    }
+   },
+   false
+  ],
+  "beside_another_installation": {
+   "empty": [
+    {
+     "code": 0,
+     "output": [],
+     "packages": {
+      "fixture_core": "1.0",
+      "fixture_dep": "1.0"
+     }
+    },
+    true,
+    true
+   ],
+   "half": [
+    {
+     "code": 0,
+     "output": [],
+     "packages": {
+      "fixture_core": "1.0",
+      "fixture_dep": "1.0"
+     }
+    },
+    true,
+    true
+   ],
+   "nobody may write": {
+    "code": 0,
+    "output": [],
+    "packages": {
+     "fixture_core": "1.0",
+     "fixture_dep": "1.0"
+    }
+   },
+   "unfinished": [
+    {
+     "code": 0,
+     "output": [],
+     "packages": {
+      "fixture_core": "1.0",
+      "fixture_dep": "1.0"
+     }
+    },
+    true,
+    true
+   ]
+  },
+  "on_another_python": {
+   "code": 0,
+   "output": [
+    "the dependency environment is built for Python 3.9, but this process runs Python 3.14; keeping this interpreter's own packages (start Hermes on Python 3.9 to use them)"
+   ],
+   "packages": {
+    "fixture_core": "1.0",
+    "fixture_dep": null
+   }
+  },
+  "while_another_repairs": [
+   {
+    "code": 1,
+    "output": [
+     "<program>: dependency environment is missing or outside this install: HOME/installs/HASH/environments/HASH/venv; run `hermes pm repair`"
+    ],
+    "packages": null
+   },
+   false
+  ],
+  "with_a_damaged_record": {
+   "facts: a list": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: repairing the recorded dependency environment...",
+      "<program>: dependency repair failed: cannot read recorded package state: HOME/installs/HASH/facts.json; run `hermes pm repair`",
+      "<program>: invalid dependency environment record: HOME/installs/HASH/facts.json; run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    "{\"attempts\": 1}"
+   ],
+   "facts: empty": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: repairing the recorded dependency environment...",
+      "<program>: dependency repair failed: cannot read recorded package state: HOME/installs/HASH/facts.json; run `hermes pm repair`",
+      "<program>: cannot read dependency environment: HOME/installs/HASH/facts.json; run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    "{\"attempts\": 1}"
+   ],
+   "facts: half": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: repairing the recorded dependency environment...",
+      "<program>: dependency repair failed: cannot read recorded package state: HOME/installs/HASH/facts.json; run `hermes pm repair`",
+      "<program>: cannot read dependency environment: HOME/installs/HASH/facts.json; run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    "{\"attempts\": 1}"
+   ],
+   "facts: no extras": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: repairing the recorded dependency environment...",
+      "<program>: dependency repair failed: venv: recorded dependency selection is incomplete; refusing to change its graph — retry, or run `hermes pm doctor`; run `hermes pm repair`",
+      "<program>: dependency environment is missing or outside this install: /nowhere; run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    "{\"attempts\": 1}"
+   ],
+   "facts: no lock": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: repairing the recorded dependency environment...",
+      "<program>: dependency repair failed: venv: recorded dependency paths are incomplete; refusing to drop plugins — retry, or run `hermes pm doctor`; run `hermes pm repair`",
+      "<program>: dependency environment is missing or outside this install: /nowhere; run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    "{\"attempts\": 1}"
+   ],
+   "facts: no text": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: repairing the recorded dependency environment...",
+      "<program>: dependency repair failed: venv: recorded dependency paths are incomplete; refusing to drop plugins — retry, or run `hermes pm doctor`; run `hermes pm repair`",
+      "<program>: invalid dependency environment path; run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    "{\"attempts\": 1}"
+   ],
+   "facts: outside": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: repairing the recorded dependency environment...",
+      "<program>: dependency repair failed: venv: recorded dependency lock is missing; refusing to drop plugins — retry, or run `hermes pm doctor`; run `hermes pm repair`",
+      "<program>: dependency environment is missing or outside this install: PROGRAM/.venv; run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    "{\"attempts\": 1}"
+   ],
+   "journal: a tree without paths": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: cannot recover dependency publication: HOME/installs/HASH/publication.json: 'target'; run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    true
+   ],
+   "journal: empty": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: cannot recover dependency publication: HOME/installs/HASH/publication.json: Expecting value: line 1 column 1 (char 0); run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    true
+   ],
+   "journal: half": [
+    {
+     "code": 1,
+     "output": [
+      "<program>: cannot recover dependency publication: HOME/installs/HASH/publication.json: Expecting property name enclosed in double quotes: line 1 column 2 (char 1); run `hermes pm repair`"
+     ],
+     "packages": null
+    },
+    true
+   ],
+   "journal: settings outside": [
+    {
+     "code": 0,
+     "output": [
+      "cannot recover dependency publication: HOME/installs/HASH/publication.json: config path is outside Hermes state; continuing on the last committed dependency environment (run `hermes pm repair` to resolve)"
+     ],
+     "packages": {
+      "fixture_core": "1.0",
+      "fixture_dep": "1.0"
+     }
+    },
+    true
+   ]
+  },
+  "without_the_right_to_write": {
+   "code": 1,
+   "output": [
+    "<program>: install state is not writable by this user (HOME/installs/HASH/.recovery.lock); run as the install owner or grant write access"
+   ],
+   "packages": null
+  }
+ },
+ "tools": {
+  "answer_503_first": [
+   "GET /uv.tar.gz bytes=0-0",
+   "GET /uv.tar.gz bytes=0-0",
+   "GET /uv.tar.gz bytes=0-0",
+   "GET /uv.tar.gz bytes=0-N"
+  ],
+  "continue_a_cut_download": [
+   "GET /uv.tar.gz bytes=0-0",
+   "GET /uv.tar.gz bytes=0-0",
+   "GET /uv.tar.gz bytes=0-N",
+   "GET /uv.tar.gz bytes=N-N",
+   "GET /uv.tar.gz bytes=N-N"
+  ],
+  "download_once": {
+   "modes": [
+    "0o755",
+    "0o755",
+    "0o600"
+   ],
+   "requests": [
+    "GET /uv.tar.gz bytes=0-0",
+    "GET /uv.tar.gz bytes=0-0",
+    "GET /uv.tar.gz bytes=0-N"
+   ],
+   "second": [
+    "uv",
+    []
+   ],
+   "store": [
+    ".install.lock",
+    "facts.json",
+    "uv-0.13.5-linux-x64"
+   ],
+   "tool": "uv"
+  },
+  "follow_a_new_pin": [
+   [
+    "GET /new.tar.gz bytes=0-0",
+    "GET /new.tar.gz bytes=0-0",
+    "GET /new.tar.gz bytes=0-N"
+   ],
+   [
+    "uv-0.13.5-linux-x64",
+    "uv-0.13.6-linux-x64"
+   ]
+  ],
+  "need_a_yes": {
+   "after a yes": true,
+   "refused": [
+    [
+     "InstallError",
+     "uv: not installed and lazy installs are disabled: uv — enable security.allow_lazy_installs or run `hermes pm install`"
+    ],
+    []
+   ]
+  },
+  "no_node_to_get": [
+   "npm install failed to run: node: install failed: download failed from SERVER/node.tar.xz: HTTP Error 404: Not Found\ndownload failed from SERVER/mirror/HASH: HTTP Error 404: Not Found — retry, or run `hermes pm doctor`",
+   false
+  ],
+  "node_packages": {
+   "after a yes": [
+    null,
+    {
+     "npm-call": "install --no-audit --no-fund",
+     "npm-node": "paired"
+    },
+    6
+   ],
+   "no package.json": [
+    null,
+    {},
+    0
+   ],
+   "npm refuses": [
+    "npm install exited 7: npm error invented refusal",
+    {},
+    0
+   ],
+   "with a lock file": [
+    null,
+    {
+     "npm-call": "ci --no-audit --no-fund",
+     "npm-node": "paired"
+    },
+    0
+   ],
+   "without a yes": [
+    "lazy installs are disabled — run `hermes plugins install` and approve Node dependencies",
+    {},
+    0
+   ]
+  },
+  "pause": [
+   [
+    "DownloadPaused",
+    "install paused"
+   ],
+   []
+  ],
+  "refuse_a_program_that_does_not_start": [
+   [
+    "InstallError",
+    "uv: staged entry failed verification: HOME/tools/.staging/tree/uv --version exited 3: invented — retry, or run `hermes pm doctor`"
+   ],
+   []
+  ],
+  "refuse_other_bytes": [
+   [
+    "InstallError",
+    "uv: install failed: sha256 mismatch for SERVER/uv.tar.gz: pinned HASH, got HASH — retry, or run `hermes pm doctor`"
+   ],
+   []
+  ],
+  "repair_a_damaged_entry": {
+   "changed": [
+    true,
+    [
+     "GET /uv.tar.gz bytes=0-0",
+     "GET /uv.tar.gz bytes=0-0",
+     "GET /uv.tar.gz bytes=0-N"
+    ]
+   ],
+   "missing": [
+    true,
+    [
+     "GET /uv.tar.gz bytes=0-0",
+     "GET /uv.tar.gz bytes=0-0",
+     "GET /uv.tar.gz bytes=0-N"
+    ]
+   ]
+  },
+  "settings": {
+   "": [
+    true,
+    false
+   ],
+   "- x\n": [
+    false,
+    true
+   ],
+   "None": [
+    true,
+    false
+   ],
+   "a: [\n": [
+    false,
+    true
+   ],
+   "allow_lazy_installs: ${LAZY}": [
+    false,
+    false
+   ],
+   "allow_lazy_installs: 'no'": [
+    false,
+    false
+   ],
+   "allow_lazy_installs: 1": [
+    false,
+    false
+   ],
+   "allow_lazy_installs: false": [
+    false,
+    false
+   ],
+   "require_https_downloads: 'true'": [
+    true,
+    false
+   ],
+   "require_https_downloads: true": [
+    true,
+    true
+   ],
+   "security: []\n": [
+    true,
+    false
+   ],
+   "variable 0": true,
+   "variable Yes": false,
+   "variable true ": false
+  },
+  "unknown_name": [
+   "KeyError",
+   "'unknown package: invented-tool'"
+  ],
+  "use_the_copy_when_the_source_is_gone": [
+   "GET /uv.tar.gz bytes=0-0",
+   "GET /mirror/HASH bytes=0-0",
+   "GET /mirror/HASH bytes=0-0",
+   "GET /mirror/HASH bytes=0-N"
+  ]
+ }
+}

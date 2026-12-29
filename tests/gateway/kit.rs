@@ -306,7 +306,7 @@ impl Gateway {
     pub async fn wait_for_the_start(&self) {
         soon(async {
             while UnixStream::connect(self.socket_path()).await.is_err()
-                || self.state()["gateway_state"] == "starting"
+                || self.identity().await["state"] != "ready"
             {
                 tokio::time::sleep(A_MOMENT).await;
             }

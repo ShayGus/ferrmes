@@ -2,6 +2,7 @@
 
 mod argparse;
 mod doctor;
+mod plugins;
 mod sessions;
 mod terminal;
 mod webhook;
@@ -12,7 +13,10 @@ use std::process::ExitCode;
 use clap::{ArgAction, Args, Parser, Subcommand};
 use tracing::level_filters::LevelFilter;
 
-use crate::gateway::{self, GatewayError, HomeSources, Manner};
+use crate::{
+    gateway::{self, GatewayError, HomeSources, Manner},
+    logging,
+};
 
 // The root parser diagnostic in Hermes v1.0.8. See test-kit/HERMES-LICENSE.
 const USAGE: &str = "usage: hermes [-h] [--version] [-z PROMPT] [--usage-file PATH]
@@ -53,6 +57,9 @@ enum Command {
     /// Check the session store
     #[command(name = "doctor", disable_help_flag = true)]
     Doctor(doctor::Options),
+    /// Install a plugin.
+    #[command(disable_help_flag = true)]
+    Plugins(plugins::Options),
 }
 
 #[derive(Debug, Subcommand)]
@@ -135,6 +142,7 @@ impl Cli {
             }
             Command::Sessions(options) => Ok(options.run(home).await),
             Command::Doctor(options) => Ok(options.run(home).await),
+            Command::Plugins(options) => Ok(options.run(home).await),
             Command::WhatsApp(options) => match home.setup_path().await {
                 Ok(path) => Ok(options.run(path).await),
                 Err(error) => Err(error),
@@ -144,6 +152,7 @@ impl Cli {
                 Err(error) => Err(error),
             },
         };
+        logging::close();
         Ok(Ended::Command(result.unwrap_or_else(|error| {
             eprintln!("Error: {error}");
             ExitCode::FAILURE

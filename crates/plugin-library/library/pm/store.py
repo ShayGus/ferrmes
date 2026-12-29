@@ -7,11 +7,18 @@ from __future__ import annotations
 
 import os
 import platform
+import re
+import shutil
 import stat
 import struct
 import sys
+import threading
+import tempfile
+import time
+from contextlib import contextmanager
 from pathlib import Path
-from pm.filesystem import is_junction
+from typing import IO
+from pm.filesystem import inherit_parent_acl, is_junction, long_root, retry_held
 
 # Inert desktop metadata that must never decide a package's layout or digest.
 JUNK_NAMES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini", ".localized"})
@@ -26,6 +33,7 @@ ALL_TARGETS = (
     "darwin-x64",
     "darwin-arm64",
 )
+MUSL_TARGETS = frozenset({"linux-x64-musl", "linux-arm64-musl"})
 
 
 def _native_machine() -> str:
@@ -209,6 +217,86 @@ def hash_url(url: str) -> str:
     return retry_network(request)
 
 
+def _tar_filter(member, dest: str):
+    """The stdlib 'data' filter, with symlink targets resolved from the link's own
+    directory. Bootstrap interpreters (Ubuntu 22.04 ships 3.10) resolve them from
+    the archive root and reject python-build-standalone's terminfo links."""
+    import tarfile
+
+    if member.issym():
+        if os.path.isabs(member.linkname):
+            raise tarfile.AbsoluteLinkError(member)
+        name = member.name.rstrip("/")
+        placed = os.path.realpath(os.path.join(dest, name))
+        link_dir = os.path.dirname(name)
+        target = os.path.realpath(os.path.join(dest, link_dir, member.linkname))
+        for path in (placed, target):
+            if os.path.commonpath([path, dest]) != dest:
+                raise tarfile.LinkOutsideDestinationError(member, path)
+        return member.replace(deep=False, uid=None, gid=None, uname=None, gname=None, mode=None)
+    return tarfile.data_filter(member, dest)
+
+
+def extract_tar(archive: Path | IO[bytes], dest: Path) -> None:
+    """Extract a tarball (a path, or an open stream such as a .deb's data.tar)
+    with the one containment policy every PM tar consumer shares. Unsafe
+    members raise tarfile.FilterError.
+    """
+    import tarfile
+
+    dest.mkdir(parents=True, exist_ok=True)
+    real_dest = os.path.realpath(dest)
+    opened = tarfile.open(archive) if isinstance(archive, (str, os.PathLike)) else tarfile.open(fileobj=archive)
+    with opened as tf:
+        tf.extractall(dest, filter=lambda member, path: _tar_filter(member, real_dest))  # noqa: S202 -- callable filter: _tar_filter enforces containment (data_filter plus in-tree links)
+
+
+def extract(archive: Path, dest: Path) -> None:
+    shutil.rmtree(dest, ignore_errors=True)
+    dest.mkdir(parents=True, exist_ok=True)
+    name = archive.name.lower()
+    if name.endswith((".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.bz2")):
+        extract_tar(archive, dest)
+    elif name.endswith(".zip"):
+        _extract_zip(archive, dest)
+    else:
+        raise ValueError(f"unsupported archive: {archive.name}")
+
+
+def _extract_zip(archive: Path, dest: Path) -> None:
+    import zipfile
+
+    with zipfile.ZipFile(archive) as zf:
+        symlinks: list[tuple] = []
+        for info in zf.infolist():
+            mode = info.external_attr >> 16
+            if stat.S_ISLNK(mode):
+                symlinks.append((info, zf.read(info).decode("utf-8")))
+                continue
+            written = Path(zf.extract(info, dest))
+            if mode & 0o111 and written.is_file():
+                written.chmod(mode & 0o777)
+        for info, target in symlinks:
+            _zip_symlink(info.filename, target, dest)
+
+
+def _zip_symlink(member: str, target: str, dest: Path) -> None:
+    root = dest.resolve()
+    link = (root / member).resolve()
+    if not link.is_relative_to(root):
+        return
+    if Path(target).is_absolute():
+        return
+    resolved = (link.parent / target).resolve()
+    if not resolved.is_relative_to(root):
+        return
+    link.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        link.symlink_to(target)
+    except OSError:
+        link.write_text(target, encoding="utf-8")
+
+
 def _is_os_metadata(path: Path) -> bool:
     """Only inert regular metadata files are excluded, never links or directories.
 
@@ -222,8 +310,62 @@ def _is_os_metadata(path: Path) -> bool:
     return stat.S_ISREG(mode) and not mode & 0o111
 
 
+def flatten_single_dir(dest: Path) -> None:
+    """Hoist a lone top-level dir's contents unless it IS the layout
+    (bin/, cmd/, lib/...). Refuses on name collisions. The tree was extracted
+    seconds ago, when a Windows scanner still holds it (#131884)."""
+    keep = {"bin", "cmd", "lib", "libexec", "share", "etc", "usr"}
+    entries = [entry for entry in dest.iterdir() if not _is_os_metadata(entry)]
+    if len(entries) != 1 or not entries[0].is_dir() or entries[0].name in keep:
+        return
+    inner = entries[0]
+    items = list(inner.iterdir())
+    # Check the whole move before modifying the layout. Duplicate desktop
+    # metadata is harmless; every other collision must preserve both trees.
+    for item in items:
+        target = dest / item.name
+        if os.path.lexists(target) and not (_is_os_metadata(item) and _is_os_metadata(target)):
+            return
+    for item in items:
+        target = dest / item.name
+        if os.path.lexists(target):
+            retry_held(target.unlink)  # both entries were verified as regular metadata
+        retry_held(lambda: item.rename(target))
+    retry_held(inner.rmdir)
+
+
+def merge_tree(src: Path, dst: Path) -> None:
+    """Move src's tree into dst, keeping both layouts. A file present in
+    both is unresolvable — two archives disagreeing about one file cannot
+    be settled by extraction order, so it fails loudly instead."""
+    for item in sorted(src.rglob("*")):
+        if item.is_dir():
+            continue
+        rel = item.relative_to(src)
+        target = dst / rel
+        if target.exists():
+            raise FileExistsError(f"archives disagree about {rel}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        retry_held(lambda: item.replace(target))
+
+
 def tree_digest(root: Path) -> str:
     return _tree_digest(root, skip_metadata=True)
+
+
+def matching_tree_digest(root: Path, recorded: str | None) -> str | None:
+    """Return the canonical digest if ``root`` matches ``recorded`` (including legacy metadata hashes)."""
+    if recorded is None:
+        return None
+    canonical = tree_digest(root)
+    if canonical == recorded or _tree_digest(root, skip_metadata=False) == recorded:
+        return canonical
+    return None
+
+
+def digest_matches(root: Path, recorded: str | None) -> bool:
+    """Facts recorded before desktop metadata was skipped hashed it as payload."""
+    return matching_tree_digest(root, recorded) is not None
 
 
 def _tree_digest(root: Path, *, skip_metadata: bool) -> str:
@@ -267,5 +409,142 @@ def _tree_digest(root: Path, *, skip_metadata: bool) -> str:
                 for block in iter(lambda: f.read(1024 * 1024), b""):
                     digest.update(block)
     return digest.hexdigest()
+
+
+def entry_component(name: str) -> str:
+    """A store entry name built from lock fields (package name, version,
+    target) that is removed or published must be exactly one component, or
+    the rmtree/rename aims outside the store root (#138359)."""
+    if (not isinstance(name, str) or name in ("", ".", "..") or "/" in name or "\\" in name
+            or Path(name).name != name):
+        raise ValueError(f"store entry name is not a single path component: {name!r}")
+    return name
+
+
+def fetch_entry_name(digest: str) -> str:
+    """Fetch-cache entries are keyed `fetch-<sha256>` and the digest becomes
+    a path component under the store root, so anything off the 64-hex shape
+    fails closed here instead of traversing out of the store (#138359)."""
+    if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError(f"malformed artifact sha256: {digest!r}")
+    return f"fetch-{digest}"
+
+
+class Store:
+    """One directory of immutable published entries plus a scratch area.
+    Hash-keyed archives survive failed installs. Publication releases them."""
+
+    def __init__(self, root: Path):
+        self.root = long_root(root)
+
+    def entry(self, name: str) -> Path:
+        return self.root / name
+
+    def published(self, name: str) -> bool:
+        return self.entry(name).is_dir()
+
+    def fetch(self, url: str, sha256: str, scratch: Path, progress=None, *, pause_event: threading.Event | None = None) -> Path:
+        tick = (lambda done, total, ranges: progress(done, total)) if progress is not None else None
+        return self.fetch_many([{"url": url, "sha256": sha256}], scratch,
+                               progress=tick, pause_event=pause_event)[0]
+
+    def fetch_many(self, artifacts: list[dict], scratch: Path, *, progress=None,
+                   pause_event: threading.Event | None = None) -> list[Path]:
+        """Fetch a pinned plan with one aggregate progress stream.
+
+        Completed archives enter the cache even if a later source pauses.
+        The downloader owns partial bytes outside this disposable scratch.
+        """
+        from pm.downloader import Download, DownloadPaused
+        from pm.artifact_mirror import pinned_source
+
+        sources = []
+        for artifact in artifacts:
+            if pause_event is not None and pause_event.is_set():
+                raise DownloadPaused("download paused")
+            url, digest = artifact["url"], artifact["sha256"]
+            entry_name = fetch_entry_name(digest)
+            entry = self.entry(entry_name)
+            files = list(entry.iterdir()) if entry.is_dir() else []
+            if len(files) == 1 and files[0].is_file():
+                destination = files[0]
+            else:
+                if entry.exists():
+                    shutil.rmtree(entry)
+                filename = url.rsplit("/", 1)[-1]
+                if filename in ("", ".", "..") or "\\" in filename or Path(filename).name != filename:
+                    raise ValueError(f"artifact url does not end in a file name: {url}")
+                destination = scratch / entry_name / filename
+            sources.append(pinned_source(url, destination, digest))
+
+        # Progress keeps the lockfile URL even when the transport is a mirror (#123132).
+        urls = {str(source.dest): artifact["url"] for source, artifact in zip(sources, artifacts)}
+
+        def tick(done, total, ranges):
+            if progress is not None:
+                progress(done, total, {urls[key]: rows for key, rows in ranges.items()})
+
+        try:
+            Download(sources, pause_event=pause_event).run(progress=tick)
+        finally:
+            # Only finalized, hash-verified files can exist at these paths.
+            for source in sources:
+                if source.dest.is_relative_to(scratch) and source.dest.is_file():
+                    self.publish(source.dest.parent, fetch_entry_name(source.sha256))
+        return [self.entry(fetch_entry_name(source.sha256)) / source.dest.name for source in sources]
+
+    @contextmanager
+    def scratch(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        path = Path(tempfile.mkdtemp(prefix=".staging-", dir=self.root))
+        # mkdtemp gives the folder a protected owner-only Windows DACL (Python >= 3.12.4) and
+        # publish() renames staged trees out with the DACL they were built under, so an entry
+        # staged by an elevated process is owned by Administrators and denies the same user's
+        # non-elevated processes (#122935). Inheriting the store root's entries while the folder
+        # is still empty fixes everything staged below it. Best effort: a volume without ACLs
+        # has nothing to fix, and a refusal keeps mkdtemp's descriptor.
+        inherit_parent_acl(path, staging=True)
+        try:
+            yield path
+        finally:
+            shutil.rmtree(path, ignore_errors=True)
+
+    def publish(self, staged: Path, name: str) -> Path:
+        """Atomic rename into place, retried for Windows file-lock holds
+        (Defender, indexers). A concurrent winner's entry is kept."""
+        target = self.entry(name)
+        delay = 0.5
+        for _ in range(5):
+            try:
+                os.replace(staged, target)
+                return target
+            except OSError:
+                if target.is_dir():
+                    return target
+                time.sleep(delay)
+                delay *= 2
+        try:
+            os.replace(staged, target)
+        except OSError:
+            if not target.is_dir():
+                raise
+        return target
+
+    @contextmanager
+    def install_lock(self):
+        """Serialize writers using the same advisory lock as runtime publication."""
+        from pm.filesystem import lock_fd
+        self.root.mkdir(parents=True, exist_ok=True)
+        lock = self.root / ".install.lock"
+        fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            # A second `hermes pm install` behind an sdist build otherwise sits
+            # silent for minutes; say what it is waiting on.
+            if not lock_fd(fd, wait=True, timeout=2):
+                print(f"waiting for {lock} (another PM operation holds it)", file=sys.stderr, flush=True)
+                lock_fd(fd, wait=True)
+            yield
+        finally:
+            os.close(fd)
 
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

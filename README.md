@@ -154,7 +154,7 @@ Three differences remain:
 
 A plugin of Hermes is a Python program that imports modules of Hermes, such as `hermes_constants`. `crates/plugin-library` has a Python library with the same module names, so the package of Hermes does not have to be on the disk. [The loader](#the-loader-for-plugins) in the gateway uses it, and so does [the separate Python](#the-folder-of-the-program) in the folder of ferrmes.
 
-- The crate embeds the library. `unpack` puts it in a folder, and Python finds it when that folder is in `sys.path`. The module `ferrmes_library` has to be the first import. It works in any Python 3.14, also in a process without ferrmes: a `.pth` file with the folder and the line `import ferrmes_library` does both steps at each start of Python. `REQUIREMENTS` names the Python packages that Hermes v1.0.8 always installs and those that the copied code needs, with the versions of Hermes.
+- The crate embeds the library. `unpack` puts it in a folder, and Python finds it when that folder is in `sys.path`. The module `ferrmes_library` has to be the first import. It works in any Python 3.14, also in a process without ferrmes: a `.pth` file with the folder and the line `import ferrmes_library` does both steps at each start of Python. `REQUIREMENTS` names the Python packages that Hermes v1.0.8 always installs and those that the copied code needs, with the versions of Hermes. `PROJECT` has the same packages as a project of `uv`.
 - [`copy_library.py`](crates/plugin-library/copy_library.py) copies the code from Hermes v1.0.8. Nobody changes a file in `library/` by hand. A test compares each file with its checksum.
 - A name is copied only when all code behind it is copied too. Hermes often answers with a default value after an error, so code above a missing part could give a wrong answer without an error.
 - A name without a copy gives the error `MissingName`, a kind of `ImportError`: `ferrmes does not have hermes_cli.config.load_config of Hermes v1.0.8 yet. It waits for ...`. For a name that is live state itself, the end is `It needs a version of its own for ferrmes.` `hasattr` and `getattr` with a default value give this error too. A name that Hermes does not have gives the error that Python always gives. A module that Hermes also starts as a program, such as `python -m pm.cli`, gives `ferrmes does not have the program pm.cli of Hermes v1.0.8 yet.`
@@ -164,13 +164,14 @@ A plugin of Hermes is a Python program that imports modules of Hermes, such as `
 - One Python serves all profiles. `ferrmes_library.HOME` holds the home of the profile that a call is for, and the caller sets it before the call. An unset or empty override leaves the process home in effect. Hermes reads it from `HERMES_HOME` when set. A module gets no profile while Python imports it, because Hermes imports its modules when the gateway starts.
 - Copied code starts Python again with `sys.executable`. In the gateway this is the separate Python. The library works in both: in a separate process it reads the files of the profile, and asks the running gateway over its control socket.
 - The library never writes `auth.json`, `gateway.pid` and `gateway_state.json`. The code of Hermes that writes them is missing.
-- The plugins that we know and the public API of Hermes use 3,430 names of Hermes v1.0.8. The library has 1,930 of them. The others wait for the parts of ferrmes that hold their data.
+- The plugins that we know and the public API of Hermes use 3,430 names of Hermes v1.0.8. The library has 1,985 of them. The others wait for the parts of ferrmes that hold their data.
 
 [`names.json`](crates/plugin-library/library/names.json) is the list of all names:
 
 | Key | What it holds |
 |---|---|
 | `modules` | For each module of Hermes the names that are `copied`, `own` (an own version of ferrmes) and `missing`, with a space between them. An imported module or package is a name too |
+| `ferrmes_files` | Python files of ferrmes itself, with no module in Hermes |
 | `moved` | Old module names that Hermes still accepts, and the names that they have now. An entry is also good for all modules in that package |
 | `modules`: `missing_members` | The functions of a copied class that are missing, such as `Platform._missing_` |
 | `modules`: `submodules` | The modules of a package that a plugin finds in it without importing them |
@@ -188,12 +189,37 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 - To add an own version of a name, write it in `own/`, in a file with the path of the module, and run the script. It then also copies the names that waited only for this one. An own version can answer without the live state only when that is the answer of Hermes too.
 - Never write an own version of a class that plugins extend, such as `BasePlatformAdapter`, `CDPSupervisor` or `LoginBackend`. Plugins override and call its private methods. Write own versions of the names behind the class, and the script then copies the rest of the class.
 - The script stops at each place that it cannot judge, such as a value that changes in memory. `decisions.toml` has the answer for each such place, with a reason.
-- `requirements.in` has the packages that copied code imports and that Hermes installs only with an extra. Make `requirements.txt` again with the versions of Hermes: `uv export --project test-kit/hermes --frozen --all-extras --no-hashes --no-emit-project > constraints.txt`, then `uv pip compile test-kit/hermes/pyproject.toml crates/plugin-library/requirements.in -c constraints.txt --python-version 3.14 --universal --no-header --no-annotate -o crates/plugin-library/requirements.txt`.
+- `program/pyproject.toml` has the packages of the program folder. When copied code imports one more, add it there. Copy `test-kit/hermes/uv.lock` to `program/uv.lock` first, so that the versions stay those of Hermes. Then run these two commands in `crates/plugin-library`: `uv tool run uv@0.13.5 lock --project program`, and `uv tool run uv@0.13.5 export --project program --frozen --extra all --no-hashes --no-emit-project --no-header --no-annotate -o requirements.txt`. A test compares the two lists.
 - After changing the generated library, make the [saved answers of Hermes](test-kit/README.md#answers-for-the-library-for-plugins) again.
+
+### Install a plugin
+
+`hermes plugins install SOURCE` accepts a Git URL, `owner/repo` with an optional folder, or a `file://` URL. A name from the catalog does not work yet. The command checks the manifest and scans the files before it puts the plugin into `<home>/plugins`. It saves the source and the revision in `.install-metadata.json`.
+
+| Option | What it does |
+| --- | --- |
+| `--ref SHA` | Checks out and pins a full 40-character commit ID. A reinstall from the same source keeps the pin unless you give another revision |
+| `-f`, `--force` | Replaces the plugin. A reinstall from the same source carries local files over and saves copies of edits to tracked files. It cannot bypass a dangerous scan result |
+| `--enable`, `--no-enable` | Answers the enable question. A running gateway can load an enabled plugin without a restart |
+| `--allow-removed` | Skips the check for a removed plugin |
+| `--no-deps`, `--yes-deps` | `--yes-deps` says yes to [the Python packages](#the-python-and-node-packages-of-a-plugin) without a question. `--no-deps` asks nothing and leaves the plugin off, and it cannot replace a plugin that is on |
+
+- The command asks for the Python packages before it puts the plugin into its place and turns it on. When the packages do not fit, an earlier version stays as it was.
+- Before the plugin is in its place, the output has one warning for [each name that the plugin needs and ferrmes does not have](#the-loader-for-plugins). A plugin without such a name gets the output of Hermes.
+- After the installation, the command copies the `.example` files, asks for the variables in `requires_env` that are not set, shows `after-install.md` and offers the settings of the plugin. A memory provider becomes the memory of the home and needs no entry in `plugins.enabled`.
+- A running gateway loads an enabled plugin at once. The output names each part that needs a new session or a restart. The command waits up to 30 seconds for a gateway that starts or that a plugin blocks. After that, it says that the gateway needs a restart.
+- A plugin that asks for rights is installed without them, and the output says so. ferrmes cannot give rights yet.
+- As in Hermes, the output shows the address as you typed it, also with a key in it. The `.git/config` of the plugin, the saved source and the errors of Git do not have the key.
+- With `HERMES_IGNORE_USER_CONFIG=1`, in the environment or in `<home>/.env`, the command installs nothing and ends with an error, because it could not see the settings of the user.
+- Ctrl-C during the download changes nothing. The command shows where it was and ends by the signal, so a script that called it stops too.
+- An installation that stops in the middle leaves the same `installs/<id>/publication.json` as in Hermes. The next installation and the next start of the gateway complete or undo it. If they cannot, they change nothing and end with an error, which says how to start without the packages of the plugins. Each program folder has its own `<id>`. ferrmes does not touch what another ferrmes or a Hermes left unfinished in the same home, as in Hermes.
+- The command writes the lines of Hermes into `agent.log` and `errors.log` of the home, such as the result of the scan.
+
+The other `hermes plugins` commands are not available yet. A test runs 195 installations and compares the output, the exit code, the log and each file with [saved answers of Hermes](test-kit/README.md#answers-for-plugin-installation).
 
 ### The loader for plugins
 
-`crates/plugins` finds the plugins of a home, reads what each one says about itself, decides which ones load and in which order, and calls their `register(ctx)`. The gateway does this at each start, at the moment when Hermes does and with the same lines in its log, and [again when a program asks for it](#loading-plugins-again). Tests compare it with saved answers of Hermes: [96 homes, 15 homes whose plugins come and go, a profile whose folder moves, and 29 rows of calls into plugins](test-kit/README.md#answers-for-the-loader-for-plugins), and [64 gateways](test-kit/README.md#answers-for-the-gateway-in-rust).
+`crates/plugins` finds the plugins of a home, reads what each one says about itself, decides which ones load and in which order, and calls their `register(ctx)`. The gateway does this at each start, at the moment when Hermes does, and [again when a program asks for it](#loading-plugins-again). Its log has the same lines as Hermes, except for the [check for missing names](#the-check-for-missing-names). Tests compare it with saved answers of Hermes: [97 homes, 15 homes whose plugins come and go, a profile whose folder moves, and 29 rows of calls into plugins](test-kit/README.md#answers-for-the-loader-for-plugins), and [64 gateways](test-kit/README.md#answers-for-the-gateway-in-rust).
 
 The loader looks in these places. When two plugins have the same key, the later place wins. Only a Python package never wins over a folder.
 
@@ -207,9 +233,10 @@ The loader looks in these places. When two plugins have the same key, the later 
 - A plugin in a folder of the home or the project cannot take the key of a built-in plugin with only the name in its file. Its folder needs the same name too.
 - A built-in `backend` loads at once. A built-in `platform` is on, but its code waits. All other plugins need an entry in `plugins.enabled`.
 - `plugin.yaml` has version 1 or 2. A folder with a `plugin.json` and no `plugin.yaml` is a package without code (Agent Plugins v1).
-- One Python starts with the gateway and ends with it. A plugin that works or waits for a long time stops neither the clients nor the end of the gateway. At the end, the gateway waits up to two seconds for the last words of the plugins. `atexit` functions of a plugin do not run, as in Hermes.
-- Signals go to the gateway, and not to Python. As in Hermes, Ctrl-C ends a start only after the plugins are loaded, a second Ctrl-C ends it at once, and so does SIGTERM. A plugin that sets a handler for a signal gets the same error as in Hermes. [A hook](#the-hooks-of-the-gateway) can set one.
+- One Python starts with the gateway and ends with it. If native code in a plugin holds Python's interpreter lock, chat, HTTP, control requests and stop signals wait until Python can run again. `atexit` functions of a plugin do not run, as in Hermes.
+- Signals go to the gateway. During initial plugin loading, Ctrl-C ends the start when the plugin load returns. During a repair of lost packages, Ctrl-C ends the process at once by the signal and leaves `.repair-incomplete`, as in Hermes. A plugin that sets a handler for a signal gets the same error as in Hermes. [A hook](#the-hooks-of-the-gateway) can set one.
 - With `HERMES_SAFE_MODE=1` no plugin loads. The gateway reads this variable and `HERMES_BUNDLED_PLUGINS` when it starts.
+- Before it loads a Python plugin, ferrmes reads its source without running it. The log gets a warning with the file, the line and the full name for each name that the library does not have. The warning also says whether the plugin cannot load or loads with less. The check never stops a plugin. [This part](#the-check-for-missing-names) says what it can follow.
 - A plugin that logs with `logging` writes into the logs of the gateway, under the name of its logger. [Keys](#keys-in-the-log) are hidden there too.
 - To find a fault in a plugin, start the gateway with `HERMES_PLUGINS_DEBUG=1`, or put this into `<home>/.env`. All lines of the loader then go to stderr, with `[plugins]` before each one, and the logs show where the code of a plugin failed. With `logging.level: DEBUG`, `agent.log` has all these lines too.
 - After its first search, the gateway writes `<home>/cache/plugin_toolset_keys.json`, which only its owner can read. Its lists of tools and MCP servers are empty, because no plugin can add one yet.
@@ -217,8 +244,37 @@ The loader looks in these places. When two plugins have the same key, the later 
 - When a plugin changes `os.environ`, it waits for each thread of Rust that reads a variable at that moment. A library in C that calls `getenv` itself does not take part in this, as in Hermes.
 - Each plugin runs with its home as its profile. Two homes can have a plugin of the same name. When no name of a profile leads to its folder any more, the next search gives the error of Hermes and loads nothing.
 - A plugin can give a text with half of a surrogate pair. The list of plugins, their errors and their hooks keep it. The log does not have such a line, as in Hermes: an error on stderr takes its place.
-- Python has a SQLite of its own. Two copies in one process are not safe: when a plugin closes `state.db`, the system drops the locks of Rust on that file, and another process can write in the middle of a write. So `crates/python-sys` builds the module `_sqlite3` of Python 3.14.6 again, with the SQLite of ferrmes. A test repeats the fault with two copies, and shows that one copy keeps the lock in both journal modes.
+- Python has a SQLite of its own. Two copies in one process are not safe: when a plugin closes `state.db`, the system drops the locks of Rust on that file, and another process can write in the middle of a write. So `crates/python-sys` builds the module `_sqlite3` of Python 3.14.9 again, with the SQLite of ferrmes. A test repeats the fault with two copies, and shows that one copy keeps the lock in both journal modes.
 - `sqlite3` in a plugin is therefore SQLite 3.55.0, and Hermes has 3.53.1. It has each function and each table module of the one in Hermes, such as the mathematical functions, and `soundex` and `sqlite_dbpage` in addition.
+
+#### The check for missing names
+
+- It looks at each import, at names that the code reads from a module (`config.load_config()`), and at names that the code reads from `ctx`. It follows `ctx` from `register` into the other functions, classes and files of the plugin, also in a list, a dictionary, a property, `*args`, `**kwargs` and `functools.partial`.
+- It cannot follow `ctx` into the code of another package (`Thread(args=(ctx,))`), a dataclass, a `NamedTuple`, a generator (also with `contextlib.contextmanager`) or a `match`. It also cannot follow a computed name (`getattr(ctx, name)`). Such a name gives the error `MissingName` when the plugin uses it.
+- A name inside a `try` that catches the error, or inside `contextlib.suppress`, counts as a loss that the plugin can survive. A handler that always raises or ends the program catches nothing. The check does not look into a function that the handler calls.
+- A name that Hermes v1.0.8 does not have either gets another message, and so does a module whose name the plugin computes.
+- It does not read imports that are only for type checking, or a test file that the plugin does not import.
+- The check runs at each load. It needs less than a second for a plugin of 10,000 lines, and about seven seconds for one of 80,000 lines.
+- The log keeps such a name whole, also when it looks like a key (`fal_key_is_configured`).
+
+#### The Python and Node packages of a plugin
+
+ferrmes and its plugins share one set of Python packages, as in Hermes. [`hermes plugins install`](#install-a-plugin) gets them. Tests compare this with [saved answers of Hermes](test-kit/README.md#answers-for-the-packages-of-a-plugin).
+
+- A plugin names its packages in `pyproject.toml`, or in `python_dependencies` of `plugin.yaml`. A `requirements.txt` alone does not count. With `python_runtime: external` the plugin takes care of its own packages.
+- The user has to say yes to the packages. Without a terminal the answer is no, unless `--yes-deps` is there. A plugin whose packages are there already gets no question.
+- One solution has to fit ferrmes and the plugins that are on in all profiles. The packages that ferrmes needs in one version stay at that version. The others can move.
+- A plugin that does not fit changes nothing, and the error names the plugin and the reason.
+- The new packages go into a new folder below `<home>/installs/<key>/environments/`. Then the folder, `config.yaml` and the files of the plugin change together or not at all, also when the computer stops in the middle. ferrmes writes nothing into [its own folder](#the-folder-of-the-program).
+- When no plugin with packages of its own is left, ferrmes uses only the packages of its own folder again. Hermes makes one more environment with the same packages.
+- The gateway and the separate Python take the newest packages when they start. A gateway that runs takes them when it loads a plugin again, but only when no package that it uses already changes or goes away. Otherwise the log says that Hermes needs a restart.
+- An old set of packages stays while a program uses it. After that, and not before it is a day old, the next start or the next installation removes it. In its container image, Hermes also restarts an idle gateway that holds an old set. ferrmes does not do this yet.
+- A plugin with a `package.json` gets a question of its own, also with `--yes-deps`. After a yes, `npm ci` or `npm install` puts the packages into the `node_modules` of the plugin.
+- `uv`, Node and npm do not have to be on the computer. As in Hermes, ferrmes gets its own copies in the versions of `pm/lock.json`, checks their SHA-256 and keeps them in `<home>/tools`. It does not use those of the computer. When it cannot get `uv`, the plugin stays off. When it cannot get Node, the plugin goes on without its Node packages, with a warning.
+- With `security.allow_lazy_installs: false`, only an installation that the user asked for gets a program or a package. A repair of lost packages is also possible then.
+- When the folder with the packages is lost, the next start or installation makes it again from the saved versions and says so on stderr. After three failed repairs, it does not try again.
+- When the saved record of the packages is damaged, or a repair fails, ferrmes ends with an error that names the folder `<home>/installs/<key>`. Move that folder away, and ferrmes starts without the packages of the plugins. Then install each plugin that needs packages again with `--force`. Hermes names its command `hermes pm repair` there, and ferrmes does not have it.
+- Packages that were made for another version of Python do not load. ferrmes warns and starts with the packages of its own folder. The next installation with packages makes them again.
 
 The loader has a part of what Hermes has:
 
@@ -235,13 +291,12 @@ The loader has a part of what Hermes has:
 | `ctx.has_capability` | It says no, as in Hermes for a plugin without a right, and the log has the same line. When the settings give this plugin a right, the plugin gets the error `MissingName`. The settings are those that `ctx.get_config` reads, with those of the administrator and with the good copy |
 | All other names of `ctx`, also the private ones such as `_manager`, and `provides_locales` in `plugin.yaml` | The plugin gets the error `MissingName` |
 | `plugins.isolation: host` | A plugin with code loads only when it is built-in. The error of the others says why. For a word that Hermes does not know, the log has the warning of Hermes, and the plugins load as with `in_process` |
-| Python packages of a plugin that Hermes installs while it runs | The loader looks only at the packages of its own Python. The warning about a missing one always says that it is not installed |
 
 #### Loading plugins again
 
 The verb `reload-plugins` on the [control socket](#contract-of-the-program-today) unloads all plugins of the home, and finds and loads them again. The programs of Hermes send it after they change a plugin. The answer names the plugins and what each one brings, as in Hermes. Its parts about channels and MCP servers are those of a gateway that has none from a plugin, because a plugin cannot bring one yet.
 
-- The loader takes back what a plugin registered, the last registration first, and calls the functions that the plugin gave to `ctx.on_unload`. When one of them fails, the log has a warning and the others still run.
+- The loader takes back what a plugin registered, the last registration first, and calls the functions that the plugin gave to `ctx.on_unload`. When one of them fails, the log has a warning and the others still run. A callback that waits without holding Python leaves chat and `identify` available. The reload reply and `/api/status` wait for the callback. A stop signal closes the chats, but a second signal does not make a blocked reload finish.
 - The folders and `config.yaml` are read again. When `config.yaml` has a mistake, the settings from before the mistake stay, and the log has one warning for each change of the file. When it had the mistake at the start already, the settings of [the newest good copy](#contract-of-the-program-today) count.
 - When somebody opened a chat before, the log says `Re-wired plugin handlers on 1 adapter(s)` after a load, one time for new plugins and one time for changed ones. The one channel is that for the chats of this computer.
 - The answer comes after the last plugin. The chats go on during that time.
@@ -291,21 +346,22 @@ A hook is a folder in `<home>/hooks` with a `HOOK.yaml`, which has its `name` an
 - As in Hermes, a hook can end the gateway: with `sys.exit(3)`, with `KeyboardInterrupt`, or with `events` that are not a list. A number in `sys.exit` that a C `int` cannot hold ends it with exit code 1 and the traceback of Hermes. A handler that runs when the gateway stops can finish first.
 - A handler that never returns holds up all other hooks. After about two minutes [the watchdog of the hooks](#contract-of-the-program-today) ends the gateway with exit code 75, as in Hermes.
 - A hook can handle a signal with `signal.signal`. The gateway follows SIGTERM, Ctrl-C and SIGUSR1 then too, as in Hermes.
-- The gateway takes clients while the hooks load and while they handle `gateway:startup`. Hermes says `starting` on its control socket until they are done.
+- Requests wait while the gateway imports hook modules, and whenever a hook handler or a task that a hook started blocks without awaiting, as in Hermes. While `gateway:startup` awaits, control `identify` says `starting`, HTTP returns 503 with `gateway_not_ready`, and the gateway refuses WebSocket upgrades. The runtime says `ready` only after the startup event returns. If `<home>/hooks` is a file, startup exits with code 1.
 
 ### The folder of the program
 
-`gateway run` needs a folder with Python and its packages. Without it, the gateway ends with an error that says so. The other commands of ferrmes need no Python. `ferrmes-program-folder FOLDER` makes the folder from the programs of the last `cargo build`, or brings an older one up to date. It needs [uv](https://docs.astral.sh/uv/) and works only on Linux so far.
+`gateway run` and `plugins install` need a folder with Python and its packages. Both give the same error if the folder is missing. The other commands of ferrmes need no Python. `ferrmes-program-folder FOLDER` makes the folder from the programs of the last `cargo build`, or brings an older one up to date. It needs [uv](https://docs.astral.sh/uv/) and works only on Linux so far.
 
 | Place | What it is |
 | --- | --- |
 | `.venv/bin/hermes` | The program ferrmes. A link to it can be anywhere |
-| `.venv/bin/python` | A Python 3.14.6 with the SQLite of ferrmes, the library and the packages of Hermes. `sys.executable` names it, also in a plugin |
+| `.venv/bin/python` | A Python 3.14.9 with the SQLite of ferrmes, the library and the packages of Hermes. `sys.executable` names it, also in a plugin |
 | `plugins/` | The place for the plugins that come with the program. It is empty: those of Hermes need parts that ferrmes does not have yet |
+| `pyproject.toml`, `uv.lock` | The packages of ferrmes. [The packages of the plugins](#the-python-and-node-packages-of-a-plugin) have to fit them |
 | `library/` | The library for plugins, in a folder with its checksum as the name. The library of an older ferrmes is removed |
 
 - `.venv` and `plugins` are at the places that the container image of Hermes has below `/opt/hermes`. The folder needs about 420 MB. It can move, and ferrmes writes nothing into it.
-- The installation program of Hermes takes Python 3.14.9. ferrmes has 3.14.6, for which its `_sqlite3` is built.
+- The Python version matches the runtime pin in `pm/lock.json` of Hermes v1.0.8.
 - On macOS, libpython and each program that uses it have a full path inside. The step that changes this path is missing, and so is a test.
 
 ## Contract of the program today
@@ -365,7 +421,7 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 
 A mistake in `config.yaml` does not stop the gateway. It writes a warning and starts with its defaults, and refuses each new chat with `internal error` until the file is correct. A saved chat opens, and its next message gets the reason as its answer. The file is read again for each chat that opens. A wrong value of `model.context_length`, `gateway.unmanaged_idle_exit_seconds` or a setting of `agent` counts as no value. The gateway reads the settings for its stop only when it starts. The gateway does not start when it cannot read `.env`.
 
-The plugins do not lose their settings with such a mistake. Each time the gateway reads a new `config.yaml` without a mistake, for its plugins or for a chat, it keeps a copy as `config.yaml.good.<time>` in `backups/config`, as Hermes does. Five of these copies stay. When the gateway starts with a mistake in the file, the plugins get the settings of the newest copy, also of one that Hermes made. A `config.yaml` that is only a list or a text is a mistake too, but as in Hermes it becomes the newest copy. So the gateway goes on with the settings that it has, and at the next start the plugins have none. The model and the other settings in the table above do not use this copy. In Hermes, some of them do.
+The plugins do not lose their settings with such a mistake. The gateway sees a new `config.yaml` within 15 seconds. When it has no mistake, the gateway keeps a copy as `config.yaml.good.<time>` in `backups/config`, as Hermes does. Five of these copies stay. When the gateway starts with a mistake in the file, the plugins get the settings of the newest copy, also of one that Hermes made. If that copy is damaged too, `agent.log` has the same number of warnings as in Hermes, where almost each part reads the file for itself: about 40 at a start, about two in each minute after it, and one for each reload of the plugins. A `config.yaml` that is only a list or a text is a mistake too, but as in Hermes it becomes the newest copy. So the gateway goes on with the settings that it has, and at the next start the plugins have none. The size of the `.disk_reserve` file comes from the newest copy too. The model and the other settings in the table above do not use a copy. In Hermes, some of them do.
 
 Hermes stops working in four cases in which ferrmes goes on: a date anywhere in `config.yaml`, a list as the `gateway` section, a list as the name of the model, and a value of `logging` that has the wrong type.
 
@@ -496,7 +552,7 @@ hermes gateway stop
 
 ## Development commands
 
-`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`. The build also needs a C compiler for the TLS library and the bundled copy of SQLite, and [uv](https://docs.astral.sh/uv/), which gets Python 3.14.6. The tests of the gateway and of the plugin crates run Python with its packages. uv downloads them once.
+`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`. The build needs a C compiler for the TLS library and the bundled copy of SQLite. Use [uv](https://docs.astral.sh/uv/) 0.13.5 or later to get Python 3.14.9. The tests of the gateway and of the plugin crates run Python with its packages. uv downloads them once.
 
 | Goal | Command |
 | --- | --- |
@@ -516,4 +572,4 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines, errors and [notices](crates/storage/src/notices.rs) of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, the statements, query rules and log texts in `crates/storage/src/search/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/`, `crates/plugins/tests/hermes/` and `crates/plugin-library/tests/hermes/`, the errors and log texts in `crates/plugins/src/` and parts of its Python files, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
 
-The C code in `crates/python-sys/cpython/` is from CPython 3.14.6, copyright 2001 Python Software Foundation. See [its license](crates/python-sys/cpython/LICENSE).
+The C code in `crates/python-sys/cpython/` is from CPython 3.14.9, copyright 2001 Python Software Foundation. See [its license](crates/python-sys/cpython/LICENSE).

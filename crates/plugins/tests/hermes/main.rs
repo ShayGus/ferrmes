@@ -7,6 +7,7 @@
 )]
 
 mod calls;
+mod missing_names;
 mod stops;
 
 use std::{
@@ -137,11 +138,27 @@ fn let_go_on(home: &Path, ends: &[&str]) {
     }
 }
 
-fn read(name: &str) -> Value {
+fn text(name: &str) -> String {
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/hermes")
         .join(name);
-    serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap()
+    fs::read_to_string(file).unwrap()
+}
+
+fn read(name: &str) -> Value {
+    serde_json::from_str(&text(name)).unwrap()
+}
+
+/// What Hermes does. Where Hermes sends its user to `hermes pm repair`, ferrmes names a command that it has.
+fn saved_answers() -> Value {
+    const OF_HERMES: &str = "run hermes pm repair, then";
+    let text = text("answers.json");
+    assert!(text.contains(OF_HERMES));
+    let text = text.replace(
+        OF_HERMES,
+        "install it again with hermes plugins install --force, then",
+    );
+    serde_json::from_str(&text).unwrap()
 }
 
 type Files = BTreeMap<String, String>;
@@ -544,7 +561,7 @@ fn modules_in(place: &Path) -> Vec<String> {
 #[test]
 fn plugins_come_and_go_as_in_hermes() {
     let lives = read("lives.json");
-    let answers = read("answers.json");
+    let answers = saved_answers();
     let lives = lives.as_object().unwrap();
     assert_eq!(lives.len(), answers["lives"].as_object().unwrap().len());
     for (name, steps) in lives {
@@ -566,7 +583,7 @@ fn of_hermes(answer: &Value) -> Value {
 #[test]
 fn plugins_load_as_in_hermes() {
     let cases = read("cases.json");
-    let answers = read("answers.json");
+    let answers = saved_answers();
     let cases = cases.as_object().unwrap();
     assert_eq!(cases.len(), answers["cases"].as_object().unwrap().len());
     for (name, case) in cases {
@@ -587,7 +604,7 @@ fn a_word_turns_the_plugins_of_a_project_on_as_in_hermes() {
     write(&project.join(".hermes"), &mine);
     let settings = Settings::new(Yaml::Null, None);
     let loader = LOADER.lock().unwrap();
-    let words = read("answers.json")["words"].take();
+    let words = saved_answers()["words"].take();
     for answer in words.as_array().unwrap() {
         let places = Places::new(&home, None, answer[0].as_str(), &project);
         // The later copy of a plugin wins, so the last source is the one that Hermes takes.
@@ -620,7 +637,7 @@ fn a_gateway_names_the_plugins_of_a_project_as_in_hermes() {
     }
     fs::write(plugins("file"), "").unwrap();
     fs::set_permissions(plugins("closed"), fs::Permissions::from_mode(0o000)).unwrap();
-    let notices = read("answers.json")["notices"].take();
+    let notices = saved_answers()["notices"].take();
     let answers: Vec<_> = notices
         .as_array()
         .unwrap()
@@ -731,7 +748,7 @@ fn compare_without_threads() {
         json!([typed(&plugin.key), plugin.enabled, error])
     });
     let found = json!({"search": search, "plugins": list.collect::<Vec<_>>(), "log": new_log()});
-    let expected = &read("answers.json")["no_threads"];
+    let expected = &saved_answers()["no_threads"];
     assert_eq!(with_places(&found, &place), *expected);
 }
 
@@ -841,7 +858,7 @@ fn a_profile_that_moved_loads_as_in_hermes() {
         // The name of a class has its module in Rust.
         .replace("ferrmes_plugin_manager.PluginHomeMoved", "PluginHomeMoved");
     let answers: Value = serde_json::from_str(&answers).unwrap();
-    assert_eq!(answers, read("answers.json")["moves"]);
+    assert_eq!(answers, saved_answers()["moves"]);
 }
 
 /// Ticket ferrmes-1ca.10.1: each profile loads only its own hooks, with its first event. The events of later tickets go
@@ -880,7 +897,7 @@ fn each_profile_has_its_own_hooks() {
                 .collect::<Vec<_>>(),
         );
     }
-    assert_eq!(json!(answers), read("answers.json")["hooks"]);
+    assert_eq!(json!(answers), saved_answers()["hooks"]);
 }
 
 /// Intent: the plan for this part, "a failing plugin beside a good one". The name of a hook can have code of the plugin,
@@ -1006,7 +1023,7 @@ fn plugin(name: &str, code: &str) -> [(String, String); 2] {
 /// Intent: the plan for this part. What ferrmes does not have yet gives a clear error, and never a wrong answer.
 #[test]
 fn a_missing_part_of_hermes_stops_the_plugin_with_its_name() {
-    let names = read("answers.json")["context"].clone();
+    let names = saved_answers()["context"].clone();
     let names: Vec<String> = serde_json::from_value(names).unwrap();
     let works = [
         "_abandon_load",

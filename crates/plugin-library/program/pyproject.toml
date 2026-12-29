@@ -1,0 +1,88 @@
+# The packages of the program folder, as a project of uv. pm reads this file and uv.lock at the root of that folder: a
+# plugin may not move a version that stands here, and it may move each other version of uv.lock.
+#
+# The lists are those of pyproject.toml of Hermes Agent v1.0.8. Copyright (c) 2025 Nous Research. MIT License: see
+# HERMES-LICENSE. README.md says how to make uv.lock and requirements.txt from this file.
+[project]
+name = "hermes-agent"
+version = "1.0.8"
+requires-python = ">=3.11,<3.15"
+dependencies = [
+  "openai==2.54.0; python_version >= '3.14'",
+  "certifi==2026.11.20; python_version >= '3.14'",
+  "truststore==0.10.5; python_version >= '3.14'",
+  "python-dotenv==1.2.4; python_version >= '3.14'",
+  "fire==0.7.1; python_version >= '3.14'",
+  "httpx[socks]==0.28.1; python_version >= '3.14'",
+  "rich==14.3.4; python_version >= '3.14'",
+  "tomli-w==1.2.0; python_version >= '3.14'",
+  "ruamel.yaml==0.18.16; python_version >= '3.14'",
+  "ruamel.yaml.clib==0.2.15; python_version >= '3.14' and platform_python_implementation == 'CPython' and (sys_platform == 'darwin' or (sys_platform == 'linux' and platform_machine in 'x86_64 aarch64 i686') or (sys_platform == 'win32' and platform_machine in 'AMD64 x86'))",
+  "requests==2.34.2; python_version >= '3.14'",
+  "jinja2==3.1.6; python_version >= '3.14'",
+  "firecrawl-anydoc==0.2.5; python_version >= '3.14'",
+  "pydantic==2.14.4; python_version >= '3.14'",
+  "prompt_toolkit==3.0.53; python_version >= '3.14'",
+  "croniter==6.2.4; python_version >= '3.14'",
+  "snowballstemmer==3.2.1; python_version >= '3.14'",
+  "packaging==26.4; python_version >= '3.14'",
+  "defusedxml==0.7.1; python_version >= '3.14'",
+  "Markdown==3.11.4; python_version >= '3.14'",
+  "PyJWT[crypto]==2.15.1; python_version >= '3.14'",
+  "urllib3>=2.8.0,<3; python_version >= '3.14'",
+  "cryptography==50.0.2; python_version >= '3.14'",
+  "aiohttp==3.14.5; python_version >= '3.14'",
+  "qrcode==7.4.2; python_version >= '3.14'",
+  "tzdata==2026.6; sys_platform == 'win32' and python_version >= '3.14'",
+  "psutil==7.2.2; sys_platform != 'android' and python_version >= '3.14'",
+  "psutil @ git+https://github.com/giampaolo/psutil.git@380bd2b59c67b0e1b04bbf3a90b11744f4f96644 ; sys_platform == 'android' and python_version >= '3.14'",
+  "websockets==15.0.1; python_version >= '3.14'",
+  "browser-harness==0.1.16; python_version >= '3.14'",
+  "pathspec==1.1.1; python_version >= '3.14'",
+  "fastapi>=0.104.0,<1; python_version >= '3.14'",
+  "uvicorn>=0.31.0,<1; python_version >= '3.14'",
+  "httptools>=0.6.3,<0.9; python_version >= '3.14'",
+  "watchfiles>=0.20,<2; python_version >= '3.14'",
+  "python-multipart>=0.0.9,<1; python_version >= '3.14'",
+  "ptyprocess>=0.7.0,<1; sys_platform != 'win32' and python_version >= '3.14'",
+  "pywinpty>=3.1.2,<4; sys_platform == 'win32' and python_version >= '3.14'",
+  "pywin32>=306,<312; sys_platform == 'win32' and python_version >= '3.14'",
+  "winrt-windows-applicationmodel>=3.2.1,<4; sys_platform == 'win32' and python_version >= '3.14'",
+  "winrt-windows-foundation>=3.2.1,<4; sys_platform == 'win32' and python_version >= '3.14'",
+  "winrt-windows-foundation-collections>=3.2.1,<4; sys_platform == 'win32' and python_version >= '3.14'",
+  "winrt-windows-services-store>=3.2.1,<4; sys_platform == 'win32' and python_version >= '3.14'",
+  "Pillow==13.0.0; python_version >= '3.14'",
+  "pillow-heif>=1.4.0,<2; python_version >= '3.14'",
+  "resvg-py==0.5.0; python_version >= '3.14'",
+  "concurrent-log-handler==0.9.31; sys_platform == 'win32' and python_version >= '3.14'",
+  "nemo-relay>=1.0,<2; ((sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'linux' and platform_machine == 'x86_64' and 'android' not in platform_release) or (sys_platform == 'linux' and platform_machine == 'aarch64' and 'android' not in platform_release) or (sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'win32' and platform_machine == 'ARM64')) and python_version >= '3.14'",
+  # Copied code imports these three. Hermes installs them only with an extra or behind another package, so no version
+  # stands here.
+  "aiohttp-socks; sys_platform == 'linux'",
+  "anthropic",
+  "jsonschema",
+]
+
+[project.optional-dependencies]
+mcp = [
+  "mcp==2.3.0",
+  "httpx2==2.18.1",
+  "starlette==1.10.0",
+]
+# Hermes installs this extra unless the user names others. It has more in Hermes, for parts that ferrmes does not have.
+all = ["hermes-agent[mcp]"]
+
+[tool.uv]
+package = false
+default-groups = []
+environments = ["python_version >= '3.14'"]
+override-dependencies = [
+  "pynacl>=1.6,<1.7",
+  "cryptography==50.0.2",
+  "Pillow==13.0.0",
+  "spacy-curated-transformers; sys_platform == 'never'",
+]
+
+# pm copies the packages of this project into each environment, and without this line it takes every folder.
+[tool.setuptools.packages.find]
+include = []

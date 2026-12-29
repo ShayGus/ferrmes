@@ -9,9 +9,10 @@ without an enforcing gate are deliberately never minted.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Iterable, Mapping
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,8 @@ CAPABILITY_REGISTRY: dict[str, CapabilitySpec] = {
     cid: CapabilitySpec(cid, path, desc) for cid, path, desc in _CAPABILITY_ROWS
 }
 VALID_CAPABILITY_IDS = frozenset(CAPABILITY_REGISTRY)
+# Config keys under ``plugins.entries.<plugin_id>``.
+GRANTED_KEY = "granted_capabilities"
 
 
 def parse_declared_capabilities(raw: Any, plugin_name: str = "?") -> list[str]:
@@ -89,5 +92,32 @@ def parse_declared_capabilities(raw: Any, plugin_name: str = "?") -> list[str]:
         elif cap not in out:
             out.append(cap)
     return out
+
+
+def capability_disclosure(manifest: Mapping[str, Any]) -> dict[str, Any]:
+    """The known declaration and registry risk descriptions shown by the install dialog."""
+    declared = parse_declared_capabilities(manifest.get("capabilities"), manifest.get("name", "?"))
+    return {"declared": declared, "hash": capability_set_hash(declared),
+            "descriptions": {c: CAPABILITY_REGISTRY[c].description for c in declared}}
+
+
+def validate_install_consent(manifest: Mapping[str, Any], sha: str, consent: Mapping[str, Any]) -> None:
+    """Reject a stale commit or declaration review before publication."""
+    disclosure = capability_disclosure(manifest)
+    if (
+        not isinstance(consent, Mapping)
+        or not isinstance(sha, str)
+        or not sha.strip()
+        or consent.get("sha") != sha
+        or consent.get("hash") != disclosure["hash"]
+    ):
+        from hermes_cli.plugins_cmd import PluginSourceMoved
+        raise PluginSourceMoved("The source or capability review changed. Re-open the install dialog to review it again.")
+
+
+def capability_set_hash(capabilities: Iterable[str]) -> str:
+    """Deterministic sha256 over a capability set (order-insensitive)."""
+    canon = "\n".join(sorted(set(capabilities)))
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

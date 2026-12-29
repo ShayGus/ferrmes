@@ -6,11 +6,22 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import Any
 from utils.booleans import parse_bool_token
 
 logger = logging.getLogger("tools.mcp.client")
 ServerKey = str | tuple[str, str]
+
+
+def _prepend_path(env: dict, directory: str) -> dict:
+    updated = dict(env or {})
+    if directory:
+        parts = [part for part in updated.get("PATH", "").split(os.pathsep) if part]
+        if directory not in parts:
+            parts = [directory, *parts]
+        updated["PATH"] = os.pathsep.join(parts) if parts else directory
+    return updated
 
 
 def _parse_boolish(value: Any, default: bool = True) -> bool:

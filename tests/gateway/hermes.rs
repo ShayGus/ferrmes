@@ -427,6 +427,7 @@ async fn ask_with_settings(case: &Value) -> Value {
         answer["exit_code"] = gateway.wait().await.code().into();
         return answer;
     }
+    gateway.wait_for_the_start().await;
     if let Some(text) = case.get("later") {
         std::fs::write(prepared.home.join("config.yaml"), as_str(text)).unwrap();
     }

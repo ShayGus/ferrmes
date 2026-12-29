@@ -772,7 +772,7 @@ impl Environment {
     }
 
     /// The value as it is, also an empty one.
-    fn value(&self, name: &str) -> Option<String> {
+    pub(super) fn value(&self, name: &str) -> Option<String> {
         let value = self.file.get(name).cloned();
         value.or_else(|| env::var(name).ok())
     }

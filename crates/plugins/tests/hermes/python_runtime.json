@@ -1,0 +1,126 @@
+{
+  "source": "Hermes v1.0.8 (a6a705983d77be85fa50121eb5f7768f4f6c321d)",
+  "starting": {
+    "state": "starting",
+    "http_code": 503,
+    "http_body": {
+      "error": "gateway_not_ready",
+      "state": "starting"
+    },
+    "websocket_code": 403,
+    "competitor_exit": 75
+  },
+  "hook_import": {
+    "identify_delayed": true,
+    "identify_after_release": true,
+    "exit": 0
+  },
+  "native_block": {
+    "identify_delayed": true,
+    "http_delayed": true,
+    "websocket_delayed": true,
+    "sigint_after_release": 0,
+    "sigterm_after_release": 1
+  },
+  "unload": {
+    "SIGTERM": {
+      "ping_before": true,
+      "identify": "ready",
+      "ping_during": true,
+      "http_pending": true,
+      "alive_after_chat_closed": true,
+      "alive_after_second": true,
+      "pid_still_present": true,
+      "http_on_stop": [
+        500,
+        "Internal Server Error"
+      ],
+      "reload_after_release": true,
+      "exit": 1,
+      "websocket_close": 1012
+    },
+    "SIGINT": {
+      "ping_before": true,
+      "identify": "ready",
+      "ping_during": true,
+      "http_pending": true,
+      "alive_after_chat_closed": true,
+      "alive_after_second": true,
+      "pid_still_present": true,
+      "http_on_stop": [
+        500,
+        "Internal Server Error"
+      ],
+      "reload_after_release": true,
+      "exit": 0,
+      "websocket_close": 1012
+    }
+  },
+  "settings_reads": [
+    {
+      "enabled": null,
+      "backup_warnings": 1
+    },
+    {
+      "enabled": null,
+      "backup_warnings": 1
+    },
+    {
+      "enabled": null,
+      "backup_warnings": 1
+    },
+    {
+      "enabled": [
+        "restored"
+      ],
+      "backup_warnings": 0
+    },
+    {
+      "enabled": null,
+      "backup_warnings": 1
+    }
+  ],
+  "hooks_file": {
+    "regular": {
+      "exit_code": 1,
+      "diagnostic": "hermes_cli.config_home.HomeInitializationError: Cannot initialize Hermes directory HOME/hooks: [Errno 17] File exists: 'HOME/hooks'. Check the directory/link target, mount availability and access permissions; restore the mount or repair the link before retrying. Hermes has not replaced the link or created its missing target.",
+      "context": "Hermes storage is unavailable:"
+    },
+    "managed": {
+      "exit_code": 1,
+      "diagnostic": "NotADirectoryError: [Errno 20] Not a directory: 'HOME/hooks'",
+      "context": "in discover_and_load"
+    }
+  },
+  "installation": {
+    "during_the_startup_event": {
+      "exit": 0,
+      "last_lines": [
+        "✓ Plugin new enabled.",
+        "Gateway reloaded plugins; nothing of this plugin needs a session or restart.",
+        ""
+      ],
+      "loaded_when_it_ends": true,
+      "loaded_later": true
+    },
+    "during_a_hook_import": {
+      "exit": 0,
+      "last_lines": [
+        "✓ Plugin new enabled.",
+        "Gateway reloaded plugins; nothing of this plugin needs a session or restart.",
+        ""
+      ],
+      "loaded_when_it_ends": true,
+      "loaded_later": true
+    },
+    "during_the_first_load": {
+      "exit": 0,
+      "last_lines": [
+        "✓ Plugin new enabled.",
+        ""
+      ],
+      "loaded_when_it_ends": false,
+      "loaded_later": false
+    }
+  }
+}

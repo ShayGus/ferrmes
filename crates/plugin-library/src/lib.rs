@@ -18,9 +18,19 @@ static LIBRARY: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/library");
 /// The checksum of each file of the library.
 const CHECKSUMS: &str = include_str!("../library.sha256");
 
+/// The inventory of Hermes v1.0.8 module and symbol names (`library/names.json`).
+pub const NAMES: &str = include_str!("../library/names.json");
+
 /// The Python packages that Hermes v1.0.8 always installs and those that the copied code needs, in the format of `pip`,
 /// with the versions of Hermes.
 pub const REQUIREMENTS: &str = include_str!("../requirements.txt");
+
+/// The same packages as a project of `uv`: the name and the text of each file. `pm` of Hermes looks for them at the root
+/// of the [`ProgramFolder`], and solves the packages of the plugins together with them.
+pub const PROJECT: [(&str, &str); 2] = [
+    ("pyproject.toml", include_str!("../program/pyproject.toml")),
+    ("uv.lock", include_str!("../program/uv.lock")),
+];
 
 /// The folder of ferrmes. It has the places that the container image of Hermes has in `/opt/hermes`: `plugins`,
 /// `.venv/bin/python` and `.venv/bin/hermes`.

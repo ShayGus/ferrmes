@@ -6,12 +6,14 @@ Import-light by design: no tool registry or provider resolution at import time; 
 readers import hermes_cli's config modules on first use."""
 
 import ast
+import logging
 import os
 import re
 import sys
 from pathlib import Path
 from typing import Any, Optional
 
+logger = logging.getLogger(__name__)
 PLATFORM_MAP = {"macos": "darwin", "linux": "linux", "windows": "win32"}
 # Where profile-distribution installs stage and set aside a dir they swap in (same parent, so the
 # rename stays atomic); a backup a lock keeps there must never be discovered as a second copy.
@@ -102,6 +104,53 @@ def parse_config_string_list(value) -> list[str]:
                 return [str(item) for item in parsed]
         return [value]
     return [str(item) for item in value] if isinstance(value, (list, tuple, set, frozenset)) else []
+
+
+# ── Project skill quarantine (scan-time injection defense) ──────────────── Trust (`hermes skills trust`)
+# is a REPO-level decision made once; the repo's skill content keeps changing underneath it with every pull.
+# The hub install path runs skills_guard on install, but project skills are read straight from a checkout —
+# without this gate a `git pull` could inject a malicious skill into an already-trusted repo with no scan
+# anywhere (#48974). Every project SKILL.md's parent dir is scanned with the same skills_guard scanner the
+# hub uses (content-hash cached, so the cost is one scan per skill per content change). A "dangerous"
+# verdict quarantines the skill: it is excluded from the index, skills_list, skill_view, and slash commands.
+# "caution" loads (matches hub behavior for prose-level keyword hits) — the quarantine is for
+# high-confidence findings only. The scan cache lives under HERMES_HOME, never inside the repo (we don't
+# write artifacts into the user's checkout).
+_PROJECT_SCAN_SOURCE = "project-local"
+_PROJECT_QUARANTINE_CACHE: dict[str, bool] = {}  # skill_dir -> quarantined
+
+
+def is_quarantined_project_skill(skill_md) -> bool:
+    """True when a project skill's scan verdict is ``dangerous``. Fail-closed: a
+    scanner crash or missing scanner quarantines the skill. Scans
+    unconditionally — non-project callers should not call this."""
+    skill_dir = Path(skill_md).parent
+    try:
+        key = str(skill_dir.resolve())
+    except OSError:
+        key = str(skill_dir)
+    if key in _PROJECT_QUARANTINE_CACHE:
+        return _PROJECT_QUARANTINE_CACHE[key]
+    try:
+        from tools.skills_guard import scan_skill_cached
+        from hermes_constants import get_hermes_home
+        cache_dir = get_hermes_home() / "cache" / "project_skill_scans"
+        result, _prov = scan_skill_cached(skill_dir, source=_PROJECT_SCAN_SOURCE, cache_dir=cache_dir)
+        quarantined = result.verdict == "dangerous"
+        if quarantined:
+            logger.warning("Project skill quarantined (verdict=dangerous): %s — %s", skill_dir, result.summary)
+    except Exception:
+        logger.warning("Project skill scan failed — quarantining (fail closed): %s", skill_dir, exc_info=True)
+        quarantined = True
+    _PROJECT_QUARANTINE_CACHE[key] = quarantined
+    return quarantined
+
+
+def iter_project_skill_files(project_dir: Path):
+    """Yield non-quarantined SKILL.md files under a trusted project dir — the
+    single iteration chokepoint for the project tier, so the quarantine cannot
+    be bypassed by a call site forgetting the check."""
+    yield from (p for p in iter_skill_index_files(project_dir, "SKILL.md") if not is_quarantined_project_skill(p))
 
 
 def _hermes_metadata(frontmatter: dict[str, Any]) -> dict[str, Any]:

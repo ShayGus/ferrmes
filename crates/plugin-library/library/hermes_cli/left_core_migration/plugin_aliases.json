@@ -1,0 +1,18 @@
+{
+  "dingtalk-platform": "dingtalk",
+  "feishu-platform": "feishu",
+  "google_meet": "google-meet",
+  "model-providers/google": "google",
+  "observability/langfuse": "langfuse",
+  "platforms/dingtalk": "dingtalk",
+  "platforms/feishu": "feishu",
+  "platforms/qqbot": "qqbot",
+  "platforms/wecom": "wecom",
+  "platforms/weixin": "weixin",
+  "platforms/yuanbao": "yuanbao",
+  "qqbot-platform": "qqbot",
+  "teams_pipeline": "teams-pipeline",
+  "wecom-platform": "wecom",
+  "weixin-platform": "weixin",
+  "yuanbao-platform": "yuanbao"
+}

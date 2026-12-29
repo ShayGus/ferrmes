@@ -76,6 +76,8 @@ class HookRegistry:
     def __init__(self):
         self.handlers: dict[object, list[Callable]] = {}
         self.count = 0
+
+    def discover_and_load(self) -> None:
         hooks_dir = get_hermes_home() / "hooks"
         if not hooks_dir.exists():
             return
@@ -122,7 +124,9 @@ def _active() -> HookRegistry:
     key = hermes_home_key(get_hermes_home())
     registry = _BY_HOME.get(key)
     if registry is None:
-        registry = _BY_HOME[key] = HookRegistry()
+        registry = HookRegistry()
+        registry.discover_and_load()
+        _BY_HOME[key] = registry
     return registry
 
 
@@ -144,13 +148,45 @@ _CLOSING = threading.Event()
 _CALLS: set[asyncio.Task] = set()
 
 
-def run(on_signal: Callable[[int], None]) -> tuple[int, bool] | None:
+class _GateSelector:
+    """Observes when the event loop is idle in select() versus running hook code.
+
+    Hermes serves clients and signals on this same event loop, so while a hook callback
+    or task blocks the loop without awaiting, clients and signals wait for the next turn.
+    """
+
+    def __init__(self, inner: object, on_state: Callable[[int], None]):
+        self._inner = inner
+        self._on_state = on_state
+
+    def select(self, timeout: float | None = None):
+        if timeout != 0:
+            self._on_state(0)
+        try:
+            return self._inner.select(timeout)
+        finally:
+            self._on_state(1)
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._inner, name)
+
+
+def run(
+    on_signal: Callable[[int], None],
+    on_state: Callable[[int], None] | None = None,
+) -> tuple[int, bool] | None:
     """Runs the loop until `end`, or until a handler or one of its tasks ends the program. Then it gives the exit code,
     and whether it was a KeyboardInterrupt. Only the main thread of Python can call it.
+
+    `on_state`, when given, receives 0 when the loop enters an idle wait, 1 when it leaves it to run callbacks, and 2
+    when the loop has closed.
 
     Hermes: run_gateway in hermes_cli/gateway.py, for the exit codes.
     """
     _BEGAN.set()
+    if on_state is not None:
+        on_state(1)
+        _LOOP._selector = _GateSelector(_LOOP._selector, on_state)
     try:
         with _RUNNER:
             try:
@@ -161,7 +197,20 @@ def run(on_signal: Callable[[int], None]) -> tuple[int, bool] | None:
         return exit_of(error)
     finally:
         _ENDED.set()
+        if on_state is not None:
+            on_state(2)
     return None
+
+
+def take_turn(callback: Callable[[], None]) -> None:
+    """Runs `callback` on the hook loop's next turn, or at once when the loop is not running."""
+    if not _BEGAN.is_set() or _ENDED.is_set() or _LOOP.is_closed():
+        callback()
+        return
+    try:
+        _LOOP.call_soon_threadsafe(callback)
+    except RuntimeError:
+        callback()
 
 
 def exit_of(error: BaseException) -> tuple[int, bool] | None:
@@ -270,9 +319,36 @@ def _call(home: str, function: Callable[..., Coroutine], *arguments: object) -> 
         return None
 
 
+def check_hooks_path(home: str) -> None:
+    """Validate the hooks path when home initialization would find a file there."""
+    from hermes_cli.config_home import HomeInitializationError, _ensure_directory
+
+    path = Path(home)
+    token = HOME.set(home)
+    try:
+        _ensure_directory(path / "hooks", create=True, secure=True, home=path)
+    except HomeInitializationError as error:
+        # Hermes: config_load_issue and print_config_warnings. The CLI prints this before the gateway banner.
+        print("\033[33m⚠ Config issues detected in config.yaml:\033[0m\n"
+              f"  \033[31m✗\033[0m Hermes storage is unavailable: {error}\n"
+              "  \033[2mRun 'hermes doctor' for fix suggestions.\033[0m\n", file=sys.stderr, flush=True)
+        raise
+    finally:
+        HOME.reset(token)
+
+
 def load(home: str) -> int | None:
     """Loads the hooks of the home, unless they are there. Gives their number."""
-    return _call(home, _load)
+    try:
+        return _call(home, _load)
+    except NotADirectoryError as error:
+        # The gateway in Hermes loads on the main loop. Its traceback has no executor or bridge frames.
+        trace = error.__traceback__
+        while trace is not None and trace.tb_frame.f_code != _active.__code__:
+            trace = trace.tb_next
+        if trace is not None:
+            error.__traceback__ = trace
+        raise
 
 
 def emit(home: str, event_type: str, context: str) -> bool:

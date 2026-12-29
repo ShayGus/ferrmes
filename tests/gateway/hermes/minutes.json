@@ -1,0 +1,33 @@
+[
+  {
+    "name": "nobody uses the gateway",
+    "warnings": [
+      2,
+      3,
+      6,
+      6,
+      8
+    ]
+  },
+  {
+    "name": "a gateway that ends when nobody uses it",
+    "warnings": [
+      3,
+      5,
+      9,
+      10,
+      13
+    ]
+  },
+  {
+    "name": "a new config.yaml with another mistake",
+    "warnings": [
+      2,
+      3,
+      4,
+      8,
+      8,
+      10
+    ]
+  }
+]

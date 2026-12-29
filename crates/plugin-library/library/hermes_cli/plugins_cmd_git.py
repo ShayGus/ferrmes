@@ -10,8 +10,31 @@ imported late here, never at module level).
 
 from __future__ import annotations
 
+# From here to the next line of dashes: the own version of ferrmes, from own/hermes_cli/plugins_cmd_git.py.
+# Git error handling uses the Rust redactor and does not depend on the agent's redaction registry.
+# Adapted from Hermes Agent v1.0.8. Copyright (c) 2025 Nous Research. MIT License: see HERMES-LICENSE.
+def _safe_git_error(result, source_url=""):
+    from sys import modules
+
+    from ferrmes_library import MissingName
+    from hermes_cli.plugins_cmd_git import _scrub_git_url
+
+    install = modules.get("ferrmes_plugin_install")
+    if install is None or not hasattr(install, "redact"):
+        raise MissingName("hermes_cli.plugins_cmd_git._safe_git_error")
+    error = (result.stderr or result.stdout or "").strip()
+    if source_url:
+        error = error.replace(source_url, _scrub_git_url(source_url))
+    return install.redact(error)
+# ----------------------------------------------------------------------------------------------------
+
 import json
+import re
+import subprocess
+import urllib.parse
 from pathlib import Path
+from typing import Optional
+from hermes_cli._subprocess_compat import noninteractive_git_env
 from hermes_constants import get_hermes_home
 
 
@@ -19,6 +42,9 @@ def _pc():
     """The facade, read at call time: tests patch ``plugins_cmd.<name>`` and sibling calls must see it."""
     from hermes_cli import plugins_cmd
     return plugins_cmd
+
+
+_EXACT_COMMIT_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 
 
 def _install_metadata_path() -> Path:
@@ -37,5 +63,169 @@ def _read_install_metadata() -> dict[str, dict[str, object]]:
     if not isinstance(value, dict):
         raise _pc().PluginOperationError("Plugin install metadata must be a JSON object.")
     return value
+
+
+def _normalize_exact_revision(ref: str) -> str:
+    """Lowercase a full 40-hex commit SHA; anything else is a PluginOperationError."""
+    if not isinstance(ref, str) or not _EXACT_COMMIT_RE.fullmatch(ref):
+        raise _pc().PluginOperationError("--ref must be a full 40-character commit SHA.")
+    return ref.lower()
+
+
+def _git_or_raise(
+    git_exe: str, repo: Path, *args: str, failure_prefix: str, timeout: int = 60, source_url: str = "",
+    auth_url: str = "",
+) -> subprocess.CompletedProcess:
+    """Run git in *repo*; on a non-zero exit raise PluginOperationError(prefix + scrubbed error)."""
+    result = _pc()._run_plugin_git(git_exe, repo, *args, timeout=timeout, auth_url=auth_url)
+    if result.returncode != 0:
+        raise _pc().PluginOperationError(failure_prefix + _safe_git_error(result, source_url),
+                                         failure_class="clone_failed")
+    return result
+
+
+def _git_head_revision(repo: Path, git_exe: str) -> str:
+    return _git_or_raise(
+        git_exe, repo, "rev-parse", "HEAD", timeout=15,
+        failure_prefix="Could not determine installed Git revision:\n",
+    ).stdout.strip().lower()
+
+
+def _git_resolve_commit(repo: Path, git_exe: str, revision: str) -> str:
+    """The COMMIT a revision names, peeling annotated tags.
+
+    A catalog pin is 40 hex, but that does not make it a commit: a tag object
+    has a sha of its own, and a pin recorded as `git rev-parse <tag>` names the
+    tag object, not the commit it points at. Git detaches at the commit, so
+    comparing HEAD against the tag object's sha refuses a correct checkout
+    (and the catalog installer then cannot install that entry at all). Peeling
+    first keeps the guard — HEAD must still BE that commit — while admitting
+    the pins authors actually publish. Returns `revision` unchanged when it
+    resolves to nothing, so the mismatch guard below still fires.
+    """
+    try:
+        result = _pc()._run_plugin_git(
+            git_exe, repo, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}", timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return revision
+    resolved = result.stdout.strip().lower()
+    return resolved if result.returncode == 0 and resolved else revision
+
+
+def _checkout_exact_revision(repo: Path, git_exe: str, revision: str, source_url: str = "") -> None:
+    """Fetch and detach at one immutable commit, then verify the resulting HEAD. The checkout is
+    a network verb too: in a partial (subdirectory) clone it downloads the file contents."""
+    timeout = _pc()._clone_timeout_seconds()
+    for verb, args, failure_prefix in (
+        ("fetch", ("fetch", "--depth", "1", "origin", revision), f"Git commit '{revision}' could not be fetched:\n"),
+        ("checkout", ("checkout", "--detach", revision), f"Git checkout of commit '{revision}' failed:\n"),
+    ):
+        try:
+            _git_or_raise(git_exe, repo, *args, failure_prefix=failure_prefix, source_url=source_url,
+                          auth_url=source_url, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            raise _pc().PluginOperationError(
+                f"Git {verb} of commit '{revision}' timed out after {timeout} seconds. {_pc()._CLONE_TIMEOUT_HINT}",
+                failure_class="clone_failed") from exc
+    actual = _pc()._git_head_revision(repo, git_exe)
+    if actual != _git_resolve_commit(repo, git_exe, revision):
+        raise _pc().PluginOperationError(
+            f"Checked-out revision '{actual}' does not match requested commit '{revision}'.",
+            failure_class="clone_failed")
+
+
+def _scrub_git_url(git_url: str) -> str:
+    """Strip credentials and query/fragment data from an HTTP Git URL."""
+    parsed = urllib.parse.urlsplit(git_url)
+    if parsed.scheme in {"http", "https"} and parsed.hostname:
+        host = f"[{parsed.hostname}]" if ":" in parsed.hostname else parsed.hostname
+        if parsed.port is not None:
+            host = f"{host}:{parsed.port}"
+        return urllib.parse.urlunsplit((parsed.scheme, host, parsed.path, "", ""))
+    return git_url
+
+
+def _canonical_source(git_url: str, subdir: Optional[str]) -> str:
+    scrubbed = _scrub_git_url(git_url)
+    return f"{scrubbed}#{subdir}" if subdir else scrubbed
+
+
+def _scrub_cloned_origin(repo: Path, git_exe: str, git_url: str) -> None:
+    """Ensure credentials used for cloning do not survive in ``.git/config``."""
+    scrubbed = _scrub_git_url(git_url)
+    if scrubbed != git_url:
+        _git_or_raise(
+            git_exe, repo, "remote", "set-url", "origin", scrubbed, timeout=15,
+            failure_prefix="Could not sanitize installed Git remote:\n", source_url=git_url)
+
+
+def _restrict_checkout_to_subdir(repo: Path, git_exe: str, subdir: str) -> None:
+    """Sparse-check-out only *subdir*. Written as the classic ``info/sparse-checkout`` file
+    rather than ``git sparse-checkout set`` so older Git clients work too."""
+    _git_or_raise(git_exe, repo, "config", "core.sparseCheckout", "true", timeout=15,
+                  failure_prefix="Could not enable sparse checkout:\n")
+    pattern_file = repo / ".git" / "info" / "sparse-checkout"
+    pattern_file.parent.mkdir(parents=True, exist_ok=True)
+    escaped = re.sub(r"([\\*?\[])", r"\\\1", subdir.strip("/"))
+    pattern_file.write_text(f"/{escaped}/\n", encoding="utf-8")
+
+
+def _clone_plugin_repo(tmp_clone: Path, git_url: str, revision: Optional[str],
+                       subdir: Optional[str] = None) -> str:
+    """Shallow-clone *git_url* into *tmp_clone* (detached at *revision* when given), scrub any
+    credentials from the recorded origin, and return the installed HEAD SHA.
+
+    A *subdir* install is a blobless clone with a sparse checkout of that subdirectory: a plugin
+    living in a monorepo (Hindsight: 170 MB at depth 1, 2 MB for its plugin folder) otherwise
+    downloads every file in the repository, which times out on slow connections."""
+    git_exe = _pc()._resolve_git_executable()
+    if not git_exe:
+        raise _pc().PluginOperationError("git is not installed or not in PATH.", failure_class="git_missing")
+    clone_timeout = _pc()._clone_timeout_seconds()
+    partial = ["--filter=blob:none"] if subdir else []
+    no_checkout = ["--no-checkout"] if revision or subdir else []
+    clone_args = ["clone", "--depth", "1", *partial, *no_checkout, git_url, str(tmp_clone)]
+    try:
+        result = _pc()._run_plugin_git(git_exe, tmp_clone.parent, *clone_args, auth_url=git_url,
+                                 timeout=clone_timeout)
+    except FileNotFoundError as e:
+        raise _pc().PluginOperationError("git is not installed or not in PATH.", failure_class="git_missing") from e
+    except subprocess.TimeoutExpired as e:
+        raise _pc().PluginOperationError(f"Git clone timed out after {clone_timeout} seconds. {_pc()._CLONE_TIMEOUT_HINT}",
+                                         failure_class="clone_failed") from e
+    if result.returncode != 0:
+        raise _pc().PluginOperationError(_pc()._clone_failure_message(git_url, _safe_git_error(result, git_url)),
+                                         failure_class="clone_failed")
+    _scrub_cloned_origin(tmp_clone, git_exe, git_url)
+    if subdir:
+        _restrict_checkout_to_subdir(tmp_clone, git_exe, subdir)
+    if revision:
+        _checkout_exact_revision(tmp_clone, git_exe, revision, source_url=git_url)
+    elif subdir:
+        try:
+            _git_or_raise(git_exe, tmp_clone, "checkout", "HEAD", timeout=clone_timeout, source_url=git_url,
+                          auth_url=git_url, failure_prefix="Git checkout of the plugin subdirectory failed:\n")
+        except subprocess.TimeoutExpired as e:
+            raise _pc().PluginOperationError(
+                f"Git checkout timed out after {clone_timeout} seconds. {_pc()._CLONE_TIMEOUT_HINT}",
+                failure_class="clone_failed") from e
+    return _pc()._git_head_revision(tmp_clone, git_exe)
+
+
+def _run_plugin_git(
+    git_exe: str, target: Path, *args: str, timeout: int = 60, auth_url: str = "",
+) -> subprocess.CompletedProcess:
+    """Run one git command inside a plugin checkout (non-interactive). *auth_url* names the remote
+    a network verb talks to; it runs anonymously first and a stored user credential for that host
+    is attached only when the remote refuses anonymous access (private repos)."""
+    from hermes_cli.git_credentials import run_git_with_credential_fallback
+    from hermes_cli.update_custody import GIT_NO_DETACH
+
+    # Fetches (including lazy ones during checkout) must not leave a repack writing
+    # into a staging or preview clone after its caller starts removing it.
+    return run_git_with_credential_fallback(
+        [git_exe, *GIT_NO_DETACH, *args], auth_url, env=noninteractive_git_env(), capture_output=True, text=True,
+        encoding='utf-8', errors='replace', timeout=timeout, cwd=str(target))
 
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

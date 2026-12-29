@@ -1,0 +1,7 @@
+{
+ "files": {
+  "config.yaml": "plugins: {enabled: [calendar]}",
+  "plugins/calendar/plugin.yaml": "name: calendar\n",
+  "plugins/calendar/__init__.py": "from pathlib import Path\nfrom hermes_constants import get_hermes_home\ntry:\n    from hermes_cli.config import load_config\nexcept ImportError:\n    load_config = None\n\ndef register(ctx):\n    Path(get_hermes_home(), 'ran').write_text('calendar ready\\n')\n"
+ }
+}

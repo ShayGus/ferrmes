@@ -75,6 +75,11 @@ KEY_NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
 GPU_LABELS = {"nvidia": "an NVIDIA GPU"}
 
 
+def gpu_label(gpu: Optional[str]) -> str:
+    """How a user-facing sentence names a ``requires.gpu`` value."""
+    return GPU_LABELS.get(gpu or "", "a supported GPU")
+
+
 def _require_mapping(where: str, key: str, raw: Any) -> dict:
     if not isinstance(raw, dict):
         raise DeclarationError(f"{where}: '{key}' must be a mapping")

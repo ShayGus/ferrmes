@@ -1,0 +1,70 @@
+{
+ "error": null,
+ "plugins": [
+  {
+   "name": "calendar",
+   "key": "calendar",
+   "kind": "standalone",
+   "version": "",
+   "description": "",
+   "source": "user",
+   "enabled": true,
+   "tools": 0,
+   "hooks": 0,
+   "middleware": 0,
+   "commands": 0,
+   "error": null
+  }
+ ],
+ "hooks": [],
+ "log": [
+  [
+   "DEBUG",
+   "Scanning bundled plugins: <place>/none"
+  ],
+  [
+   "DEBUG",
+   "  bundled (top-level): 0 manifest(s)"
+  ],
+  [
+   "DEBUG",
+   "Scanning user plugins: <home>/plugins"
+  ],
+  [
+   "DEBUG",
+   "Parsed manifest: key=calendar name=calendar kind=standalone source=user path=<home>/plugins/calendar"
+  ],
+  [
+   "DEBUG",
+   "  user: 1 manifest(s)"
+  ],
+  [
+   "DEBUG",
+   "Project plugins disabled (set HERMES_ENABLE_PROJECT_PLUGINS=1 to enable)"
+  ],
+  [
+   "DEBUG",
+   "  entrypoints: 0 manifest(s)"
+  ],
+  [
+   "DEBUG",
+   "Loading plugin 'calendar' (source=user, kind=standalone, path=<home>/plugins/calendar)"
+  ],
+  [
+   "INFO",
+   "capability_check plugin=calendar capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+   "hermes_cli.plugin_capabilities"
+  ],
+  [
+   "DEBUG",
+   "  registered: 0 tool(s), 0 hook(s), 0 middleware, 0 slash command(s), 0 CLI command(s)"
+  ],
+  [
+   "INFO",
+   "Plugin discovery complete: 1 found, 1 enabled"
+  ]
+ ],
+ "ran": [
+  "calendar ready"
+ ]
+}

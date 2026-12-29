@@ -652,8 +652,12 @@ class Library:
         """The names of Hermes that the own Python code of ferrmes imports."""
         imports = [node for path in [*(CRATE / "own").rglob("*.py"), *LOADER.glob("*.py")]
                    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(node, ast.ImportFrom)]
-        return {self.place((node.module, alias.name)) for node in imports if self.current(node.module) in self.module_names
-                for alias in node.names}
+        wanted = {self.place((node.module, alias.name)) for node in imports if self.current(node.module) in self.module_names
+                  for alias in node.names}
+        # An import at the head of an own file also puts the name into that module, where Hermes can have it too.
+        heads = {(module, alias.asname or alias.name) for module, (source, _) in self.own.items()
+                 for node in ast.parse(source).body if isinstance(node, ast.ImportFrom) for alias in node.names}
+        return wanted | {name for name in heads if name[0] in self.modules and self.exists(name)}
 
     def public_names(self, source: Module) -> set[str]:
         """The names without an underscore that a module of the public list makes itself or takes from Hermes."""
@@ -696,8 +700,10 @@ class Library:
 
     def members_for(self, statement: Statement, uses: set[Name]) -> set[Name]:
         """The members of split classes that a statement needs. It has their name after a dot, and it uses the class or
-        the name is private. `needs` in decisions.toml has the other cases, such as `adapter.send` without the class."""
-        result = {name for dot in statement.dots for name in self.private_members.get(dot, ())}
+        the name is private and not in `shared`. `needs` in decisions.toml has the other cases, such as `adapter.send`
+        without the class."""
+        private = statement.dots - self.decisions.shared.keys()
+        result = {name for dot in private for name in self.private_members.get(dot, ())}
         for cls in {self.owner(name) for name in uses} & self.families.keys():
             for relative in self.families[cls]:
                 members = self.split_class(relative).members.keys() & statement.dots
@@ -863,10 +869,28 @@ class Library:
             result[path] = text.encode()
         for name in self.decisions.data:
             result[name] = (self.hermes / name).read_bytes()
+        result["hermes_cli/left_core_migration/plugin_aliases.json"] = self.plugin_aliases()
         result["HERMES-LICENSE"] = (self.hermes / "LICENSE").read_bytes()
-        result["ferrmes_library.py"] = (CRATE / "own/ferrmes_library.py").read_bytes()
+        for path in ferrmes_files():
+            result[path.name] = path.read_bytes()
         result["names.json"] = self.name_list(names).encode()
         return result
+
+    def plugin_aliases(self) -> bytes:
+        """Project the literal plugin keys without starting Hermes's migration callbacks."""
+        path = self.hermes / "hermes_cli/left_core_migration/rows.py"
+        source = ast.parse(path.read_text(encoding="utf-8"))
+        rows = next(node.value for node in source.body if isinstance(node, ast.AnnAssign)
+                    and isinstance(node.target, ast.Name) and node.target.id == "LEFT_CORE")
+        keys = {}
+        for row in rows.elts:
+            fields = {field.arg: field.value for field in row.keywords}
+            if "plugin_key" in fields:
+                plugin = ast.literal_eval(fields["plugin"])
+                names = ast.literal_eval(fields["plugin_names"]) if "plugin_names" in fields else ()
+                for key in (ast.literal_eval(fields["plugin_key"]), *names):
+                    keys.setdefault(key, plugin)
+        return (json.dumps(keys, indent=2, sort_keys=True) + "\n").encode()
 
     def submodules(self, package: str) -> set[str]:
         """The modules of a package that a plugin finds in it without importing them."""
@@ -1008,7 +1032,9 @@ class Library:
             place = self.place(name)
             if self.exists(place) and place not in self.copied:
                 waits[f"{place[0]}:{place[1]}"] = "{}:{}".format(*self.waits_for[place])
-        lines = ["{", f' "hermes": "{VERSION}",', ' "moved": {', *json_lines(self.moves), " },",
+        paths = json.dumps([path.name for path in ferrmes_files()])
+        lines = ["{", f' "hermes": "{VERSION}",', f' "ferrmes_files": {paths},',
+                 ' "moved": {', *json_lines(self.moves), " },",
                  ' "modules": {', *json_lines(modules), " },", ' "waits_for": {', *json_lines(waits), " }", "}"]
         return "\n".join(lines) + "\n"
 
@@ -1022,6 +1048,10 @@ class Library:
     def changers(self, name: Name) -> set[str]:
         return {module + ":" + "/".join(sorted(self.modules[module].statements[index].binds)[:3])
                 for module, index in self.changed_by[name]}
+
+
+def ferrmes_files() -> list[Path]:
+    return sorted((CRATE / "own").glob("ferrmes_*.py"))
 
 
 def json_lines(table: dict) -> list[str]:

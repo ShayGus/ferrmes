@@ -47,9 +47,12 @@ pub enum PluginError {
     Start(#[from] StartError),
     #[error("the library for plugins of this ferrmes is missing: {path}", path = .0.display())]
     NoLibrary(PathBuf),
+    /// The start of the library says what is damaged and how to go on.
+    #[error("{0}")]
+    Packages(String),
     #[error("the context of an event has no JSON form")]
     Context(#[source] serde_json::Error),
-    #[error("Python: {0}")]
+    #[error(transparent)]
     Python(#[from] PyErr),
 }
 
@@ -79,6 +82,27 @@ impl PluginError {
             error.is_instance_of::<PySystemExit>(python)
                 || error.is_instance_of::<PyKeyboardInterrupt>(python)
         })
+    }
+
+    /// Whether it is a `KeyboardInterrupt`.
+    #[must_use]
+    pub fn is_interrupt(&self) -> bool {
+        Python::attach(|python| {
+            self.for_python(python)
+                .is_instance_of::<PyKeyboardInterrupt>(python)
+        })
+    }
+
+    /// Prints this Python error to stderr and flushes stderr, without requiring a finished [`Loader`].
+    pub fn print_to_stderr(&self) {
+        Python::attach(|python| {
+            self.for_python(python).print(python);
+            if let Ok(sys) = python.import("sys")
+                && let Ok(stderr) = sys.getattr("stderr")
+            {
+                stderr.call_method0("flush").ok();
+            }
+        });
     }
 }
 
@@ -126,6 +150,86 @@ impl fmt::Debug for Loader {
     }
 }
 
+pub(crate) fn start_library(folder: &ProgramFolder) -> Result<(), PluginError> {
+    let library = folder.library();
+    if !library.is_dir() {
+        return Err(PluginError::NoLibrary(library));
+    }
+    ferrmes_python_sys::start(&folder.python())?;
+    Ok(())
+}
+
+pub(crate) fn code(text: &str) -> Result<CString, StartError> {
+    CString::new(text).map_err(StartError::from)
+}
+
+/// Sets the profile, takes the packages that the plugins of the home have, and reads `.env`, in the order of Hermes.
+pub(crate) fn prepare_environment(
+    python: Python<'_>,
+    folder: &ProgramFolder,
+    home: Option<&OsStr>,
+) -> Result<(), PluginError> {
+    let environment = PyModule::from_code(
+        python,
+        &code(include_str!("environment.py"))?,
+        c"environment.py",
+        c"ferrmes_plugin_environment",
+    )?;
+    let change = |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+        let (name, value): (Vec<u8>, Option<Vec<u8>>) = arguments.extract()?;
+        ferrmes_python_sys::set_variable(
+            OsStr::from_bytes(&name),
+            value.as_deref().map(OsStr::from_bytes),
+        );
+        Ok::<_, PyErr>(())
+    };
+    let change = PyCFunction::new_closure(python, None, None, change)?;
+    environment.call_method1("prepare", (home, change))?;
+    let packages = python.import("ferrmes_dependency_runtime")?;
+    let unusable = packages.getattr("UnusablePackages")?;
+    environment
+        .call_method1("start_packages", (folder.root(),))
+        .map_err(|error| {
+            if error.is_instance(python, &unusable) {
+                PluginError::Packages(error.value(python).to_string())
+            } else {
+                error.into()
+            }
+        })?;
+    environment.call_method0("load_dotenv")?;
+    Ok(())
+}
+
+/// Gives `write` each line that code in Python logs from now on. `level` is a number of `logging`.
+pub(crate) fn connect_log(
+    python: Python<'_>,
+    level: u8,
+    write: impl Fn(LogLine) + Send + Sync + 'static,
+) -> Result<(), PluginError> {
+    let log = PyModule::from_code(
+        python,
+        &code(include_str!("log.py"))?,
+        c"log.py",
+        c"ferrmes_plugin_log",
+    )?;
+    let write = move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+        let (level, level_name, logger, text, details) = arguments.extract()?;
+        let line = LogLine {
+            level,
+            level_name,
+            logger,
+            text,
+            details,
+        };
+        // A log on a slow terminal must not stop the plugins that do not write.
+        arguments.py().detach(|| write(line));
+        Ok::<_, PyErr>(())
+    };
+    let write = PyCFunction::new_closure(python, None, None, write)?;
+    log.call_method1("connect", (level, write))?;
+    Ok(())
+}
+
 impl Loader {
     /// Starts Python, which a process can do once. It uses the Python and the library of the folder. The calling thread
     /// is the main thread of Python from now on, so it must not end before the program.
@@ -143,38 +247,19 @@ impl Loader {
         read_rules: impl Fn(&Path) -> Rules + Send + Sync + 'static,
         write: impl Fn(LogLine) + Send + Sync + 'static,
     ) -> Result<Self, PluginError> {
-        let library = folder.library();
-        if !library.is_dir() {
-            return Err(PluginError::NoLibrary(library));
-        }
-        ferrmes_python_sys::start(&folder.python())?;
+        start_library(folder)?;
         Python::attach(|python| {
-            // The folder lets Python find it. Before it, a name of Hermes that the library does not have gives no clear
-            // error.
             python.import("ferrmes_library")?;
-            let module = |code, file: &CStr, name: &CStr| {
-                let code = CString::new(code).map_err(StartError::from)?;
-                Ok::<_, PluginError>(PyModule::from_code(python, &code, file, name)?)
+            let module = |source, file: &CStr, name: &CStr| {
+                Ok::<_, PluginError>(PyModule::from_code(python, &code(source)?, file, name)?)
             };
             let Surroundings {
                 command,
                 home,
                 log_level,
             } = surroundings;
-            let environment = module(
-                include_str!("environment.py"),
-                c"environment.py",
-                c"ferrmes_plugin_environment",
-            )?;
-            let change = |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
-                let (name, value): (Vec<u8>, Option<Vec<u8>>) = arguments.extract()?;
-                let value = value.as_deref().map(OsStr::from_bytes);
-                ferrmes_python_sys::set_variable(OsStr::from_bytes(&name), value);
-                Ok::<_, PyErr>(())
-            };
-            let change = PyCFunction::new_closure(python, None, None, change)?;
-            // `os.environ` takes only text, and a `PathBuf` arrives as a `pathlib.Path`.
-            environment.call_method1("prepare", (home.map(PathBuf::into_os_string), change))?;
+            prepare_environment(python, folder, home.as_deref().map(Path::as_os_str))?;
+            connect_log(python, log_level, write)?;
             // Each one imports those before it.
             module(
                 include_str!("manifests.py"),
@@ -202,21 +287,7 @@ impl Loader {
                 c"ferrmes_plugin_loader",
             )?;
             module(include_str!("turn.py"), c"turn.py", c"ferrmes_plugin_turn")?;
-            let write = move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
-                let (level, level_name, logger, text, details) = arguments.extract()?;
-                let line = LogLine {
-                    level,
-                    level_name,
-                    logger,
-                    text,
-                    details,
-                };
-                // A log on a slow terminal must not stop the plugins that do not write.
-                arguments.py().detach(|| write(line));
-                Ok::<_, PyErr>(())
-            };
-            let write = PyCFunction::new_closure(python, None, None, write)?;
-            loader.call_method1("connect", (command, log_level, write))?;
+            loader.call_method1("connect", (command,))?;
             let hooks = module(
                 include_str!("hooks.py"),
                 c"hooks.py",

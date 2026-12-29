@@ -231,7 +231,7 @@ impl Host {
                 exit_code: 1,
             });
         }
-        say(&format!("{BOX}\n"));
+        banner();
         if manner.is_forced {
             tracing::warn!(target: "gateway.run", "--force: starting a gateway without asking the host owner.");
         }
@@ -363,6 +363,10 @@ impl Host {
         );
         Some(Decision::Start)
     }
+}
+
+pub(super) fn banner() {
+    say(&format!("{BOX}\n"));
 }
 
 /// Tells something to the person, on stdout as in Hermes. The gateway also works when nobody reads it.

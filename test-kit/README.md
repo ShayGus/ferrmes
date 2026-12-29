@@ -18,12 +18,13 @@ The recorded sessions in `sessions/golden/` contain prompts and tool texts from 
 ```
 cd test-kit
 git clone --depth 1 --branch v1.0.8 https://github.com/NousResearch/hermes-agent hermes
-uv venv -p 3.14 venv && cd hermes
+uv venv --managed-python -p 3.14.9 venv && cd hermes
 VIRTUAL_ENV=$PWD/../venv uv pip install -e '.[messaging,slack,matrix,acp,anthropic,uvloop]'
 VIRTUAL_ENV=$PWD/../venv uv pip install --group dev --group test
 cd .. && ./make_env.sh venv venv-rust hermes GATEWAY_PROGRAM [STORE_PROGRAM ARGS...]
 ```
 
+Use uv 0.13.5 or later for Python 3.14.9, the runtime version in `pm/lock.json` of Hermes v1.0.8.
 Use `-` for GATEWAY_PROGRAM to keep the Python gateway (for example, to test only the store).
 `make_env.sh` makes a copy of the environment with links, so it is small. Run it again after a change in `switch/`.
 
@@ -76,8 +77,8 @@ The CI of Hermes uses two sets of Python packages, one of them with the packages
 ```
 cd hermes
 extras=$(printf -- '--extra %s ' all anthropic bedrock mistral fal modal daytona vercel parallel-web keychain)
-UV_PROJECT_ENVIRONMENT=../venv-plain uv sync --locked --python 3.14 --group dev --group test $extras
-UV_PROJECT_ENVIRONMENT=../venv-chat uv sync --locked --python 3.14 --group dev --group test $extras --extra messaging --extra matrix
+UV_PROJECT_ENVIRONMENT=../venv-plain uv sync --locked --python 3.14.9 --group dev --group test $extras
+UV_PROJECT_ENVIRONMENT=../venv-chat uv sync --locked --python 3.14.9 --group dev --group test $extras --extra messaging --extra matrix
 uv pip install --python ../venv-chat/bin/python numpy==2.5.5
 cd ..
 ./parity.sh venv-plain venv-chat hermes            # runs all tests, and compares the marks with results/parity.tsv.gz
@@ -201,7 +202,9 @@ At the first difference, Proptest tries to simplify the failing case and prints 
 
 ## Answers for the gateway in Rust
 
-`gateway_oracle.py` runs the cases in `tests/gateway/hermes/cases.json` against Hermes v1.0.8. The answers of Hermes are in sixteen files beside it, and `cargo test` compares ferrmes with them. The Rust tests need no Hermes.
+`gateway_oracle.py` runs the cases in `tests/gateway/hermes/cases.json` against Hermes v1.0.8. The answers of Hermes are in the files beside it that the table below names, and `cargo test` compares ferrmes with them. The Rust tests need no Hermes.
+
+`crates/plugins/tests/hermes/python_runtime.json` also has answers from live Hermes v1.0.8 runs in temporary homes. The gateway tests in `tests/gateway/python_runtime.rs` use them for request delay during hook import, admission during the startup event, a native Python lock, a blocked unload during reload, and a file at the hooks path. The live settings test uses the warning counts from repeated `load_user_config_effective()` calls with a broken main file, including damage to a previously repaired backup.
 
 | Part | Answers | What it asks |
 |---|---|---|
@@ -220,10 +223,12 @@ At the first difference, Proptest tries to simplify the failing case and prints 
 | `records` | `records.json` | Records of the first gateway of a user: does it still run? |
 | `limits` | `limits.json` | What a model server says about the end of a limit and about the size of a request. `largest_request` is in bytes. `pause` is a duration in seconds. `ends_in` and `usage_ends_in` are seconds relative to the time of the check |
 | `numbers` | `numbers.json` | What each form of a number is as a time in seconds, as the size of the log, and in the settings for the watchdog of the loop |
-| `plugins` | `plugins.json` | A gateway with plugins in its home: the lines of the plugins and of their loader in each log and on stderr, at which moment of the start they come, and what the plugins see. Some gateways have the settings of an administrator, and in two of them a plugin also writes what it reads from `config.yaml`. In another one, a plugin and a hook write what the `.env` files of the home and of the administrator put into `os.environ`. A plugin that starts another Python has a `load_timeout_seconds` of its own, because on a busy computer this can take longer than the usual ten seconds. `files` has the files of the home, `waits_for` the files for which the script waits before the stop, and `looks_for` those that it looks for after the stop. With `signals`, the plugin writes the file `loading`, the script sends these signals and then writes the file `go`. `asks` has the requests for the control socket, and `answers` what comes back. Before each request, the script removes the files in `remove` and writes those in `files`. `HOME/` in a value of `env` is the folder of the home. With `ends_after_it`, the last request ends the gateway. With `opens_a_chat`, the script opens a chat before that request. `reads` names files whose rights and text the answer has after the end. `copies` says what the answer has about the good copies of `config.yaml` after the end: their text, and with `with rights` also their rights. With `settles`, the script waits until `config.yaml` is two seconds old, before the start and after each change, because Hermes reads a newer file again. The script hides the plugins that come with Hermes, because ferrmes does not have them. The Rust test takes all lines of these loggers, so a line too many fails too |
+| `plugins` | `plugins.json` | A gateway with plugins in its home: the lines of the plugins and of their loader in each log and on stderr, at which moment of the start they come, and what the plugins see. Some gateways have the settings of an administrator, and in two of them a plugin also writes what it reads from `config.yaml`, itself or with the library. In another one, a plugin and a hook write what the `.env` files of the home and of the administrator put into `os.environ`. A plugin that starts another Python has a `load_timeout_seconds` of its own, because on a busy computer this can take longer than the usual ten seconds. `files` has the files of the home, `waits_for` the files for which the script waits before the stop, and `looks_for` those that it looks for after the stop. With `signals`, the plugin writes the file `loading`, the script sends these signals and then writes the file `go`. `asks` has the requests for the control socket, and `answers` what comes back. Before each request, the script removes the files in `remove` and writes those in `files`. `HOME/` in a value of `env` is the folder of the home. With `ends_after_it`, the last request ends the gateway. With `opens_a_chat`, the script opens a chat before that request. `reads` names files whose rights and text the answer has after the end. `copies` says what the answer has about the good copies of `config.yaml` after the end: their text, and with `with rights` also their rights. With `settles`, the script waits until `config.yaml` is two seconds old, before the start and after each change, because Hermes reads a newer file again. With `warnings`, the answer has how many warnings about a damaged copy are in `agent.log` before the line of the control socket, before the line of the start, before `Press Ctrl+C to stop`, before the stop, and after it. The script hides the plugins that come with Hermes, because ferrmes does not have them. The Rust test takes all lines of these loggers, so a line too many fails too |
 | `hooks` | `hooks.json` | The start of a gateway with hooks in its home, in the form of `plugins`. stdout has the lines about the hooks. With `state`, the answer also has the state and the reason in the state file after the end, and whether `gateway.pid` is still there. With `watchdog`, it has what the watchdog of the loop wrote when a handler never returned |
 | `rights` | `rights.json` | A gateway with a plugin that asks for a right, in the form of `plugins`. The right is in `config.yaml`, in the settings of the administrator, in a variable, or in a good copy. ferrmes gives an error in place of the answer "yes", and the Rust test puts that error into the answer of Hermes |
-| `looks` | `looks.json` | A `config.yaml` that is a list, a text or a mistake, and what a gateway makes of it each time it looks. `copies` has the good copies before the first look, `text` the new file, and `age` its age in seconds. The answer has `plugins.enabled` and the text of the newest good copy after each look |
+| `looks` | `looks.json` | A `config.yaml` that is a list, a text or a mistake, and what a gateway makes of it each time it looks. `copies` has the good copies before the first look, `text` the new file, and `age` its age in seconds. The answer has `plugins.enabled` and the text of the newest good copy after each look. `warnings` counts what each of the three readers of Hermes says about a damaged copy at that look: the one for the plugins, the one for the skills, and the one for all others |
+| `minutes` | `minutes.json` | How many warnings about a damaged copy a gateway without work has in `agent.log` after `Press Ctrl+C to stop`, until each of the `seconds`. After the count of a second in `edits`, `config.yaml` gets a new text. The Rust test lets this time go by without a wait |
+| `holds` | `holds.json` | A gateway in use while a thread of a plugin computes, or while C code of a plugin keeps the interpreter lock for longer than a send may take, and a stop while a client is in the middle of its first request. `words` in an answer has how many words of the answer of the model the client got |
 
 Run a part from the repository root after changing its cases. Use the [test environment](#make-the-test-environment-one-time). Set `part` to a name from the table. Redirect to a temporary file so a failed run leaves the saved answers intact.
 
@@ -286,7 +291,7 @@ cargo test --locked -p ferrmes --test cli --test cli_webhook
 
 [check_channel_answers.py](check_channel_answers.py) runs each recorder separately and prints a diff if the answer changed. It also checks the embedded notices, MIME defaults, Telegram formatting table and relay commands. It never overwrites a saved answer. Review each difference against the pinned source before changing an expectation.
 
-Use the [test environment](#make-the-test-environment-one-time) on Linux as a normal user with IPv6 loopback. Keep the interpreter and dependency versions fixed when comparing diagnostic text and encodings. The current recordings use Python 3.14.7, OpenSSL 3.5.7, cryptography 50.0.2, httpx 0.28.1, python-telegram-bot 22.8, qrcode 7.4.2, Pillow 13.0.0 and websockets 15.0.1. The WhatsApp bridge also needs Node and FFmpeg with Opus and MP4 support. Use Node 26.13.0 to reproduce its exact certificate messages. Install the dependencies of the reference bridge once in a separate directory on disk.
+Use the [test environment](#make-the-test-environment-one-time) on Linux as a normal user with IPv6 loopback. Keep the interpreter and dependency versions fixed when comparing diagnostic text and encodings. Use Python 3.14.7 in place of the current test environment's Python to reproduce these older recordings. The recordings use OpenSSL 3.5.7, cryptography 50.0.2, httpx 0.28.1, python-telegram-bot 22.8, qrcode 7.4.2, Pillow 13.0.0 and websockets 15.0.1. The WhatsApp bridge also needs Node and FFmpeg with Opus and MP4 support. Use Node 26.13.0 to reproduce its exact certificate messages. Install the dependencies of the reference bridge once in a separate directory on disk.
 
 ```sh
 bridge="$PWD/target/channel-kit/wa-oracle"
@@ -353,7 +358,7 @@ This takes about 20 seconds after the build. As for the [random steps](#random-s
 
 ## Answers for the library for plugins
 
-`plugin_oracle.py` asks Hermes about the names that `crates/plugin-library` copies. The [plugin library tests](../README.md#development-commands) compare the library with `crates/plugin-library/tests/hermes/answers.json`. It holds checksums of values that are stable across imports and records what function calls return, raise, print and change in their arguments.
+`plugin_oracle.py` asks Hermes about the names that `crates/plugin-library` copies. The [plugin library tests](../README.md#development-commands) compare the library with `crates/plugin-library/tests/hermes/answers.json`. It holds checksums of values that are stable across imports and records what function calls return, raise, print and change in their arguments. The lists at the top of the script name what this test cannot compare, with the reason.
 
 The script combines calls recorded from Hermes tests with calls using simple values such as an empty string or `-1`. It runs the calls twice in Hermes. The second run changes the clock, user, working folder and machine details and hides local files such as those in `/etc`. The script rejects calls that try to use the network, start another program or access files outside the allowed paths.
 
@@ -386,12 +391,24 @@ mkdir calls
 
 `calls.json` has what the rest of Hermes asks of its plugins: it calls hooks and middleware, in one turn or in several, and lets a plugin use its `ctx` to read and write settings. The answer has the result or the error of each step, the lines of the log, and the text and the permissions of the files that the step names. The log also has the warnings about `config.yaml`. `calls.py` stands after `life.py`, and has the functions that a step can call.
 
+`missing_names_case.json` and `missing_names_answer.json` hold a separate case and its answer from the recorder's `case` mode. The Rust test compares the load with Hermes and checks that ferrmes adds only the approved warning for a missing name. Hermes has no such check, so `missing_names_cases.txt` has no answers of Hermes: a comment behind a line of a plugin says which message the line gets.
+
 The Rust tests need no Hermes. Recording takes about 20 seconds. From the root of the repository, as a user who is not root:
 
 ```sh
 answers=crates/plugins/tests/hermes/answers.json
 test-kit/venv/bin/python -B test-kit/plugin_loader_oracle.py test-kit/hermes crates/plugins/tests/hermes/cases.json > "$answers.new" &&
   mv "$answers.new" "$answers"
+```
+
+The `runtime` mode records the Python version and whether SQLite checks foreign keys by default. It runs no plugin. The embedded and separate Python tests compare with this answer. Use the Python archive that `packages.python` names in `test-kit/hermes/pm/lock.json`, with its SHA-256 checked. Set `HERMES_PYTHON` to the executable from that archive and run from the repository root:
+
+```sh
+home=$(mktemp -d)
+answers=crates/plugins/tests/hermes/runtime.json
+HOME="$home" HERMES_HOME="$home/.hermes" "$HERMES_PYTHON" -IB test-kit/plugin_loader_oracle.py runtime > "$answers.new" &&
+  mv "$answers.new" "$answers"
+rm -r "$home"
 ```
 
 `sqlite_oracle.py` writes the names of the functions and of the table modules that `sqlite3` has in the Python of Hermes. A test of `crates/python-sys` looks for each of them in the SQLite of ferrmes. The script needs only the Python of the [test environment](#make-the-test-environment-one-time):
@@ -401,6 +418,40 @@ answers=crates/python-sys/tests/sqlite-of-hermes.json
 test-kit/venv/bin/python -I test-kit/sqlite_oracle.py > "$answers.new" &&
   mv "$answers.new" "$answers"
 ```
+
+## Answers for plugin installation
+
+`plugin_install_oracle.py` runs `plugins install` in Hermes and in ferrmes with invented plugins in local Git repositories. The 195 cases are in `crates/plugins/tests/hermes/install_cases.py`. They have questions at a terminal, a Git that is slow or refuses, two installations at once, Ctrl-C in the download, a gateway that answers, and programs that stop in the middle.
+
+An answer has the exit code, the whole output, and each file, link and permission in `plugins`, with `config.yaml`, `.env`, the lines of `agent.log` and `errors.log`, and an unfinished installation. The answers of Hermes are in `install-answers.json` beside the cases. `cargo test --test cli_plugin_install` compares ferrmes with them, and needs no Hermes and no network. A case names each text that differs, with its reason. One case has an answer of Hermes, but ferrmes refuses it for now: a name from the catalog. The installation of a plugin with packages is in [the next part](#answers-for-the-packages-of-a-plugin).
+
+To record Hermes again, get its tools once. Only `prepare` uses the network. The tools stay in the folder of `HERMES_RUNTIME_DIR`.
+
+```sh
+export HERMES_RUNTIME_DIR=/tmp/hermes-tools
+oracle="test-kit/venv/bin/python test-kit/plugin_install_oracle.py"
+answers=crates/plugins/tests/hermes/install-answers.json
+$oracle prepare test-kit/hermes
+$oracle hermes test-kit/hermes > "$answers.new" && mv "$answers.new" "$answers"
+```
+
+`$oracle names test-kit/hermes` prints the variables of Hermes in `crates/plugin-library/own/ferrmes_env_names.py`.
+
+## Answers for the packages of a plugin
+
+These three files in `crates/plugins/tests/hermes` have the answers of Hermes. The scripts beside them ask Hermes and ferrmes the same questions. They need `uv` and no network: the packages are invented wheels, and a small server on this computer has invented programs in place of `uv`, Node and npm.
+
+| File | What it has | How to make it again |
+| --- | --- | --- |
+| `dependencies.json` | What a plugin can declare, and the questions to the user | `python test-kit/plugin_dependencies_oracle.py HERMES` |
+| `dependency_generation.json` | An installation, two conflicts, and a process that takes the new packages while it runs and after a restart | `python crates/plugins/tests/hermes/dependency_environment.py SCRATCH HERMES`, with `HOME=SCRATCH` and `HERMES_HOME=SCRATCH/home` |
+| `dependency_cases.json` | 64 cases in seven groups: `tools`, `resolver`, `admission`, `publication`, `members`, `start` for a start with lost or damaged packages, and `installation` for the whole command `plugins install` | `python crates/plugins/tests/hermes/dependency_cases.py GROUP HERMES` for each group. The file has one entry for each |
+
+- `HERMES` is the folder with Hermes v1.0.8, and `python` is the Python of its environment. `SCRATCH` is a new, empty folder.
+- `CASE=NAME` runs only one case of a group.
+- Where Hermes names one of its `hermes pm` commands, `crates/plugins/tests/dependencies.rs` has the text of ferrmes for it.
+- A case whose name starts with `own_` has no answer of Hermes, and `crates/plugins/tests/dependencies.rs` says what it has to give.
+- `cargo test --locked -p ferrmes-plugins --test dependencies` compares the library with these files.
 
 ## All 72,747 original test functions
 

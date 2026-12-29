@@ -47,8 +47,28 @@ ASKED = ("name", "args", "named", "two_profiles")
 FOLDERS = (sys.prefix, sys.base_prefix, pwd.getpwuid(os.getuid()).pw_dir)
 # The answer depends on what the other modules of Hermes did when Python imported them, or on the files that are open.
 NOT_ALONE = {"hermes_cli.config:_HERMES_HOME_ENSURED", "hermes_cli.config:ensure_hermes_home",
+             "hermes_cli._early_recovery:_claim_recovery_lock",
+             "hermes_cli.config:_LAST_EXPANDED_CONFIG_BY_PATH", "hermes_cli.config_backend:_BOOTSTRAPPED",
              "hermes_constants:_HOME_KEY_CACHE", "hermes_constants:_default_hermes_root_memo",
-             "pm.filesystem:lock_fd", "pm.plugin_declarations:_PARSED_MANIFESTS"}
+             "pm.filesystem:lock_fd", "pm.filesystem:lock_path", "pm.plugin_declarations:_PARSED_MANIFESTS"}
+# Copied modules import these from a module where ferrmes has a version of its own, or an own version fills them.
+OWN_VERSIONS = {"hermes_cli.config:_env_ref_lookup", "hermes_cli.left_core_migration:legacy_plugin_alias",
+                "hermes_cli.left_core_migration:legacy_plugin_keys",
+                "hermes_cli.plugins_settings.fields:save_plugin_setting", "pm:ensure", "pm:get_package",
+                "pm:lazy_installs_allowed", "pm:sync_venv", "pm.install:get_package", "pm.registry:_packages"}
+# These are copied, but they call the plugin manager, the catalog, the settings or the tools of ferrmes, or they name or
+# read the folder of the program. The test of the library has none of these.
+OWN_BEHIND = {"hermes_cli.middleware:_run_execution_chain", "hermes_cli.middleware:apply_llm_request_middleware",
+              "hermes_cli.middleware:run_tool_execution_middleware", "hermes_cli.plugin_identity:_bundled_dirs",
+              "hermes_cli.plugins:ainvoke_hook", "hermes_cli.plugins:get_bundled_plugins_dir",
+              "hermes_cli.plugins:has_hook", "hermes_cli.plugins:has_middleware", "hermes_cli.plugins:invoke_hook",
+              "hermes_cli.plugins:invoke_middleware", "hermes_cli.plugins_cmd:_config_str",
+              "hermes_cli.plugins_cmd:_refuse_recalled_entry", "hermes_cli.plugins_cmd_catalog:refuse_if_installed_removed",
+              "pm.environments:project_python", "pm.environments:selected_venv", "pm.extras:declined_extras_path",
+              "pm.lock:_with_history", "pm.lock:install_owner", "pm.nix_admission:nix_package",
+              "pm.paths:runtime_facts_path", "pm.plugin_declarations:_canonical_core_root",
+              "pm.plugin_declarations:_core_declared_extras", "pm.plugin_declarations:_resolve_base_closure",
+              "pm.registry:_builtins_loaded", "pm.registry:all_packages", "pm.workspace:selected_plugin_dir"}
 
 
 def copied_names() -> dict[str, set[str]]:
@@ -321,7 +341,7 @@ def by_name(calls: Iterable[dict]) -> dict[str, list[dict]]:
 
 def answers(root: Path, files: list[str]) -> dict:
     copied = [f"{module}:{name}" for module, names in copied_names().items() for name in sorted(names)
-              if f"{module}:{name}" not in NOT_ALONE]
+              if f"{module}:{name}" not in NOT_ALONE | OWN_VERSIONS]
     known_types = set(copied)
     recorded = by_name(call for file in files for call in calls_in(Path(file))
                        if "two_profiles" not in call and can_repeat(json.dumps(call), str(root), known_types))
@@ -336,7 +356,9 @@ def answers(root: Path, files: list[str]) -> dict:
     for two_profiles in (False, True):
         reached, known = set(), set()
         for call in sorted(first, key=lambda call: (call["name"], len(key(call)), key(call))):
-            if call.get("two_profiles", False) != two_profiles or same.get(key(call)) != json.dumps(call["answer"]):
+            if call["name"] in OWN_BEHIND or call.get("two_profiles", False) != two_profiles:
+                continue
+            if same.get(key(call)) != json.dumps(call["answer"]):
                 continue
             if two_profiles and len({json.dumps(answer) for answer in call["answer"]["answers"]}) == 1:
                 continue

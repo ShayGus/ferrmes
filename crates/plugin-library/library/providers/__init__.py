@@ -38,8 +38,47 @@ Usage::
 from __future__ import annotations
 
 import logging
+from pathlib import Path
+from hermes_cli.plugins import get_bundled_plugins_dir
 from providers.model import ApiEndpoint, ExternalProcess
 
 logger = logging.getLogger(__name__)
+
+
+def _manifest_field(plugin_dir: Path, key: str) -> str | None:
+    """Top-level ``key`` of ``plugin_dir``'s manifest, or None. Parsed with ruamel.yaml when available,
+    falling back to a line scan so provider discovery never hard-depends on it."""
+    for filename in ("plugin.yaml", "plugin.yml"):
+        manifest = plugin_dir / filename
+        if not manifest.is_file():
+            continue
+        try:
+            text = manifest.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None
+        from hermes_yaml import YAMLError
+        from utils import fast_safe_load
+        try:
+            data = fast_safe_load(text)
+        except YAMLError:
+            data = None  # malformed third-party manifest: the line scan below recovers the field
+        if isinstance(data, dict):
+            value = data.get(key)
+            return None if value is None else str(value).strip()
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("#") or ":" not in stripped:
+                continue
+            name, _, value = stripped.partition(":")
+            if name.strip() == key:
+                return value.strip().strip("\"'")
+        return None
+    return None
+
+
+def _declares_model_provider_kind(plugin_dir: Path) -> bool:
+    """Whether the manifest declares ``kind: model-provider``: only that kind is imported from the flat
+    install directory; every other plugin there belongs to ``PluginManager``."""
+    return _manifest_field(plugin_dir, "kind") == "model-provider"
 
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

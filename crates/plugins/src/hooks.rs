@@ -1,7 +1,10 @@
 //! The hooks of the gateway: folders in `<home>/hooks` with a `HOOK.yaml` and a `handler.py`. They are no plugins, and no
 //! setting turns them on or off.
 
-use std::path::Path;
+use std::{
+    path::Path,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use pyo3::{
     prelude::*,
@@ -40,6 +43,28 @@ impl Loader {
         &self,
         on_signal: impl Fn(i32) + Send + Sync + 'static,
     ) -> Result<Option<HookExit>, PluginError> {
+        self.run_hooks_inner(on_signal, None::<fn(u8)>)
+    }
+
+    /// Like [`Self::run_hooks`], and also reports whether the loop is idle (`0`), running callbacks (`1`), or closed
+    /// (`2`) so callers can match Hermes's single-event-loop blocking when a hook blocks without awaiting.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this is not the thread that called [`Self::start`], and when the loop runs already.
+    pub fn run_hooks_observed(
+        &self,
+        on_signal: impl Fn(i32) + Send + Sync + 'static,
+        on_state: impl Fn(u8) + Send + Sync + 'static,
+    ) -> Result<Option<HookExit>, PluginError> {
+        self.run_hooks_inner(on_signal, Some(on_state))
+    }
+
+    fn run_hooks_inner(
+        &self,
+        on_signal: impl Fn(i32) + Send + Sync + 'static,
+        on_state: Option<impl Fn(u8) + Send + Sync + 'static>,
+    ) -> Result<Option<HookExit>, PluginError> {
         Python::attach(|python| {
             let tell = move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
                 let (number,) = arguments.extract()?;
@@ -47,9 +72,47 @@ impl Loader {
                 Ok::<_, PyErr>(())
             };
             let tell = PyCFunction::new_closure(python, None, None, tell)?;
-            let exit = self.hooks.call_method1(python, "run", (tell,))?;
+            let state = match on_state {
+                Some(on_state) => {
+                    let report =
+                        move |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+                            let (value,) = arguments.extract()?;
+                            on_state(value);
+                            Ok::<_, PyErr>(())
+                        };
+                    Some(PyCFunction::new_closure(python, None, None, report)?)
+                }
+                None => None,
+            };
+            let exit = self.hooks.call_method1(python, "run", (tell, state))?;
             Ok(HookExit::read(exit.bind(python))?)
         })
+    }
+
+    /// Schedules `done` to run on the hook event loop's next turn, or calls it immediately if the loop is not running.
+    pub fn take_loop_turn(&self, done: impl FnOnce() + Send + 'static) {
+        let done = Arc::new(Mutex::new(Some(done)));
+        let callback_done = Arc::clone(&done);
+        Python::attach(|python| {
+            let call = move |_: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+                if let Some(done) = callback_done
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take()
+                {
+                    done();
+                }
+                Ok::<_, PyErr>(())
+            };
+            let result = PyCFunction::new_closure(python, None, None, call)
+                .and_then(|callback| self.hooks.call_method1(python, "take_turn", (callback,)));
+            if result.is_err() {
+                if let Some(done) = done.lock().unwrap_or_else(PoisonError::into_inner).take() {
+                    done();
+                }
+                crate::python::report(python, result);
+            }
+        });
     }
 
     /// How this error ends a program of Python. Nothing: it is no `SystemExit` and no `KeyboardInterrupt`, so Python
@@ -64,6 +127,19 @@ impl Loader {
                 .hooks
                 .call_method1(python, "exit_of", (error.for_python(python),))?;
             Ok(HookExit::read(exit.bind(python))?)
+        })
+    }
+
+    /// Checks a suspected file at the hooks path during home initialization, before the gateway claims ownership.
+    ///
+    /// # Errors
+    ///
+    /// Returns the Python storage diagnostic if the path cannot be used as a directory.
+    pub fn check_hooks_path(&self, home: &Path) -> Result<(), PluginError> {
+        Python::attach(|python| {
+            self.hooks
+                .call_method1(python, "check_hooks_path", (home.as_os_str(),))?;
+            Ok(())
         })
     }
 

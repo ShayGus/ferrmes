@@ -57,6 +57,22 @@ def _resolve_local_initial_cwd(cwd: str) -> str:
     return candidate
 
 
+# --- Shell discovery ---
+def _find_bash() -> str:
+    """Resolve the shell Hermes runs commands with. Owned by pm (the store
+    is the authority on bundled bash); this is a thin wrapper over
+    pm.shell() for callers that need a bash binary."""
+    import pm.shell
+
+    bash = pm.shell.bash()
+    if bash:
+        return bash
+    raise RuntimeError(
+        "No shell found. Hermes needs bash (Git for Windows on Windows). "
+        "Run `hermes pm install` or reinstall the bundle."
+    )
+
+
 def _prepend_shell_init(cmd_string: str, files: list[str]) -> str:
     """Prepend guarded, silent ``source <file>`` lines: ``set +e`` keeps going on
     errors, ``2>/dev/null`` hides noisy prompts, ``|| true`` neutralises the status."""

@@ -1,0 +1,31 @@
+{
+  "active_config": {
+    "disabled": [],
+    "enabled": [
+      "alpha"
+    ]
+  },
+  "before_missing": true,
+  "concurrent_config_preserved": true,
+  "conflicts": [
+    "Plugin 'bad-core' conflicts with the dependencies pinned by Hermes core or an enabled plugin, so it was not admitted.",
+    "Plugin 'other' conflicts with the dependencies pinned by Hermes core or an enabled plugin, so it was not admitted."
+  ],
+  "first_generation_adopted": true,
+  "interrupted_generation_collected": true,
+  "live_generations_leased": true,
+  "loader_messages": [
+    "Plugin alpha: loaded its Python dependencies from the dependency environment published after this process started.",
+    "Plugin alpha's Python dependencies were installed after this process started: fixture-dep==2.0. A running process never switches dependency environments; restart Hermes (hermes gateway restart for the gateway) to load them."
+  ],
+  "restarted_interpreter": "2.0 1.0 True 1",
+  "second_profile_config": {
+    "disabled": [],
+    "enabled": [
+      "extra"
+    ]
+  },
+  "staged_tree_published": true,
+  "staged_tree_rolled_back_before_commit": true,
+  "unrelated_config_preserved": true
+}

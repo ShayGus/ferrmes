@@ -113,7 +113,7 @@ fn a_stop_has_its_time_as_in_hermes() {
     if let Some(place) = env::var_os(PLACE) {
         stop(Path::new(&place));
     }
-    for (name, expected) in read("answers.json")["stops"].as_object().unwrap() {
+    for (name, expected) in saved_answers()["stops"].as_object().unwrap() {
         assert_eq!(answer(name), *expected, "{name}");
     }
 }

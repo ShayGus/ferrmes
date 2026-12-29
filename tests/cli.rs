@@ -1,4 +1,13 @@
-use std::process::Command;
+use std::{
+    fs::OpenOptions,
+    io::{BufRead as _, BufReader, Read as _, Write as _},
+    os::unix::fs::OpenOptionsExt as _,
+    process::{Command, Stdio},
+    thread,
+    time::Duration,
+};
+
+use rustix::fs::{CWD, Mode, OFlags, mkfifoat};
 
 #[test]
 fn version_is_printed() {
@@ -365,4 +374,46 @@ fn doctor_refuses_the_options_that_it_does_not_have_yet() {
         );
         assert_eq!(home.path().read_dir().unwrap().count(), 0);
     }
+}
+
+/// Intent: a fault of pull request 46. A command ended without its last log lines when the disk was slow.
+#[test]
+fn a_command_waits_for_its_log_before_it_ends() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(home.path().join("state.db"), "not a database ".repeat(100)).unwrap();
+    std::fs::create_dir(home.path().join("logs")).unwrap();
+    // A full pipe takes no line, as a disk that is busy.
+    let log = home.path().join("logs/errors.log");
+    mkfifoat(CWD, &log, Mode::RUSR | Mode::WUSR).unwrap();
+    let mut log = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(OFlags::NONBLOCK.bits().cast_signed())
+        .open(log)
+        .unwrap();
+    while log.write(&[b'.'; 4096]).is_ok() {}
+
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ferrmes"))
+        .args(["sessions", "repair"])
+        .env("HERMES_HOME", home.path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let last = BufReader::new(command.stdout.take().unwrap())
+        .lines()
+        .map(Result::unwrap)
+        .find(|line| line.contains("--output recovered-state.db"));
+    assert!(last.is_some());
+    // The command has written its last text. A command that does not wait for the log ends in this time.
+    thread::sleep(Duration::from_millis(200));
+    let mut lines = Vec::new();
+    while command.try_wait().unwrap().is_none() {
+        log.read_to_end(&mut lines).unwrap_err();
+        thread::yield_now();
+    }
+    log.read_to_end(&mut lines).unwrap_err();
+    let lines = String::from_utf8(lines).unwrap();
+    let lines = lines.trim_start_matches('.');
+    assert!(lines.contains("state.db repair skipped"), "{lines}");
 }
