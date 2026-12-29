@@ -5,17 +5,19 @@ use rustix::process::Signal;
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
-    net::UnixStream,
+    net::{TcpStream, UnixStream},
     time::timeout,
 };
 use tokio_tungstenite::tungstenite;
 
 use crate::{
-    hermes::CONFIG,
-    kit::{A_MOMENT, Client, Gateway, command, soon},
+    hermes::{CONFIG, cases},
+    kit::{A_MOMENT, Client, Gateway, LAST_LINE, command, soon},
 };
 
 pub(crate) const QUIET_WINDOW: Duration = Duration::from_millis(250);
+/// How long a stop waits for a client that does not close its connection, see `gateway/mod.rs`.
+const TIME_TO_SAY_GOODBYE: Duration = Duration::from_secs(5);
 const HOLDS_PYTHON: &str = r"
 import ctypes, threading, time
 from hermes_constants import get_hermes_home
@@ -237,6 +239,85 @@ async fn c_code_delays_sigterm_and_sigint_until_python_can_run() {
         interrupt,
         reference()["native_block"]["sigint_after_release"]
     );
+}
+
+/// The case of the part `holds` with this name, with the answer of Hermes, and a gateway with its plugin.
+async fn start_hold(name: &str) -> (Value, Value, Gateway) {
+    let cases = cases("holds", include_str!("hermes/holds.json"));
+    let (case, answer) = cases
+        .into_iter()
+        .find(|(case, _)| case["name"] == name)
+        .unwrap();
+    let no_files = json!({});
+    let files = case.get("files").unwrap_or(&no_files).as_object().unwrap();
+    let files: Vec<_> = files
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.as_str().unwrap()))
+        .collect();
+    let gateway = start(&files);
+    gateway.wait_for_the_log(LAST_LINE).await;
+    (case, answer, gateway)
+}
+
+/// A check of the finished plugin base found a gateway that did not answer while a plugin computed. The event loop of
+/// Hermes gets a turn between two parts of that work, and a turn is enough to go on.
+#[tokio::test]
+async fn a_plugin_that_computes_stops_no_client_and_no_signal() {
+    let (case, expected, mut gateway) = start_hold("a thread computes without a pause").await;
+    let mut chat = gateway.connect().await;
+    write(gateway.home(), "go", "");
+    // The parts of its work that the plugin did. It counts them in shared memory, which takes no turn.
+    let parts = || {
+        let count = fs::read(gateway.home().join("steps")).unwrap();
+        u64::from_le_bytes(count.try_into().unwrap())
+    };
+    soon(async {
+        while parts() == 0 {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
+    let before = parts();
+    let mut pings = 0;
+    for _ in 0..case["pings"].as_u64().unwrap() {
+        let answer = chat.call("gateway.ping", json!({})).await;
+        pings += u64::from(answer["result"]["ok"] == true);
+    }
+    assert_eq!(json!(pings), expected["pings"]);
+    let turns = parts() - before;
+    // Two for a ping, to read it and to answer. The rest is for a busy computer. A gateway that waits until nobody has
+    // the lock takes about twenty.
+    assert!(turns < 8 * pings, "{turns} turns for {pings} pings");
+    let identity = gateway.identity().await;
+    let origin = identity["api_origin"].as_str().unwrap();
+    let status = http(origin, "/unknown").await.status();
+    assert_eq!(status.as_u16(), expected["http_code"]);
+    gateway.send_signal(Signal::TERM);
+    assert_eq!(gateway.wait().await.code().unwrap(), expected["exit_code"]);
+}
+
+/// A check of the finished plugin base found a stop that waited five seconds for the rest of a request.
+#[tokio::test]
+async fn half_of_a_first_request_does_not_hold_up_the_stop() {
+    let (case, expected, mut gateway) = start_hold("a client sent half of its first request").await;
+    let identity = gateway.identity().await;
+    let origin = identity["api_origin"].as_str().unwrap();
+    let mut client = TcpStream::connect(origin.strip_prefix("http://").unwrap())
+        .await
+        .unwrap();
+    let half = case["half_of_a_request"].as_str().unwrap();
+    client.write_all(half.as_bytes()).await.unwrap();
+    // A later connection has its answer, so the gateway has the one of `client` too.
+    http(origin, "/unknown").await;
+    gateway.send_signal(Signal::INT);
+    let mut gets = String::new();
+    soon(client.read_to_string(&mut gets)).await.unwrap();
+    assert_eq!(gets, expected["gets"]);
+    assert_eq!(gateway.wait().await.code().unwrap(), expected["exit_code"]);
+    let log = fs::read_to_string(gateway.home().join("logs/gateway.log")).unwrap();
+    let (_, took) = log.split_once("Gateway stopped (total teardown ").unwrap();
+    let took: f64 = took.split_once("s)").unwrap().0.parse().unwrap();
+    assert!(took < TIME_TO_SAY_GOODBYE.as_secs_f64(), "{took} s");
 }
 
 #[tokio::test]

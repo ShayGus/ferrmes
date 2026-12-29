@@ -42,17 +42,23 @@ pub fn gil_is_held() -> bool {
     INITIALIZED.load(Ordering::Acquire) && unsafe { ferrmes_gil_is_held() != 0 }
 }
 
-/// Waits for one turn at the embedded interpreter lock. Call this only from a blocking thread outside Python.
-pub fn wait_for_gil() {
-    if INITIALIZED.load(Ordering::Acquire) {
-        #[expect(
-            unsafe_code,
-            reason = "attach a native blocking thread through the CPython API"
-        )]
-        // SAFETY: the main interpreter stays alive, and the same thread releases the state that it acquired.
-        unsafe {
-            ffi::PyGILState_Release(ffi::PyGILState_Ensure());
-        }
+/// Takes one turn at the embedded interpreter lock, and does `work` while this thread has it. Call this only from a
+/// blocking thread outside Python.
+pub fn take_turn(work: impl FnOnce()) {
+    if !INITIALIZED.load(Ordering::Acquire) {
+        return work();
+    }
+    #[expect(
+        unsafe_code,
+        reason = "attach a native blocking thread through the CPython API"
+    )]
+    // SAFETY: the main interpreter stays alive.
+    let state = unsafe { ffi::PyGILState_Ensure() };
+    work();
+    #[expect(unsafe_code, reason = "detach the thread that was attached above")]
+    // SAFETY: the same thread releases the state that it acquired.
+    unsafe {
+        ffi::PyGILState_Release(state);
     }
 }
 

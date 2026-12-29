@@ -344,8 +344,10 @@ impl Plugins {
         write_started_state: impl FnOnce() -> bool,
         publish_ready: impl FnOnce(),
     ) -> Result<(), PluginError> {
-        let Some(count) = python_gate::with_hook_import(|| self.loader.load_hooks(&self.home))?
-        else {
+        let import = python_gate::HookImport::begin();
+        let count = self.loader.load_hooks(&self.home);
+        drop(import);
+        let Some(count) = count? else {
             return Ok(());
         };
         self.are_hooks_loaded.store(true, Ordering::Release);
@@ -452,7 +454,7 @@ pub fn end_gateway(code: u8) -> ! {
         }
     }
     // Hermes cannot run its exit helpers while native plugin code still owns the interpreter lock.
-    ferrmes_python_sys::wait_for_gil();
+    ferrmes_python_sys::take_turn(|| ());
     logging::close();
     ferrmes_python_sys::exit_now(code)
 }

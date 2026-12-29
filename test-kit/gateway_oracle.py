@@ -20,6 +20,7 @@
     gateway_oracle.py HERMES CASES rights [PART OF A NAME]      starts gateways with a plugin that asks for a right
     gateway_oracle.py HERMES CASES looks                        reads config.yaml again and again, with a clock of its own
     gateway_oracle.py HERMES CASES minutes [PART OF A NAME]     counts the warnings of a gateway without work
+    gateway_oracle.py HERMES CASES holds [PART OF A NAME]       uses gateways while a plugin computes or keeps Python
 
 HERMES is the Hermes source directory. See test-kit/README.md, "Answers for the gateway in Rust",
 for the test environment and how to save a complete set of answers.
@@ -1452,6 +1453,101 @@ def in_plugins(cases):
     return at_the_same_time(answer, cases)
 
 
+class Words:
+    """Answers each question with one word every 0.1 s."""
+
+    def __init__(self, count):
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                self.send_error(404)
+
+            def do_POST(self):
+                if not json.loads(self.rfile.read(int(self.headers["Content-Length"]))).get("stream"):
+                    return self.send_error(404)  # Hermes looks for a title of the chat
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                for number in range(count):
+                    self.wfile.write(f'data: {json.dumps({"choices": [{"delta": {"content": f"word{number} "}}]})}\n\n'.encode())
+                    time.sleep(0.1)
+                self.wfile.write(b'data: {"choices": [{"delta": {}, "finish_reason": "stop"}]}\n\ndata: [DONE]\n\n')
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+async def read_the_words(run, case):
+    """Reads an answer to its end, or until the gateway closes the connection. After some words, the plugin gets its sign."""
+    from websockets.exceptions import ConnectionClosed
+    client = await Client.connect(run)
+    chat = (await client.call("session.create", request_id="1", source="cli", cwd="/"))["session_id"]
+    await client.call("prompt.submit", session_id=chat, input_id="a", text="Count")
+    text, event = "", {}
+    try:
+        while event.get("type") != "message.complete":
+            event = await client.next_event()
+            text += event["payload"]["text"] if event.get("type") == "message.delta" else ""
+            if len(text.split()) >= case["holds_after"]:
+                (run.home / "go").touch()
+    except ConnectionClosed as end:
+        return {"words": len(text.split()), "close_code": end.code}
+    await client.socket.close()
+    return {"words": len(text.split()), "close_code": None}
+
+
+async def ask_while_it_computes(run, case):
+    client = await Client.connect(run)
+    (run.home / "go").touch()
+    begin = time.monotonic()
+    pings = [(await client.call("gateway.ping"))["ok"] for _ in range(case["pings"])]
+    origin = run.control("identify")["result"]["api_origin"]
+    web = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", f"{origin}/unknown"], capture_output=True)
+    print(f"{case['name']}: {time.monotonic() - begin:.1f} s", file=sys.stderr)
+    return {"pings": pings.count(True), "http_code": int(web.stdout)}
+
+
+def in_holds(cases):
+    """Uses a gateway while a plugin computes or keeps the interpreter lock, or while a client is in the middle of its first
+    request, and stops it."""
+    WORK.mkdir(parents=True, exist_ok=True)
+
+    def answer(case):
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            empty = Path(folder) / "no-plugins"
+            empty.mkdir()
+            words = Words(case.get("words", 0))
+            run = Run(Path(folder), {**case, "port": words.server.server_port, "env": {"HERMES_BUNDLED_PLUGINS": str(empty)}})
+            found, half = {"name": case["name"]}, None
+            try:
+                identity = run.wait_until_ready()
+                while "Press Ctrl+C to stop" not in (run.home / "logs" / "gateway.log").read_text():
+                    time.sleep(0.1)
+                if "words" in case:
+                    found |= asyncio.run(read_the_words(run, case))
+                if "pings" in case:
+                    found |= asyncio.run(ask_while_it_computes(run, case))
+                if text := case.get("half_of_a_request"):
+                    half = socket.create_connection(("127.0.0.1", int(identity["api_origin"].rsplit(":", 1)[1])))
+                    half.sendall(text.encode())
+                    time.sleep(1)
+                begin = time.monotonic()
+                run.process.send_signal(getattr(signal, f"SIG{case['signal']}"))
+                if half:
+                    half.settimeout(PATIENCE)
+                    found["gets"] = half.recv(1000).decode()
+                    print(f"{case['name']}: closed after {time.monotonic() - begin:.1f} s", file=sys.stderr)
+                found["exit_code"] = run.process.wait(PATIENCE)
+                print(f"{case['name']}: ended after {time.monotonic() - begin:.1f} s", file=sys.stderr)
+            finally:
+                end_all(folder)
+            return found
+
+    return at_the_same_time(answer, cases)
+
+
 def in_minutes(cases):
     """Counts the warnings about a damaged copy that a gateway without work writes after its start, until each of these
     seconds. With `edits`, it gets a new `config.yaml` after the count of that second."""
@@ -1891,6 +1987,7 @@ PARTS = {
     "rights": in_plugins,
     "looks": in_looks,
     "minutes": in_minutes,
+    "holds": in_holds,
 }
 # A shell that starts this script in the background lets it ignore Ctrl-C, and Hermes would inherit that.
 signal.signal(signal.SIGINT, signal.default_int_handler)
