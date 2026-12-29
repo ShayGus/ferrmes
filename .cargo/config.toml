@@ -1,6 +1,8 @@
 # PyO3 asks this program which Python it builds for. Another Python on the computer has another version, or no headers.
 [env]
 PYO3_PYTHON = { value = "crates/python-sys/python.sh", relative = true }
+# PyO3 caches the interpreter's path. Changing the script at that path does not invalidate the cache.
+PYO3_ENVIRONMENT_SIGNATURE = "3.14.9"
 # The functions and tables that the SQLite of Hermes has and the one of rusqlite does not: a plugin sees the SQLite of
 # ferrmes. SQLITE_ENABLE_DBPAGE_VTAB and the number of values come from the container image of Hermes, the others are in each
 # Python that Hermes installs.

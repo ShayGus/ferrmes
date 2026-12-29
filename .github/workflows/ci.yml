@@ -36,6 +36,8 @@ jobs:
       # ferrmes is built for a Python that uv gets, and the tests of the gateway and of the plugin crates run it with
       # packages. This action has no tag for its newest major version, so the tag names the full version.
       - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: '0.13.5'
       # The saved build files name the path of this Python, and a new runner does not have it. PyO3 asks for it only when
       # nothing is saved.
       - name: Get Python

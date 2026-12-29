@@ -21,7 +21,7 @@ use tempfile::TempDir;
 
 const FOLDER: &str = env!("CARGO_MANIFEST_DIR");
 /// The Python that gave the saved answers of Hermes. Another one has other texts and names of its own.
-const PYTHON: &str = "3.14.6";
+const PYTHON: &str = "3.14.9";
 /// The functions of Hermes that write `auth.json`, `gateway.pid` and `gateway_state.json`.
 const WRITERS: [(&str, &str); 7] = [
     ("gateway.status", "_unlink_quietly"),

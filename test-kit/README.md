@@ -18,12 +18,13 @@ The recorded sessions in `sessions/golden/` contain prompts and tool texts from 
 ```
 cd test-kit
 git clone --depth 1 --branch v1.0.8 https://github.com/NousResearch/hermes-agent hermes
-uv venv -p 3.14 venv && cd hermes
+uv venv --managed-python -p 3.14.9 venv && cd hermes
 VIRTUAL_ENV=$PWD/../venv uv pip install -e '.[messaging,slack,matrix,acp,anthropic,uvloop]'
 VIRTUAL_ENV=$PWD/../venv uv pip install --group dev --group test
 cd .. && ./make_env.sh venv venv-rust hermes GATEWAY_PROGRAM [STORE_PROGRAM ARGS...]
 ```
 
+Use uv 0.13.5 or later for Python 3.14.9, the runtime version in `pm/lock.json` of Hermes v1.0.8.
 Use `-` for GATEWAY_PROGRAM to keep the Python gateway (for example, to test only the store).
 `make_env.sh` makes a copy of the environment with links, so it is small. Run it again after a change in `switch/`.
 
@@ -76,8 +77,8 @@ The CI of Hermes uses two sets of Python packages, one of them with the packages
 ```
 cd hermes
 extras=$(printf -- '--extra %s ' all anthropic bedrock mistral fal modal daytona vercel parallel-web keychain)
-UV_PROJECT_ENVIRONMENT=../venv-plain uv sync --locked --python 3.14 --group dev --group test $extras
-UV_PROJECT_ENVIRONMENT=../venv-chat uv sync --locked --python 3.14 --group dev --group test $extras --extra messaging --extra matrix
+UV_PROJECT_ENVIRONMENT=../venv-plain uv sync --locked --python 3.14.9 --group dev --group test $extras
+UV_PROJECT_ENVIRONMENT=../venv-chat uv sync --locked --python 3.14.9 --group dev --group test $extras --extra messaging --extra matrix
 uv pip install --python ../venv-chat/bin/python numpy==2.5.5
 cd ..
 ./parity.sh venv-plain venv-chat hermes            # runs all tests, and compares the marks with results/parity.tsv.gz
@@ -289,7 +290,7 @@ cargo test --locked -p ferrmes --test cli --test cli_webhook
 
 [check_channel_answers.py](check_channel_answers.py) runs each recorder separately and prints a diff if the answer changed. It also checks the embedded notices, MIME defaults, Telegram formatting table and relay commands. It never overwrites a saved answer. Review each difference against the pinned source before changing an expectation.
 
-Use the [test environment](#make-the-test-environment-one-time) on Linux as a normal user with IPv6 loopback. Keep the interpreter and dependency versions fixed when comparing diagnostic text and encodings. The current recordings use Python 3.14.7, OpenSSL 3.5.7, cryptography 50.0.2, httpx 0.28.1, python-telegram-bot 22.8, qrcode 7.4.2, Pillow 13.0.0 and websockets 15.0.1. The WhatsApp bridge also needs Node and FFmpeg with Opus and MP4 support. Use Node 26.13.0 to reproduce its exact certificate messages. Install the dependencies of the reference bridge once in a separate directory on disk.
+Use the [test environment](#make-the-test-environment-one-time) on Linux as a normal user with IPv6 loopback. Keep the interpreter and dependency versions fixed when comparing diagnostic text and encodings. Use Python 3.14.7 in place of the current test environment's Python to reproduce these older recordings. The recordings use OpenSSL 3.5.7, cryptography 50.0.2, httpx 0.28.1, python-telegram-bot 22.8, qrcode 7.4.2, Pillow 13.0.0 and websockets 15.0.1. The WhatsApp bridge also needs Node and FFmpeg with Opus and MP4 support. Use Node 26.13.0 to reproduce its exact certificate messages. Install the dependencies of the reference bridge once in a separate directory on disk.
 
 ```sh
 bridge="$PWD/target/channel-kit/wa-oracle"
@@ -397,6 +398,16 @@ The Rust tests need no Hermes. Recording takes about 20 seconds. From the root o
 answers=crates/plugins/tests/hermes/answers.json
 test-kit/venv/bin/python -B test-kit/plugin_loader_oracle.py test-kit/hermes crates/plugins/tests/hermes/cases.json > "$answers.new" &&
   mv "$answers.new" "$answers"
+```
+
+The `runtime` mode records the Python version and whether SQLite checks foreign keys by default. It runs no plugin. The embedded and separate Python tests compare with this answer. Use the Python archive that `packages.python` names in `test-kit/hermes/pm/lock.json`, with its SHA-256 checked. Set `HERMES_PYTHON` to the executable from that archive and run from the repository root:
+
+```sh
+home=$(mktemp -d)
+answers=crates/plugins/tests/hermes/runtime.json
+HOME="$home" HERMES_HOME="$home/.hermes" "$HERMES_PYTHON" -IB test-kit/plugin_loader_oracle.py runtime > "$answers.new" &&
+  mv "$answers.new" "$answers"
+rm -r "$home"
 ```
 
 `sqlite_oracle.py` writes the names of the functions and of the table modules that `sqlite3` has in the Python of Hermes. A test of `crates/python-sys` looks for each of them in the SQLite of ferrmes. The script needs only the Python of the [test environment](#make-the-test-environment-one-time):

@@ -2,6 +2,7 @@
 """Records how the plugin loader of Hermes v1.0.8 handles the homes in `crates/plugins/tests/hermes/cases.json`.
 
     python plugin_loader_oracle.py HERMES CASES > ANSWERS
+    python plugin_loader_oracle.py runtime > RUNTIME
 
 Each case is a temporary home without an account. It gets a new Python process, no plugin of Hermes and no network. The
 answer has the list of plugins, the number of functions for each hook, the lines in the log, and what the plugins wrote
@@ -47,7 +48,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stdout
+from contextlib import closing, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -588,6 +589,14 @@ def main() -> None:
     print(json.dumps(recorded, indent=1, ensure_ascii=False))
 
 
+if sys.argv[1] == "runtime":
+    import platform
+    import sqlite3
+
+    with closing(sqlite3.connect(":memory:")) as database:
+        foreign_keys, = database.execute("PRAGMA foreign_keys").fetchone()
+    print(json.dumps({"python": platform.python_version(), "foreign_keys": foreign_keys}, indent=1))
+    sys.exit()
 if sys.argv[1] == "case":
     # A plugin that hangs would keep the process.
     print(json.dumps(plain(record(Path(os.environ["HERMES_HOME"]), json.loads(sys.argv[2])))), flush=True)

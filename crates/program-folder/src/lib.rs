@@ -17,7 +17,7 @@ use ferrmes_plugin_library::{PROJECT, ProgramFolder, REQUIREMENTS, unpack};
 use sha2::{Digest, Sha256};
 
 /// The version for which `crates/python-sys` is built. A module of Python in C works only with its own version.
-const PYTHON: &str = "3.14.6";
+const PYTHON: &str = "3.14.9";
 /// The file that says what the environment was made of. It comes last, so an environment without it is not complete.
 const MADE_OF: &str = "made-of.sha256";
 /// Starts the `python` beside a script. The first line of `pip` and `uv` has the full path of Python, and the folder can

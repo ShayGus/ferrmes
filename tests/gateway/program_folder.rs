@@ -56,23 +56,29 @@ fn answer(output: &Output) -> Value {
 fn a_separate_python_has_the_library_and_the_sqlite_of_ferrmes_after_a_move() {
     let (_place, folder) = moved();
     let code = r#"
-import json, sys
+import json, platform, sys
 import hermes_cli.plugins, _sqlite3, sqlite3
 maps = open("/proc/self/maps").read()
 print(json.dumps({
     "executable": sys.executable,
     "prefix": sys.prefix,
     "library": hermes_cli.plugins.__file__,
+    "python": platform.python_version(),
     "sqlite": sqlite3.sqlite_version,
     "sqlite_file": getattr(_sqlite3, "__file__", None),
     "another_sqlite": "libsqlite3" in maps,
 }))
 "#;
     let found = answer(&python(&folder, None).args(["-c", code]).output().unwrap());
+    let hermes: Value = serde_json::from_str(include_str!(
+        "../../crates/plugins/tests/hermes/runtime.json"
+    ))
+    .unwrap();
     let expected = json!({
         "executable": folder.python(),
         "prefix": folder.root().join(".venv"),
         "library": folder.library().join("hermes_cli/plugins.py"),
+        "python": hermes["python"],
         "sqlite": rusqlite::version(),
         "sqlite_file": null,
         "another_sqlite": false,

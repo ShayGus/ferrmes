@@ -3,7 +3,7 @@
 use std::{env, error::Error, path::PathBuf};
 
 /// The version of the code in `cpython`. That code uses private headers of Python, which another version may change.
-const PYTHON: &str = "3.14.6";
+const PYTHON: &str = "3.14.9";
 const ASK: &str = "import platform, sysconfig; print(platform.python_version(), sysconfig.get_path('include'), sep='\\n')";
 
 fn main() -> Result<(), Box<dyn Error>> {

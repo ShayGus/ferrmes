@@ -239,7 +239,7 @@ The loader looks in these places. When two plugins have the same key, the later 
 - When a plugin changes `os.environ`, it waits for each thread of Rust that reads a variable at that moment. A library in C that calls `getenv` itself does not take part in this, as in Hermes.
 - Each plugin runs with its home as its profile. Two homes can have a plugin of the same name. When no name of a profile leads to its folder any more, the next search gives the error of Hermes and loads nothing.
 - A plugin can give a text with half of a surrogate pair. The list of plugins, their errors and their hooks keep it. The log does not have such a line, as in Hermes: an error on stderr takes its place.
-- Python has a SQLite of its own. Two copies in one process are not safe: when a plugin closes `state.db`, the system drops the locks of Rust on that file, and another process can write in the middle of a write. So `crates/python-sys` builds the module `_sqlite3` of Python 3.14.6 again, with the SQLite of ferrmes. A test repeats the fault with two copies, and shows that one copy keeps the lock in both journal modes.
+- Python has a SQLite of its own. Two copies in one process are not safe: when a plugin closes `state.db`, the system drops the locks of Rust on that file, and another process can write in the middle of a write. So `crates/python-sys` builds the module `_sqlite3` of Python 3.14.9 again, with the SQLite of ferrmes. A test repeats the fault with two copies, and shows that one copy keeps the lock in both journal modes.
 - `sqlite3` in a plugin is therefore SQLite 3.55.0, and Hermes has 3.53.1. It has each function and each table module of the one in Hermes, such as the mathematical functions, and `soundex` and `sqlite_dbpage` in addition.
 
 #### The Python and Node packages of a plugin
@@ -337,13 +337,13 @@ A hook is a folder in `<home>/hooks` with a `HOOK.yaml`, which has its `name` an
 | Place | What it is |
 | --- | --- |
 | `.venv/bin/hermes` | The program ferrmes. A link to it can be anywhere |
-| `.venv/bin/python` | A Python 3.14.6 with the SQLite of ferrmes, the library and the packages of Hermes. `sys.executable` names it, also in a plugin |
+| `.venv/bin/python` | A Python 3.14.9 with the SQLite of ferrmes, the library and the packages of Hermes. `sys.executable` names it, also in a plugin |
 | `plugins/` | The place for the plugins that come with the program. It is empty: those of Hermes need parts that ferrmes does not have yet |
 | `pyproject.toml`, `uv.lock` | The packages of ferrmes. [The packages of the plugins](#the-python-and-node-packages-of-a-plugin) have to fit them |
 | `library/` | The library for plugins, in a folder with its checksum as the name. The library of an older ferrmes is removed |
 
 - `.venv` and `plugins` are at the places that the container image of Hermes has below `/opt/hermes`. The folder needs about 420 MB. It can move, and ferrmes writes nothing into it.
-- The installation program of Hermes takes Python 3.14.9. ferrmes has 3.14.6, for which its `_sqlite3` is built.
+- The Python version matches the runtime pin in `pm/lock.json` of Hermes v1.0.8.
 - On macOS, libpython and each program that uses it have a full path inside. The step that changes this path is missing, and so is a test.
 
 ## Contract of the program today
@@ -534,7 +534,7 @@ hermes gateway stop
 
 ## Development commands
 
-`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`. The build also needs a C compiler for the TLS library and the bundled copy of SQLite, and [uv](https://docs.astral.sh/uv/), which gets Python 3.14.6. The tests of the gateway and of the plugin crates run Python with its packages. uv downloads them once.
+`rust-toolchain.toml` pins the Rust version. Install it with `rustup toolchain install`. The build needs a C compiler for the TLS library and the bundled copy of SQLite. Use [uv](https://docs.astral.sh/uv/) 0.13.5 or later to get Python 3.14.9. The tests of the gateway and of the plugin crates run Python with its packages. uv downloads them once.
 
 | Goal | Command |
 | --- | --- |
@@ -554,4 +554,4 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines, errors and [notices](crates/storage/src/notices.rs) of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, the statements, query rules and log texts in `crates/storage/src/search/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/`, `crates/plugins/tests/hermes/` and `crates/plugin-library/tests/hermes/`, the errors and log texts in `crates/plugins/src/` and parts of its Python files, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
 
-The C code in `crates/python-sys/cpython/` is from CPython 3.14.6, copyright 2001 Python Software Foundation. See [its license](crates/python-sys/cpython/LICENSE).
+The C code in `crates/python-sys/cpython/` is from CPython 3.14.9, copyright 2001 Python Software Foundation. See [its license](crates/python-sys/cpython/LICENSE).
