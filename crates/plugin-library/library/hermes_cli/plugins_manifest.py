@@ -8,7 +8,16 @@ Split out of :mod:`hermes_cli.plugins`; validation warns and never fails a load.
 
 from __future__ import annotations
 
+# From here to the next line of dashes: the own version of ferrmes, from own/hermes_cli/plugins_manifest.py.
+def running_hermes_version():
+    # The library is built against one base release and ferrmes has no Hermes installation to inspect.
+    from hermes_cli import __version__
+
+    return __version__
+# ----------------------------------------------------------------------------------------------------
+
 import hashlib
+import importlib.util
 import logging
 import re
 from contextlib import suppress
@@ -236,6 +245,60 @@ def _detect_kind_from_source(source_text: str) -> Optional[str]:
     return None
 
 
+def _read_source_from_origin(origin: Optional[str], limit: int = 8192) -> str:
+    """First ``limit`` chars of a module's source (``.pyc`` mapped back to ``.py``); "" on failure."""
+    try:
+        if origin and origin.endswith((".pyc", ".pyo")):
+            origin = importlib.util.source_from_cache(origin)
+        if not origin or not origin.endswith(".py"):
+            return ""
+        return Path(origin).read_text(encoding="utf-8-sig", errors="replace")[:limit]
+    except Exception:
+        return ""
+
+
+def resolve_module_origin(module_name: str) -> Optional[str]:
+    """Return a module's source path WITHOUT importing it, or ``None``. ``find_spec`` on a dotted name imports
+    the parent package, so only the top-level name uses it; remaining segments are walked through
+    ``submodule_search_locations`` by hand. Namespace/zipped/extension modules return ``None``. Shared with
+    ``plugins/memory/__init__.py``."""
+    parts = [p for p in module_name.split(".") if p]
+    if not parts:
+        return None
+    try:
+        spec = importlib.util.find_spec(parts[0])
+        if spec is None or not spec.origin:
+            return None
+        if len(parts) == 1:
+            return spec.origin
+        search_paths = spec.submodule_search_locations
+        if not search_paths:
+            return None
+        for i, part in enumerate(parts[1:], start=2):
+            found_origin = next_paths = None
+            for base in map(Path, search_paths):
+                pkg_init, mod_file = base / part / "__init__.py", base / (part + ".py")
+                if pkg_init.is_file():
+                    found_origin, next_paths = str(pkg_init), [base / part]
+                    break
+                if mod_file.is_file():
+                    found_origin = str(mod_file)
+                    break
+            if found_origin is None:
+                return None
+            if i == len(parts) or next_paths is None:
+                return found_origin
+            search_paths = next_paths
+        return None
+    except Exception:
+        return None
+
+
+def _resolve_module_source(module_name: str, limit: int = 8192) -> str:
+    """First ``limit`` chars of a module's source without importing it ("" when unresolvable)."""
+    return _read_source_from_origin(resolve_module_origin(module_name), limit)
+
+
 @dataclass
 class PluginManifest:
     """Parsed representation of a plugin.yaml manifest."""
@@ -370,6 +433,33 @@ def version_satisfies(spec: str, current: str) -> bool:
     return True
 
 
+def requires_hermes_error(manifest: PluginManifest | Mapping[str, Any]) -> Optional[str]:
+    """Load-blocking reason when the manifest's ``requires_hermes`` rejects the running version."""
+    spec = manifest.get("requires_hermes", "") if isinstance(manifest, Mapping) else manifest.requires_hermes
+    if not spec:
+        return None
+    current = running_hermes_version()
+    if version_satisfies(spec, current):
+        return None
+    return f"requires hermes {spec}, running {current}"
+
+
+def portable_plugin_manifest(child: Path, source: str, prefix: str) -> PluginManifest:
+    """Build the manifest for a portable Agent Plugin directory (``plugin.json``); diagnostics warn."""
+    from hermes_cli.agent_plugins import manifest_config_schema, manifest_hermes_extension, read_agent_plugin_manifest
+    data, diagnostics = read_agent_plugin_manifest(child)
+    for diagnostic in diagnostics:
+        logger.warning("Agent Plugin '%s': %s", child, diagnostic.message)
+    key = tree_key(prefix, child.name, data["name"])
+    return PluginManifest(
+        name=data["name"], version=data.get("version", ""), description=data.get("description", ""),
+        author=_display_author(data.get("author", "")), source=source, path=str(child), key=key,
+        portable=True, data_namespace=_portable_data_namespace(key),
+        config_schema=_config_schema_entries(key, manifest_config_schema(data)),
+        config_keys=manifest_config_keys(manifest_hermes_extension(data), key),
+    )
+
+
 def _manifest_kind(data: Mapping, key: str, plugin_dir: Path) -> str:
     """Normalize ``kind``; undeclared memory/model providers are auto-detected from ``__init__.py`` so they
     route to their own discovery instead of the general manager."""
@@ -398,6 +488,9 @@ def _env_name_list(value: Any) -> list:
     return value if isinstance(value, list) else []
 
 
+MANIFEST_FILES = ("plugin.yaml", "plugin.yml", "plugin.json")
+
+
 def declared_version(text: str) -> str:
     """The ``version`` a manifest's text declares, spelled as written: ``version: 1.10`` is ``1.10``, not
     the float ``1.1``. JSON is YAML, so ``plugin.json`` reads here too. The agent row and the app's
@@ -406,6 +499,23 @@ def declared_version(text: str) -> str:
     data = yaml.text_load(text) if yaml is not None else None
     version = data.get("version") if isinstance(data, Mapping) else None
     return version.strip() if isinstance(version, str) else ""
+
+
+def package_manifest_version(package_dir: Path) -> str:
+    """:func:`declared_version` of the package's first manifest (:data:`MANIFEST_FILES` order); ``""``
+    when it has none or it does not parse (the inventory warns about a broken one)."""
+    if yaml is None:
+        return ""
+    for name in MANIFEST_FILES:
+        try:
+            text = (package_dir / name).read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError):  # One unreadable manifest must not break a listing that reads every one.
+            continue
+        try:
+            return declared_version(text)
+        except yaml.YAMLError:
+            return ""
+    return ""
 
 
 def parse_manifest_file(

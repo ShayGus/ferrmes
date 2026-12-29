@@ -71,6 +71,7 @@ pub(crate) use host::Manner;
 pub(crate) use host::describe_gateway;
 pub(crate) use ownership::replace_lifecycle_file;
 pub use plugins::end_gateway;
+pub(crate) use plugins::program_folder;
 pub(crate) use profiles::Profiles;
 
 use config::{Config, ConfigError, Environment};

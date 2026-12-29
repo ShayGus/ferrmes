@@ -54,4 +54,14 @@ def declared_auth_providers(manifest: Mapping[str, Any]) -> list[str]:
     raw = (manifest or {}).get("requires_auth")
     return [str(p).strip() for p in raw if str(p).strip()] if isinstance(raw, list) else []
 
+
+def requires_auth_notice(manifest: Mapping[str, Any]) -> str:
+    """One line for install/show surfaces; empty when the plugin declares no sign-in use."""
+    from hermes_cli.plugin_oauth import oauth_notice
+
+    providers = declared_auth_providers(manifest)
+    sign_in = (f"Uses your sign-in for: {', '.join(providers)} (Hermes sends the requests; "
+               "the plugin is not handed the token)") if providers else ""
+    return "; ".join(part for part in (sign_in, oauth_notice(manifest)) if part)
+
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

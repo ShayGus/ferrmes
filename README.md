@@ -164,7 +164,7 @@ A plugin of Hermes is a Python program that imports modules of Hermes, such as `
 - One Python serves all profiles. `ferrmes_library.HOME` holds the home of the profile that a call is for, and the caller sets it before the call. An unset or empty override leaves the process home in effect. Hermes reads it from `HERMES_HOME` when set. A module gets no profile while Python imports it, because Hermes imports its modules when the gateway starts.
 - Copied code starts Python again with `sys.executable`. In the gateway this is the separate Python. The library works in both: in a separate process it reads the files of the profile, and asks the running gateway over its control socket.
 - The library never writes `auth.json`, `gateway.pid` and `gateway_state.json`. The code of Hermes that writes them is missing.
-- The plugins that we know and the public API of Hermes use 3,430 names of Hermes v1.0.8. The library has 1,930 of them. The others wait for the parts of ferrmes that hold their data.
+- The plugins that we know and the public API of Hermes use 3,430 names of Hermes v1.0.8. The library has 1,956 of them. The others wait for the parts of ferrmes that hold their data.
 
 [`names.json`](crates/plugin-library/library/names.json) is the list of all names:
 
@@ -190,6 +190,26 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 - The script stops at each place that it cannot judge, such as a value that changes in memory. `decisions.toml` has the answer for each such place, with a reason.
 - `requirements.in` has the packages that copied code imports and that Hermes installs only with an extra. Make `requirements.txt` again with the versions of Hermes: `uv export --project test-kit/hermes --frozen --all-extras --no-hashes --no-emit-project > constraints.txt`, then `uv pip compile test-kit/hermes/pyproject.toml crates/plugin-library/requirements.in -c constraints.txt --python-version 3.14 --universal --no-header --no-annotate -o crates/plugin-library/requirements.txt`.
 - After changing the generated library, make the [saved answers of Hermes](test-kit/README.md#answers-for-the-library-for-plugins) again.
+
+### Install a plugin
+
+`hermes plugins install SOURCE` accepts a Git URL, `owner/repo` with an optional folder, or a `file://` URL. A name from the catalog does not work yet. The command checks the manifest and scans the files before it puts the plugin into `<home>/plugins`. It saves the source and the revision in `.install-metadata.json`.
+
+| Option | What it does |
+| --- | --- |
+| `--ref SHA` | Checks out and pins a full 40-character commit ID. A reinstall from the same source keeps the pin unless you give another revision |
+| `-f`, `--force` | Replaces the plugin. A reinstall from the same source carries local files over and saves copies of edits to tracked files. It cannot bypass a dangerous scan result |
+| `--enable`, `--no-enable` | Answers the enable question. A running gateway can load an enabled plugin without a restart |
+| `--allow-removed` | Skips the check for a removed plugin |
+| `--no-deps`, `--yes-deps` | Answers the question about packages. ferrmes cannot install packages of Python or Node yet, so it refuses each plugin that declares some, with both options too |
+
+- After the installation, the command copies the `.example` files, asks for the variables in `requires_env` that are not set, shows `after-install.md` and offers the settings of the plugin. A memory provider becomes the memory of the home and needs no entry in `plugins.enabled`.
+- A running gateway loads an enabled plugin at once. The output names each part that needs a new session or a restart.
+- A plugin that asks for rights is installed without them, and the output says so. ferrmes cannot give rights yet.
+- The output shows an address without its user name and password. The `.git/config` of the plugin and the saved source do not have them either.
+- An installation that stops in the middle leaves the same `installs/<id>/publication.json` as in Hermes. The next installation and the next start of the gateway complete or undo it, also when Hermes made this file. If they cannot, they end with an error and change nothing.
+
+The other `hermes plugins` commands are not available yet. A test runs 182 installations and compares the output, the exit code and each file with [saved answers of Hermes](test-kit/README.md#answers-for-plugin-installation).
 
 ### The loader for plugins
 
@@ -295,7 +315,7 @@ A hook is a folder in `<home>/hooks` with a `HOOK.yaml`, which has its `name` an
 
 ### The folder of the program
 
-`gateway run` needs a folder with Python and its packages. Without it, the gateway ends with an error that says so. The other commands of ferrmes need no Python. `ferrmes-program-folder FOLDER` makes the folder from the programs of the last `cargo build`, or brings an older one up to date. It needs [uv](https://docs.astral.sh/uv/) and works only on Linux so far.
+`gateway run` and `plugins install` need a folder with Python and its packages. Both give the same error if the folder is missing. The other commands of ferrmes need no Python. `ferrmes-program-folder FOLDER` makes the folder from the programs of the last `cargo build`, or brings an older one up to date. It needs [uv](https://docs.astral.sh/uv/) and works only on Linux so far.
 
 | Place | What it is |
 | --- | --- |

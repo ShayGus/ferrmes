@@ -2,6 +2,7 @@
 
 mod argparse;
 mod doctor;
+mod plugins;
 mod sessions;
 mod terminal;
 mod webhook;
@@ -53,6 +54,9 @@ enum Command {
     /// Check the session store
     #[command(name = "doctor", disable_help_flag = true)]
     Doctor(doctor::Options),
+    /// Install a plugin.
+    #[command(disable_help_flag = true)]
+    Plugins(plugins::Options),
 }
 
 #[derive(Debug, Subcommand)]
@@ -135,6 +139,7 @@ impl Cli {
             }
             Command::Sessions(options) => Ok(options.run(home).await),
             Command::Doctor(options) => Ok(options.run(home).await),
+            Command::Plugins(options) => Ok(options.run(home).await),
             Command::WhatsApp(options) => match home.setup_path().await {
                 Ok(path) => Ok(options.run(path).await),
                 Err(error) => Err(error),

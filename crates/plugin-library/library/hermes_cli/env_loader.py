@@ -12,6 +12,7 @@ from hermes_cli.dotenv_parser import (
     parse_dotenv_file as _parse_dotenv_file,
     resolve_dotenv_assignments as _resolve_dotenv_assignments,
 )
+from hermes_cli.profile_env import load_env_file
 
 # The ONLY env vars sanitized on load: credentials must be pure ASCII (they become HTTP header values);
 # arbitrary user env vars are never silently altered.

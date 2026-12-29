@@ -12,16 +12,24 @@ def require_readable_config_before_write(config_path=None):
 
     Hermes: hermes_cli/config.py. There the settings can also be the frozen ones of a worker. ferrmes has no such worker.
     """
+    from pathlib import Path
+
     from hermes_cli.config import get_config_path
     from hermes_cli.config_strict_read import require_readable_strict_config
 
-    return require_readable_strict_config(config_path or get_config_path())
+    return require_readable_strict_config(get_config_path() if config_path is None else Path(config_path))
+
+
+def recommended_update_command():
+    # Hermes looks at the way it was installed. ferrmes has one way, and the text that shows this is about Hermes.
+    return "hermes update"
 # ----------------------------------------------------------------------------------------------------
 
 from hermes_cli.stale_modules import drop_stale_root_modules
 import copy
 import logging
 import os
+import platform
 import re
 import stat
 import sys
@@ -82,6 +90,72 @@ def format_unsupported_install_warning(method: str) -> str:
 
 class InvalidUserConfigError(RuntimeError):
     """Raised when a run that cannot repair config finds invalid user YAML."""
+
+
+_IS_WINDOWS = platform.system() == "Windows"
+_ENV_VAR_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# Whole families whose every member steers execution or config injection, matched by prefix
+# because enumeration cannot cover unbounded names (GIT_CONFIG_KEY_17 / GIT_CONFIG_VALUE_17).
+_ENV_VAR_NAME_DENY_PREFIXES: tuple[str, ...] = (
+    "LD_", "DYLD_",
+    # PARAMETERS/COUNT/KEY_*/VALUE_* inject config pairs; GLOBAL/SYSTEM/NOSYSTEM redirect the
+    # config sources _subprocess_compat already nulls for the same reason.
+    "GIT_CONFIG_",
+)
+_ENV_VAR_NAME_DENYLIST: frozenset[str] = frozenset({
+    # Loader / linker (the LD_/DYLD_ prefixes cover the family; kept name-by-name for clarity)
+    "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "LD_DEBUG",
+    "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH",
+    "DYLD_FALLBACK_LIBRARY_PATH", "DYLD_FALLBACK_FRAMEWORK_PATH",
+    # Python / Node — init-time injection beyond the loader paths
+    "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE",
+    "PYTHONEXECUTABLE", "PYTHONNOUSERSITE", "PYTHONBREAKPOINT", "PYTHONCASEOK",
+    "NODE_OPTIONS", "NODE_PATH",
+    # Other interpreter / toolchain injection (same class as PYTHONPATH / NODE_OPTIONS)
+    "PERL5OPT", "PERL5LIB", "PERLLIB", "RUBYOPT", "RUBYLIB", "CLASSPATH",
+    "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS",
+    "GOFLAGS", "RUSTFLAGS",
+    # General / git — executed helpers, repo/config redirection, and template hooks
+    "PATH", "SHELL", "BROWSER", "EDITOR", "VISUAL", "PAGER", "MANPAGER",
+    "GIT_SSH_COMMAND", "GIT_EXEC_PATH", "GIT_SHELL",
+    "GIT_SSH", "GIT_ASKPASS", "SSH_ASKPASS", "SUDO_ASKPASS",
+    "GIT_EDITOR", "GIT_SEQUENCE_EDITOR", "GIT_PAGER", "GIT_EXTERNAL_DIFF",
+    "GIT_PROXY_COMMAND", "GIT_TEMPLATE_DIR", "GIT_DIR",
+    # Shell init files / interactive hooks — sourced before or during execution
+    "BASH_ENV", "ENV", "ZDOTDIR", "PROMPT_COMMAND", "VIMINIT", "EXINIT",
+    # Hermes runtime location
+    "HERMES_HOME", "HERMES_PROFILE", "HERMES_CONFIG", "HERMES_ENV",
+    "HERMES_CONFIG_PATH", "HERMES_ENV_PATH",
+    # MCP catalog trust root; package-manager wrappers may still set it in the process env.
+    "HERMES_OPTIONAL_MCPS",
+    # Security policy / approval-routing context — set via their dedicated controls only.
+    "HERMES_YOLO_MODE", "HERMES_ACCEPT_HOOKS", "HERMES_REDACT_SECRETS",
+    "HERMES_INTERACTIVE", "HERMES_EXEC_ASK", "HERMES_GATEWAY_SESSION",
+    "HERMES_CRON_SESSION", "HERMES_SINGLE_QUERY_SESSION",
+    "HERMES_SESSION_KEY", "HERMES_SESSION_PLATFORM"}) | LAUNCH_ONLY_ENV_KEYS
+
+
+def _env_var_policy_name(key: str, *, is_windows: Optional[bool] = None) -> str:
+    """Name used for env policy comparisons: Windows env names are case-insensitive, POSIX not.
+    The override keeps both semantics testable on any host."""
+    windows = _IS_WINDOWS if is_windows is None else is_windows
+    return key.upper() if windows else key
+
+
+def validate_env_var_name_for_write(key: str) -> None:
+    """Validate an env name before a generic persistence write (exposed for batch callers)."""
+    if not _ENV_VAR_NAME_RE.match(key):
+        raise ValueError(f"Invalid environment variable name: {key!r}")
+    policy_name = _env_var_policy_name(key)
+    from hermes_cli.auth_external_process import env_writer_launch_denylist as _launch_env  # ACP argv authority
+    if (policy_name in _ENV_VAR_NAME_DENYLIST or policy_name in map(_env_var_policy_name, _launch_env())
+            or policy_name.startswith(_ENV_VAR_NAME_DENY_PREFIXES)):
+        raise ValueError(
+            f"Environment variable {key!r} is on the writer denylist. "
+            "Names that influence subprocess execution (LD_PRELOAD, PYTHONPATH, PATH, EDITOR, ...) "
+            "or Hermes runtime location and security policy (HERMES_HOME, HERMES_YOLO_MODE, ...) "
+            "cannot be persisted via the env writer. If you really need this, edit ~/.hermes/.env "
+            "directly.")
 
 
 # Serializes all config read/write paths and guards the module-level caches below. libyaml's
@@ -890,6 +964,12 @@ def sanitize_env_file() -> int:
     return fixes
 
 
+def _read_env_lines(env_path: Path) -> list:
+    """Read ``.env`` lines, normalized: explicit UTF-8 (not Windows' cp1252), a BOM (Notepad's) tolerated."""
+    with open(env_path, encoding="utf-8-sig", errors="replace") as f:
+        return _sanitize_env_lines(f.readlines())
+
+
 @contextmanager
 def user_config_edit(config_path: Path):
     """Serialize raw edits without blocking other profiles' readers on a busy file."""
@@ -947,6 +1027,39 @@ def _write_env_lines(env_path: Path, lines: list, *, preserve_mode: bool, newlin
         _secure_file(env_path)
 
 
+def _quote_env_value(value: str) -> str:
+    """Quote .env values containing characters with special dotenv meaning. Any whitespace
+    (including internal runs) is quoted so ``set -a; . file`` word-splitting keeps paths intact."""
+    if value == "":
+        return value
+    if not ("#" in value or '"' in value or "'" in value or any(c.isspace() for c in value)):
+        return value
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def _env_line_defines_key(line: str, key: str, *, is_windows: Optional[bool] = None) -> bool:
+    """True when a .env line assigns ``key`` — plain, ``export``-prefixed, or ``KEY = value``.
+    Must match exactly the shapes ``load_env()`` parses; otherwise a hand-added line is invisible
+    to save (duplicate appended) and remove (line survives -> the value resurrects on next load).
+
+    ``load_env()`` accepts the bash-compatible ``export KEY=value`` form (#6659), so the writers must
+    recognise the same shape.
+    """
+    stripped = line.strip()
+    if stripped.startswith("export "):
+        stripped = stripped[7:].lstrip()
+    assigned_key, separator, _value = stripped.partition("=")
+    if not separator:
+        return False
+    # load_env() strips whitespace around the parsed name, so `KEY = value` IS a live assignment. The
+    # writers must match the same shape, or a hand-edited spaced line is invisible to save (duplicate
+    # appended) and remove (line survives -> value resurrects on next load). #67488.
+    return _env_var_policy_name(
+        assigned_key.strip(), is_windows=is_windows
+    ) == _env_var_policy_name(key, is_windows=is_windows)
+
+
 def env_write_refusal(key: str, action: str) -> Optional[str]:
     """The ``.env`` write-lock refusal for ``key``, or None when the write is allowed.
     Two distinct locks: ``is_managed()`` (package-manager install) and the managed *scope*
@@ -958,6 +1071,14 @@ def env_write_refusal(key: str, action: str) -> Optional[str]:
             f"Cannot {action} {key}: it is managed by your administrator ({_managed_source('.env')}) "
             "and cannot be changed.")
     return None
+
+
+def _env_write_blocked(key: str, action: str) -> bool:
+    """Shared write-lock check for ``.env`` writers; prints the refusal and returns True when blocked."""
+    refusal = env_write_refusal(key, action)
+    if refusal:
+        print(refusal, file=sys.stderr)
+    return refusal is not None
 
 
 def require_env_writable(key: str, action: str) -> None:
@@ -1018,5 +1139,21 @@ def _is_secret_config_key(key: str) -> bool:
 PlatformManifestSource = Literal["all", "bundled", "user"]
 # Env-name suffixes that make a platform variable a secret unless its declaration says otherwise.
 PLATFORM_SECRET_ENV_SUFFIXES = ("_TOKEN", "_SECRET", "_KEY", "_PASSWORD", "_JSON")
+
+
+def _platform_manifest_env_entries(manifest: dict, *, optional: bool = True):
+    """Yield ``(name, is_secret, meta)`` for a manifest's ``requires_env`` (and, unless
+    ``optional=False``, ``optional_env``) entries (a bare name or a dict with ``name`` plus optional
+    ``description``/``url``/``password``/``prompt``/``category``). A name ending in
+    PLATFORM_SECRET_ENV_SUFFIXES is a password field unless the entry says ``password: false``."""
+    for entry in [*(manifest.get("requires_env") or []), *((manifest.get("optional_env") or []) if optional else [])]:
+        meta = {"name": entry} if isinstance(entry, str) else entry if isinstance(entry, dict) else {}
+        name = meta.get("name")
+        if not name or not isinstance(name, str):
+            continue
+        is_secret = bool(meta.get("password") or meta.get("secret"))
+        if not is_secret and not meta.get("password") is False:
+            is_secret = name.upper().endswith(PLATFORM_SECRET_ENV_SUFFIXES)
+        yield name, is_secret, meta
 
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

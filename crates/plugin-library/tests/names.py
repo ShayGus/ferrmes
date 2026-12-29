@@ -189,9 +189,12 @@ def fit() -> list[str]:
                    for name, value in vars(cls).items() if isinstance(value, ferrmes_library.MissingMember)}
         if members != (listed := set(MODULES[module].get("missing_members", "").split())):
             wrong.append(f"{module}: only the list or only the library misses {sorted(members ^ listed)}")
-    files = {str(file.relative_to(FOLDER)) for file in FOLDER.rglob("*.py")} - {"ferrmes_library.py"}
+    files = {str(file.relative_to(FOLDER)) for file in FOLDER.rglob("*.py")}
+    private = set(ferrmes_library.name_list().get("ferrmes_files", ["ferrmes_library.py"]))
+    for file in sorted(private):
+        importlib.import_module(Path(file).stem)
     of_modules = {str(file.relative_to(FOLDER)) for file in map(file_of, MODULES) if file}
-    return wrong + [f"{file} is not in the list" for file in sorted(files - of_modules)]
+    return wrong + [f"{file} is not in the list" for file in sorted(files - of_modules - private)]
 
 
 def found(module: object, name: str) -> bool:

@@ -85,10 +85,20 @@ def iter_hook_callbacks(hook_name: str) -> tuple:
     return get_plugin_manager().iter_hook_callbacks(hook_name)
 # ----------------------------------------------------------------------------------------------------
 
+from pathlib import Path
 from typing import Any
 from utils import env_var_enabled
 from hermes_cli.plugins_manifest import PluginManifest, parse_manifest_file
+from hermes_cli.plugins_discovery import discover_entrypoint_manifests
 from hermes_cli.plugins_state import _plugin_settings_entry
+
+
+def get_bundled_plugins_dir() -> Path:
+    """Bundled ``plugins/`` dir: ``HERMES_BUNDLED_PLUGINS`` (Nix wrapper / packaged installs, read-only
+    store paths) first, else the in-repo path."""
+    from hermes_cli.plugin_identity import bundled_plugins_dir
+    return bundled_plugins_dir()
+
 
 # ``HERMES_PLUGINS_DEBUG=1`` tees verbose discovery logs to stderr in addition to agent.log. Read
 # once at import; tests flip it mid-process via ``_install_plugin_debug_handler(force=True)``.
@@ -211,6 +221,7 @@ VALID_HOOKS: set[str] = {
 # Hooks whose directive the shell-hook response parser has no channel for. VALID_HOOKS doubles as
 # the shell-hook allow-list, so these are refused loudly instead of having output silently ignored.
 SHELL_UNSUPPORTED_HOOKS: set[str] = {"transform_api_error_classification", "pre_background_review"}
+_env_enabled = env_var_enabled  # imported by plugins/memory
 
 
 def invoke_hook(hook_name: str, **kwargs: Any) -> list[Any]:

@@ -21,14 +21,15 @@ class RemovedEntry(NamedTuple):
     name: str
     repo: str
     reason: str
+    date: str = ""
 
 
 # plugin-catalog/removed.yaml of Hermes v1.0.8.
 REMOVED = [
     RemovedEntry("or-picker", "", "Folded into openrouter-picker. Installing the provider alone left the picker broken. "
-                                  "Install openrouter-picker."),
+                                  "Install openrouter-picker.", "2026-09-28"),
     RemovedEntry("flowcanvas", "", "Renamed to arachne-flow (the plugin id changed in 1.1.0). Install arachne-flow; flows "
-                                   "stay in plugin-data/flowcanvas/ and can be copied to plugin-data/arachne-flow/."),
+                                   "stay in plugin-data/flowcanvas/ and can be copied to plugin-data/arachne-flow/.", "2026-11-19"),
 ]
 _SCP_URL_RE = re.compile(r"^(?:[^@/\s]+@)?([^:/\s]+):(?!//)(.+)$")  # git@host:owner/repo
 
@@ -79,7 +80,8 @@ def _live_removed_entries() -> list[RemovedEntry]:
     except Exception:
         return []
     rows = data.get("removed") if isinstance(data, dict) else None
-    return [RemovedEntry(str(row["name"]), str(row.get("repo") or ""), str(row.get("reason") or ""))
+    return [RemovedEntry(str(row["name"]), str(row.get("repo") or ""), str(row.get("reason") or ""),
+                         str(row.get("date") or ""))
             for row in (rows if isinstance(rows, list) else ()) if isinstance(row, dict) and row.get("name")]
 
 

@@ -14,6 +14,7 @@ display value from ever becoming the stored secret. This is hardening at the edg
 from __future__ import annotations
 
 import re
+import sys
 from typing import Any, Callable, Iterable, Iterator, Mapping
 
 # ``mask_secret`` (``sk-p...7890``, ``_mask_token``'s ``sk-pro...WXYZ``: a short head, ``...``,
@@ -193,5 +194,33 @@ def refuse_redacted_config_sets(sets: Mapping[str, Any], read_old: Callable[[], 
             node = child if isinstance(child, dict) else {}
         node[leaf] = value
     refuse_redacted_config_credentials(doc, read_old)
+
+
+# Unregistered names whose values become HTTP header values and must therefore be ASCII. A bare ``_KEY``
+# suffix is not enough: ``TERMINAL_SSH_KEY`` holds a file path (#159132).
+_HEADER_CREDENTIAL_SUFFIXES = ("_API_KEY", "_TOKEN", "_SECRET")
+# DEL plus the line breaks ``str.splitlines`` honours above C0 (NEL, LINE/PARAGRAPH SEPARATOR).
+_UNWRITABLE_CHARS = frozenset("\x7f\x85\u2028\u2029")
+
+
+def _check_non_ascii_credential(key: str, value: str) -> str:
+    """Strip non-ASCII characters from a credential (HTTP header values must be ASCII) and warn.
+    Lookalike glyphs typically come from copy-pasting out of a PDF or rich-text editor."""
+    if value.isascii():
+        return value
+
+    bad_chars = [f"  position {i}: {ch!r} (U+{ord(ch):04X})" for i, ch in enumerate(value) if ord(ch) > 127]
+    sanitized = value.encode("ascii", errors="ignore").decode("ascii")
+
+    print(
+        f"\n  Warning: {key} contains non-ASCII characters that will break API requests.\n"
+        f"  This usually happens when copy-pasting from a PDF, rich-text editor,\n"
+        f"  or web page that substitutes lookalike Unicode glyphs for ASCII letters.\n\n"
+        + "\n".join(f"  {line}" for line in bad_chars[:5])
+        + ("\n  ... and more" if len(bad_chars) > 5 else "")
+        + "\n\n  The non-ASCII characters have been stripped automatically.\n"
+        "  If authentication fails, re-copy the key from the provider's dashboard.\n",
+        file=sys.stderr)
+    return sanitized
 
 __import__("ferrmes_library").watch(__name__)  # a name that is not here gives an error with its full name

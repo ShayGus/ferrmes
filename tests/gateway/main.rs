@@ -4,6 +4,8 @@ mod chats;
 mod disk_watchdog;
 mod hermes;
 mod kit;
+#[cfg(target_os = "linux")]
+mod plugin_install;
 mod plugins;
 mod program_folder;
 mod repair;

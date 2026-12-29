@@ -11,6 +11,7 @@
 mod discovery;
 mod gate;
 mod hooks;
+mod install;
 mod log;
 mod loop_watchdog;
 mod manifest;
@@ -23,6 +24,7 @@ mod value;
 mod yaml;
 
 pub use hooks::HookExit;
+pub use install::{Dependencies, Enable, Install};
 pub use loop_watchdog::{LoopLimits, Watched};
 pub use places::{Places, Source, project_plugins_notice};
 pub use plugins::{Plugin, Plugins};

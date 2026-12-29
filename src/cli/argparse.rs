@@ -96,7 +96,7 @@ impl Arguments {
         self.options.iter().any(|(known, _)| *known == name)
     }
 
-    fn value(&self, name: &str) -> Option<&OsString> {
+    pub(super) fn value(&self, name: &str) -> Option<&OsString> {
         let mut options = self.options.iter().rev();
         options
             .find(|(known, _)| *known == name)
@@ -109,6 +109,16 @@ impl Arguments {
 
     pub(super) fn text(&self, name: &str) -> Option<&str> {
         self.value(name)?.to_str()
+    }
+
+    /// The options in a conflicting pair, in the order the person supplied them.
+    pub(super) fn conflict(&self, names: [&str; 2]) -> Option<(&str, &str)> {
+        let mut found = self
+            .options
+            .iter()
+            .filter_map(|(name, _)| names.contains(name).then_some(*name));
+        let first = found.next()?;
+        Some((first, found.find(|name| *name != first)?))
     }
 
     /// A number that is too large for the type gets the last one that fits.
@@ -323,7 +333,7 @@ impl Command {
     }
 
     fn check_choice(&self, name: &str, values: &[&str], value: &str) -> Result<(), Stop> {
-        if values.contains(&value) {
+        if values.is_empty() || values.contains(&value) {
             return Ok(());
         }
         let values: Vec<_> = values.iter().map(|value| str_repr(*value)).collect();
@@ -359,7 +369,7 @@ impl Command {
         self.mistake(&format!("argument {}: {problem}", option.label()))
     }
 
-    fn mistake(&self, problem: &str) -> Stop {
+    pub(super) fn mistake(&self, problem: &str) -> Stop {
         let usage = self
             .help
             .split_once("\n\n")

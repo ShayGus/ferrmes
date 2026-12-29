@@ -154,7 +154,6 @@ agent.image_token_cost:_image_cost_var agent.lsp:_service agent.lsp:_services_by
 agent.monitoring.emitter:_EMITTER agent.prompt_cache_boundary:_prefixes
 browser.session_cdp:_live_generations browser.session_cdp:_live_overrides browser.session_cdp:_live_overrides_lock
 browser.supervisor:SUPERVISOR_REGISTRY
-hermes_cli.curses_ui:_MENU_NAVIGATION_HANDLER hermes_cli.curses_ui:_NUMBERED_BACK_ENABLED
 hermes_cli.plugin_catalog:_update_catalog hermes_cli.plugin_choices:_ASKER session_rules.turns:_AUTO_LOAD_SCAFFOLDS
 tools.builtin.files.tracking:_read_tracker_lock
 tools.computer_use.tool:_last_screenshot_state tools.mcp.auth.flows:_oauth_interactive_forced
@@ -191,11 +190,15 @@ reason = "It finds or changes the installation of Hermes: its folder, its Python
 names = """
 hermes_bootstrap.* hermes_cli._early_recovery.* hermes_cli._launchers.* hermes_cli._old_updater.*
 hermes_cli._startup_fast:project_root_str hermes_cli.managed_uv.* hermes_cli.profiles:seed_profile_skills
-hermes_cli.runtime_state.* hermes_cli.update_custody.* hermes_cli.update_lock.*
+hermes_cli.update_lock.*
 hermes_cli.update_pause_record:install_root hermes_cli.version_info:get_version_info
 hermes_constants:project_venv_dir plugins.memory:_MEMORY_PLUGINS_DIR
-plugins.memory:_iter_entry_points pm.environments:venv_command pm.paths:repo_root
+plugins.memory:_iter_entry_points pm.environments:venv_command
 """
+
+[[live]]
+reason = "Bundled platform adapters still use the Rust gateway registry, not the Python registry."
+names = "gateway.config:Platform._scan_bundled_plugin_platforms gateway.config:Platform._bundled_plugin_platforms"
 
 [[live]]
 reason = "It looks for a module that only the gateway or the agent has loaded, and without it the answer is empty."
@@ -518,3 +521,67 @@ to_dict = "FrameInfo, PlatformConfig and the classes of hermes_cli.projects_db h
 
 [data]
 files = "hermes_cli/assets/nous-girl-black.png hermes_cli/assets/nous-girl-white.png"
+
+[[same]]
+reason = "Each installer creates its own lock context; the actual lock is held on the metadata file's sibling."
+names = "hermes_cli.plugins_cmd_git:_INSTALL_METADATA_LOCK_HOLDER"
+
+[[same]]
+reason = "The results are fixed scanner patterns and immutable constants or one cache of a file read."
+names = """
+agent.skill_utils:_PROJECT_QUARANTINE_CACHE hermes_cli.plugins_cmd:_get_disabled_set hermes_cli.plugins_cmd:_get_enabled_set
+hermes_cli.plugins_install_scan_context:_SELF_UNINSTALL_RM hermes_cli.plugins_install_scan_context:_SELF_UNINSTALL_RM_IN_SPAN
+tools.skills_guard:THREAT_PATTERNS tools.skills_guard_credentials:SKILL_ONLY_PATTERNS
+"""
+
+[[same]]
+reason = "The process-local registry shares a reentrant lock holder per update lock path."
+names = "hermes_cli.plugins_auto_update:_lock_holders hermes_cli.plugins_auto_update:_lock_holders_guard"
+
+[[same]]
+reason = "The settings editor owns its navigation context in the install command; no gateway state enters the menu."
+names = "hermes_cli.curses_ui:_MENU_NAVIGATION_HANDLER hermes_cli.curses_ui:_NUMBERED_BACK_ENABLED"
+
+[[same]]
+reason = "The install editor may run without a setup wizard; only the Python wizard can supply that context."
+names = "hermes_cli.setup:_SETUP_NAVIGATION"
+
+[[same]]
+reason = "Each process owns its leases and retains them when it adopts a new dependency generation."
+names = "hermes_cli.runtime_state:_HELD"
+
+[[same]]
+reason = "A selection parse is reused only while the bytes of that config.yaml are unchanged."
+names = "pm.plugins_state:_SELECTIONS"
+
+[[same]]
+reason = "Parsing a core lock or a selection projection is cached by its inputs, not by live agent state."
+names = "pm.plugin_declarations:_CORE_LOCK_CLOSURE_CACHE pm.publication:_PROJECTIONS"
+
+[[same]]
+reason = "The publication keeps the metadata lock reentrant for its own thread."
+names = "pm.publication:_METADATA_LOCK_HOLDER"
+
+[[same]]
+reason = "Caches of literal manifests, bundled tree identities and target marker values belong to this process."
+names = "hermes_cli.plugin_identity:_BUNDLED_WALK hermes_cli.plugin_identity:_MANIFEST_NAMES pm.plugins_state:_REMEMBER_SELECTIONS pm.workspace:_TARGET_ENVIRONMENTS pm.workspace:_target_environment"
+
+[[same]]
+reason = "A PM receipt can only be updated within a transaction that opened one in the same context."
+names = "pm.receipt:_current"
+
+[[same]]
+reason = "It only keeps the warning about a journal that nobody can recover from appearing two times in one process."
+names = "pm.environments:_warned_publication_failures"
+
+[[same]]
+reason = "It reads config.yaml again on each call."
+names = "hermes_cli.plugins_cmd:_get_current_memory_provider"
+
+[[same]]
+reason = "One installation of several plugins shares clones in its own context. ferrmes installs one plugin at a time."
+names = "hermes_cli.plugins_cmd_install:_shared_clones"
+
+[[same]]
+reason = "It looks for the file of a module that an installed package names, in the Python that would load it."
+names = "hermes_cli.plugins_manifest:resolve_module_origin"

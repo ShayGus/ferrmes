@@ -863,10 +863,28 @@ class Library:
             result[path] = text.encode()
         for name in self.decisions.data:
             result[name] = (self.hermes / name).read_bytes()
+        result["hermes_cli/left_core_migration/plugin_aliases.json"] = self.plugin_aliases()
         result["HERMES-LICENSE"] = (self.hermes / "LICENSE").read_bytes()
-        result["ferrmes_library.py"] = (CRATE / "own/ferrmes_library.py").read_bytes()
+        for path in ferrmes_files():
+            result[path.name] = path.read_bytes()
         result["names.json"] = self.name_list(names).encode()
         return result
+
+    def plugin_aliases(self) -> bytes:
+        """Project the literal plugin keys without starting Hermes's migration callbacks."""
+        path = self.hermes / "hermes_cli/left_core_migration/rows.py"
+        source = ast.parse(path.read_text(encoding="utf-8"))
+        rows = next(node.value for node in source.body if isinstance(node, ast.AnnAssign)
+                    and isinstance(node.target, ast.Name) and node.target.id == "LEFT_CORE")
+        keys = {}
+        for row in rows.elts:
+            fields = {field.arg: field.value for field in row.keywords}
+            if "plugin_key" in fields:
+                plugin = ast.literal_eval(fields["plugin"])
+                names = ast.literal_eval(fields["plugin_names"]) if "plugin_names" in fields else ()
+                for key in (ast.literal_eval(fields["plugin_key"]), *names):
+                    keys.setdefault(key, plugin)
+        return (json.dumps(keys, indent=2, sort_keys=True) + "\n").encode()
 
     def submodules(self, package: str) -> set[str]:
         """The modules of a package that a plugin finds in it without importing them."""
@@ -1008,7 +1026,9 @@ class Library:
             place = self.place(name)
             if self.exists(place) and place not in self.copied:
                 waits[f"{place[0]}:{place[1]}"] = "{}:{}".format(*self.waits_for[place])
-        lines = ["{", f' "hermes": "{VERSION}",', ' "moved": {', *json_lines(self.moves), " },",
+        paths = json.dumps([path.name for path in ferrmes_files()])
+        lines = ["{", f' "hermes": "{VERSION}",', f' "ferrmes_files": {paths},',
+                 ' "moved": {', *json_lines(self.moves), " },",
                  ' "modules": {', *json_lines(modules), " },", ' "waits_for": {', *json_lines(waits), " }", "}"]
         return "\n".join(lines) + "\n"
 
@@ -1022,6 +1042,10 @@ class Library:
     def changers(self, name: Name) -> set[str]:
         return {module + ":" + "/".join(sorted(self.modules[module].statements[index].binds)[:3])
                 for module, index in self.changed_by[name]}
+
+
+def ferrmes_files() -> list[Path]:
+    return sorted((CRATE / "own").glob("ferrmes_*.py"))
 
 
 def json_lines(table: dict) -> list[str]:

@@ -10,6 +10,26 @@ any dependency from that environment has been imported.
 
 from __future__ import annotations
 
+# From here to the next line of dashes: the own version of ferrmes, from own/pm/environments.py.
+def base_venv(project_root):
+    from pathlib import Path
+
+    # The program folder supplies Python; a generation only supplies its site-packages.
+    return Path(project_root).resolve() / ".venv"
+
+
+def install_state_dir(project_root):
+    from pathlib import Path
+
+    # Hermes names this folder after the path of its checkout, and nothing in the folder says that path. ferrmes also
+    # finishes what a Hermes left behind there, so it gives the folder itself in place of the checkout.
+    from pm.environments import install_key, installs_root, named_install_state_dir
+
+    if Path(project_root).parent == installs_root():
+        return Path(project_root)
+    return named_install_state_dir() or installs_root() / install_key(project_root)
+# ----------------------------------------------------------------------------------------------------
+
 import hashlib
 import json
 import os
@@ -51,8 +71,26 @@ def named_install_state_dir() -> Path | None:
     return Path(value) if value and Path(value).is_absolute() else None
 
 
-def install_state_dir(project_root: Path) -> Path:
-    return named_install_state_dir() or installs_root() / install_key(project_root)
+def refuse_dependency_change() -> None:
+    """Refuse to build a dependency environment from a process whose launcher named its state folder.
+
+    The environment would be recorded in that folder, where no process ever selects one, and the
+    command would report it installed.
+    """
+    if named_install_state_dir() is None:
+        return
+    from pm.package import InstallError
+
+    raise InstallError(
+        "venv",
+        "this Hermes runs on the Python environment its launcher chose (HERMES_INSTALL_STATE_DIR is set), "
+        "and an environment built from here would never be used",
+        "run the command from Hermes started outside that launcher",
+    )
+
+
+def runtime_facts_path(project_root: Path) -> Path:
+    return install_state_dir(project_root) / "facts.json"
 
 
 def _payload_manifest(root: Path) -> tuple[dict, Path] | None:
@@ -105,6 +143,36 @@ def payload_venv(project_root: Path) -> Path | None:
         return None
     venv = payload[0].get("venv")
     return _payload_path(payload[1], venv, "environment") if venv else None
+
+
+def _payload_hermes_command(root: Path) -> Path | None:
+    payload = _payload_manifest(root)
+    if not payload:
+        return None
+    command = payload[0].get("runtime", {}).get("commands", {}).get("hermes")
+    return _payload_path(payload[1], command, "launcher") if command else None
+
+
+def cli_command_name(project_root: Path) -> str:
+    """The name a person types to run this install's CLI.
+
+    A desktop channel build publishes its launcher under a qualified name
+    (``hermes-canary``) so it never shadows another install's ``hermes``.
+    """
+    command = _payload_hermes_command(Path(project_root).resolve())
+    return command.name.removesuffix(".exe") if command else "hermes"
+
+
+def selected_venv(project_root: Path) -> Path:
+    """Use the committed environment, or the original install before first sync.
+
+    A broken committed selection is an error, not permission to load an older
+    dependency set silently. Reading this function never creates user state.
+    The record itself is the completion marker: it is only written after
+    ``flush_before_selecting``, so the ``pyvenv.cfg`` probe below is a sanity
+    check against a vanished tree, not the durability guarantee.
+    """
+    return _recorded_venv(project_root) or base_venv(project_root)
 
 
 def committed_venv(project_root: Path) -> Path | None:
@@ -165,6 +233,11 @@ def venv_python(venv: Path, *, windows: bool | None = None) -> Path:
     return bin_dir / ("python.exe" if bin_dir.name == "Scripts" else "python")
 
 
+def project_python(project_root: Path) -> Path:
+    """The interpreter of the committed dependency environment for *project_root*."""
+    return venv_python(selected_venv(project_root))
+
+
 def venv_python_version(venv: Path) -> tuple[int, int] | None:
     """The interpreter version a POSIX venv actually holds, or ``None``.
 
@@ -205,6 +278,80 @@ def site_packages(venv: Path) -> Path:
         return venv / "Lib/site-packages"
     version = venv_python_version(venv) or (sys.version_info.major, sys.version_info.minor)
     return venv / f"lib/python{version[0]}.{version[1]}/site-packages"
+
+
+def site_import_paths(site_dir: Path) -> list[str]:
+    """*site_dir* plus the paths its ``.pth`` files add, read as ``site.addsitedir`` reads them.
+
+    A Windows payload packs pure-Python SDKs into ``<pkg>.hpkg`` archives that ``_hermes_hpkg.pth``
+    puts on ``sys.path``, so their metadata is found only there. ``import`` lines never run here.
+    """
+    paths = [str(site_dir)]
+    for pth in sorted(site_dir.glob("*.pth")):
+        if pth.name.startswith("."):  # site skips dot-named .pth files
+            continue
+        for line in pth.read_text(encoding="utf-8-sig").splitlines():
+            if line.strip() and not line.startswith(("#", "import ", "import\t")):
+                paths.append(str(site_dir / line.rstrip()))
+    return paths
+
+
+def running_from_selected_environment(project_root: Path) -> bool:
+    """Does this process run on the environment PM selected for the install (base venv or committed
+    generation)?
+
+    A lazy sync from any other interpreter — a build_environment test venv, a developer's own venv,
+    a Nix store Python — must not commit the install's selection: activation is a boot decision, so
+    this process keeps running unchanged while every process booted afterwards swaps onto a
+    generation that lacks whatever the foreign interpreter carried.
+
+    activate_dependencies puts the selection's site-packages on sys.path (unless it is built for
+    another Python) without changing sys.prefix, so sys.path is the signal (the same one
+    ensure_import reads after a sync).
+    """
+    import sys
+
+    try:
+        selected = site_packages(selected_venv(project_root)).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return False
+    return any(Path(entry).resolve() == selected for entry in sys.path if entry)
+
+
+_warned_publication_failures: set[tuple[Path, str]] = set()
+
+
+def _warn_publication_recovery_failure(project_root: Path, exc: RuntimeError) -> None:
+    """Warn once per process when an unrecoverable publication journal is skipped at boot."""
+    key = (project_root.resolve(), str(exc))
+    if key in _warned_publication_failures:
+        return
+    _warned_publication_failures.add(key)
+    import logging
+
+    logging.getLogger(__name__).warning(
+        "%s; continuing on the last committed dependency environment (run `hermes pm repair` to resolve)",
+        exc)
+
+
+def _publication_may_expose_plugin_code(project_root: Path) -> bool:
+    """Whether an unrecovered publication.json may have left uncommitted plugin code on disk.
+
+    A plugin update journals before it moves the old tree to ``backup`` and the staged tree into
+    ``target``, so a surviving backup (or a target a fresh install created) is code the committed
+    generation was never built for. Config-only journals never swap code. Anything unreadable
+    stays fail-closed.
+    """
+    try:
+        row = json.loads((install_state_dir(project_root) / "publication.json").read_bytes())
+        if not isinstance(row, dict):
+            return True
+        if row.get("kind") != "plugin":
+            return False
+        target, backup = Path(row["target"]), Path(row["backup"])
+        return backup.exists() if row["target_existed"] else target.exists()
+    except (OSError, ValueError, KeyError, TypeError):
+        return True
 
 
 if __name__ == "__main__":

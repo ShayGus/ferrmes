@@ -11,6 +11,20 @@ from hermes_cli.secret_prompt import masked_secret_prompt
 _CANCELLED = -1
 
 
+def _curses_select(
+    title: str, items: list[tuple[str, str]], default: int = 0, *, cancel_returns: int | None = None
+) -> int:
+    """Interactive single-select with arrow keys."""
+    from hermes_cli.curses_ui import curses_radiolist
+
+    if cancel_returns is None:
+        cancel_returns = default
+    display_items = [f"{label} - {desc}" if desc else label for label, desc in items]
+    result = curses_radiolist(title, display_items, selected=default, cancel_returns=cancel_returns)
+    _clear_interactive_transition()
+    return result
+
+
 def _print_cancelled_setup() -> None:
     print("\n  Cancelled. No changes saved.\n")
 

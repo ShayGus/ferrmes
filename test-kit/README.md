@@ -353,7 +353,7 @@ This takes about 20 seconds after the build. As for the [random steps](#random-s
 
 ## Answers for the library for plugins
 
-`plugin_oracle.py` asks Hermes about the names that `crates/plugin-library` copies. The [plugin library tests](../README.md#development-commands) compare the library with `crates/plugin-library/tests/hermes/answers.json`. It holds checksums of values that are stable across imports and records what function calls return, raise, print and change in their arguments.
+`plugin_oracle.py` asks Hermes about the names that `crates/plugin-library` copies. The [plugin library tests](../README.md#development-commands) compare the library with `crates/plugin-library/tests/hermes/answers.json`. It holds checksums of values that are stable across imports and records what function calls return, raise, print and change in their arguments. The lists at the top of the script name what this test cannot compare, with the reason.
 
 The script combines calls recorded from Hermes tests with calls using simple values such as an empty string or `-1`. It runs the calls twice in Hermes. The second run changes the clock, user, working folder and machine details and hides local files such as those in `/etc`. The script rejects calls that try to use the network, start another program or access files outside the allowed paths.
 
@@ -401,6 +401,24 @@ answers=crates/python-sys/tests/sqlite-of-hermes.json
 test-kit/venv/bin/python -I test-kit/sqlite_oracle.py > "$answers.new" &&
   mv "$answers.new" "$answers"
 ```
+
+## Answers for plugin installation
+
+`plugin_install_oracle.py` runs `plugins install` in Hermes and in ferrmes with invented plugins in local Git repositories. The 182 cases are in `crates/plugins/tests/hermes/install_cases.py`. They have questions at a terminal, a Git that is slow or refuses, two installations at once, a gateway that answers, and programs that stop in the middle.
+
+An answer has the exit code, the whole output, and each file, link and permission in `plugins`, with `config.yaml`, `.env` and an unfinished installation. The answers of Hermes are in `install-answers.json` beside the cases. `cargo test --test cli_plugin_install` compares ferrmes with them, and needs no Hermes and no network. A case names each text that differs, with its reason. 7 cases have an answer of Hermes, but ferrmes refuses them for now: a name from the catalog, and plugins with packages.
+
+To record Hermes again, get its tools once. Only `prepare` uses the network. The tools stay in the folder of `HERMES_RUNTIME_DIR`.
+
+```sh
+export HERMES_RUNTIME_DIR=/tmp/hermes-tools
+oracle="test-kit/venv/bin/python test-kit/plugin_install_oracle.py"
+answers=crates/plugins/tests/hermes/install-answers.json
+$oracle prepare test-kit/hermes
+$oracle hermes test-kit/hermes > "$answers.new" && mv "$answers.new" "$answers"
+```
+
+`$oracle names test-kit/hermes` prints the variables of Hermes in `crates/plugin-library/own/ferrmes_env_names.py`.
 
 ## All 72,747 original test functions
 

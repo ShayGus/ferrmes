@@ -198,14 +198,18 @@ pub(super) fn settings_are_good(home: PathBuf) {
     tokio::task::spawn_blocking(move || LIVE_SETTINGS.read(&home));
 }
 
+pub(crate) fn program_folder() -> Result<ProgramFolder, PythonError> {
+    ProgramFolder::of_this_program()
+        .map_err(PythonError::Folder)?
+        .ok_or(PythonError::NoFolder)
+}
+
 fn start_python(
     home: Option<PathBuf>,
     variables: Variables,
     log_level: u8,
 ) -> Result<&'static Loader, PythonError> {
-    let folder = ProgramFolder::of_this_program()
-        .map_err(PythonError::Folder)?
-        .ok_or(PythonError::NoFolder)?;
+    let folder = program_folder()?;
     let mut command = vec![folder.hermes().into_os_string()];
     command.extend(without_profile(env::args_os().skip(1)));
     let surroundings = Surroundings {

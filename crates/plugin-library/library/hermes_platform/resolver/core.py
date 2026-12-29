@@ -11,9 +11,11 @@ from __future__ import annotations
 import os
 import shutil
 from dataclasses import dataclass, field
-from typing import Literal
+from enum import Enum
+from typing import Generic, Literal, TypeVar
 
 Kind = Literal["explicit_path", "path_executable", "known_path", "package_runner", "missing"]
+T = TypeVar("T")
 
 
 class _Absent:
@@ -24,6 +26,27 @@ class _Absent:
 
 
 ABSENT = _Absent()
+
+
+class CheckState(Enum):
+    NOT_CHECKED = "not_checked"
+    PRESENT = "present"
+    ABSENT = "absent"
+    UNAVAILABLE = "unavailable"
+    ERROR = "error"
+
+
+@dataclass(frozen=True)
+class Observation(Generic[T]):
+    """One checked fact. Consumers branch on `state`; `detail` is never parsed."""
+
+    state: CheckState
+    value: T | None = None
+    detail: str = ""
+
+    @classmethod
+    def not_checked(cls) -> Observation[T]:
+        return cls(CheckState.NOT_CHECKED)
 
 
 @dataclass(frozen=True)

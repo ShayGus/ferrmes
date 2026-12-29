@@ -49,7 +49,7 @@ pub enum PluginError {
     NoLibrary(PathBuf),
     #[error("the context of an event has no JSON form")]
     Context(#[source] serde_json::Error),
-    #[error("Python: {0}")]
+    #[error(transparent)]
     Python(#[from] PyErr),
 }
 
@@ -126,6 +126,42 @@ impl fmt::Debug for Loader {
     }
 }
 
+pub(crate) fn start_library(folder: &ProgramFolder) -> Result<(), PluginError> {
+    let library = folder.library();
+    if !library.is_dir() {
+        return Err(PluginError::NoLibrary(library));
+    }
+    ferrmes_python_sys::start(&folder.python())?;
+    Ok(())
+}
+
+pub(crate) fn code(text: &str) -> Result<CString, StartError> {
+    CString::new(text).map_err(StartError::from)
+}
+
+pub(crate) fn prepare_environment(
+    python: Python<'_>,
+    home: Option<&OsStr>,
+) -> Result<(), PluginError> {
+    let environment = PyModule::from_code(
+        python,
+        &code(include_str!("environment.py"))?,
+        c"environment.py",
+        c"ferrmes_plugin_environment",
+    )?;
+    let change = |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
+        let (name, value): (Vec<u8>, Option<Vec<u8>>) = arguments.extract()?;
+        ferrmes_python_sys::set_variable(
+            OsStr::from_bytes(&name),
+            value.as_deref().map(OsStr::from_bytes),
+        );
+        Ok::<_, PyErr>(())
+    };
+    let change = PyCFunction::new_closure(python, None, None, change)?;
+    environment.call_method1("prepare", (home, change))?;
+    Ok(())
+}
+
 impl Loader {
     /// Starts Python, which a process can do once. It uses the Python and the library of the folder. The calling thread
     /// is the main thread of Python from now on, so it must not end before the program.
@@ -143,38 +179,18 @@ impl Loader {
         read_rules: impl Fn(&Path) -> Rules + Send + Sync + 'static,
         write: impl Fn(LogLine) + Send + Sync + 'static,
     ) -> Result<Self, PluginError> {
-        let library = folder.library();
-        if !library.is_dir() {
-            return Err(PluginError::NoLibrary(library));
-        }
-        ferrmes_python_sys::start(&folder.python())?;
+        start_library(folder)?;
         Python::attach(|python| {
-            // The folder lets Python find it. Before it, a name of Hermes that the library does not have gives no clear
-            // error.
             python.import("ferrmes_library")?;
-            let module = |code, file: &CStr, name: &CStr| {
-                let code = CString::new(code).map_err(StartError::from)?;
-                Ok::<_, PluginError>(PyModule::from_code(python, &code, file, name)?)
+            let module = |source, file: &CStr, name: &CStr| {
+                Ok::<_, PluginError>(PyModule::from_code(python, &code(source)?, file, name)?)
             };
             let Surroundings {
                 command,
                 home,
                 log_level,
             } = surroundings;
-            let environment = module(
-                include_str!("environment.py"),
-                c"environment.py",
-                c"ferrmes_plugin_environment",
-            )?;
-            let change = |arguments: &Bound<'_, PyTuple>, _: Option<&Bound<'_, PyDict>>| {
-                let (name, value): (Vec<u8>, Option<Vec<u8>>) = arguments.extract()?;
-                let value = value.as_deref().map(OsStr::from_bytes);
-                ferrmes_python_sys::set_variable(OsStr::from_bytes(&name), value);
-                Ok::<_, PyErr>(())
-            };
-            let change = PyCFunction::new_closure(python, None, None, change)?;
-            // `os.environ` takes only text, and a `PathBuf` arrives as a `pathlib.Path`.
-            environment.call_method1("prepare", (home.map(PathBuf::into_os_string), change))?;
+            prepare_environment(python, home.as_deref().map(Path::as_os_str))?;
             // Each one imports those before it.
             module(
                 include_str!("manifests.py"),
@@ -185,6 +201,11 @@ impl Loader {
                 include_str!("catalog.py"),
                 c"catalog.py",
                 c"ferrmes_plugin_catalog",
+            )?;
+            let changes = module(
+                include_str!("install_transaction.py"),
+                c"install_transaction.py",
+                c"ferrmes_plugin_install_transaction",
             )?;
             module(
                 include_str!("activation.py"),
@@ -217,6 +238,7 @@ impl Loader {
             };
             let write = PyCFunction::new_closure(python, None, None, write)?;
             loader.call_method1("connect", (command, log_level, write))?;
+            changes.call_method0("recover_stopped_installations")?;
             let hooks = module(
                 include_str!("hooks.py"),
                 c"hooks.py",
