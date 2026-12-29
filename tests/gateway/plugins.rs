@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use futures_util::future::join_all;
+use futures_util::{StreamExt, stream};
 use rustix::process::Signal;
 use serde_json::{Value, json};
 
@@ -38,17 +38,21 @@ const LOGGERS: [&str; 3] = [
 const HALF_OF_A_PAIR: &str = "<half of a pair>";
 /// How long the last search of the start can take after the gateway answers.
 const REST_OF_THE_START: Duration = Duration::from_secs(20);
+/// How many gateways each of these tests starts at once. With all of them at once, the tests beside them miss their limits
+/// of time on a busy computer.
+const AT_THE_SAME_TIME: usize = 8;
 
 /// Ticket ferrmes-1ca.2: the gateway loads plugins at the moment when Hermes does, with the same lines in each log. Ticket
 /// ferrmes-1ca.12: they get the settings that count for this gateway, and write them back as Hermes does.
 #[tokio::test]
 async fn the_gateway_starts_plugins_as_in_hermes() {
     let cases = cases("plugins", include_str!("hermes/plugins.json"));
-    join_all(cases.iter().map(async |(case, expected)| {
-        let expected = without_copies(expected);
-        assert_eq!(run(case, &expected).await, expected);
-    }))
-    .await;
+    let compared =
+        stream::iter(&cases).for_each_concurrent(AT_THE_SAME_TIME, async |(case, expected)| {
+            let expected = without_copies(expected);
+            assert_eq!(run(case, &expected).await, expected);
+        });
+    compared.await;
 }
 
 /// Ticket ferrmes-1ca.10: each folder in `hooks` with a HOOK.yaml and a handler.py loads at the start of the gateway, and
@@ -56,10 +60,11 @@ async fn the_gateway_starts_plugins_as_in_hermes() {
 #[tokio::test]
 async fn the_gateway_loads_hooks_and_tells_them_of_its_start() {
     let cases = cases("hooks", include_str!("hermes/hooks.json"));
-    join_all(cases.iter().map(async |(case, expected)| {
-        assert_eq!(run(case, expected).await, *expected);
-    }))
-    .await;
+    let compared =
+        stream::iter(&cases).for_each_concurrent(AT_THE_SAME_TIME, async |(case, expected)| {
+            assert_eq!(run(case, expected).await, *expected);
+        });
+    compared.await;
 }
 
 /// Intent: the plan for the plugin base: the rights of a plugin wait for another yes of the owner. Until then, the question
@@ -68,11 +73,12 @@ async fn the_gateway_loads_hooks_and_tells_them_of_its_start() {
 #[tokio::test]
 async fn a_right_that_hermes_sees_never_gets_the_answer_no() {
     let cases = cases("rights", include_str!("hermes/rights.json"));
-    join_all(cases.iter().map(async |(case, expected)| {
-        let expected = without_rights(without_copies(expected));
-        assert_eq!(run(case, &expected).await, expected);
-    }))
-    .await;
+    let compared =
+        stream::iter(&cases).for_each_concurrent(AT_THE_SAME_TIME, async |(case, expected)| {
+            let expected = without_rights(without_copies(expected));
+            assert_eq!(run(case, &expected).await, expected);
+        });
+    compared.await;
 }
 
 /// ferrmes raises an error in place of the answer "yes", and its log has no line for that answer.
