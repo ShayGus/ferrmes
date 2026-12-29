@@ -21,6 +21,7 @@ import socket
 import struct
 import sys
 import tempfile
+import time
 import urllib.request
 from contextlib import ExitStack
 from ipaddress import ip_address
@@ -65,6 +66,8 @@ class Server:
     text or hex  the bytes of the answer
     parts        more texts, with a pause of "pause" seconds before each
     then         "close", "reset" or "wait" after the answer. Without it, the connection takes the next request.
+    stands_still seconds in which this thread does nothing after the text, each part that is not empty, and the end of the
+                 connection. The client runs in it too, so what the server did waits for the client.
     """
 
     def __init__(self, scenario):
@@ -102,14 +105,21 @@ class Server:
         self.requests.append(shown_request(line, headers, body))
         answer = self.answers.pop(0) if self.answers else USUAL_ANSWER
         writer.write(bytes.fromhex(answer["hex"]) if "hex" in answer else answer.get("text", "").encode())
+        stands_still = answer.get("stands_still", 0)
+        time.sleep(stands_still)
         for part in answer.get("parts", []):
             await asyncio.sleep(answer["pause"])
             writer.write(part.encode())
+            time.sleep(stands_still if part else 0)
         await writer.drain()
         if answer.get("then") == "reset":
             writer.get_extra_info("socket").setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         if answer.get("then") in ("close", "reset"):
             writer.close()
+            if stands_still:
+                # The socket closes in the next round of the loop.
+                await asyncio.sleep(0)
+                time.sleep(stands_still)
             return False
         if answer.get("then") == "wait":
             await asyncio.Event().wait()
@@ -290,6 +300,10 @@ def channel_value(value):
     return value
 
 
+def runs_alone(scenario):
+    return "env" in scenario or any("stands_still" in answer for answer in scenario.get("server", []))
+
+
 async def main():
     if sys.argv[1] == "serve":
         for line in sys.stdin:
@@ -303,12 +317,13 @@ async def main():
             print(json.dumps(answer, ensure_ascii=True), flush=True)
         return
     scenarios = json.loads(Path(sys.argv[1]).read_text())
-    # They wait most of the time. But the environment is one for all, so only the ones without it run side by side.
-    alone = [scenario_answer(scenario) if "env" not in scenario else None for scenario in scenarios]
-    answers = await asyncio.gather(*(answer for answer in alone if answer))
+    # They wait most of the time. But the environment and the thread are one for all, so only the ones that touch neither run
+    # side by side.
+    together = [scenario for scenario in scenarios if not runs_alone(scenario)]
+    answers = await asyncio.gather(*(scenario_answer(scenario) for scenario in together))
     by_name = {answer["name"]: answer for answer in answers}
     for scenario in scenarios:
-        if "env" in scenario:
+        if runs_alone(scenario):
             by_name[scenario["name"]] = await scenario_answer(scenario)
     print(json.dumps([by_name[scenario["name"]] for scenario in scenarios], ensure_ascii=True, indent=1))
 
