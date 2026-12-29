@@ -51,7 +51,7 @@ fn check(source: &Path) -> (Vec<Finding>, Vec<String>) {
 #[test]
 fn a_staged_plugin_is_checked_without_running_it() {
     let place = tempfile::tempdir().unwrap();
-    let staged = place.path().join("plugins/browser/browser_use");
+    let staged = place.path().join("plugins/calendar");
     let files = BTreeMap::from([
         (
             "__init__.py".into(),
@@ -61,7 +61,6 @@ fn a_staged_plugin_is_checked_without_running_it() {
                 "import importlib.util\n",
                 "import requests, gateway.run\n",
                 "from .provider import LocalCalendar\n",
-                "from plugins.browser.browser_use.provider import BrowserUseBrowserProvider\n",
                 "from hermes_cli.config import get_config_path\n",
                 "if CHECK:\n",
                 "    from run_agent import AIAgent\n",
@@ -73,7 +72,7 @@ fn a_staged_plugin_is_checked_without_running_it() {
         ),
         (
             "provider.py".into(),
-            "class LocalCalendar:\n    pass\nclass BrowserUseBrowserProvider(LocalCalendar):\n    pass\n".into(),
+            "class LocalCalendar:\n    pass\n".into(),
         ),
     ]);
     write(&staged, &files);
@@ -99,17 +98,17 @@ fn a_staged_plugin_is_checked_without_running_it() {
         [
             (
                 init,
-                13,
+                12,
                 Some("hermes_cli.plugins_context.PluginContext.register_tool")
             ),
-            (init, 17, None),
-            (init, 18, Some("hermes_cli.calendar_api")),
-            (init, 19, Some("hermes_cli.config.load_config")),
-            (init, 20, Some("gateway.run.*")),
-            (init, 22, Some("hermes_cli.config.no_calendar_helper")),
+            (init, 16, None),
+            (init, 17, Some("hermes_cli.calendar_api")),
+            (init, 18, Some("hermes_cli.config.load_config")),
+            (init, 19, Some("gateway.run.*")),
+            (init, 21, Some("hermes_cli.config.no_calendar_helper")),
             (
                 Path::new("provider.py"),
-                5,
+                3,
                 Some("hermes_cli.config.load_config")
             ),
         ]
@@ -117,22 +116,81 @@ fn a_staged_plugin_is_checked_without_running_it() {
     assert_eq!(
         lines[1..],
         [
-            "__init__.py:17: Module name is computed; ferrmes cannot check it.".to_owned(),
+            "__init__.py:16: Module name is computed; ferrmes cannot check it.".to_owned(),
             format!(
-                "__init__.py:18: Hermes v1.0.8 does not have the module hermes_cli.calendar_api either. {CANNOT_LOAD}"
+                "__init__.py:17: Hermes v1.0.8 does not have the module hermes_cli.calendar_api either. {CANNOT_LOAD}"
             ),
             format!(
-                "__init__.py:19, provider.py:5: ferrmes does not have hermes_cli.config.load_config of Hermes v1.0.8 yet. {CANNOT_LOAD}"
+                "__init__.py:18, provider.py:3: ferrmes does not have hermes_cli.config.load_config of Hermes v1.0.8 yet. {CANNOT_LOAD}"
             ),
             format!(
-                "__init__.py:20: ferrmes does not have gateway.run.* of Hermes v1.0.8 yet. {CANNOT_LOAD}"
+                "__init__.py:19: ferrmes does not have gateway.run.* of Hermes v1.0.8 yet. {CANNOT_LOAD}"
             ),
             format!(
-                "__init__.py:22: Hermes v1.0.8 does not have the name hermes_cli.config.no_calendar_helper either. {CANNOT_LOAD}"
+                "__init__.py:21: Hermes v1.0.8 does not have the name hermes_cli.config.no_calendar_helper either. {CANNOT_LOAD}"
             ),
         ]
     );
     assert!(!staged.join("ran").exists());
+}
+
+/// Intent: ferrmes-1ca.23. A plugin in `<home>/plugins` that imports its own file via a full `plugins.*` name
+/// that Hermes also has fails in ferrmes because Python resolves `plugins.*` to the Hermes library, so the check
+/// warns about that missing name before loading.
+#[test]
+fn a_home_plugin_importing_a_hermes_plugins_path_warns_before_failing_to_load() {
+    let config = "plugins: {enabled: [web/searxng]}\n".to_owned();
+    let files = BTreeMap::from([
+        ("config.yaml".into(), config),
+        (
+            "plugins/web/searxng/plugin.yaml".into(),
+            "name: searxng\n".into(),
+        ),
+        (
+            "plugins/web/searxng/__init__.py".into(),
+            concat!(
+                "from plugins.web.searxng.provider import SearXNGWebSearchProvider\n",
+                "def register(ctx):\n",
+                "    ctx.register_web_search_provider(SearXNGWebSearchProvider())\n",
+            )
+            .into(),
+        ),
+        (
+            "plugins/web/searxng/provider.py".into(),
+            "class SearXNGWebSearchProvider:\n    pass\n".into(),
+        ),
+    ]);
+    let (place, home, settings) = home(&files, None);
+    let root = place.path().canonicalize().unwrap();
+    let none = root.join("none");
+    let places = Places::new(&root, Some(none.as_os_str()), None, &root);
+    let loader = LOADER.lock().unwrap();
+    new_log();
+    let plugins = discover(&loader, &home, &places, &settings).unwrap();
+    let entries = plugins.list().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert!(!entries[0].enabled);
+    assert!(
+        entries[0]
+            .error
+            .as_ref()
+            .unwrap()
+            .to_string()
+            .contains("plugins.web.searxng.provider.SearXNGWebSearchProvider"),
+        "{:?}",
+        entries[0].error
+    );
+    let log = new_log();
+    let lines = log.as_array().unwrap();
+    let expected = format!(
+        "Plugin 'web/searxng': __init__.py:1: ferrmes does not have plugins.web.searxng.provider.SearXNGWebSearchProvider of Hermes v1.0.8 yet. {CANNOT_LOAD}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line == &json!(["WARNING", expected])),
+        "missing warning for plugins.web.searxng.provider.SearXNGWebSearchProvider in log: {log}"
+    );
 }
 
 /// The message for a comment such as `# missing tools.registry.registry` behind a line of a plugin.

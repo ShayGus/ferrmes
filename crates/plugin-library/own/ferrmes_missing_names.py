@@ -74,7 +74,23 @@ class OwnFile:
 @dataclass(frozen=True, slots=True)
 class Function:
     node: ast.AST
-    is_bound: bool = False  # It already has its first argument, the object or the class.
+    bound: int = 0  # How many positional arguments it already has (self/cls, or functools.partial).
+
+
+@dataclass(frozen=True, slots=True)
+class Property:
+    node: ast.AST
+
+
+@dataclass(frozen=True, slots=True)
+class Generator:
+    node: ast.AST
+
+
+@dataclass(frozen=True, slots=True)
+class ContextManager:
+    node: ast.AST
+    bound: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,8 +99,50 @@ class Class:
 
 
 @dataclass(frozen=True, slots=True)
+class PartialClass:
+    node: ast.ClassDef
+    bound: int = 0
+
+
+@dataclass(frozen=True, slots=True)
 class Object:
     node: ast.ClassDef
+
+
+@dataclass(frozen=True, slots=True)
+class RecordType:
+    key: object
+    fields: tuple[str, ...]
+    bound: int = 0
+    cls: ast.ClassDef | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Record:
+    key: object
+    fields: tuple[str, ...]
+    cls: ast.ClassDef | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Sequence:
+    key: object
+
+
+@dataclass(frozen=True, slots=True)
+class DictVal:
+    key: object
+
+
+@dataclass(frozen=True, slots=True)
+class BoundMethod:
+    owner: object
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class AttrGetter:
+    paths: tuple[tuple[str, ...], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +187,74 @@ def _merged(ends):
     return {name: _NOTHING.union(*(end.get(name, _NOTHING) for end in ends)) for end in ends for name in end}
 
 
+def _string_list(node):
+    """The constant string items of a list/tuple/set expression, or None if not statically known."""
+    match node:
+        case ast.List() | ast.Tuple() | ast.Set():
+            if all(isinstance(elt, ast.Constant) and isinstance(elt.value, str) for elt in node.elts):
+                return [elt.value for elt in node.elts]
+        case ast.BinOp(op=ast.Add()):
+            left, right = _string_list(node.left), _string_list(node.right)
+            if left is not None and right is not None:
+                return left + right
+    return None
+
+
+def _int_constant(node):
+    match node:
+        case ast.Constant(value=int(value)) if not isinstance(value, bool):
+            return value
+        case ast.UnaryOp(op=ast.USub(), operand=ast.Constant(value=int(value))) if not isinstance(value, bool):
+            return -value
+        case ast.UnaryOp(op=ast.UAdd(), operand=ast.Constant(value=int(value))) if not isinstance(value, bool):
+            return value
+    return None
+
+
+def _field_names_arg(node):
+    """Field names passed to `collections.namedtuple(name, fields)`."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return tuple(part for part in node.value.replace(",", " ").split() if part)
+    items = _string_list(node)
+    return tuple(items) if items is not None else None
+
+
+def _typing_namedtuple_fields(node):
+    """Field names passed to functional `typing.NamedTuple(name, fields)`."""
+    if len(node.args) >= 2 and isinstance(node.args[1], (ast.List, ast.Tuple)):
+        fields = []
+        for elt in node.args[1].elts:
+            if isinstance(elt, (ast.Tuple, ast.List)) and elt.elts and isinstance(elt.elts[0], ast.Constant) and isinstance(elt.elts[0].value, str):
+                fields.append(elt.elts[0].value)
+            else:
+                return None
+        return tuple(fields)
+    if len(node.args) == 1 and node.keywords and all(kw.arg is not None for kw in node.keywords):
+        return tuple(kw.arg for kw in node.keywords)
+    return None
+
+
+def _star_exports(tree):
+    """Static `__all__` names of a module, or None when `__all__` is absent or not statically readable."""
+    exports = None
+    for stmt in tree.body:
+        match stmt:
+            case ast.Assign(targets=[ast.Name(id="__all__")], value=value) | ast.AnnAssign(target=ast.Name(id="__all__"), value=value) if value is not None:
+                items = _string_list(value)
+                exports = list(items) if items is not None else None
+            case ast.AugAssign(target=ast.Name(id="__all__"), op=ast.Add(), value=value) if exports is not None:
+                items = _string_list(value)
+                if items is not None:
+                    exports.extend(items)
+            case ast.Expr(value=ast.Call(func=ast.Attribute(value=ast.Name(id="__all__"), attr="append"), args=[ast.Constant(value=str(name))])) if exports is not None:
+                exports.append(name)
+            case ast.Expr(value=ast.Call(func=ast.Attribute(value=ast.Name(id="__all__"), attr="extend"), args=[arg])) if exports is not None:
+                items = _string_list(arg)
+                if items is not None:
+                    exports.extend(items)
+    return exports
+
+
 def _own_nodes(statements):
     """The nodes of one block of code, without the blocks in it. Those have names of their own."""
     pending = list(statements)
@@ -165,8 +291,8 @@ def _bound_names(statements):
     return names - elsewhere - {None}
 
 
-def _leaves(statements, how=(ast.Return, ast.Raise)):
-    """Whether the block always leaves the function in one of these ways. `break` keeps the names for after the loop."""
+def _leaves(statements, how=(ast.Return, ast.Raise, ast.Break, ast.Continue)):
+    """Whether the block always leaves in one of these ways."""
     for node in statements:
         if isinstance(node, how):
             return True
@@ -177,36 +303,35 @@ def _leaves(statements, how=(ast.Return, ast.Raise)):
     return False
 
 
-def _error_types(node):
-    match node:
-        case None:
-            return {"BaseException"}
-        case ast.Tuple():
-            return set().union(*map(_error_types, node.elts))
-        case ast.Name():
-            return {node.id}
-        case ast.Attribute(value=ast.Name(id="builtins")):
-            return {node.attr}
-    return set()
-
-
-def _outcome(handler):
-    """What the handler makes of the error: None for the end of it, "" for the same error, or the type of another one."""
-    if not _leaves(handler.body, ast.Raise):
-        return None
-    raised = next(node.exc for node in _own_nodes(handler.body) if isinstance(node, ast.Raise))
+def _raised_name(node, handler_name=None):
+    raised = node.exc
     if isinstance(raised, ast.Call):
         raised = raised.func
     match raised:
-        case ast.Name() if raised.id != handler.name:
+        case ast.Name() if raised.id != handler_name:
             return raised.id
         case ast.Attribute():
             return raised.attr
     return ""
 
 
+def _is_irrefutable(pattern):
+    match pattern:
+        case ast.MatchAs(pattern=None):
+            return True
+        case ast.MatchAs(pattern=inner):
+            return _is_irrefutable(inner)
+        case ast.MatchOr(patterns=patterns):
+            return any(_is_irrefutable(one) for one in patterns)
+    return False
+
+
 def _types_of(error):
     """The names in an `except` that catch this error."""
+    if error == "_exit":
+        return set()
+    if error == "MissingName":
+        return {"MissingName", "ImportError", "Exception", "BaseException"}
     known = getattr(builtins, error, None)
     if isinstance(known, type):
         return {base.__name__ for base in known.__mro__}
@@ -278,14 +403,10 @@ class _Files:
         for file in sorted([*self.checked, *tests], key=lambda file: file.name != "__init__.py"):
             parts = file.with_suffix("").parts
             self.by_parts.setdefault(parts[:-1] if parts[-1] == "__init__" else parts, file)
-        self.trees = {}
-        # How code names the whole plugin. A folder of a plugin is not where Python looks, so there `cron` means Hermes.
+        self.trees, self.exports = {}, {}
+        # How code names the whole plugin. A folder of a plugin is not where Python looks, so there `cron` and
+        # `plugins` mean Hermes.
         self.places = {(self.root.name,)} - {(name,) for name in _inventory()[3]}
-        for depth in (2, 3):
-            parts = self.root.parts[-depth:]
-            if len(parts) == depth and parts[0] == "plugins":
-                # A bundled plugin's absolute spelling can also exist in the Hermes inventory.
-                self.places.add(parts)
         nodes = [(file, node) for file in self.checked for node in ast.walk(self.tree(file))]
         self.changes_the_path = any(isinstance(node, ast.Attribute) and node.attr == "path" and
                                     isinstance(node.value, ast.Name) and node.value.id == "sys" for _, node in nodes)
@@ -300,6 +421,11 @@ class _Files:
             except (OSError, SyntaxError, ValueError, RecursionError):
                 self.trees[file] = ast.Module([], [])
         return self.trees[file]
+
+    def star_exports(self, file):
+        if file not in self.exports:
+            self.exports[file] = _star_exports(self.tree(file))
+        return self.exports[file]
 
     def relative(self, file, level, module):
         """The parts of what `from ..module import` means in this file, or None for a place outside the plugin."""
@@ -365,19 +491,26 @@ class _Check(ast.NodeVisitor):
         self.files, self.entry, self.function = files, entry, function
         self.found, self.written, self.seen = {}, set(), {}
         self.scopes, self.given, self.returned, self.members, self.bases = {}, {}, {}, {}, {}
+        self.slots, self.seq_len, self.elements = {}, {}, {}
+        self.entries, self.dict_keys, self.dict_values = {}, {}, {}
+        self.yielded, self.is_generator, self.func_decorators = {}, set(), {}
+        self.record_fields, self.always_raises = {}, {}
         self.file = self.node = self.scope = None
         self.catches = ()
+        self.loop_breaks, self.loop_continues = [], []
 
     def run(self):
         self.changed = True
-        while self.changed:
+        rounds = 0
+        while self.changed and rounds < 64:
+            rounds += 1
             self.changed = False
+            self.found = {}
             self.functions = []
             for file in self.files.checked:  # it can grow
                 self._run(file, self.files.tree(file), None)
             for value in self._called_by_the_loader():
-                if isinstance(value, Function):
-                    self._give(value, [{Context()}], {})
+                self._call_value(None, value, [{Context()}], {}, _NOTHING, _NOTHING)
             for file, node, outer in self.functions:  # it grows too
                 self._run(file, node, outer)
         return [finding for finding, use in self.found.items() if use not in self.written]
@@ -399,6 +532,7 @@ class _Check(ast.NodeVisitor):
         scope.outer = outer
         scope.names = dict(self.given.setdefault(node, {}))
         self.file, self.node, self.scope, self.catches = file, node, scope, ()
+        self.loop_breaks, self.loop_continues = [], []
         try:
             if isinstance(node, ast.Lambda):
                 self._add(self.returned, node, self.visit(node.body))
@@ -407,6 +541,20 @@ class _Check(ast.NodeVisitor):
         except RecursionError:
             # A diagnostic must not refuse source that the normal loader can handle.
             pass
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node in self.is_generator:
+                if node in self.always_raises:
+                    del self.always_raises[node]
+                    self.changed = True
+            else:
+                outcome = self._block_raises(node.body)
+                if outcome is not None:
+                    if self.always_raises.get(node) != outcome:
+                        self.always_raises[node] = outcome
+                        self.changed = True
+                elif node in self.always_raises:
+                    del self.always_raises[node]
+                    self.changed = True
         for name, values in scope.names.items():
             self._add(self.seen, (node, name), values)
 
@@ -415,11 +563,62 @@ class _Check(ast.NodeVisitor):
             table[key] = table.get(key, _NOTHING) | values
             self.changed = True
 
-    def _give(self, function, values, named):
+    def _add_entry(self, key, name, values):
+        if values:
+            self.dict_keys.setdefault(key, set()).add(name)
+            self._add(self.entries, (key, name), frozenset(values))
+
+    def _record_seq_len(self, key, length):
+        if key not in self.seq_len:
+            self.seq_len[key] = length
+            self.changed = True
+        elif self.seq_len[key] is not None and self.seq_len[key] != length:
+            self.seq_len[key] = None
+            self.changed = True
+
+    def _fn_decs(self, node):
+        return self.func_decorators.get(node, _NOTHING) | _decorators(node)
+
+    def _give(self, function, values, named, extra_pos=_NOTHING, extra_kw=_NOTHING):
         arguments, given = function.node.args, self.given.setdefault(function.node, {})
-        for name, value in (*zip(_parameters(arguments)[function.is_bound:], values), *named.items()):
-            if name in _all_parameters(arguments):
+        pos_params = _parameters(arguments)
+        start = function.bound
+        for index, value in enumerate(values):
+            slot = start + index
+            if slot < len(pos_params):
+                self._add(given, pos_params[slot], frozenset(value))
+            elif arguments.vararg is not None:
+                vkey = ("vararg", function.node)
+                self._add(given, arguments.vararg.arg, frozenset({Sequence(vkey)}))
+                self._add(self.slots, (vkey, slot - len(pos_params)), frozenset(value))
+                self._add(self.elements, vkey, frozenset(value))
+        if arguments.vararg is not None:
+            vkey = ("vararg", function.node)
+            self._add(given, arguments.vararg.arg, frozenset({Sequence(vkey)}))
+            if extra_pos:
+                self._add(self.elements, vkey, frozenset(extra_pos))
+                for name in pos_params[start + len(values):]:
+                    self._add(given, name, frozenset(extra_pos))
+                self._record_seq_len(vkey, None)
+            else:
+                self._record_seq_len(vkey, max(0, start + len(values) - len(pos_params)))
+        elif extra_pos:
+            for name in pos_params[start + len(values):]:
+                self._add(given, name, frozenset(extra_pos))
+        kw_names = {arg.arg for arg in (*arguments.args, *arguments.kwonlyargs)}
+        for name, value in named.items():
+            if name in kw_names:
                 self._add(given, name, frozenset(value))
+            elif arguments.kwarg is not None:
+                kkey = ("kwarg", function.node)
+                self._add(given, arguments.kwarg.arg, frozenset({DictVal(kkey)}))
+                self._add_entry(kkey, name, value)
+                self._add(self.dict_values, kkey, frozenset(value))
+        if arguments.kwarg is not None:
+            kkey = ("kwarg", function.node)
+            self._add(given, arguments.kwarg.arg, frozenset({DictVal(kkey)}))
+            if extra_kw:
+                self._add(self.dict_values, kkey, frozenset(extra_kw))
 
     def _member_of_file(self, file, name):
         parts = file.with_suffix("").parts
@@ -464,10 +663,24 @@ class _Check(ast.NodeVisitor):
                 case OwnFile():
                     found |= self._member_of_file(value.file, name)
                 case Object():
-                    found |= self._member_of_class(value.node, name)
+                    for member in self._member_of_class(value.node, name):
+                        found |= self.returned.get(member.node, _NOTHING) if isinstance(member, Property) else {member}
+                case Record(key=rkey, cls=cls):
+                    found |= self.entries.get((rkey, name), _NOTHING)
+                    if cls is not None:
+                        for member in self._member_of_class(cls, name):
+                            found |= self.returned.get(member.node, _NOTHING) if isinstance(member, Property) else {member}
                 case Class():
-                    found |= {Function(member.node, "classmethod" in _decorators(member.node))
-                              if isinstance(member, Function) else member for member in self._member_of_class(value.node, name)}
+                    for member in self._member_of_class(value.node, name):
+                        if isinstance(member, Function):
+                            found.add(Function(member.node, int("classmethod" in self._fn_decs(member.node))))
+                        elif isinstance(member, ContextManager):
+                            found.add(ContextManager(member.node, int("classmethod" in self._fn_decs(member.node))))
+                        else:
+                            found.add(member)
+                case DictVal():
+                    if name in ("get", "pop", "values", "items"):
+                        found.add(BoundMethod(value, name))
         return found
 
     def _imported(self, module, name=""):
@@ -498,7 +711,7 @@ class _Check(ast.NodeVisitor):
         return False
 
     def _missing(self, node, name, use=None):
-        self._warn(node, name, str(MissingName(name)), "ImportError", use)
+        self._warn(node, name, str(MissingName(name)), "MissingName", use)
 
     def _check(self, node, module, name="", error="ImportError", use=None):
         """`error` is what Python raises for a name that Hermes does not have. It is empty when the code only asks for it."""
@@ -524,6 +737,160 @@ class _Check(ast.NodeVisitor):
         if error and _current(target) not in modules and _current(f"{current}.{name}") not in modules:
             self._warn(node, target, f"Hermes v1.0.8 does not have the name {target} either.", error, use)
 
+    def _resolve_expr(self, expr, local_env=None):
+        """Read-only value resolution without emitting findings, used for exception types and handler analysis."""
+        match expr:
+            case ast.Name():
+                if local_env is not None and expr.id in local_env:
+                    return local_env[expr.id]
+                return self.scope.lookup(expr.id)
+            case ast.Attribute():
+                owners = self._resolve_expr(expr.value, local_env)
+                found = set()
+                for owner in owners:
+                    match owner:
+                        case Module():
+                            found |= self._imported(owner.name, expr.attr)
+                        case OwnFile():
+                            found |= self._member_of_file(owner.file, expr.attr)
+                        case Object() | Class():
+                            found |= self._member_of_class(owner.node, expr.attr)
+                return found
+        return _NOTHING
+
+    def _error_types_from_values(self, values):
+        types = set()
+        for value in values:
+            match value:
+                case Member(_, name):
+                    types.add(name)
+                case Class(node=cls_node):
+                    types.add(cls_node.name)
+                case Sequence(key=key):
+                    types |= self._error_types_from_values(self.elements.get(key, _NOTHING))
+        return types
+
+    def _error_types(self, node):
+        match node:
+            case None:
+                return {"BaseException"}
+            case ast.Tuple():
+                return set().union(*(self._error_types(one) for one in node.elts))
+            case ast.Starred():
+                return self._error_types(node.value)
+            case _:
+                resolved = self._error_types_from_values(self._resolve_expr(node))
+                if resolved:
+                    return resolved
+                match node:
+                    case ast.Name():
+                        return {node.id}
+                    case ast.Attribute():
+                        return {node.attr}
+                return set()
+
+    def _static_truth(self, test):
+        match test:
+            case ast.Constant():
+                return bool(test.value)
+            case ast.UnaryOp(op=ast.Not()):
+                inner = self._static_truth(test.operand)
+                return None if inner is None else not inner
+            case ast.BoolOp():
+                vals = [self._static_truth(v) for v in test.values]
+                if isinstance(test.op, ast.And):
+                    if False in vals:
+                        return False
+                    if all(v is True for v in vals):
+                        return True
+                elif isinstance(test.op, ast.Or):
+                    if True in vals:
+                        return True
+                    if all(v is False for v in vals):
+                        return False
+        return self._type_checking(test)
+
+    def _is_suppress_with(self, with_node, local_env=None):
+        for item in with_node.items:
+            if isinstance(item.context_expr, ast.Call):
+                if Member("contextlib", "suppress") in self._resolve_expr(item.context_expr.func, local_env):
+                    return True
+        return False
+
+    def _call_raises(self, call_node, local_env=None):
+        called = self._resolve_expr(call_node.func, local_env)
+        if not called:
+            return None
+        if {Member("os", "_exit")} & called:
+            return "_exit"
+        if {Member("sys", "exit"), Member("builtins", "exit"), Member("builtins", "quit")} & called:
+            return "SystemExit"
+        outcomes = set()
+        for value in called:
+            if isinstance(value, Function) and value.node in self.always_raises:
+                outcomes.add(self.always_raises[value.node])
+            else:
+                return None
+        if not outcomes:
+            return None
+        if len(outcomes) == 1:
+            return next(iter(outcomes))
+        return "_exit" if outcomes == {"_exit"} else "Exception"
+
+    def _block_raises(self, statements, handler_name=None, local_env=None):
+        """If every path through `statements` raises or exits, return the error name ('' for re-raise). Else None."""
+        env = {} if local_env is None else dict(local_env)
+        for node in statements:
+            match node:
+                case ast.Raise():
+                    return _raised_name(node, handler_name)
+                case ast.Return() | ast.Break() | ast.Continue():
+                    return None
+                case ast.Import():
+                    for alias in node.names:
+                        if alias.asname is None:
+                            name = alias.name.partition(".")[0]
+                            env[name] = {Module(name)}
+                        else:
+                            env[alias.asname] = {Module(alias.name)}
+                case ast.ImportFrom() if node.level == 0 and node.module:
+                    for alias in node.names:
+                        if alias.name != "*":
+                            env[alias.asname or alias.name] = self._imported(node.module, alias.name)
+                case ast.Expr(value=ast.Call() as call) | ast.Assign(value=ast.Call() as call) | ast.AnnAssign(value=ast.Call() as call):
+                    if (outcome := self._call_raises(call, env)) is not None:
+                        return outcome
+                case ast.If():
+                    truth = self._static_truth(node.test)
+                    if truth is True:
+                        if (outcome := self._block_raises(node.body, handler_name, env)) is not None:
+                            return outcome
+                    elif truth is False:
+                        if (outcome := self._block_raises(node.orelse, handler_name, env)) is not None:
+                            return outcome
+                    elif node.orelse:
+                        left = self._block_raises(node.body, handler_name, env)
+                        right = self._block_raises(node.orelse, handler_name, env)
+                        if left is not None and right is not None:
+                            return left if left == right else (left or right)
+                case ast.With() | ast.AsyncWith():
+                    if not self._is_suppress_with(node, env):
+                        if (outcome := self._block_raises(node.body, handler_name, env)) is not None:
+                            return outcome
+                case ast.Try() | ast.TryStar():
+                    if (outcome := self._block_raises(node.finalbody, handler_name, env)) is not None:
+                        return outcome
+                    body_out = self._block_raises(node.body, handler_name, env)
+                    if body_out is not None and not node.handlers:
+                        return body_out
+                    if body_out is not None and node.handlers:
+                        handler_outs = [self._block_raises(h.body, h.name, env) for h in node.handlers]
+                        if all(o is not None for o in handler_outs):
+                            return body_out
+            if any(isinstance(inner, (ast.Return, ast.Break, ast.Continue)) for inner in _own_nodes([node])):
+                return None
+        return None
+
     def _visit_all(self, nodes):
         for node in nodes:
             self.visit(node)
@@ -545,15 +912,69 @@ class _Check(ast.NodeVisitor):
         else:
             self._add(owner.from_inside, name, frozenset(values))
 
+    def _iter_values(self, values):
+        result = set()
+        for value in values:
+            match value:
+                case Sequence(key=key) | Record(key=key):
+                    result |= self.elements.get(key, _NOTHING)
+                case Generator(node=fn):
+                    result |= self.yielded.get(fn, _NOTHING)
+        return result
+
+    def _unpack(self, targets, values):
+        star_idx = next((i for i, part in enumerate(targets) if isinstance(part, ast.Starred)), None)
+        part_vals = [set() for _ in targets]
+        for value in values:
+            match value:
+                case Sequence(key=key) | Record(key=key):
+                    length = len(value.fields) if isinstance(value, Record) else self.seq_len.get(key)
+                    if star_idx is None:
+                        for i in range(len(targets)):
+                            if (key, i) in self.slots:
+                                part_vals[i] |= self.slots[(key, i)]
+                            elif length is None:
+                                part_vals[i] |= self.elements.get(key, _NOTHING)
+                    else:
+                        for i in range(star_idx):
+                            if (key, i) in self.slots:
+                                part_vals[i] |= self.slots[(key, i)]
+                            elif length is None:
+                                part_vals[i] |= self.elements.get(key, _NOTHING)
+                        for i in range(star_idx + 1, len(targets)):
+                            from_end = len(targets) - i
+                            if length is not None and length >= from_end and (key, length - from_end) in self.slots:
+                                part_vals[i] |= self.slots[(key, length - from_end)]
+                            else:
+                                part_vals[i] |= self.elements.get(key, _NOTHING)
+                        elems = self.elements.get(key, _NOTHING)
+                        if elems:
+                            skey = ("star_unpack", targets[star_idx])
+                            self._add(self.elements, skey, elems)
+                            self._record_seq_len(skey, None)
+                            part_vals[star_idx].add(Sequence(skey))
+                case Generator(node=fn):
+                    yielded = self.yielded.get(fn, _NOTHING)
+                    for i in range(len(targets)):
+                        if i == star_idx:
+                            if yielded:
+                                skey = ("star_unpack", targets[star_idx])
+                                self._add(self.elements, skey, yielded)
+                                self._record_seq_len(skey, None)
+                                part_vals[i].add(Sequence(skey))
+                        else:
+                            part_vals[i] |= yielded
+        for part, vals in zip(targets, part_vals):
+            self._assign(part, frozenset(vals))
+
     def _assign(self, target, values=_NOTHING):
         match target:
             case ast.Name():
                 self._set(target.id, values)
             case ast.Tuple() | ast.List():
-                for part in target.elts:
-                    self._assign(part)
+                self._unpack(target.elts, values)
             case ast.Starred():
-                self._assign(target.value)
+                self._assign(target.value, values)
             case ast.Attribute():
                 for owner in self.visit(target.value):
                     self.written.add((owner, target.attr))
@@ -561,20 +982,32 @@ class _Check(ast.NodeVisitor):
                         self._add(self.members, (owner.node, target.attr), frozenset(values))
                     elif isinstance(owner, OwnFile) and (scope := self.scopes.get(self.files.tree(owner.file))) is not None:
                         self._add(scope.from_inside, target.attr, frozenset(values))
+            case ast.Subscript():
+                owners = self.visit(target.value)
+                self.visit(target.slice)
+                for owner in owners:
+                    if isinstance(owner, DictVal):
+                        if isinstance(target.slice, ast.Constant) and isinstance(target.slice.value, str):
+                            self._add_entry(owner.key, target.slice.value, values)
+                        self._add(self.dict_values, owner.key, frozenset(values))
+                    elif isinstance(owner, Sequence):
+                        idx = _int_constant(target.slice)
+                        if idx is not None and idx >= 0:
+                            self._add(self.slots, (owner.key, idx), frozenset(values))
+                        self._add(self.elements, owner.key, frozenset(values))
             case _:
                 self.visit(target)
 
     def _assign_each(self, target, values):
-        """Gives the variable of a loop each value of a list that stands in the loop itself."""
+        """Gives the variable of a loop each value of an iterable."""
         if isinstance(values, (ast.Tuple, ast.List)):
             self._assign(target, _NOTHING.union(*map(self.visit, values.elts)))
         else:
-            self.visit(values)
-            self._assign(target)
+            self._assign(target, self._iter_values(self.visit(values)))
 
     def visit_Assign(self, node):
         match node:
-            case ast.Assign(targets=[ast.Tuple() as target], value=ast.Tuple() as value) if (
+            case ast.Assign(targets=[ast.Tuple() | ast.List() as target], value=ast.Tuple() | ast.List() as value) if (
                     len(target.elts) == len(value.elts) and not any(isinstance(one, ast.Starred) for one in (*target.elts, *value.elts))):
                 pairs = list(zip(target.elts, map(self.visit, value.elts)))
             case _:
@@ -598,6 +1031,21 @@ class _Check(ast.NodeVisitor):
     def visit_Return(self, node):
         if node.value is not None:
             self._add(self.returned, self.node, frozenset(self.visit(node.value)))
+
+    def visit_Yield(self, node):
+        if self.node not in self.is_generator:
+            self.is_generator.add(self.node)
+            self.changed = True
+        if node.value is not None:
+            self._add(self.yielded, self.node, frozenset(self.visit(node.value)))
+        return _NOTHING
+
+    def visit_YieldFrom(self, node):
+        if self.node not in self.is_generator:
+            self.is_generator.add(self.node)
+            self.changed = True
+        self._add(self.yielded, self.node, frozenset(self._iter_values(self.visit(node.value))))
+        return _NOTHING
 
     def visit_Import(self, node):
         for alias in node.names:
@@ -632,13 +1080,18 @@ class _Check(ast.NodeVisitor):
             values = self._imported(node.module)
         for value in values:
             if isinstance(value, OwnFile) and (scope := self.scopes.get(self.files.tree(value.file))) is not None:
-                for name in [name for name in scope.names if not name.startswith("_")]:
-                    self._set(name, scope.lookup(name))
+                exports = self.files.star_exports(value.file)
+                if exports is not None:
+                    for name in exports:
+                        self._set(name, self._member_of_file(value.file, name))
+                else:
+                    for name in dict.fromkeys(name for name in (*scope.names, *scope.from_inside) if not name.startswith("_")):
+                        self._set(name, scope.lookup(name))
 
     def _type_checking(self, node):
         match node:
             case ast.Name() | ast.Attribute():
-                values = self.visit(node)
+                values = self._resolve_expr(node)
                 if {Member("typing", "TYPE_CHECKING"), Member("typing_extensions", "TYPE_CHECKING")} & values:
                     return False
             case ast.UnaryOp(op=ast.Not()):
@@ -656,26 +1109,60 @@ class _Check(ast.NodeVisitor):
         runtime = self._type_checking(node.test)
         self._branches(*[body for body, never in ((node.body, False), (node.orelse, True)) if runtime is not never])
 
+    def _visit_loop(self, body, orelse):
+        before = dict(self.scope.names)
+        breaks, continues = [], []
+        self.loop_breaks.append(breaks)
+        self.loop_continues.append(continues)
+        self.scope.names = dict(before)
+        self._visit_all(body)
+        body_end = None if _leaves(body) else dict(self.scope.names)
+        self.loop_breaks.pop()
+        self.loop_continues.pop()
+        to_else = [before, *continues] + ([body_end] if body_end is not None else [])
+        self.scope.names = _merged(to_else)
+        self._visit_all(orelse)
+        ends = list(breaks)
+        if not _leaves(orelse):
+            ends.append(self.scope.names)
+        self.scope.names = _merged(ends) if ends else before
+
+    def visit_Break(self, node):
+        if self.loop_breaks:
+            self.loop_breaks[-1].append(dict(self.scope.names))
+
+    def visit_Continue(self, node):
+        if self.loop_continues:
+            self.loop_continues[-1].append(dict(self.scope.names))
+
     def visit_While(self, node):
         self.visit(node.test)
-        self._branches(node.body, ())
-        self._visit_all(node.orelse)
+        self._visit_loop(node.body, node.orelse)
 
     def visit_For(self, node):
         self._assign_each(node.target, node.iter)
-        self._branches(node.body, ())
-        self._visit_all(node.orelse)
+        self._visit_loop(node.body, node.orelse)
 
     visit_AsyncFor = visit_For
 
     def visit_With(self, node):
         around = self.catches
         for item in node.items:
-            self.visit(item.context_expr)
-            if isinstance(item.context_expr, ast.Call) and Member("contextlib", "suppress") in self.visit(item.context_expr.func):
-                self.catches += ([(set().union(*map(_error_types, item.context_expr.args)), None)],)
+            cm_values = self.visit(item.context_expr)
+            if isinstance(item.context_expr, ast.Call) and Member("contextlib", "suppress") in self._resolve_expr(item.context_expr.func):
+                self.catches += ([(set().union(*(self._error_types(arg) for arg in item.context_expr.args)), None)],)
             if item.optional_vars is not None:
-                self._assign(item.optional_vars)
+                entered = set()
+                enter_name = "__aenter__" if isinstance(node, ast.AsyncWith) else "__enter__"
+                for cm in cm_values:
+                    match cm:
+                        case ContextManager(node=fn_node):
+                            entered |= self.yielded.get(fn_node, _NOTHING)
+                        case Object():
+                            for enter in self._attribute(None, {cm}, enter_name):
+                                if isinstance(enter, Function):
+                                    entered |= self.returned.get(enter.node, _NOTHING)
+                self._assign(item.optional_vars, entered)
         self._visit_all(node.body)
         self.catches = around
 
@@ -683,7 +1170,8 @@ class _Check(ast.NodeVisitor):
 
     def visit_Try(self, node):
         around, before = self.catches, dict(self.scope.names)
-        self.catches += ([(_error_types(handler.type), _outcome(handler)) for handler in node.handlers],)
+        self.catches += ([(self._error_types(handler.type), self._block_raises(handler.body, handler.name))
+                          for handler in node.handlers],)
         self._visit_all(node.body)
         self.catches = around
         self._visit_all(node.orelse)
@@ -693,7 +1181,7 @@ class _Check(ast.NodeVisitor):
         for handler in node.handlers:
             self.scope.names = {**before, **({handler.name: _NOTHING} if handler.name else {})}
             self._visit_all(handler.body)
-            if not _leaves(handler.body):
+            if not _leaves(handler.body) and self._block_raises(handler.body, handler.name) is None:
                 kept = {name: values for name, values in done.items() if name in bound}
                 done = {**_merged([done, self.scope.names]), **kept}
         self.scope.names = done or before  # `finally` also runs when each way leaves
@@ -701,49 +1189,184 @@ class _Check(ast.NodeVisitor):
 
     visit_TryStar = visit_Try
 
+    def _bind_pattern(self, pattern, subject):
+        match pattern:
+            case ast.MatchAs(pattern=None, name=name):
+                if name is not None:
+                    self._set(name, subject)
+            case ast.MatchAs(pattern=inner, name=name):
+                self._bind_pattern(inner, subject)
+                if name is not None:
+                    self._set(name, subject)
+            case ast.MatchOr(patterns=patterns):
+                before, ends = dict(self.scope.names), []
+                for one in patterns:
+                    self.scope.names = dict(before)
+                    self._bind_pattern(one, subject)
+                    ends.append(self.scope.names)
+                self.scope.names = _merged(ends)
+            case ast.MatchSequence(patterns=patterns):
+                star_idx = next((i for i, p in enumerate(patterns) if isinstance(p, ast.MatchStar)), None)
+                part_vals = [set() for _ in patterns]
+                for value in subject:
+                    if isinstance(value, (Sequence, Record)):
+                        key = value.key
+                        length = len(value.fields) if isinstance(value, Record) else self.seq_len.get(key)
+                        if star_idx is None:
+                            for i in range(len(patterns)):
+                                if (key, i) in self.slots:
+                                    part_vals[i] |= self.slots[(key, i)]
+                                elif length is None:
+                                    part_vals[i] |= self.elements.get(key, _NOTHING)
+                        else:
+                            for i in range(star_idx):
+                                if (key, i) in self.slots:
+                                    part_vals[i] |= self.slots[(key, i)]
+                                elif length is None:
+                                    part_vals[i] |= self.elements.get(key, _NOTHING)
+                            for i in range(star_idx + 1, len(patterns)):
+                                from_end = len(patterns) - i
+                                if length is not None and length >= from_end and (key, length - from_end) in self.slots:
+                                    part_vals[i] |= self.slots[(key, length - from_end)]
+                                else:
+                                    part_vals[i] |= self.elements.get(key, _NOTHING)
+                            star_pat = patterns[star_idx]
+                            if star_pat.name is not None:
+                                elems = self.elements.get(key, _NOTHING)
+                                if elems:
+                                    skey = ("match_star", star_pat)
+                                    self._add(self.elements, skey, elems)
+                                    self._record_seq_len(skey, None)
+                                    part_vals[star_idx].add(Sequence(skey))
+                for pat, vals in zip(patterns, part_vals):
+                    if isinstance(pat, ast.MatchStar):
+                        if pat.name is not None:
+                            self._set(pat.name, vals)
+                    else:
+                        self._bind_pattern(pat, frozenset(vals))
+            case ast.MatchMapping(keys=keys, patterns=patterns, rest=rest):
+                for key_node, pat in zip(keys, patterns):
+                    self.visit(key_node)
+                    str_key = key_node.value if isinstance(key_node, ast.Constant) and isinstance(key_node.value, str) else None
+                    vals = set()
+                    for value in subject:
+                        if isinstance(value, DictVal):
+                            if str_key is not None:
+                                vals |= self.entries.get((value.key, str_key), _NOTHING)
+                            else:
+                                vals |= self.dict_values.get(value.key, _NOTHING)
+                    self._bind_pattern(pat, frozenset(vals))
+                if rest is not None:
+                    rest_vals = set()
+                    for value in subject:
+                        if isinstance(value, DictVal):
+                            rest_vals |= self.dict_values.get(value.key, _NOTHING)
+                    if rest_vals:
+                        rkey = ("match_rest", pattern)
+                        self._add(self.dict_values, rkey, frozenset(rest_vals))
+                        self._set(rest, {DictVal(rkey)})
+                    else:
+                        self._set(rest, _NOTHING)
+            case ast.MatchClass(cls=cls_node, patterns=pos_pats, kwd_attrs=kwd_attrs, kwd_patterns=kwd_pats):
+                self.visit(cls_node)
+                for i, pat in enumerate(pos_pats):
+                    vals = set()
+                    for value in subject:
+                        if isinstance(value, Record):
+                            vals |= self.slots.get((value.key, i), _NOTHING)
+                    self._bind_pattern(pat, frozenset(vals))
+                for attr, pat in zip(kwd_attrs, kwd_pats):
+                    self._bind_pattern(pat, frozenset(self._attribute(None, subject, attr)))
+            case ast.MatchValue(value=val_node):
+                self.visit(val_node)
+            case ast.MatchSingleton():
+                pass
+
     def visit_Match(self, node):
-        self.visit(node.subject)
+        subject = frozenset(self.visit(node.subject))
         before = dict(self.scope.names)
-        ends = [before]
+        exhaustive = any(case.guard is None and _is_irrefutable(case.pattern) for case in node.cases)
+        ends = [] if exhaustive else [before]
         for case in node.cases:
             self.scope.names = dict(before)
-            for name in _bound_names([case.pattern]):
-                self._set(name, _NOTHING)
+            self._bind_pattern(case.pattern, subject)
             if case.guard is not None:
                 self.visit(case.guard)
             self._visit_all(case.body)
             if not _leaves(case.body):
                 ends.append(self.scope.names)
-        self.scope.names = _merged(ends)
+        self.scope.names = _merged(ends) if ends else before
+
+    def _decorator_kinds(self, node):
+        kinds = set()
+        for dec in getattr(node, "decorator_list", ()):
+            vals = self.visit(dec)
+            if {Member("builtins", "property"), Member("functools", "cached_property")} & vals:
+                kinds.add("property")
+            if {Member("contextlib", "contextmanager"), Member("contextlib", "asynccontextmanager")} & vals:
+                kinds.add("contextmanager")
+            if Member("builtins", "staticmethod") in vals:
+                kinds.add("staticmethod")
+            if Member("builtins", "classmethod") in vals:
+                kinds.add("classmethod")
+            if isinstance(dec, ast.Attribute) and dec.attr in ("setter", "deleter"):
+                kinds.add("accessor")
+        return frozenset(kinds)
 
     def _function(self, node):
-        self._visit_all([*getattr(node, "decorator_list", ()), *node.args.defaults, *filter(None, node.args.kw_defaults)])
+        kinds = self._decorator_kinds(node)
+        if kinds:
+            self._add(self.func_decorators, node, kinds)
+        self._visit_all([*node.args.defaults, *filter(None, node.args.kw_defaults)])
         outer = self.scope
         while outer.is_class:
             outer = outer.outer
         self.functions.append((self.file, node, outer))
+        all_kinds = self.func_decorators.get(node, _NOTHING)
+        if "property" in all_kinds:
+            return frozenset({Property(node)})
+        if "contextmanager" in all_kinds:
+            return frozenset({ContextManager(node)})
         return frozenset({Function(node)})
 
     def visit_FunctionDef(self, node):
-        self._set(node.name, self._function(node))
+        values = self._function(node)
+        if "accessor" in self.func_decorators.get(node, _NOTHING):
+            existing = self.scope.names.get(node.name, _NOTHING)
+            if any(isinstance(v, Property) for v in existing):
+                return
+        self._set(node.name, values)
 
     visit_AsyncFunctionDef = visit_FunctionDef
     visit_Lambda = _function
 
     def visit_ClassDef(self, node):
         self._visit_all([*node.decorator_list, *node.keywords])
-        self._add(self.bases, node, _NOTHING.union(*map(self.visit, node.bases)))
+        base_values = _NOTHING.union(*map(self.visit, node.bases))
+        self._add(self.bases, node, base_values)
+        if {Member("typing", "NamedTuple"), Member("typing_extensions", "NamedTuple")} & base_values:
+            fields = tuple(
+                stmt.target.id
+                for stmt in node.body
+                if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
+            )
+            if self.record_fields.get(node) != fields:
+                self.record_fields[node] = fields
+                self.changed = True
         around, self.scope = self.scope, _Scope(_bound_names(node.body), self.scope, is_class=True)
         self._visit_all(node.body)
         members, self.scope = self.scope.names, around
         for name, values in members.items():
             for value in values:
-                if isinstance(value, Function):
-                    value = Function(value.node, "staticmethod" not in _decorators(value.node))
+                if isinstance(value, Function) and value.bound == 0:
+                    value = Function(value.node, int("staticmethod" not in self._fn_decs(value.node)))
+                elif isinstance(value, ContextManager) and value.bound == 0:
+                    value = ContextManager(value.node, int("staticmethod" not in self._fn_decs(value.node)))
                 self._add(self.members, (node, name), frozenset({value}))
         for method in [method for one in self._ancestors(node) for method in one.body if isinstance(method, _FUNCTIONS)]:
-            if "staticmethod" not in _decorators(method):
-                self._give(Function(method), [{Class(node) if "classmethod" in _decorators(method) else Object(node)}], {})
+            decs = self._fn_decs(method)
+            if "staticmethod" not in decs:
+                self._give(Function(method), [{Class(node) if "classmethod" in decs else Object(node)}], {})
         self._set(node.name, {Class(node)})
 
     def generic_visit(self, node):
@@ -771,48 +1394,340 @@ class _Check(ast.NodeVisitor):
     def visit_BoolOp(self, node):
         return _NOTHING.union(*map(self.visit, node.values))
 
+    def _visit_sequence(self, node):
+        pos_idx, exact = 0, True
+        for elt in node.elts:
+            if isinstance(elt, ast.Starred):
+                svals = self.visit(elt.value)
+                lengths = {
+                    len(v.fields) if isinstance(v, Record) else self.seq_len.get(v.key)
+                    for v in svals if isinstance(v, (Sequence, Record))
+                }
+                if exact and svals and all(isinstance(v, (Sequence, Record)) for v in svals) and len(lengths) == 1 and None not in lengths:
+                    length = next(iter(lengths))
+                    for i in range(length):
+                        vals = _NOTHING.union(*(self.slots.get((v.key, i), _NOTHING) for v in svals))
+                        self._add(self.slots, (node, pos_idx), vals)
+                        self._add(self.elements, node, vals)
+                        pos_idx += 1
+                else:
+                    exact = False
+                    self._add(self.elements, node, frozenset(self._iter_values(svals)))
+            else:
+                vals = frozenset(self.visit(elt))
+                if exact:
+                    self._add(self.slots, (node, pos_idx), vals)
+                    pos_idx += 1
+                self._add(self.elements, node, vals)
+        if not self.elements.get(node):
+            return _NOTHING
+        self._record_seq_len(node, pos_idx if exact else None)
+        return frozenset({Sequence(node)})
+
+    visit_Tuple = visit_List = _visit_sequence
+
+    def visit_Dict(self, node):
+        for key_node, val_node in zip(node.keys, node.values):
+            if key_node is None:
+                for other in self.visit(val_node):
+                    if isinstance(other, DictVal):
+                        for kname in list(self.dict_keys.get(other.key, ())):
+                            self._add_entry(node, kname, self.entries.get((other.key, kname), _NOTHING))
+                        self._add(self.dict_values, node, self.dict_values.get(other.key, _NOTHING))
+            else:
+                self.visit(key_node)
+                vals = frozenset(self.visit(val_node))
+                if isinstance(key_node, ast.Constant) and isinstance(key_node.value, str):
+                    self._add_entry(node, key_node.value, vals)
+                self._add(self.dict_values, node, vals)
+        return frozenset({DictVal(node)}) if self.dict_values.get(node) else _NOTHING
+
+    def visit_Subscript(self, node):
+        owners = self.visit(node.value)
+        if isinstance(node.slice, ast.Slice):
+            for part in (node.slice.lower, node.slice.upper, node.slice.step):
+                if part is not None:
+                    self.visit(part)
+            elems = set()
+            for owner in owners:
+                if isinstance(owner, (Sequence, Record)):
+                    elems |= self.elements.get(owner.key, _NOTHING)
+            if elems:
+                self._add(self.elements, node, frozenset(elems))
+                self._record_seq_len(node, None)
+                return frozenset({Sequence(node)})
+            return _NOTHING
+        self.visit(node.slice)
+        idx = _int_constant(node.slice)
+        str_key = node.slice.value if isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str) else None
+        result = set()
+        for owner in owners:
+            match owner:
+                case Sequence(key=key) | Record(key=key):
+                    if idx is not None:
+                        length = len(owner.fields) if isinstance(owner, Record) else self.seq_len.get(key)
+                        actual = idx if idx >= 0 else (length + idx if length is not None else None)
+                        if actual is not None and (key, actual) in self.slots:
+                            result |= self.slots[(key, actual)]
+                        elif length is None:
+                            result |= self.elements.get(key, _NOTHING)
+                    else:
+                        result |= self.elements.get(key, _NOTHING)
+                case DictVal(key=key):
+                    if str_key is not None:
+                        result |= self.entries.get((key, str_key), _NOTHING)
+                    else:
+                        result |= self.dict_values.get(key, _NOTHING)
+        return result
+
     def _comprehension(self, node):
         around = self.scope
         self.scope = _Scope(_bound_names(one.target for one in node.generators), around)
         for one in node.generators:
             self._assign_each(one.target, one.iter)
             self._visit_all(one.ifs)
-        self._visit_all([node.key, node.value] if isinstance(node, ast.DictComp) else [node.elt])
+        if isinstance(node, ast.DictComp):
+            self.visit(node.key)
+            vals = frozenset(self.visit(node.value))
+            self.scope = around
+            if vals:
+                self._add(self.dict_values, node, vals)
+                return frozenset({DictVal(node)})
+            return _NOTHING
+        vals = frozenset(self.visit(node.elt))
         self.scope = around
+        if vals:
+            self._add(self.elements, node, vals)
+            self._record_seq_len(node, None)
+            return frozenset({Sequence(node)})
         return _NOTHING
 
     visit_ListComp = visit_SetComp = visit_DictComp = visit_GeneratorExp = _comprehension
 
+    def _expand_call_args(self, node):
+        pos_vals, extra_pos, exact = [], set(), True
+        for arg in node.args:
+            if isinstance(arg, ast.Starred):
+                svals = self.visit(arg.value)
+                lengths = {
+                    len(v.fields) if isinstance(v, Record) else self.seq_len.get(v.key)
+                    for v in svals if isinstance(v, (Sequence, Record))
+                }
+                if exact and svals and all(isinstance(v, (Sequence, Record)) for v in svals) and len(lengths) == 1 and None not in lengths:
+                    length = next(iter(lengths))
+                    for i in range(length):
+                        pos_vals.append(_NOTHING.union(*(self.slots.get((v.key, i), _NOTHING) for v in svals)))
+                else:
+                    exact = False
+                    extra_pos |= self._iter_values(svals)
+            else:
+                vals = self.visit(arg)
+                if exact:
+                    pos_vals.append(vals)
+                else:
+                    extra_pos |= vals
+        named, extra_kw = {}, set()
+        for kw in node.keywords:
+            if kw.arg is None:
+                for mapping in self.visit(kw.value):
+                    if isinstance(mapping, DictVal):
+                        for kname in list(self.dict_keys.get(mapping.key, ())):
+                            named[kname] = named.get(kname, _NOTHING) | self.entries.get((mapping.key, kname), _NOTHING)
+                        extra_kw |= self.dict_values.get(mapping.key, _NOTHING)
+            else:
+                named[kw.arg] = named.get(kw.arg, _NOTHING) | frozenset(self.visit(kw.value))
+        return pos_vals, named, frozenset(extra_pos), frozenset(extra_kw)
+
+    def _fill_record(self, rkey, fields, start, pos_vals, named, extra_pos):
+        for index, val in enumerate(pos_vals):
+            slot = start + index
+            if slot < len(fields):
+                self._add(self.slots, (rkey, slot), frozenset(val))
+                self._add_entry(rkey, fields[slot], val)
+                self._add(self.elements, rkey, frozenset(val))
+        if extra_pos:
+            for slot in range(start + len(pos_vals), len(fields)):
+                self._add(self.slots, (rkey, slot), frozenset(extra_pos))
+                self._add_entry(rkey, fields[slot], extra_pos)
+            self._add(self.elements, rkey, frozenset(extra_pos))
+        for fname, val in named.items():
+            if fname in fields:
+                slot = fields.index(fname)
+                self._add(self.slots, (rkey, slot), frozenset(val))
+                self._add_entry(rkey, fname, val)
+                self._add(self.elements, rkey, frozenset(val))
+        self._record_seq_len(rkey, len(fields))
+
+    def _copy_record(self, src_key, dst_key, fields):
+        for i, fname in enumerate(fields):
+            vals = self.slots.get((src_key, i), _NOTHING) | self.entries.get((src_key, fname), _NOTHING)
+            if vals:
+                self._add(self.slots, (dst_key, i), vals)
+                self._add_entry(dst_key, fname, vals)
+                self._add(self.elements, dst_key, vals)
+
+    def _follow_path(self, node, target, path):
+        current = target
+        for part in path:
+            current = self._attribute(node, current, part)
+        return current
+
+    def _call_value(self, node, value, pos_vals, named, extra_pos, extra_kw):
+        result = set()
+        match value:
+            case Function():
+                self._give(value, pos_vals, named, extra_pos, extra_kw)
+                if value.node in self.is_generator:
+                    result.add(Generator(value.node))
+                else:
+                    result |= self.returned.get(value.node, _NOTHING)
+            case ContextManager():
+                self._give(Function(value.node, value.bound), pos_vals, named, extra_pos, extra_kw)
+                result.add(value)
+            case Class():
+                if value.node in self.record_fields:
+                    fields = self.record_fields[value.node]
+                    rkey = ("record", node or value.node)
+                    self._fill_record(rkey, fields, 0, pos_vals, named, extra_pos)
+                    result.add(Record(rkey, fields, cls=value.node))
+                else:
+                    for start in self._attribute(node, {Object(value.node)}, "__init__"):
+                        if isinstance(start, Function):
+                            self._give(start, pos_vals, named, extra_pos, extra_kw)
+                    result.add(Object(value.node))
+            case PartialClass(node=cls_node, bound=bound):
+                for start in self._attribute(node, {Object(cls_node)}, "__init__"):
+                    if isinstance(start, Function):
+                        self._give(Function(start.node, start.bound + bound), pos_vals, named, extra_pos, extra_kw)
+                result.add(Object(cls_node))
+            case RecordType(key=src_key, fields=fields, bound=bound, cls=cls):
+                rkey = ("record", node or src_key)
+                self._copy_record(src_key, rkey, fields)
+                self._fill_record(rkey, fields, bound, pos_vals, named, extra_pos)
+                result.add(Record(rkey, fields, cls=cls))
+            case AttrGetter(paths=paths) if pos_vals:
+                target = pos_vals[0]
+                if len(paths) == 1:
+                    result |= self._follow_path(node, target, paths[0])
+                else:
+                    skey = ("attrgetter", node)
+                    for i, path in enumerate(paths):
+                        vals = frozenset(self._follow_path(node, target, path))
+                        self._add(self.slots, (skey, i), vals)
+                        self._add(self.elements, skey, vals)
+                    if self.elements.get(skey):
+                        self._record_seq_len(skey, len(paths))
+                        result.add(Sequence(skey))
+            case BoundMethod(owner=DictVal(key=dkey), name="get" | "pop"):
+                key_node = node.args[0] if node is not None and node.args and not isinstance(node.args[0], ast.Starred) else None
+                if isinstance(key_node, ast.Constant) and isinstance(key_node.value, str):
+                    result |= self.entries.get((dkey, key_node.value), _NOTHING)
+                else:
+                    result |= self.dict_values.get(dkey, _NOTHING)
+                if len(pos_vals) >= 2:
+                    result |= pos_vals[1]
+                elif "default" in named:
+                    result |= named["default"]
+            case BoundMethod(owner=DictVal(key=dkey), name="values"):
+                vals = self.dict_values.get(dkey, _NOTHING)
+                if vals:
+                    skey = ("dict_values", dkey)
+                    self._add(self.elements, skey, vals)
+                    self._record_seq_len(skey, None)
+                    result.add(Sequence(skey))
+            case BoundMethod(owner=DictVal(key=dkey), name="items"):
+                vals = self.dict_values.get(dkey, _NOTHING)
+                if vals:
+                    ikey = ("dict_item", dkey)
+                    self._add(self.slots, (ikey, 1), vals)
+                    self._add(self.elements, ikey, vals)
+                    self._record_seq_len(ikey, 2)
+                    skey = ("dict_items", dkey)
+                    self._add(self.elements, skey, frozenset({Sequence(ikey)}))
+                    self._record_seq_len(skey, None)
+                    result.add(Sequence(skey))
+        return result
+
     def visit_Call(self, node):
         called = self.visit(node.func)
-        values = [self.visit(value) for value in node.args]
-        # After `*values`, nobody knows which value goes where.
-        values = values[:next((at for at, value in enumerate(node.args) if isinstance(value, ast.Starred)), None)]
-        named = {keyword.arg: self.visit(keyword.value) for keyword in node.keywords}
+        pos_vals, named, extra_pos, extra_kw = self._expand_call_args(node)
         result = set()
         for value in called:
             match value:
-                case Function():
-                    self._give(value, values, named)
-                    result |= self.returned.get(value.node, _NOTHING)
-                case Class():
-                    for start in self._attribute(node, {Object(value.node)}, "__init__"):
-                        if isinstance(start, Function):
-                            self._give(start, values, named)
-                    result.add(Object(value.node))
+                case Function() | ContextManager() | Class() | PartialClass() | RecordType() | AttrGetter() | BoundMethod():
+                    result |= self._call_value(node, value, pos_vals, named, extra_pos, extra_kw)
                 case Member("builtins", "super") if isinstance(self.node, _FUNCTIONS):
                     for name in _parameters(self.node.args)[:1]:
                         result |= {type(owner)(one) for owner in self.given[self.node].get(name, ())
                                    if isinstance(owner, (Object, Class)) for one in self._ancestors(owner.node)[1:]}
-                case Member("functools", "partial") if values:
-                    for function in values[0]:
-                        if isinstance(function, Function):
-                            self._give(function, values[1:], named)
-                    result |= values[0]
-                case Member("builtins", "getattr" | "hasattr") if len(values) > 1:
+                case Member("functools", "partial") if pos_vals:
+                    bound_pos = pos_vals[1:]
+                    step = len(bound_pos)
+                    for target in pos_vals[0]:
+                        match target:
+                            case Function(node=fn_node, bound=bound):
+                                self._give(target, bound_pos, named, extra_pos, extra_kw)
+                                cap = len(_parameters(fn_node.args)) + 8
+                                result.add(Function(fn_node, min(bound + step, cap)))
+                            case ContextManager(node=fn_node, bound=bound):
+                                self._give(Function(fn_node, bound), bound_pos, named, extra_pos, extra_kw)
+                                cap = len(_parameters(fn_node.args)) + 8
+                                result.add(ContextManager(fn_node, min(bound + step, cap)))
+                            case Class(node=cls_node):
+                                if cls_node in self.record_fields:
+                                    fields = self.record_fields[cls_node]
+                                    pkey = ("partial_rec", node)
+                                    self._fill_record(pkey, fields, 0, bound_pos, named, extra_pos)
+                                    result.add(RecordType(pkey, fields, min(step, len(fields)), cls=cls_node))
+                                else:
+                                    for start in self._attribute(node, {Object(cls_node)}, "__init__"):
+                                        if isinstance(start, Function):
+                                            self._give(start, bound_pos, named, extra_pos, extra_kw)
+                                    result.add(PartialClass(cls_node, min(step, 16)))
+                            case PartialClass(node=cls_node, bound=bound):
+                                for start in self._attribute(node, {Object(cls_node)}, "__init__"):
+                                    if isinstance(start, Function):
+                                        self._give(Function(start.node, start.bound + bound), bound_pos, named, extra_pos, extra_kw)
+                                result.add(PartialClass(cls_node, min(bound + step, 16)))
+                            case RecordType(key=rkey, fields=fields, bound=bound, cls=cls):
+                                pkey = ("partial_rec", node)
+                                self._copy_record(rkey, pkey, fields)
+                                self._fill_record(pkey, fields, bound, bound_pos, named, extra_pos)
+                                result.add(RecordType(pkey, fields, min(bound + step, len(fields)), cls=cls))
+                            case _:
+                                result.add(target)
+                case Member("typing", "cast") | Member("typing_extensions", "cast"):
+                    if len(pos_vals) >= 2:
+                        result |= pos_vals[1]
+                    elif "val" in named:
+                        result |= named["val"]
+                case Member("builtins", "next") if pos_vals:
+                    result |= self._iter_values(pos_vals[0])
+                    if len(pos_vals) >= 2:
+                        result |= pos_vals[1]
+                case Member("builtins", "iter") if len(pos_vals) == 1:
+                    result |= pos_vals[0]
+                case Member("builtins", "tuple" | "list") if len(pos_vals) == 1:
+                    elems = frozenset(self._iter_values(pos_vals[0]))
+                    if elems:
+                        self._add(self.elements, node, elems)
+                        self._record_seq_len(node, None)
+                        result.add(Sequence(node))
+                case Member("collections", "namedtuple") if len(node.args) >= 2 and not any(isinstance(a, ast.Starred) for a in node.args[:2]):
+                    fields = _field_names_arg(node.args[1])
+                    if fields:
+                        result.add(RecordType(("namedtuple", node), fields))
+                case Member("typing", "NamedTuple") | Member("typing_extensions", "NamedTuple"):
+                    fields = _typing_namedtuple_fields(node)
+                    if fields:
+                        result.add(RecordType(("namedtuple", node), fields))
+                case Member("operator", "attrgetter") if node.args and all(isinstance(a, ast.Constant) and isinstance(a.value, str) for a in node.args):
+                    paths = tuple(tuple(a.value.split(".")) for a in node.args)
+                    result.add(AttrGetter(paths))
+                case Member("builtins", "getattr" | "hasattr") if len(pos_vals) > 1 and len(node.args) > 1 and not isinstance(node.args[0], ast.Starred) and not isinstance(node.args[1], ast.Starred):
                     match node.args[1]:
                         case ast.Constant(value=str(name)):
-                            result |= self._attribute(node, values[0], name, "")
+                            result |= self._attribute(node, pos_vals[0], name, "")
                 case Member("importlib", "import_module") | Member("builtins", "__import__"):
                     result |= self._import_by_name(node, value.name == "__import__")
         return result
