@@ -403,6 +403,9 @@ class Run:
                 text = re.sub(r"(?m)^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ", "<time> ", text)
                 # At its first start, Hermes changes a home of an older version. ferrmes has no part that does this.
                 text = re.sub(r"(?m)^<time> \w+ hermes_cli\.(boot_bootstrap|post_update): .*\n", "", text)
+                if any("together" in step for step in self.case.get("steps", ())):
+                    # Two programs write this file at once, and the faster one is another each time.
+                    text = "".join(sorted(text.splitlines(keepends=True)))
             return f"{mode}: {self.tidy(text)}"
         except PermissionError:
             return mode

@@ -2494,7 +2494,7 @@
    ]
   ],
   "files": {
-   "logs/agent.log": "644: <time> INFO hermes_cli.plugins_cmd: plugin scan passed for b: Allowed (clean scan)\n<time> INFO hermes_cli.plugins_cmd: plugin scan passed for a: Allowed (clean scan)\n",
+   "logs/agent.log": "644: <time> INFO hermes_cli.plugins_cmd: plugin scan passed for a: Allowed (clean scan)\n<time> INFO hermes_cli.plugins_cmd: plugin scan passed for b: Allowed (clean scan)\n",
    "plugins/.install-metadata.json": "600: {\n  \"first\": {\n    \"pinned\": false,\n    \"revision\": \"9047b24394c0e1262540754b581a3b6eb93d0ddd\",\n    \"source\": \"file://<root>/repo#a\"\n  },\n  \"second\": {\n    \"pinned\": false,\n    \"revision\": \"9047b24394c0e1262540754b581a3b6eb93d0ddd\",\n    \"source\": \"file://<root>/repo#b\"\n  }\n}\n",
    "plugins/.install-metadata.json.lock": "644: ",
    "plugins/first": "folder 755",
