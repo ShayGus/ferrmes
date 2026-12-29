@@ -125,7 +125,7 @@ impl Install<'_> {
                     error.value(py).getattr("code")?.extract::<u8>()?,
                 )),
                 Err(error) if error.is_instance_of::<PyKeyboardInterrupt>(py) => {
-                    module.call_method1("print_traceback", (error.value(py),))?;
+                    error.print(py);
                     Ok(InstallEnd::Interrupted)
                 }
                 Err(error) => Err(error.into()),

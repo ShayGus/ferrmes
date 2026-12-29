@@ -168,6 +168,7 @@ def fit_error(manifest: PluginManifest) -> str | None:
     """Why the plugin does not accept this version of Hermes. Hermes: hermes_cli/plugins_loader.py."""
     return hermes_fit_error(manifest)
 
+
 def check(manifest: PluginManifest, entries: object) -> None:
     """Warns about packages that are missing and settings that do not fit. The plugin loads all the same.
 

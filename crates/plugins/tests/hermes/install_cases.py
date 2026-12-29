@@ -146,16 +146,13 @@ CASES = [
     one("not-a-source", args=["not a source"]),
     one("owner-only", args=["owner/"]),
     one("name-in-the-catalog", args=["weather"], refused="Installing by catalog name is not available in ferrmes yet."),
-    # The output of ferrmes never shows a key.
-    one("key-in-the-address", args=["https://user:invented-key@example.invalid/demo.git"],
-        differs=[("user:invented-key@", "")]),
-    one("key-in-a-refused-address", args=["https://user:invented-key@example.invalid/demo.git#../outside"],
-        differs=[("user:invented-key@", "")]),
+    # The output shows the address as the user wrote it. An error of Git and the saved files have no key.
+    one("key-in-the-address", args=["https://user:invented-key@example.invalid/demo.git"]),
+    one("key-in-a-refused-address", args=["https://user:invented-key@example.invalid/demo.git#../outside"]),
     one("key-in-an-address-with-capitals", args=["https://user:invented-key@Example.invalid/Demo.git?token=invented-word#tools"],
-        git=STUB["refuses"], differs=[("user:invented-key@", ""), ("?token=invented-word", "")]),
+        git=STUB["refuses"]),
     one("key-in-an-error-of-git", args=["https://user:invented-key@example.invalid/demo.git"],
-        git=STUB["repeats the address"], differs=[
-            ("Cloning https://user:invented-key@", "Cloning https://"), ("from https://user:invented-key@", "from https://")]),
+        git=STUB["repeats the address"]),
     # A person copied the line end too. The output repeats the address as it is.
     *(one(f"line-end-{label}", args=[source, "--no-enable"], git=STUB["refuses"]) for label, source in {
         "after-a-short-name": "invented/demo\n", "after-an-address": "https://example.invalid/invented/demo.git\n",
@@ -165,9 +162,7 @@ CASES = [
     {"name": "private-repository-at-a-commit", "commits": [DEMO, tree("name: demo\nversion: 2\n")], "git": STUB["private"],
      "steps": [{"args": [*PRIVATE, "--ref", "{rev0}"]}]},
     one("private-repository-with-its-key-in-the-address", git=STUB["private"],
-        args=["https://test:fixture-key@github.com/invented/demo.git", "--no-enable"],
-        differs=[("Cloning https://test:fixture-key@", "Cloning https://"),
-                 ("installed: https://test:fixture-key@", "installed: https://")]),
+        args=["https://test:fixture-key@github.com/invented/demo.git", "--no-enable"]),
     one("private-repository-by-short-name", args=["invented/demo", "--no-enable"], git=STUB["private"]),
     one("private-repository-with-a-wrong-key", args=PRIVATE, git=STUB["private"], env={"GITHUB_TOKEN": "invented-token"}),
     one("private-repository-without-the-right-key", args=PRIVATE, env={"GITHUB_TOKEN": "invented-token"},

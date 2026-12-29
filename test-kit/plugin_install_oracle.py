@@ -489,6 +489,8 @@ def main():
     if sys.argv[1] == "names":
         return names(Path(sys.argv[2]))
     os.umask(0o022)
+    # A shell starts a program in the background with this signal ignored, and each child would ignore it too.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
     side = Side(*sys.argv[1:3])
     if sys.argv[1] == "prepare":
         return prepare(side)

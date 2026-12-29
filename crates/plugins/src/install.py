@@ -8,11 +8,8 @@
 import io
 import logging
 import os
-import re
 import signal
 import sys
-import traceback
-from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -71,11 +68,6 @@ def run(*options):
     run_command(SimpleNamespace(command="plugins", func=lambda _: install(*options)))
 
 
-def print_traceback(error):
-    """It can repeat an error of Git before it, with the address of the plugin."""
-    sys.stderr.write(redact("".join(traceback.format_exception(error))))
-
-
 def install(identifier, force, enable, ref, allow_removed, no_deps, yes_deps):
     """Hermes: cmd_install in hermes_cli/plugins_cmd_install.py."""
     console = _console()
@@ -87,29 +79,27 @@ def install(identifier, force, enable, ref, allow_removed, no_deps, yes_deps):
         console.print(
             "[bold red]WARNING:[/bold red] [red]--allow-removed set — skipping the catalog kill-list check. "
             "This plugin may have been removed for security reasons.[/red]")
-    hide = _hidden(identifier)
     try:
         source, subdir = _resolve_git_url(identifier)
         if not allow_removed:
             raise_if_removed(identifier, source)
     except (ValueError, PluginOperationError) as e:
-        _fail(console, f"[red]Error:[/red] {hide(str(e))}")
+        _fail(console, f"[red]Error:[/red] {e}")
     if source.startswith(("http://", "file://")):
         console.print(
             "[yellow]Warning:[/yellow] Using insecure/local URL scheme. "
             "Consider using https:// or git@ for production installs.")
-    console.print(f"[dim]Cloning {hide(source)}{f' (subdir: {subdir})' if subdir else ''}...[/dim]")
+    console.print(f"[dim]Cloning {source}{f' (subdir: {subdir})' if subdir else ''}...[/dim]")
 
     was_active = {path.resolve() for path in enabled_plugin_dirs()}
-    decide = interactive_scan_decision(console, "Install")
     try:
         target, manifest, name = _install_plugin_core(
             identifier, force=force, ref=ref,
-            scan_decision_cb=lambda result: decide(replace(result, source=hide(result.source))),
+            scan_decision_cb=interactive_scan_decision(console, "Install"),
             python_deps=not no_deps, allow_removed=allow_removed, assume_deps_consent=yes_deps)
     except PluginOperationError as e:
-        shown = type(e)(hide(str(e))).as_markup()
-        _fail(console, f"[red]{'Blocked' if isinstance(e, PluginScanBlocked) else 'Error'}:[/red] {shown}", emoji=False)
+        _fail(console, f"[red]{'Blocked' if isinstance(e, PluginScanBlocked) else 'Error'}:[/red] {e.as_markup()}",
+              emoji=False)
     if not _looks_like_plugin_dir(target):
         console.print(
             f"[yellow]Warning:[/yellow] {name} doesn't contain plugin.yaml, "
@@ -131,7 +121,7 @@ def install(identifier, force, enable, ref, allow_removed, no_deps, yes_deps):
     if should_enable and not active_after:
         accepted, refusal = ask_dependencies(repo_root(), target, manifest, console, assume_yes=yes_deps)
 
-    _display_after_install(target, hide(identifier))
+    _display_after_install(target, identifier)
 
     if should_enable and not accepted:
         console.print(f"[red]✗[/red] Cannot enable [bold]{name}[/bold]: {refusal}")
@@ -158,21 +148,6 @@ def install(identifier, force, enable, ref, allow_removed, no_deps, yes_deps):
         _load_in_gateway(name, console)
     _offer_settings(console, name, target)
     console.print()
-
-
-def _hidden(identifier):
-    """Takes the key out of each text that names the source. Hermes shows it as the user wrote it."""
-    try:
-        source, _ = _resolve_git_url(identifier)
-    except ValueError:
-        return redact
-    # Some texts name only the source.
-    return lambda text: text.replace(identifier, _without_key(identifier)).replace(source, _without_key(source))
-
-
-def _without_key(address):
-    """The user, the password and the query are the parts of an address that `_scrub_git_url` takes for a key."""
-    return re.sub(r"^(https?://)(?:[^/?#]*@)?([^?#]*)(?:\?[^#]*)?", r"\1\2", address)
 
 
 def _is_default_on_provider(target):
