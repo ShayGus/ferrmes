@@ -13,6 +13,7 @@ pub mod batch;
 pub mod browser_input;
 pub mod calls;
 pub mod context;
+pub mod display;
 pub mod events;
 pub mod executor;
 pub mod guardrails;
@@ -86,7 +87,7 @@ pub use results::{
     BudgetConfig, TurnToolResult, budget_for_context_window, build_persisted_message,
     classify_tool_failure, detect_tool_failure, enforce_turn_budget, expired_archive_fields,
     extract_persisted_path, file_mutation_result_landed, generate_preview, has_failure_marker,
-    head_tail_split, hide_known_secrets, is_guardrail_refusal, is_rate_limited,
+    head_tail_split, hide_known_secrets, is_guardrail_refusal, is_rate_limited, is_truthy_value,
     maybe_persist_tool_result, pageable_archive_text, redact_tool_args_for_display,
     safe_result_filename, sanitize_tool_error, shape_failure_error, spill_tool_output,
     truncate_head_tail, truncation_notice,

@@ -935,7 +935,8 @@ const RETRY_AFTER_KEYS: [&str; 4] = [
     "retry_after_ms",
 ];
 
-pub(crate) fn is_truthy_value(val: &Value) -> bool {
+#[must_use]
+pub fn is_truthy_value(val: &Value) -> bool {
     match val {
         Value::Null => false,
         Value::Bool(b) => *b,
