@@ -21,6 +21,40 @@ use libsqlite3_sys as _;
 use pyo3_ffi as ffi;
 
 const MODULE: &CStr = c"_sqlite3";
+static INITIALIZED: AtomicBool = AtomicBool::new(false);
+
+#[expect(
+    unsafe_code,
+    reason = "CPython does not expose a public non-blocking interpreter lock probe"
+)]
+unsafe extern "C" {
+    fn ferrmes_gil_is_held() -> c_int;
+}
+
+/// Observes the interpreter lock without taking it. The embedded interpreter is never finalized.
+#[must_use]
+#[expect(
+    unsafe_code,
+    reason = "read the pinned interpreter's atomic lock state"
+)]
+pub fn gil_is_held() -> bool {
+    // SAFETY: initialization publishes the main interpreter and it stays alive until process exit.
+    INITIALIZED.load(Ordering::Acquire) && unsafe { ferrmes_gil_is_held() != 0 }
+}
+
+/// Waits for one turn at the embedded interpreter lock. Call this only from a blocking thread outside Python.
+pub fn wait_for_gil() {
+    if INITIALIZED.load(Ordering::Acquire) {
+        #[expect(
+            unsafe_code,
+            reason = "attach a native blocking thread through the CPython API"
+        )]
+        // SAFETY: the main interpreter stays alive, and the same thread releases the state that it acquired.
+        unsafe {
+            ffi::PyGILState_Release(ffi::PyGILState_Ensure());
+        }
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum StartError {
@@ -69,6 +103,7 @@ pub fn start(executable: &Path) -> Result<(), StartError> {
         // `Py_InitializeFromConfig` leaves this thread attached. The other threads would wait for it forever.
         ffi::PyEval_SaveThread();
     }
+    INITIALIZED.store(true, Ordering::Release);
     Ok(())
 }
 

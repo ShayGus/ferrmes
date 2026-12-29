@@ -11,6 +11,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo::rerun-if-changed=cpython");
     println!("cargo::rerun-if-changed=python.sh");
     println!("cargo::rerun-if-changed=src/open.c");
+    println!("cargo::rerun-if-changed=src/gil.c");
 
     let answer = pyo3_build_config::get().run_python_script(ASK)?;
     let (version, headers) = answer
@@ -53,6 +54,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         .file("src/open.c")
         .include(&sqlite)
         .compile("ferrmes_sqlite3_open");
+
+    cc::Build::new()
+        .file("src/gil.c")
+        .include(&headers)
+        .include(headers.join("internal"))
+        .compile("ferrmes_python_gil");
 
     pyo3_build_config::add_libpython_rpath_link_args();
     Ok(())

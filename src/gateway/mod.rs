@@ -24,6 +24,7 @@ mod ownership;
 mod plugins;
 mod privacy;
 mod profiles;
+mod python_gate;
 mod recovery;
 mod repetition;
 mod rpc;
@@ -31,6 +32,7 @@ mod saved;
 mod server;
 mod service;
 mod session;
+mod settings_reads;
 mod stopping;
 mod storage;
 mod takeover;
@@ -44,7 +46,7 @@ mod wire;
 use std::{
     collections::{HashMap, HashSet},
     env, io,
-    net::{Ipv4Addr, SocketAddr},
+    net::Ipv4Addr,
     path::{Path, PathBuf},
     pin::pin,
     sync::{Arc, Mutex, OnceLock, PoisonError},
@@ -57,7 +59,7 @@ use serde_json::Value;
 use tokio::{
     net::TcpListener,
     signal::unix::{Signal, SignalKind, signal},
-    sync::{Notify, mpsc::UnboundedReceiver, oneshot},
+    sync::{Notify, SetOnce, mpsc::UnboundedReceiver, oneshot},
     task::JoinHandle,
 };
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -85,6 +87,7 @@ use ownership::{Ownership, OwnershipError, RuntimeStatus, SessionStore};
 use plugins::{Plugins, PythonEnd, PythonError, Search, Variables};
 use rpc::Refusal;
 use session::{About, Halt, Part, Request, Session};
+use settings_reads::{Moment, SettingsReads};
 use stopping::{Asked, Signals, StopRequests};
 use storage::{Storage, StorageError};
 use tickets::Tickets;
@@ -222,6 +225,8 @@ impl Identity {
 enum Ending {
     /// Ctrl-C, or another program such as `hermes gateway stop`.
     Signal,
+    /// Another gateway takes the place of this one.
+    Takeover,
     /// A restart was requested and no turn still holds it up.
     Restart,
     /// Nobody used the gateway for this time.
@@ -235,7 +240,7 @@ impl Ending {
     /// The `hermes` command starts a new gateway when it sees `idle_exit`.
     fn drain_reason(&self) -> Option<&'static str> {
         match self {
-            Self::Signal | Self::Restart | Self::Python => None,
+            Self::Signal | Self::Takeover | Self::Restart | Self::Python => None,
             Self::Idle(_) => Some("idle_exit"),
         }
     }
@@ -243,7 +248,7 @@ impl Ending {
     /// The text for `gateway_state.json`, as in Hermes.
     fn exit_reason(&self) -> Option<String> {
         match self {
-            Self::Signal | Self::Restart | Self::Python => None,
+            Self::Signal | Self::Takeover | Self::Restart | Self::Python => None,
             Self::Idle(window) => Some(format!(
                 "auto-started gateway idle for {:.0}s (gateway.unmanaged_idle_exit_seconds)",
                 window.as_secs_f64()
@@ -260,6 +265,16 @@ struct Patience {
     restart_warning: Duration,
     /// A restart does not wait for a turn that heard nothing for so long.
     longest_silence: Option<Duration>,
+}
+
+impl Patience {
+    fn of(config: &Config) -> Self {
+        Self {
+            drain: config.drain_time(),
+            restart_warning: config.restart_warning_time(),
+            longest_silence: config.longest_silence(),
+        }
+    }
 }
 
 /// What all connections and chats share.
@@ -289,6 +304,8 @@ struct Gateway {
     /// The methods that a client used without a subscription. The log has one warning for each.
     refused: Mutex<HashSet<String>>,
     ending: OnceLock<Ending>,
+    runtime_ready: SetOnce<()>,
+    reads: Arc<SettingsReads>,
     patience: Patience,
     /// The gateway takes no more work, and waits for its turns.
     drain: CancellationToken,
@@ -318,7 +335,7 @@ async fn serve(
     idle_exit: bool,
     manner: Manner,
 ) -> Result<u8, Problem> {
-    let (shown_home, named_home) = (sources.gateway_path(), sources.named_home());
+    let names = (sources.gateway_path(), sources.named_home());
     let home = tokio::task::spawn_blocking(move || ProfileHome::open(sources))
         .await
         .map_err(Problem::HomeTask)??;
@@ -327,21 +344,28 @@ async fn serve(
         Err(mistake) => (Config::without_files(), Some(mistake)),
     };
     let is_managed = privacy::is_managed(home.path(), |name| env::var(name).ok());
+    plugins::live_settings().read_before_the_log(home.path());
     let mut log = Log::start(home.path(), is_managed, config.log(), level_of_stderr);
-    let env = Environment::read(home.path()).await?;
+    let env = Arc::new(Environment::read(home.path()).await?);
     // Before Python starts: if its first thread imports `signal` while nobody has Ctrl-C, Python takes it.
     let mut interrupts = signal(SignalKind::interrupt()).map_err(Problem::Signals)?;
-    // Beside the other work, because Python needs some time. As in Hermes, the lines of the plugins come before the ones
-    // of the gateway.
-    let (search, from_python) = Search::begin(
-        shown_home.unwrap_or_else(|| home.path().to_owned()),
-        named_home,
-        Variables {
-            built_in: env.get("HERMES_BUNDLED_PLUGINS").map(Into::into),
-            safe_mode: env.get("HERMES_SAFE_MODE"),
-        },
-        log.level_for_python(),
-    )?;
+    let level = log.level_for_python();
+    let (search, from_python) = begin_plugins(names, &home, &env, level, is_managed)?;
+    let supervisor = control::supervisor(|name| env.get(name));
+    // Whoever watches this gateway starts it again when it ends, so it must stay.
+    let window = config
+        .idle_exit()
+        .filter(|_| idle_exit && supervisor.is_none());
+    let reads = Arc::new(SettingsReads {
+        home: home.path().to_owned(),
+        env: Arc::clone(&env),
+        is_only_for_chats: manner.is_only_for_chats,
+        has_idle_exit: idle_exit,
+        window,
+    });
+    if let Some(exit_code) = end_without_hooks(from_python.hooks_path, &reads).await {
+        return Ok(exit_code);
+    }
     let host = Host::new(&home, config.is_standalone(), |name| env.get(name));
     if let Some(exit_code) = make_room(host.clone(), &home, manner, &mut interrupts).await? {
         return Ok(exit_code);
@@ -354,16 +378,10 @@ async fn serve(
     // Not before the plugins: one of them can take all the time that it wants, and until then SIGTERM has to end the
     // process.
     let signals = Signals::listen(interrupts, from_python.signals).map_err(Problem::Signals)?;
-    let supervisor = control::supervisor(|name| env.get(name));
-    // Whoever watches this gateway starts it again when it ends, so it must stay.
-    let window = config
-        .idle_exit()
-        .filter(|_| idle_exit && supervisor.is_none());
+    reads.at(Moment::Variables).await;
+    reads.at(Moment::Log).await;
     let llm = Arc::new(LlmClient::new()?);
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-        .await
-        .map_err(Problem::Port)?;
-    let address = listener.local_addr().map_err(Problem::Port)?.to_string();
+    let (listener, address) = listen().await.map_err(Problem::Port)?;
 
     let ownership = Ownership::claim(&home)?;
     ownership.announce_the_start();
@@ -387,6 +405,7 @@ async fn serve(
     if idle_exit {
         announce_idle_exit(supervisor, window);
     }
+    reads.at(Moment::Runtime).await;
     let storage = open_storage(&home, &config, &ownership).await?;
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
@@ -406,11 +425,9 @@ async fn serve(
         used: Notify::new(),
         refused: Mutex::default(),
         ending: OnceLock::new(),
-        patience: Patience {
-            drain: config.drain_time(),
-            restart_warning: config.restart_warning_time(),
-            longest_silence: config.longest_silence(),
-        },
+        runtime_ready: SetOnce::new(),
+        reads,
+        patience: Patience::of(&config),
         drain: CancellationToken::new(),
         halt: Arc::default(),
         hang_up: CancellationToken::new(),
@@ -420,6 +437,23 @@ async fn serve(
     gateway
         .run(listener, role, requests, window, plugins, from_python.ends)
         .await
+}
+
+/// The exit code when nobody can use the folder of the hooks.
+async fn end_without_hooks(
+    checked: Option<oneshot::Receiver<Result<(), ferrmes_plugins::PluginError>>>,
+    reads: &Arc<SettingsReads>,
+) -> Option<u8> {
+    let error = checked?.await.ok()?.err()?;
+    reads.at(Moment::Variables).await;
+    host::banner();
+    Some(end_by_python(PythonEnd::Failure(error)).await)
+}
+
+async fn listen() -> io::Result<(TcpListener, String)> {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+    let address = listener.local_addr()?.to_string();
+    Ok((listener, address))
 }
 
 fn open_gateway_log(
@@ -556,6 +590,28 @@ fn decline(declined: &Declined) -> u8 {
     declined.exit_code
 }
 
+fn begin_plugins(
+    (shown_home, named_home): (Option<PathBuf>, Option<PathBuf>),
+    home: &ProfileHome,
+    env: &Environment,
+    log_level: u8,
+    is_managed: bool,
+) -> Result<(Search, plugins::FromPython), PythonError> {
+    // Beside the other work, because Python needs some time. As in Hermes, the lines of the plugins come before the ones
+    // of the gateway.
+    let check_hooks_path = !is_managed && home.path().join("hooks").is_file();
+    Search::begin(
+        shown_home.unwrap_or_else(|| home.path().to_owned()),
+        named_home,
+        Variables {
+            built_in: env.get("HERMES_BUNDLED_PLUGINS").map(Into::into),
+            safe_mode: env.get("HERMES_SAFE_MODE"),
+        },
+        log_level,
+        check_hooks_path,
+    )
+}
+
 impl Gateway {
     /// Serves the home until the gateway has to stop. Returns the exit code.
     async fn run(
@@ -567,7 +623,7 @@ impl Gateway {
         plugins: Arc<Plugins>,
         mut python_ends: UnboundedReceiver<PythonEnd>,
     ) -> Result<u8, Problem> {
-        let control = match ControlSocket::open(&self.home).await {
+        let mut control = match ControlSocket::open(&self.home).await {
             Ok(control) => control,
             Err(error) => {
                 self.ownership
@@ -579,22 +635,12 @@ impl Gateway {
         if let Some(role) = &mut role {
             role.serve(self.home.name());
         }
-        let clients =
-            server::router(Arc::clone(&self)).into_make_service_with_connect_info::<SocketAddr>();
-        let server = axum::serve(listener, clients)
-            .with_graceful_shutdown(self.hang_up.clone().cancelled_owned());
-        tokio::spawn(async move {
-            if let Err(error) = server.await {
-                tracing::error!(target: "gateway.run", "The network port failed: {error}");
-            }
-        });
+        let server = server::start(Arc::clone(&self), Arc::clone(&plugins), listener);
         crate::startup_watchdog::disarm();
         let (ready, is_ready) = oneshot::channel();
         let state = tokio::spawn(Arc::clone(&self).keep_the_state(ready));
-        tokio::spawn(disk::keep_reserve(
-            self.home.path().to_owned(),
-            self.hang_up.clone(),
-        ));
+        tokio::spawn(Arc::clone(&self).keep_house());
+        self.reads.at(Moment::Listening).await;
         self.say_that_it_starts();
         let hook_events = TaskTracker::new();
         let loop_guard = LoopGuard::new(&self);
@@ -602,11 +648,17 @@ impl Gateway {
             (Arc::clone(&plugins), hook_events.clone(), Arc::clone(&self));
         let guard = Arc::clone(&loop_guard);
         tokio::task::spawn_blocking(move || {
+            gateway.reads.now(Moment::Starting);
             guard.start(&start, gateway.loop_limits);
             // Python keeps the function until the process ends.
             let channels = Arc::downgrade(&gateway);
             let count_channels = move || channels.upgrade().map_or(0, |gateway| gateway.channels());
-            start.start(&events, || gateway.end_the_start(is_ready), count_channels);
+            start.start(
+                &events,
+                || gateway.write_started_state(is_ready),
+                || gateway.publish_runtime_ready(),
+                count_channels,
+            );
         });
 
         let mut python_end = None;
@@ -619,8 +671,9 @@ impl Gateway {
                     Ending::Python
                 }
             };
+            python_gate::wait().await;
             loop_guard.begin_the_stop(&plugins);
-            let mut stopped = pin!(self.stop(ending));
+            let mut stopped = pin!(self.stop(ending, server));
             loop {
                 tokio::select! {
                     () = &mut stopped => break,
@@ -637,7 +690,7 @@ impl Gateway {
             never = control.serve(&self, &plugins) => never,
             () = end => {}
         }
-        drop(control);
+        control.stop_accepting();
         let wants_restart = self.ownership.wants_restart();
         let was_unexpected = requests.was_unexpected() && !wants_restart;
         let last_state = if was_unexpected {
@@ -658,11 +711,34 @@ impl Gateway {
         // As in Hermes, a handler of an event that runs now holds up the end of the process, and can change the exit code.
         hook_events.close();
         hook_events.wait().await;
+        // The Unix server in Hermes waits for its open control connections before post-teardown cleanup begins.
+        // A client that gives up reading a reload does not cancel the unload callback or close the server's writer.
+        let settled = control.wait_for_connections();
+        tokio::pin!(settled);
+        loop {
+            tokio::select! {
+                () = &mut settled => break,
+                _ = requests.next() => {}
+            }
+        }
         self.ownership.remove_process();
         if let Some(end) = python_end.or_else(|| python_ends.try_recv().ok()) {
             return Ok(end_by_python(end).await);
         }
         Ok(exit_code(wants_restart, was_unexpected))
+    }
+
+    /// The work beside the chats. It begins when the start is over.
+    async fn keep_house(self: Arc<Self>) {
+        tokio::select! {
+            () = self.drain.cancelled() => return,
+            () = self.runtime_ready.wait() => {}
+        }
+        let reads = Arc::clone(&self.reads);
+        tokio::join!(
+            Arc::clone(&reads).go_on(self.drain.clone()),
+            disk::keep_reserve(reads, self.hang_up.clone())
+        );
     }
 
     fn say_that_it_starts(&self) {
@@ -690,12 +766,28 @@ impl Gateway {
         status
     }
 
-    /// Lets [`Self::keep_the_state`] write that the gateway is ready, and waits for it. Returns false when the gateway
-    /// stops already.
-    fn end_the_start(&self, is_ready: oneshot::Receiver<()>) -> bool {
+    /// The state file says `running` before hooks receive `gateway:startup`. The session listener does not yet admit
+    /// clients at that point.
+    fn write_started_state(&self, is_ready: oneshot::Receiver<()>) -> bool {
         self.ownership.end_the_start();
         self.turns_changed.notify_one();
         is_ready.blocking_recv().is_ok() && !self.drain.is_cancelled()
+    }
+
+    fn publish_runtime_ready(&self) {
+        if !self.drain.is_cancelled() {
+            self.runtime_ready.set(()).ok();
+        }
+    }
+
+    fn runtime_state(&self) -> &'static str {
+        if self.ending.get().is_some() {
+            "draining"
+        } else if self.runtime_ready.initialized() {
+            "ready"
+        } else {
+            "starting"
+        }
     }
 
     /// Writes the state file when a turn begins or ends, and each minute, until the connections end. A gateway
@@ -936,6 +1028,7 @@ impl Gateway {
             tokio::select! {
                 biased;
                 asked = requests.first() => match asked {
+                    Asked::Stop if requests.is_takeover() => return Ending::Takeover,
                     Asked::Stop => return Ending::Signal,
                     Asked::Restart if began.is_none() => {
                         began = Some(Instant::now());
@@ -1013,6 +1106,7 @@ impl Gateway {
         let Some(window) = window else {
             return std::future::pending().await;
         };
+        self.runtime_ready.wait().await;
         loop {
             tokio::select! {
                 () = self.used.notified() => {}
@@ -1037,7 +1131,7 @@ impl Gateway {
     }
 
     /// Gives the turns some time, ends them, lets the clients see how they ended, and closes the connections.
-    async fn stop(&self, ending: Ending) {
+    async fn stop(&self, ending: Ending, server: impl Future<Output = ()>) {
         let began = Instant::now();
         if let Some(reason) = ending.exit_reason() {
             tracing::info!(target: "gateway.run", "Exiting: {reason}; the next client starts a fresh gateway");
@@ -1048,11 +1142,19 @@ impl Gateway {
             ""
         };
         tracing::info!(target: "gateway.run", "Stopping gateway{what_for}...");
+        // Hermes reads the settings for the message about its stop. A gateway that another one replaces sends none.
+        let sends_a_message = !matches!(ending, Ending::Takeover);
         self.ending.get_or_init(|| ending);
         self.drain.cancel();
         self.ownership.drain();
         self.turns_changed.notify_one();
         self.turns.close();
+        if sends_a_message {
+            // A new file gets its copy from Python, which a plugin can hold.
+            tokio::time::timeout(TIME_TO_WRITE, self.reads.at(Moment::Stop))
+                .await
+                .ok();
+        }
         // Hermes looks at the turns after the wait, and not at how the wait ended.
         tokio::time::timeout(self.patience.drain, self.turns_settled())
             .await
@@ -1072,9 +1174,12 @@ impl Gateway {
         self.hang_up.cancel();
         self.connections.close();
         // A client that does not close its connection does not hold up the end.
-        tokio::time::timeout(TIME_TO_SAY_GOODBYE, self.connections.wait())
-            .await
-            .ok();
+        tokio::time::timeout(TIME_TO_SAY_GOODBYE, async {
+            self.connections.wait().await;
+            server.await;
+        })
+        .await
+        .ok();
         tracing::info!(
             target: "gateway.run",
             "Gateway stopped (total teardown {:.2}s)",

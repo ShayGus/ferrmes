@@ -7,22 +7,30 @@ use std::{
 };
 
 use axum::{
-    Router,
+    Json, Router,
     extract::{
-        ConnectInfo, State, WebSocketUpgrade,
+        ConnectInfo, Request as HttpRequest, State, WebSocketUpgrade,
         ws::{CloseCode, CloseFrame, Message, WebSocket, close_code},
     },
     http::{HeaderMap, StatusCode, header},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
+    serve::{IncomingStream, Listener as AxumListener},
 };
 use futures_util::{Sink, SinkExt, StreamExt, stream::SplitStream};
-use tokio::{sync::mpsc, time::timeout};
+use tokio::{
+    net::{TcpListener, TcpStream},
+    sync::mpsc,
+    time::timeout,
+};
 use tokio_util::sync::CancellationToken;
 
 use super::{
     Gateway, TIME_TO_SAY_GOODBYE,
     outbox::Outbox,
+    plugins::Plugins,
+    python_gate,
     rpc::{Client, Refusal, Request},
     wire::PROTOCOL,
 };
@@ -38,15 +46,104 @@ const MOST_URGENT_REQUESTS: usize = 8;
 /// When there is no room for a request in this time, the gateway ends the connection, as Hermes does.
 const LONGEST_WAIT_FOR_ROOM: Duration = Duration::from_secs(60);
 
-pub(super) fn router(gateway: Arc<Gateway>) -> Router {
+struct Listener(TcpListener);
+
+impl AxumListener for Listener {
+    type Io = python_gate::Stream<TcpStream>;
+    type Addr = SocketAddr;
+
+    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
+        let (stream, address) = AxumListener::accept(&mut self.0).await;
+        (python_gate::Stream::new(stream), address)
+    }
+
+    fn local_addr(&self) -> std::io::Result<Self::Addr> {
+        self.0.local_addr()
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Peer(SocketAddr);
+
+impl axum::extract::connect_info::Connected<IncomingStream<'_, Listener>> for Peer {
+    fn connect_info(stream: IncomingStream<'_, Listener>) -> Self {
+        Self(*stream.remote_addr())
+    }
+}
+
+pub(super) fn start(
+    gateway: Arc<Gateway>,
+    plugins: Arc<Plugins>,
+    listener: TcpListener,
+) -> impl Future<Output = ()> {
+    let shutdown = gateway.hang_up.clone().cancelled_owned();
+    let clients = router(gateway, plugins).into_make_service_with_connect_info::<Peer>();
+    let server = axum::serve(Listener(listener), clients).with_graceful_shutdown(shutdown);
+    let task = tokio::spawn(async move {
+        if let Err(error) = server.await {
+            tracing::error!(target: "gateway.run", "The network port failed: {error}");
+        }
+    });
+    async move {
+        if let Err(error) = task.await {
+            tracing::error!(target: "gateway.run", "HTTP server task failed: {error}");
+        }
+    }
+}
+
+fn router(gateway: Arc<Gateway>, plugins: Arc<Plugins>) -> Router {
     Router::new()
         .route("/api/ws", get(connect))
+        .layer(middleware::from_fn_with_state(
+            (Arc::clone(&gateway), plugins),
+            admit,
+        ))
         .with_state(gateway)
+}
+
+async fn admit(
+    State((gateway, plugins)): State<(Arc<Gateway>, Arc<Plugins>)>,
+    request: HttpRequest,
+    next: Next,
+) -> Response {
+    let websocket = request
+        .headers()
+        .get(header::UPGRADE)
+        .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"websocket"));
+    let state = gateway.runtime_state();
+    if state != "ready" {
+        return if websocket {
+            StatusCode::FORBIDDEN.into_response()
+        } else {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({"error": "gateway_not_ready", "state": state})),
+            )
+                .into_response()
+        };
+    }
+    if !websocket {
+        gateway.used.notify_one();
+        if request.method() == axum::http::Method::GET && request.uri().path() == "/api/status" {
+            // Uvicorn cancels a status reader still waiting on the plugin manager after its graceful shutdown window.
+            let shutdown = async {
+                gateway.hang_up.cancelled().await;
+                tokio::time::sleep(TIME_TO_SAY_GOODBYE).await;
+            };
+            tokio::select! {
+                () = plugins.wait_for_reloads() => {}
+                () = shutdown => {
+                    return (StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error").into_response();
+                }
+            }
+        }
+    }
+    next.run(request).await
 }
 
 async fn connect(
     State(gateway): State<Arc<Gateway>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    ConnectInfo(Peer(peer)): ConnectInfo<Peer>,
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
@@ -60,7 +157,7 @@ async fn connect(
     let ticket = upgrade
         .requested_protocols()
         .find_map(|protocol| protocol.to_str().ok()?.strip_prefix(TICKET_PREFIX));
-    if gateway.drain.is_cancelled()
+    if gateway.runtime_state() != "ready"
         || is_browser
         || !is_for_us
         || !ticket.is_some_and(|ticket| gateway.tickets.redeem(ticket))

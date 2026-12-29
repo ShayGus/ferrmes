@@ -76,6 +76,8 @@ class HookRegistry:
     def __init__(self):
         self.handlers: dict[object, list[Callable]] = {}
         self.count = 0
+
+    def discover_and_load(self) -> None:
         hooks_dir = get_hermes_home() / "hooks"
         if not hooks_dir.exists():
             return
@@ -122,7 +124,9 @@ def _active() -> HookRegistry:
     key = hermes_home_key(get_hermes_home())
     registry = _BY_HOME.get(key)
     if registry is None:
-        registry = _BY_HOME[key] = HookRegistry()
+        registry = HookRegistry()
+        registry.discover_and_load()
+        _BY_HOME[key] = registry
     return registry
 
 
@@ -270,9 +274,36 @@ def _call(home: str, function: Callable[..., Coroutine], *arguments: object) -> 
         return None
 
 
+def check_hooks_path(home: str) -> None:
+    """Validate the hooks path when home initialization would find a file there."""
+    from hermes_cli.config_home import HomeInitializationError, _ensure_directory
+
+    path = Path(home)
+    token = HOME.set(home)
+    try:
+        _ensure_directory(path / "hooks", create=True, secure=True, home=path)
+    except HomeInitializationError as error:
+        # Hermes: config_load_issue and print_config_warnings. The CLI prints this before the gateway banner.
+        print("\033[33m⚠ Config issues detected in config.yaml:\033[0m\n"
+              f"  \033[31m✗\033[0m Hermes storage is unavailable: {error}\n"
+              "  \033[2mRun 'hermes doctor' for fix suggestions.\033[0m\n", file=sys.stderr, flush=True)
+        raise
+    finally:
+        HOME.reset(token)
+
+
 def load(home: str) -> int | None:
     """Loads the hooks of the home, unless they are there. Gives their number."""
-    return _call(home, _load)
+    try:
+        return _call(home, _load)
+    except NotADirectoryError as error:
+        # The gateway in Hermes loads on the main loop. Its traceback has no executor or bridge frames.
+        trace = error.__traceback__
+        while trace is not None and trace.tb_frame.f_code != _active.__code__:
+            trace = trace.tb_next
+        if trace is not None:
+            error.__traceback__ = trace
+        raise
 
 
 def emit(home: str, event_type: str, context: str) -> bool:

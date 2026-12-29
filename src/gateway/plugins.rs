@@ -1,7 +1,6 @@
 //! The plugins of the gateway, and the one Python that runs them.
 //!
-//! Python starts with the gateway and ends with its process. The threads of the gateway never wait for it, because a
-//! plugin can hold Python for a long time.
+//! Python starts with the gateway and ends with its process.
 
 use std::{
     env,
@@ -31,7 +30,7 @@ use tokio::{
 };
 use tokio_util::task::TaskTracker;
 
-use super::live_settings::LiveSettings;
+use super::{live_settings::LiveSettings, python_gate};
 use crate::logging;
 
 /// A process can start Python once.
@@ -74,6 +73,7 @@ pub(super) struct Plugins {
     home: PathBuf,
     loaded: ferrmes_plugins::Plugins,
     are_hooks_loaded: AtomicBool,
+    reloads: TaskTracker,
     ends: UnboundedSender<PythonEnd>,
 }
 
@@ -96,6 +96,7 @@ pub(super) struct FromPython {
     /// The numbers of the signals that a hook took for itself.
     pub(super) signals: UnboundedReceiver<i32>,
     pub(super) ends: UnboundedReceiver<PythonEnd>,
+    pub(super) hooks_path: Option<oneshot::Receiver<Result<(), PluginError>>>,
 }
 
 /// The variables of the start that decide which plugins load.
@@ -117,19 +118,38 @@ impl Search {
         new_home: Option<PathBuf>,
         variables: Variables,
         log_level: u8,
+        check_hooks_path: bool,
     ) -> Result<(Self, FromPython), PythonError> {
         let (sender, receiver) = oneshot::channel();
         let (signal_sender, signals) = unbounded_channel();
         let (end_sender, ends) = unbounded_channel();
+        let (checked, hooks_path) = if check_hooks_path {
+            let (send, receive) = oneshot::channel();
+            (Some(send), Some(receive))
+        } else {
+            (None, None)
+        };
         let work = move || {
             let plugins = start_python(new_home, variables, log_level).and_then(|loader| {
+                if let Some(checked) = checked {
+                    let result = loader.check_hooks_path(&home);
+                    let failed = result.is_err();
+                    drop(checked.send(result));
+                    if failed {
+                        return Err(PythonError::Ended);
+                    }
+                }
                 let loaded = loader.plugins(&home)?;
                 loader.discover_in_background(&loaded);
+                let reloads = TaskTracker::new();
+                // Status needs to wait for the currently active reloads, without preventing the next reload.
+                reloads.close();
                 Ok(Plugins {
                     loader,
                     home,
                     loaded,
                     are_hooks_loaded: AtomicBool::new(false),
+                    reloads,
                     ends: end_sender.clone(),
                 })
             });
@@ -155,7 +175,14 @@ impl Search {
             .name("python".to_owned())
             .spawn(work)
             .map_err(PythonError::Thread)?;
-        Ok((Self(receiver), FromPython { signals, ends }))
+        Ok((
+            Self(receiver),
+            FromPython {
+                signals,
+                ends,
+                hooks_path,
+            },
+        ))
     }
 
     /// Waits for the plugins. The inner error means that the gateway ends: a plugin raised what is no `Exception`, or the
@@ -190,6 +217,10 @@ impl Search {
             }
         }
     }
+}
+
+pub(super) fn live_settings() -> &'static LiveSettings {
+    &LIVE_SETTINGS
 }
 
 /// The settings of this home had no mistake a moment ago. If the file is new, a copy stays for a start that finds a mistake.
@@ -277,14 +308,14 @@ impl Plugins {
     }
 
     /// The last look for plugins, then the hooks and their first event. The gateway serves its clients already. `events`
-    /// has an entry as long as handlers run. `end_the_start` runs when the hooks are there, and says if the gateway goes on.
-    /// `count_channels` gives the number of channels of the gateway, also after the start.
+    /// has an entry as long as handlers run. Runtime admission opens only after `gateway:startup` finishes.
     ///
     /// Hermes: `_start_recover_previous_run` and `_start_post_connect_services` in `gateway/run_startup.py`.
     pub(super) fn start(
         &self,
         events: &TaskTracker,
-        end_the_start: impl FnOnce() -> bool,
+        write_started_state: impl FnOnce() -> bool,
+        publish_ready: impl FnOnce(),
         count_channels: impl Fn() -> usize + Send + Sync + 'static,
     ) {
         let found = self
@@ -300,7 +331,7 @@ impl Plugins {
             return;
         }
         // The thread of the loop reports a `SystemExit` and a `KeyboardInterrupt`.
-        if let Err(error) = self.start_hooks(events, end_the_start)
+        if let Err(error) = self.start_hooks(events, write_started_state, publish_ready)
             && !error.is_exit()
         {
             drop(self.ends.send(PythonEnd::Failure(error)));
@@ -310,13 +341,15 @@ impl Plugins {
     fn start_hooks(
         &self,
         events: &TaskTracker,
-        end_the_start: impl FnOnce() -> bool,
+        write_started_state: impl FnOnce() -> bool,
+        publish_ready: impl FnOnce(),
     ) -> Result<(), PluginError> {
-        let Some(count) = self.loader.load_hooks(&self.home)? else {
+        let Some(count) = python_gate::with_hook_import(|| self.loader.load_hooks(&self.home))?
+        else {
             return Ok(());
         };
         self.are_hooks_loaded.store(true, Ordering::Release);
-        if !end_the_start() {
+        if !write_started_state() {
             return Ok(());
         }
         let _running = events.token();
@@ -331,6 +364,7 @@ impl Plugins {
         }
         if goes_on {
             tracing::info!(target: "gateway.run", "Press Ctrl+C to stop");
+            publish_ready();
         }
         Ok(())
     }
@@ -361,6 +395,10 @@ impl Plugins {
         self.loaded.discover(false)
     }
 
+    pub(super) async fn wait_for_reloads(&self) {
+        self.reloads.wait().await;
+    }
+
     /// Loads the plugins again, and returns what the control socket answers, or the text of the error. `parameters` is
     /// the JSON of a map, and `connection` the number of the socket that they came from. Nothing means that the client gets
     /// no answer: a plugin raised what is no `Exception`, and some of those errors end the gateway. `channels` is the
@@ -371,6 +409,7 @@ impl Plugins {
         channels: usize,
         connection: i32,
     ) -> Option<Result<Box<RawValue>, String>> {
+        let _reloading = self.reloads.token();
         match self.loader.reload(&self.home, parameters, channels) {
             Ok(answer) => {
                 Some(answer.and_then(|text| {
@@ -412,6 +451,8 @@ pub fn end_gateway(code: u8) -> ! {
             time = longer;
         }
     }
+    // Hermes cannot run its exit helpers while native plugin code still owns the interpreter lock.
+    ferrmes_python_sys::wait_for_gil();
     logging::close();
     ferrmes_python_sys::exit_now(code)
 }

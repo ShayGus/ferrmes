@@ -31,13 +31,17 @@ use tokio::{
     net::{UnixListener, UnixStream},
 };
 
+use tokio_util::task::TaskTracker;
+
 use super::{
     Gateway, Identity,
     home::ProfileHome,
     ids::{InstanceId, ProfileId},
     ownership::replace_file,
     plugins::Plugins,
-    privacy, tickets,
+    privacy, python_gate,
+    settings_reads::Moment,
+    tickets,
     wire::AUTHORITY_EPOCH,
 };
 
@@ -73,7 +77,8 @@ pub(crate) struct ControlError {
 
 /// The open socket and its files. The files are removed when this value is dropped.
 pub(super) struct ControlSocket {
-    listener: UnixListener,
+    listener: Option<UnixListener>,
+    connections: TaskTracker,
     files: Vec<PathBuf>,
     /// The folder of a socket that is not in the home.
     _folder: Option<TempDir>,
@@ -98,7 +103,8 @@ impl ControlSocket {
                 Ok(listener) => {
                     say_where(&direct);
                     return Ok(Self {
-                        listener,
+                        listener: Some(listener),
+                        connections: TaskTracker::new(),
                         files: vec![direct],
                         _folder: None,
                     });
@@ -157,7 +163,8 @@ impl ControlSocket {
         let listener = listen(&path).await?;
         say_where(&path);
         let mut socket = Self {
-            listener,
+            listener: Some(listener),
+            connections: TaskTracker::new(),
             files: vec![path.clone()],
             _folder: new_folder,
         };
@@ -168,11 +175,15 @@ impl ControlSocket {
 
     /// Answers requests until the future is dropped.
     pub(super) async fn serve(&self, gateway: &Arc<Gateway>, plugins: &Arc<Plugins>) -> ! {
+        let listener = match &self.listener {
+            Some(listener) => listener,
+            None => std::future::pending().await,
+        };
         loop {
-            match self.listener.accept().await {
+            match listener.accept().await {
                 Ok((stream, _)) => {
                     let (gateway, plugins) = (Arc::clone(gateway), Arc::clone(plugins));
-                    tokio::spawn(async move {
+                    self.connections.spawn(async move {
                         // As in Hermes, a client that is slow or goes away gets no line in the log.
                         converse(stream, gateway, plugins).await.ok();
                     });
@@ -184,6 +195,15 @@ impl ControlSocket {
                 }
             }
         }
+    }
+
+    pub(super) fn stop_accepting(&mut self) {
+        self.listener.take();
+        self.connections.close();
+    }
+
+    pub(super) async fn wait_for_connections(&self) {
+        self.connections.wait().await;
     }
 }
 
@@ -356,6 +376,7 @@ async fn converse(
     if stream.peer_cred()?.uid() != rustix::process::getuid().as_raw() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
+    python_gate::wait().await;
     let mut line = Vec::new();
     let mut reader = BufReader::new((&mut stream).take(LONGEST_REQUEST + 1));
     tokio::time::timeout(TIMEOUT, reader.read_until(b'\n', &mut line)).await??;
@@ -365,10 +386,12 @@ async fn converse(
     }
     // The check of the home can ask the system about its accounts, and a plugin takes all the time that it wants. So the
     // answer has no time limit, as in Hermes.
+    python_gate::wait().await;
     let connection = stream.as_raw_fd();
     let answered =
         tokio::task::spawn_blocking(move || answer(&gateway, &plugins, connection, &line));
     if let Some(mut reply) = answered.await? {
+        python_gate::wait().await;
         reply.push('\n');
         tokio::time::timeout(TIMEOUT, stream.write_all(reply.as_bytes())).await??;
     }
@@ -435,6 +458,12 @@ impl fmt::Display for Reply<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&serde_json::to_string(self).map_err(|_| fmt::Error)?)
     }
+}
+
+/// The answer about the plugins. It says no for a home of another gateway.
+#[derive(Deserialize)]
+struct Reload {
+    reloaded: bool,
 }
 
 /// Why a request has no result.
@@ -506,7 +535,11 @@ fn handle(
         Some("reload-plugins") => {
             let params = params.map_or_else(|| "{}".to_owned(), Value::to_string);
             let answer = plugins.reload(&params, gateway.channels(), connection);
-            return Ok(answer.ok_or(Failure::Unanswered)??);
+            let answer = answer.ok_or(Failure::Unanswered)??;
+            if serde_json::from_str(answer.get()).is_ok_and(|Reload { reloaded }| reloaded) {
+                gateway.reads.now(Moment::Reload);
+            }
+            return Ok(answer);
         }
         _ => {
             return Err(Failure::Problem(Request::from_iter([
@@ -566,16 +599,15 @@ fn identify(gateway: &Gateway) -> Value {
     if gateway.is_only_for_chats {
         identity["sessions_only"] = true.into();
     }
-    match gateway.ending.get() {
-        None => {
-            identity["state"] = "ready".into();
-            identity["capabilities"] = json!(["session-authority-v1"]);
-        }
-        Some(ending) => {
-            identity["state"] = "draining".into();
-            identity["capabilities"] = json!([]);
-            identity["drain_reason"] = ending.drain_reason().into();
-        }
+    let state = gateway.runtime_state();
+    identity["state"] = state.into();
+    identity["capabilities"] = if state == "ready" {
+        json!(["session-authority-v1"])
+    } else {
+        json!([])
+    };
+    if let Some(reason) = gateway.ending.get().and_then(super::Ending::drain_reason) {
+        identity["drain_reason"] = reason.into();
     }
     identity
 }
@@ -849,7 +881,8 @@ mod tests {
                     assert_eq!(mode(path.parent().unwrap()), ONLY_OWNER_FOLDER);
                     assert_eq!(mode(&pointer), ONLY_OWNER);
                     let mut client = UnixStream::connect(&path).await.unwrap();
-                    let (mut accepted, _) = socket.listener.accept().await.unwrap();
+                    let (mut accepted, _) =
+                        socket.listener.as_ref().unwrap().accept().await.unwrap();
                     client.write_all(b"private").await.unwrap();
                     let mut message = [0; 7];
                     accepted.read_exact(&mut message).await.unwrap();

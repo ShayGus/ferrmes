@@ -19,6 +19,7 @@
     gateway_oracle.py HERMES CASES hooks [PART OF A NAME]       starts gateways with hooks in their homes
     gateway_oracle.py HERMES CASES rights [PART OF A NAME]      starts gateways with a plugin that asks for a right
     gateway_oracle.py HERMES CASES looks                        reads config.yaml again and again, with a clock of its own
+    gateway_oracle.py HERMES CASES minutes [PART OF A NAME]     counts the warnings of a gateway without work
 
 HERMES is the Hermes source directory. See test-kit/README.md, "Answers for the gateway in Rust",
 for the test environment and how to save a complete set of answers.
@@ -1291,6 +1292,8 @@ def lines_of_plugins(text, loggers, counts=False):
         if one.startswith("Last-known-good backup "):
             # Before it has a log, Hermes prints this each time when a part of it reads the settings.
             counts = False
+        if "Config issues detected in config.yaml" in one:
+            counts = is_stderr  # the text above it was such a warning
         if one.startswith("Thread 0x"):
             # The other threads are not the same in ferrmes. An empty line is above each one.
             is_known = False
@@ -1339,9 +1342,25 @@ def copies_of_the_settings(home, case):
     rights = lambda path: oct(path.stat().st_mode & 0o707) if case["copies"] == "with rights" else ""
     files = [[str(path.relative_to(home)) if path.name in old else "a new copy", rights(path),
               path.read_text().splitlines()[-1]] for path in found if ".corrupt." not in path.name]
-    # Hermes warns each time when a part of it reads the settings. It has more of these parts than ferrmes.
+    # How often each one comes depends on the age of the file, see `warnings_by_moment`.
     warnings = re.findall(r"WARNING hermes_cli\.config_backups: (.* is unreadable):", (home / "logs" / "agent.log").read_text())
     return {"files": sorted(files), "warnings": sorted({line.replace(str(home), "HOME") for line in warnings})}
+
+
+DAMAGED_COPY = "WARNING hermes_cli.config_backups: Last-known-good backup"
+
+
+def warnings_by_moment(home):
+    """How many warnings about a damaged copy the log has before each of these lines, and after the last one that is there.
+    Almost each part of Hermes reads `config.yaml` for itself, and each of these reads warns."""
+    moments = [*START_LINES[:3], "INFO gateway.run: Stopping gateway"]
+    counts = [0]
+    for line in (home / "logs" / "agent.log").read_text().splitlines():
+        if len(counts) <= len(moments) and moments[len(counts) - 1] in line:
+            counts.append(0)
+        elif DAMAGED_COPY in line:
+            counts[-1] += 1
+    return counts
 
 
 def in_plugins(cases):
@@ -1394,6 +1413,8 @@ def in_plugins(cases):
                         reply = run.without_names(json.dumps(run.request(request)))
                         # The JSON library of Rust cannot read half of a surrogate pair.
                         answers.append(json.loads(reply.replace("\\ud83d", HALF_OF_A_PAIR)))
+                    if "warnings" in case:
+                        time.sleep(4)  # the first reads after the start, and those of the last request
                     if not case.get("ends_after_it"):
                         run.process.send_signal(signal.SIGTERM)
                 exit_code = run.process.wait(PATIENCE)
@@ -1424,17 +1445,59 @@ def in_plugins(cases):
                 found["watchdog"] = of_the_watchdog(run.home)
             if "copies" in case:
                 found["copies"] = copies_of_the_settings(run.home, case)
+            if "warnings" in case:
+                found["warnings"] = warnings_by_moment(run.home)
             return found
 
     return at_the_same_time(answer, cases)
 
 
+def in_minutes(cases):
+    """Counts the warnings about a damaged copy that a gateway without work writes after its start, until each of these
+    seconds. With `edits`, it gets a new `config.yaml` after the count of that second."""
+    WORK.mkdir(parents=True, exist_ok=True)
+
+    def answer(case):
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            empty = Path(folder) / "no-plugins"
+            empty.mkdir()
+            run = Run(Path(folder), {**case, "env": {"HERMES_BUNDLED_PLUGINS": str(empty)}})
+            log = run.home / "logs" / "agent.log"
+            try:
+                run.wait_until_ready()
+                while START_LINES[2] not in log.read_text():
+                    time.sleep(0.1)
+                begin, counts = time.monotonic(), []
+                for second in case["seconds"]:
+                    time.sleep(max(0, begin + second - time.monotonic()))
+                    counts.append(log.read_text().split(START_LINES[2])[1].count(DAMAGED_COPY))
+                    if text := case.get("edits", {}).get(str(second)):
+                        (run.home / "config.yaml").write_text(text)
+            finally:
+                end_all(folder)
+            return {"name": case["name"], "warnings": counts}
+
+    return at_the_same_time(answer, cases)
+
+
 def in_looks(cases):
-    """Reads `config.yaml` in the two ways of a gateway: for its plugins, and for the rest. The age of the file is that of the case."""
+    """Reads `config.yaml` in the three ways of a gateway: for its plugins, for the skills, and for the rest. Counts the
+    warnings of each about a damaged copy. The age of the file is that of the case."""
     sys.path.insert(0, HERMES)
+    import logging
+
     from hermes_cli import config, config_backups
-    from hermes_cli.config_effective import load_user_config_effective
+    from hermes_cli.config_effective import load_user_config_effective, load_user_config_raw_last_good
     from utils import files
+
+    warnings = []
+    counter = logging.Handler()
+    counter.emit = warnings.append
+    config_backups.logger.addHandler(counter)
+
+    def count(read):
+        warnings.clear()
+        return read(), len(warnings)
 
     os.environ["HERMES_MANAGED_DIR"] = os.devnull
     clock, seconds = SimpleNamespace(), iter(range(100, 1000))
@@ -1460,10 +1523,13 @@ def in_looks(cases):
                         os.utime(path, (number, number))
                 last = path.stat().st_ctime_ns if path.exists() else 0
                 clock.time_ns = lambda last=last, look=look: last + look["age"] * 10**9
-                plugins = config.load_config().get("plugins") or {}
-                load_user_config_effective()
-                newest = max(copies.iterdir(), default=None)
-                looks.append({"enabled": plugins.get("enabled"), "newest_copy": newest and newest.read_text()})
+                settings, of_plugins = count(config.load_config)
+                _, of_others = count(load_user_config_effective)
+                _, of_skills = count(load_user_config_raw_last_good)
+                newest = max((copy for copy in copies.iterdir() if ".good." in copy.name), default=None)
+                looks.append({"enabled": (settings.get("plugins") or {}).get("enabled"),
+                              "newest_copy": newest and newest.read_text(),
+                              "warnings": {"plugins": of_plugins, "others": of_others, "skills": of_skills}})
             return {"name": case["name"], "looks": looks}
 
     return [answer(case) for case in cases]
@@ -1824,6 +1890,7 @@ PARTS = {
     "hooks": in_plugins,
     "rights": in_plugins,
     "looks": in_looks,
+    "minutes": in_minutes,
 }
 # A shell that starts this script in the background lets it ignore Ctrl-C, and Hermes would inherit that.
 signal.signal(signal.SIGINT, signal.default_int_handler)

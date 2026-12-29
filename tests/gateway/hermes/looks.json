@@ -6,21 +6,41 @@
         "enabled": [
           "one"
         ],
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": [
           "one"
         ],
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": null,
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": null,
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       }
     ]
   },
@@ -31,13 +51,23 @@
         "enabled": [
           "one"
         ],
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": [
           "one"
         ],
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       }
     ]
   },
@@ -46,11 +76,21 @@
     "looks": [
       {
         "enabled": null,
-        "newest_copy": "one\n"
+        "newest_copy": "one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": null,
-        "newest_copy": "one\n"
+        "newest_copy": "one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       }
     ]
   },
@@ -61,11 +101,21 @@
         "enabled": [
           "one"
         ],
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": null,
-        "newest_copy": "- two\n"
+        "newest_copy": "- two\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       }
     ]
   },
@@ -76,25 +126,45 @@
         "enabled": [
           "one"
         ],
-        "newest_copy": "plugins: {enabled: [one]}\n"
+        "newest_copy": "plugins: {enabled: [one]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": [
           "one"
         ],
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": [
           "one"
         ],
-        "newest_copy": "plugins: {enabled: [one]}\n"
+        "newest_copy": "plugins: {enabled: [one]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": [
           "one"
         ],
-        "newest_copy": "plugins: {enabled: [one]}\n"
+        "newest_copy": "plugins: {enabled: [one]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       }
     ]
   },
@@ -105,19 +175,34 @@
         "enabled": [
           "one"
         ],
-        "newest_copy": "plugins: {enabled: [one]}\n"
+        "newest_copy": "plugins: {enabled: [one]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": [
           "one"
         ],
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": [
           "two"
         ],
-        "newest_copy": "plugins: {enabled: [two]}\n"
+        "newest_copy": "plugins: {enabled: [two]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       }
     ]
   },
@@ -126,11 +211,21 @@
     "looks": [
       {
         "enabled": null,
-        "newest_copy": "plugins: {enabled: [one]}\n"
+        "newest_copy": "plugins: {enabled: [one]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": null,
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       }
     ]
   },
@@ -141,15 +236,30 @@
         "enabled": [
           "one"
         ],
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": null,
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": null,
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       }
     ]
   },
@@ -160,13 +270,23 @@
         "enabled": [
           "one"
         ],
-        "newest_copy": "plugins: {enabled: [one]}\n"
+        "newest_copy": "plugins: {enabled: [one]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": [
           "one"
         ],
-        "newest_copy": "plugins: {enabled: [one]}\n"
+        "newest_copy": "plugins: {enabled: [one]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       }
     ]
   },
@@ -177,19 +297,34 @@
         "enabled": [
           "one"
         ],
-        "newest_copy": "plugins: {enabled: [one]}\n"
+        "newest_copy": "plugins: {enabled: [one]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": [
           "one"
         ],
-        "newest_copy": "plugins: {enabled: [one]}\n"
+        "newest_copy": "plugins: {enabled: [one]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": [
           "one"
         ],
-        "newest_copy": "plugins: {enabled: [one]}\n"
+        "newest_copy": "plugins: {enabled: [one]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       }
     ]
   },
@@ -200,11 +335,255 @@
         "enabled": [
           "one"
         ],
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       },
       {
         "enabled": null,
-        "newest_copy": "- one\n"
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "a mistake that somebody wrote just now, and a damaged copy",
+    "looks": [
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 1,
+          "others": 1,
+          "skills": 1
+        }
+      },
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 1,
+          "skills": 0
+        }
+      },
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 1,
+          "others": 1,
+          "skills": 1
+        }
+      },
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 1,
+          "skills": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "a mistake that is there for some time, and a damaged copy",
+    "looks": [
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 1,
+          "others": 1,
+          "skills": 1
+        }
+      },
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 1,
+          "skills": 0
+        }
+      },
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 1,
+          "others": 1,
+          "skills": 1
+        }
+      },
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 1,
+          "skills": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "a good file between two mistakes, and a damaged copy",
+    "looks": [
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 1,
+          "others": 1,
+          "skills": 1
+        }
+      },
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "plugins: {enabled: [one]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
+      },
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "plugins: {enabled: [one]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
+      },
+      {
+        "enabled": [
+          "one"
+        ],
+        "newest_copy": "plugins: {enabled: [one]}\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "an empty file before a mistake, and a damaged copy",
+    "looks": [
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
+      },
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
+      },
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "a missing file before a mistake, and a damaged copy",
+    "looks": [
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
+      },
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 1,
+          "skills": 1
+        }
+      },
+      {
+        "enabled": null,
+        "newest_copy": "a: [\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 1,
+          "skills": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "a list before a mistake, and a damaged copy",
+    "looks": [
+      {
+        "enabled": null,
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 1,
+          "others": 0,
+          "skills": 0
+        }
+      },
+      {
+        "enabled": null,
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
+      },
+      {
+        "enabled": null,
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
+      },
+      {
+        "enabled": null,
+        "newest_copy": "- one\n",
+        "warnings": {
+          "plugins": 0,
+          "others": 0,
+          "skills": 0
+        }
       }
     ]
   }

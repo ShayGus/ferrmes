@@ -18,7 +18,7 @@ use tokio::{
     sync::mpsc::UnboundedReceiver,
 };
 
-use super::{home::ProfileHome, ownership::ProcessRecord};
+use super::{home::ProfileHome, ownership::ProcessRecord, python_gate};
 
 /// The note of `hermes gateway stop`.
 const PLANNED_STOP: &str = ".gateway-planned-stop.json";
@@ -36,6 +36,7 @@ pub(super) struct Signals {
     terminate: Signal,
     interrupt: Signal,
     restart: Signal,
+    pending: Option<&'static str>,
     /// The numbers of the signals that a hook took for itself. The gateway follows them too, as in Hermes.
     of_hooks: UnboundedReceiver<i32>,
 }
@@ -54,6 +55,7 @@ impl Signals {
             terminate: signal(SignalKind::terminate())?,
             interrupt,
             restart: signal(SignalKind::user_defined1())?,
+            pending: None,
             of_hooks,
         })
     }
@@ -61,19 +63,27 @@ impl Signals {
     /// Returns the name of the next signal.
     async fn next(&mut self) -> &'static str {
         loop {
+            if let Some(name) = self.pending {
+                // The restart timer cancels and polls this future again. Keep a received signal until Python can run.
+                python_gate::wait().await;
+                self.pending = None;
+                return name;
+            }
             let kind = tokio::select! {
                 _ = self.terminate.recv() => SignalKind::terminate(),
                 _ = self.interrupt.recv() => SignalKind::interrupt(),
                 _ = self.restart.recv() => SignalKind::user_defined1(),
                 Some(number) = self.of_hooks.recv() => SignalKind::from_raw(number),
             };
-            if kind == SignalKind::terminate() {
-                return "SIGTERM";
+            self.pending = if kind == SignalKind::terminate() {
+                Some("SIGTERM")
             } else if kind == SignalKind::interrupt() {
-                return "SIGINT";
+                Some("SIGINT")
             } else if kind == SignalKind::user_defined1() {
-                return RESTART;
-            }
+                Some(RESTART)
+            } else {
+                None
+            };
         }
     }
 }
@@ -85,6 +95,7 @@ pub(super) struct StopRequests {
     notes: Notes,
     was_planned: bool,
     was_unexpected: bool,
+    is_takeover: bool,
 }
 
 impl StopRequests {
@@ -98,6 +109,7 @@ impl StopRequests {
             },
             was_planned: false,
             was_unexpected: false,
+            is_takeover: false,
         }
     }
 
@@ -105,7 +117,10 @@ impl StopRequests {
     pub(super) async fn first(&mut self) -> Asked {
         let signal = tokio::select! {
             signal = self.signals.next() => Some(signal),
-            () = self.notes.planned_stop() => None,
+            () = self.notes.planned_stop() => {
+                python_gate::wait().await;
+                None
+            }
         };
         self.judge(signal)
     }
@@ -121,6 +136,11 @@ impl StopRequests {
         self.was_unexpected
     }
 
+    /// Whether another gateway takes the place of this one.
+    pub(super) fn is_takeover(&self) -> bool {
+        self.is_takeover
+    }
+
     fn judge(&mut self, signal: Option<&'static str>) -> Asked {
         if signal == Some(RESTART) {
             tracing::info!(
@@ -131,6 +151,7 @@ impl StopRequests {
             return Asked::Restart;
         }
         let is_takeover = self.notes.take(TAKEOVER);
+        self.is_takeover |= is_takeover;
         self.was_planned |=
             signal == Some("SIGINT") || (!is_takeover && self.notes.take(PLANNED_STOP));
         let signal = signal.unwrap_or("UNKNOWN");
@@ -312,6 +333,7 @@ mod tests {
                 notes: notes(folder.path()),
                 was_planned: false,
                 was_unexpected: false,
+                is_takeover: false,
             };
             for signal in signals {
                 requests.judge(Some(signal));
@@ -336,6 +358,7 @@ mod tests {
             notes: notes(folder.path()),
             was_planned: false,
             was_unexpected: false,
+            is_takeover: false,
         };
         requests.first().await;
         assert!(!note.exists());

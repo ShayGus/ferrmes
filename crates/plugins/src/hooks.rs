@@ -67,6 +67,19 @@ impl Loader {
         })
     }
 
+    /// Checks a suspected file at the hooks path during home initialization, before the gateway claims ownership.
+    ///
+    /// # Errors
+    ///
+    /// Returns the Python storage diagnostic if the path cannot be used as a directory.
+    pub fn check_hooks_path(&self, home: &Path) -> Result<(), PluginError> {
+        Python::attach(|python| {
+            self.hooks
+                .call_method1(python, "check_hooks_path", (home.as_os_str(),))?;
+            Ok(())
+        })
+    }
+
     /// Loads the hooks of a home and prints a line for each one. Returns how many there are, or nothing when the loop
     /// ends. The hooks of a home load once, at the latest with its first event.
     ///
