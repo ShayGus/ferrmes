@@ -140,7 +140,7 @@ async fn installs_while_it_waits(case: &str, files: &[(&str, &str)], holds_the_a
     let output = soon(command).await.unwrap().unwrap();
     let loaded_when_it_ends = home.join("loaded").exists();
     write(&home, "release", "");
-    gateway.wait_for_the_log("Press Ctrl+C to stop").await;
+    gateway.wait_for_the_start().await;
     let text = String::from_utf8(output.stdout).unwrap();
     let (_, last_lines) = text.split_once("╯\n\n").expect(&text);
     assert_eq!(

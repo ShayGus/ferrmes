@@ -133,7 +133,7 @@ async def handle(event, context):
     );
     assert_eq!(gateway.identity().await["pid"], identity["pid"]);
     write(gateway.home(), "release", "");
-    gateway.wait_for_the_log("Press Ctrl+C to stop").await;
+    gateway.wait_for_the_start().await;
     assert_eq!(gateway.identity().await["state"], "ready");
     Client::open(origin, Some(ticket), &[])
         .await
@@ -180,7 +180,7 @@ async def handle(event, context):
             expected["identify_after_release"]
         );
     }
-    gateway.wait_for_the_log("Press Ctrl+C to stop").await;
+    gateway.wait_for_the_start().await;
     gateway.send_signal(Signal::INT);
     assert_eq!(gateway.wait().await.code().unwrap(), expected["exit"]);
 }
@@ -188,7 +188,7 @@ async def handle(event, context):
 #[tokio::test]
 async fn c_code_delays_each_client_without_dropping_requests() {
     let mut gateway = start_plugin(HOLDS_PYTHON);
-    gateway.wait_for_the_log("Press Ctrl+C to stop").await;
+    gateway.wait_for_the_start().await;
     let identity = gateway.identity().await;
     let origin = identity["api_origin"].as_str().unwrap();
     let mut chat = gateway.connect().await;
@@ -222,7 +222,7 @@ async fn c_code_delays_each_client_without_dropping_requests() {
 async fn c_code_delays_sigterm_and_sigint_until_python_can_run() {
     let stopped_by = async |signal| {
         let mut gateway = start_plugin(HOLDS_PYTHON);
-        gateway.wait_for_the_log("Press Ctrl+C to stop").await;
+        gateway.wait_for_the_start().await;
         write(gateway.home(), "go", "");
         marker(&gateway, "held").await;
         gateway.send_signal(signal);
@@ -262,7 +262,7 @@ def register(ctx):
     ctx.on_unload(unload)
 ",
     );
-    gateway.wait_for_the_log("Press Ctrl+C to stop").await;
+    gateway.wait_for_the_start().await;
     let identity = gateway.identity().await;
     let origin = identity["api_origin"].as_str().unwrap();
     let mut chat = gateway.connect().await;

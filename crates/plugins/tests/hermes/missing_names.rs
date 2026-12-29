@@ -8,6 +8,24 @@ use super::{BTreeMap, LOADER, Places, Value, discover, fs, home, json, new_log, 
 
 type Finding = (PathBuf, usize, Option<String>, String);
 
+/// What the next version of the plugin has below the first one.
+const NEXT_VERSION: &str = concat!(
+    "    context.register_tool('calendar', None, None, LocalCalendar)\n",
+    "    def late(context):\n",
+    "        context.register_tool('local')\n",
+    "def inspect_calendar(module):\n",
+    "    return importlib.import_module(module)\n",
+    "importlib.import_module('hermes_cli.calendar_api')\n",
+    "from hermes_cli.config import load_config\n",
+    "from gateway.run import *\n",
+    "try:\n",
+    "    from hermes_cli.config import no_calendar_helper\n",
+    "except ModuleNotFoundError:\n",
+    "    pass\n",
+    "def unrelated(service):\n",
+    "    service.register_tool('calendar')\n",
+);
+
 /// The findings, and the lines that a user sees of them.
 fn check(source: &Path) -> (Vec<Finding>, Vec<String>) {
     let _python = LOADER.lock().unwrap();
@@ -55,26 +73,7 @@ fn a_staged_plugin_is_checked_without_running_it() {
     assert!(!staged.join("ran").exists());
 
     // Compare the next version before it replaces the installed one. No update command is needed for this contract.
-    let code = format!(
-        "{}{}",
-        files["__init__.py"],
-        concat!(
-            "    context.register_tool('calendar', None, None, LocalCalendar)\n",
-            "    def late(context):\n",
-            "        context.register_tool('local')\n",
-            "def inspect_calendar(module):\n",
-            "    return importlib.import_module(module)\n",
-            "importlib.import_module('hermes_cli.calendar_api')\n",
-            "from hermes_cli.config import load_config\n",
-            "from gateway.run import *\n",
-            "try:\n",
-            "    from hermes_cli.config import no_calendar_helper\n",
-            "except ModuleNotFoundError:\n",
-            "    pass\n",
-            "def unrelated(service):\n",
-            "    service.register_tool('calendar')\n",
-        )
-    );
+    let code = format!("{}{}", files["__init__.py"], NEXT_VERSION);
     fs::write(staged.join("__init__.py"), code).unwrap();
     let provider = format!(
         "{}from hermes_cli.config import load_config\n",
