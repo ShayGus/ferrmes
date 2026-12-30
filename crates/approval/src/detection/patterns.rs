@@ -3231,8 +3231,39 @@ pub fn detect_dangerous_command(
         description = Some(SCAN_INCOMPLETE_DESCRIPTION.to_owned());
     }
     match description {
-        Some(desc) => (true, Some(desc.clone()), Some(desc)),
+        Some(key) => {
+            let shown = display_approval_description(&key);
+            (true, Some(key), Some(shown))
+        }
         None => (false, None, None),
+    }
+}
+
+/// Converts an internal Hermes pattern key (preserved for `command_allowlist` compatibility in
+/// `config.yaml`) into the user-facing ferrmes approval description, leaving lowercase `hermes`
+/// command hints untouched.
+fn display_approval_description(key: &str) -> String {
+    match key {
+        "access to Hermes secrets (Windows path)" => {
+            "access to ferrmes secrets (Windows path)".to_owned()
+        }
+        "delete/move/wipe Hermes home or session store" => {
+            "delete/move/wipe ferrmes home or session store".to_owned()
+        }
+        "overwrite Hermes session/credential store" => {
+            "overwrite ferrmes session/credential store".to_owned()
+        }
+        "modify Hermes session store via sqlite3" => {
+            "modify ferrmes session store via sqlite3".to_owned()
+        }
+        "in-place edit of Hermes config/env" => "in-place edit of ferrmes config/env".to_owned(),
+        "in-place edit of Hermes config/env (long flag)" => {
+            "in-place edit of ferrmes config/env (long flag)".to_owned()
+        }
+        "in-place edit of Hermes config/env (perl/ruby)" => {
+            "in-place edit of ferrmes config/env (perl/ruby)".to_owned()
+        }
+        other => other.to_owned(),
     }
 }
 

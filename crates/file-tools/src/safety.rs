@@ -88,31 +88,31 @@ const UNREADABLE: &[(&str, (&str, &str))] = &[
     (
         "mcp-tokens",
         (
-            "is the Hermes MCP token directory and cannot be read directly.",
-            "is a Hermes MCP token file and cannot be read directly.",
+            "is the ferrmes MCP token directory and cannot be read directly.",
+            "is a ferrmes MCP token file and cannot be read directly.",
         ),
     ),
     (
         "browser-profile",
         (
-            "is the Hermes real-profile browser snapshot directory (copied cookies/logins) and cannot be read directly.",
-            "is inside the Hermes real-profile browser snapshot (copied cookies/logins) and cannot be read directly.",
+            "is the ferrmes real-profile browser snapshot directory (copied cookies/logins) and cannot be read directly.",
+            "is inside the ferrmes real-profile browser snapshot (copied cookies/logins) and cannot be read directly.",
         ),
     ),
     (
         "vault",
         (
-            "is the Hermes credential vault directory and cannot be read directly (secrets are filled server-side by \
+            "is the ferrmes credential vault directory and cannot be read directly (secrets are filled server-side by \
          browser_vault).",
-            "is inside the Hermes credential vault (encrypted secrets + local key) and cannot be read directly \
+            "is inside the ferrmes credential vault (encrypted secrets + local key) and cannot be read directly \
          (browser_vault resolves them server-side).",
         ),
     ),
     (
         "webapp",
         (
-            "is the Hermes Webapp sign-in directory and cannot be read directly.",
-            "is a Hermes Webapp sign-in file (the browser credential or its sign-in records) and cannot be read directly.",
+            "is the ferrmes Webapp sign-in directory and cannot be read directly.",
+            "is a ferrmes Webapp sign-in file (the browser credential or its sign-in records) and cannot be read directly.",
         ),
     ),
     ("pairing", STORE),
@@ -552,5 +552,32 @@ mod tests {
             diffs.len(),
             diffs.join("\n")
         );
+    }
+
+    #[test]
+    fn all_unreadable_refusals_have_zero_brand_leaks() {
+        let places = Places::new(Path::new("/home/testuser/.hermes"), &|var| match var {
+            "HOME" => Some("/home/testuser".to_owned()),
+            _ => None,
+        });
+        for rel in [
+            "mcp-tokens",
+            "mcp-tokens/tok.json",
+            "browser-profile",
+            "browser-profile/Cookies",
+            "vault",
+            "vault/key",
+            "webapp",
+            "webapp/auth.json",
+            "pairing",
+            "pairing/state.json",
+        ] {
+            let path = format!("/home/testuser/.hermes/{rel}");
+            let err = places.read_denied(&path).expect("expected read refusal");
+            assert!(
+                !err.contains("Hermes") && !err.to_ascii_lowercase().contains("nous"),
+                "file refusal for {rel} leaked brand: {err}"
+            );
+        }
     }
 }

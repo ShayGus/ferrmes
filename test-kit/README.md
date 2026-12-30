@@ -47,7 +47,7 @@ One file: `python3 run_files.py hermes venv-rust/bin/python out.json tests/gatew
 python3 sessions/sessions.py check $PWD/venv-rust/bin/hermes --golden sessions/golden_local_agent
 ```
 
-The system text in a recording names the kind of the computer and its Python tools. These recordings are from Linux in WSL, with `uv` and a `python3` that has no pip. On another kind of computer, record them again with Hermes: `sessions.py record $PWD/venv/bin/hermes -k NAMES --golden FOLDER`. When `sessions.py check` runs against `ferrmes` or `venv-rust`, it normalizes only `requests[*].system_and_tools.system` lines with `../brand_decisions.json` (decision `ferrmes-mma.48`), leaving tool outputs, logs, saved recordings and plain Hermes runs untouched.
+The system text in a recording names the kind of the computer and its Python tools. These recordings are from Linux in WSL, with `uv` and a `python3` that has no pip. On another kind of computer, record them again with Hermes: `sessions.py record $PWD/venv/bin/hermes -k NAMES --golden FOLDER`. When `sessions.py check` runs against `ferrmes` or an environment whose `hkit.json` configures the ferrmes gateway, it normalizes only `llm_requests[*].system_and_tools.system` lines with `../brand_decisions.json` (decision `ferrmes-mma.48`), leaving tool outputs, logs, saved recordings and plain Hermes runs untouched.
 
 ## What a gateway program must do
 

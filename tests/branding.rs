@@ -4,18 +4,22 @@
 
 use std::{collections::HashSet, fs, path::Path, process::Command};
 
+mod brand_oracle {
+    include!("common/mod.rs");
+}
+
 use ferrmes::brand::{
     AGENT_NAME, ANSI_ACCENT_256, ANSI_ACCENT_TRUECOLOR, ANSI_PRIMARY_256, ANSI_PRIMARY_TRUECOLOR,
     BANNER_HERO, BANNER_LOGO, ColorMode, DOCTOR_BOX_LINES, EMBLEM, GATEWAY_BOX, GOODBYE,
-    HELP_HEADER, PROMPT_SYMBOL, TAGLINE, TOOL_PREFIX, WELCOME, default_skin_json, resolve_skin,
-    resolve_skin_for,
+    HELP_HEADER, PROMPT_SYMBOL, TAGLINE, TOOL_PREFIX, WELCOME, default_skin_json, resolve_skin_for,
 };
+use ferrmes_approval::{DetectionEnv, detect_dangerous_command};
 use ferrmes_prompt::{
     BUILTIN_PERSONALITIES, DEFAULT_SOUL_MD, PromptBuildInput, build_system_prompt,
     ensure_default_soul_md, is_legacy_template_soul,
 };
 use ferrmes_storage::Notices;
-use ferrmes_yaml::safe_load;
+use ferrmes_yaml::{Yaml, safe_load};
 use jiff::{civil::date, tz::TimeZone};
 use serde_json::Value;
 
@@ -164,26 +168,26 @@ fn default_skin_has_forged_rust_tokens_and_zero_hermes_leaks() {
 }
 
 #[test]
-fn resolve_skin_honors_explicit_user_skin_and_rejects_traversal() {
+#[expect(
+    clippy::too_many_lines,
+    reason = "covers default, custom, all 8 built-in skins, unknown fallback, and traversal"
+)]
+fn resolve_skin_honors_explicit_user_skin_builtin_skins_and_rejects_traversal() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path();
 
     // Unset display.skin -> default Forged Rust skin
-    assert_eq!(resolve_skin(home), default_skin_json());
+    assert_eq!(resolve_skin_for(home, &Yaml::Null), default_skin_json());
 
     // Explicit user skin in skins/<name>.yaml
     fs::create_dir_all(home.join("skins")).unwrap();
-    fs::write(
-        home.join("config.yaml"),
-        "display:\n  skin: custom-copper\n",
-    )
-    .unwrap();
     fs::write(
         home.join("skins/custom-copper.yaml"),
         "name: custom-copper\ncolors:\n  banner_title: '#AA5500'\nbranding:\n  agent_name: MyCopper\n  help_header: 'Copper Help'\ntool_prefix: '|'\ncustomCSS: 'body { color: red; }'\n",
     )
     .unwrap();
-    let custom = resolve_skin(home);
+    let custom_cfg = safe_load("display:\n  skin: custom-copper\n").unwrap();
+    let custom = resolve_skin_for(home, &custom_cfg);
     assert_eq!(custom["name"], "custom-copper");
     assert_eq!(custom["colors"]["banner_title"], "#AA5500");
     assert_eq!(custom["branding"]["agent_name"], "MyCopper");
@@ -195,23 +199,88 @@ fn resolve_skin_honors_explicit_user_skin_and_rejects_traversal() {
     assert_eq!(custom["banner_logo"], BANNER_LOGO);
     assert_eq!(custom["banner_hero"], BANNER_HERO);
 
-    // Built-in skins keep their palettes while using ferrmes branding
-    for (skin_name, expected_title) in [
-        ("ares", "#C7A96B"),
-        ("mono", "#e6edf3"),
-        ("slate", "#7eb8f6"),
-        ("daylight", "#0F172A"),
-        ("warm-lightmode", "#5C3D11"),
-        ("poseidon", "#A9DFFF"),
-        ("sisyphus", "#F5F5F5"),
-        ("charizard", "#FFD39A"),
+    // Built-in skins keep their Hermes palettes, tool_prefix, non-Hermes persona art/names, and
+    // help_header while having zero Hermes or Nous Research brand leaks.
+    for (skin_name, expected_title, expected_agent, expected_prefix, expected_help, has_own_art) in [
+        (
+            "ares",
+            "#C7A96B",
+            "Ares Agent",
+            "╎",
+            "(⚔) Available Commands",
+            true,
+        ),
+        (
+            "mono",
+            "#e6edf3",
+            "ferrmes",
+            "┊",
+            "[?] Available Commands",
+            false,
+        ),
+        (
+            "slate",
+            "#7eb8f6",
+            "ferrmes",
+            "┊",
+            "❖ Available Commands",
+            false,
+        ),
+        (
+            "daylight",
+            "#0F172A",
+            "ferrmes",
+            "│",
+            "[?] Available Commands",
+            false,
+        ),
+        (
+            "warm-lightmode",
+            "#5C3D11",
+            "ferrmes",
+            "┊",
+            "❖ Available Commands",
+            false,
+        ),
+        (
+            "poseidon",
+            "#A9DFFF",
+            "Poseidon Agent",
+            "│",
+            "(Ψ) Available Commands",
+            true,
+        ),
+        (
+            "sisyphus",
+            "#F5F5F5",
+            "Sisyphus Agent",
+            "│",
+            "(◉) Available Commands",
+            true,
+        ),
+        (
+            "charizard",
+            "#FFD39A",
+            "Charizard Agent",
+            "│",
+            "(✦) Available Commands",
+            true,
+        ),
     ] {
         let cfg = safe_load(&format!("display:\n  skin: {skin_name}\n")).unwrap();
         let resolved = resolve_skin_for(home, &cfg);
         assert_eq!(resolved["name"], skin_name);
         assert_eq!(resolved["colors"]["banner_title"], expected_title);
-        assert_eq!(resolved["banner_logo"], BANNER_LOGO);
-        assert_eq!(resolved["banner_hero"], BANNER_HERO);
+        assert_eq!(resolved["branding"]["agent_name"], expected_agent);
+        assert_eq!(resolved["tool_prefix"], expected_prefix);
+        assert_eq!(resolved["help_header"], expected_help);
+        if has_own_art {
+            assert_ne!(resolved["banner_logo"], BANNER_LOGO);
+            assert_ne!(resolved["banner_hero"], BANNER_HERO);
+        } else {
+            assert_eq!(resolved["banner_logo"], BANNER_LOGO);
+            assert_eq!(resolved["banner_hero"], BANNER_HERO);
+        }
         assert_no_brand_leak(
             &format!("builtin skin {skin_name}"),
             &serde_json::to_string(&resolved).unwrap(),
@@ -223,8 +292,8 @@ fn resolve_skin_honors_explicit_user_skin_and_rejects_traversal() {
     assert_eq!(resolve_skin_for(home, &unknown_cfg), default_skin_json());
 
     // Path traversal falls back to default Forged Rust skin
-    fs::write(home.join("config.yaml"), "display:\n  skin: ../escape\n").unwrap();
-    assert_eq!(resolve_skin(home), default_skin_json());
+    let traversal_cfg = safe_load("display:\n  skin: ../escape\n").unwrap();
+    assert_eq!(resolve_skin_for(home, &traversal_cfg), default_skin_json());
 }
 
 #[test]
@@ -364,6 +433,125 @@ fn storage_notices_have_zero_brand_leaks() {
         assert_no_brand_leak(err, &notices.unsaved_at_exit(f.cause));
     }
     assert_no_brand_leak("disk_full", &notices.disk_full("Nothing saved.", None));
+}
+
+#[test]
+fn approval_descriptions_runtime_protection_and_file_refusals_have_zero_brand_leaks() {
+    let env = DetectionEnv::default();
+    for (cmd, expected_key) in [
+        (
+            "rm ~/.hermes/state.db",
+            "delete/move/wipe Hermes home or session store",
+        ),
+        (
+            "cp /tmp/x ~/.hermes/state.db",
+            "overwrite Hermes session/credential store",
+        ),
+        (
+            "sqlite3 ~/.hermes/state.db 'DELETE FROM sessions WHERE id=1'",
+            "modify Hermes session store via sqlite3",
+        ),
+        (
+            "sed -i 's/a/b/' ~/.hermes/config.yaml",
+            "in-place edit of Hermes config/env",
+        ),
+        (
+            "cat C:\\Users\\me\\AppData\\Roaming\\hermes\\.env",
+            "access to Hermes secrets (Windows path)",
+        ),
+    ] {
+        let (is_dangerous, key, desc) = detect_dangerous_command(cmd, &env);
+        assert!(is_dangerous, "expected dangerous: {cmd}");
+        assert_eq!(key.as_deref(), Some(expected_key));
+        let desc = desc.expect("description");
+        assert_no_brand_leak(&format!("approval desc for {cmd}"), &desc);
+    }
+}
+
+fn collect_non_log_strings(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::String(s) => out.push(s.clone()),
+        Value::Array(items) => {
+            for item in items {
+                collect_non_log_strings(item, out);
+            }
+        }
+        Value::Object(map) => {
+            for (k, val) in map {
+                if k != "log" && k != "logs" {
+                    collect_non_log_strings(val, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn walk_saved_fixtures(dir: &Path, out: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            walk_saved_fixtures(&path, out);
+        } else if matches!(
+            path.extension().and_then(|e| e.to_str()),
+            Some("json" | "txt" | "yaml" | "yml")
+        ) && let Ok(raw) = fs::read_to_string(&path)
+        {
+            if path.extension().and_then(|e| e.to_str()) == Some("json")
+                && let Ok(parsed) = serde_json::from_str::<Value>(&raw)
+            {
+                collect_non_log_strings(&parsed, out);
+            } else {
+                out.push(raw);
+            }
+        }
+    }
+}
+
+#[test]
+fn brand_oracle_preserves_log_fields_and_every_pair_matches_a_saved_fixture() {
+    // Log fields must never be mutated by apply_json (ferrmes-3fk).
+    let sample = serde_json::json!({
+        "stdout": "Diagnose issues with Hermes Agent setup",
+        "log": ["INFO hermes_state: Diagnose issues with Hermes Agent setup"],
+        "logs": {"agent.log": ["WARNING hermes_cli: Hermes Agent"]},
+    });
+    let branded = brand_oracle::apply_json(sample);
+    assert_eq!(branded["stdout"], "Diagnose issues with ferrmes setup");
+    assert_eq!(
+        branded["log"][0],
+        "INFO hermes_state: Diagnose issues with Hermes Agent setup"
+    );
+    assert_eq!(
+        branded["logs"]["agent.log"][0],
+        "WARNING hermes_cli: Hermes Agent"
+    );
+
+    // Every pair in brand_decisions.json must match at least one saved Hermes fixture in the repo.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut strings = Vec::new();
+    for sub in ["crates", "tests", "test-kit/sessions"] {
+        walk_saved_fixtures(&root.join(sub), &mut strings);
+    }
+    let blob = strings.join("\n");
+    let doc: Value = serde_json::from_str(include_str!("../brand_decisions.json")).unwrap();
+    let unused: Vec<&str> = doc["replacements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|pair| {
+            let from = pair[0].as_str().unwrap();
+            (!blob.contains(from)).then_some(from)
+        })
+        .collect();
+    assert!(
+        unused.is_empty(),
+        "brand_decisions.json has {} unused pair(s): {unused:?}",
+        unused.len()
+    );
 }
 
 #[test]

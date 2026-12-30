@@ -48,7 +48,7 @@ pub const TRUNCATED_COPY: &str = "The model's reply was cut off before it finish
 
 /// Exact copy for truncated tool-call arguments when `finish_reason != "length"`.
 pub const TRUNCATED_UNREPORTED_COPY: &str = "The model's action arrived cut off partway through, \
-    so Hermes didn't run it. Nothing was changed. The model didn't report hitting its output \
+    so ferrmes didn't run it. Nothing was changed. The model didn't report hitting its output \
     limit, so this was most likely a dropped connection or a provider/router cutting the reply \
     short. Send /retry; if it keeps happening, ask for the work in smaller steps.";
 

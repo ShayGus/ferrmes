@@ -54,32 +54,12 @@
       "│                    ❖ ferrmes Doctor                     │"
     ],
     [
-      "☤ WhatsApp Setup",
-      "❖ ferrmes WhatsApp Setup"
-    ],
-    [
       "☤ *Hermes Agent*\n────────────\n",
       "❖ *ferrmes*\n────────────\n"
     ],
     [
-      "'☤ Hermes Agent'",
-      "'❖ ferrmes'"
-    ],
-    [
       "(\"name\" \"hermes-agent\" \"version\" \"1.0.8\" \"vendor\" \"NousResearch\" \"support-email\" \"noreply@nousresearch.com\")",
       "(\"name\" \"ferrmes\" \"version\" \"0.1.0\" \"vendor\" \"ferrmes\")"
-    ],
-    [
-      "HermesAgent-Relay/1.0 (+https://github.com/NousResearch/hermes-agent)",
-      "ferrmes-Relay/1.0"
-    ],
-    [
-      "Hermes is not logged into Nous Portal.",
-      "ferrmes is not logged into the relay portal."
-    ],
-    [
-      "Hermes Agent — a general-purpose agent reachable over A2A.",
-      "ferrmes — a general-purpose agent reachable over A2A."
     ],
     [
       "Hermes profile '",
@@ -138,44 +118,8 @@
       "The command never ran: ferrmes could not enter its working directory "
     ],
     [
-      "the Python interpreter this Hermes runtime is running from",
-      "the Python interpreter this ferrmes runtime is running from"
-    ],
-    [
-      "the Hermes install tree (",
-      "the ferrmes install tree ("
-    ],
-    [
-      "the Hermes data directory (",
-      "the ferrmes data directory ("
-    ],
-    [
-      "Hermes itself is running as PID ",
-      "ferrmes itself is running as PID "
-    ],
-    [
-      "the parent of this Hermes process",
-      "the parent of this ferrmes process"
-    ],
-    [
-      "cannot be modified by Hermes",
-      "cannot be modified by ferrmes"
-    ],
-    [
-      "protected Hermes configuration",
-      "protected ferrmes configuration"
-    ],
-    [
-      "protected Hermes runtime",
-      "protected ferrmes runtime"
-    ],
-    [
-      "Hermes's own ",
-      "ferrmes's own "
-    ],
-    [
-      "Hermes can't reach the model provider",
-      "ferrmes can't reach the model provider"
+      "otherwise Hermes's own python",
+      "otherwise ferrmes's own python"
     ],
     [
       "required by Hermes Agent",
@@ -186,16 +130,8 @@
       "ferrmes/1.0"
     ],
     [
-      "to start Hermes.",
-      "to start ferrmes."
-    ],
-    [
       "`hermes whatsapp`",
       "`ferrmes whatsapp`"
-    ],
-    [
-      "`hermes sessions recover`",
-      "`ferrmes sessions recover`"
     ],
     [
       "so Hermes didn't run the incomplete action.",
@@ -222,18 +158,6 @@
       "\"name\": \"ferrmes mine\""
     ],
     [
-      "\"name\": \"Hermes default\"",
-      "\"name\": \"ferrmes default\""
-    ],
-    [
-      "\"name\": \"Hermes Agent\"",
-      "\"name\": \"ferrmes\""
-    ],
-    [
-      "\"agent\": \"Hermes Agent\"",
-      "\"agent\": \"ferrmes\""
-    ],
-    [
       "\"agent\": \"Hermes mine\"",
       "\"agent\": \"ferrmes mine\""
     ],
@@ -258,32 +182,8 @@
       "You are in the ferrmes terminal UI (TUI)."
     ],
     [
-      "Hermes app chat (desktop, web or mobile).",
-      "ferrmes app chat (desktop, web or mobile)."
-    ],
-    [
-      "which Hermes points at its own scratch dir",
-      "which ferrmes points at its own scratch dir"
-    ],
-    [
-      "where Hermes itself is running",
-      "where ferrmes itself is running"
-    ],
-    [
       "where Hermes itself runs",
       "where ferrmes itself runs"
-    ],
-    [
-      "of the Hermes process are irrelevant",
-      "of the ferrmes process are irrelevant"
-    ],
-    [
-      "the Hermes install tree",
-      "the ferrmes install tree"
-    ],
-    [
-      "'Hermes is thinking…'",
-      "'ferrmes is thinking…'"
     ],
     [
       "once Hermes is back.",
@@ -354,14 +254,6 @@
       "restart ferrmes, which repairs"
     ],
     [
-      "when Hermes made it shorter",
-      "when ferrmes made it shorter"
-    ],
-    [
-      "that Hermes cannot read either",
-      "that ferrmes cannot read either"
-    ],
-    [
       "this Hermes home",
       "this ferrmes home"
     ],
@@ -378,16 +270,8 @@
       "another ferrmes or OpenClaw"
     ],
     [
-      "Hermes needs bash",
-      "ferrmes needs bash"
-    ],
-    [
       "Hello from hermes webhook test",
       "Hello from ferrmes webhook test"
-    ],
-    [
-      "Diagnose issues with Hermes setup",
-      "Diagnose issues with ferrmes setup"
     ],
     [
       "Hermes never live-",
@@ -398,48 +282,12 @@
       "another ferrmes SQLite store"
     ],
     [
-      "session into Hermes",
-      "session into ferrmes"
-    ],
-    [
-      "native Hermes plugins",
-      "native ferrmes plugins"
-    ],
-    [
-      "curated Hermes plugin catalog",
-      "curated ferrmes plugin catalog"
-    ],
-    [
       "Hermes process holds state.db",
       "ferrmes process holds state.db"
     ],
     [
       "Hermes wants to run",
       "ferrmes wants to run"
-    ],
-    [
-      "Hermes deletes your reply",
-      "ferrmes deletes your reply"
-    ],
-    [
-      "Reset your Hermes session",
-      "Reset your ferrmes session"
-    ],
-    [
-      "Show Hermes session status",
-      "Show ferrmes session status"
-    ],
-    [
-      "Stop the running Hermes agent",
-      "Stop the running ferrmes agent"
-    ],
-    [
-      "Gracefully restart the Hermes gateway",
-      "Gracefully restart the ferrmes gateway"
-    ],
-    [
-      "start a Hermes session in it",
-      "start a ferrmes session in it"
     ],
     [
       "usage: hermes [-h]",
@@ -478,14 +326,6 @@
       "ferrmes: error:"
     ],
     [
-      "hermes doctor: error:",
-      "ferrmes doctor: error:"
-    ],
-    [
-      "hermes sessions: ",
-      "ferrmes sessions: "
-    ],
-    [
       "hermes sessions recover",
       "ferrmes sessions recover"
     ],
@@ -502,40 +342,36 @@
       "ferrmes sessions optimize-storage"
     ],
     [
-      "hermes sessions compact-storage",
-      "ferrmes sessions compact-storage"
-    ],
-    [
-      "hermes sessions rebuild-fts",
-      "ferrmes sessions rebuild-fts"
-    ],
-    [
-      "hermes sessions check",
-      "ferrmes sessions check"
-    ],
-    [
-      "hermes sessions status",
-      "ferrmes sessions status"
-    ],
-    [
-      "hermes sessions discard",
-      "ferrmes sessions discard"
-    ],
-    [
-      "hermes sessions purge",
-      "ferrmes sessions purge"
-    ],
-    [
-      "hermes sessions vacuum",
-      "ferrmes sessions vacuum"
-    ],
-    [
       "hermes webhook: ",
       "ferrmes webhook: "
     ],
     [
-      "hermes webhook ",
-      "ferrmes webhook "
+      "hermes webhook subscribe",
+      "ferrmes webhook subscribe"
+    ],
+    [
+      "hermes webhook --help",
+      "ferrmes webhook --help"
+    ],
+    [
+      "hermes webhook list",
+      "ferrmes webhook list"
+    ],
+    [
+      "hermes webhook remove",
+      "ferrmes webhook remove"
+    ],
+    [
+      "hermes webhook test",
+      "ferrmes webhook test"
+    ],
+    [
+      "hermes webhook pending",
+      "ferrmes webhook pending"
+    ],
+    [
+      "hermes webhook flush",
+      "ferrmes webhook flush"
     ],
     [
       "hermes whatsapp: ",
@@ -552,10 +388,6 @@
     [
       "hermes plugins install",
       "ferrmes plugins install"
-    ],
-    [
-      "hermes plugins: ",
-      "ferrmes plugins: "
     ],
     [
       "`hermes doctor`",
@@ -738,24 +570,8 @@
       "ferrmes needs read-write access to open the database."
     ],
     [
-      "Run hermes doctor",
-      "Run ferrmes doctor"
-    ],
-    [
-      "run hermes doctor",
-      "run ferrmes doctor"
-    ],
-    [
-      "`hermes gateway run`",
-      "`ferrmes gateway run`"
-    ],
-    [
       "`hermes webhook`",
       "`ferrmes webhook`"
-    ],
-    [
-      "`hermes sessions`",
-      "`ferrmes sessions`"
     ],
     [
       "hermes -p default doctor",
@@ -782,24 +598,48 @@
       "ferrmes -p work sessions"
     ],
     [
-      "hermes -p ops doctor",
-      "ferrmes -p ops doctor"
+      "so Hermes didn't run it.",
+      "so ferrmes didn't run it."
     ],
     [
-      "hermes -p ops sessions",
-      "ferrmes -p ops sessions"
+      "is the Hermes MCP token directory and cannot be read directly.",
+      "is the ferrmes MCP token directory and cannot be read directly."
     ],
     [
-      "Running Hermes '",
-      "Running ferrmes '"
+      "is a Hermes MCP token file and cannot be read directly.",
+      "is a ferrmes MCP token file and cannot be read directly."
     ],
     [
-      "Running Hermes default",
-      "Running ferrmes default"
+      "is inside the Hermes credential vault (encrypted secrets + local key) and cannot be read directly (browser_vault resolves them server-side).",
+      "is inside the ferrmes credential vault (encrypted secrets + local key) and cannot be read directly (browser_vault resolves them server-side)."
     ],
     [
-      "Running Hermes mine",
-      "Running ferrmes mine"
+      "Email bot toolset - interact with Hermes via email (IMAP/SMTP)",
+      "Email bot toolset - interact with ferrmes via email (IMAP/SMTP)"
+    ],
+    [
+      "SMS bot toolset - interact with Hermes via SMS (Twilio)",
+      "SMS bot toolset - interact with ferrmes via SMS (Twilio)"
+    ],
+    [
+      "access to Hermes secrets (Windows path)",
+      "access to ferrmes secrets (Windows path)"
+    ],
+    [
+      "delete/move/wipe Hermes home or session store",
+      "delete/move/wipe ferrmes home or session store"
+    ],
+    [
+      "overwrite Hermes session/credential store",
+      "overwrite ferrmes session/credential store"
+    ],
+    [
+      "modify Hermes session store via sqlite3",
+      "modify ferrmes session store via sqlite3"
+    ],
+    [
+      "in-place edit of Hermes config/env",
+      "in-place edit of ferrmes config/env"
     ]
   ]
 }

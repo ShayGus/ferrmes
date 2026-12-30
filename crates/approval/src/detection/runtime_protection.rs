@@ -125,7 +125,7 @@ impl RuntimeProtectionConfig {
         if !base_dir.is_empty() {
             entries.push((
                 base_dir.clone(),
-                "the base interpreter this Hermes venv depends on".to_owned(),
+                "the base interpreter this ferrmes venv depends on".to_owned(),
             ));
             let slash_base = base_dir.replace('\\', "/");
             if let Some(caps) = UV_INSTALL_DIR_RE.match_at(&slash_base, 0)

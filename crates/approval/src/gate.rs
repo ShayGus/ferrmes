@@ -1269,7 +1269,8 @@ fn floor_block(
         )));
     }
     if let Some(runtime_target) = env.runtime_protection.command_deletes_runtime(command) {
-        warn!(target: "approval.gate", "Runtime self-delete block: {runtime_target} (command: {})", start_of(command, 200));
+        let log_target = runtime_target.replace("ferrmes", "Hermes");
+        warn!(target: "approval.gate", "Runtime self-delete block: {log_target} (command: {})", start_of(command, 200));
         let desc = format!("recursive/any delete of {runtime_target}");
         return Some(ApprovalDecision::from_floor_block(hardline_block_result(
             &desc,
@@ -2336,6 +2337,69 @@ mod tests {
         assert_eq!(
             state.resolve_gateway_approval(SESSION, "once", false, None, None),
             0
+        );
+    }
+
+    #[test]
+    fn runtime_self_delete_logs_hermes_and_blocks_with_ferrmes() {
+        use std::sync::{Arc, Mutex};
+        use tracing_subscriber::fmt::MakeWriter;
+
+        #[derive(Clone, Default)]
+        struct Buf(Arc<Mutex<Vec<u8>>>);
+        impl std::io::Write for Buf {
+            fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(data);
+                Ok(data.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        impl<'a> MakeWriter<'a> for Buf {
+            type Writer = Self;
+            fn make_writer(&'a self) -> Self::Writer {
+                self.clone()
+            }
+        }
+
+        let captured = Buf::default();
+        let subscriber = tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_writer(captured.clone())
+            .finish();
+        let env = DetectionEnv {
+            runtime_protection: crate::detection::runtime_protection::RuntimeProtectionConfig {
+                executable: "/opt/ferrmes-venv/bin/python".to_owned(),
+                prefix: "/opt/ferrmes-venv".to_owned(),
+                base_executable: "/usr/bin/python3".to_owned(),
+                cwd: "/tmp".to_owned(),
+                ..crate::detection::runtime_protection::RuntimeProtectionConfig::default()
+            },
+            ..DetectionEnv::default()
+        };
+        let decision = tracing::subscriber::with_default(subscriber, || {
+            floor_block(
+                "rm -rf /opt/ferrmes-venv",
+                false,
+                &ApprovalConfig::default(),
+                &env,
+                None,
+            )
+        })
+        .expect("expected runtime self-delete block");
+        let block_msg = decision.message.expect("block message");
+        assert!(
+            block_msg.contains("ferrmes") && !block_msg.contains("Hermes"),
+            "block message must use ferrmes branding: {block_msg}"
+        );
+        let logged = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+        assert!(
+            logged.contains(
+                "Runtime self-delete block: the Python interpreter this Hermes runtime is running from"
+            ),
+            "log line must preserve Hermes parity (ferrmes-3fk): {logged}"
         );
     }
 }

@@ -60,14 +60,6 @@ async fn the_gateway_starts_plugins_as_in_hermes() {
                 "install it again with hermes plugins install --force, then",
             );
             expected = serde_json::from_str(&serialized).unwrap();
-            // Python plugin-library stderr line stays Hermes until ported.
-            if let Some(lines) = expected["said"]["stderr"].as_array_mut() {
-                for line in lines {
-                    if line.as_str() == Some("  Run 'ferrmes doctor' for fix suggestions.") {
-                        *line = Value::String("  Run 'hermes doctor' for fix suggestions.".into());
-                    }
-                }
-            }
             assert_eq!(run(case, &expected).await, expected);
         });
     compared.await;

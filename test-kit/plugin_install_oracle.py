@@ -485,25 +485,48 @@ def _brand_replacements():
     return pairs
 
 
+def _apply_brand_to_steps(saved):
+    """Apply approved CLI wrapper brand replacements only to step stdout/stderr, never log files."""
+    replacements = _brand_replacements()
+
+    def apply_str(value):
+        for hermes, ferrmes in replacements:
+            if hermes in value:
+                value = value.replace(hermes, ferrmes)
+        return value
+
+    def walk_steps(node):
+        if isinstance(node, list):
+            return [walk_steps(item) for item in node]
+        if isinstance(node, dict):
+            return {
+                k: (apply_str(v) if k in ("stdout", "stderr") and isinstance(v, str) else v)
+                for k, v in node.items()
+            }
+        return node
+
+    copied = dict(saved)
+    if "steps" in copied:
+        copied["steps"] = walk_steps(copied["steps"])
+    return copied
+
+
 def difference(case, saved, answer):
     """The lines of ferrmes that are not those of Hermes, after the changes that the case names and explains."""
     if "refused" in case:
         step, files = answer["steps"][-1], answer["files"]
         refused = step["code"] == 1 and case["refused"] in step["stdout"] and not files
         return "" if refused else f"{case['name']}: not refused: {step} {files}"
-    lines = []
-    for text in (saved, answer):
-        text = json.dumps(text, ensure_ascii=False, indent=1)
-        if not lines:
-            for hermes, ferrmes in case.get("differs", ()):
-                hermes, ferrmes = (json.dumps(part, ensure_ascii=False)[1:-1] for part in (hermes, ferrmes))
-                assert hermes in text, f"{case['name']}: Hermes does not say {hermes!r}"
-                text = text.replace(hermes, ferrmes)
-            for hermes, ferrmes in _brand_replacements():
-                h_esc, f_esc = (json.dumps(part, ensure_ascii=False)[1:-1] for part in (hermes, ferrmes))
-                if h_esc in text:
-                    text = text.replace(h_esc, f_esc)
-        lines.append(text.replace("\\n", "\n").splitlines())
+    saved_text = json.dumps(saved, ensure_ascii=False, indent=1)
+    for hermes, ferrmes in case.get("differs", ()):
+        hermes, ferrmes = (json.dumps(part, ensure_ascii=False)[1:-1] for part in (hermes, ferrmes))
+        assert hermes in saved_text, f"{case['name']}: Hermes does not say {hermes!r}"
+        saved_text = saved_text.replace(hermes, ferrmes)
+    branded_saved = _apply_brand_to_steps(json.loads(saved_text))
+    lines = [
+        json.dumps(obj, ensure_ascii=False, indent=1).replace("\\n", "\n").splitlines()
+        for obj in (branded_saved, answer)
+    ]
     return "\n".join(difflib.unified_diff(*lines, f"{case['name']}: Hermes", "ferrmes", n=1, lineterm=""))
 
 
