@@ -72,7 +72,7 @@ uuid = { version = "1.29.3", features = ["v4", "v5"] }
 name = "ferrmes"
 version.workspace = true
 edition.workspace = true
-description = "Rust port of Hermes Agent. Early work: the gateway answers plain questions and saves the chats, without tools."
+description = "Rust port of Hermes Agent. Early work: the gateway answers questions, uses the tools for files and commands with permissions, and saves the chats."
 repository.workspace = true
 publish.workspace = true
 default-run = "ferrmes"
