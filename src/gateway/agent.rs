@@ -266,6 +266,15 @@ impl ChatAgent {
         })
     }
 
+    /// Whether the settings name a program that runs at an event (`_parse_hooks` in `agent/shell_hooks/spec.py`).
+    pub(super) fn has_hooks(&self) -> bool {
+        let Some(Yaml::Map(hooks)) = self.settings.get("hooks") else {
+            return false;
+        };
+        let mut names = hooks.iter().map(|(name, _)| name);
+        names.any(|name| !matches!(name, Yaml::Text(name) if name == "output_spill" || name == "outbound"))
+    }
+
     pub(super) fn approvals(&self) -> &Arc<ApprovalState> {
         &self.agent.approvals
     }

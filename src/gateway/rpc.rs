@@ -317,10 +317,13 @@ struct CreateParams {
     model: Option<String>,
     /// The groups of tools for the chat, in place of those of the settings.
     toolsets: Option<Value>,
+    /// The person allows the hooks in their settings.
+    accept_hooks: Option<Value>,
 }
 
 /// The options of a new chat that this gateway follows. The client refuses all others.
-const CREATE_PARAMETERS: [&str; 6] = [
+const CREATE_PARAMETERS: [&str; 7] = [
+    "accept_hooks",
     "cwd",
     "model",
     "request_id",
@@ -832,6 +835,10 @@ impl Client {
             )
             .await
             .map_err(Refusal::WrongToolsets)?;
+        // Hooks do not run here yet (ferrmes-1ca.11), so nobody can allow them.
+        if params.accept_hooks == Some(true.into()) && agent.has_hooks() {
+            return Err(Refusal::WrongParams(vec!["accept_hooks".to_owned()]));
+        }
         Ok(ControlFlow::Continue(NewChat {
             request,
             request_id,
@@ -980,6 +987,8 @@ async fn check_create(params: &CreateParams, request: &Map<String, Value>) -> Re
         .as_ref()
         .is_some_and(|model| !model.trim().is_empty());
     check("model", "must be a non-empty string", has_model)?;
+    let is_choice = params.accept_hooks.as_ref().is_some_and(Value::is_boolean);
+    check("accept_hooks", "must be a boolean", is_choice)?;
     let has_folder = match params.cwd.as_ref().filter(|cwd| is_absolute(cwd)) {
         Some(cwd) => tokio::fs::metadata(cwd).await.is_ok_and(|cwd| cwd.is_dir()),
         None => false,

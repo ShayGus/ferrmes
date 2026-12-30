@@ -1111,6 +1111,28 @@ async fn a_request_that_is_not_ported_gets_a_clear_answer() {
     assert_eq!(refused["error"]["data"]["field"], "subscription");
 }
 
+/// The task: `test_approval_boundary.py` of Hermes runs, and its client allows the hooks of the settings. ferrmes has no
+/// hooks yet (ferrmes-1ca.11), so it takes this only when there are none.
+#[tokio::test]
+async fn a_client_can_allow_hooks_when_there_are_none() {
+    let model = Model::start([]).await;
+    let gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    let request = |accept| json!({"source": "cli", "accept_hooks": accept});
+    let made = client.call("session.create", request(json!(true))).await;
+    assert!(made["result"]["session_id"].is_string(), "{made}");
+    let refused = client.call("session.create", request(json!("yes"))).await;
+    assert_eq!(refused["error"]["data"]["field"], "accept_hooks");
+    assert_eq!(refused["error"]["data"]["detail"], "must be a boolean");
+
+    let config = gateway.home().join("config.yaml");
+    let mut settings = std::fs::read_to_string(&config).unwrap();
+    settings.push_str("\nhooks: {pre_tool_call: [{command: ./guard}]}\n");
+    std::fs::write(&config, settings).unwrap();
+    let refused = client.call("session.create", request(json!(true))).await;
+    assert_eq!(refused["error"]["data"]["fields"], json!(["accept_hooks"]));
+}
+
 /// The texts of `_resolve_toolsets` in `gateway/session_policy.py` of Hermes.
 #[tokio::test]
 async fn a_chat_gets_only_known_groups_of_tools() {
