@@ -329,19 +329,3 @@ pub(crate) fn whole_number(value: &serde_json::Value) -> Option<i64> {
         _ => None,
     }
 }
-
-/// The error of Python for bytes that are no text.
-pub(crate) fn utf8_error(bytes: &[u8], error: &std::str::Utf8Error) -> String {
-    let start = error.valid_up_to();
-    let damage = &bytes[start..];
-    let (length, reason) = match (error.error_len(), damage) {
-        (None, _) => (damage.len(), "unexpected end of data"),
-        (Some(_), [0x80..0xC2 | 0xF5.., ..]) => (1, "invalid start byte"),
-        (Some(length), _) => (length, "invalid continuation byte"),
-    };
-    let what = match damage {
-        [byte, ..] if length == 1 => format!("byte 0x{byte:02x} in position {start}"),
-        _ => format!("bytes in position {start}-{}", start + length - 1),
-    };
-    format!("'utf-8' codec can't decode {what}: {reason}")
-}

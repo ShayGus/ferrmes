@@ -2,20 +2,15 @@
 
 use std::{fs, path::PathBuf};
 
-use ferrmes_tools::{ApprovalDecision, ApprovalKind, ApprovalRequest, json_fmt::json_to_value};
+use ferrmes_tools::{ApprovalDecision, ApprovalKind, ApprovalRequest, SkillLockState};
 use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::{
     fnmatch,
     kinds::{is_binary, is_document, is_journal, is_pdf},
-    posix::{
-        PathError, extension, is_inside, join, name, normal, os, parent, real, text, try_real,
-    },
-    python::{
-        is_blank, is_true, length, lines, next_number, number_of_digits, os_error, shown, strip,
-        strip_start, type_name, utf8_error,
-    },
+    posix::{PathError, extension, is_inside, join, name, normal, os, real, try_real},
+    python::{is_blank, length, lines, next_number, number_of_digits, shown, strip, strip_start},
     safety::{
         ApprovalKey, deny_key, fold_case, is_device_place, mirror_warning, windows_namespace_error,
     },
@@ -123,50 +118,17 @@ impl Task<'_> {
     ///
     /// The error of Python for a path that no file can have. It comes only when there is a lock.
     fn locked_skill(&self, candidates: &[String]) -> Result<Option<String>, PathError> {
-        let skills = join(&self.places.hermes_home, "skills");
-        let record = join(&skills, ".usage.json");
-        let folders = || {
-            std::iter::once(skills.clone()).chain(
-                self.settings
-                    .skill_folders
-                    .iter()
-                    .map(|folder| text(folder)),
-            )
-        };
-        let (locked, damage) = match locked_names(&record) {
-            Ok(names) if names.is_empty() => return Ok(None),
-            Ok(names) => (skill_folders(folders(), Some(&names)), None),
-            // Without the list, each skill counts as locked.
-            Err(damage) => (skill_folders(folders(), None), Some(damage)),
-        };
-        let record = real(&record);
-        let paths: Vec<String> = candidates
+        let state =
+            SkillLockState::load(&os(&self.places.hermes_home), &self.settings.skill_folders);
+        if !state.is_active() {
+            return Ok(None);
+        }
+        let resolved: Vec<PathBuf> = candidates
             .iter()
-            .map(|path| try_real(&join(&self.folder, path)))
+            .map(|path| try_real(&join(&self.folder, path)).map(|p| os(&p)))
             .collect::<Result<_, _>>()?;
-        Ok(paths.into_iter().find_map(|path| {
-            let skill = locked.iter().find(|(_, folder)| is_inside(&path, folder));
-            if path != record && skill.is_none() {
-                return None;
-            }
-            Some(match (&damage, skill) {
-                (Some(damage), _) => format!(
-                    "skills/.usage.json holds the user's skill locks but cannot be read right now ({damage}), so the \
-                     agent cannot tell which skills are locked and refuses to change any of them. Don't retry or work \
-                     around it (no copying a skill under another name); tell the user their lock record is damaged — \
-                     repairing or deleting that file restores the guards."
-                ),
-                (None, Some((name, _))) if path != record => format!(
-                    "Skill '{name}' is locked by the user, so the agent cannot change it: skill_manage, write_file, \
-                     patch and terminal all refuse. Don't retry or work around it (no copying it under another name); \
-                     tell the user what you would change. They can unlock it with `hermes curator unlock {name}` or the \
-                     lock switch in Desktop."
-                ),
-                (None, _) => "skills/.usage.json holds the user's skill locks, so the agent cannot change it while any \
-                              skill is locked."
-                    .to_owned(),
-            })
-        }))
+        let refs: Vec<&std::path::Path> = resolved.iter().map(PathBuf::as_path).collect();
+        Ok(state.path_refusal(&refs))
     }
 
     /// `_check_binary_document_write`: a text cannot be a document, a database or a picture. The model saw only text that
@@ -426,105 +388,6 @@ fn is_same_file(path: &str, other: &str) -> bool {
             .map(|found| (found.dev(), found.ino()))
     };
     id(path).is_some_and(|found| Some(found) == id(other))
-}
-
-/// `locked_skill_names(strict=True)`: the error says why the list cannot be read. A list that does not exist is empty.
-fn locked_names(record: &str) -> Result<Vec<String>, String> {
-    if !os(record).exists() {
-        return Ok(Vec::new());
-    }
-    let bytes = fs::read(os(record)).map_err(|error| os_error(&error, record))?;
-    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
-    let text = std::str::from_utf8(bytes).map_err(|error| utf8_error(bytes, &error))?;
-    let data = ferrmes_types::Json::parse(text).map_err(|error| error.to_string())?;
-    let data = json_to_value(&data);
-    let Value::Object(skills) = data else {
-        return Err(format!(
-            "{} holds a JSON {}, not an object",
-            shown(record),
-            type_name(&data)
-        ));
-    };
-    Ok(skills
-        .into_iter()
-        .filter(|(_, skill)| {
-            skill
-                .as_object()
-                .is_some_and(|skill| skill.get("locked").is_some_and(is_true))
-        })
-        .map(|(name, _)| name)
-        .collect())
-}
-
-/// `_skill_dirs`: the name and the folder of each skill, or only of those in `names`.
-fn skill_folders(
-    roots: impl Iterator<Item = String>,
-    names: Option<&[String]>,
-) -> Vec<(String, String)> {
-    const NO_SKILLS: &[&str] = &[
-        ".git",
-        ".github",
-        ".hub",
-        ".archive",
-        ".curator_backups",
-        ".locks",
-        ".hermes-dist",
-        ".venv",
-        "venv",
-        "node_modules",
-        "site-packages",
-        "__pycache__",
-        ".tox",
-        ".nox",
-        ".pytest_cache",
-        ".mypy_cache",
-        ".ruff_cache",
-    ];
-    let mut found: Vec<(String, String)> = Vec::new();
-    for root in roots {
-        let mut folders = vec![root];
-        while let Some(folder) = folders.pop() {
-            let Ok(entries) = fs::read_dir(os(&folder)) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                let path = join(&folder, &text(&PathBuf::from(entry.file_name())));
-                if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                    folders.push(path);
-                    continue;
-                }
-                let skill = name(&folder);
-                let is_wanted = names.is_none_or(|names| names.iter().any(|name| name == skill))
-                    && !found.iter().any(|(name, _)| name == skill);
-                if name(&path) == "SKILL.md"
-                    && is_wanted
-                    && !path.split('/').any(|part| NO_SKILLS.contains(&part))
-                    && !is_part_of_skill(&path)
-                {
-                    found.push((skill.to_owned(), real(&folder)));
-                }
-            }
-        }
-    }
-    found.sort_unstable();
-    found
-}
-
-/// `is_skill_support_path`: below `scripts` and such folders of another skill.
-fn is_part_of_skill(path: &str) -> bool {
-    let mut folder = parent(path);
-    while folder != "/" && !folder.is_empty() {
-        let above = parent(folder);
-        if matches!(
-            name(folder),
-            "references" | "templates" | "assets" | "scripts"
-        ) && os(&join(above, "SKILL.md")).exists()
-        {
-            return true;
-        }
-        folder = above;
-    }
-    false
 }
 
 /// `_is_internal_file_tool_content`: the text is an answer of `read_file`, with its numbers of lines or its status.

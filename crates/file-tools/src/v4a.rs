@@ -121,17 +121,26 @@ pub(crate) fn parse(
         .rposition(|line| BEGIN.is_match(line))
         .map_or(0, |at| at + 1);
 
+    let resolve = |raw: &str, is_entry: bool| -> Result<String, String> {
+        let stripped = strip(raw);
+        if stripped.is_empty() {
+            Ok(String::new())
+        } else {
+            place(stripped, is_entry)
+        }
+    };
+
     let mut operations: Vec<Operation> = Vec::new();
     // After a delete or a move, the lines up to the next operation belong to nothing.
     for line in &lines[start..end] {
         if let Some(found) = MOVE.captures(line) {
             operations.push(Operation::Move {
-                from: place(strip(&found[1]), true)?,
-                to: place(strip(&found[2]), true)?,
+                from: resolve(&found[1], true)?,
+                to: resolve(&found[2], true)?,
             });
         } else if let Some(found) = FILE.captures(line) {
             let kind = &found[1];
-            let path = place(strip(&found[2]), kind == "Delete")?;
+            let path = resolve(&found[2], kind == "Delete")?;
             operations.push(match kind {
                 "Update" => Operation::Update {
                     path,
@@ -679,4 +688,46 @@ fn apply_hunk(
     let (NotReplaced::Because(error) | NotReplaced::Raised(error)) = error;
     let hint = fuzzy::no_match_hint(&error, &search, content);
     Err(format!("Could not apply hunk: {error}{hint}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Mimics `patch_tool.rs`: only non-empty paths collected by `Paths::add_headers` are known.
+    fn checked_place<'a>(
+        known: &'a [&'a str],
+    ) -> impl Fn(&str, bool) -> Result<String, String> + 'a {
+        move |path, _is_entry| {
+            if known.contains(&path) {
+                Ok(path.to_owned())
+            } else {
+                Err(format!("unchecked patch path: {}", repr(path)))
+            }
+        }
+    }
+
+    #[test]
+    fn empty_update_path_returns_hermes_parse_error() {
+        let patch = "*** Begin Patch\n*** Update File: \n@@\n-a\n+b\n*** End Patch\n";
+        let err = parse(patch, checked_place(&[])).expect_err("empty path must fail");
+        assert_eq!(err, "Parse error: Operation with empty file path");
+    }
+
+    #[test]
+    fn empty_move_destination_returns_hermes_parse_error() {
+        let patch = "*** Begin Patch\n*** Move File: a -> \n*** End Patch\n";
+        let err = parse(patch, checked_place(&["a"])).expect_err("empty destination must fail");
+        assert_eq!(
+            err,
+            "Parse error: MOVE 'a': missing destination path (expected 'src -> dst')"
+        );
+    }
+
+    #[test]
+    fn non_empty_unchecked_path_is_still_refused() {
+        let patch = "*** Begin Patch\n*** Update File: hidden.txt\n@@\n-a\n+b\n*** End Patch\n";
+        let err = parse(patch, checked_place(&[])).expect_err("unchecked path must fail");
+        assert_eq!(err, "unchecked patch path: 'hidden.txt'");
+    }
 }

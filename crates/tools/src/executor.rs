@@ -1026,22 +1026,92 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) 
 
 #[cfg(test)]
 mod tests {
-    use crate::Interrupt;
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
 
-    #[test]
-    fn abandon_call_cancels_cleared_interrupt_token() {
-        let turn = Interrupt::new();
-        let call = turn.for_call();
-        turn.stop(Some("user stop"));
-        let cleared = call.cleared();
-        assert!(
-            !cleared.is_stopped(),
-            "cleared token starts uncancelled after earlier stop"
+    use serde_json::{Value, json};
+
+    use crate::{
+        BoxFuture, ChatLog, IncomingToolCall, Interrupt, ToolCallGuardrailController, ToolContext,
+        ToolError, ToolExecutor, ToolHandler, ToolOutput, ToolRegistration, ToolRegistry,
+    };
+
+    struct ClearedTokenHandler {
+        turn_interrupt: Interrupt,
+        cleared_slot: Arc<Mutex<Option<Interrupt>>>,
+        observed_cancel: Arc<AtomicBool>,
+    }
+
+    impl ToolHandler for ClearedTokenHandler {
+        fn execute<'a>(
+            &'a self,
+            _args: Value,
+            ctx: &'a ToolContext,
+        ) -> BoxFuture<'a, Result<ToolOutput, ToolError>> {
+            Box::pin(async move {
+                // Stop arrives while the tool is running; the tool then clears its interrupt
+                // token (creating a detached child token that only `abandon_call` cancels).
+                self.turn_interrupt.stop(Some("user stop"));
+                assert!(
+                    ctx.interrupt.is_stopped(),
+                    "call interrupt must observe the turn stop before clearing"
+                );
+                let cleared = ctx.interrupt.cleared();
+                assert!(
+                    !cleared.is_stopped(),
+                    "cleared token starts uncancelled after earlier stop"
+                );
+                *self
+                    .cleared_slot
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(cleared.clone());
+                cleared.stopped().await;
+                self.observed_cancel.store(true, Ordering::SeqCst);
+                Ok(ToolOutput::Text("cancelled via cleared token".to_owned()))
+            })
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn run_alone_cancels_cleared_interrupt_token_on_stop() {
+        let ctx = ToolContext::new("/work".into(), "/home/hermes".into());
+        let cleared_slot = Arc::new(Mutex::new(None));
+        let observed_cancel = Arc::new(AtomicBool::new(false));
+        let handler = Arc::new(ClearedTokenHandler {
+            turn_interrupt: ctx.interrupt.clone(),
+            cleared_slot: Arc::clone(&cleared_slot),
+            observed_cancel: Arc::clone(&observed_cancel),
+        });
+        let registry = Arc::new(ToolRegistry::new());
+        let registered = registry.register(
+            ToolRegistration::new("slow_write", "tests", json!({"type": "object"}), handler),
+            false,
         );
-        call.abandon_call();
+        assert!(registered.is_ok());
+
+        let executor = ToolExecutor::new(registry);
+        let call = IncomingToolCall::new("call_1", "slow_write", "{}");
+        let mut guardrails = ToolCallGuardrailController::default();
+        let mut log = ChatLog::unsaved();
+        let outcome = executor
+            .execute_batch(&[call], &ctx, &mut guardrails, &mut log)
+            .await;
+
+        let cleared = cleared_slot
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+            .expect("tool created a cleared interrupt token");
         assert!(
             cleared.is_stopped(),
-            "abandon_call must cancel cleared child tokens so a stopped command does not keep running"
+            "run_alone must cancel cleared child tokens via abandon_call when a stop arrives"
         );
+        assert!(
+            observed_cancel.load(Ordering::SeqCst),
+            "tool waiting on its cleared interrupt token must wake up and exit"
+        );
+        assert_eq!(outcome.results.len(), 1);
     }
 }

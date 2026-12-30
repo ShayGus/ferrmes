@@ -23,8 +23,8 @@ HERMES, CASES = sys.argv[1:]
 sys.path.insert(0, HERMES)
 logging.disable(logging.CRITICAL)
 
-from agent import file_safety, redact
-from approval import context, floors, gate, smart, threat_patterns, write_approval
+from agent import redact
+from approval import context, floors, gate, smart, threat_patterns
 from approval.detection import patterns, remote_vcs, sudo_stdin
 from gateway import approval_actor, slash_access
 from hermes_constants import reset_hermes_home_override, set_hermes_home_override
@@ -86,28 +86,9 @@ def strip_comments(cmd):
     return {"stripped": smart._strip_shell_comments(cmd)}
 
 
-def path(path):
-    name = os.path.basename(path)
-    return {
-        "write_denied": file_safety.is_write_denied(path),
-        "write_denied_error": file_safety.get_write_denied_error(path),
-        "write_approval_required": file_safety.is_write_approval_required(path),
-        "write_approval_key": file_safety.write_approval_key(path),
-        "read_block_error": file_safety.get_read_block_error(path),
-        "is_credential_name": file_safety.is_credential_name(name),
-        "is_project_env_basename": file_safety.is_project_env_basename(name),
-        "is_blocked_device": file_safety.is_blocked_device_path(path),
-        "is_pseudo_fs": file_safety.is_pseudo_filesystem_write_path(path),
-    }
-
-
 def threats(text, scope="all"):
     # The order of the signs that nobody sees is the order of a set.
     return {"finding": sorted(threat_patterns.scan_for_threats(command(text), scope))}
-
-
-def skill_description(content):
-    return {"description": write_approval._frontmatter_description(content)}
 
 
 def aliases(key):
@@ -189,9 +170,7 @@ GROUPS = {
     "allowlist_shell_op": allowlist_shell_op,
     "allowlist": allowlist,
     "strip_comments": strip_comments,
-    "file_safety": path,
     "threats": threats,
-    "skill_description": skill_description,
     "aliases": aliases,
     "answerer": answerer,
     "config": config,

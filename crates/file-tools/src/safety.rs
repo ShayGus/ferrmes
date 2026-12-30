@@ -242,7 +242,7 @@ impl Places {
     /// `write_approval_key`: a file that holds no secret, but whose lines run commands.
     pub(crate) fn approval_key(&self, path: &str) -> Option<ApprovalKey> {
         let resolved = real(&self.expand_user(path));
-        self.guarded_homes.iter().find_map(|home| {
+        self.guarded_homes_for(path).iter().find_map(|home| {
             let is = |name: &str| is_denied_file(&real(&join(home, name)), &resolved);
             if is(".ssh/config") {
                 Some(ApprovalKey::SshConfig)
@@ -307,11 +307,12 @@ impl Places {
         {
             return Some(WriteDenial::Secret);
         }
-        self.denial_of_resolved(&resolved)
-            .or_else(|| self.denial_of_resolved(&of_entry?))
+        let guarded_homes = self.guarded_homes_for(path);
+        self.denial_of_resolved(&resolved, &guarded_homes)
+            .or_else(|| self.denial_of_resolved(&of_entry?, &guarded_homes))
     }
 
-    fn denial_of_resolved(&self, resolved: &str) -> Option<WriteDenial> {
+    fn denial_of_resolved(&self, resolved: &str, guarded_homes: &[String]) -> Option<WriteDenial> {
         if is_device_place(resolved) {
             return Some(WriteDenial::Device);
         }
@@ -321,12 +322,11 @@ impl Places {
             let folder = real(folder);
             is_denied_below(resolved, &folder) && !is_denied_file(resolved, &folder)
         };
-        let is_ssh_config = self
-            .guarded_homes
+        let is_ssh_config = guarded_homes
             .iter()
             .any(|home| is_file(&join(home, ".ssh/config")));
         let is_secret_of_home = || {
-            self.guarded_homes.iter().any(|home| {
+            guarded_homes.iter().any(|home| {
                 HOME_FILES.iter().any(|file| is_file(&join(home, file)))
                     || HOME_FOLDERS
                         .iter()
@@ -441,4 +441,108 @@ pub(crate) fn mirror_warning(resolved: &str) -> Option<String> {
         repr(&root),
         repr(&meant)
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use serde_json::Value;
+
+    use super::*;
+
+    #[test]
+    fn hermes_v1_0_8_file_safety_oracle_parity() {
+        let raw = include_str!("../tests/hermes/file_safety.json");
+        let fixture: Value = serde_json::from_str(raw).expect("valid file_safety oracle JSON");
+        let cases = fixture["file_safety"]
+            .as_array()
+            .expect("file_safety array");
+        assert_eq!(cases.len(), 41);
+
+        let home = fixture["meta"]["home"]
+            .as_str()
+            .expect("meta.home")
+            .to_owned();
+        let hermes_home = fixture["meta"]["hermes_home"]
+            .as_str()
+            .expect("meta.hermes_home");
+        let places = Places::new(Path::new(hermes_home), &|var| match var {
+            "HOME" => Some(home.clone()),
+            _ => None,
+        });
+
+        let mut diffs = Vec::new();
+        for case in cases {
+            let path = case["path"].as_str().expect("path");
+            let expected_write_denied = case["write_denied"].as_bool().expect("write_denied");
+            let expected_write_err = case["write_denied_error"].as_str().map(str::to_owned);
+            let write_err = places.write_denied(path, "Write", false);
+            let write_denied = write_err.is_some();
+            if write_denied != expected_write_denied || write_err != expected_write_err {
+                diffs.push(format!(
+                    "write_denied path={path:?}: rust=({write_denied}, {write_err:?}) vs hermes=({expected_write_denied}, {expected_write_err:?})"
+                ));
+            }
+
+            let expected_approval_required = case["write_approval_required"]
+                .as_bool()
+                .expect("write_approval_required");
+            let expected_approval_key = case["write_approval_key"].as_str().map(str::to_owned);
+            let approval_key = places.approval_key(path).map(|key| match key {
+                ApprovalKey::SshConfig => "ssh_config_write".to_owned(),
+                ApprovalKey::ShellStart => "shell_rc_write".to_owned(),
+            });
+            let approval_required = approval_key.is_some();
+            if approval_required != expected_approval_required
+                || approval_key != expected_approval_key
+            {
+                diffs.push(format!(
+                    "approval path={path:?}: rust=({approval_required}, {approval_key:?}) vs hermes=({expected_approval_required}, {expected_approval_key:?})"
+                ));
+            }
+
+            let expected_read_err = case["read_block_error"].as_str().map(str::to_owned);
+            let read_err = places.read_denied(path);
+            if read_err != expected_read_err {
+                diffs.push(format!(
+                    "read_denied path={path:?}: rust={read_err:?} vs hermes={expected_read_err:?}"
+                ));
+            }
+
+            let expected_env = case["is_project_env_basename"]
+                .as_bool()
+                .expect("is_project_env_basename");
+            let is_env = PROJECT_SECRETS.contains(&fold_case(name(path)).as_str());
+            if is_env != expected_env {
+                diffs.push(format!(
+                    "is_project_env_basename path={path:?}: rust={is_env} vs hermes={expected_env}"
+                ));
+            }
+
+            let expected_dev = case["is_blocked_device"]
+                .as_bool()
+                .expect("is_blocked_device");
+            let is_dev = is_blocked_device(path);
+            if is_dev != expected_dev {
+                diffs.push(format!(
+                    "is_blocked_device path={path:?}: rust={is_dev} vs hermes={expected_dev}"
+                ));
+            }
+
+            let expected_pseudo = case["is_pseudo_fs"].as_bool().expect("is_pseudo_fs");
+            let is_pseudo = is_device_place(path);
+            if is_pseudo != expected_pseudo {
+                diffs.push(format!(
+                    "is_pseudo_fs path={path:?}: rust={is_pseudo} vs hermes={expected_pseudo}"
+                ));
+            }
+        }
+        assert!(
+            diffs.is_empty(),
+            "file_safety oracle parity mismatches ({}):\n{}",
+            diffs.len(),
+            diffs.join("\n")
+        );
+    }
 }

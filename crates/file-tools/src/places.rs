@@ -109,6 +109,23 @@ impl Places {
         expand_user(path, &self.home)
     }
 
+    /// `_guard_homes(path)`: `self.guarded_homes` plus the named account's home when `path`
+    /// starts with `~account/...`, so `~root/.ssh/authorized_keys` and `~root/.bashrc` stay guarded.
+    pub(crate) fn guarded_homes_for(&self, path: &str) -> Vec<String> {
+        let mut homes = self.guarded_homes.clone();
+        if let Some(rest) = path.strip_prefix('~')
+            && !rest.is_empty()
+            && !rest.starts_with('/')
+            && !rest.starts_with('\\')
+        {
+            let account = rest.split(['/', '\\']).next().unwrap_or_default();
+            if let Some(account_home) = home_of(account) {
+                push_new(&mut homes, [real(&account_home)]);
+            }
+        }
+        homes
+    }
+
     /// [`expand`](Self::expand) for a path of the model.
     ///
     /// # Errors

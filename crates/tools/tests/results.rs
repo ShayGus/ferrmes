@@ -505,15 +505,45 @@ fn a_result_loses_the_keys_of_a_password_manager() -> Outcome {
 #[test]
 fn a_person_does_not_see_what_the_model_types_into_a_page() -> Outcome {
     let context = ToolContext::new("/work".into(), "/home/hermes".into());
-    matches_hermes(RESULTS, "redact_tool_args_for_display", |case| {
+    let file: Value = serde_json::from_str(RESULTS)?;
+    let cases = file["redact_tool_args_for_display"]
+        .as_array()
+        .ok_or("the file has no such list")?;
+    let mut checked = 0usize;
+    let mut skipped_browser_exec = 0usize;
+    let mut wrong = Vec::new();
+    for case in cases {
         let tool = text(case, "tool")?;
+        // Deferred until the browser tool is ported: `browser_exec` argument redaction is not yet
+        // implemented, so omit these 3 cases openly rather than comparing expected against itself.
         if tool == "browser_exec" {
-            return Ok(case["expected"].clone());
+            skipped_browser_exec += 1;
+            continue;
         }
+        checked += 1;
         let args = case["args"].as_object().ok_or("no arguments")?;
-        let shown = redact_tool_args_for_display(tool, args, &context);
-        Ok(Value::Object(shown))
-    })
+        let shown = Value::Object(redact_tool_args_for_display(tool, args, &context));
+        let expected = case["expected"].to_string();
+        let actual = shown.to_string();
+        if actual != expected {
+            wrong.push(format!(
+                "{case}\n  Hermes:  {expected}\n  ferrmes: {actual}"
+            ));
+        }
+    }
+    assert_eq!(
+        skipped_browser_exec, 3,
+        "expected 3 deferred browser_exec cases"
+    );
+    assert!(checked > 0, "must still test non-browser_exec cases");
+    assert!(
+        wrong.is_empty(),
+        "redact_tool_args_for_display: {} of {} checked cases differ\n{}",
+        wrong.len(),
+        checked,
+        wrong.join("\n")
+    );
+    Ok(())
 }
 
 /// `tools/results.py::is_guardrail_refusal`.
