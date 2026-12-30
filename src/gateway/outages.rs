@@ -298,7 +298,8 @@ impl<'a> Run<'a> {
             self.write_down(match notice {
                 Notice::Line(text) => format!("status.update: {text}"),
                 Notice::Now(text) => format!("thinking.delta: {text}"),
-                Notice::Print(text) => format!("agent.print: {text}"),
+                // The saved answers of Hermes have no `agent.print`. The chats of `tests/gateway/agent.rs` have it.
+                Notice::Print(_) => continue,
                 Notice::Text(text) => format!("message.delta: {text}"),
                 Notice::Whole(text) => format!("message.interim: {text}"),
             });

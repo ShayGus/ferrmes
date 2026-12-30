@@ -19,7 +19,7 @@ use serde_json::{Map, Value, json};
 use crate::{
     chats::rows,
     hermes::as_str,
-    kit::{self, A_MOMENT, Client, Gateway, Model, Reply, soon},
+    kit::{self, A_MOMENT, Client, End, Gateway, Model, Reply, soon},
 };
 
 /// A command of a tool needs a processor too, and a turn has a limit for the answer of a person.
@@ -140,6 +140,7 @@ async fn play(case: &Value) -> Value {
     let places = Places::prepare(case, &folder.path().canonicalize().unwrap());
     let replies = case["replies"].as_array().unwrap().iter();
     let model = Model::start(replies.map(|reply| places.reply(reply))).await;
+    model.go_on();
     let config = config_of(case, &model);
     std::fs::write(places.home.join("config.yaml"), with_spaces(&config)).unwrap();
     let process = places.command().spawn().unwrap();
@@ -232,6 +233,15 @@ impl Places {
     }
 
     fn reply(&self, reply: &Value) -> Reply {
+        if let Some(deltas) = reply["deltas"].as_array() {
+            let end = match &reply["end"] {
+                Value::Null => None,
+                end if end == "length" => Some("length"),
+                end if end == "tool_calls" => Some("tool_calls"),
+                end => panic!("the script has no end {end}"),
+            };
+            return Reply::Deltas(deltas.clone(), End::With(end));
+        }
         let calls = reply["calls"].as_array().into_iter().flatten();
         Reply::Calls {
             text: reply["text"].as_str().unwrap_or_default().to_owned(),

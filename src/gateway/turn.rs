@@ -96,6 +96,8 @@ const STOPPED_REPEATS: &str = "[the reply degenerated into a repetition loop and
 
 const TOO_LARGE_TO_GO_ON: &str = "The request no longer fits the model's context window, so the partial response \
     was not continued. Run /compress to shrink this session, or /new to continue in a fresh one.";
+const STREAM_TOO_LARGE: &str = "⚠️ Stream ended on a context-overflow error after partial delivery — not continuing (the \
+    request no longer fits the model's context window).";
 /// Ends the text of a turn after which the chat starts new.
 const NEW_CHAT: &str = "🔄 Session auto-reset — the conversation exceeded the maximum context size and could \
     not be compressed further. Your next message will start a fresh session.";
@@ -342,23 +344,19 @@ struct Part {
 struct Cut<'a> {
     text: String,
     has_thoughts: bool,
-    is_from_broken_stream: bool,
     /// The names of the calls that did not come completely.
     lost_calls: &'a [String],
-    /// The tokens of the request, and the space of the model.
-    context: Option<(TokenUsage, u64)>,
+    how: HowCut,
+    usage: Option<TokenUsage>,
 }
 
-impl<'a> Cut<'a> {
-    fn by_break(text: String, lost_calls: &'a [String]) -> Self {
-        Self {
-            text,
-            has_thoughts: false,
-            is_from_broken_stream: true,
-            lost_calls,
-            context: None,
-        }
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HowCut {
+    AtLimit,
+    /// The server closed the stream without a reason for the end.
+    BySilentEnd,
+    /// The connection broke.
+    ByBreak,
 }
 
 /// Why a turn ended.
@@ -665,7 +663,9 @@ impl Turn {
                         "Partial stream ended on a context-overflow error after {length} chars; NOT seeding a \
                          continuation stub (transcript is already over budget): {error}"
                     );
-                    self.log_cut();
+                    self.tell_of_cut(HowCut::ByBreak, None, None, sent.route);
+                    self.recovery.show_trail(None);
+                    self.recovery.print(STREAM_TOO_LARGE.to_owned());
                     return ControlFlow::Break(Stop::TooLargeToGoOn);
                 }
                 tracing::warn!(
@@ -684,7 +684,14 @@ impl Turn {
                     text += &warning;
                     self.recovery.add_text(warning);
                 }
-                self.go_on(Cut::by_break(text, &names))
+                let cut = Cut {
+                    text,
+                    has_thoughts: false,
+                    lost_calls: &names,
+                    how: HowCut::ByBreak,
+                    usage: None,
+                };
+                self.go_on(cut, sent.route)
             }
             Err(error) => {
                 if error.name_of_drop().is_none() {
@@ -808,11 +815,21 @@ impl Turn {
                 );
                 ControlFlow::Break(Stop::Refused(answer.text))
             }
-            Ending::RepeatedItself => repeats_itself(Found::WhileItCame),
-            Ending::CutAtLimit if !answer.calls.is_empty() => self.ask_again_for_calls(),
+            Ending::RepeatedItself => {
+                self.stop_incomplete(Incomplete::RepeatsItself(Found::WhileItCame))
+            }
+            Ending::CutAtLimit if !answer.calls.is_empty() => {
+                let full = full_context(answer.usage, route);
+                self.tell_of_cut(HowCut::AtLimit, answer.usage, full, route);
+                self.ask_again_for_calls()
+            }
             Ending::CutAtLimit | Ending::BrokenOff => {
-                let is_from_broken_stream = answer.ending == Ending::BrokenOff;
-                if is_from_broken_stream {
+                let how = if answer.ending == Ending::BrokenOff {
+                    HowCut::BySilentEnd
+                } else {
+                    HowCut::AtLimit
+                };
+                if how == HowCut::BySilentEnd && answer.lost_calls.is_empty() {
                     tracing::warn!(
                         target: "agent.chat_completion_helpers",
                         parent: None,
@@ -820,13 +837,14 @@ impl Turn {
                          delivering text with no tool calls. The server or a proxy closed the stream cleanly."
                     );
                 }
-                self.go_on(Cut {
+                let cut = Cut {
                     text: answer.text,
                     has_thoughts: answer.has_thoughts,
-                    is_from_broken_stream,
                     lost_calls: &answer.lost_calls,
-                    context: answer.usage.zip(route.context_length),
-                })
+                    how,
+                    usage: answer.usage,
+                };
+                self.go_on(cut, route)
             }
             Ending::Finished => self.add_complete_answer(answer, route, now),
         }
@@ -852,9 +870,9 @@ impl Turn {
         );
     }
 
-    /// The calls of the answer are not complete, so none of them runs. The model gets more space for them.
+    /// The calls of the answer are not complete, so none of them runs. The model gets more space for them. The same
+    /// request goes out again, so it counts as no new one.
     fn ask_again_for_calls(&mut self) -> ControlFlow<Stop, Step> {
-        self.log_cut();
         if self.cut_calls >= MOST_CUT_CALLS {
             let last = "⚠️  Truncated tool call response detected again — refusing to execute incomplete tool arguments.";
             self.recovery.show_trail(None);
@@ -870,7 +888,6 @@ impl Turn {
             "⚠️  Truncated tool call detected — retrying API call ({number}/{MOST_CUT_CALLS})..."
         ));
         self.limit = Some(boosted_output_cap(self.last_limit, number));
-        self.start_call();
         ControlFlow::Continue(Step::Ask)
     }
 
@@ -944,33 +961,97 @@ impl Turn {
         without_thoughts(&join(&self.parts)).trim().to_owned()
     }
 
-    fn log_cut(&self) {
+    /// The texts for the person and the log are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    fn tell_of_cut(
+        &mut self,
+        how: HowCut,
+        usage: Option<TokenUsage>,
+        full: Option<(u64, u64)>,
+        route: &Route,
+    ) {
+        let what = match (how, full) {
+            (HowCut::BySilentEnd, _) => {
+                "— server ended the stream without ever sending finish_reason (no transport error — the server or a \
+                 proxy closed the stream cleanly)"
+                    .to_owned()
+            }
+            (HowCut::ByBreak, _) => "— stream ended before completion".to_owned(),
+            (HowCut::AtLimit, Some((prompt, context))) => format!(
+                "(finish_reason='length') - the prompt filled the context window ({}/{} tokens)",
+                with_commas(prompt),
+                with_commas(context)
+            ),
+            (HowCut::AtLimit, None) => {
+                "(finish_reason='length') - model hit max output tokens".to_owned()
+            }
+        };
+        self.recovery
+            .print(format!("⚠️  Response truncated {what}"));
         tracing::info!(
             target: "agent.conversation_loop",
-            "API call #{} truncated: finish_reason=length cap={}",
+            "API call #{} truncated: finish_reason=length out={} cap={} model={}",
             self.calls,
+            usage.map_or(0, |usage| usage.completion_tokens),
             self.last_limit
-                .map_or_else(|| "None".to_owned(), |limit| limit.to_string())
+                .map_or_else(|| "None".to_owned(), |limit| limit.to_string()),
+            route.model
         );
     }
 
+    /// The turn does not ask for the rest of the answer.
+    fn stop_incomplete(&mut self, why: Incomplete) -> ControlFlow<Stop, Step> {
+        let line = match &why {
+            Incomplete::TooManyParts => {
+                let result = if self.text().is_empty() {
+                    "no visible text was produced."
+                } else {
+                    "keeping the partial response received so far."
+                };
+                format!(
+                    "⚠️  Response still truncated after {} continuation attempts — {result}",
+                    MAX_CONTINUATIONS + 1
+                )
+            }
+            Incomplete::ContextIsFull { .. } => {
+                "⚠️  Not continuing — each attempt would only grow the prompt.".to_owned()
+            }
+            Incomplete::OnlyThoughts => {
+                "💭 Reasoning exhausted the output token budget — no visible response was \
+                                         produced."
+                    .to_owned()
+            }
+            Incomplete::RepeatsItself(found) => {
+                let stopping = match found {
+                    Found::WhileItCame => "the stream mid-loop",
+                    Found::AfterACut => "instead of continuing a degenerate response",
+                    Found::InTheWholeAnswer => "before delivery",
+                };
+                format!("🔁 Response dominated by repeated text — stopping {stopping}.")
+            }
+        };
+        self.recovery.print(line);
+        ControlFlow::Break(Stop::Incomplete(why))
+    }
+
     /// Keeps a part of an answer that was cut, and asks for the next part if that makes sense.
-    fn go_on(&mut self, cut: Cut<'_>) -> ControlFlow<Stop, Step> {
+    fn go_on(&mut self, cut: Cut<'_>, route: &Route) -> ControlFlow<Stop, Step> {
         let Cut {
             text,
             has_thoughts,
-            is_from_broken_stream,
             lost_calls,
-            context,
+            how,
+            usage,
         } = cut;
-        self.log_cut();
+        let is_from_broken_stream = how != HowCut::AtLimit;
+        let full = full_context(usage, route);
+        self.tell_of_cut(how, usage, full, route);
         let visible = without_thoughts(&text);
         let visible = visible.trim();
         if visible.is_empty() && thoughts::has_open_mark(&text) {
-            return ControlFlow::Break(Stop::Incomplete(Incomplete::OnlyThoughts));
+            return self.stop_incomplete(Incomplete::OnlyThoughts);
         }
         if repetition::fills(visible) {
-            return repeats_itself(Found::AfterACut);
+            return self.stop_incomplete(Incomplete::RepeatsItself(Found::AfterACut));
         }
         let is_empty = text.is_empty();
         if !is_empty {
@@ -985,17 +1066,11 @@ impl Turn {
                 is_from_broken_stream,
             });
         }
-        if let Some((usage, context)) = context
-            && usage.prompt_tokens > 0
-            && context.saturating_sub(usage.prompt_tokens) < SPACE_TO_GO_ON
-        {
-            return ControlFlow::Break(Stop::Incomplete(Incomplete::ContextIsFull {
-                prompt: usage.prompt_tokens,
-                context,
-            }));
+        if let Some((prompt, context)) = full {
+            return self.stop_incomplete(Incomplete::ContextIsFull { prompt, context });
         }
         if self.cuts >= MAX_CONTINUATIONS {
-            return ControlFlow::Break(Stop::Incomplete(Incomplete::TooManyParts));
+            return self.stop_incomplete(Incomplete::TooManyParts);
         }
         self.cuts += 1;
         self.wants_no_thoughts = is_empty && !is_from_broken_stream;
@@ -1010,13 +1085,14 @@ impl Turn {
             GO_ON_AFTER_LIMIT.into()
         };
         // Some model servers refuse a chat with two messages of the person in a row.
+        let follows_result = self.ends_with_result();
         match self.added.last_mut() {
-            None => self.after_question.extend(["\n\n", &*more]),
+            None if !follows_result => self.after_question.extend(["\n\n", &*more]),
             Some(last) if last.message.role == Role::User => {
                 last.before_addition = Some(Arc::clone(&last.message.content));
                 last.message.append(&format!("\n\n{more}"));
             }
-            Some(_) => self.added.push(Added {
+            _ => self.added.push(Added {
                 life: Life::PartOfCut,
                 ..Added::new(Role::User, &more, None)
             }),
@@ -1441,8 +1517,10 @@ fn unsaved_because(cause: &str) -> &'static str {
     }
 }
 
-fn repeats_itself(found: Found) -> ControlFlow<Stop, Step> {
-    ControlFlow::Break(Stop::Incomplete(Incomplete::RepeatsItself(found)))
+/// The tokens of the request and the space of the model, if the request took nearly all of it.
+fn full_context(usage: Option<TokenUsage>, route: &Route) -> Option<(u64, u64)> {
+    let (prompt, context) = (usage?.prompt_tokens, route.context_length?);
+    (prompt > 0 && context.saturating_sub(prompt) < SPACE_TO_GO_ON).then_some((prompt, context))
 }
 
 impl TurnEnd {

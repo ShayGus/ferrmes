@@ -16,8 +16,8 @@ use ferrmes_tools::{
 use serde_json::Value;
 
 use super::{
-    ANSWER_NOW, Added, Found, Life, Part, Round, Stop, Turn, TurnEnd, merge_for_send,
-    repeats_itself, unsaved_because,
+    ANSWER_NOW, Added, Found, Incomplete, Life, Part, Round, Stop, Turn, TurnEnd, merge_for_send,
+    unsaved_because,
 };
 use crate::gateway::{
     config::Route,
@@ -219,7 +219,7 @@ impl Turn {
         let answer = self.text();
         if answer.chars().count() >= repetition::RUNAWAY_LENGTH && repetition::only_repeats(&answer)
         {
-            return repeats_itself(Found::InTheWholeAnswer);
+            return self.stop_incomplete(Incomplete::RepeatsItself(Found::InTheWholeAnswer));
         }
         let Some(dropped) = self.rules.answers.dropped_call(reason) else {
             return ControlFlow::Break(Stop::Answered {

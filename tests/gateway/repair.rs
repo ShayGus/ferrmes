@@ -23,6 +23,9 @@ async fn work_on_the_whole_file_waits_until_the_gateway_ends() {
     let mut gateway = Gateway::start(&model).await;
     let store = gateway.home().join("state.db");
     let pid = gateway.process.id();
+    // A command also copies its log into `state.db` at its end, as in Hermes. After this one the log of the start is
+    // there, so the bytes of the file show whether a later command changed something.
+    run(&gateway, &["sessions", "optimize"]).await;
     let before = fs::read(&store).unwrap();
     for arguments in [
         &["sessions", "optimize"] as &[_],

@@ -475,11 +475,22 @@ pub(super) struct TurnResult<'a> {
     pub(super) storage_warning: Option<&'a str>,
     pub(super) session_id: &'a str,
     pub(super) model: Option<&'a str>,
-    pub(super) provider: Option<&'a str>,
     pub(super) api_calls: u64,
     /// The tokens of the chat from its start to the end of this turn.
+    pub(super) input_tokens: u64,
+    pub(super) output_tokens: u64,
     #[serde(flatten)]
-    pub(super) tokens: Usage,
+    pub(super) of_whole_turn: Option<OfWholeTurn<'a>>,
+}
+
+/// What Hermes knows only about a turn that went to its own end. Such a turn has a `turn_exit_reason`.
+#[derive(Serialize)]
+pub(super) struct OfWholeTurn<'a> {
+    pub(super) provider: Option<&'a str>,
+    pub(super) cache_read_tokens: u64,
+    pub(super) cache_write_tokens: u64,
+    pub(super) reasoning_tokens: u64,
+    pub(super) total_tokens: u64,
     pub(super) estimated_cost_usd: f64,
     pub(super) cost_status: &'static str,
     pub(super) cost_source: &'static str,

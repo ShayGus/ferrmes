@@ -58,10 +58,10 @@ use super::{
     turn::{Added, GATEWAY_RESTARTS, GATEWAY_STOPS, Kept, Life, Places, Stop, Turn, TurnEnd},
     usage::{self, ChatUsage, TokenUsage},
     wire::{
-        self, CallBegins, Event, EventParams, EventSource, ExecutionHandle, Line, Now, Outcome,
-        PendingMessage, Printed, QueueInfo, Receipt, ReceiptWithResult, SavedTurn, SavedTurnEvent,
-        SessionRef, SessionUsage, Snapshot, SnapshotInfo, Status, StatusBar, StepStart, TextDelta,
-        TurnComplete, TurnResult, TurnStart, UsageUpdate, WholeText,
+        self, CallBegins, Event, EventParams, EventSource, ExecutionHandle, Line, Now, OfWholeTurn,
+        Outcome, PendingMessage, Printed, QueueInfo, Receipt, ReceiptWithResult, SavedTurn,
+        SavedTurnEvent, SessionRef, SessionUsage, Snapshot, SnapshotInfo, Status, StatusBar,
+        StepStart, TextDelta, TurnComplete, TurnResult, TurnStart, UsageUpdate, WholeText,
     },
 };
 
@@ -2318,6 +2318,7 @@ impl Session {
             }));
         }
         let route = self.about.route.as_ref().ok();
+        let tokens = wire::Usage::from(ended.usage);
         to_raw_value(&TurnResult {
             final_response: &end.response,
             completed: end.is_complete,
@@ -2337,12 +2338,19 @@ impl Session {
             storage_warning: ended.storage_warning.as_deref(),
             session_id: ended.part.as_str(),
             model: route.map(|route| route.model.as_str()),
-            provider: route.map(|route| route.provider.as_str()),
             api_calls: end.calls,
-            tokens: ended.usage.into(),
-            estimated_cost_usd: 0.0,
-            cost_status: "unknown",
-            cost_source: "none",
+            input_tokens: tokens.input_tokens,
+            output_tokens: tokens.output_tokens,
+            of_whole_turn: end.exit_reason.is_some().then(|| OfWholeTurn {
+                provider: route.map(|route| route.provider.as_str()),
+                cache_read_tokens: tokens.cache_read_tokens,
+                cache_write_tokens: tokens.cache_write_tokens,
+                reasoning_tokens: tokens.reasoning_tokens,
+                total_tokens: tokens.total_tokens,
+                estimated_cost_usd: 0.0,
+                cost_status: "unknown",
+                cost_source: "none",
+            }),
         })
     }
 }
