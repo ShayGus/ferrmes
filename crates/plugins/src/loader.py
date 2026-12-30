@@ -458,7 +458,9 @@ class Load:
             with home_scope(self.home):
                 self.manager.dispose_of(self.context.plugin_id)
             self.loaded.error = load_error_text(error)
-            logger.warning("Failed to load plugin '%s': %s", self.context.manifest.name, self.loaded.error,
+            # Keep log line aligned with Hermes v1.0.8 per decision ferrmes-3fk.
+            log_error = self.loaded.error.replace("restart ferrmes to retry", "restart Hermes to retry")
+            logger.warning("Failed to load plugin '%s': %s", self.context.manifest.name, log_error,
                            exc_info=_PLUGINS_DEBUG)
         self._record()
 

@@ -8,7 +8,9 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 fn recorded() -> Value {
-    serde_json::from_str(include_str!("../../hermes/telegram_setup.json")).unwrap()
+    crate::testing::apply_brand_json(
+        serde_json::from_str(include_str!("../../hermes/telegram_setup.json")).unwrap(),
+    )
 }
 
 #[test]

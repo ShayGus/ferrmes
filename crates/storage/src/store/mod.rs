@@ -45,7 +45,7 @@ fn release_on_full(error: &StoreError, home: Option<&Path>) {
         let root = root_of(home);
         let reserve = Reserve::at(&root);
         if reserve.release() {
-            tracing::warn!(target: LOG, "{}", reserve.release_notice(home));
+            tracing::warn!(target: LOG, "{}", reserve.release_log_notice(home));
         }
     }
 }
@@ -485,7 +485,7 @@ mod tests {
             .write_for(Duration::from_millis(200), |_| Ok(()))
             .unwrap_err()
             .to_string();
-        assert!(error.contains("another Hermes process"), "{error}");
+        assert!(error.contains("another ferrmes process"), "{error}");
         assert!(error.contains("healthy"), "{error}");
     }
 

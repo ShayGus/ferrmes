@@ -23,10 +23,24 @@ use crate::{
     Platform, Proxies, Recipient, SendResult,
 };
 
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
+}
+
+pub(crate) fn apply_brand_json(value: Value) -> Value {
+    brand_oracle::apply_json(value)
+}
+
 /// Reads a file of `hermes/`. `test-kit/channel_oracle.py` says how the answers in it were made.
 pub(crate) fn read_json<T: DeserializeOwned>(name: &str) -> T {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("hermes");
     serde_json::from_slice(&fs::read(folder.join(name)).unwrap()).unwrap()
+}
+
+/// Reads a saved Hermes answer file and applies approved `ferrmes-mma.48` brand replacements.
+pub(crate) fn read_branded_json<T: DeserializeOwned>(name: &str) -> T {
+    let value: Value = read_json(name);
+    serde_json::from_value(apply_brand_json(value)).unwrap()
 }
 
 /// The inputs of a function that all channels share, with the answers of Hermes.

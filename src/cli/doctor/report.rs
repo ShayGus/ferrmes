@@ -1,6 +1,6 @@
 //! The rows on the screen, and what the person must do.
 
-use std::io::{self, IsTerminal as _};
+use crate::brand::{ColorMode, DOCTOR_BOX_LINES};
 
 /// What the checks found.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -23,18 +23,20 @@ enum Style {
     Dim,
     Green,
     Yellow,
-    Cyan,
+    Primary,
+    Accent,
     BoldGreen,
     BoldYellow,
 }
 
 impl Style {
-    fn code(self) -> &'static str {
+    fn code(self, color: ColorMode) -> &'static str {
         match self {
             Self::Dim => "\x1b[2m",
             Self::Green => "\x1b[32m",
             Self::Yellow => "\x1b[33m",
-            Self::Cyan => "\x1b[36m",
+            Self::Primary => color.primary_ansi(),
+            Self::Accent => color.accent_ansi(),
             Self::BoldGreen => "\x1b[32m\x1b[1m",
             Self::BoldYellow => "\x1b[33m\x1b[1m",
         }
@@ -42,21 +44,19 @@ impl Style {
 }
 
 pub(super) struct Screen {
-    has_colors: bool,
+    color: ColorMode,
 }
 
 impl Screen {
     pub(super) fn of_stdout() -> Self {
-        let is_plain = std::env::var_os("NO_COLOR").is_some()
-            || std::env::var_os("TERM").is_some_and(|name| name == "dumb");
         Self {
-            has_colors: !is_plain && io::stdout().is_terminal(),
+            color: ColorMode::of_stdout(),
         }
     }
 
     fn paint(&self, text: &str, style: Style) -> String {
-        if self.has_colors {
-            format!("{}{text}\x1b[0m", style.code())
+        if self.color.is_colored() {
+            format!("{}{text}\x1b[0m", style.code(self.color))
         } else {
             text.to_owned()
         }
@@ -64,12 +64,8 @@ impl Screen {
 
     pub(super) fn show_title(&self) {
         println!();
-        for line in [
-            "┌─────────────────────────────────────────────────────────┐",
-            "│                 🩺 Hermes Doctor                        │",
-            "└─────────────────────────────────────────────────────────┘",
-        ] {
-            println!("{}", self.paint(line, Style::Cyan));
+        for line in DOCTOR_BOX_LINES {
+            println!("{}", self.paint(line, Style::Primary));
         }
     }
 
@@ -91,7 +87,7 @@ impl Screen {
     }
 
     pub(super) fn tell(&self, text: &str) {
-        println!("    {} {text}", self.paint("→", Style::Cyan));
+        println!("    {} {text}", self.paint("→", Style::Accent));
     }
 
     pub(super) fn show_summary(&self, must_fix: bool, report: &Report) {
@@ -127,7 +123,7 @@ impl Screen {
             println!("{}\n", self.paint(&count, Style::BoldYellow));
             show_left();
             if !must_fix && !report.issues.is_empty() {
-                let tip = "  Tip: run 'hermes doctor --fix' to auto-fix what's possible.";
+                let tip = "  Tip: run 'ferrmes doctor --fix' to auto-fix what's possible.";
                 println!("{}", self.paint(tip, Style::Dim));
             }
         }

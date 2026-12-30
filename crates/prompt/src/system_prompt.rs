@@ -139,7 +139,7 @@ pub struct PromptBuildInput {
     pub coding_cwd: Option<PathBuf>,
     /// Options for context-file loading (`max_chars`, `read_timeout`, `install_tree_root`, `user_home`, `hermes_credential_dirs`).
     pub context_options: ContextLoadOptions,
-    /// Optional runtime environment inputs (`None` omits the `# Hermes runtime environment` block).
+    /// Optional runtime environment inputs (`None` omits the `# ferrmes runtime environment` block).
     pub environment: Option<EnvironmentHintsInput>,
     /// Current clock time (in the configured or local timezone).
     pub now: ZonedDateTime,
@@ -282,13 +282,13 @@ pub fn profile_name_for_home(hermes_home: &Path, default_hermes_root: &Path) -> 
         .unwrap_or_else(|| "default".to_owned())
 }
 
-/// Render the `Active Hermes profile:` volatile block (`agent/system_prompt.py::_active_profile_line`).
+/// Render the `Active ferrmes profile:` volatile block (`agent/system_prompt.py::_active_profile_line`).
 #[must_use]
 pub fn active_profile_line(hermes_home: &Path, default_hermes_root: &Path) -> String {
     let profile = profile_name_for_home(hermes_home, default_hermes_root);
     if profile == "default" {
         return format!(
-            "Active Hermes profile: default. Other profiles (if any) live under \
+            "Active ferrmes profile: default. Other profiles (if any) live under \
              {}/profiles/<name>/. Each profile has its own skills/, plugins/, cron/, \
              and memories/ that affect a different session than this one. Do not modify \
              another profile's skills/plugins/cron/memories unless the user explicitly directs you to.",
@@ -296,7 +296,7 @@ pub fn active_profile_line(hermes_home: &Path, default_hermes_root: &Path) -> St
         );
     }
     format!(
-        "Active Hermes profile: {profile}. This session reads and writes {}/. \
+        "Active ferrmes profile: {profile}. This session reads and writes {}/. \
          The default profile's data lives at {root}/skills/, {root}/plugins/, \
          {root}/cron/, {root}/memories/ — those belong to a different session run from a \
          different shell. Do NOT modify another profile's skills/plugins/cron/memories \

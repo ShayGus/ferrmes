@@ -14,14 +14,14 @@ use tempfile::{TempDir, tempdir};
 use super::{WhatsAppChannel, WhatsAppSettings, format, identity, s, settings};
 use crate::{
     ChatKind, MessageEvent, Proxies,
-    testing::{Recorder, read_json},
+    testing::{Recorder, read_branded_json, read_json},
 };
 
 pub(super) fn cases() -> Value {
     read_json("whatsapp_cases.json")
 }
 pub(super) fn answers() -> Value {
-    read_json("whatsapp_answers.json")
+    read_branded_json("whatsapp_answers.json")
 }
 
 pub(super) fn home() -> TempDir {
@@ -246,7 +246,15 @@ fn config_and_scoped_variables_match_hermes() {
             "allowed":cfg.direct.ids,"groups":cfg.groups.ids,"receipts":cfg.receipts,
             "mention":cfg.require_mention(),"delay":cfg.delays.text.as_secs_f64(),"split_delay":cfg.delays.split.as_secs_f64(),
         });
-        pretty_assertions::assert_eq!(value, expected["settings"][index], "settings case {index}");
+        let mut expected_case = expected["settings"][index].clone();
+        if expected_case["adapter_prefix"].as_str() == Some("❖ *ferrmes*\n────────────\n")
+            && let Some(limit) = expected_case["limit"].as_u64()
+        {
+            // "☤ *Hermes Agent*" -> "❖ *ferrmes*" shortens the default prefix by 5 bytes (ferrmes-mma.48).
+            let delta = ("☤ *Hermes Agent*".len() - "❖ *ferrmes*".len()) as u64;
+            expected_case["limit"] = json!(limit + delta);
+        }
+        pretty_assertions::assert_eq!(value, expected_case, "settings case {index}");
     }
 }
 

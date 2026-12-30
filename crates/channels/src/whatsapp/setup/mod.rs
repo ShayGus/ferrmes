@@ -23,7 +23,7 @@ use super::{
 };
 use crate::ConnectError;
 
-const NEED_TTY: &str = "Error: 'hermes whatsapp' requires an interactive terminal.
+const NEED_TTY: &str = "Error: 'ferrmes whatsapp' requires an interactive terminal.
 It cannot be run through a pipe or non-interactive subprocess.
 Run it directly in your terminal instead.";
 
@@ -130,7 +130,11 @@ fn configure(home: PathBuf) -> Result<Option<Plan>, SetupError> {
         input: &mut io::stdin().lock(),
         output: &mut io::stdout().lock(),
     };
-    writeln!(terminal.output, "\n☤ WhatsApp Setup\n{}", "=".repeat(50))?;
+    writeln!(
+        terminal.output,
+        "\n❖ ferrmes WhatsApp Setup\n{}",
+        "=".repeat(50)
+    )?;
     let Some(mode) = terminal.configure(&mut config)? else {
         return Ok(None);
     };
@@ -308,9 +312,9 @@ async fn interactive(home: PathBuf, browser: Option<PathBuf>) -> Result<(), Setu
     lease.release().await;
     if !enabled? {
         if fresh {
-            println!("⚠ Pairing may not have completed. Run 'hermes whatsapp' to try again.");
+            println!("⚠ Pairing may not have completed. Run 'ferrmes whatsapp' to try again.");
         } else {
-            println!("Pairing is incomplete. Run 'hermes whatsapp' again and choose to re-pair.");
+            println!("Pairing is incomplete. Run 'ferrmes whatsapp' again and choose to re-pair.");
         }
         return Ok(());
     }
@@ -318,7 +322,7 @@ async fn interactive(home: PathBuf, browser: Option<PathBuf>) -> Result<(), Setu
         wizard::success(mode);
     } else {
         println!(
-            "\n✓ WhatsApp is configured and paired!\n  Start the gateway with: hermes gateway"
+            "\n✓ WhatsApp is configured and paired!\n  Start the gateway with: ferrmes gateway run"
         );
     }
     Ok(())
@@ -329,12 +333,15 @@ mod tests {
     use std::{io::Cursor, os::unix::fs::PermissionsExt as _};
 
     use super::*;
-    use crate::{testing::read_json, whatsapp::strings};
+    use crate::{
+        testing::{read_branded_json, read_json},
+        whatsapp::strings,
+    };
 
     #[test]
     fn mode_and_allowlist_prompts_match_hermes() {
         let cases: Value = read_json("whatsapp_cases.json");
-        let answers: Value = read_json("whatsapp_answers.json");
+        let answers: Value = read_branded_json("whatsapp_answers.json");
         for (index, case) in cases["setup"].as_array().unwrap().iter().enumerate() {
             let home = tempfile::tempdir().unwrap();
             let mut config = Environment {
@@ -510,7 +517,7 @@ mod tests {
             assert_eq!(
                 String::from_utf8(output)
                     .unwrap()
-                    .contains("#customer-facing-bot"),
+                    .contains("This bot answers anyone and has no home channel"),
                 warn
             );
         }
@@ -532,7 +539,7 @@ mod tests {
             assert_eq!(
                 String::from_utf8(output)
                     .unwrap()
-                    .matches("#customer-facing-bot")
+                    .matches("This bot answers anyone and has no home channel")
                     .count(),
                 usize::from(should_warn)
             );

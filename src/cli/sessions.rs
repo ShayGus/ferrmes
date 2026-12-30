@@ -38,7 +38,7 @@ macro_rules! command {
     };
     ($name:literal, $word:expr, [$($option:expr),* $(,)?]) => {
         Command {
-            name: concat!("hermes sessions ", $name),
+            name: concat!("ferrmes sessions ", $name),
             help: include_str!(concat!("sessions/help/", $name, ".txt")),
             options: &[$($option),*],
             word: $word,
@@ -174,7 +174,7 @@ fn with_store(
                 println!("{}", disk_notice(&home.given, effect, None));
             } else {
                 println!(
-                    "Could not open your session history database. Run: hermes sessions repair to fix it (a backup is \
+                    "Could not open your session history database. Run: ferrmes sessions repair to fix it (a backup is \
                      made first)."
                 );
             }
@@ -214,7 +214,7 @@ fn python_path(path: &Path) -> PathBuf {
 
 fn parse(words: Vec<OsString>) -> Result<Action, Stop> {
     let root = Command {
-        name: "hermes sessions",
+        name: "ferrmes sessions",
         help: HELP,
         options: &[],
         word: None,
@@ -233,13 +233,13 @@ fn parse(words: Vec<OsString>) -> Result<Action, Stop> {
     };
     let name = name.to_string_lossy();
     let is_named =
-        |command: &&Command| command.name.strip_prefix("hermes sessions ") == Some(&name);
+        |command: &&Command| command.name.strip_prefix("ferrmes sessions ") == Some(&name);
     let Some(command) = PORTED.iter().find(is_named) else {
         return Err(if actions().any(|action| action == name) {
             refuse(&name)
         } else {
             Stop::Mistake(format!(
-                "hermes sessions: '{name}' is not a `hermes sessions` command.\nRun `hermes sessions --help` to see all \
+                "ferrmes sessions: '{name}' is not a `ferrmes sessions` command.\nRun `ferrmes sessions --help` to see all \
                  commands."
             ))
         });
@@ -250,7 +250,7 @@ fn parse(words: Vec<OsString>) -> Result<Action, Stop> {
         return Err(unknown(&arguments.unknown));
     }
     Ok(Action {
-        name: command.name.trim_start_matches("hermes sessions "),
+        name: command.name.trim_start_matches("ferrmes sessions "),
         arguments,
     })
 }

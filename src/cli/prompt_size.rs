@@ -18,7 +18,7 @@ use super::{
 use crate::gateway;
 
 const COMMAND: Command = Command {
-    name: "hermes prompt-size",
+    name: "ferrmes prompt-size",
     help: include_str!("prompt_size/help.txt"),
     options: &[Flag::with("--platform", Takes::Text), Flag::plain("--json")],
     word: None,

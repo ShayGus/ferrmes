@@ -173,7 +173,7 @@ impl Device {
         let transport = offline::Offline;
         let gate = Arc::new(gate::Gate::default());
         let props = DevicePropsOverride::new()
-            .with_os("Hermes Agent")
+            .with_os("ferrmes")
             .with_platform_type(wa::device_props::PlatformType::CHROME);
         let mut builder = Bot::builder()
             .with_backend_arc(store.clone())
@@ -566,7 +566,7 @@ pub(super) fn exited() -> ConnectError {
 pub(super) fn passkey_required() -> ConnectError {
     fatal(
         "whatsapp_passkey_required",
-        "WhatsApp requires passkey verification. Run `hermes whatsapp --passkey-browser EXECUTABLE` in a local interactive terminal, then restart the gateway.",
+        "WhatsApp requires passkey verification. Run `ferrmes whatsapp --passkey-browser EXECUTABLE` in a local interactive terminal, then restart the gateway.",
         false,
     )
 }

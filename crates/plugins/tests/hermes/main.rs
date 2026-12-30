@@ -570,8 +570,12 @@ fn plugins_come_and_go_as_in_hermes() {
 }
 
 /// The caller of ferrmes gets an error in place of the plugins.
+mod brand_oracle {
+    include!("../../../../tests/common/mod.rs");
+}
+
 fn of_hermes(answer: &Value) -> Value {
-    let mut answer = answer.clone();
+    let mut answer = brand_oracle::apply_json(answer.clone());
     if answer["error"] != Value::Null {
         let answer = answer.as_object_mut().unwrap();
         answer.remove("plugins");
@@ -654,7 +658,7 @@ fn a_gateway_names_the_plugins_of_a_project_as_in_hermes() {
         })
         .collect();
     fs::set_permissions(plugins("closed"), fs::Permissions::from_mode(0o700)).unwrap();
-    assert_eq!(json!(answers), notices);
+    assert_eq!(json!(answers), brand_oracle::apply_json(notices));
 }
 
 /// Intent: the plan for this part, "a failing plugin beside a good one". `logging` of Python ignores a stderr that fails, so

@@ -624,7 +624,7 @@ fn toolset_table() -> IndexMap<String, ToolsetDef> {
     insert(
         "hermes-email",
         bundle(
-            "Email bot toolset - interact with Hermes via email (IMAP/SMTP)",
+            "Email bot toolset - interact with ferrmes via email (IMAP/SMTP)",
             &[],
         ),
     );
@@ -645,7 +645,7 @@ fn toolset_table() -> IndexMap<String, ToolsetDef> {
     insert(
         "hermes-sms",
         bundle(
-            "SMS bot toolset - interact with Hermes via SMS (Twilio)",
+            "SMS bot toolset - interact with ferrmes via SMS (Twilio)",
             &[],
         ),
     );

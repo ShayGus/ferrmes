@@ -382,7 +382,7 @@ impl Command {
 pub(super) fn unknown(words: &[OsString]) -> Stop {
     let words: Vec<_> = words.iter().map(|word| word.to_string_lossy()).collect();
     Stop::Mistake(format!(
-        "{}\nhermes: error: unrecognized arguments: {}",
+        "{}\nferrmes: error: unrecognized arguments: {}",
         super::USAGE,
         words.join(" ")
     ))

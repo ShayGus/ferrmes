@@ -7,6 +7,10 @@ use serde_json::Value;
 
 pub type Outcome = Result<(), Box<dyn Error>>;
 
+mod brand_oracle {
+    include!("../../../../tests/common/mod.rs");
+}
+
 /// Asks `answer` for each case of `list` and compares with what Hermes answered. The texts are compared, because two
 /// JSON objects are equal in any order, and a model sees the order.
 pub fn matches_hermes(
@@ -19,7 +23,7 @@ pub fn matches_hermes(
     assert!(!cases.is_empty(), "{list} has no case");
     let mut wrong = Vec::new();
     for case in cases {
-        let expected = case["expected"].to_string();
+        let expected = brand_oracle::apply_json(case["expected"].clone()).to_string();
         let actual = answer(case)?.to_string();
         if actual != expected {
             let mut asked = case.clone();

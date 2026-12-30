@@ -401,6 +401,10 @@ fn expected(case: &Value) -> Value {
     expected
 }
 
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_tools_ask_and_answer_as_in_hermes() {
     let lines = Lines::default();
@@ -438,6 +442,10 @@ async fn the_tools_ask_and_answer_as_in_hermes() {
             .collect();
         let always = chat.always.lock().unwrap().clone();
         let given = json!({"calls": calls, "files": changed, "always": always});
-        assert_eq!(shown(&given, &chat.root), expected(case), "{name}");
+        assert_eq!(
+            shown(&given, &chat.root),
+            brand_oracle::apply_json(expected(case)),
+            "{name}"
+        );
     }
 }

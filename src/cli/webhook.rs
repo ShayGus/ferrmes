@@ -140,7 +140,7 @@ fn set_value(
 
 fn unexpected(words: &[String]) -> String {
     format!(
-        "{}\nhermes: error: unrecognized arguments: {}",
+        "{}\nferrmes: error: unrecognized arguments: {}",
         super::USAGE,
         words.join(" ")
     )
@@ -162,7 +162,7 @@ fn parse(words: Vec<String>) -> Result<Parsed, String> {
         if flag != "--" && resolve(&flag, &["--help"])?.is_some() {
             if let Some((_, value)) = flag.split_once('=') {
                 return Err(format!(
-                    "{}\nhermes webhook: error: {}",
+                    "{}\nferrmes webhook: error: {}",
                     usage(help::HELP),
                     explicit("--help", value)
                 ));
@@ -202,7 +202,7 @@ fn parse_action(
         _ => &["--help"],
     };
     let usage = usage(help);
-    let error = |message: &str| format!("{usage}\nhermes webhook {action}: error: {message}");
+    let error = |message: &str| format!("{usage}\nferrmes webhook {action}: error: {message}");
     let mut subscription = WebhookSubscription::default();
     let mut payload = String::new();
     let mut name = None;

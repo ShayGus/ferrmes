@@ -236,7 +236,7 @@ impl Rescue<'_> {
             "shm": of_memory,
             "path_generation_at_capture": at_path.collect::<Value>(),
             "note": "Frames in the captured WAL were committed by the retired generation. Whether they belong on top \
-                of the main file now at the path is an operator decision; inspect the copied image with `hermes \
+                of the main file now at the path is an operator decision; inspect the copied image with `ferrmes \
                 sessions recover --inspect-only` first.",
             "main": of_database,
         });

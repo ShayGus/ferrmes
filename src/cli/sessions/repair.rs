@@ -86,11 +86,11 @@ fn show_recovery(admin: &StoreAdmin, backup: Option<String>) {
     println!(
         "  Keep state.db and the backup; do not delete them.\n\
          \n  Next step — offline recovery (never modifies the source):\n\
-         \x20   hermes sessions recover --source {source} \\\n\
+         \x20   ferrmes sessions recover --source {source} \\\n\
          \x20       --inspect-only\n\
          \x20 If that reports the data is recoverable, rebuild it into\n\
          \x20 a NEW database (the active one is left untouched):\n\
-         \x20   hermes sessions recover --source {source} \\\n\
+         \x20   ferrmes sessions recover --source {source} \\\n\
          \x20       --output recovered-state.db"
     );
 }

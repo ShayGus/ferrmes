@@ -85,10 +85,10 @@ const ANSWER_NOW: &str = "[System: Your previous response contained only interna
     the tool call you were planning).]";
 /// Stands in the chat after a turn that the end of the gateway stopped.
 pub(super) const GATEWAY_STOPS: &str = "Gateway shutting down: this turn was interrupted and will not be run again. \
-    Send your message again once Hermes is back.";
+    Send your message again once ferrmes is back.";
 /// The same for a gateway that starts again.
 pub(super) const GATEWAY_RESTARTS: &str = "Gateway restarting: this turn was interrupted and will not be run again. \
-    Send your message again once Hermes reconnects.";
+    Send your message again once ferrmes reconnects.";
 /// Says that nobody can read the chat. The next message starts no new chat in its place.
 const NO_HISTORY: &str = "⚠️ This session's history is temporarily unavailable, so this message was not processed. \
     Ask the operator to inspect state.db, then resend after it is healthy. Use /reset only if you intentionally \
@@ -737,7 +737,8 @@ impl Turn {
                     tracing::error!(
                         target: "agent.chat_completion_helpers",
                         parent: None,
-                        "Streaming failed before delivery: {error}"
+                        "Streaming failed before delivery: {}",
+                        error.log_message()
                     );
                 }
                 let next = self
@@ -822,11 +823,13 @@ impl Turn {
                     ),
                     reason if reason.can_retry() => tracing::error!(
                         target: "agent.conversation_loop",
-                        "API call failed after {tries} retries. {error} | provider={provider} model={model}"
+                        "API call failed after {tries} retries. {} | provider={provider} model={model}",
+                        error.log_message()
                     ),
                     _ => tracing::error!(
                         target: "agent.conversation_loop",
-                        "Non-retryable client error: {error}"
+                        "Non-retryable client error: {}",
+                        error.log_message()
                     ),
                 }
                 self.recovery.show_trail(last_line(&error, route, tries));
@@ -2014,7 +2017,7 @@ fn explain_problem(problem: &LlmError, route: Option<&Route>, tries: u32) -> Str
         Reason::FormatError => {
             return format!(
                 "{provider} rejected this request as malformed, so the model didn't answer. Start a clean \
-                 session with /new or switch models with /model; if it keeps happening, run `hermes doctor`.\n\n\
+                 session with /new or switch models with /model; if it keeps happening, run `ferrmes doctor`.\n\n\
                  Provider said: {problem}"
             );
         }
@@ -2026,14 +2029,14 @@ fn explain_problem(problem: &LlmError, route: Option<&Route>, tries: u32) -> Str
         }
         Reason::PayloadTooLarge => {
             return format!(
-                "This conversation (including attachments) has grown too large to send to {model}, and Hermes \
+                "This conversation (including attachments) has grown too large to send to {model}, and ferrmes \
                  couldn't shrink it enough automatically. Start a new session with /new (your history is kept), \
                  or try /compress once more."
             );
         }
         Reason::ContextOverflow => {
             return format!(
-                "This conversation has grown too long for {model} to read, and Hermes couldn't shrink it enough \
+                "This conversation has grown too long for {model} to read, and ferrmes couldn't shrink it enough \
                  automatically. Start a new session with /new (your history is kept), or try /compress once more. \
                  Switching to a model with a bigger context window also works."
             );

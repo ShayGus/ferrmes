@@ -529,9 +529,13 @@ fn is_about_shortening(step: &str) -> bool {
     step.contains("🗜️") || step.contains("compression attempt")
 }
 
+#[path = "../../tests/common/mod.rs"]
+mod brand_oracle;
+
 #[tokio::test]
 async fn a_problem_of_the_model_server_is_treated_as_in_hermes() {
     let read = |text| -> Value { serde_json::from_str(text).unwrap() };
+
     let cases = read(include_str!("../../tests/gateway/hermes/cases.json"));
     let answers = read(include_str!("../../tests/gateway/hermes/outages.json"));
     let (cases, answers) = (
@@ -544,7 +548,8 @@ async fn a_problem_of_the_model_server_is_treated_as_in_hermes() {
         let (shortest, longest) = tokio::join!(play(case, || 0.0), play(case, || 1.0));
         let mut wrong = Vec::new();
         let ends = [&shortest.0.into(), &longest.0.into()];
-        compare(&hermes["turns"], ends, "turns", &mut wrong);
+        let expected_turns = brand_oracle::apply_json(hermes["turns"].clone());
+        compare(&expected_turns, ends, "turns", &mut wrong);
         if let Some(chats) = hermes["chats"].as_array() {
             for (index, ours) in [&shortest.2, &longest.2].into_iter().enumerate() {
                 if ours != chats {

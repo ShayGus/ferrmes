@@ -112,11 +112,11 @@ pub(super) fn run_storage(home: &CommandHome, arguments: &Arguments, terminal: &
         show_change(&store, &path, before, "  ");
         match renewal.file {
             FileSize::InUse => println!(
-                "  (VACUUM skipped: another process is using the database. Re-run `hermes sessions optimize` with it \
+                "  (VACUUM skipped: another process is using the database. Re-run `ferrmes sessions optimize` with it \
                  closed to reclaim freed space.)"
             ),
             FileSize::Failed => println!(
-                "  (VACUUM was skipped or failed — run `hermes sessions optimize` later to reclaim freed space.)"
+                "  (VACUUM was skipped or failed — run `ferrmes sessions optimize` later to reclaim freed space.)"
             ),
             FileSize::Same | FileSize::Smaller => {}
         }

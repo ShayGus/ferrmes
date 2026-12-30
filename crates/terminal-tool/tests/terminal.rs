@@ -30,6 +30,10 @@ type Outcome = Result<(), Box<dyn Error>>;
 const SESSIONS: &str = include_str!("hermes/sessions.json");
 
 /// Runs one chat and gives each answer that differs.
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
+}
+
 async fn differences(session: Value, programs: Value) -> Result<Vec<String>, String> {
     let name = session["name"].to_string();
     let run = async {
@@ -40,7 +44,8 @@ async fn differences(session: Value, programs: Value) -> Result<Vec<String>, Str
         for (call, expected) in calls.iter().zip(expected) {
             let actual = chat.answer(call).await?;
             // A chat of Hermes puts U+FFFD in place of half of a surrogate pair, and the tool of ferrmes does it itself.
-            let expected = python_text::shown(expected.as_str().ok_or("no text")?);
+            let expected =
+                brand_oracle::apply_str(&python_text::shown(expected.as_str().ok_or("no text")?));
             if actual != expected {
                 found.push(format!(
                     "{name} {call}\n  Hermes:  {expected}\n  ferrmes: {actual}"

@@ -83,7 +83,9 @@ pub(in crate::gateway) async fn finish_old_closes(storage: &Storage) {
         Ok(closes) => closes,
         Err(problem) => {
             tracing::warn!(
-                target: "gateway.session_viewer_close", "Stored closes not read: {problem}"
+                target: "gateway.session_viewer_close",
+                "Stored closes not read: {}",
+                problem.log_message(),
             );
             return;
         }
@@ -120,7 +122,9 @@ pub(in crate::gateway) async fn finish_old_closes(storage: &Storage) {
         if let Err(problem) = end.await {
             // The note stays for the next start.
             tracing::warn!(
-                target: "gateway.session_viewer_close", "A stored close is left in place: {problem}"
+                target: "gateway.session_viewer_close",
+                "A stored close is left in place: {}",
+                problem.log_message(),
             );
         }
     }
@@ -145,7 +149,8 @@ impl Session {
             if let Err(problem) = storage.write(stamp).await {
                 tracing::debug!(
                     target: "agent.activity_tracking",
-                    "session activity heartbeat write failed (ignored): {problem}"
+                    "session activity heartbeat write failed (ignored): {}",
+                    problem.log_message(),
                 );
             }
         }));
@@ -165,7 +170,8 @@ impl Session {
         if let Err(problem) = self.storage.write(clear).await {
             tracing::debug!(
                 target: "agent.activity_tracking",
-                "session activity labels not cleared (ignored): {problem}"
+                "session activity labels not cleared (ignored): {}",
+                problem.log_message(),
             );
         }
     }
@@ -198,7 +204,11 @@ impl Session {
             store.change_model_config(&part, &changes)
         };
         if let Err(problem) = self.storage.write(save).await {
-            tracing::debug!(target: "agent.usage_anchor", "usage anchor persist failed: {problem}");
+            tracing::debug!(
+                target: "agent.usage_anchor",
+                "usage anchor persist failed: {}",
+                problem.log_message(),
+            );
         }
     }
 
@@ -221,7 +231,8 @@ impl Session {
         if let Err(problem) = self.storage.write(save).await {
             tracing::debug!(
                 target: "gateway.run",
-                "Failed to sync gateway session model metadata: {problem}"
+                "Failed to sync gateway session model metadata: {}",
+                problem.log_message(),
             );
         }
     }
@@ -244,8 +255,9 @@ impl Session {
         if let Err(problem) = self.storage.write(work).await {
             tracing::warn!(
                 target: "gateway.session_viewer_close",
-                "Viewer close of {} not stored: {problem}",
-                self.about.id
+                "Viewer close of {} not stored: {}",
+                self.about.id,
+                problem.log_message(),
             );
         }
         let is_closing = {
@@ -293,8 +305,9 @@ impl Session {
             // The next start of the gateway ends the chat, because the note stays.
             Err(problem) => tracing::warn!(
                 target: "gateway.session_acp_lifecycle",
-                "local session {} not ended: {problem}",
-                self.about.id
+                "local session {} not ended: {}",
+                self.about.id,
+                problem.log_message(),
             ),
         }
         if !self.state().watchers.is_empty() {
@@ -309,8 +322,9 @@ impl Session {
         if let Err(problem) = self.storage.write(open).await {
             tracing::warn!(
                 target: "gateway.session_acp_lifecycle",
-                "local session {} not opened again: {problem}",
-                self.about.id
+                "local session {} not opened again: {}",
+                self.about.id,
+                problem.log_message(),
             );
         }
     }
@@ -322,8 +336,9 @@ impl Session {
         if let Err(problem) = self.storage.write(forget).await {
             tracing::info!(
                 target: "gateway.session_viewer_close",
-                "Stored close for {} left in place: {problem}",
-                self.about.id
+                "Stored close for {} left in place: {}",
+                self.about.id,
+                problem.log_message(),
             );
         }
     }

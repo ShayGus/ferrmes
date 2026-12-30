@@ -36,14 +36,14 @@ const INDEX: Damage = Damage {
     repaired: "Repaired state.db FTS write health",
     not_repaired: "state.db FTS write-health repair did not recover automatically",
     failed: "state.db FTS write corruption and auto-repair failed — restore from the backup copy beside state.db",
-    advice: "state.db FTS write corruption — run 'hermes doctor --fix' (or 'hermes sessions repair') to rebuild the \
+    advice: "state.db FTS write corruption — run 'ferrmes doctor --fix' (or 'ferrmes sessions repair') to rebuild the \
              FTS index",
 };
 const SCHEMA: Damage = Damage {
     repaired: "Repaired state.db schema ({count} sessions recovered)",
     not_repaired: "state.db schema repair did not recover automatically",
     failed: "state.db schema malformed and auto-repair failed — restore from the backup copy beside state.db",
-    advice: "state.db schema malformed — run 'hermes doctor --fix' (or 'hermes sessions repair') to recover hidden \
+    advice: "state.db schema malformed — run 'ferrmes doctor --fix' (or 'ferrmes sessions repair') to recover hidden \
              sessions",
 };
 
@@ -102,7 +102,7 @@ impl Check<'_> {
         self.report.issues.push(format!(
             "state.db retired WAL generation held by {names}{} — stop the host gateway, dashboard and cron writers \
              among them ('hermes {}gateway stop' stops the ONE host process serving every profile, quit the Desktop \
-             app), do not delete the WAL yourself, then rerun 'hermes doctor'",
+             app), do not delete the WAL yourself, then rerun 'ferrmes doctor'",
             self.gateway_note(),
             self.admin.profile_option()
         ));
@@ -124,7 +124,7 @@ impl Check<'_> {
         match health {
             Health::Works => {}
             Health::Skipped => self.screen.tell(
-                "state.db write-health probe skipped: store is held by a live writer and larger than 1 GB (run 'hermes \
+                "state.db write-health probe skipped: store is held by a live writer and larger than 1 GB (run 'ferrmes \
                  doctor --fix' to probe it)",
             ),
             Health::Unknown(reason) => self.screen.warn(
@@ -184,7 +184,7 @@ impl Check<'_> {
             &format!("({reason})"),
         );
         let recover = format!(
-            "'hermes {}sessions recover --source {}",
+            "'ferrmes {}sessions recover --source {}",
             self.admin.profile_option(),
             self.admin.path().display()
         );
@@ -246,9 +246,9 @@ impl Check<'_> {
             let mut issue =
                 "state.db is large — enable sessions.auto_prune in config.yaml".to_owned();
             if statistics.can_renew_index {
-                detail += "; run 'hermes sessions optimize-storage' offline (with the host gateway stopped) to \
+                detail += "; run 'ferrmes sessions optimize-storage' offline (with the host gateway stopped) to \
                            compact FTS storage";
-                issue += " and run 'hermes sessions optimize-storage' offline (gateway stopped)";
+                issue += " and run 'ferrmes sessions optimize-storage' offline (gateway stopped)";
             }
             detail.push(')');
             let size = readable_size(size.unsigned_abs());
@@ -267,7 +267,7 @@ impl Check<'_> {
     /// A large log says that nobody copied it into the file for a long time.
     fn look_at_log(&mut self) {
         const NOT_QUIET: &str = "Large WAL file — cannot prove state.db is quiet (stop the profile's gateway first, \
-                                 then run 'hermes doctor --fix' to checkpoint)";
+                                 then run 'ferrmes doctor --fix' to checkpoint)";
         let size = self.log_size();
         if size <= 50 * MB {
             if size > 10 * MB {
@@ -292,7 +292,7 @@ impl Check<'_> {
             .warn(&title, "(may indicate missed checkpoints)");
         if !self.must_fix {
             self.report.issues.push(
-                "Large WAL file — stop the profile's gateway, then run 'hermes doctor --fix' to checkpoint"
+                "Large WAL file — stop the profile's gateway, then run 'ferrmes doctor --fix' to checkpoint"
                     .to_owned(),
             );
             return;
@@ -315,7 +315,7 @@ impl Check<'_> {
                 self.screen.warn(
                     "WAL checkpoint skipped: could not take exclusive ownership of state.db",
                     &format!(
-                        "({error}; stop the profile's gateway and re-run 'hermes doctor --fix')"
+                        "({error}; stop the profile's gateway and re-run 'ferrmes doctor --fix')"
                     ),
                 );
                 self.report.issues.push(NOT_QUIET.to_owned());
@@ -392,7 +392,7 @@ fn waiting_rebuild(statistics: &Statistics) -> Option<(String, &'static str)> {
                 "state.db FTS repair is blocked after {} deferral(s) by PID(s) {pids}",
                 text("attempts", "?")
             ),
-            "(stop the listed processes; the host gateway's own retry then rebuilds, or run 'hermes sessions \
+            "(stop the listed processes; the host gateway's own retry then rebuilds, or run 'ferrmes sessions \
              optimize-storage' with every holder stopped)",
         )
     })

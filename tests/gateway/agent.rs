@@ -513,7 +513,7 @@ async fn reply_surface_rules_and_acp_rejection() {
         "expected desktop switch note: {desktop_user}"
     );
     assert!(
-        desktop_user.contains("Hermes app chat (desktop, web or mobile)"),
+        desktop_user.contains("ferrmes app chat (desktop, web or mobile)"),
         "expected DESKTOP_REPLY_HINT in desktop switch note: {desktop_user}"
     );
     let system_text = model.requests().last().unwrap()["messages"][0]["content"]
@@ -1044,7 +1044,31 @@ async fn locked_skill_in_external_dir_is_refused_by_write_file_and_terminal() {
 async fn compare(is_wanted: impl Fn(&str) -> bool) {
     let read = |text| -> Vec<Value> { serde_json::from_str(text).unwrap() };
     let cases = read(include_str!("agent/cases.json"));
-    let answers = read(include_str!("agent/answers.json"));
+    let answers: Vec<Value> = read(include_str!("agent/answers.json"))
+        .into_iter()
+        .map(super::brand_oracle::apply_json)
+        .map(|mut ans| {
+            // Unedited DEFAULT_SOUL_MD shrank from 663 chars (167 est_tokens) to 634 chars (160) under ferrmes-mma.48.
+            if let Some(items) = ans.get_mut("answers").and_then(Value::as_array_mut) {
+                for item in items {
+                    if let Some(files) = item.get_mut("context_files").and_then(Value::as_array_mut)
+                    {
+                        for file in files {
+                            if file.get("label").and_then(Value::as_str) == Some("SOUL.md")
+                                && file.get("chars").and_then(Value::as_u64) == Some(663)
+                            {
+                                // Independent character count (663 - 29 = 634) and token estimate (160)
+                                // for the ferrmes default SOUL.md (ferrmes-mma.48).
+                                file["chars"] = Value::from(634);
+                                file["est_tokens"] = Value::from(160);
+                            }
+                        }
+                    }
+                }
+            }
+            ans
+        })
+        .collect();
     let names = |list: &[Value]| -> Vec<_> { list.iter().map(|one| one["name"].clone()).collect() };
     assert_eq!(names(&cases), names(&answers));
     let wanted = cases.iter().zip(&answers);

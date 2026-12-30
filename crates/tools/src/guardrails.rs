@@ -869,7 +869,7 @@ impl ToolCallGuardrailController {
         if notice.is_none() && !failed && success_count >= STALL_GUARD_IDENTICAL_CALL_THRESHOLD {
             let ord = ordinal(success_count);
             notice = Some(format!(
-                "[hermes note: this is the {ord} consecutive call to {tool_name} with identical \
+                "[ferrmes note: this is the {ord} consecutive call to {tool_name} with identical \
                  arguments, and each one succeeded. The action is already done — repeating it \
                  unchanged only duplicates its effect. Move on to the next step or report back.]"
             ));
@@ -938,7 +938,7 @@ impl ToolCallGuardrailController {
         }
         let ord = ordinal(count);
         let notice = format!(
-            "[hermes note: this is the {ord} consecutive identical call to {tool_name} with \
+            "[ferrmes note: this is the {ord} consecutive identical call to {tool_name} with \
              identical arguments returning the same result. Do not repeat it — change \
              arguments, use a different tool, or proceed with what you have.]"
         );
@@ -974,7 +974,7 @@ impl ToolCallGuardrailController {
         signature: &ToolCallSignature,
     ) -> (String, String, Option<ToolGuardrailDecision>) {
         let notice = format!(
-            "[hermes note: the last {laps} rounds repeated the same cycle of {period} tool \
+            "[ferrmes note: the last {laps} rounds repeated the same cycle of {period} tool \
              calls (ending with {tool_name}) with identical arguments and identical results. \
              Do not repeat the batch — change arguments, use a different tool, or proceed \
              with what you have.]"
@@ -1100,7 +1100,7 @@ impl ToolCallGuardrailController {
             format!(" (tool_call_id {first_id})")
         };
         let mut stub = format!(
-            "[hermes note: this result is byte-identical to the {tool_name} result earlier this \
+            "[ferrmes note: this result is byte-identical to the {tool_name} result earlier this \
              turn{ref_part}. Refer to that result; it has not changed. Args: {args_preview}]"
         );
         if !first_id.is_empty()

@@ -345,7 +345,7 @@ impl Run<'_> {
                 Ok(())
             }
             Err(error) if error.is_operational() => {
-                debug!(target: LOG, "Unindexed-gap supplement skipped: {error}");
+                debug!(target: LOG, "Unindexed-gap supplement skipped: {}", error.log_message());
                 Ok(())
             }
             Err(error) => Err(error),
@@ -380,7 +380,7 @@ impl Run<'_> {
             Ok(found) => Ok(Some(found)),
             Err(error) if error.is_operational() => {
                 if name == ANY_WORD {
-                    debug!(target: LOG, "OR-relaxed FTS retry failed; keeping empty result\n{error}");
+                    debug!(target: LOG, "OR-relaxed FTS retry failed; keeping empty result\n{}", error.log_message());
                 }
                 Ok(None)
             }
@@ -390,7 +390,8 @@ impl Run<'_> {
                 }
                 warn!(
                     target: LOG,
-                    "{name} FTS search hit a corruption error ({error}); detached FTS and falling back to canonical LIKE.",
+                    "{name} FTS search hit a corruption error ({}); detached FTS and falling back to canonical LIKE.",
+                    error.log_message(),
                 );
                 Ok(None)
             }

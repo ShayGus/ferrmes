@@ -379,10 +379,10 @@ impl Snapshot {
         }
         if Fingerprint::of(source)? != *before {
             return Err(refused(
-                "The source database bundle changed while it was being copied. Stop every Hermes process using this \
+                "The source database bundle changed while it was being copied. Stop every ferrmes process using this \
                  profile and retry. This includes the interactive `hermes` CLI session this command may have been \
                  launched from: a running parent CLI writes session bookkeeping (compression ticks, context tracking) \
-                 to state.db in the background and counts as a Hermes process even after the gateway is stopped. Run \
+                 to state.db in the background and counts as a ferrmes process even after the gateway is stopped. Run \
                  the recovery from a fresh shell with no `hermes` session open, or point --source at an immutable \
                  snapshot copy of the database.",
             ));

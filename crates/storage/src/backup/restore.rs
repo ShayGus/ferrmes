@@ -98,7 +98,7 @@ pub(super) fn restore(
     match reserved_restore(src, dst, before_publish) {
         Ok(restored) => restored,
         Err(error) => {
-            tracing::error!(target: RESTORE_LOG, "{error}");
+            tracing::error!(target: RESTORE_LOG, "{}", error.log_message());
             false
         }
     }

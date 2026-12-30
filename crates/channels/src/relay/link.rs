@@ -241,7 +241,7 @@ impl RelaySettings {
         if self.managed_by().await? == "portal" {
             return Err(RelayLinkError::new(
                 "managed_by_portal",
-                "Accounts for this agent are linked from Nous Portal: open the agent there and use Message platforms.",
+                "Accounts for this agent are linked from the relay portal: open the agent there and use Message platforms.",
                 409,
             ));
         }

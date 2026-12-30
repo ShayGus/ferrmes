@@ -2,7 +2,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::AtomicUsize;
 
 use super::*;
-use crate::testing::read_json;
+use crate::testing::{read_branded_json, read_json};
 
 const TOKEN: &str = "123456:made-up";
 
@@ -14,7 +14,7 @@ fn manager(directory: &Path) -> PlatformLock {
 
 #[test]
 fn profile_characters_match_hermes_at_each_boundary() {
-    let saved = read_json::<Value>("support_answers.json");
+    let saved = read_branded_json::<Value>("support_answers.json");
     let slots = saved["profile_characters"].as_array().unwrap();
     assert_eq!(slots.len(), 8);
     for slot in slots {
@@ -45,7 +45,7 @@ fn lock_answer(profiles: &LockProfiles, root: &Path, case: &Value) -> Value {
 #[test]
 fn conflict_names_only_the_validated_profile_or_a_recognized_home() {
     let cases = read_json::<Value>("support_cases.json")["lock_profiles"].take();
-    let answers = read_json::<Value>("support_answers.json")["lock_profiles"].take();
+    let answers = read_branded_json::<Value>("support_answers.json")["lock_profiles"].take();
     let cases = cases.as_array().unwrap();
     let answers = answers.as_array().unwrap();
     assert_eq!(cases.len(), 21);
@@ -99,7 +99,7 @@ fn generated_lock_owner_and_conflict_match_hermes() {
 #[tokio::test]
 async fn two_gateways_need_explicit_one_time_authority_to_replace_the_bot_owner() {
     let inputs = read_json::<Value>("telegram_cases.json")["lock"].take();
-    let answers = read_json::<Value>("telegram_answers.json")["lock"].take();
+    let answers = read_branded_json::<Value>("telegram_answers.json")["lock"].take();
     let inputs = inputs.as_array().unwrap();
     let answers = answers.as_array().unwrap();
     assert_eq!(inputs.len(), 3);
@@ -246,6 +246,25 @@ fn hermes_gateway_selectors_never_supply_the_action() {
             expected
         );
     }
+}
+
+#[test]
+fn same_home_conflict_shows_ferrmes_and_logs_hermes() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("ferrmes-home");
+    fs::create_dir_all(&home).unwrap();
+    let profiles = LockProfiles::new(Some(&home), None, "");
+    let existing = json!({"pid": 9876, "hermes_home": home});
+    let (shown, log, own) = profiles.conflict_with_log(&existing, "Telegram bot");
+    assert!(own);
+    assert_eq!(
+        shown,
+        "Telegram bot is still held by another process of this ferrmes home (PID 9876), usually the previous gateway shutting down; retrying until it is released."
+    );
+    assert_eq!(
+        log,
+        "Telegram bot is still held by another process of this Hermes home (PID 9876), usually the previous gateway shutting down; retrying until it is released."
+    );
 }
 
 #[tokio::test]

@@ -221,7 +221,7 @@ pub(super) async fn reply(
         mut subject,
         id: previous,
     } = thread.unwrap_or_else(|| Thread {
-        subject: "Hermes Agent".to_owned(),
+        subject: "ferrmes".to_owned(),
         id: String::new(),
     });
     if !subject.starts_with("Re:") {

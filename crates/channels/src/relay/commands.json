@@ -108,7 +108,7 @@
     },
     {
       "name": "reset",
-      "description": "Reset your Hermes session"
+      "description": "Reset your ferrmes session"
     },
     {
       "name": "model",
@@ -202,7 +202,7 @@
     },
     {
       "name": "status",
-      "description": "Show Hermes session status"
+      "description": "Show ferrmes session status"
     },
     {
       "name": "sethome",
@@ -210,7 +210,7 @@
     },
     {
       "name": "stop",
-      "description": "Stop the running Hermes agent"
+      "description": "Stop the running ferrmes agent"
     },
     {
       "name": "steer",
@@ -292,11 +292,11 @@
     },
     {
       "name": "update",
-      "description": "Update Hermes Agent to the latest version"
+      "description": "Update ferrmes to the latest version"
     },
     {
       "name": "restart",
-      "description": "Gracefully restart the Hermes gateway"
+      "description": "Gracefully restart the ferrmes gateway"
     },
     {
       "name": "approve",
@@ -342,7 +342,7 @@
     },
     {
       "name": "thread",
-      "description": "Create a new thread and start a Hermes session in it",
+      "description": "Create a new thread and start a ferrmes session in it",
       "options": [
         {
           "type": 3,

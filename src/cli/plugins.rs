@@ -13,13 +13,13 @@ use super::argparse::{Arguments, Command, Flag, Stop, Takes, unknown};
 
 // Usage and option text from Hermes Agent v1.0.8, MIT: see test-kit/HERMES-LICENSE.
 const ROOT: Command = Command {
-    name: "hermes plugins",
+    name: "ferrmes plugins",
     help: include_str!("plugins/help/plugins.txt"),
     options: &[],
     word: None,
 };
 const INSTALL: Command = Command {
-    name: "hermes plugins install",
+    name: "ferrmes plugins install",
     help: include_str!("plugins/help/install.txt"),
     options: &[
         Flag::plain("--force").short("-f"),

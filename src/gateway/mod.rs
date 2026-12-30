@@ -151,7 +151,7 @@ impl std::error::Error for GatewayError {
 enum Problem {
     #[error(transparent)]
     Home(#[from] HomeError),
-    #[error("cannot finish checking the Hermes home")]
+    #[error("cannot finish checking the ferrmes home")]
     HomeTask(#[source] tokio::task::JoinError),
     #[error("cannot finish reading administrator watchdog settings")]
     WatchdogConfigTask(#[source] tokio::task::JoinError),
@@ -527,7 +527,11 @@ async fn open_storage(
         opened_by: Some("open_storage"),
     };
     let storage = Storage::open(path.clone(), options).await.map_err(|source| {
-        tracing::warn!(target: "gateway.run", "SQLite session store not available: {source}");
+        tracing::warn!(
+            target: "gateway.run",
+            "SQLite session store not available: {}",
+            source.log_message()
+        );
         host::say(&format!(
             "[gateway] Warning: SQLite session store unavailable, falling back to JSONL: {source}"
         ));
@@ -1874,6 +1878,33 @@ fn unix_seconds() -> f64 {
     SystemTime::UNIX_EPOCH
         .elapsed()
         .map_or(0.0, |since_1970| since_1970.as_secs_f64())
+}
+
+#[cfg(test)]
+pub(in crate::gateway) fn capture_logs<T>(work: impl FnOnce() -> T) -> (T, String) {
+    use std::io;
+    use std::sync::{Arc, Mutex};
+
+    struct LogBuf(Arc<Mutex<Vec<u8>>>);
+    impl io::Write for LogBuf {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let bytes = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&bytes);
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || LogBuf(Arc::clone(&sink)))
+        .finish();
+    let result = tracing::subscriber::with_default(subscriber, work);
+    let logged = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
+    (result, logged)
 }
 
 #[cfg(test)]

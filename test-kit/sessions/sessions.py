@@ -231,6 +231,52 @@ def play(name, hermes, config=""):
             time.sleep(0.5)
 
 
+def _is_ferrmes_gateway(binary_path):
+    """Return True when binary_path is ferrmes or a test-kit venv configured with a ferrmes gateway."""
+    bin_path = Path(binary_path)
+    if bin_path.name == "ferrmes":
+        return True
+    hkit = bin_path.parent.parent / "hkit.json"
+    if not hkit.is_file():
+        return False
+    try:
+        conf = json.loads(hkit.read_text("utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    gateway = conf.get("gateway")
+    if not isinstance(gateway, str) or not gateway:
+        return False
+    return not any(
+        stub in gateway for stub in ("python_gateway.py", "no_gateway.sh", "wrong_gateway.sh")
+    )
+
+
+def _apply_brand_decisions_to_system_prompts(recording, binary_path):
+    """Apply approved ferrmes-mma.48 brand pairs only to llm_requests system prompt lines when checking ferrmes."""
+    if not _is_ferrmes_gateway(binary_path):
+        return recording
+    path = Path(__file__).resolve().parent.parent.parent / "brand_decisions.json"
+    data = json.loads(path.read_text("utf-8"))
+    assert data["decision"] == "ferrmes-mma.48"
+    replacements = data["replacements"]
+
+    def rebrand_line(text):
+        out = text
+        for hermes, ferrmes in replacements:
+            if hermes in out:
+                out = out.replace(hermes, ferrmes)
+        return out
+
+    for req in recording.get("llm_requests", ()):
+        sat = req.get("system_and_tools")
+        if isinstance(sat, dict) and isinstance(sat.get("system"), list):
+            sat["system"] = [
+                [rebrand_line(line) for line in block] if isinstance(block, list) else block
+                for block in sat["system"]
+            ]
+    return recording
+
+
 def differences(a, b, limit=40):
     x, y = (json.dumps(v, indent=1, ensure_ascii=False).splitlines() for v in (a, b))
     d = [line[:240] for line in difflib.unified_diff(x, y, "expected", "found", lineterm="", n=1)]
@@ -259,7 +305,11 @@ def main():
             if a.out:
                 Path(a.out).mkdir(parents=True, exist_ok=True)
                 Path(a.out, name + ".json").write_text(json.dumps(got, indent=1, ensure_ascii=False))
-            want = play(name, hermes, config) if a.mode == "record" else json.loads(gold.read_text())
+            want = (
+                play(name, hermes, config)
+                if a.mode == "record"
+                else _apply_brand_decisions_to_system_prompts(json.loads(gold.read_text()), hermes)
+            )
         except (subprocess.TimeoutExpired, OSError) as e:
             return name, [f"{type(e).__name__}: {e}"]
         d = differences(want, got)

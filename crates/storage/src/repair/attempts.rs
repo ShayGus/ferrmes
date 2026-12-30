@@ -114,28 +114,54 @@ pub(crate) fn fingerprint(database: &Path) -> Option<String> {
     })
 }
 
-pub(super) fn used_up_text(database: &Path, options: &StoreOptions) -> String {
+pub(super) fn used_up_texts(database: &Path, options: &StoreOptions) -> (String, String) {
     let profile = options.profile.as_deref();
     let profile = profile.map(|profile| profile_option(profile, options.home.as_deref()));
-    let hermes = format!("hermes {}", profile.unwrap_or_default());
-    let shown = show_path(database);
+    let profile_prefix = profile.unwrap_or_default();
+    let shown_path = show_path(database);
     let attempts = attempts_path(database);
     let attempts = show_path(attempts.file_name().unwrap_or_default());
-    format!(
-        "automatic repair has already failed {MOST_ATTEMPTS} times on this exact file — the corruption is beyond the \
-         schema/FTS repair strategies (likely b-tree page damage). Manual recovery required: restore a backup, or salvage \
-         with `{hermes}sessions recover --source {shown} --inspect-only`, then (if it reports recoverable) \
-         `{hermes}sessions recover --source {shown} --output recovered-state.db` (recovery snapshots the damaged file \
-         first, then runs the page-level `.recover` lane on the copy; do NOT point a raw `sqlite3` shell at the live \
-         database). Delete {attempts} to force another automatic attempt."
-    )
+    let build = |bin: &str| {
+        let cmd = format!("{bin} {profile_prefix}");
+        format!(
+            "automatic repair has already failed {MOST_ATTEMPTS} times on this exact file — the corruption is beyond the \
+             schema/FTS repair strategies (likely b-tree page damage). Manual recovery required: restore a backup, or salvage \
+             with `{cmd}sessions recover --source {shown_path} --inspect-only`, then (if it reports recoverable) \
+             `{cmd}sessions recover --source {shown_path} --output recovered-state.db` (recovery snapshots the damaged file \
+             first, then runs the page-level `.recover` lane on the copy; do NOT point a raw `sqlite3` shell at the live \
+             database). Delete {attempts} to force another automatic attempt."
+        )
+    };
+    (build("ferrmes"), build("hermes"))
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::files::live::LiveConnection;
+    use std::time::Duration;
+
+    use crate::{StoreError, files::live::LiveConnection};
 
     use super::*;
+
+    #[test]
+    fn used_up_and_store_errors_keep_hermes_log_and_ferrmes_display_with_ferrmes_path() {
+        let db = Path::new("/tmp/ferrmes-data/state.db");
+        let (shown, log) = used_up_texts(db, &StoreOptions::default());
+        assert!(shown.contains("`ferrmes sessions recover --source /tmp/ferrmes-data/state.db"));
+        assert!(!shown.contains("`hermes sessions recover"));
+        assert!(log.contains("`hermes sessions recover --source /tmp/ferrmes-data/state.db"));
+        assert!(!log.contains("`ferrmes sessions recover"));
+
+        let locked = StoreError::WriteLocked {
+            waited: Duration::from_secs(60),
+        };
+        assert!(locked.to_string().contains("another ferrmes process"));
+        assert!(locked.log_message().contains("another Hermes process"));
+
+        let damaged = StoreError::ReopenRefused(String::new(), "malformed".to_owned());
+        assert!(damaged.to_string().contains("`ferrmes sessions recover"));
+        assert!(damaged.log_message().contains("`hermes sessions recover"));
+    }
 
     /// The cases of `test_state_db_repair_loop_mtime.py` about a file that this program has open.
     #[test]

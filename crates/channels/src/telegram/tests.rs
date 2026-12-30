@@ -5,7 +5,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::markdown;
-use crate::testing::read_json;
+use crate::testing::{read_branded_json, read_json};
 
 pub(super) fn cases<I: DeserializeOwned, O: DeserializeOwned>(section: &str) -> Vec<(I, O)> {
     let load = |name| {
@@ -16,7 +16,13 @@ pub(super) fn cases<I: DeserializeOwned, O: DeserializeOwned>(section: &str) -> 
         items
     };
     let inputs = load("telegram_cases.json");
-    let answers = load("telegram_answers.json");
+    let answers = {
+        let mut file = read_branded_json::<Value>("telegram_answers.json");
+        let Value::Array(items) = file[section].take() else {
+            panic!("unknown section {section}")
+        };
+        items
+    };
     assert_eq!(inputs.len(), answers.len(), "{section}");
     assert_ne!(inputs.len(), 0, "{section}");
     inputs

@@ -97,7 +97,7 @@ pub fn project_plugins_notice(project_plugins: Option<&str>, folder: &Path) -> O
     let mut notice = Wtf8Buf::from("project plugins in ");
     notice.push_wtf8(&path_text(&folder));
     notice.push_str(
-        " are not loaded: the gateway that runs Hermes sessions does not load ./.hermes/plugins, so \
+        " are not loaded: the gateway that runs ferrmes sessions does not load ./.hermes/plugins, so \
          HERMES_ENABLE_PROJECT_PLUGINS has no effect here.",
     );
     Some(notice)

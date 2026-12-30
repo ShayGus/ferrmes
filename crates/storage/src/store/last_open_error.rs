@@ -77,8 +77,8 @@ mod tests {
             assert_eq!(
                 Notices::new("default", &root, "~/.hermes").store_unavailable(None, true),
                 format!(
-                    "Hermes can't open its session history right now: the session database could not be opened. Sessions \
-                     will not be saved until this is fixed. Run `hermes doctor --fix` to diagnose and repair.\nDetails: \
+                    "ferrmes can't open its session history right now: the session database could not be opened. Sessions \
+                     will not be saved until this is fixed. Run `ferrmes doctor --fix` to diagnose and repair.\nDetails: \
                      {reason}"
                 )
             );

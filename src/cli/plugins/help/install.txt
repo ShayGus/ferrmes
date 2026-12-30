@@ -1,4 +1,4 @@
-usage: hermes plugins install [-h] [--force] [--ref COMMIT_SHA]
+usage: ferrmes plugins install [-h] [--force] [--ref COMMIT_SHA]
                               [--allow-removed] [--no-deps | --yes-deps]
                               [--enable | --no-enable]
                               identifier

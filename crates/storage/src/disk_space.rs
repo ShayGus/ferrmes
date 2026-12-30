@@ -129,11 +129,32 @@ impl<'a> Reserve<'a> {
         self.notice_with(home, no_space_at)
     }
 
-    fn notice_with(&self, home: &Path, probe: impl FnOnce(&Path) -> bool) -> String {
-        let consequence = if probe(self.0) {
+    /// Exact Hermes log notice for `hermes_state` / `gateway.run_housekeeping_disk` log parity (`ferrmes-3fk`).
+    #[must_use]
+    pub fn release_log_notice(&self, home: &Path) -> String {
+        let consequence = if no_space_at(self.0) {
             "Hermes deleted its emergency reserve, but the disk is still full: a filesystem snapshot (Time Machine, btrfs, ZFS) may still hold its space."
         } else {
             "Hermes deleted its emergency reserve so it can keep working for now."
+        };
+        let profile = home
+            .parent()
+            .filter(|parent| parent.ends_with("profiles"))
+            .and_then(|_| home.file_name()?.to_str())
+            .unwrap_or("default");
+        let shown = shown_home(home);
+        let option = crate::options::profile_option(profile, Some(home));
+        format!(
+            "The disk holding {shown} is full. {consequence} Free some disk space: `hermes {option}worktree prune --emergency` \
+             reclaims what old Hermes worktrees hold."
+        )
+    }
+
+    fn notice_with(&self, home: &Path, probe: impl FnOnce(&Path) -> bool) -> String {
+        let consequence = if probe(self.0) {
+            "ferrmes deleted its emergency reserve, but the disk is still full: a filesystem snapshot (Time Machine, btrfs, ZFS) may still hold its space."
+        } else {
+            "ferrmes deleted its emergency reserve so it can keep working for now."
         };
         disk_notice(home, consequence, None)
     }
@@ -224,7 +245,7 @@ mod tests {
             .replace(&shown, "<home>");
         assert_eq!(
             format!("Warning: {notice}\n"),
-            expected["command"]["stderr"]
+            crate::testing::apply_brand_str(expected["command"]["stderr"].as_str().unwrap())
         );
     }
 

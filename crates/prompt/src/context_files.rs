@@ -1315,7 +1315,10 @@ impl ContextFileStatus {
                 "✗",
                 "not loaded — resolves outside the project or to a protected file",
             ),
-            Self::Suppressed => ("○", "not loaded — cwd fell back to the Hermes install tree"),
+            Self::Suppressed => (
+                "○",
+                "not loaded — cwd fell back to the ferrmes install tree",
+            ),
         }
     }
 }

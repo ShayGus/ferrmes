@@ -51,14 +51,15 @@ async fn the_gateway_starts_plugins_as_in_hermes() {
     let answers = include_str!("hermes/plugins.json");
     let advice = "run hermes pm repair, then";
     assert!(answers.contains(advice));
-    let answers = answers.replace(
-        advice,
-        "install it again with hermes plugins install --force, then",
-    );
-    let cases = cases("plugins", &answers);
+    let cases = cases("plugins", answers);
     let compared =
         stream::iter(&cases).for_each_concurrent(AT_THE_SAME_TIME, async |(case, expected)| {
-            let expected = without_copies(expected);
+            let mut expected = without_copies(expected);
+            let serialized = serde_json::to_string(&expected).unwrap().replace(
+                advice,
+                "install it again with hermes plugins install --force, then",
+            );
+            expected = serde_json::from_str(&serialized).unwrap();
             assert_eq!(run(case, &expected).await, expected);
         });
     compared.await;

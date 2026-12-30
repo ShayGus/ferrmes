@@ -57,6 +57,10 @@ async fn check(file: &str) {
     );
 }
 
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
+}
+
 /// What Hermes does in another way.
 async fn differences(case: &Json) -> Vec<String> {
     let steps = case.get("steps").unwrap().to_items().unwrap();
@@ -73,17 +77,17 @@ async fn differences(case: &Json) -> Vec<String> {
         } else {
             continue;
         };
-        let expected = answers.next().unwrap();
+        let expected = brand_oracle::apply_json(answers.next().unwrap().clone());
         let is_same = if is_by_chance {
-            in_order(&answer) == in_order(expected)
+            in_order(&answer) == in_order(&expected)
         } else {
-            &answer == expected
+            answer == expected
         };
         if !is_same {
             faults.push(format!(
                 "{}\n  Hermes: {}\n ferrmes: {}",
                 step.as_str(),
-                shown(expected),
+                shown(&expected),
                 shown(&answer)
             ));
         }

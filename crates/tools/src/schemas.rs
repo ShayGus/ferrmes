@@ -91,7 +91,7 @@ const STRICT_CWD_NOTE: &str = "Scripts run in their own temp dir, not the sessio
     terminal()/read_file() to reach it.";
 const PROJECT_CWD_NOTE: &str = "Scripts run in the session's working directory. Interpreter: the \
     project's activated venv/conda python when one is active (VIRTUAL_ENV/CONDA_PREFIX — matches \
-    terminal()); otherwise Hermes's own python (the common case — stdlib plus Hermes's deps; check \
+    terminal()); otherwise ferrmes's own python (the common case — stdlib plus ferrmes's deps; check \
     `import x` before relying on project packages).";
 
 /// The parts of the configuration that tool definitions depend on.
@@ -156,7 +156,7 @@ fn build_execute_code_schema(available: &HashSet<String>, code_execution: &Value
         _ => PROJECT_CWD_NOTE,
     };
     let description = format!(
-        "Run Python that calls Hermes tools programmatically. Use when you need 3+ tool calls with logic between \
+        "Run Python that calls ferrmes tools programmatically. Use when you need 3+ tool calls with logic between \
          them: filtering/reducing large outputs before they enter context, branching, or loops (N pages/files, retry \
          on failure). Use normal tool calls for single calls, results you must reason over in full, or anything \
          needing user interaction.\n\n\

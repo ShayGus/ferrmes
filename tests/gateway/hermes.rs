@@ -40,7 +40,11 @@ const NOTES: [&str; 2] = [".gateway-planned-stop.json", ".gateway-takeover.json"
 pub fn cases(part: &str, answers: &str) -> Vec<(Value, Value)> {
     let mut cases: Value = serde_json::from_str(include_str!("hermes/cases.json")).unwrap();
     let cases: Vec<Value> = serde_json::from_value(cases[part].take()).unwrap();
-    let answers: Vec<Value> = serde_json::from_str(answers).unwrap();
+    let answers: Vec<Value> = serde_json::from_str::<Vec<Value>>(answers)
+        .unwrap()
+        .into_iter()
+        .map(super::brand_oracle::apply_json)
+        .collect();
     let names = |list: &[Value]| -> Vec<_> { list.iter().map(|one| one["name"].clone()).collect() };
     assert_eq!(names(&cases), names(&answers));
     cases.into_iter().zip(answers).collect()

@@ -845,7 +845,7 @@ impl Batch<'_> {
         match self.log.append_result(id, name, output, effect).await {
             Ok(()) => true,
             Err(error) => {
-                warn!(target: "agent.tool_executor", "Incremental tool-call persistence failed after {stage} {name}: {error}");
+                warn!(target: "agent.tool_executor", "Incremental tool-call persistence failed after {stage} {name}: {}", error.log_message());
                 self.save_error = Some(error);
                 false
             }

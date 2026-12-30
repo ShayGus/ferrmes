@@ -1,4 +1,4 @@
-usage: hermes sessions repair-routing [-h] [--apply]
+usage: ferrmes sessions repair-routing [-h] [--apply]
                                       [--max-gap-seconds MAX_GAP_SECONDS]
 
 Find gateway conversations stranded in session rows whose routing identity

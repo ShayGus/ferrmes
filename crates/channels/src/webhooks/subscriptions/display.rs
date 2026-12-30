@@ -109,7 +109,7 @@ pub(super) fn saved(home: &Path, base: &str, name: &str, route: &Value, updated:
     }
     println!("\n  Configure your service to POST to the URL above.");
     println!("  Use the route's stored secret for HMAC-SHA256 signature validation.");
-    println!("  The gateway must be running to receive events (hermes gateway run).\n");
+    println!("  The gateway must be running to receive events (ferrmes gateway run).\n");
 }
 
 fn quote(value: &str) -> String {
@@ -126,7 +126,7 @@ fn quote(value: &str) -> String {
 
 fn repair(name: &str, route: &Value) -> String {
     let mut parts = vec![format!(
-        "hermes webhook subscribe {name} --deliver telegram --deliver-chat-id <CHAT_ID>"
+        "ferrmes webhook subscribe {name} --deliver telegram --deliver-chat-id <CHAT_ID>"
     )];
     for (key, flag) in [
         ("prompt", "--prompt"),
@@ -182,7 +182,7 @@ fn window(value: f64) -> String {
 pub(super) fn list(base: &str, subs: &Map<String, Value>, registered: &dyn Fn(&str) -> bool) {
     if subs.is_empty() {
         println!("  No dynamic webhook subscriptions.");
-        println!("  Create one with: hermes webhook subscribe <name>");
+        println!("  Create one with: ferrmes webhook subscribe <name>");
         return;
     }
     println!("\n  {} webhook subscription(s):\n", subs.len());

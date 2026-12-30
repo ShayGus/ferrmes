@@ -78,10 +78,13 @@ fn the_tables_are_the_ones_of_hermes() -> Outcome {
         index(&tables["max_concurrent_children"])?
     );
     assert_eq!(VIDEO_READ_TOOL, text(tables, "video_read_tool")?);
-    assert_eq!(TRUNCATED_COPY, text(tables, "truncated_copy")?);
+    assert_eq!(
+        TRUNCATED_COPY,
+        hermes::brand_oracle::apply_str(text(tables, "truncated_copy")?)
+    );
     assert_eq!(
         TRUNCATED_UNREPORTED_COPY,
-        text(tables, "truncated_unreported_copy")?
+        hermes::brand_oracle::apply_str(text(tables, "truncated_unreported_copy")?)
     );
     Ok(())
 }

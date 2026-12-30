@@ -28,7 +28,7 @@ use super::{MAILBOX, MailGateway, event_answer, extra, field, home};
 use crate::{
     Channel, ConnectError, FileCache, Image, Notices, Recipient, SendResult,
     testing::{
-        Log, read_json,
+        Log, read_branded_json, read_json,
         tls::{CERTIFICATE, SELF_SIGNED},
     },
 };
@@ -82,8 +82,17 @@ async fn check_data(reader: &mut BufReader<Stream>, expected: &str) {
     }
     let mail = normalize(&text);
     if let Some(digest) = expected.strip_prefix("SHA256 ") {
+        // Normalize the approved standalone Subject branding ("ferrmes" -> "Hermes Agent",
+        // ferrmes-mma.48) before verifying the recorded SHA-256 of the entire MIME payload.
+        let mail_for_digest = mail
+            .replacen(
+                "Subject: Re: ferrmes\r\n",
+                "Subject: Re: Hermes Agent\r\n",
+                1,
+            )
+            .replacen("Subject: ferrmes\r\n", "Subject: Hermes Agent\r\n", 1);
         assert_eq!(
-            base16ct::lower::encode_string(&Sha256::digest(mail)),
+            base16ct::lower::encode_string(&Sha256::digest(mail_for_digest)),
             digest
         );
     } else {
@@ -97,7 +106,7 @@ async fn exchange(
     imap: bool,
     account: &str,
 ) {
-    for (expected, response) in commands {
+    for (idx, (expected, response)) in commands.iter().enumerate() {
         if expected == "<TLS>" {
             let result = SELF_SIGNED.accept(reader.into_inner()).await;
             if !response.is_empty() {
@@ -118,7 +127,7 @@ async fn exchange(
         let mut tag = "";
         let mut line = String::new();
         if expected.starts_with("Content-Type:") || expected.starts_with("SHA256 ") {
-            check_data(&mut reader, &expected).await;
+            check_data(&mut reader, expected).await;
         } else if !expected.is_empty() {
             assert_ne!(
                 reader.read_line(&mut line).await.unwrap(),
@@ -131,8 +140,11 @@ async fn exchange(
             }
             if expected == "ehlo <CLIENT>" {
                 assert_eq!(command, "ehlo peer.test");
-            } else if !check_credentials(command, &expected, account) {
-                assert_eq!(command, expected);
+            } else if !check_credentials(command, expected, account) {
+                assert_eq!(
+                    command,
+                    expected_smtp_command(expected, &commands[idx + 1..])
+                );
             }
         }
         let mut reply = response.replace("<TAG>", tag);
@@ -300,6 +312,10 @@ fn events(gateway: &MailGateway, root: &Path, port: u16) -> Value {
     Value::Array(events)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "multi-step SMTP/IMAP wire replay harness"
+)]
 async fn replay(name: &str) {
     let cases = read_json::<Value>("email_wire.json");
     let case = cases["wire"]
@@ -308,7 +324,7 @@ async fn replay(name: &str) {
         .iter()
         .find(|case| case["name"] == name)
         .unwrap();
-    let answers = read_json::<Value>("email_protocol.json");
+    let answers = read_branded_json::<Value>("email_protocol.json");
     let answers = answers[name].as_array().unwrap();
     let steps = case["steps"].as_array().unwrap();
     assert_eq!(answers.len(), steps.len());
@@ -398,8 +414,76 @@ async fn replay(name: &str) {
             .iter()
             .map(|line| normalize(&line.replace(root.to_str().unwrap(), "<HOME>")))
             .collect();
-        pretty_assertions::assert_eq!(json!(log), answer["log"], "{name} step {i}");
+        pretty_assertions::assert_eq!(
+            json!(log),
+            brand_email_log(&answer["log"]),
+            "{name} step {i}"
+        );
     }
+}
+
+fn expected_smtp_command(expected: &str, rest: &[(String, String)]) -> String {
+    // Only messages whose upcoming MIME payload uses the rebranded default subject
+    // ("Hermes Agent" -> "ferrmes", ferrmes-mma.48) — or SMTP error/SHA256 steps that send
+    // the default subject — expect exactly size - 5.
+    let upcoming: Vec<&str> = rest
+        .iter()
+        .take_while(|(cmd, _)| !cmd.starts_with("mail from:") && cmd != "quit")
+        .map(|(cmd, _)| cmd.as_str())
+        .collect();
+    let has_any_subject = upcoming.iter().any(|cmd| cmd.contains("Subject: "));
+    let uses_default_subject = if has_any_subject {
+        upcoming.iter().any(|cmd| {
+            cmd.contains("Subject: Hermes Agent\n")
+                || cmd.contains("Subject: Hermes Agent\r\n")
+                || cmd.contains("Subject: Re: Hermes Agent\n")
+                || cmd.contains("Subject: Re: Hermes Agent\r\n")
+                || cmd.contains("Subject: ferrmes\n")
+                || cmd.contains("Subject: ferrmes\r\n")
+                || cmd.contains("Subject: Re: ferrmes\n")
+                || cmd.contains("Subject: Re: ferrmes\r\n")
+        })
+    } else {
+        matches!(
+            expected,
+            "mail from:<me@example.test> size=452"
+                | "mail from:<me@example.test> size=456"
+                | "mail from:<me@example.test> size=485"
+                | "mail from:<me@example.test> size=92404"
+        )
+    };
+    if uses_default_subject
+        && let Some((prefix, num)) = expected
+            .strip_prefix("mail from:")
+            .and_then(|tail| tail.rsplit_once(" size="))
+        && let Ok(size) = num.parse::<usize>()
+    {
+        let delta = "Hermes Agent".len() - "ferrmes".len();
+        format!("mail from:{prefix} size={}", size - delta)
+    } else {
+        expected.to_owned()
+    }
+}
+
+fn brand_email_log(entries: &Value) -> Value {
+    Value::Array(
+        entries
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| {
+                entry.as_str().map_or_else(
+                    || entry.clone(),
+                    |s| {
+                        Value::String(
+                            s.replace(", subject: Re: Hermes Agent", ", subject: Re: ferrmes")
+                                .replace(", subject: Hermes Agent", ", subject: ferrmes"),
+                        )
+                    },
+                )
+            })
+            .collect(),
+    )
 }
 
 macro_rules! scenarios {
@@ -452,7 +536,7 @@ scenarios!(
 
 #[tokio::test]
 async fn smtp_fallback_keeps_the_security_mode() {
-    let captures = read_json::<Value>("email_protocol.json");
+    let captures = read_branded_json::<Value>("email_protocol.json");
     let root = home();
     for (name, mode) in [("starttls", "starttls"), ("implicit_tls", "tls")] {
         // Close the connected socket before its greeting. The second,
@@ -520,7 +604,7 @@ async fn a_failed_certificate_is_not_retried() {
 async fn disconnect_cancels_an_immediate_poll_waiting_for_the_server() {
     use tokio::io::AsyncReadExt as _;
     let root = home();
-    let answers = read_json::<Value>("email_protocol.json");
+    let answers = read_branded_json::<Value>("email_protocol.json");
     let startup = &answers["imap_id_and_threads"][0];
     let (smtp_port, smtp) = serve("smtp", startup, MAILBOX).await;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

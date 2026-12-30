@@ -59,13 +59,7 @@ const TRY_AGAIN: u8 = 75;
 /// The exit code that asks a supervisor to stop trying.
 const NEVER: u8 = 78;
 
-const BOX: &str = "\
-┌─────────────────────────────────────────────────────────┐
-│           ☤ Hermes Gateway Starting...                 │
-├─────────────────────────────────────────────────────────┤
-│  Messaging platforms + cron scheduler                    │
-│  Press Ctrl+C to stop                                   │
-└─────────────────────────────────────────────────────────┘";
+use crate::brand::{ColorMode, GATEWAY_BOX};
 
 /// What a gateway needs to find the others of this user.
 #[derive(Clone)]
@@ -103,8 +97,8 @@ enum Decision {
 impl Decision {
     /// Nobody serves the profile now, so the log of the profile says why. The line is from Hermes (MIT, see
     /// test-kit/HERMES-LICENSE).
-    fn refuse(message: String, exit_code: u8) -> Self {
-        tracing::warn!(target: "hermes_cli.gateway", "gateway run refused (exit {exit_code}): {message}");
+    fn refuse_split(message: String, log_message: &str, exit_code: u8) -> Self {
+        tracing::warn!(target: "hermes_cli.gateway", "gateway run refused (exit {exit_code}): {log_message}");
         Self::Decline(Declined { message, exit_code })
     }
 }
@@ -226,7 +220,7 @@ impl Host {
                     "A gateway is already running (PID {pid}), so your bots are most likely online already.\n  \
                      Check with `hermes gateway status`.\n  \
                      To restart it: `hermes gateway restart`. To stop it: `hermes gateway stop`.\n  \
-                     To replace it from here: `hermes gateway run --replace`."
+                     To replace it from here: `ferrmes gateway run --replace`."
                 )),
                 exit_code: 1,
             });
@@ -254,7 +248,7 @@ impl Host {
                          One gateway per host serves every profile, so there is nothing to start here.\n   \
                          Attach is impossible: PID {pid} published no usable host record\n   \
                          (an older build, or an unwritable lock directory).\n   \
-                         Take the host over:  hermes gateway run --replace\n   \
+                         Take the host over:  ferrmes gateway run --replace\n   \
                          Or stop it first:    hermes gateway stop\n"
                     ),
                     exit_code: 1,
@@ -320,9 +314,13 @@ impl Host {
                 exit_code: if self.is_supervised { TRY_AGAIN } else { 0 },
             }),
             Answer::DoesNotServe(first) if first.profiles.is_none() => {
-                Decision::refuse(first.does_not_answer(profile), TRY_AGAIN)
+                let (shown, log) = first.does_not_answer_with_log(profile);
+                Decision::refuse_split(shown, &log, TRY_AGAIN)
             }
-            Answer::DoesNotServe(first) => Decision::refuse(first.will_not_serve(profile), NEVER),
+            Answer::DoesNotServe(first) => {
+                let (shown, log) = first.will_not_serve_with_log(profile);
+                Decision::refuse_split(shown, &log, NEVER)
+            }
         }
     }
 
@@ -341,21 +339,22 @@ impl Host {
         });
         let ask = |other: &FirstGateway| {
             if other.profiles.is_none() {
-                return Some(other.does_not_answer(profile));
+                return Some(other.does_not_answer_with_log(profile));
             }
             other.serves(profile).then(|| {
-                format!(
+                let text = format!(
                     "The host gateway still serves profile '{profile}'; gateway.standalone is not live yet. Wait \
                      for the host gateway to rescan (<=30s), or send the rescan-profiles control verb to the host \
                      gateway before starting this profile's gateway."
-                )
+                );
+                (text.clone(), text)
             })
         };
         let problem = first
             .and_then(ask)
             .or_else(|| others.into_iter().find_map(|other| ask(&other)));
-        if let Some(message) = problem {
-            return Some(Decision::refuse(message, TRY_AGAIN));
+        if let Some((message, log_message)) = problem {
+            return Some(Decision::refuse_split(message, &log_message, TRY_AGAIN));
         }
         tracing::info!(
             target: "gateway.host_attach",
@@ -366,7 +365,13 @@ impl Host {
 }
 
 pub(super) fn banner() {
-    say(&format!("{BOX}\n"));
+    let color = ColorMode::of_stdout();
+    let painted = GATEWAY_BOX
+        .lines()
+        .map(|line| color.paint_primary(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    say(&format!("{painted}\n"));
 }
 
 /// Tells something to the person, on stdout as in Hermes. The gateway also works when nobody reads it.
@@ -510,7 +515,7 @@ impl HostRole {
                  second one (it would double-bind this profile's platforms).\n   \
                  Fold every profile onto the owner:  hermes gateway migrate --multiplex\n   \
                  Or stop the other gateway first, then start this one.\n   \
-                 Or start one anyway (skips the host-lock check):  hermes gateway run --force\n   \
+                 Or start one anyway (skips the host-lock check):  ferrmes gateway run --force\n   \
                  (--replace does not skip this check; it only replaces an owner that serves this profile.)"
             ),
             exit_code: TRY_AGAIN,
@@ -834,30 +839,36 @@ impl FirstGateway {
         )
     }
 
-    fn does_not_answer(&self, profile: &str) -> String {
-        format!(
-            "⏳ A gateway already owns this host and has not published its served set yet.\n   \
-             {}\n   \
-             Whether it will serve profile '{profile}' is unknown, so starting a second gateway\n   \
-             now could double-bind this profile's platforms. Nothing was started; this is a\n   \
-             transient state and a service supervisor will retry.\n   \
-             Take the host over (only from the home that launched it):  hermes gateway run --replace\n   \
-             Start anyway:  hermes gateway run --force",
-            self.describe()
-        )
+    fn does_not_answer_with_log(&self, profile: &str) -> (String, String) {
+        let desc = self.describe();
+        let build = |bin: &str| {
+            format!(
+                "⏳ A gateway already owns this host and has not published its served set yet.\n   \
+                 {desc}\n   \
+                 Whether it will serve profile '{profile}' is unknown, so starting a second gateway\n   \
+                 now could double-bind this profile's platforms. Nothing was started; this is a\n   \
+                 transient state and a service supervisor will retry.\n   \
+                 Take the host over (only from the home that launched it):  {bin} gateway run --replace\n   \
+                 Start anyway:  {bin} gateway run --force"
+            )
+        };
+        (build("ferrmes"), build("hermes"))
     }
 
-    fn will_not_serve(&self, profile: &str) -> String {
-        format!(
-            "❌ A gateway already owns this host and will not serve profile '{profile}'.\n   \
-             {}\n   \
-             Exactly one gateway per host serves every profile, so starting a second one\n   \
-             would double-bind this profile's platforms.\n   \
-             Fold this profile into it:   hermes gateway migrate --multiplex\n   \
-             Or start one anyway:         hermes gateway run --force\n   \
-             (--replace only replaces an owner that serves this profile, so it would not take this one over.)",
-            self.describe()
-        )
+    fn will_not_serve_with_log(&self, profile: &str) -> (String, String) {
+        let desc = self.describe();
+        let build = |bin: &str| {
+            format!(
+                "❌ A gateway already owns this host and will not serve profile '{profile}'.\n   \
+                 {desc}\n   \
+                 Exactly one gateway per host serves every profile, so starting a second one\n   \
+                 would double-bind this profile's platforms.\n   \
+                 Fold this profile into it:   hermes gateway migrate --multiplex\n   \
+                 Or start one anyway:         {bin} gateway run --force\n   \
+                 (--replace only replaces an owner that serves this profile, so it would not take this one over.)"
+            )
+        };
+        (build("ferrmes"), build("hermes"))
     }
 }
 
@@ -1155,5 +1166,71 @@ mod tests {
         record(start + 250);
         assert!(!serves(pid));
         assert_eq!(questions.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn refusal_messages_show_ferrmes_and_log_hermes() {
+        let owner = FirstGateway {
+            pid: 4242,
+            home: PathBuf::from("/tmp/ferrmes-home"),
+            profiles: None,
+        };
+        let (shown_wait, log_wait) = owner.does_not_answer_with_log("default");
+        let expected_wait_shown = format!(
+            "⏳ A gateway already owns this host and has not published its served set yet.\n   \
+             {}\n   \
+             Whether it will serve profile 'default' is unknown, so starting a second gateway\n   \
+             now could double-bind this profile's platforms. Nothing was started; this is a\n   \
+             transient state and a service supervisor will retry.\n   \
+             Take the host over (only from the home that launched it):  ferrmes gateway run --replace\n   \
+             Start anyway:  ferrmes gateway run --force",
+            owner.describe(),
+        );
+        let expected_wait_log = format!(
+            "⏳ A gateway already owns this host and has not published its served set yet.\n   \
+             {}\n   \
+             Whether it will serve profile 'default' is unknown, so starting a second gateway\n   \
+             now could double-bind this profile's platforms. Nothing was started; this is a\n   \
+             transient state and a service supervisor will retry.\n   \
+             Take the host over (only from the home that launched it):  hermes gateway run --replace\n   \
+             Start anyway:  hermes gateway run --force",
+            owner.describe(),
+        );
+        assert_eq!(shown_wait, expected_wait_shown);
+        assert_eq!(log_wait, expected_wait_log);
+
+        let (shown_refuse, log_refuse) = owner.will_not_serve_with_log("ops");
+        let expected_refuse_shown = format!(
+            "❌ A gateway already owns this host and will not serve profile 'ops'.\n   \
+             {}\n   \
+             Exactly one gateway per host serves every profile, so starting a second one\n   \
+             would double-bind this profile's platforms.\n   \
+             Fold this profile into it:   hermes gateway migrate --multiplex\n   \
+             Or start one anyway:         ferrmes gateway run --force\n   \
+             (--replace only replaces an owner that serves this profile, so it would not take this one over.)",
+            owner.describe(),
+        );
+        let expected_refuse_log = format!(
+            "❌ A gateway already owns this host and will not serve profile 'ops'.\n   \
+             {}\n   \
+             Exactly one gateway per host serves every profile, so starting a second one\n   \
+             would double-bind this profile's platforms.\n   \
+             Fold this profile into it:   hermes gateway migrate --multiplex\n   \
+             Or start one anyway:         hermes gateway run --force\n   \
+             (--replace only replaces an owner that serves this profile, so it would not take this one over.)",
+            owner.describe(),
+        );
+        assert_eq!(shown_refuse, expected_refuse_shown);
+        assert_eq!(log_refuse, expected_refuse_log);
+
+        let (decision, logged) = crate::gateway::capture_logs(|| {
+            Decision::refuse_split(shown_wait.clone(), &log_wait, 1)
+        });
+        let Decision::Decline(declined) = decision else {
+            panic!("expected Decision::Decline");
+        };
+        assert_eq!(declined.message, expected_wait_shown);
+        assert!(logged.contains(&expected_wait_log), "{logged}");
+        assert!(!logged.contains("ferrmes gateway run"), "{logged}");
     }
 }

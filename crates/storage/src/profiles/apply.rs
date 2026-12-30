@@ -33,9 +33,9 @@ impl RepairPlan {
             let finding = &self.findings[at];
             match result {
                 Ok(counts) => counts.into_iter().for_each(|count| applied.add(count)),
-                Err(error) => {
+                Err((error, log_error)) => {
                     let (kind, subject) = (finding.kind, &finding.subject);
-                    warn!(target: LOG, "repair-profiles: {kind} on {subject} failed\n{error}");
+                    warn!(target: LOG, "repair-profiles: {kind} on {subject} failed\n{log_error}");
                     applied.failures.push(Failure {
                         kind,
                         subject: subject.clone(),
@@ -48,7 +48,7 @@ impl RepairPlan {
     }
 
     /// `None` if the finding has no repair. The error has the name of the class of Python.
-    fn fix(&mut self, at: usize, write: WriteFile<'_>) -> Option<Result<Counts, String>> {
+    fn fix(&mut self, at: usize, write: WriteFile<'_>) -> Option<Result<Counts, (String, String)>> {
         let finding = &self.findings[at];
         let subject = &finding.subject;
         let stores = &self.stores;
@@ -91,7 +91,7 @@ impl RepairPlan {
                 json_files::drop_from_mirror(&path, subject, write)
             }
         };
-        Some(result.map_err(|error| error.in_python()))
+        Some(result.map_err(|error| (error.in_python(), error.in_python_log())))
     }
 
     /// Reads the route again, because a repair before this one can have given it a new key.

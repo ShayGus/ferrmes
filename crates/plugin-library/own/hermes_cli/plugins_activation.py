@@ -28,4 +28,4 @@ def dependency_restart_hint(missing, processes):
                 "started, and a running process never switches dependency environments. Restart them to "
                 f"load the plugin:\n{restart}")
     return (f"Its Python dependencies ({deps}) are not installed. Install the plugin again with "
-            f"`hermes plugins install --force`, then restart:\n{restart}")
+            f"`ferrmes plugins install --force`, then restart:\n{restart}")

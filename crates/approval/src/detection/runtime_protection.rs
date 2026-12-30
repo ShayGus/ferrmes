@@ -109,12 +109,12 @@ impl RuntimeProtectionConfig {
         if !exe.is_empty() {
             entries.push((
                 exe.clone(),
-                "the Python interpreter this Hermes runtime is running from".to_owned(),
+                "the Python interpreter this ferrmes runtime is running from".to_owned(),
             ));
         }
         let venv = self.normalize_path(&self.prefix);
         if !venv.is_empty() && venv != exe {
-            entries.push((venv, "this Hermes runtime's own virtualenv".to_owned()));
+            entries.push((venv, "this ferrmes runtime's own virtualenv".to_owned()));
         }
         let pyvenv = pyvenv_home(&self.prefix);
         let base_dir = if pyvenv.is_empty() {
@@ -125,7 +125,7 @@ impl RuntimeProtectionConfig {
         if !base_dir.is_empty() {
             entries.push((
                 base_dir.clone(),
-                "the base interpreter this Hermes venv depends on".to_owned(),
+                "the base interpreter this ferrmes venv depends on".to_owned(),
             ));
             let slash_base = base_dir.replace('\\', "/");
             if let Some(caps) = UV_INSTALL_DIR_RE.match_at(&slash_base, 0)
@@ -137,7 +137,7 @@ impl RuntimeProtectionConfig {
                     entries.push((
                         uv_root,
                         format!(
-                            "the uv-managed Python install this Hermes venv depends on ({})",
+                            "the uv-managed Python install this ferrmes venv depends on ({})",
                             ver_m.as_str()
                         ),
                     ));

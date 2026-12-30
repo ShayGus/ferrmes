@@ -10,6 +10,9 @@ use hmac::{Hmac, KeyInit as _, Mac as _};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sha2::Sha256;
+mod common;
+use common as brand_oracle;
+
 use std::{
     collections::BTreeMap, fs, os::unix::fs::PermissionsExt as _, path::Path, time::Duration,
 };
@@ -611,7 +614,7 @@ async fn compare(group: Group, count: usize) {
             )
             .await
             .unwrap_or_else(|_| panic!("command {name} timed out"));
-            assert_eq!(result, record.answer, "{name}");
+            assert_eq!(result, brand_oracle::apply_json(record.answer), "{name}");
             checked += 1;
         }
     }

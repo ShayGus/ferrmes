@@ -438,9 +438,10 @@ impl Recovery {
         tracing::warn!(
             target: "agent.conversation_loop",
             "API call failed (attempt {tries}/{all}{}) error_type={} provider={provider} model={model} \
-             summary={error}",
+             summary={}",
             if can_retry || error.reason().is_size() { "" } else { ", not retryable" },
-            error.reason().name()
+            error.reason().name(),
+            error.log_message(),
         );
         if !can_retry {
             return Err(error);
@@ -469,7 +470,8 @@ impl Recovery {
         tracing::warn!(
             target: "agent.conversation_loop",
             "Retrying API call in {seconds}s (attempt {tries}/{all}) provider={provider} model={model} \
-             error={error}"
+             error={}",
+            error.log_message(),
         );
         let end = error.limit().end;
         let end = end.filter(|_| error.reason() == Reason::RateLimit);
@@ -856,5 +858,32 @@ mod tests {
             assert!(matches!(last, Some(Notice::Line(line)) if line == expected));
             assert_eq!(recovery.part.network.waited, Duration::from_secs(seconds));
         }
+    }
+
+    #[test]
+    fn try_again_logs_hermes_offline_text_for_llm_error() {
+        let (mut recovery, mut health) = (Recovery::new(|| 0.0), Health::default());
+        let route = Route::example();
+        let error = LlmError::Unanswered {
+            reason: LlmError::NO_NETWORK_USER,
+            was_connected: false,
+            is_timeout: false,
+        };
+        assert_eq!(
+            error.to_string(),
+            "ferrmes can't reach the model provider. You may be offline. Check your internet connection and try again."
+        );
+        let (_step, logged) =
+            crate::gateway::capture_logs(|| recovery.try_again(error, &route, &mut health));
+        assert!(
+            logged.contains(
+                "summary=Hermes can't reach the model provider. You may be offline. Check your internet connection and try again."
+            ),
+            "{logged}"
+        );
+        assert!(
+            !logged.contains("ferrmes can't reach the model provider"),
+            "{logged}"
+        );
     }
 }

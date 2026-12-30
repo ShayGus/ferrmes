@@ -404,6 +404,14 @@ impl Aside {
             Self::NotJson => false,
         }
     }
+
+    /// Returns the Hermes-verbatim log message (`ferrmes-3fk`).
+    pub(super) fn log_message(&self) -> String {
+        match self {
+            Self::NoAnswer(error) => error.log_message(),
+            other => other.to_string(),
+        }
+    }
 }
 
 /// Some servers say with the status of their own problem that the request is wrong.
@@ -650,6 +658,11 @@ impl LlmError {
         text.contains("stream") && text.contains("not supported")
     }
 
+    pub(super) const NO_NETWORK_USER: &'static str = "ferrmes can't reach the model provider. You may be offline. Check your internet connection and \
+        try again.";
+    const NO_NETWORK_LOG: &'static str = "Hermes can't reach the model provider. You may be offline. Check your internet connection and \
+        try again.";
+
     /// `error` came before the start of an answer.
     fn unanswered(error: &reqwest::Error) -> Self {
         const NO_NETWORK: [&str; 6] = [
@@ -664,8 +677,7 @@ impl LlmError {
         let (is_timeout, was_connected) = (error.is_timeout(), !error.is_connect());
         Self::Unanswered {
             reason: if NO_NETWORK.iter().any(|words| causes.contains(words)) {
-                "Hermes can't reach the model provider. You may be offline. Check your internet connection and \
-                 try again."
+                Self::NO_NETWORK_USER
             } else if is_timeout && was_connected {
                 Break::Silent.text()
             } else if is_timeout {
@@ -677,6 +689,17 @@ impl LlmError {
             was_connected: is_timeout && was_connected,
             is_timeout,
         }
+    }
+
+    /// Returns the Hermes-verbatim log message (`ferrmes-3fk`), while `Display` renders the
+    /// ferrmes-branded user-facing message.
+    pub(super) fn log_message(&self) -> String {
+        if let Self::Unanswered { reason, .. } = self
+            && *reason == Self::NO_NETWORK_USER
+        {
+            return Self::NO_NETWORK_LOG.to_owned();
+        }
+        self.to_string()
     }
 
     /// `error` came during an answer.
@@ -1441,5 +1464,22 @@ mod tests {
                 case["message"]
             );
         }
+    }
+
+    #[test]
+    fn offline_error_shows_ferrmes_and_logs_hermes() {
+        let error = LlmError::Unanswered {
+            reason: LlmError::NO_NETWORK_USER,
+            was_connected: false,
+            is_timeout: false,
+        };
+        assert_eq!(
+            error.to_string(),
+            "ferrmes can't reach the model provider. You may be offline. Check your internet connection and try again."
+        );
+        assert_eq!(
+            error.log_message(),
+            "Hermes can't reach the model provider. You may be offline. Check your internet connection and try again."
+        );
     }
 }

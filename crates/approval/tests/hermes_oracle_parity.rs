@@ -213,6 +213,10 @@ fn hermes_v1_0_8_oracle_hardline_parity() {
     );
 }
 
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
+}
+
 #[test]
 fn hermes_v1_0_8_oracle_dangerous_parity() {
     let fixture = load_fixture();
@@ -220,10 +224,17 @@ fn hermes_v1_0_8_oracle_dangerous_parity() {
     let mut diffs = Vec::new();
     for case in &fixture.dangerous {
         let got = detect_dangerous_command(&case.cmd, &env);
-        if got != case.result {
+        // pattern_key stays Hermes for config.yaml command_allowlist compatibility; only the
+        // user-facing description is branded under ferrmes-mma.48.
+        let expected = (
+            case.result.0,
+            case.result.1.clone(),
+            case.result.2.as_deref().map(brand_oracle::apply_str),
+        );
+        if got != expected {
             diffs.push(format!(
-                "cmd={:?}: rust={got:?} vs hermes={:?}",
-                case.cmd, case.result
+                "cmd={:?}: rust={got:?} vs hermes={expected:?}",
+                case.cmd
             ));
         }
     }

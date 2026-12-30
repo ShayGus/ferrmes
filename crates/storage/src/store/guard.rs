@@ -10,7 +10,7 @@ use tracing::{error, warn};
 
 use crate::{
     StoreError,
-    error::{LOG_LOST, REPLACED, sqlite_message},
+    error::{LOG_LOST_LOG, REPLACED, sqlite_message},
     files::{
         FileId, SideFiles,
         header::file_number,
@@ -114,7 +114,7 @@ impl Guard {
                     show_path(&self.path),
                 );
             }
-            error!(target: LOG, "{LOG_LOST}");
+            error!(target: LOG, "{LOG_LOST_LOG}");
             return Err(StoreError::LogLost);
         }
         Ok(())

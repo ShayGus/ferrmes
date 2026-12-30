@@ -330,7 +330,7 @@ def check_hooks_path(home: str) -> None:
     except HomeInitializationError as error:
         # Hermes: config_load_issue and print_config_warnings. The CLI prints this before the gateway banner.
         print("\033[33m⚠ Config issues detected in config.yaml:\033[0m\n"
-              f"  \033[31m✗\033[0m Hermes storage is unavailable: {error}\n"
+              f"  \033[31m✗\033[0m ferrmes storage is unavailable: {error}\n"
               "  \033[2mRun 'hermes doctor' for fix suggestions.\033[0m\n", file=sys.stderr, flush=True)
         raise
     finally:

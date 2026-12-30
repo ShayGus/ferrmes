@@ -18,7 +18,7 @@ use super::{
 use crate::gateway::{CommandHome, HomeSources};
 
 const COMMAND: Command = Command {
-    name: "hermes doctor",
+    name: "ferrmes doctor",
     help: include_str!("doctor/help.txt"),
     options: &[
         Flag::plain("--fix"),

@@ -8,7 +8,7 @@ use ferrmes_channels::WhatsAppChannel;
 
 use super::USAGE;
 
-pub(super) const HELP: &str = "usage: hermes whatsapp [-h] [--passkey-browser EXECUTABLE]
+pub(super) const HELP: &str = "usage: ferrmes whatsapp [-h] [--passkey-browser EXECUTABLE]
 
 Configure WhatsApp and pair via QR code
 
@@ -37,7 +37,7 @@ impl Setup {
             Some(Some(path)) => Some(path),
             Some(None) => {
                 eprintln!(
-                    "usage: hermes whatsapp [-h] [--passkey-browser EXECUTABLE]\nhermes whatsapp: error: argument --passkey-browser: expected one argument"
+                    "usage: ferrmes whatsapp [-h] [--passkey-browser EXECUTABLE]\nferrmes whatsapp: error: argument --passkey-browser: expected one argument"
                 );
                 return ExitCode::from(2);
             }
@@ -45,7 +45,7 @@ impl Setup {
         if !self.unexpected.is_empty() {
             let args = self.unexpected.join(std::ffi::OsStr::new(" "));
             eprintln!(
-                "{USAGE}\nhermes: error: unrecognized arguments: {}",
+                "{USAGE}\nferrmes: error: unrecognized arguments: {}",
                 args.to_string_lossy()
             );
             return ExitCode::from(2);

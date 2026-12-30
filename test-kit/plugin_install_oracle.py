@@ -467,21 +467,71 @@ def cases():
     return module.CASES
 
 
+def _brand_replacements():
+    path = Path(__file__).resolve().parent.parent / "brand_decisions.json"
+    data = json.loads(path.read_text("utf-8"))
+    assert data["decision"] == "ferrmes-mma.48"
+    by_key = {pair[0]: pair for pair in data["replacements"]}
+    # Only apply approved CLI wrapper and ferrmes install.py / catalog user-facing pairs;
+    # log lines and copied plugin-library texts stay untouched.
+    cli_keys = (
+        "usage: hermes [-h]",
+        "usage: hermes plugins",
+        "hermes: error:",
+        "hermes plugins install: error:",
+        "custom (unreviewed) source — not from the Hermes catalog.",
+        "It may not be a valid Hermes plugin.",
+        "(Hermes sends the requests; the plugin is not handed the token)",
+        "(Hermes stores and refreshes the token; the plugin never receives it)",
+        "was removed from the Hermes plugin catalog and is blocked from installation:",
+    )
+    missing = [key for key in cli_keys if key not in by_key]
+    assert not missing, f"brand_decisions.json is missing required plugin_install_oracle keys: {missing}"
+    return [by_key[key] for key in cli_keys]
+
+
+def _apply_brand_to_steps(saved):
+    """Apply approved CLI wrapper brand replacements only to step stdout/stderr, never log files."""
+    replacements = _brand_replacements()
+
+    def apply_str(value):
+        for hermes, ferrmes in replacements:
+            if hermes in value:
+                value = value.replace(hermes, ferrmes)
+        return value
+
+    def walk_steps(node):
+        if isinstance(node, list):
+            return [walk_steps(item) for item in node]
+        if isinstance(node, dict):
+            return {
+                k: (apply_str(v) if k in ("stdout", "stderr", "terminal") and isinstance(v, str) else v)
+                for k, v in node.items()
+            }
+        return node
+
+    copied = dict(saved)
+    if "steps" in copied:
+        copied["steps"] = walk_steps(copied["steps"])
+    return copied
+
+
 def difference(case, saved, answer):
     """The lines of ferrmes that are not those of Hermes, after the changes that the case names and explains."""
     if "refused" in case:
         step, files = answer["steps"][-1], answer["files"]
         refused = step["code"] == 1 and case["refused"] in step["stdout"] and not files
         return "" if refused else f"{case['name']}: not refused: {step} {files}"
-    lines = []
-    for text in (saved, answer):
-        text = json.dumps(text, ensure_ascii=False, indent=1)
-        if not lines:
-            for hermes, ferrmes in case.get("differs", ()):
-                hermes, ferrmes = (json.dumps(part, ensure_ascii=False)[1:-1] for part in (hermes, ferrmes))
-                assert hermes in text, f"{case['name']}: Hermes does not say {hermes!r}"
-                text = text.replace(hermes, ferrmes)
-        lines.append(text.replace("\\n", "\n").splitlines())
+    saved_text = json.dumps(saved, ensure_ascii=False, indent=1)
+    for hermes, ferrmes in case.get("differs", ()):
+        hermes, ferrmes = (json.dumps(part, ensure_ascii=False)[1:-1] for part in (hermes, ferrmes))
+        assert hermes in saved_text, f"{case['name']}: Hermes does not say {hermes!r}"
+        saved_text = saved_text.replace(hermes, ferrmes)
+    branded_saved = _apply_brand_to_steps(json.loads(saved_text))
+    lines = [
+        json.dumps(obj, ensure_ascii=False, indent=1).replace("\\n", "\n").splitlines()
+        for obj in (branded_saved, answer)
+    ]
     return "\n".join(difflib.unified_diff(*lines, f"{case['name']}: Hermes", "ferrmes", n=1, lineterm=""))
 
 

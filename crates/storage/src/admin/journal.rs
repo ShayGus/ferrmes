@@ -106,7 +106,7 @@ impl StoreAdmin {
             Header::Mode(mode) => mode,
             Header::NoDatabase | Header::Unknown(..) => {
                 return refuse(&format!(
-                    "its file header reads {header}, so it is not a Hermes SQLite store this command can convert (pass \
+                    "its file header reads {header}, so it is not a ferrmes SQLite store this command can convert (pass \
                      --db PATH to point at one)."
                 ));
             }

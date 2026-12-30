@@ -72,9 +72,10 @@ impl Reviewer {
                 tracing::info!(
                     target: "agent.auxiliary_client",
                     "Auxiliary approval: transient transport error (attempt {}/{retries}); retrying same provider after \
-                     {:.1}s before fallback: {problem}",
+                     {:.1}s before fallback: {}",
                     retries - left,
-                    pause.as_secs_f64()
+                    pause.as_secs_f64(),
+                    problem.log_message(),
                 );
                 sleep(pause).await;
                 pause = (pause * 2).min(Duration::from_secs(8));
@@ -83,7 +84,7 @@ impl Reviewer {
             // Each field goes away once, so this ends.
             left = 0;
             if !change_after(&problem, &mut body) {
-                return Err(problem.to_string());
+                return Err(problem.log_message());
             }
         }
     }

@@ -4,7 +4,7 @@ use super::*;
 use crate::{
     Notices,
     httpx::tests::server::{Reads, Reply, Server},
-    testing::{Log, read_json},
+    testing::{Log, read_branded_json, read_json},
 };
 use serde_json::{Value, json};
 
@@ -101,7 +101,7 @@ async fn run(case: &Value) -> Value {
 #[tokio::test]
 async fn downloads_match_hermes_requests_delays_files_and_log() {
     let cases: Value = read_json("url_cases.json");
-    let answers: Value = read_json("url_answers.json");
+    let answers: Value = read_branded_json("url_answers.json");
     let items = cases["downloads"].as_array().unwrap();
     let expected = answers["downloads"].as_array().unwrap();
     assert_eq!(items.len(), expected.len());

@@ -18,6 +18,14 @@ use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
+}
+
+fn apply_brand_str(text: &str) -> String {
+    brand_oracle::apply_str(text)
+}
+
 #[test]
 fn the_answers_to_context_are_those_of_hermes() {
     let file: Value = serde_json::from_str(include_str!("hermes/context_command.json")).unwrap();
@@ -28,7 +36,12 @@ fn the_answers_to_context_are_those_of_hermes() {
             Some(shown) => context_answer_in_terminal(chat, texts(shown), words),
             None => context_answer(chat, words),
         });
-        assert_eq!(found, answer.join("\n"), "{}", case["name"]);
+        assert_eq!(
+            found,
+            apply_brand_str(&answer.join("\n")),
+            "{}",
+            case["name"]
+        );
     }
 }
 

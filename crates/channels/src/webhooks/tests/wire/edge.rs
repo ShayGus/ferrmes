@@ -463,7 +463,7 @@ async fn cli_signatures_reach_listener_before_and_after_edits() {
             let facts = fixture.facts.lock().unwrap();
             assert_eq!(facts.events.len(), ids.len() + 1, "{pin} step {step}");
             let event = facts.events.last().unwrap();
-            assert_eq!(event["raw"]["message"], "Hello from hermes webhook test");
+            assert_eq!(event["raw"]["message"], "Hello from ferrmes webhook test");
             assert!(ids.insert(event["raw"]["id"].as_str().unwrap().to_owned()));
             assert!(event["text"].as_str().unwrap().contains(if step == 2 {
                 "v2:"

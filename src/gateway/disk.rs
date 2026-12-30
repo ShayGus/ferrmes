@@ -53,7 +53,7 @@ pub(super) async fn keep_reserve(reads: Arc<SettingsReads>, stop: CancellationTo
 fn tend(root: &Path, home: &Path, backend: &str, managed: Option<&Path>, settings: &LiveSettings) {
     let reserve = Reserve::at(root);
     if reserve.release_if_full() {
-        tracing::warn!(target: "gateway.run_housekeeping_disk", "{}", reserve.release_notice(home));
+        tracing::warn!(target: "gateway.run_housekeeping_disk", "{}", reserve.release_log_notice(home));
         return;
     }
     if !file_backend(backend) {

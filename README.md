@@ -38,7 +38,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 - `hermes -z "question"`, `hermes chat -q "question"` and a typed `hermes chat`, with the answer as it comes and Ctrl-C to stop it.
 - The tools `read_file`, `write_file`, `patch`, `search_files` and `terminal`. The model gets the results and goes on until it has an answer. The command shows each call as it runs. See [the tools and their permissions](#the-tools-and-their-permissions).
-- The system text of Hermes, with `SOUL.md`, the rules of the project such as `AGENTS.md`, facts about the folder and the computer, and `agent.system_prompt`. It stays the same for a chat, also after a restart.
+- The system text of ferrmes (ported from Hermes with ferrmes identity in the default `SOUL.md` and system prompt, and the Forged Rust gateway skin in `runtime.describe.skin`), with `SOUL.md`, the rules of the project such as `AGENTS.md`, facts about the folder and the computer, and `agent.system_prompt`. It stays the same for a chat, also after a restart. Built-in skins (`ares`, `mono`, `slate`, `daylight`, `warm-lightmode`, `poseidon`, `sisyphus`, `charizard`) and user skins in `skins/<name>.yaml` work through `display.skin`, falling back to the ferrmes Forged Rust skin and banner art when unset or missing art. Approved brand replacements for oracle tests live in [`brand_decisions.json`](brand_decisions.json).
 - The rules in the folders below, also as in Hermes. The first call of a tool that touches such a folder brings its `AGENTS.md`, `CLAUDE.md` or `.cursorrules` with the result. The person does not see this text.
 - `--toolsets`, `agent.disabled_toolsets` and `platform_toolsets`, for the tools that ferrmes has.
 - The commands `/approve`, `/deny`, `/yolo`, `/approvals`, `/personality` and `/context` in a chat, also in a typed `hermes chat`. The gateway refuses the other commands that Hermes runs in the gateway.
@@ -109,7 +109,7 @@ A channel connects a chat app or another program with the gateway. **The gateway
 
 The shared HTTP clients keep a successful response when its JSON contains a lone surrogate, a non-finite number or an integer outside the supported 64-bit range. A channel sees U+FFFD for each lone surrogate, the strings `"nan"`, `"inf"` or `"-inf"` for non-finite numbers, and decimal text for an oversized integer. This avoids retrying a successful send. The httpx recordings retain the original body and Python's parsed result separately.
 
-Email uses the [six approved replacements](crates/channels/hermes/email_decisions.json) for damaged filenames and body text. The Hermes recordings retain the original values. A malformed boundary that hides all text parts still gives the agent the raw mail.
+Email uses the [six approved replacements](crates/channels/hermes/email_decisions.json) for damaged filenames and body text. The Hermes recordings retain the original values. A malformed boundary that hides all text parts still gives the agent the raw mail. User-facing brand replacements across oracle suites live in [`brand_decisions.json`](brand_decisions.json), while saved Hermes recordings remain untouched and log lines keep Hermes parity (`ferrmes-3fk`).
 
 The library can send SMS without starting the web hook. Sending SMS from timed jobs and tools without a running gateway is still unported. Support is also missing for SMS settings in `config.yaml`, `SMS_HOME_CHANNEL`, sharing one port across profiles and keeping the list of seen messages when a new channel replaces the old one.
 
@@ -221,7 +221,7 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 
 ### Install a plugin
 
-`hermes plugins install SOURCE` accepts a Git URL, `owner/repo` with an optional folder, or a `file://` URL. A name from the catalog does not work yet. The command checks the manifest and scans the files before it puts the plugin into `<home>/plugins`. It saves the source and the revision in `.install-metadata.json`.
+`ferrmes plugins install SOURCE` accepts a Git URL, `owner/repo` with an optional folder, or a `file://` URL. A name from the catalog does not work yet. The command checks the manifest and scans the files before it puts the plugin into `<home>/plugins`. It saves the source and the revision in `.install-metadata.json`.
 
 | Option | What it does |
 | --- | --- |
@@ -242,7 +242,7 @@ python3.14 crates/plugin-library/copy_library.py test-kit/hermes --check  # chan
 - An installation that stops in the middle leaves the same `installs/<id>/publication.json` as in Hermes. The next installation and the next start of the gateway complete or undo it. If they cannot, they change nothing and end with an error, which says how to start without the packages of the plugins. Each program folder has its own `<id>`. ferrmes does not touch what another ferrmes or a Hermes left unfinished in the same home, as in Hermes.
 - The command writes the lines of Hermes into `agent.log` and `errors.log` of the home, such as the result of the scan.
 
-The other `hermes plugins` commands are not available yet. A test runs 195 installations and compares the output, the exit code, the log and each file with [saved answers of Hermes](test-kit/README.md#answers-for-plugin-installation).
+The other `hermes plugins` commands are not available yet in ferrmes. A test runs 195 installations and compares the output, the exit code, the log and each file with [saved answers of Hermes](test-kit/README.md#answers-for-plugin-installation).
 
 ### The loader for plugins
 
@@ -286,7 +286,7 @@ The loader looks in these places. When two plugins have the same key, the later 
 
 #### The Python and Node packages of a plugin
 
-ferrmes and its plugins share one set of Python packages, as in Hermes. [`hermes plugins install`](#install-a-plugin) gets them. Tests compare this with [saved answers of Hermes](test-kit/README.md#answers-for-the-packages-of-a-plugin).
+ferrmes and its plugins share one set of Python packages, as in Hermes. [`ferrmes plugins install`](#install-a-plugin) gets them. Tests compare this with [saved answers of Hermes](test-kit/README.md#answers-for-the-packages-of-a-plugin).
 
 - A plugin names its packages in `pyproject.toml`, or in `python_dependencies` of `plugin.yaml`. A `requirements.txt` alone does not count. With `python_runtime: external` the plugin takes care of its own packages.
 - The user has to say yes to the packages. Without a terminal the answer is no, unless `--yes-deps` is there. A plugin whose packages are there already gets no question.

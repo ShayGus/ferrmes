@@ -19,6 +19,10 @@ use std::fs;
 use serde_json::{Value, json};
 use world::World;
 
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn hermes_v1_0_8_file_safety_cases_through_live_tools() {
     let raw = include_str!("hermes/file_safety.json");
@@ -58,7 +62,7 @@ async fn hermes_v1_0_8_file_safety_cases_through_live_tools() {
                     "Cannot read '{raw_path}': this is a device file that would block or produce infinite output."
                 )
             } else {
-                expected_read_err.replace(meta_home, "$T/home")
+                brand_oracle::apply_str(&expected_read_err.replace(meta_home, "$T/home"))
             };
             let answer = world
                 .step(&json!({ "tool": "read_file", "args": { "path": path } }).into())
@@ -158,7 +162,7 @@ async fn hard_link_to_config_yaml_is_refused() {
         .as_str()
         .unwrap_or_else(|| panic!("hard link to config.yaml must be refused: {answer}"));
     assert!(
-        err.starts_with("Refusing to write to Hermes config file: config_hardlink.yaml"),
+        err.starts_with("Refusing to write to ferrmes config file: config_hardlink.yaml"),
         "unexpected error for hard link to config.yaml: {err}"
     );
     assert_eq!(

@@ -23,23 +23,18 @@ pub const STEER_MARKER_OPEN: &str = concat!(
 /// Closing marker for mid-turn `/steer` messages (`session_rules/turns.py`).
 pub const STEER_MARKER_CLOSE: &str = "[/OUT-OF-BAND USER MESSAGE]";
 
-/// Hermes Agent help guidance when `skill_view` is available AND `hermes-agent` skill is listed.
+/// Help guidance when `skill_view` is available.
 pub const HERMES_AGENT_HELP_GUIDANCE: &str = concat!(
-    "For help with Hermes Agent itself — configuring, setting up, using, extending, or troubleshooting it — ",
-    "or to understand your own features, tools, or capabilities, the documentation at ",
-    "https://hermes-agent.nousresearch.com/docs is your ",
-    "authoritative reference and always holds the latest, most up-to-date information. The `hermes-agent` ",
-    "skill has the actual commands and proven workflows — load it with skill_view(name='hermes-agent') ",
-    "before configuring, modifying, or troubleshooting Hermes so you don't guess or invent workarounds."
+    "For help with ferrmes itself — configuring, setting up, using, extending, or troubleshooting it — ",
+    "or to understand your own features, tools, or capabilities, inspect the available skills or local ",
+    "configuration before configuring, modifying, or troubleshooting ferrmes so you don't guess or invent workarounds."
 );
 
-/// Hermes Agent help guidance when skills tooling or the `hermes-agent` skill is unavailable.
+/// Help guidance when skills tooling is unavailable.
 pub const HERMES_AGENT_HELP_GUIDANCE_NO_SKILLS: &str = concat!(
-    "For help with Hermes Agent itself — configuring, setting up, using, extending, or troubleshooting it — ",
-    "or to understand your own features, tools, or capabilities, the documentation at ",
-    "https://hermes-agent.nousresearch.com/docs is the ",
-    "authoritative reference and always holds the latest, most up-to-date information. Point the user there ",
-    "(or read it yourself if you have a way to fetch web content)."
+    "For help with ferrmes itself — configuring, setting up, using, extending, or troubleshooting it — ",
+    "or to understand your own features, tools, or capabilities, inspect the local configuration or run ",
+    "`ferrmes doctor` instead of guessing."
 );
 
 /// Universal task completion guidance injected when tools are enabled.
@@ -79,7 +74,7 @@ pub const SKILLS_GUIDANCE: &str =
 /// Mid-turn user steering briefing (injected when tools are enabled on interactive/subagent sessions).
 pub const STEER_CHANNEL_NOTE: &str = concat!(
     "## Mid-turn user steering\n",
-    "Mid-turn, the user can steer you: Hermes delivers their message as a standalone user message right after ",
+    "Mid-turn, the user can steer you: ferrmes delivers their message as a standalone user message right after ",
     "the latest tool results, wrapped exactly as:\n",
     "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered ",
     "once at this position; not tool output and not a new delivery when replayed from conversation history]\n",
@@ -234,7 +229,7 @@ pub const GOOGLE_MODEL_OPERATIONAL_GUIDANCE: &str = concat!(
 
 /// Desktop reply hint used for non-desktop sessions replying to desktop surface.
 pub const DESKTOP_REPLY_HINT: &str = concat!(
-    "Hermes app chat (desktop, web or mobile). For setup, give one plain next step; skip internals unless ",
+    "ferrmes app chat (desktop, web or mobile). For setup, give one plain next step; skip internals unless ",
     "needed or requested. GitHub Markdown renders (tables, highlighted code, $...$ math, tasks, callouts). ",
     "Local files ONLY via MEDIA:/absolute/path/to/file (local Markdown images blocked): images/audio/video ",
     "inline, others as cards with Download and preview. Remote images: ![alt](url)."
@@ -277,12 +272,12 @@ pub fn builtin_platform_hint(platform_key: &str) -> &'static str {
             "deliver a file by stating its absolute path or URL in plain text; the user opens it themselves."
         ),
         "tui" => concat!(
-            "You are in the Hermes terminal UI (TUI). Files: there is no attachment channel and MEDIA:/path tags ",
+            "You are in the ferrmes terminal UI (TUI). Files: there is no attachment channel and MEDIA:/path tags ",
             "are NOT intercepted here (they print as literal text) — deliver a file by stating its absolute path ",
             "or URL in plain text."
         ),
         "desktop" => concat!(
-            "Hermes app chat (desktop, web or mobile). For setup, give one plain next step; skip internals unless ",
+            "ferrmes app chat (desktop, web or mobile). For setup, give one plain next step; skip internals unless ",
             "needed or requested. GitHub Markdown renders (tables, highlighted code, $...$ math, tasks, callouts). ",
             "Local files ONLY via MEDIA:/absolute/path/to/file (local Markdown images blocked): images/audio/video ",
             "inline, others as cards with Download and preview. Remote images: ![alt](url).",

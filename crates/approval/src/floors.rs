@@ -159,7 +159,7 @@ pub fn save_blocked_payload(command: &str, hermes_home: &Path) -> Option<String>
     let path = script_dir.join(format!("blocked-{ts}-{short_id}.sh"));
     let mut body = String::from(
         "#!/usr/bin/env bash\n\
-         # Auto-saved by Hermes: this command exceeded the inline command\n\
+         # Auto-saved by ferrmes: this command exceeded the inline command\n\
          # parser limit and was blocked from direct execution. The approval\n\
          # guard has not read it: review all of it before running it yourself.\n",
     );

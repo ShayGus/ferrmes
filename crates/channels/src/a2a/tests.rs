@@ -7,7 +7,7 @@ mod rules;
 mod transport;
 use crate::{
     ChannelSettings, Proxies,
-    testing::{Recorder, read_json},
+    testing::{Recorder, read_branded_json, read_json},
     wire_json,
 };
 use serde_json::{Map, Value, json};
@@ -317,7 +317,21 @@ async fn replay(case: &Value, answer: &Value) {
 #[tokio::test]
 async fn hermes_http_events_and_transcripts() {
     let cases: Vec<Value> = read_json("a2a_cases.json");
-    let answers: Vec<Value> = read_json("a2a_answers.json");
+    let mut answers: Vec<Value> = read_branded_json("a2a_answers.json");
+    for answer in &mut answers {
+        if let Some(responses) = answer.get_mut("responses").and_then(Value::as_array_mut) {
+            for resp in responses {
+                let body_len = resp.get("body").and_then(Value::as_str).map(str::len);
+                if let Some(len) = body_len
+                    && len > 0
+                    && let Some(headers) = resp.get_mut("headers").and_then(Value::as_object_mut)
+                    && headers.contains_key("Content-Length")
+                {
+                    headers.insert("Content-Length".to_owned(), Value::String(len.to_string()));
+                }
+            }
+        }
+    }
     assert_eq!(cases.len(), answers.len());
     let mut replays = tokio::task::JoinSet::new();
     for (case, answer) in cases.into_iter().zip(answers) {

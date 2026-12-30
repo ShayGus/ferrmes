@@ -117,8 +117,8 @@ fn try_repair(
         return Err(Stopped::by(reason.to_owned(), None));
     };
     if attempts::are_used_up(path) {
-        let reason = attempts::used_up_text(path, options);
-        return Err(Stopped::new("skipped", reason, None));
+        let (shown, log) = attempts::used_up_texts(path, options);
+        return Err(Stopped::new_split("skipped", shown, &log, None));
     }
     if is_in_use(path, options) {
         let reason = "a live writer still holds state.db; skipped schema surgery to avoid tearing b-tree pages under a \
@@ -149,7 +149,19 @@ struct Stopped {
 impl Stopped {
     /// Writes the reason into the log. Only damage counts as a try.
     fn new(verb: &str, reason: String, cause: Option<&rusqlite::Error>) -> Self {
-        error!(target: LOG, "state.db repair {verb}: {reason}");
+        let log_reason = reason.clone();
+        Self::new_split(verb, reason, &log_reason, cause)
+    }
+
+    /// Writes `log_reason` (Hermes parity per `ferrmes-3fk`) to the log while returning `reason`
+    /// (ferrmes-branded) for user-facing display.
+    fn new_split(
+        verb: &str,
+        reason: String,
+        log_reason: &str,
+        cause: Option<&rusqlite::Error>,
+    ) -> Self {
+        error!(target: LOG, "state.db repair {verb}: {log_reason}");
         Self::by(reason, cause)
     }
 
@@ -261,12 +273,16 @@ fn repair_locked(
         }
     }
     if with_backup {
-        let saved = backup::save(path).map_err(|reason| {
-            let reason = format!(
+        let saved = backup::save_with_log(path).map_err(|(shown, log)| {
+            let shown = format!(
                 "pre-repair backup refused; aborting schema repair to avoid mutating the only copy of the damaged DB: \
-                 {reason}"
+                 {shown}"
             );
-            Stopped::new("aborted", reason, None)
+            let log = format!(
+                "pre-repair backup refused; aborting schema repair to avoid mutating the only copy of the damaged DB: \
+                 {log}"
+            );
+            Stopped::new_split("aborted", shown, &log, None)
         })?;
         *backup = Some(saved);
     }

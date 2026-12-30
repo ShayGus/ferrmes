@@ -264,7 +264,7 @@ async fn save_answer(
     let save_error = log.append(rows).await.err();
     let mut end = ToolRoundEnd::Continue;
     if let Some(error) = &save_error {
-        warn!(target: "agent.conversation_loop", "Incremental tool-call persistence failed before execution: {error}");
+        warn!(target: "agent.conversation_loop", "Incremental tool-call persistence failed before execution: {}", error.log_message());
         end = ToolRoundEnd::NotSaved {
             tools_started: false,
         };
@@ -284,7 +284,7 @@ async fn save_answer(
 /// Saves the row that ends the turn.
 async fn save_last(row: Option<NewMessage>, log: &mut ChatLog) -> Option<StoreError> {
     let error = log.append(vec![row?]).await.err()?;
-    warn!(target: "run_agent", "Session DB append_message failed: {error}");
+    warn!(target: "run_agent", "Session DB append_message failed: {}", error.log_message());
     Some(error)
 }
 

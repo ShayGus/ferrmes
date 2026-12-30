@@ -1169,8 +1169,8 @@ mod tests {
         assert_eq!(Store::last_open_error().as_deref(), first_error);
         assert_eq!(
             Notices::new("research", home.path(), "~/.hermes").store_unavailable(None, true),
-            "Hermes can't open its session history right now: the session database could not be opened. Sessions will \
-             not be saved until this is fixed. Run `hermes -p research doctor --fix` to diagnose and repair.\nDetails: \
+            "ferrmes can't open its session history right now: the session database could not be opened. Sessions will \
+             not be saved until this is fixed. Run `ferrmes -p research doctor --fix` to diagnose and repair.\nDetails: \
              OperationalError: unable to open database file",
         );
 

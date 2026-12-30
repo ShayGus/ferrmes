@@ -152,7 +152,7 @@ impl<'a> Model<'a> {
             return Ok(window);
         }
         Err(format!(
-            "Model {} has a context window of {} tokens, which is below the minimum 64,000 required by Hermes Agent.  \
+            "Model {} has a context window of {} tokens, which is below the minimum 64,000 required by ferrmes.  \
              Choose a model with at least 64K context.  If your server reports a window smaller than the model's true \
              window, set model.context_length in config.yaml to the real value (this must be at least 64K).",
             self.name,

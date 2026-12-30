@@ -29,7 +29,7 @@ use crate::{
 };
 
 /// The notes for a call without a result (`DANGLING_NOTICES`).
-pub const UNKNOWN_EFFECT: &str = "[Orphan recovery: this tool may have executed before Hermes stopped; its effect is \
+pub const UNKNOWN_EFFECT: &str = "[Orphan recovery: this tool may have executed before ferrmes stopped; its effect is \
     UNKNOWN. Inspect current state before retrying.]";
 pub const NO_EFFECT: &str =
     "[Orphan recovery: this read-only tool did not complete and had no effect.]";

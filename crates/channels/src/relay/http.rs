@@ -25,7 +25,7 @@ use crate::{
     url::SplitUrl,
 };
 
-const MEDIA_AGENT: &str = "HermesAgent-Relay/1.0 (+https://github.com/NousResearch/hermes-agent)";
+const MEDIA_AGENT: &str = "ferrmes-Relay/1.0";
 pub(super) const MEDIA_LIMIT: usize = 25 * 1024 * 1024;
 const REDIRECT_LIMIT: usize = 10;
 

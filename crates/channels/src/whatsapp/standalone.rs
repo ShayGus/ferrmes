@@ -94,7 +94,7 @@ impl Sender {
         }
         if !sender.mentions.is_empty() && !on(&health["capabilities"]["outboundMentions"]) {
             return Err(SendError::new(
-                "WhatsApp bridge does not support native mentions; restart it from the same Hermes version.",
+                "WhatsApp bridge does not support native mentions; restart it from the same ferrmes version.",
             ));
         }
         Ok(sender)
@@ -143,7 +143,7 @@ impl Sender {
                 return Err(session::fatal(
                     "whatsapp_bridge_unresponsive",
                     format!(
-                        "Port {port} is held by a process that did not answer /health in time, so Hermes cannot tell whose WhatsApp bridge it is; nothing on port {port} was stopped. Stop that process, or give this profile its own port via platforms.whatsapp.extra.bridge_port."
+                        "Port {port} is held by a process that did not answer /health in time, so ferrmes cannot tell whose WhatsApp bridge it is; nothing on port {port} was stopped. Stop that process, or give this profile its own port via platforms.whatsapp.extra.bridge_port."
                     ),
                     true,
                 ));

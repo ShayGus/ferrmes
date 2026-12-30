@@ -10,7 +10,7 @@ use crate::whatsapp::{
 };
 
 const CHOOSE: &str = "
-How will you use WhatsApp with Hermes?
+How will you use WhatsApp with ferrmes?
 
   1. Separate bot number (recommended)
      People message the bot's number directly — cleanest experience.
@@ -37,8 +37,7 @@ const BOT: &str = "  ✓ Mode: separate bot number
   └─────────────────────────────────────────────────┘";
 
 const CUSTOMER: &str = "
-  ⚠ This bot answers anyone and has no home channel. Before opening it to customers, see
-    https://hermes-agent.nousresearch.com/docs/user-guide/messaging/whatsapp/#customer-facing-bot";
+  ⚠ This bot answers anyone and has no home channel. Restrict WHATSAPP_ALLOWED_USERS or set a home channel before opening it to customers.";
 
 pub(super) struct Terminal<'a> {
     pub(super) input: &'a mut dyn BufRead,
@@ -189,15 +188,15 @@ pub(super) fn instructions(mode: Mode) {
 
 pub(super) fn success(mode: Mode) {
     println!(
-        "✓ WhatsApp paired successfully!\n\n  Next steps:\n    1. Start the gateway:  hermes gateway"
+        "✓ WhatsApp paired successfully!\n\n  Next steps:\n    1. Start the gateway:  ferrmes gateway run"
     );
     if mode == Mode::Bot {
         println!(
-            "    2. Send a message to the bot's WhatsApp number\n    3. The agent will reply automatically\n\n  Tip: Agent responses are prefixed with '☤ Hermes Agent'"
+            "    2. Send a message to the bot's WhatsApp number\n    3. The agent will reply automatically\n\n  Tip: Agent responses are prefixed with '❖ ferrmes'"
         );
     } else {
         println!(
-            "    2. Open WhatsApp → Message Yourself\n    3. Type a message — the agent will reply\n\n  Tip: Agent responses are prefixed with '☤ Hermes Agent'\n  so you can tell them apart from your own messages."
+            "    2. Open WhatsApp → Message Yourself\n    3. Type a message — the agent will reply\n\n  Tip: Agent responses are prefixed with '❖ ferrmes'\n  so you can tell them apart from your own messages."
         );
     }
     println!("\n  Or install as a service: hermes gateway install");

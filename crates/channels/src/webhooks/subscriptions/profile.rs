@@ -169,7 +169,7 @@ fn normalize(input: &str) -> Result<String, String> {
 fn checked_name(name: String) -> Result<String, String> {
     if matches!(name.as_str(), "hermes" | "test" | "tmp" | "root" | "sudo") {
         return Err(format!(
-            "Profile name '{name}' is reserved — it collides with either the Hermes installation itself or a common system binary.  Pick a different name."
+            "Profile name '{name}' is reserved — it collides with either the ferrmes installation itself or a common system binary.  Pick a different name."
         ));
     }
     Ok(name)

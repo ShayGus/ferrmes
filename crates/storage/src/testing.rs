@@ -23,6 +23,24 @@ use crate::{
     repair,
 };
 
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
+}
+
+pub(crate) fn apply_brand_str(text: &str) -> String {
+    brand_oracle::apply_str(text)
+}
+
+pub(crate) fn apply_brand_json(value: Value) -> Value {
+    brand_oracle::apply_json(value)
+}
+
+/// Applies approved `ferrmes-mma.48` brand replacements to non-log fields of `file_cases` answers
+/// while leaving `log` lines untouched per `ferrmes-3fk`.
+pub(crate) fn apply_brand_file_case(value: Value) -> Value {
+    brand_oracle::apply_json(value)
+}
+
 /// The saved answers of Hermes for these cases, in the same order. They come from Linux, and those that are different on
 /// macOS have a second list.
 pub(crate) fn answers_of_hermes<'a>(
@@ -43,7 +61,11 @@ pub(crate) fn answers_of_hermes<'a>(
         }
         assert!(on_macos.is_empty(), "no case for {on_macos:?}");
     }
-    answers
+    if list == "file" {
+        answers.into_iter().map(apply_brand_file_case).collect()
+    } else {
+        answers
+    }
 }
 
 /// This test program again, for one test only. Hermes writes some lines and tries some repairs one time for each

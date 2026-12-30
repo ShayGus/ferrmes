@@ -28,7 +28,7 @@ impl Action {
             Self::Test(_) => wire_json::ascii(&json!({
                 "test":true,
                 "event_type":"test",
-                "message":"Hello from hermes webhook test",
+                "message":"Hello from ferrmes webhook test",
                 "id":base16ct::lower::encode_string(&rand::random::<[u8;8]>()),
             })),
             Self::Pending => wire_json::ascii(&json!({"action":"status"})),
@@ -133,7 +133,7 @@ impl Post {
         });
         if let Err(error) = result {
             println!("  Error: {error}");
-            println!("  Is the gateway running? (hermes gateway run)");
+            println!("  Is the gateway running? (ferrmes gateway run)");
             if !test {
                 return ExitCode::FAILURE;
             }

@@ -14,10 +14,16 @@ use ferrmes_yaml::Yaml;
 use crate::env_probe::is_remote_backend;
 
 /// Renderer-owned delimiter opening the runtime environment block at the end of the volatile tier.
-pub const RUNTIME_ENVIRONMENT_HEADING: &str = "# Hermes runtime environment";
+pub const RUNTIME_ENVIRONMENT_HEADING: &str = "# ferrmes runtime environment";
 
 /// Renderer-owned closing marker ending the runtime environment block.
-pub const RUNTIME_ENVIRONMENT_END: &str = "<!-- End Hermes runtime environment -->";
+pub const RUNTIME_ENVIRONMENT_END: &str = "<!-- End ferrmes runtime environment -->";
+
+/// Legacy Hermes v1.0.8 runtime block opening delimiter, accepted when reading saved prompts.
+pub const LEGACY_RUNTIME_ENVIRONMENT_HEADING: &str = "# Hermes runtime environment";
+
+/// Legacy Hermes v1.0.8 runtime block closing marker, accepted when reading saved prompts.
+pub const LEGACY_RUNTIME_ENVIRONMENT_END: &str = "<!-- End Hermes runtime environment -->";
 
 /// WSL path translation hint (`agent/prompt_builder.py::WSL_ENVIRONMENT_HINT`).
 pub const WSL_ENVIRONMENT_HINT: &str = concat!(
@@ -36,7 +42,7 @@ pub const WINDOWS_BASH_SHELL_HINT: &str = concat!(
     "`$FOO`, `grep`). Path arguments for NATIVE Windows programs (git, rg, node, python, ...) are NOT translated: MSYS ",
     "path conversion is disabled here, so `git -C /c/Users/x` or `node /tmp/a.js` fails with 'cannot change to'/'not ",
     "found' even though `cd /c/Users/x` (a bash builtin) works. Pass `C:/Users/x`-style forward-slash native paths to ",
-    "native tools, and prefer `$LOCALAPPDATA/Temp` (or `$TMPDIR`, which Hermes points at its own scratch dir) for scratch files a native tool must read — never a bare `/tmp`. When ",
+    "native tools, and prefer `$LOCALAPPDATA/Temp` (or `$TMPDIR`, which ferrmes points at its own scratch dir) for scratch files a native tool must read — never a bare `/tmp`. When ",
     "answering prompts in a pty background process, use process(submit) — never process(write) with a bare trailing ",
     "newline: Enter on a Windows PTY is a carriage return, and a lone `\\n",
     "` is not delivered as a line terminator, so the child's prompt silently never returns. When a CLI offers a ",
@@ -230,8 +236,8 @@ fn remote_backend_hint(
     );
     if let Some(probe_text) = probe.filter(|s| !s.is_empty()) {
         return format!(
-            "{lead}this {backend} environment — NOT on the machine where Hermes itself is running. \
-             The host OS, home, and cwd of the Hermes process are irrelevant; only the following backend state matters:\n\
+            "{lead}this {backend} environment — NOT on the machine where ferrmes itself is running. \
+             The host OS, home, and cwd of the ferrmes process are irrelevant; only the following backend state matters:\n\
              {probe_text}\n  The sandbox's current user, $HOME, and working directory are not listed here; \
              if you need them, probe directly with a terminal call like `whoami && pwd`."
         );
@@ -246,7 +252,7 @@ fn remote_backend_hint(
         &fallback_owned
     };
     format!(
-        "{lead}{description} — NOT on the machine where Hermes itself runs. The backend probe didn't respond at \
+        "{lead}{description} — NOT on the machine where ferrmes itself runs. The backend probe didn't respond at \
          prompt-build time, so the sandbox's OS, current user, $HOME, and working directory are unknown from here. \
          If you need them, probe directly with a terminal call like `uname -a && whoami && pwd`."
     )

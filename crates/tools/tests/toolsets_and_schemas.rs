@@ -317,7 +317,8 @@ fn the_tables_are_the_ones_of_hermes() -> Outcome {
     let toolsets: Map<String, Value> = toolsets
         .map(|(name, definition)| (name.clone(), definition_json(definition)))
         .collect();
-    let expected = tables["toolsets"].as_object().ok_or("no toolsets")?;
+    let expected_val = hermes::brand_oracle::apply_json(tables["toolsets"].clone());
+    let expected = expected_val.as_object().ok_or("no toolsets")?;
     assert_eq!(&toolsets, expected);
     assert!(toolsets.keys().eq(expected.keys()), "another order");
 

@@ -17,7 +17,7 @@ use super::{Api, Duration, Error, Fetched, Form, Kind, Listener, mpsc, sleep};
 use crate::{telegram::settings::Webhook, web_client};
 
 // Hermes Agent v1.0.8, copyright 2025 Nous Research, MIT (test-kit/HERMES-LICENSE).
-const NO_SECRET: &str = "TELEGRAM_WEBHOOK_SECRET is required when TELEGRAM_WEBHOOK_URL is set. Without it, the webhook endpoint accepts forged updates from anyone who can reach it — see https://github.com/NousResearch/hermes-agent/security/advisories/GHSA-3vpc-7q5r-276h.\n\nGenerate a secret and set it in your .env:\n  export TELEGRAM_WEBHOOK_SECRET=*** rand -hex 32)\"\n\nThen register it with Telegram when setting the webhook via setWebhook's secret_token parameter.";
+const NO_SECRET: &str = "TELEGRAM_WEBHOOK_SECRET is required when TELEGRAM_WEBHOOK_URL is set. Without it, the webhook endpoint accepts forged updates from anyone who can reach it.\n\nGenerate a secret and set it in your .env:\n  export TELEGRAM_WEBHOOK_SECRET=*** rand -hex 32)\"\n\nThen register it with Telegram when setting the webhook via setWebhook's secret_token parameter.";
 const SECRET: &str = "x-telegram-bot-api-secret-token";
 const MAX_BODY: usize = 100 * 1024 * 1024;
 

@@ -321,7 +321,7 @@ impl Environment {
             crate::atomic::managed(&self.home, std::env::var("HERMES_MANAGED").ok())
         {
             eprintln!(
-                "Cannot set {key}: this Hermes installation is managed by {manager}.\nUse your package manager to upgrade or reinstall Hermes."
+                "Cannot set {key}: this ferrmes installation is managed by {manager}.\nUse your package manager to upgrade or reinstall ferrmes."
             );
             return Ok(());
         }

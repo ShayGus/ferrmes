@@ -24,7 +24,7 @@ const HEADER: &str = "🧠 **Context Window**";
 const DETAIL_AFTER_FIRST: &str =
     "_(Full compression and throughput stats available after the first agent response)_";
 const UNREADABLE: &str = "⚠️ I can't read this conversation's history right now (your earlier messages exist but \
-     cannot be loaded). Run `hermes doctor --fix` on the host, or use /new to start fresh.";
+     cannot be loaded). Run `ferrmes doctor --fix` on the host, or use /new to start fresh.";
 const BAR_WIDTH: usize = 24;
 /// How many toolsets the table shows.
 const TABLE_LIMIT: usize = 15;

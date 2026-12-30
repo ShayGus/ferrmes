@@ -56,10 +56,20 @@ impl StorageError {
         )
     }
 
+    /// Returns the Hermes-verbatim log message (`ferrmes-3fk`), while `Display` renders the
+    /// ferrmes-branded user-facing message.
+    pub(super) fn log_message(&self) -> String {
+        match self {
+            Self::Store(error) => error.log_message(),
+            other => other.to_string(),
+        }
+    }
+
     /// The error of Hermes for a file that does not work, as Python writes it into a log. `None` if the file works, and
     /// the chat does not take the change.
     pub(super) fn repr(&self) -> Option<String> {
-        let text = str_repr(self.to_string().as_str());
+        let log_msg = self.log_message();
+        let text = str_repr(log_msg.as_str());
         self.exception().map(|name| format!("{name}({text})"))
     }
 

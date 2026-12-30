@@ -80,39 +80,39 @@ const HERMES_STORES: &[&str] = &[
 const BYPASS: &str =
     " (Defense-in-depth — not a security boundary; the terminal tool can still bypass.)";
 const STORE: (&str, &str) = (
-    "is a Hermes credential store directory and cannot be read directly.",
-    "is inside a Hermes credential store and cannot be read directly.",
+    "is a ferrmes credential store directory and cannot be read directly.",
+    "is inside a ferrmes credential store and cannot be read directly.",
 );
 /// Folders that no tool may read, with the words for the folder and for a file in it.
 const UNREADABLE: &[(&str, (&str, &str))] = &[
     (
         "mcp-tokens",
         (
-            "is the Hermes MCP token directory and cannot be read directly.",
-            "is a Hermes MCP token file and cannot be read directly.",
+            "is the ferrmes MCP token directory and cannot be read directly.",
+            "is a ferrmes MCP token file and cannot be read directly.",
         ),
     ),
     (
         "browser-profile",
         (
-            "is the Hermes real-profile browser snapshot directory (copied cookies/logins) and cannot be read directly.",
-            "is inside the Hermes real-profile browser snapshot (copied cookies/logins) and cannot be read directly.",
+            "is the ferrmes real-profile browser snapshot directory (copied cookies/logins) and cannot be read directly.",
+            "is inside the ferrmes real-profile browser snapshot (copied cookies/logins) and cannot be read directly.",
         ),
     ),
     (
         "vault",
         (
-            "is the Hermes credential vault directory and cannot be read directly (secrets are filled server-side by \
+            "is the ferrmes credential vault directory and cannot be read directly (secrets are filled server-side by \
          browser_vault).",
-            "is inside the Hermes credential vault (encrypted secrets + local key) and cannot be read directly \
+            "is inside the ferrmes credential vault (encrypted secrets + local key) and cannot be read directly \
          (browser_vault resolves them server-side).",
         ),
     ),
     (
         "webapp",
         (
-            "is the Hermes Webapp sign-in directory and cannot be read directly.",
-            "is a Hermes Webapp sign-in file (the browser credential or its sign-in records) and cannot be read directly.",
+            "is the ferrmes Webapp sign-in directory and cannot be read directly.",
+            "is a ferrmes Webapp sign-in file (the browser credential or its sign-in records) and cannot be read directly.",
         ),
     ),
     ("pairing", STORE),
@@ -379,7 +379,7 @@ impl Places {
             .iter()
             .any(|home| is_denied_below(&resolved, &join(home, "skills/.hub")))
         {
-            "is an internal Hermes cache file and cannot be read directly to prevent prompt injection. Use the \
+            "is an internal ferrmes cache file and cannot be read directly to prevent prompt injection. Use the \
              skills_list or skill_view tools instead."
                 .to_owned()
         } else if HERMES_SECRETS
@@ -388,7 +388,7 @@ impl Places {
             .any(|name| in_homes(name).any(|file| is_denied_file(&resolved, &file)))
         {
             format!(
-                "is a Hermes credential store and cannot be read directly. Provider tools consume these credentials \
+                "is a ferrmes credential store and cannot be read directly. Provider tools consume these credentials \
                  through internal channels.{BYPASS}"
             )
         } else if let Some(words) = UNREADABLE.iter().find_map(|(folder, (itself, inside))| {
@@ -433,7 +433,7 @@ pub(crate) fn mirror_warning(resolved: &str) -> Option<String> {
     let meant = parts[inner..].join("/");
     Some(format!(
         "Sandbox-mirror write blocked by soft guard: {resolved} sits under {}, which is a per-task mirror created by a \
-         non-local terminal backend (docker/daytona/etc.). Writes here land on a copy that the host Hermes process \
+         non-local terminal backend (docker/daytona/etc.). Writes here land on a copy that the host ferrmes process \
          never reads — the authoritative file is likely {} under the real HERMES_HOME. Use the host-side tool for \
          authoritative state (e.g. ``memory`` for memories), or address the host path directly. To bypass this guard \
          after explicit user direction, retry the call with ``cross_profile=True``. (Defense-in-depth — not a security \
@@ -450,6 +450,10 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+
+    mod brand_oracle {
+        include!("../../../tests/common/mod.rs");
+    }
 
     #[test]
     fn hermes_v1_0_8_file_safety_oracle_parity() {
@@ -476,7 +480,9 @@ mod tests {
         for case in cases {
             let path = case["path"].as_str().expect("path");
             let expected_write_denied = case["write_denied"].as_bool().expect("write_denied");
-            let expected_write_err = case["write_denied_error"].as_str().map(str::to_owned);
+            let expected_write_err = case["write_denied_error"]
+                .as_str()
+                .map(brand_oracle::apply_str);
             let write_err = places.write_denied(path, "Write", false);
             let write_denied = write_err.is_some();
             if write_denied != expected_write_denied || write_err != expected_write_err {
@@ -502,7 +508,9 @@ mod tests {
                 ));
             }
 
-            let expected_read_err = case["read_block_error"].as_str().map(str::to_owned);
+            let expected_read_err = case["read_block_error"]
+                .as_str()
+                .map(brand_oracle::apply_str);
             let read_err = places.read_denied(path);
             if read_err != expected_read_err {
                 diffs.push(format!(
@@ -544,5 +552,32 @@ mod tests {
             diffs.len(),
             diffs.join("\n")
         );
+    }
+
+    #[test]
+    fn all_unreadable_refusals_have_zero_brand_leaks() {
+        let places = Places::new(Path::new("/home/testuser/.hermes"), &|var| match var {
+            "HOME" => Some("/home/testuser".to_owned()),
+            _ => None,
+        });
+        for rel in [
+            "mcp-tokens",
+            "mcp-tokens/tok.json",
+            "browser-profile",
+            "browser-profile/Cookies",
+            "vault",
+            "vault/key",
+            "webapp",
+            "webapp/auth.json",
+            "pairing",
+            "pairing/state.json",
+        ] {
+            let path = format!("/home/testuser/.hermes/{rel}");
+            let err = places.read_denied(&path).expect("expected read refusal");
+            assert!(
+                !err.contains("Hermes") && !err.to_ascii_lowercase().contains("nous"),
+                "file refusal for {rel} leaked brand: {err}"
+            );
+        }
     }
 }

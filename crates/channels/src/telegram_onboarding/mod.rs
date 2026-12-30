@@ -113,7 +113,7 @@ impl TelegramOnboarding {
             headers.insert(AUTHORIZATION, auth);
             (Method::GET, Body::Empty)
         } else {
-            let body = wire_json::utf8(&json!({"bot_name":"Hermes Agent"}), true);
+            let body = wire_json::utf8(&json!({"bot_name":"ferrmes"}), true);
             (Method::POST, Body::Json(body.into_bytes()))
         };
         // Hermes uses httpx.post/get. Each has its own cookie jar and pool.
@@ -173,12 +173,12 @@ impl TelegramOnboarding {
         mut output: impl FnMut(&str),
     ) -> Option<TelegramBot> {
         output(&format!(
-            "\n  Contacting Hermes Telegram onboarding service: {}\n",
+            "\n  Contacting ferrmes Telegram onboarding service: {}\n",
             self.url
         ));
         let Some(pairing) = self.create().await else {
             output(
-                "  ✗ Could not reach the Hermes Telegram onboarding service.\n    Try the manual setup instead, or check your network.\n",
+                "  ✗ Could not reach the ferrmes Telegram onboarding service.\n    Try the manual setup instead, or check your network.\n",
             );
             return None;
         };

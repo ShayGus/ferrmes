@@ -111,7 +111,7 @@ impl Task<'_> {
             )),
             // Hermes runs only the Node that its package manager installed, never the one of the person.
             ".js" | ".ts" => Lint::Skipped(format!(
-                "{} not available (Hermes-managed Node not installed)",
+                "{} not available (ferrmes-managed Node not installed)",
                 if extension == ".ts" { "npx" } else { "node" }
             )),
             ".go" => self.run_program("go", &["vet", path]),

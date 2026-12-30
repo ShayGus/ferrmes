@@ -98,7 +98,11 @@ async fn account_identity_provision_policy_and_link_requests_match_hermes() {
                 .map(|call| call.project(token))
                 .collect::<Vec<_>>()
         );
-        assert_eq!(result, answer, "HTTP fixture {index}");
+        assert_eq!(
+            result,
+            crate::testing::apply_brand_json(answer),
+            "HTTP fixture {index}"
+        );
     }
     server.finish().await;
 }

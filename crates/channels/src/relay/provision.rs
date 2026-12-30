@@ -84,12 +84,6 @@ impl Identity {
     }
 
     async fn resolve(&self, settings: &RelaySettings) -> Result<String, String> {
-        if self.url.is_empty() {
-            let Some(provider) = &settings.identity else {
-                return Err("Hermes is not logged into Nous Portal.".into());
-            };
-            return provider.resolve_nous_access_token(&settings.home).await;
-        }
         let body = self.request()?;
         let ambient = matches!(body, Body::Get);
         let reply = Request {
@@ -111,7 +105,7 @@ impl Identity {
             return ambient_token(std::str::from_utf8(&reply.data).map_err(|e| e.to_string())?);
         }
         token_in(&reply.json()?)
-            .ok_or_else(|| "IdP client_credentials response had no access_token".into())
+            .ok_or_else(|| "IdP client_credentials response had no access_token".to_owned())
     }
 }
 
@@ -205,20 +199,42 @@ impl RelaySettings {
             Err(message) => return self.failed(format!("GATEWAY_RELAY_URL {message}")),
         };
         let idp = Identity::new(self);
-        let token = match idp.resolve(self).await {
+        let token_result = if idp.url.is_empty() {
+            let Some(provider) = &self.identity else {
+                let shown = redact(
+                    "could not resolve identity token (ferrmes is not logged into the relay portal.)",
+                    &[&idp.client_secret],
+                );
+                let log = redact(
+                    "could not resolve identity token (Hermes is not logged into Nous Portal.)",
+                    &[&idp.client_secret],
+                );
+                return self.failed_split(shown, &log);
+            };
+            provider.resolve_nous_access_token(&self.home).await
+        } else {
+            idp.resolve(self).await
+        };
+        let token = match token_result {
             Ok(token) => token,
             Err(error) => {
-                return self.failed(redact(
+                let message = redact(
                     &format!("could not resolve identity token ({error})"),
                     &[&idp.client_secret],
-                ));
+                );
+                return self.failed(message);
             }
         };
         self.provision_all(&endpoint, &token).await
     }
 
     fn failed(&self, problem: String) -> RelayProvision {
-        warn!(target:LOG,"relay self-provision skipped: {problem}");
+        let log_problem = problem.clone();
+        self.failed_split(problem, &log_problem)
+    }
+
+    fn failed_split(&self, problem: String, log_problem: &str) -> RelayProvision {
+        warn!(target:LOG,"relay self-provision skipped: {log_problem}");
         self.problem.send_replace(Some(problem));
         RelayProvision::Failed
     }
@@ -379,5 +395,50 @@ impl RelaySettings {
             }
         }
         posted
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    use serde_json::json;
+
+    use crate::relay::RelaySettings;
+    use crate::testing::Log;
+
+    use super::RelayProvision;
+
+    #[tokio::test]
+    async fn missing_identity_shows_ferrmes_and_logs_hermes() {
+        let mut variables = HashMap::new();
+        variables.insert(
+            "GATEWAY_RELAY_URL".to_owned(),
+            "wss://relay.example.test/ws".to_owned(),
+        );
+        let settings = RelaySettings::read(
+            PathBuf::from("/tmp/ferrmes-relay-test"),
+            &json!({}),
+            move |key| variables.get(key).cloned(),
+        );
+        Log::start();
+        let outcome = settings.self_provision().await;
+        assert_eq!(outcome, RelayProvision::Failed);
+        assert_eq!(
+            settings.problem.borrow().as_deref(),
+            Some("could not resolve identity token (ferrmes is not logged into the relay portal.)")
+        );
+        let lines = Log::lines().join("\n");
+        assert!(
+            lines.contains(
+                "relay self-provision skipped: could not resolve identity token (Hermes is not logged into Nous Portal.)"
+            ),
+            "{lines}"
+        );
+        assert!(
+            !lines.contains("ferrmes is not logged into the relay portal."),
+            "{lines}"
+        );
     }
 }

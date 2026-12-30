@@ -6,7 +6,8 @@ use rustix::io::Errno;
 
 /// Why a storage operation failed. A batch can report an error after committing its write.
 ///
-/// The long texts about damage are from Hermes, and the log has the same ones.
+/// `Display` renders ferrmes-branded messages for user-facing surfaces, while [`Self::log_message`]
+/// returns the Hermes-verbatim text for log parity (`ferrmes-3fk`).
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
     #[error(
@@ -33,8 +34,8 @@ pub enum StoreError {
     Backup(String),
     #[error("{0}")]
     NotWritable(String),
-    #[error("{0}")]
-    NoDatabase(String),
+    #[error("{shown}")]
+    NoDatabase { shown: String, log: String },
     #[error(
         "could not verify journal mode before applying configured journal_mode=delete (database is locked — possible \
          concurrent openers); refusing to downgrade a database this process does not exclusively own"
@@ -63,7 +64,7 @@ pub enum StoreError {
     NoSession(SessionId),
     #[error("the chat `{0}` was deleted, and a deleted chat does not come back")]
     Retired(SessionId),
-    #[error("the chat `{session}` ended when Hermes made it shorter. The continuation is `{tip}`")]
+    #[error("the chat `{session}` ended when ferrmes made it shorter. The continuation is `{tip}`")]
     ClosedByCompression { session: SessionId, tip: SessionId },
     /// The gateway has a record of work for the chat, so the chat cannot go to another file.
     #[error("{0} has gateway admission/worker history; not moved")]
@@ -93,7 +94,7 @@ pub enum StoreError {
     #[error("database is locked")]
     Locked,
     #[error(
-        "database is locked (another Hermes process held the state.db write lock for over {}s — likely a long \
+        "database is locked (another ferrmes process held the state.db write lock for over {}s — likely a long \
          maintenance operation such as VACUUM, a large WAL checkpoint, or an older pre-update process; the database \
          itself is healthy)",
         .waited.as_secs()
@@ -131,14 +132,22 @@ pub enum StoreError {
     EmptyKey(&'static str),
     #[error("{}", sqlite_message(.0))]
     Sqlite(#[source] rusqlite::Error),
-    #[error("state.db has JSON that Hermes cannot read either")]
+    #[error("state.db has JSON that ferrmes cannot read either")]
     Json(#[from] JsonError),
 }
 
 pub(crate) const REPLACED: &str = "FATAL: state.db was replaced underneath the gateway; refusing further writes to this \
     file. Divert transcripts to sessions/<id>.jsonl (and the gateway pending_messages spool) and restore or reopen \
     after operator intervention.";
-pub(crate) const LOG_LOST: &str = "FATAL: session storage stopped writing because another Hermes process still holds a \
+pub(crate) const LOG_LOST: &str = "FATAL: session storage stopped writing because another ferrmes process still holds a \
+    deleted state.db-wal or state.db-shm inode (an old copy of the write-ahead log). Nothing is lost: quit every ferrmes \
+    process on this profile (Desktop app, gateway, dashboard, cron), run `ferrmes doctor` (it names the processes still \
+    holding the log), then start ferrmes again. Do not delete the WAL yourself and do not run `ferrmes doctor --fix` \
+    while they are running. Detail: the path names a different \
+    (or missing) generation than the one this process holds open; opening or writing through it would mint a second \
+    WAL (split-brain). database.journal_mode: delete is operator containment, not a new default.";
+/// Exact Hermes log line for `hermes_state` log parity (`ferrmes-3fk`).
+pub(crate) const LOG_LOST_LOG: &str = "FATAL: session storage stopped writing because another Hermes process still holds a \
     deleted state.db-wal or state.db-shm inode (an old copy of the write-ahead log). Nothing is lost: quit every Hermes \
     process on this profile (Desktop app, gateway, dashboard, cron), run `hermes doctor` (it names the processes still \
     holding the log), then start Hermes again. Do not delete the WAL yourself and do not run `hermes doctor --fix` \
@@ -148,8 +157,48 @@ pub(crate) const LOG_LOST: &str = "FATAL: session storage stopped writing becaus
     WAL (split-brain). database.journal_mode: delete is operator containment, not a new default.";
 const DAMAGED: &str = "FATAL: state.db reported structural corruption (database disk image is malformed outside the FTS \
     shadow tables) on a live handle; refusing further writes, automatic reopen, and the close-time WAL checkpoint on \
+    this file. Stop the gateway, then run `ferrmes sessions recover --source <state.db> --inspect-only` or restore a \
+    snapshot. Unwritten transcripts are diverted to sessions/<id>.jsonl (and the gateway pending_messages spool).";
+/// Exact Hermes log text for [`StoreError::Damaged`] and [`StoreError::ReopenRefused`] (`ferrmes-3fk`).
+const DAMAGED_LOG: &str = "FATAL: state.db reported structural corruption (database disk image is malformed outside the FTS \
+    shadow tables) on a live handle; refusing further writes, automatic reopen, and the close-time WAL checkpoint on \
     this file. Stop the gateway, then run `hermes sessions recover --source <state.db> --inspect-only` or restore a \
     snapshot. Unwritten transcripts are diverted to sessions/<id>.jsonl (and the gateway pending_messages spool).";
+
+impl StoreError {
+    /// Returns the Hermes-verbatim log message for this error (`ferrmes-3fk`), while `Display`
+    /// renders the ferrmes-branded message for user-facing surfaces.
+    #[must_use]
+    pub fn log_message(&self) -> String {
+        match self {
+            Self::WriteLocked { waited } => format!(
+                "database is locked (another Hermes process held the state.db write lock for over {}s — likely a long \
+                 maintenance operation such as VACUUM, a large WAL checkpoint, or an older pre-update process; the database \
+                 itself is healthy)",
+                waited.as_secs()
+            ),
+            Self::ReopenRefused(prefix, cause) => format!("{prefix}{DAMAGED_LOG} (cause: {cause})"),
+            Self::Damaged(cause) => format!("{DAMAGED_LOG} (cause: {cause})"),
+            Self::LogLost => LOG_LOST_LOG.to_owned(),
+            Self::ClosedByCompression { session, tip } => format!(
+                "the chat `{session}` ended when Hermes made it shorter. The continuation is `{tip}`"
+            ),
+            Self::Json(_) => "state.db has JSON that Hermes cannot read either".to_owned(),
+            Self::ReopenFailed { work, reason } => format!(
+                "state.db connection was closed while a {work} was still in flight (a session-teardown path called close() \
+                 before this worker finished — #94736) and the automatic reopen failed: {}",
+                reason.log_message()
+            ),
+            Self::NotWritable(text) => text.replacen(
+                "ferrmes needs read-write access to open the database.",
+                "Hermes needs read-write access to open the database.",
+                1,
+            ),
+            Self::NoDatabase { log, .. } => log.clone(),
+            other => other.to_string(),
+        }
+    }
+}
 
 impl From<rusqlite::Error> for StoreError {
     fn from(error: rusqlite::Error) -> Self {
@@ -211,6 +260,11 @@ impl StoreError {
         format!("{}: {self}", self.name_in_python())
     }
 
+    /// The name of the exception and its Hermes-verbatim log text (`ferrmes-3fk`).
+    pub(crate) fn in_python_log(&self) -> String {
+        format!("{}: {}", self.name_in_python(), self.log_message())
+    }
+
     /// The name of the exception that Hermes raises here. Some texts for the user start with it.
     pub(crate) fn name_in_python(&self) -> &'static str {
         match self {
@@ -229,7 +283,7 @@ impl StoreError {
             Self::WrongType(_) => "TypeError",
             Self::TooLarge => "OverflowError",
             Self::NoProfileHome(_) => "FileNotFoundError",
-            Self::NoDatabase(_) => "DatabaseError",
+            Self::NoDatabase { .. } => "DatabaseError",
             Self::Locked
             | Self::WriteLocked { .. }
             | Self::NotWritable(_)
@@ -455,5 +509,24 @@ mod tests {
             };
             assert_eq!(error.name_in_python(), class);
         }
+    }
+
+    #[test]
+    fn no_database_shows_ferrmes_and_logs_hermes_keeping_ferrmes_in_path() {
+        let shown = "state.db was empty or damaged (0 bytes) and has been left in place (it could not be moved aside); \
+             ferrmes started with a fresh, empty session database. To bring old sessions back, run `ferrmes sessions \
+             recover --source /tmp/ferrmes-profile/state.db --inspect-only`, or restore a snapshot with `/snapshot list` \
+             then `/snapshot restore <id>` (terminal `hermes` chat only).";
+        let log = "state.db was empty or damaged (0 bytes) and has been left in place (it could not be moved aside); \
+             Hermes started with a fresh, empty session database. To bring old sessions back, run `hermes sessions \
+             recover --source /tmp/ferrmes-profile/state.db --inspect-only`, or restore a snapshot with `/snapshot list` \
+             then `/snapshot restore <id>` (terminal `hermes` chat only).";
+        let error = StoreError::NoDatabase {
+            shown: shown.to_owned(),
+            log: log.to_owned(),
+        };
+        assert_eq!(error.to_string(), shown);
+        assert_eq!(error.log_message(), log);
+        assert_eq!(error.name_in_python(), "DatabaseError");
     }
 }

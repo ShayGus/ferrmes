@@ -599,7 +599,7 @@ impl Core {
         );
         let text = tr(lang, "prompt.update_answered").replace("{answer}", &format!("*{word}*"));
         let _edited = tap
-            .edit(api, &markdown::format(&format!("☤ {text}")), "MarkdownV2")
+            .edit(api, &markdown::format(&format!("❖ {text}")), "MarkdownV2")
             .await;
     }
 
