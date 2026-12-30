@@ -67,12 +67,22 @@ fn occupied(path: &Path) -> bool {
     }
 }
 
+/// The folder of an older Hermes if it is there and has something in it, and the one of today otherwise.
+#[must_use]
+pub fn legacy_or(home: &Path, legacy: &str, today: &str) -> PathBuf {
+    let legacy = home.join(legacy);
+    if occupied(&legacy) {
+        legacy
+    } else {
+        home.join(today)
+    }
+}
+
 pub(super) fn directory(
     home: &Path,
     custom: Option<&str>,
     user: Option<&str>,
 ) -> Result<PathBuf, ConnectError> {
-    let legacy = home.join("whatsapp/session");
     let path = match custom {
         Some(name) => match (name, user) {
             ("~", Some(base)) => PathBuf::from(base),
@@ -80,8 +90,7 @@ pub(super) fn directory(
             ("", _) => PathBuf::from("."),
             _ => PathBuf::from(name),
         },
-        None if occupied(&legacy) => legacy,
-        None => home.join("platforms/whatsapp/session"),
+        None => legacy_or(home, "whatsapp/session", "platforms/whatsapp/session"),
     };
     // abspath removes '..' but does not resolve symlinks.
     let mut normalized = PathBuf::new();

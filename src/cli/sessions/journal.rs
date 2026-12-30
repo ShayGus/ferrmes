@@ -6,7 +6,7 @@ use super::Arguments;
 use crate::gateway::CommandHome;
 
 pub(super) fn run(home: &CommandHome, arguments: &Arguments) -> u8 {
-    let target = if arguments.word.as_deref() == Some("delete") {
+    let target = if arguments.word(0) == "delete" {
         Journal::Delete
     } else {
         Journal::WriteAheadLog

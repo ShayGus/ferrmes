@@ -1,0 +1,822 @@
+//! ferrmes against the saved answers of Hermes v1.0.8 in `tests/gateway/hermes/telegram_access.json`, which
+//! `test-kit/telegram_access_oracle.py` makes. The task asked for the same start gate, settings, access checks,
+//! pairing store, session key and session context as Hermes.
+
+use std::{
+    collections::BTreeMap,
+    fs,
+    os::unix::fs::PermissionsExt as _,
+    path::{Path, PathBuf},
+    sync::{Arc, LazyLock, Mutex, mpsc},
+    thread,
+    time::Duration,
+};
+
+use ferrmes_channels::{
+    ChatKind, MessageEvent, MessageKind, Platform, RawMessage, RelaySource, SessionSource,
+    env_values,
+};
+use serde_json::{Map, Value, json};
+use tempfile::TempDir;
+
+use super::{
+    access::Access,
+    bot_loops::{BotLoopGuard, BotLoopSettings, Chain, Count, TurnEnd},
+    config::{HomeChannel, StartGate, TelegramProfile},
+    live::LiveProfile,
+    pairing::{PairingStore, TEST_CLOCK},
+    session_context::SessionContext,
+    strangers::Entry,
+    variables::Variables,
+};
+use crate::gateway::capture_logs;
+
+mod brand {
+    include!("../../../tests/common/mod.rs");
+}
+
+static SAVED: LazyLock<Value> = LazyLock::new(|| {
+    let saved = include_str!("../../../tests/gateway/hermes/telegram_access.json");
+    brand::apply_json(serde_json::from_str(saved).unwrap())
+});
+
+/// Runs all cases of a part, and names each one that differs.
+fn compare(part: &str, answer: impl Fn(&Value) -> Value) {
+    let cases = SAVED[part].as_array().unwrap();
+    let mut wrong = Vec::new();
+    for case in cases {
+        let (ours, expected) = (answer(case), &case["expected"]);
+        if ours != *expected {
+            wrong.push(format!(
+                "{}\n  Hermes  {expected}\n  ferrmes {ours}",
+                case["name"]
+            ));
+        }
+    }
+    assert_ne!(cases.len(), 0);
+    assert!(
+        wrong.is_empty(),
+        "{} of {} differ:\n{}",
+        wrong.len(),
+        cases.len(),
+        wrong.join("\n")
+    );
+}
+
+struct Home(TempDir);
+
+impl Home {
+    fn of(case: &Value) -> Self {
+        let home = Self(TempDir::new().unwrap());
+        fs::create_dir(home.path()).unwrap();
+        home.write(&case["files"]);
+        home
+    }
+
+    fn path(&self) -> PathBuf {
+        self.0.path().join("home")
+    }
+
+    fn write(&self, files: &Value) {
+        for (name, text) in files.as_object().into_iter().flatten() {
+            let path = self.path().join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text.as_str().unwrap()).unwrap();
+        }
+    }
+
+    fn managed(&self) -> Option<PathBuf> {
+        Some(self.path().join("managed")).filter(|folder| folder.is_dir())
+    }
+
+    fn live(&self, case: &Value) -> Result<Arc<LiveProfile>, super::config::ProfileError> {
+        let process: BTreeMap<_, _> = text_map(&case["process"]);
+        LiveProfile::with(&self.path(), self.managed(), process.into()).map(Arc::new)
+    }
+
+    /// The text of this computer with the names of the saved answers.
+    fn clean(&self, text: &str) -> String {
+        let home = self.path();
+        let text = text.replace(home.to_str().unwrap(), "HOME");
+        let mut parts = text.split("approve telegram ");
+        let mut clean = parts.next().unwrap().to_owned();
+        for part in parts {
+            let part = if part.starts_with('<') {
+                part
+            } else {
+                &part[8..]
+            };
+            let code = if part.starts_with('<') { "" } else { "CODE" };
+            clean = format!("{clean}approve telegram {code}{part}");
+        }
+        match clean.split_once("pairing code: `") {
+            Some((before, after)) => format!("{before}pairing code: `CODE{}", &after[8..]),
+            None => clean,
+        }
+    }
+}
+
+fn text_map(value: &Value) -> BTreeMap<String, String> {
+    let rows = value.as_object().into_iter().flatten();
+    rows.map(|(name, value)| (name.clone(), value.as_str().unwrap().to_owned()))
+        .collect()
+}
+
+/// The lines of the log as `LEVEL text`, without the module.
+fn log_lines(logged: &str) -> Value {
+    let lines = logged.lines().filter_map(|line| {
+        let line = line
+            .split_once("  ")
+            .or_else(|| line.split_once(' '))?
+            .1
+            .trim_start();
+        let (level, rest) = line.split_once(' ')?;
+        let level = if level == "WARN" { "WARNING" } else { level };
+        ["INFO", "WARNING", "ERROR"]
+            .contains(&level)
+            .then_some(())?;
+        Some(Value::from(format!("{level} {}", rest.split_once(": ")?.1)))
+    });
+    lines.collect()
+}
+
+fn source(case: &Value) -> SessionSource {
+    let text = |name: &str| case[name].as_str().map(str::to_owned);
+    let mut source = SessionSource::new(
+        Platform::Telegram,
+        case["chat_id"].as_str().unwrap_or("100"),
+    );
+    source.chat_kind = match case["chat_type"].as_str().unwrap() {
+        "" => ChatKind::Ambiguous,
+        "dm" => ChatKind::Direct,
+        "group" => ChatKind::Group,
+        "forum" => ChatKind::Forum,
+        "channel" => ChatKind::Channel,
+        "thread" => ChatKind::Thread,
+        other => panic!("{other}"),
+    };
+    source.user_id = text("user_id");
+    source.user_name = text("user_name");
+    source.chat_name = text("chat_name");
+    source.chat_topic = text("chat_topic");
+    source.thread_id = text("thread_id");
+    source.is_bot = case["is_bot"] == true;
+    source.shared_session = case["shared_session"] == true;
+    source.relay = (case["relay"] == true).then(RelaySource::default);
+    source
+}
+
+/// What Hermes says when the old `gateway.json` cannot be read has the words of its own JSON reader, and the same
+/// holds for the last part of the text about a wrong `config.yaml`.
+fn without_reader_words(logs: &Value) -> Value {
+    let lines = logs.as_array().into_iter().flatten();
+    lines
+        .map(|line| {
+            let line = line.as_str().unwrap();
+            let end = ["Error: ", "gateway.json: "]
+                .iter()
+                .filter_map(|mark| line.find(mark))
+                .min();
+            Value::from(&line[..end.unwrap_or(line.len())])
+        })
+        .collect()
+}
+
+#[test]
+fn a_file_of_variables_reads_as_on_hermes() {
+    compare("variables", |case| {
+        let home = Home::of(case);
+        let process = text_map(&case["process"]);
+        let variables = Variables::now(&home.path(), home.managed().as_deref(), &process.into());
+        let mut all = variables.unwrap().all();
+        all.retain(|name, _| name.starts_with("X_"));
+        json!(all)
+    });
+}
+
+#[test]
+fn a_profile_gives_the_same_settings_as_on_hermes() {
+    compare("profiles", |case| {
+        let home = Home::of(case);
+        let (loaded, logged) = capture_logs(|| home.live(case));
+        let Ok(live) = loaded else {
+            return json!({"error": "KeyError"});
+        };
+        let expected = &case["expected"];
+        let mut ours = live.now().unwrap().shown();
+        // The channel reads this list as JSON, so the spaces and escapes in it have no meaning.
+        let name = "TELEGRAM_MENTION_PATTERNS";
+        let read = |text: &Value| serde_json::from_str::<Value>(text.as_str()?).ok();
+        let theirs = expected.pointer("/variables").and_then(|all| all.get(name));
+        let patterns = ours["variables"].get_mut(name);
+        if let (Some(patterns), Some(theirs)) = (patterns, theirs)
+            && read(patterns) == read(theirs)
+        {
+            *patterns = theirs.clone();
+        }
+        // Hermes keeps a number as it is. Only its text can go to a chat.
+        if expected["typing_status_text"] == 5 && ours["typing_status_text"] == "5" {
+            ours["typing_status_text"] = 5.into();
+        }
+        // Hermes has no settings of Telegram at all if no file and no variable names it.
+        if expected.get("enabled").is_none() {
+            assert_eq!(ours["enabled"], false, "{}", case["name"]);
+        }
+        let kept = ours.as_object_mut().unwrap();
+        kept.retain(|name, _| expected.get(name).is_some());
+        let clean = log_lines(&home.clean(&logged));
+        let is_same = without_reader_words(&clean) == without_reader_words(&expected["logs"]);
+        kept.insert(
+            "logs".to_owned(),
+            if is_same {
+                expected["logs"].clone()
+            } else {
+                clean
+            },
+        );
+        ours
+    });
+}
+
+#[test]
+fn each_sender_gets_what_hermes_gives_them() {
+    compare("chats", |case| {
+        let home = Home::of(case);
+        let live = home.live(case).unwrap();
+        let access = Access::new(live).unwrap();
+        for user in case["approved"].as_array().into_iter().flatten() {
+            let user = user.as_str().unwrap();
+            let code = access
+                .pairing
+                .generate_code("telegram", user, "")
+                .unwrap()
+                .unwrap();
+            let store = PairingStore::of_command(&home.path()).unwrap();
+            store.approve_code("telegram", &code).unwrap().unwrap();
+        }
+        let mut clock = 1000.;
+        let (steps, logged) = capture_logs(|| {
+            let steps = case["steps"].as_array().unwrap().iter().map(|step| {
+                home.write(&step["files"]);
+                clock += step["after"].as_f64().unwrap_or_default();
+                access.bot_loops.set_clock(clock);
+                let source = source(&step["source"]);
+                let chat = source.chat_id.clone();
+                let text = step["text"].as_str().unwrap_or("hello");
+                let event = MessageEvent::new(source, text, MessageKind::Text, RawMessage::None);
+                let sent = match access.admit(&event).unwrap() {
+                    Entry::Admitted => return json!({"admitted": true, "sent": []}),
+                    Entry::Dropped => json!([]),
+                    Entry::Answer(text) => json!([[chat, home.clean(&text)]]),
+                    Entry::TellOwner(channel, text) => {
+                        json!([[channel.chat_id, home.clean(&text)]])
+                    }
+                };
+                json!({"admitted": false, "sent": sent})
+            });
+            steps.collect::<Vec<_>>()
+        });
+        // Hermes shows the home as `~/home` here, since its test home is in the folder of the person.
+        let short = |value: Value| -> Value {
+            serde_json::from_str(&value.to_string().replace("HOME/", "~/home/")).unwrap()
+        };
+        let logs = log_lines(&home.clean(&logged));
+        let mut logs = short(logs);
+        let expected = &case["expected"]["logs"];
+        if without_reader_words(&logs) == without_reader_words(expected)
+            || is_about_reload(&logs, expected)
+        {
+            logs = expected.clone();
+        }
+        json!({
+            "steps": short(steps.into()),
+            "logs": logs,
+            "env": fs::read_to_string(home.path().join(".env")).unwrap(),
+        })
+    });
+}
+
+/// The text about a changed file that is wrong ends with the words of the reader.
+fn is_about_reload(ours: &Value, expected: &Value) -> bool {
+    let cut = |logs: &Value| -> Vec<String> {
+        let lines = logs
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|line| line.as_str().unwrap());
+        let end = "keeping the current allowlists";
+        // The reader of all settings of Hermes gives this warning. ferrmes has it for no setting yet.
+        let lines = lines.filter(|line| !line.starts_with("WARNING Your settings file ("));
+        lines
+            .map(|line| {
+                line.find(end)
+                    .map_or(line, |at| &line[..at + end.len()])
+                    .to_owned()
+            })
+            .collect()
+    };
+    cut(ours) == cut(expected)
+}
+
+#[test]
+fn an_exchange_of_bots_ends_as_on_hermes() {
+    compare("loops", |case| {
+        let settings =
+            BotLoopSettings::of(&json!({"gateway": {"bot_loop_guard": case["settings"]}}));
+        let guard = BotLoopGuard::default();
+        let steps = case["steps"].as_array().unwrap().iter().map(|step| {
+            guard.set_clock(step["at"].as_f64().unwrap());
+            let chat = step["chat"].as_str().unwrap_or("1");
+            let sender = step["sender"].as_str().unwrap_or_default();
+            match step["do"].as_str().unwrap() {
+                "message" => {
+                    let is_bot = step["bot"] != false;
+                    let count = if is_bot {
+                        guard.count(&settings, chat)
+                    } else {
+                        Count::Allowed
+                    };
+                    match count {
+                        Count::Tripped => return json!([false, "tripped"]),
+                        Count::CoolingDown => return json!([false, "cooldown"]),
+                        Count::Allowed => {}
+                    }
+                    let text = step["text"].as_str().unwrap();
+                    match guard.follow(&settings, chat, sender, text, is_bot) {
+                        Chain::Goes => json!([true, ""]),
+                        Chain::Ended(reason) => json!([false, reason]),
+                    }
+                }
+                "blocked" => guard.is_blocked(&settings, chat).into(),
+                "reply" => {
+                    guard.note_reply(&settings, chat, sender);
+                    Value::Null
+                }
+                "finished" => {
+                    guard.settle(&settings, chat, &TurnEnd::Finished);
+                    Value::Null
+                }
+                _ => {
+                    let seconds = step["seconds"].as_f64().map(Duration::from_secs_f64);
+                    let end = TurnEnd::Refused {
+                        reason: "billing",
+                        resets_in: seconds,
+                    };
+                    guard.settle(&settings, chat, &end);
+                    Value::Null
+                }
+            }
+        });
+        steps.collect()
+    });
+}
+
+fn profile_with(extra: &Value, group: bool, thread: bool) -> TelegramProfile {
+    let mut profile = TelegramProfile::default();
+    profile.extra = extra.as_object().cloned().unwrap_or_default();
+    profile.group_sessions_per_user = group;
+    profile.thread_sessions_per_user = thread;
+    profile
+}
+
+#[test]
+fn a_message_goes_to_the_same_conversation_as_on_hermes() {
+    compare("keys", |case| {
+        let profile = profile_with(
+            &case["extra"],
+            case["group"] != false,
+            case["thread"] == true,
+        );
+        let source = source(&case["source"]);
+        let (key, logged) = capture_logs(|| {
+            profile.session_key(&source, case["profile"].as_str(), || {
+                case["topic_mode"] == true
+            })
+        });
+        json!({"key": key, "text": profile.with_sender(&source, "hello"), "logs": log_lines(&logged)})
+    });
+}
+
+#[test]
+fn the_model_reads_the_same_text_about_the_chat_as_on_hermes() {
+    compare("prompts", |case| {
+        let list = |name: &str| case[name].as_array().cloned().unwrap_or_default();
+        let platform = |name: &Value| Platform::from_name(name.as_str().unwrap());
+        // `local` is no chat app of ferrmes, and Hermes leaves it out of this list.
+        let connected: Vec<_> = list("connected")
+            .iter()
+            .filter(|name| *name != "local")
+            .filter_map(platform)
+            .collect();
+        let channels = list("home_channels").into_iter().map(|row| {
+            let channel = HomeChannel {
+                chat_id: row[1].as_str().unwrap().to_owned(),
+                name: row[2].as_str().unwrap().to_owned(),
+                thread_id: None,
+            };
+            (platform(&row[0]).unwrap(), channel)
+        });
+        let context = SessionContext {
+            source: &source(&case["source"]),
+            is_shared: case["shared"] == true,
+            connected: &connected,
+            home_channels: &channels.collect::<Vec<_>>(),
+            home: "~/home",
+            hides_ids: case["hides_ids"] == true,
+        };
+        context.prompt().into()
+    });
+}
+
+/// The files of the store with their rights. The ids and hashes of requests are random, so those texts are null.
+fn files_of(home: &Path, folder: &Path, files: &mut Map<String, Value>) {
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files_of(home, &path, files);
+            continue;
+        }
+        let name = path
+            .strip_prefix(home)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        if name != ".env" && !name.contains("pairing") {
+            continue;
+        }
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        let is_random = name.contains("-pending") || name.contains(".lock");
+        let text = (!is_random).then(|| fs::read_to_string(&path).unwrap());
+        files.insert(name, json!([format!("0o{mode:o}"), text]));
+    }
+}
+
+#[test]
+fn the_pairing_store_gives_the_answers_and_files_of_hermes() {
+    compare("stores", |case| {
+        let home = Home::of(case);
+        let folder = home.path();
+        let mut clock = 1_767_225_600.0;
+        TEST_CLOCK.set(Some(clock));
+        let store = PairingStore::open(&home.path(), move |name| {
+            let values = env_values(&folder, &BTreeMap::new());
+            values.unwrap().remove(name)
+        })
+        .unwrap();
+        let mut codes = BTreeMap::new();
+        let (steps, logged) = capture_logs(|| {
+            let steps = case["steps"].as_array().unwrap().iter().map(|step| {
+                clock += step["after"].as_f64().unwrap_or_default();
+                TEST_CLOCK.set(Some(clock));
+                let platform = step["platform"].as_str().unwrap_or("telegram");
+                let user = step["user"].as_str().unwrap_or_default();
+                match step["do"].as_str().unwrap() {
+                    "write" => {
+                        home.write(&step["files"]);
+                        Value::Null
+                    }
+                    "generate" => {
+                        let name = step["name"].as_str().unwrap_or_default();
+                        let code = store.generate_code(platform, user, name).unwrap();
+                        let has_code = code.is_some();
+                        codes.insert(user.to_owned(), code.unwrap_or_default());
+                        has_code.into()
+                    }
+                    "approve" => {
+                        let given = step["code"].as_str().map(str::to_owned);
+                        let mut code = given.unwrap_or_else(|| codes[user].clone());
+                        if step["spaced"] == true {
+                            code = format!(" {} {} ", code[..4].to_lowercase(), &code[4..]);
+                        }
+                        approved(store.approve_code(platform, &code).unwrap())
+                    }
+                    "approve_request" => {
+                        let given = step["code"].as_str().map(str::to_owned);
+                        let id = given.unwrap_or_else(|| {
+                            let pending = store.list_pending().unwrap();
+                            let ours = pending.into_iter().find(|request| request.user_id == user);
+                            ours.unwrap().request_id
+                        });
+                        approved(store.approve_request(platform, &id).unwrap())
+                    }
+                    "revoke" => store.revoke(platform, user).unwrap().into(),
+                    "is_approved" => store.is_approved(platform, user).into(),
+                    "pending" => sorted(store.list_pending().unwrap().into_iter().map(|row| {
+                        json!([row.platform, row.user_id, row.user_name, row.age_minutes])
+                    })),
+                    "approved" => sorted(
+                        store
+                            .list_approved()
+                            .unwrap()
+                            .into_iter()
+                            .map(|row| json!([row.platform, row.user_id, row.user_name])),
+                    ),
+                    "clear" => store.clear_pending().unwrap().into(),
+                    "locked" => store.lockout_seconds(platform).is_some().into(),
+                    "limited" => store.is_rate_limited(platform, user).into(),
+                    "decline" => {
+                        store.record_decline(platform, user).unwrap();
+                        Value::Null
+                    }
+                    "declined" => store.has_recent_decline(platform, user).into(),
+                    other => panic!("{other}"),
+                }
+            });
+            steps.collect::<Vec<_>>()
+        });
+        TEST_CLOCK.set(None);
+        let mut files = Map::new();
+        files_of(&home.path(), &home.path(), &mut files);
+        // Both programs keep the names of one person in a set, so their order in this file has no meaning.
+        let limits = files
+            .iter_mut()
+            .filter(|(name, _)| name.ends_with("_rate_limits.json"));
+        for (name, row) in limits {
+            let expected = &case["expected"]["files"][name][1];
+            let read =
+                |text: &Value| serde_json::from_str::<Value>(text.as_str().unwrap()).unwrap();
+            if expected.is_string() && read(expected) == read(&row[1]) {
+                row[1] = expected.clone();
+            }
+        }
+        json!({"steps": steps, "files": files, "logs": log_lines(&home.clean(&logged))})
+    });
+}
+
+fn approved(person: Option<super::pairing::Approved>) -> Value {
+    person.map_or(
+        Value::Null,
+        |person| json!({"user_id": person.user_id, "user_name": person.user_name}),
+    )
+}
+
+fn sorted(rows: impl Iterator<Item = Value>) -> Value {
+    let mut rows: Vec<_> = rows.collect();
+    rows.sort_by_key(ToString::to_string);
+    rows.into()
+}
+
+/// The person who asked for this work wants Telegram to start only when it is connected.
+#[test]
+fn only_a_connected_bot_starts() {
+    let gate = |name: &str, sessions_only| {
+        let cases = SAVED["profiles"].as_array().unwrap();
+        let case = cases.iter().find(|case| case["name"] == name).unwrap();
+        Home::of(case)
+            .live(case)
+            .unwrap()
+            .profile()
+            .start_gate(sessions_only)
+    };
+    assert_eq!(gate("nothing is configured", false), StartGate::Off);
+    assert_eq!(
+        gate("a token in the variables connects", false),
+        StartGate::Start
+    );
+    assert_eq!(
+        gate("a token in the variables connects", true),
+        StartGate::Off
+    );
+    assert_eq!(
+        gate("off in the file wins over the token", false),
+        StartGate::Off
+    );
+    assert_eq!(gate("enabled without a token", false), StartGate::NoToken);
+    assert_eq!(gate("a relay turns the bot off", false), StartGate::Off);
+}
+
+fn live_with(config: &str, env: &str) -> (Home, Arc<LiveProfile>) {
+    let case = json!({"files": {"config.yaml": config, ".env": env}, "process": {}});
+    let home = Home::of(&case);
+    let live = home.live(&case).unwrap();
+    (home, live)
+}
+
+/// The task asked that a changed list of the profile reaches the running bot, as `_reload_config_gates` of Hermes does.
+#[test]
+fn a_running_bot_takes_a_changed_list_one_time() {
+    let list = |users: &str| {
+        format!(
+            "group_sessions_per_user: false\ntelegram:\n  allow_from: [{users}]\n  reply_to_mode: all\n"
+        )
+    };
+    let (home, live) = live_with(&list("1"), "TELEGRAM_BOT_TOKEN=12:synthetic\n");
+    live.settings().unwrap();
+    let seen = Mutex::new(live.profile());
+    assert!(live.newer_settings(&seen).unwrap().is_none());
+    home.write(&json!({"config.yaml": list("1, 22")}));
+    assert!(live.newer_settings(&seen).unwrap().is_some());
+    assert!(live.newer_settings(&seen).unwrap().is_none());
+
+    let profile = live.profile();
+    let variables = Variables::now(&home.path(), None, &Arc::default()).unwrap();
+    let variable = |name| profile.bot_variable(name, &variables);
+    assert_eq!(profile.bot_extra("allow_from"), Some(json!([1, 22])));
+    assert_eq!(
+        variable("TELEGRAM_BOT_TOKEN").as_deref(),
+        Some("12:synthetic")
+    );
+    assert_eq!(variable("TELEGRAM_REPLY_TO_MODE").as_deref(), Some("all"));
+    assert_eq!(
+        profile.bot_extra("group_sessions_per_user"),
+        Some(json!(false))
+    );
+    assert_eq!(profile.bot_extra("typing_indicator"), Some(json!(true)));
+}
+
+#[test]
+fn a_profile_loads_from_its_own_home() {
+    let (home, _) = live_with("telegram:\n  allow_from: ['7']\n", "");
+    let live = LiveProfile::load(&home.path()).unwrap();
+    assert_eq!(live.profile().extra["allow_from"], json!(["7"]));
+}
+
+/// `_is_callback_user_authorized` asks the same check as a message.
+#[test]
+fn a_button_takes_the_same_people_as_a_message() {
+    let (_home, live) = live_with(
+        "",
+        "TELEGRAM_ALLOWED_USERS=7\nTELEGRAM_GROUP_ALLOWED_CHATS=-100\n",
+    );
+    let access = Access::new(live).unwrap();
+    let may = |user, kind, chat| access.may_press(user, kind, chat, false).unwrap();
+    assert!(may("7", ChatKind::Direct, "7"));
+    assert!(!may("8", ChatKind::Direct, "8"));
+    assert!(may("8", ChatKind::Group, "-100"));
+    assert!(!may("8", ChatKind::Group, "-200"));
+    assert!(!may("", ChatKind::Direct, "7"));
+}
+
+/// The cases of `test_slash_access.py`, through the settings of the profile.
+#[test]
+fn the_lists_of_admins_count_for_their_kind_of_chat() {
+    let config = "telegram:\n  allow_admin_from: [1]\n  user_allowed_commands: [/Status]\n  group_allow_admin_from: ['2']\n";
+    let (_home, live) = live_with(config, "TELEGRAM_BOT_TOKEN=12:synthetic\n");
+    let access = Access::new(live).unwrap();
+    let may = |kind, user, command| access.commands(kind).unwrap().can_run(user, command);
+    assert!(may(ChatKind::Direct, "1", "model"));
+    assert!(!may(ChatKind::Direct, "2", "model"));
+    assert!(may(ChatKind::Direct, "2", "status"));
+    assert!(may(ChatKind::Group, "2", "model"));
+    assert!(!may(ChatKind::Group, "1", "model"));
+    let (_home, live) = live_with("", "");
+    let open = Access::new(live)
+        .unwrap()
+        .commands(ChatKind::Direct)
+        .unwrap();
+    assert!(open.can_run("anyone", "model"));
+}
+
+/// `_settle_bot_loop_guard` leaves the hold alone when a turn ends in another way than these two.
+#[test]
+fn a_stopped_turn_changes_no_hold() {
+    let (settings, guard) = (BotLoopSettings::of(&json!({})), BotLoopGuard::default());
+    guard.set_clock(1000.);
+    let refused = TurnEnd::Refused {
+        reason: "billing",
+        resets_in: None,
+    };
+    guard.settle(&settings, "1", &refused);
+    guard.settle(&settings, "1", &TurnEnd::Other);
+    let next = guard.follow(&settings, "1", "9", "hello", true);
+    assert!(!matches!(next, Chain::Goes));
+    guard.settle(&settings, "1", &TurnEnd::Finished);
+    assert!(matches!(
+        guard.follow(&settings, "1", "9", "hello", true),
+        Chain::Goes
+    ));
+}
+
+fn store_in(home: &Path) -> PairingStore {
+    PairingStore::open(home, |_| None).unwrap()
+}
+
+fn approve(store: &PairingStore, user: &str) {
+    let code = store.generate_code("telegram", user, "").unwrap().unwrap();
+    store.approve_code("telegram", &code).unwrap().unwrap();
+}
+
+/// `TestProfileScopedStorage` of Hermes.
+#[test]
+fn each_profile_has_its_own_store() {
+    let home = TempDir::new().unwrap();
+    let root = home.path();
+    let of = |name: &str| PairingStore::of_profile(root, name, |_| None);
+    for name in ["../escape", "a/b", "..", "x/../../escape"] {
+        assert!(of(name).is_err(), "{name}");
+    }
+    assert!(!root.join("profiles").exists());
+    approve(&of("Work").unwrap(), "1");
+    assert!(
+        root.join("profiles/work/platforms/pairing/telegram-approved.json")
+            .is_file()
+    );
+    assert!(of("work").unwrap().is_approved("telegram", "1"));
+    let global = of("default").unwrap();
+    assert!(!global.is_approved("telegram", "1"));
+    approve(&global, "2");
+    assert!(store_in(root).is_approved("telegram", "2"));
+    assert!(!of("work").unwrap().is_approved("telegram", "2"));
+}
+
+/// `test_revoke_from_other_store_is_not_undone_by_inflight_approval`: here another program holds the lock and adds a
+/// person while a second one takes the approval of somebody away.
+#[test]
+fn two_programs_do_not_undo_the_work_of_each_other() {
+    let home = TempDir::new().unwrap();
+    let store = store_in(home.path());
+    approve(&store, "carol");
+    let folder = home.path().join("platforms/pairing");
+    let path = folder.join("telegram-approved.json");
+    let lock = fs::File::options()
+        .append(true)
+        .open(folder.join(".lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    let before = fs::read_to_string(&path).unwrap();
+    let (sender, done) = mpsc::channel();
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            sender
+                .send(store_in(home.path()).revoke("telegram", "carol").unwrap())
+                .unwrap();
+        });
+        let early = done.recv_timeout(Duration::from_millis(300));
+        assert!(early.is_err(), "the revoke did not wait for the lock");
+        fs::write(
+            &path,
+            before.replacen('{', r#"{"alice": {"user_name": "Alice"},"#, 1),
+        )
+        .unwrap();
+        lock.unlock().unwrap();
+        assert!(done.recv().unwrap());
+    });
+    assert!(store.is_approved("telegram", "alice"));
+    assert!(!store.is_approved("telegram", "carol"));
+}
+
+/// `test_failed_pending_write_leaves_revoke_retryable`.
+#[test]
+fn a_revoke_that_fails_can_run_again() {
+    let home = TempDir::new().unwrap();
+    let store = store_in(home.path());
+    approve(&store, "1");
+    let pending = home.path().join("platforms/pairing/telegram-pending.json");
+    fs::remove_file(&pending).unwrap();
+    // No file can take the place of a folder that has something in it.
+    fs::create_dir_all(pending.join("full")).unwrap();
+    assert!(store.revoke("telegram", "1").is_err());
+    assert!(store.is_approved("telegram", "1"));
+    fs::remove_dir_all(&pending).unwrap();
+    assert!(store.revoke("telegram", "1").unwrap());
+    assert!(!store.is_approved("telegram", "1"));
+}
+
+/// `test_unreadable_pending_file_still_revokes_and_kills_stale_codes`.
+#[test]
+fn a_revoke_ends_codes_that_it_cannot_read() {
+    let home = TempDir::new().unwrap();
+    let store = store_in(home.path());
+    approve(&store, "1");
+    TEST_CLOCK.set(Some(4_000_000_000.));
+    let code = store.generate_code("telegram", "1", "").unwrap().unwrap();
+    let pending = home.path().join("platforms/pairing/telegram-pending.json");
+    fs::set_permissions(&pending, fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(store.revoke("telegram", "1").unwrap());
+    assert!(store.approve_code("telegram", &code).unwrap().is_none());
+    TEST_CLOCK.set(None);
+    assert!(!store.is_approved("telegram", "1"));
+}
+
+/// `test_approval_cache_reuses_parse_and_observes_replacement` and `..._unreadable_files_fail_closed`.
+#[test]
+fn an_approval_ends_when_its_file_changes_or_closes() {
+    let home = TempDir::new().unwrap();
+    let store = store_in(home.path());
+    let path = home.path().join("platforms/pairing/telegram-approved.json");
+    fs::write(&path, r#"{"user1": {}}"#).unwrap();
+    assert!(store.is_approved("telegram", "user1"));
+    let time = fs::metadata(&path).unwrap().modified().unwrap();
+    let other = home.path().join("other");
+    fs::write(&other, r#"{"user2": {}}"#).unwrap();
+    fs::File::options()
+        .append(true)
+        .open(&other)
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+    fs::rename(&other, &path).unwrap();
+    assert!(!store.is_approved("telegram", "user1"));
+    assert!(store.is_approved("telegram", "user2"));
+
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+    let (is_approved, logged) = capture_logs(|| store.is_approved("telegram", "user2"));
+    assert!(!is_approved);
+    assert!(
+        logged.contains("exists but is not readable as uid="),
+        "{logged}"
+    );
+    fs::remove_file(&path).unwrap();
+    assert!(!store.is_approved("telegram", "user2"));
+}

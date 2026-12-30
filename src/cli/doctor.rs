@@ -25,7 +25,7 @@ const COMMAND: Command = Command {
         Flag::plain("--live"),
         Flag::with("--ack", Takes::Text),
     ],
-    word: None,
+    words: &[],
 };
 
 #[derive(Debug, Args)]

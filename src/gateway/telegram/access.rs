@@ -1,0 +1,282 @@
+//! Who may use the bot.
+//!
+//! Ported from `gateway/authz_mixin.py` of Hermes Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
+
+use std::{
+    collections::BTreeSet,
+    io,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use ferrmes_approval::SlashAccessPolicy;
+use ferrmes_channels::{ChatKind, Platform, SessionSource, python_text};
+use ferrmes_tools::is_truthy_value;
+use serde_json::Value;
+use tracing::{info, warn};
+
+use super::{
+    bot_loops::{BotLoopGuard, Chain, Count},
+    config::{DM_BEHAVIOR, UnauthorizedDm},
+    live::{LiveProfile, Moment},
+    pairing::{PairingError, PairingStore},
+    strangers::Seen,
+    strip,
+};
+
+const LOG: &str = "gateway.authz_mixin";
+const USERS: &str = "TELEGRAM_ALLOWED_USERS";
+const GROUP_USERS: &str = "TELEGRAM_GROUP_ALLOWED_USERS";
+const GROUP_CHATS: &str = "TELEGRAM_GROUP_ALLOWED_CHATS";
+const EVERYWHERE: &str = "GATEWAY_ALLOWED_USERS";
+
+/// The check of each person who writes to the bot.
+pub(crate) struct Access {
+    pub(super) live: Arc<LiveProfile>,
+    pub(super) pairing: PairingStore,
+    pub(super) bot_loops: BotLoopGuard,
+    pub(super) seen: Seen,
+    warned_of_chats: AtomicBool,
+}
+
+impl Access {
+    pub(crate) fn new(live: Arc<LiveProfile>) -> Result<Self, PairingError> {
+        // A bot only makes codes. The program that approves one changes the allowlist.
+        let pairing = PairingStore::open(live.home(), |_| None)?;
+        Ok(Self {
+            live,
+            pairing,
+            bot_loops: BotLoopGuard::default(),
+            seen: Seen::default(),
+            warned_of_chats: AtomicBool::new(false),
+        })
+    }
+
+    /// Whether the sender may use the bot. Another bot may not while it repeats itself in a chat.
+    pub(crate) fn may_use(&self, source: &SessionSource) -> io::Result<bool> {
+        let now = self.live.now()?;
+        Ok(self.is_allowed(&now, source)
+            && !(source.is_bot
+                && self
+                    .bot_loops
+                    .is_blocked(&now.choices.bot_loops, &source.chat_id)))
+    }
+
+    /// The same check for the parts of a message that the channel has before it makes a message.
+    pub(crate) fn may_press(
+        &self,
+        user: &str,
+        kind: ChatKind,
+        chat: &str,
+        is_bot: bool,
+    ) -> io::Result<bool> {
+        let mut source = SessionSource::new(Platform::Telegram, chat);
+        source.chat_kind = kind;
+        source.user_id = (!user.is_empty()).then(|| user.to_owned());
+        source.is_bot = is_bot;
+        self.may_use(&source)
+    }
+
+    pub(super) fn is_allowed(&self, now: &Moment, source: &SessionSource) -> bool {
+        if source.relay.is_some() {
+            return true;
+        }
+        let is_true = |name| ["true", "1", "yes"].contains(&now.gate(name).to_lowercase().as_str());
+        let is_group = matches!(source.chat_kind, ChatKind::Group | ChatKind::Forum);
+        let chats = allowed(Some(&now.gate(GROUP_CHATS).into()));
+        if (is_group || source.chat_kind == ChatKind::Channel)
+            && !source.chat_id.is_empty()
+            && (names(&chats, &source.chat_id)
+                || names(
+                    &allowed(now.profile.extra.get("group_allowed_chats")),
+                    &source.chat_id,
+                ))
+        {
+            return true;
+        }
+        if source.is_bot && now.allows_bots() {
+            return true;
+        }
+        let Some(user) = source.user_id.as_deref().filter(|user| !user.is_empty()) else {
+            return false;
+        };
+        if is_true("TELEGRAM_ALLOW_ALL_USERS") || self.pairing.is_approved("telegram", user) {
+            return true;
+        }
+
+        let people = now.gate(USERS);
+        let everywhere = now.gate(EVERYWHERE);
+        let of_groups = if is_group {
+            now.gate(GROUP_USERS)
+        } else {
+            String::new()
+        };
+        let has_chats = is_group && !now.gate(GROUP_CHATS).is_empty();
+        if people.is_empty() && everywhere.is_empty() && of_groups.is_empty() && !has_chats {
+            return extra_allows(now, source.chat_kind, user) || is_true("GATEWAY_ALLOW_ALL_USERS");
+        }
+        if is_group
+            && !source.chat_id.is_empty()
+            && self.is_old_chat_entry(&of_groups, &source.chat_id)
+        {
+            return true;
+        }
+        [people, of_groups, everywhere]
+            .into_iter()
+            .any(|list| names(&allowed(Some(&list.into())), user))
+    }
+
+    /// `TELEGRAM_GROUP_ALLOWED_USERS` named chats before `TELEGRAM_GROUP_ALLOWED_CHATS` existed. The id of a group
+    /// starts with `-`, so such an entry still counts.
+    fn is_old_chat_entry(&self, list: &str, chat: &str) -> bool {
+        let chats: BTreeSet<_> = list
+            .split(',')
+            .map(strip)
+            .filter(|id| id.starts_with('-'))
+            .collect();
+        if !chats.is_empty() && !self.warned_of_chats.swap(true, Ordering::Relaxed) {
+            let shown = chats.iter().copied().collect::<Vec<_>>().join(",");
+            warn!(target: "gateway.run", "{GROUP_USERS} contains chat-ID-shaped values ({shown}). Treating them as chat IDs for backward compatibility. Move chat IDs to {GROUP_CHATS} — the _USERS var is now for sender user IDs.");
+        }
+        chats.contains(chat)
+    }
+
+    /// Counts a message of another bot. False: it gets no answer.
+    pub(super) fn admit_bot(&self, now: &Moment, source: &SessionSource, text: &str) -> bool {
+        let settings = &now.choices.bot_loops;
+        let chat = &source.chat_id;
+        let user = source.user_id.as_deref().unwrap_or("None");
+        if source.is_bot {
+            match self.bot_loops.count(settings, chat) {
+                Count::Allowed => {}
+                Count::Tripped => {
+                    warn!(target: LOG, "Bot loop guard is dropping bot messages in telegram chat {chat}: bot {user} sent one message too many for the window, cooling down (gateway.bot_loop_guard in config.yaml).");
+                    return false;
+                }
+                Count::CoolingDown => return false,
+            }
+        }
+        let chain = self.bot_loops.follow(
+            settings,
+            chat,
+            source.user_id.as_deref().unwrap_or_default(),
+            text,
+            source.is_bot,
+        );
+        if let Chain::Ended(reason) = chain {
+            info!(target: LOG, "Bot loop guard ended a bot exchange in telegram chat {chat} ({reason} from {user}; gateway.bot_loop_guard).");
+            return false;
+        }
+        true
+    }
+
+    /// What a stranger gets who writes to the bot directly.
+    pub(super) fn for_strangers(now: &Moment) -> UnauthorizedDm {
+        let extra = &now.profile.extra;
+        let of_all = now.profile.unauthorized_dm;
+        if let Some(own) = extra.get(DM_BEHAVIOR) {
+            return UnauthorizedDm::parse(Some(own)).unwrap_or(of_all);
+        }
+        if of_all != UnauthorizedDm::Pair {
+            return of_all;
+        }
+        let policy = extra
+            .get("dm_policy")
+            .filter(|policy| is_truthy_value(policy));
+        let policy = policy.map_or_default(python_text);
+        match strip(&policy).to_lowercase().as_str() {
+            "pairing" => UnauthorizedDm::Pair,
+            "allowlist" | "disabled" => UnauthorizedDm::Ignore,
+            // An owner with a list chose the people. A code would tell a stranger that the bot is here.
+            _ if [USERS, GROUP_USERS, GROUP_CHATS, EVERYWHERE]
+                .iter()
+                .any(|name| !now.gate(name).is_empty()) =>
+            {
+                UnauthorizedDm::Ignore
+            }
+            _ => UnauthorizedDm::Pair,
+        }
+    }
+
+    /// Which slash commands the people of this kind of chat may run.
+    pub(crate) fn commands(
+        &self,
+        kind: ChatKind,
+    ) -> Result<SlashAccessPolicy, ferrmes_yaml::YamlError> {
+        let extra = Value::Object(self.live.profile().extra.clone());
+        // JSON is YAML, and the policy reads YAML.
+        let extra = ferrmes_yaml::safe_load(&extra.to_string())?;
+        Ok(SlashAccessPolicy::for_chat_type(&extra, kind.as_str()))
+    }
+}
+
+impl Moment {
+    /// A list or a switch of the variables. An empty text means that nobody set it.
+    fn gate(&self, name: &str) -> String {
+        strip(&self.variable(name).unwrap_or_default()).to_owned()
+    }
+
+    fn allows_bots(&self) -> bool {
+        let mode = self.gate("TELEGRAM_ALLOW_BOTS");
+        let mode = if mode.is_empty() {
+            self.profile
+                .extra
+                .get("allow_bots")
+                .map_or_default(python_text)
+        } else {
+            mode
+        };
+        ["mentions", "all"].contains(&strip(&mode).to_lowercase().as_str())
+    }
+}
+
+/// The lists of `config.yaml`. They count only if no variable has a list.
+fn extra_allows(now: &Moment, kind: ChatKind, user: &str) -> bool {
+    let extra = &now.profile.extra;
+    let allows = |keys: &[&str]| {
+        let mut people: BTreeSet<_> = keys
+            .iter()
+            .flat_map(|key| allowed(extra.get(*key)))
+            .collect();
+        if people.is_empty() {
+            people = allowed(
+                extra
+                    .get("allowed_users")
+                    .filter(|list| is_truthy_value(list)),
+            );
+        }
+        names(&people, user)
+    };
+    let (direct, group): (&[_], &[_]) = (&["allow_from"], &["allow_from", "group_allow_from"]);
+    match kind {
+        // The chat can be of either type, so it needs both.
+        ChatKind::Ambiguous => allows(group) && allows(direct),
+        ChatKind::Group | ChatKind::Forum | ChatKind::Channel => allows(group),
+        _ => allows(direct),
+    }
+}
+
+/// `_coerce_allow_set`: a list, a list as JSON text, or names with commas between them.
+fn allowed(list: Option<&Value>) -> BTreeSet<String> {
+    let read = list
+        .and_then(Value::as_str)
+        .filter(|text| text.trim_start().starts_with('['));
+    let read = read.and_then(|text| serde_json::from_str::<Vec<Value>>(text).ok());
+    let entries = match (read, list) {
+        (Some(items), _) => items.iter().map(python_text).collect(),
+        (None, Some(Value::Array(items))) => items.iter().map(python_text).collect(),
+        (None, None | Some(Value::Null)) => Vec::new(),
+        (None, Some(list)) => python_text(list).split(',').map(str::to_owned).collect(),
+    };
+    let entries = entries.iter().map(|entry| strip(entry));
+    entries
+        .filter(|entry| !entry.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn names(allowed: &BTreeSet<String>, id: &str) -> bool {
+    allowed.contains("*") || allowed.contains(id)
+}

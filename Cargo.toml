@@ -132,6 +132,7 @@ ferrmes-python-sys = { path = "crates/python-sys" }
 ferrmes-watchdog-sys = { path = "crates/watchdog-sys" }
 ferrmes-redact.workspace = true
 futures-util.workspace = true
+getrandom = { version = "0.4.4", features = ["std"] }
 hyper-util = { workspace = true, features = ["client-proxy"] }
 indexmap = { workspace = true, features = ["serde"] }
 jiff.workspace = true

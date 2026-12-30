@@ -1,0 +1,319 @@
+"""Record what Hermes v1.0.8 decides before a message of Telegram starts a turn.
+
+    telegram_access_oracle.py HERMES tests/gateway/hermes/telegram_access.json > NEW
+
+Each part of the file is a list of cases, and each case gets `expected`:
+  variables  a `.env` file -> the variables that it sets
+  profiles   the files and variables of a profile -> the Telegram settings of the gateway
+  chats      the same files, then messages -> what each sender gets, and what stays in the files
+  loops      messages of bots at given seconds -> what the guard says
+  keys       a sender and a chat -> the session key and the text with the name of the sender
+  prompts    a chat -> the "Current Session Context" text
+  stores     calls of the pairing store -> their answers and the files
+Each case runs in a process of its own with a temporary home. The script opens no connection: the bot only notes what
+it would send. A random code becomes CODE.
+"""
+import asyncio
+import json
+import logging
+import multiprocessing
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import tempfile
+from types import SimpleNamespace
+
+if os.environ.get("PYTHONHASHSEED") != "0":  # the order of a set is in some answers
+    os.execve(sys.executable, [sys.executable, "-B", *sys.argv], {**os.environ, "PYTHONHASHSEED": "0"})
+root, source = sys.argv[1:]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(root).resolve()))
+temporary = tempfile.TemporaryDirectory()
+path = os.environ["PATH"]
+os.environ.clear()
+os.environ.update(HOME=temporary.name, HERMES_HOME=str(Path(temporary.name) / "initial"), PATH=path,
+                  HERMES_DISABLE_LAZY_INSTALLS="1", HERMES_MANAGED_DIR=str(Path(temporary.name) / "none"))
+
+
+def offline(event, args):
+    if event in ("socket.getaddrinfo", "socket.connect"):
+        raise PermissionError("no network in this script")
+
+
+sys.addaudithook(offline)
+# Hermes prints warnings too. Only the answers go to the output.
+answers = os.fdopen(os.dup(1), "w")
+os.dup2(2, 1)
+from hermes_cli.plugins import discover_plugins
+
+discover_plugins()
+import gateway.run
+from gateway import pairing
+from gateway.bot_loop_guard import BotLoopGuard, settings_from_config
+from gateway.config import HomeChannel, Platform, load_gateway_config
+from gateway.platforms._shared import mark_live_gate_baseline
+from gateway.platforms.base import MessageEvent, SendResult
+from gateway.session import (SessionContext, SessionSource, build_session_context_prompt, build_session_key,
+                             label_shared_sender)
+from gateway.session_dm_threads import dm_thread_key_source
+from hermes_cli.env_loader import load_hermes_dotenv
+from plugins.platforms.telegram.adapter import TelegramAdapter
+from plugins.platforms.telegram.telegram_live_gates import refresh_telegram_gates
+
+LOGGERS = ("gateway.config", "gateway.config_env", "gateway.config_loader", "gateway.run", "gateway.authz_mixin",
+           "gateway.platforms._shared", "gateway.bot_loop_guard", "gateway.pairing", "gateway.session_dm_threads",
+           "hermes_cli.config")
+VARIABLES = re.compile(r"(TELEGRAM|GATEWAY)_[A-Z_]+")
+lines = []
+
+
+class Keep(logging.Handler):
+    def emit(self, record):
+        if record.name.startswith(LOGGERS) and record.levelno >= logging.INFO:
+            lines.append(f"{record.levelname} {record.getMessage()}")
+
+
+def clean(value, home):
+    text = json.dumps(value, ensure_ascii=False).replace(str(home), "HOME")
+    text = re.sub(r"(pairing code: `|approve telegram )[A-Z2-9]{8}`", r"\1CODE`", text)
+    # The name of the copy of a broken file has the time in it.
+    text = re.sub(r"corrupt\.\d{8}-\d{6}", "corrupt.TIME", text)
+    return json.loads(text)
+
+
+def write(home, files):
+    for name, text in files.items():
+        file = home / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        if text is None:
+            file.unlink()
+        else:
+            file.write_text(text, encoding="utf-8", errors="surrogatepass")
+
+
+def start(home, case):
+    """The files and the variables of a gateway, as its start reads them."""
+    write(home, case.get("files", {}))
+    os.environ["HERMES_HOME"] = str(home)
+    os.environ["HOME"] = str(home.parent)
+    if (home / "managed").is_dir():
+        os.environ["HERMES_MANAGED_DIR"] = str(home / "managed")
+    os.environ.update(case.get("process", {}))
+    gateway.run._hermes_home = home
+    from hermes_cli import managed_scope
+    for name in ("get_managed_dir", "load_managed_config", "load_managed_env"):
+        getattr(getattr(managed_scope, name, None), "cache_clear", lambda: None)()
+    load_hermes_dotenv(hermes_home=home)
+    lines.clear()
+
+
+def variables(home, case):
+    start(home, case)
+    return {name: value for name, value in sorted(os.environ.items()) if name.startswith("X_")}
+
+
+def profiles(home, case):
+    start(home, case)
+    before = dict(os.environ)
+    try:
+        config = load_gateway_config()
+    except Exception as error:
+        return {"error": type(error).__name__}
+    telegram = config.platforms.get(Platform.TELEGRAM)
+    answer = {
+        "group_sessions_per_user": config.group_sessions_per_user,
+        "thread_sessions_per_user": config.thread_sessions_per_user,
+        "unauthorized_dm_behavior": config.unauthorized_dm_behavior,
+        "unauthorized_dm_decline_message": config.unauthorized_dm_decline_message,
+        "connected": Platform.TELEGRAM in config.get_connected_platforms(),
+        "variables": {name: value for name, value in sorted(os.environ.items())
+                      if VARIABLES.fullmatch(name) and before.get(name) != value},
+    }
+    if telegram is not None:
+        channel = telegram.home_channel
+        answer |= {
+            "enabled": telegram.enabled, "token": telegram.token, "reply_to_mode": telegram.reply_to_mode,
+            "home_channel": channel and [str(channel.chat_id), channel.name, channel.thread_id],
+            "gateway_restart_notification": telegram.gateway_restart_notification,
+            "typing_indicator": telegram.typing_indicator, "typing_status_text": telegram.typing_status_text,
+            "extra": telegram.extra,
+        }
+    return {**answer, "logs": lines[:]}
+
+
+def sender(data):
+    fields = {"platform": "telegram", "chat_id": "100", **data}
+    relay = fields.pop("relay", False)
+    origin = SessionSource(platform=Platform(fields.pop("platform")), **fields)
+    origin.delivered_via_upstream_relay = relay
+    return origin
+
+
+def chats(home, case):
+    start(home, case)
+    config = load_gateway_config()
+    runner = object.__new__(gateway.run.GatewayRunner)
+    runner.config = config
+    adapter = TelegramAdapter(config.platforms[Platform.TELEGRAM])
+    sent = []
+
+    async def send(chat_id, content, reply_to=None, metadata=None):
+        sent.append([str(chat_id), content])
+        return SendResult(success=True, message_id="1")
+
+    adapter.send = send
+    runner.adapters = {Platform.TELEGRAM: adapter}
+    runner.pairing_store = pairing.PairingStore()
+    runner._scale_to_zero_note_real_inbound = lambda: None
+    guard_clock = [1000.0]
+    runner._bot_loop_guard = BotLoopGuard(clock=lambda: guard_clock[0])
+    mark_live_gate_baseline(adapter)
+    for user in case.get("approved", []):
+        runner.pairing_store._approve_user("telegram", user)
+    lines.clear()
+    answers = []
+    for step in case["steps"]:
+        write(home, step.get("files", {}))
+        load_hermes_dotenv(hermes_home=home)
+        refresh_telegram_gates(adapter)
+        guard_clock[0] += step.get("after", 0)
+        sent.clear()
+        origin = sender(step["source"])
+        event = MessageEvent(text=step.get("text", "hello"), source=origin)
+        admitted = asyncio.run(runner._hm_admit_event(event)) is not None
+        answers.append({"admitted": admitted, "sent": sent[:]})
+    env = home / ".env"
+    return {"steps": answers, "logs": lines[:], "env": env.read_text() if env.exists() else None}
+
+
+def loops(home, case):
+    clock = [0.0]
+    settings = settings_from_config({"gateway": {"bot_loop_guard": case.get("settings")}})
+    guard = BotLoopGuard(settings=lambda: settings, clock=lambda: clock[0])
+    answers = []
+    for step in case["steps"]:
+        clock[0] = step["at"]
+        chat = step.get("chat", "1")
+        do = step["do"]
+        if do == "message":
+            answer = guard.admit(chat)[1] if step.get("bot", True) else "ok"
+            if answer in ("ok", "disabled"):
+                chain = guard.chain_admit(chat, step.get("sender", "b"), step.get("text", ""), is_bot=step.get("bot", True))
+                answer = [chain[0], chain[1] if not chain[0] else ""]
+            else:
+                answer = [False, answer]
+        elif do == "blocked":
+            answer = guard.blocked(chat)
+        elif do == "reply":
+            answer = guard.note_reply(chat, step["sender"])
+        elif do == "finished":
+            answer = guard.settle_turn(chat, {"completed": True})
+        else:
+            guard.hold(chat, seconds=step.get("seconds"))
+            answer = None
+        answers.append(answer)
+    return answers
+
+
+def keys(home, case):
+    profile = {"group_sessions_per_user": case.get("group", True), "thread_sessions_per_user": case.get("thread", False)}
+    origin = sender(case["source"])
+    routing = SimpleNamespace(is_topic_mode_enabled=lambda **_: case.get("topic_mode", False))
+    keyed = dm_thread_key_source(origin, case.get("extra", {}), SimpleNamespace(routing=routing))
+    return {"key": build_session_key(keyed, profile=case.get("profile"), **profile),
+            "text": label_shared_sender(origin, "hello", **profile), "logs": lines[:]}
+
+
+def prompts(home, case):
+    os.environ.update(HOME=str(home.parent), HERMES_HOME=str(home))
+    context = SessionContext(
+        source=sender(case["source"]), connected_platforms=[Platform(name) for name in case.get("connected", [])],
+        home_channels={Platform(name): HomeChannel(platform=Platform(name), chat_id=chat, name=title)
+                       for name, chat, title in case.get("home_channels", [])},
+        shared_multi_user_session=case.get("shared", False))
+    return build_session_context_prompt(context, redact_pii=case.get("hides_ids", False))
+
+
+def stores(home, case):
+    start(home, case)
+    clock = [1_767_225_600.0]
+    pairing.time = SimpleNamespace(time=lambda: clock[0], monotonic=__import__("time").monotonic,
+                                   sleep=__import__("time").sleep)
+    store = pairing.PairingStore()
+    codes, answers = {}, []
+    for step in case["steps"]:
+        do, platform, user = step["do"], step.get("platform", "telegram"), step.get("user", "")
+        clock[0] += step.get("after", 0)
+        if do == "write":
+            write(home, step["files"])
+            answer = None
+        elif do == "generate":
+            code = store.generate_code(platform, user, step.get("name", ""))
+            codes[user] = code
+            answer = code is not None
+        elif do in ("approve", "approve_request"):
+            code = step["code"] if "code" in step else codes[user]
+            if step.get("spaced"):
+                code = f" {code[:4].lower()} {code[4:]} "
+            if do == "approve_request":
+                pending = [entry for entry in store.list_pending(platform) if entry["user_id"] == user]
+                code = step["code"] if "code" in step else pending[0]["request_id"]
+                answer = store.approve_request(platform, code)
+            else:
+                answer = store.approve_code(platform, code)
+        elif do == "revoke":
+            answer = store.revoke(platform, user)
+        elif do == "is_approved":
+            answer = store.is_approved(platform, user)
+        elif do == "pending":
+            rows = store.list_pending()
+            answer = sorted([row["platform"], row["user_id"], row["user_name"], row["age_minutes"]] for row in rows)
+        elif do == "approved":
+            rows = store.list_approved()
+            answer = sorted([row["platform"], row["user_id"], row.get("user_name", "")] for row in rows)
+        elif do == "clear":
+            answer = store.clear_pending()
+        elif do == "locked":
+            answer = store._is_locked_out(platform)
+        elif do == "limited":
+            answer = store._is_rate_limited(platform, user)
+        elif do == "decline":
+            answer = store.record_decline(platform, user)
+        elif do == "declined":
+            answer = store.has_recent_decline(platform, user)
+        else:
+            raise ValueError(do)
+        answers.append(answer)
+    files = {}
+    for file in sorted(home.rglob("*")):
+        name = str(file.relative_to(home))
+        if file.is_file() and ("pairing" in name or name == ".env"):
+            mode = oct(stat.S_IMODE(file.stat().st_mode))
+            text = file.read_text(errors="replace")
+            if "-pending" in name or name.endswith(".lock"):
+                text = None  # the ids and the hashes are random
+            files[name] = [mode, text]
+    return {"steps": answers, "files": files, "logs": lines[:]}
+
+
+def answer(task):
+    part, case = task
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder) / "home"
+        home.mkdir()
+        logging.disable(logging.NOTSET)
+        logging.getLogger().handlers[:] = [Keep()]
+        logging.getLogger().setLevel(logging.INFO)
+        return clean(globals()[part](home, case), home)
+
+
+cases = json.loads(Path(source).read_text())
+tasks = [(part, case) for part, rows in cases.items() for case in rows]
+# A case changes the variables and the modules of its process, so each one gets a new process.
+with multiprocessing.get_context("fork").Pool(min(8, os.cpu_count()), maxtasksperchild=1) as pool:
+    for (_, case), expected in zip(tasks, pool.map(answer, tasks, chunksize=1)):
+        case["expected"] = expected
+parts = (f'"{part}": [\n' + ",\n".join(json.dumps(case) for case in rows) + "\n]" for part, rows in cases.items())
+print("{" + ",\n".join(parts) + "}", file=answers)

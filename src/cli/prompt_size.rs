@@ -21,7 +21,7 @@ const COMMAND: Command = Command {
     name: "ferrmes prompt-size",
     help: include_str!("prompt_size/help.txt"),
     options: &[Flag::with("--platform", Takes::Text), Flag::plain("--json")],
-    word: None,
+    words: &[],
 };
 
 #[derive(Debug, Args)]

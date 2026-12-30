@@ -668,6 +668,10 @@
     [
       "was removed from the Hermes plugin catalog and is blocked from installation:",
       "was removed from the ferrmes plugin catalog and is blocked from installation:"
+    ],
+    [
+      "hermes pairing",
+      "ferrmes pairing"
     ]
   ]
 }

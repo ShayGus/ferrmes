@@ -2,155 +2,14 @@
 //! Only the final successful pairing enables the platform.
 use std::{
     collections::BTreeMap,
-    fs::{self, File},
-    io::{self, Write},
+    io,
     path::{Path, PathBuf},
-    thread,
-    time::{Duration, Instant},
 };
 
-use ferrmes_yaml::{YamlError, granit_parser::ErrorKind, safe_load};
 use serde_json::{Map, Value};
-use tempfile::NamedTempFile;
-use tracing::warn;
 
-use crate::python::{json_type, os_error, str_repr, strip, utf8_error};
-
-fn env_text(path: &Path) -> io::Result<String> {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(String::new()),
-        Err(error) => return Err(error),
-    };
-    let text = String::from_utf8_lossy(&bytes)
-        .trim_start_matches('\u{feff}')
-        .replace("\r\n", "\n")
-        .replace('\r', "\n");
-    let mut normalized = String::new();
-    for line in text.lines() {
-        let trimmed = crate::python::strip(line);
-        normalized.push_str(if trimmed.is_empty() || trimmed.starts_with('#') {
-            line
-        } else {
-            trimmed
-        });
-        normalized.push('\n');
-    }
-    Ok(normalized)
-}
-
-fn optional(path: &Path) -> Result<Option<String>, String> {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(error.raw_os_error().map_or_else(
-                || error.to_string(),
-                |n| format!("{}: {}", os_error(n), str_repr(&path.to_string_lossy())),
-            ));
-        }
-    };
-    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
-    let text = std::str::from_utf8(bytes).map_err(|e| utf8_error(bytes, e))?;
-    Ok(Some(text.replace("\r\n", "\n").replace('\r', "\n")))
-}
-
-fn legacy(home: &Path) -> Value {
-    let path = home.join("gateway.json");
-    let loaded = optional(&path).and_then(|file| {
-        file.as_deref()
-            .map(crate::web_client::json::parse)
-            .transpose()
-    });
-    match loaded {
-        Ok(None) => Value::Null,
-        Ok(Some(data)) => {
-            tracing::info!(target:"gateway.config","Loaded legacy {} — consider moving settings to config.yaml", path.display());
-            data
-        }
-        Err(error) => {
-            warn!(target:"gateway.config","Failed to load {}: {error}", path.display());
-            Value::Null
-        }
-    }
-}
-
-fn yaml_error(text: &str, error: &YamlError) -> String {
-    if let YamlError::Syntax(parser) = error
-        && matches!(
-            parser.kind(),
-            ErrorKind::UnclosedFlowCollection { .. }
-                | ErrorKind::UnexpectedEofFlowSequence
-                | ErrorKind::UnexpectedEofFlowMapping
-        )
-        && text.trim_end().ends_with(['[', '{', ','])
-    {
-        let mut lines = text.split('\n');
-        let last = lines.next_back().unwrap_or_default();
-        let line = lines.count() + 1;
-        let column = last.chars().count() + 1;
-        let marker = " ".repeat(column - 1);
-        return format!(
-            "while parsing a flow node\nexpected the node content, but found '<stream end>'\n  \
-             in \"<unicode string>\", line {line}, column {column}:\n    {last}\n    {marker}^ (line: {line})"
-        );
-    }
-    error.to_string()
-}
-
-fn layer(path: &Path, values: &BTreeMap<String, String>) -> Result<Value, String> {
-    let Some(yaml) = optional(path)? else {
-        return Ok(Value::Null);
-    };
-    let mut parsed = safe_load(&yaml)
-        .map_err(|error| yaml_error(&yaml, &error))?
-        .to_json();
-    if parsed.is_object() {
-        expand(&mut parsed, values);
-    }
-    Ok(parsed)
-}
-
-fn managed_layer(dir: Option<&Path>, values: &BTreeMap<String, String>) -> Value {
-    let Some(dir) = dir else { return Value::Null };
-    let path = dir.join("config.yaml");
-    layer(&path, values).unwrap_or_else(|error| {
-        warn!(target:"hermes_cli.managed_scope","managed scope: failed to parse {}: {error} — IGNORING this managed file. Admin policy from this file is NOT being applied. Fix and restart.", path.display());
-        Value::Null
-    })
-}
-
-fn validate_blocks(yaml: &Value) -> Result<(), String> {
-    fn entries(layer: &Value) -> impl Iterator<Item = (&String, &Value)> {
-        layer.as_object().into_iter().flatten()
-    }
-    let gateway = &yaml["gateway"];
-    for (_, block) in entries(&gateway["platforms"])
-        .chain(entries(&yaml["platforms"]))
-        .chain(entries(gateway).filter(|(name, _)| crate::Platform::from_name(name).is_some()))
-    {
-        if let Some(extra) = block.get("extra").filter(|extra| !extra.is_object()) {
-            return Err(format!("'{}' object is not a mapping", json_type(extra)));
-        }
-    }
-    Ok(())
-}
-
-fn yaml_layers(
-    home: &Path,
-    managed_dir: Option<&Path>,
-    values: &BTreeMap<String, String>,
-) -> Result<(Value, Value), String> {
-    let mut yaml = layer(&home.join("config.yaml"), values)?;
-    let overlay = managed_layer(managed_dir, values);
-    if overlay.is_object() {
-        crate::python::overlay(&mut yaml, &overlay);
-    }
-    validate_blocks(&yaml)?;
-    // Hermes reads the managed document again to identify administrator
-    // overrides across layouts. Neither pass expands a merged value.
-    Ok((yaml, managed_layer(managed_dir, values)))
-}
+use crate::env_file;
+use crate::profile_config::{legacy_settings, warn_unusable_yaml, yaml_layers};
 
 // Legacy gateway.json is the unexpanded base. A root block takes precedence
 // over nested shorthand but not over explicit platforms.whatsapp.extra.
@@ -160,10 +19,10 @@ fn config(
     managed_dir: Option<&Path>,
     values: &BTreeMap<String, String>,
 ) -> Map<String, Value> {
-    let mut base = legacy(home);
+    let mut base = legacy_settings(home);
     let (yaml, managed) = yaml_layers(home, managed_dir, values).unwrap_or_else(|error| {
-        warn!(target:"gateway.config","Failed to process config.yaml — falling back to .env / gateway.json values. Check {} for syntax errors. Error: {error}", home.join("config.yaml").display());
-        base = legacy(home);
+        warn_unusable_yaml(home, &error);
+        base = legacy_settings(home);
         (Value::Null, Value::Null)
     });
     let gateway = &yaml["gateway"];
@@ -233,75 +92,15 @@ pub(super) struct Environment {
     pub(super) extra: Map<String, Value>,
 }
 
-fn dotenv_values(dir: &Path) -> io::Result<BTreeMap<String, String>> {
-    Ok(
-        dotenvy::from_read_iter(env_text(&dir.join(".env"))?.as_bytes())
-            .flatten()
-            .collect(),
-    )
-}
-
-fn substitute(raw: &str, reference: &str, values: &BTreeMap<String, String>) -> String {
-    let reference = strip(reference);
-    let name = if let Some(name) = reference.strip_prefix("env:") {
-        let name = strip(name);
-        if name.is_empty() {
-            return raw.to_owned();
-        }
-        name
-    } else if let Some((source, _)) = reference.split_once(':')
-        && source
-            .as_bytes()
-            .first()
-            .is_some_and(u8::is_ascii_lowercase)
-        && source
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'_' | b'-'))
-    {
-        warn!(target:"hermes_cli.config","Config ref {} uses source {} which is not resolvable in config.yaml — external secret sources inject env vars at startup, so reference the variable as ${{env:NAME}} instead", str_repr(raw), str_repr(source));
-        return raw.to_owned();
-    } else {
-        reference
-    };
-    values.get(name).cloned().unwrap_or_else(|| {
-        if reference.starts_with("env:") {
-            warn!(target:"hermes_cli.config","Config ref {}: {name} is not set (check ~/.hermes/.env); keeping the literal placeholder", str_repr(raw));
-        }
-        raw.to_owned()
-    })
-}
-
-#[expect(
-    clippy::expect_used,
-    reason = "static expression exercised by the setup configuration test"
-)]
-fn expand(value: &mut Value, values: &BTreeMap<String, String>) {
-    static REF: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"\$\{([^}]+)\}").expect("environment reference pattern")
-    });
-    match value {
-        Value::String(s) => {
-            *s = REF
-                .replace_all(s, |m: &regex::Captures<'_>| {
-                    substitute(&m[0], &m[1], values)
-                })
-                .into_owned();
-        }
-        Value::Array(a) => a.iter_mut().for_each(|v| expand(v, values)),
-        Value::Object(o) => o.values_mut().for_each(|v| expand(v, values)),
-        _ => {}
-    }
-}
-
 impl Environment {
     pub(super) fn load(home: PathBuf) -> io::Result<Self> {
         let mut values: BTreeMap<_, _> = std::env::vars_os()
             .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
             .collect();
-        values.extend(dotenv_values(&home)?);
+        values.extend(env_file::env_values(&home, &values)?);
         let managed = crate::python::managed_dir();
         if let Some(dir) = &managed {
-            values.extend(dotenv_values(dir)?);
+            values.extend(env_file::env_values(dir, &values)?);
         }
         let extra = config(&home, managed.as_deref(), &values);
         values.retain(|k, _| k.starts_with("WHATSAPP_"));
@@ -317,91 +116,16 @@ impl Environment {
     }
 
     pub(super) fn save(&mut self, key: &str, value: &str) -> io::Result<()> {
-        if let Some(manager) =
-            crate::atomic::managed(&self.home, std::env::var("HERMES_MANAGED").ok())
-        {
-            eprintln!(
-                "Cannot set {key}: this ferrmes installation is managed by {manager}.\nUse your package manager to upgrade or reinstall ferrmes."
-            );
-            return Ok(());
-        }
-        if let Some(dir) = crate::python::managed_dir()
-            && dotenv_values(&dir)?.contains_key(key)
-        {
-            eprintln!(
-                "Cannot set {key}: it is managed by your administrator ({}) and cannot be changed.",
-                dir.join(".env").display()
-            );
-            return Ok(());
-        }
-        self.save_value(key, value)
-    }
-
-    fn save_value(&mut self, key: &str, value: &str) -> io::Result<()> {
-        ferrmes_storage::make_profile_dir(&self.home, Some(&self.home))
-            .map_err(io::Error::other)?;
-        let target = crate::atomic::publication_target(&self.home.join(".env"))?;
-        let _lock = lock(&target)?;
-        let content = env_text(&target)?;
-        let mut lines: Vec<_> = content.lines().map(str::to_owned).collect();
-        let line = format!("{key}={}", quote(value));
-        if let Some(old) = lines.iter_mut().find(|line| defines(line, key)) {
-            *old = line;
-        } else {
-            lines.push(line);
-        }
-        let mut next = NamedTempFile::new_in(target.parent().unwrap_or(&self.home))?;
-        if target.exists() {
-            next.as_file()
-                .set_permissions(target.metadata()?.permissions())?;
-        }
-        writeln!(next, "{}", lines.join("\n"))?;
-        next.as_file().sync_all()?;
-        crate::atomic::replace(next, &target)?;
+        env_file::save_env_value(&self.home, key, value)?;
         self.values.insert(key.to_owned(), value.to_owned());
         Ok(())
     }
 }
 
-fn lock(target: &Path) -> io::Result<File> {
-    let mut name = target.as_os_str().to_os_string();
-    name.push(".lock");
-    let file = File::options().create(true).append(true).open(name)?;
-    let start = Instant::now();
-    loop {
-        match file.try_lock() {
-            Ok(()) => return Ok(file),
-            Err(fs::TryLockError::WouldBlock) if start.elapsed() < Duration::from_secs(15) => {
-                thread::sleep(Duration::from_millis(50));
-            }
-            Err(fs::TryLockError::WouldBlock) => {
-                return Err(io::Error::other(format!(
-                    "Timed out waiting for the environment file lock ({})",
-                    target.display()
-                )));
-            }
-            Err(fs::TryLockError::Error(error)) => return Err(error),
-        }
-    }
-}
-
-fn defines(line: &str, key: &str) -> bool {
-    let line = line.trim();
-    let line = line.strip_prefix("export ").unwrap_or(line);
-    line.split_once('=')
-        .is_some_and(|(name, _)| name.trim() == key)
-}
-
-fn quote(value: &str) -> String {
-    if value.contains(['#', '"', '\'']) || value.contains(char::is_whitespace) {
-        format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
-    } else {
-        value.to_owned()
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
     use crate::testing::read_json;
     use serde_json::json;
@@ -428,10 +152,10 @@ mod tests {
                 target.metadata().unwrap().permissions().mode() & 0o777
             ])
         };
-        env.save_value("WHATSAPP_MODE", "self-chat").unwrap();
+        env.save("WHATSAPP_MODE", "self-chat").unwrap();
         let first = snapshot();
         fs::set_permissions(&target, fs::Permissions::from_mode(0o640)).unwrap();
-        env.save_value("WHATSAPP_MODE", "bot").unwrap();
+        env.save("WHATSAPP_MODE", "bot").unwrap();
         assert_eq!(
             json!({
                 "first":first, "updated":snapshot(), "linked":link.is_symlink(),
@@ -552,6 +276,7 @@ mod tests {
 
 #[test]
 fn hermes_wizard_normalizes_padded_and_damaged_assignments() {
+    use std::fs;
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join(".env");
     fs::write(&path, b" OTHER=ok \r\n # comment \r\nBAD=\xff\n").unwrap();
@@ -566,6 +291,7 @@ fn hermes_wizard_normalizes_padded_and_damaged_assignments() {
 
 #[test]
 fn hermes_setup_expands_embedded_and_nested_profile_variables() {
+    use std::fs;
     let dir = tempfile::tempdir().unwrap();
     fs::write(
         dir.path().join(".env"),

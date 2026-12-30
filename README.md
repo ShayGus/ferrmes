@@ -42,6 +42,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 - The rules in the folders below, also as in Hermes. The first call of a tool that touches such a folder brings its `AGENTS.md`, `CLAUDE.md` or `.cursorrules` with the result. The person does not see this text.
 - `--toolsets`, `agent.disabled_toolsets` and `platform_toolsets`, for the tools that ferrmes has.
 - The commands `/approve`, `/deny`, `/yolo`, `/approvals`, `/personality` and `/context` in a chat, also in a typed `hermes chat`. The gateway refuses the other commands that Hermes runs in the gateway.
+- `ferrmes pairing list`, `approve`, `revoke` and `clear-pending` decide who may write to a bot, like `hermes pairing`. The two programs share the files in `platforms/pairing` and the allowlists in `.env`.
 - `ferrmes prompt-size` prints the bytes and characters of the start of each request, like `hermes prompt-size`.
 - More than one chat at the same time, and messages that wait for the running one.
 - `hermes --resume` continues a saved local chat even after the gateway restarts. It also works with compatible local chats from the Hermes v1.0.8 gateway. A chat with tools goes on too. When the gateway crashed in the middle of a turn, nobody knows what the tools of this turn did. So the gateway does not run the turn again, and the chat takes no new turn until a person discards it, with `/discard` in the chat or with `hermes sessions discard`. The model then reads that this turn was lost. A local chat that an earlier build of this program saved has no open record: it stays in the file and no longer opens. The model gets the active history again. If the gateway cannot read the chat, it returns an error instead of starting an empty chat.
@@ -91,7 +92,7 @@ Each call and its result are in `state.db`. Long results go into a file, and the
 
 ## The channels today
 
-A channel connects a chat app or another program with the gateway. **The gateway does not yet start these connections or run agent turns for them.** The library exposes the connections separately. The `whatsapp` setup command and the `webhook` subscription commands can run without the gateway.
+A channel connects a chat app or another program with the gateway. **The gateway does not yet start these connections or run agent turns for them.** The library exposes the connections separately. The `whatsapp` setup command, the `webhook` subscription commands and `pairing` can run without the gateway.
 
 | Connection | What the library handles |
 | --- | --- |

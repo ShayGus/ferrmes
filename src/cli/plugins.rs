@@ -16,7 +16,7 @@ const ROOT: Command = Command {
     name: "ferrmes plugins",
     help: include_str!("plugins/help/plugins.txt"),
     options: &[],
-    word: None,
+    words: &[],
 };
 const INSTALL: Command = Command {
     name: "ferrmes plugins install",
@@ -30,7 +30,7 @@ const INSTALL: Command = Command {
         Flag::plain("--enable"),
         Flag::plain("--no-enable"),
     ],
-    word: Some(("identifier", &[])),
+    words: &[("identifier", &[])],
 };
 
 #[derive(Debug, Args)]
@@ -98,7 +98,7 @@ impl Options {
             }
         };
         let options = Install {
-            source: arguments.word.as_deref().unwrap_or_default().as_ref(),
+            source: arguments.word(0).as_ref(),
             force: arguments.has("--force"),
             enable: if arguments.has("--enable") {
                 Enable::Yes

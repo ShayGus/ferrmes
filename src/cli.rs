@@ -2,6 +2,7 @@
 
 mod argparse;
 mod doctor;
+mod pairing;
 mod plugins;
 mod prompt_size;
 mod sessions;
@@ -61,6 +62,9 @@ enum Command {
     /// Show a byte breakdown of the system prompt + tool schemas
     #[command(name = "prompt-size", disable_help_flag = true)]
     PromptSize(prompt_size::Options),
+    /// Manage DM pairing codes for user authorization
+    #[command(name = "pairing", disable_help_flag = true)]
+    Pairing(pairing::Options),
     /// Install a plugin.
     #[command(disable_help_flag = true)]
     Plugins(plugins::Options),
@@ -147,6 +151,10 @@ impl Cli {
             Command::Sessions(options) => Ok(options.run(home).await),
             Command::Doctor(options) => Ok(options.run(home).await),
             Command::Plugins(options) => Ok(options.run(home).await),
+            Command::Pairing(options) => match home.setup_path().await {
+                Ok(path) => options.run(path).await,
+                Err(error) => Err(error),
+            },
             Command::PromptSize(options) => match home.setup_path().await {
                 Ok(path) => Ok(options.run(path).await),
                 Err(error) => Err(error),

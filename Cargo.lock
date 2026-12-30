@@ -1162,6 +1162,7 @@ dependencies = [
  "ferrmes-watchdog-sys",
  "ferrmes-yaml",
  "futures-util",
+ "getrandom 0.4.4",
  "hmac",
  "hyper-util",
  "indexmap",

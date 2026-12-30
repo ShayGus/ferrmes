@@ -9,6 +9,7 @@ mod certificates;
 mod channel;
 mod connect;
 mod email;
+mod env_file;
 mod event;
 mod file_cache;
 mod httpx;
@@ -18,6 +19,7 @@ mod mentions;
 mod netrc;
 mod notices;
 mod platform_lock;
+mod profile_config;
 mod proxies;
 mod python;
 mod relay;
@@ -44,6 +46,7 @@ pub use a2a::{A2aChannel, A2aForward, A2aReceipt, A2aRuntime, A2aSettings};
 pub use api_server::{
     ApiProfile, ApiReservation, ApiRuntime, ApiServer, ApiServerSettings, ApiWork,
 };
+pub use atomic::publish_private;
 pub use channel::{
     Admission, ApprovalAnswer, Channel, ChannelSettings, ChatInfo, CommandApproval, Gateway, Image,
     ProcessingOutcome, Question, RelayAnswerPolicy, RelayPromptAuthority, RelayPromptKind,
@@ -51,6 +54,7 @@ pub use channel::{
 };
 pub use connect::{ConnectError, Connected};
 pub use email::{EmailAccounts, EmailChannel, EmailConfig, EmailSettings};
+pub use env_file::{env_values, remove_env_value, save_env_value};
 pub use event::{
     Attachment, AutoSkill, ChatKind, MessageEvent, MessageKind, ObservedMedia, Platform,
     RawMessage, RelaySource, RepliedMessage, SessionSource, WhatsAppMessage,
@@ -59,7 +63,9 @@ pub use file_cache::{CacheError, CachedFile, CloseFolder, FileCache, FileHint, F
 pub use listener::ListenError;
 pub use notices::Notices;
 pub use platform_lock::{ScopedLockOwner, own_command};
+pub use profile_config::{legacy_settings, warn_unusable_yaml, yaml_layers};
 pub use proxies::Proxies;
+pub use python::{json_str as python_text, overlay};
 pub use relay::{
     RelayChannel, RelayDescriptor, RelayIdentity, RelayIdentityProvider, RelayLinkError,
     RelayProvision, RelaySettings,
@@ -77,7 +83,10 @@ pub use webhooks::{
     WebhookSubscription, WebhookSubscriptions, default_channel_home, is_live_profile,
     is_profile_name, live_profiles, normalize_profile, profile_layout, select_profile,
 };
-pub use whatsapp::{WhatsAppChannel, WhatsAppSettings, WhatsAppTranscriber};
+pub use whatsapp::{
+    WhatsAppChannel, WhatsAppSettings, WhatsAppTranscriber, legacy_or, whatsapp_aliases,
+    whatsapp_id,
+};
 
 /// The gateway test bridge calls the same functions as the running channels.
 #[cfg(feature = "test-kit")]
