@@ -272,6 +272,8 @@ fn open_channel(
             "the chat is already there".to_owned(),
         ));
     }
+    // A route fence does not cover this store's own deleted id. `check_not_retired` does.
+    super::check_not_retired(tx, &id)?;
     tx.prepare_cached(CREATE)?.execute(named_params! {
         ":id": id.as_str(),
         ":source": open.platform.as_str(),
@@ -730,21 +732,33 @@ mod tests {
         )
         .unwrap();
         drop(conn);
-        let fresh = r#"{"session_id":"fresh-id","platform":"telegram"}"#;
-        let mut request = open_for("fresh-id", ROUTE, fresh);
+        seed_session(&store, false);
+        let mut request = open_for(SESSION, ROUTE, &text);
         request.scope = scope.clone();
         let opened = store.open_channel_session(&request).unwrap();
-        assert!(opened.created);
-        assert_eq!(opened.id.as_str(), "fresh-id");
+        assert!(!opened.created);
+        assert_eq!(opened.id.as_str(), SESSION);
+        assert_eq!(opened.platform, "telegram");
+        assert_eq!(opened.chat_type.as_deref(), Some("group"));
+        assert_eq!(opened.chat_id.as_deref(), Some("42"));
+        assert_eq!(opened.thread_id.as_deref(), Some("9"));
+        assert_eq!(opened.user_id.as_deref(), Some("7"));
+        assert_eq!(opened.route_key, ROUTE);
+        assert_eq!(opened.yolo, Some(true));
         let conn = rusqlite::Connection::open(store.path()).unwrap();
-        let old: i64 = conn
+        let stored: String = conn
             .query_row(
-                "SELECT COUNT(*) FROM sessions WHERE id = ?1",
-                [SESSION],
+                "SELECT entry_json FROM gateway_routing WHERE scope = ?1 AND session_key = ?2",
+                (scope.clone(), ROUTE),
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(old, 0);
+        assert_eq!(stored, text);
+        drop(conn);
+        let fresh = r#"{"session_id":"fresh-id","platform":"telegram"}"#;
+        let mut created = open_for("fresh-id", "agent:main:telegram:dm:new", fresh);
+        created.scope = scope;
+        store.open_channel_session(&created).unwrap();
         assert_eq!(fs::read(&path).unwrap(), before);
         assert!(!folder.path().join("sessions.json").exists());
     }
@@ -1146,11 +1160,6 @@ mod tests {
             [],
         )
         .unwrap();
-        conn.execute(
-            "UPDATE gateway_routing SET entry_json = '{\"session_id\":\"reasoned\"}' WHERE session_key = ?1",
-            ["agent:main:telegram:dm:reason"],
-        )
-        .unwrap();
         drop(conn);
         seed_route(
             &store,
@@ -1226,6 +1235,224 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+    }
+
+    /// This store's own deleted id does not come back, even on another route namespace.
+    #[test]
+    fn a_secondary_open_does_not_reuse_a_retired_id() {
+        let (_folder, mut store) = home();
+        let conn = rusqlite::Connection::open(store.path()).unwrap();
+        conn.execute(
+            "INSERT INTO state_meta (key, value) VALUES (?1, '{\"retired_at\":1,\"own\":true}')",
+            (format!("{RETIRED_PREFIX}owned-id"),),
+        )
+        .unwrap();
+        drop(conn);
+        let request = open_for(
+            "owned-id",
+            "agent:work:telegram:dm:1",
+            r#"{"session_id":"owned-id","platform":"telegram"}"#,
+        );
+        let error = store.open_channel_session(&request).unwrap_err();
+        assert!(matches!(error, StoreError::Retired(_)));
+        let conn = rusqlite::Connection::open(store.path()).unwrap();
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sessions WHERE id = 'owned-id'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+
+    /// A main route fence stops a missing chat and leaves a live chat alone.
+    #[test]
+    fn a_main_route_fence_stops_only_a_missing_chat() {
+        let (_folder, mut store) = home();
+        let conn = rusqlite::Connection::open(store.path()).unwrap();
+        conn.execute(
+            "INSERT INTO state_meta (key, value) VALUES
+             ('gateway.retired_route.v1.main:gone', '{\"retired_at\":1}'),
+             ('gateway.retired_route.v1.main:kept', '{\"retired_at\":1}')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO sessions (id, source, started_at) VALUES ('kept', 'telegram', 1)",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        store
+            .upsert_routing_entry(
+                "agent:main:telegram:dm:gone",
+                SCOPE,
+                r#"{"session_id":"gone"}"#,
+                UPDATED,
+            )
+            .unwrap();
+        store
+            .upsert_routing_entry(
+                "agent:main:telegram:dm:kept",
+                SCOPE,
+                r#"{"session_id":"kept"}"#,
+                UPDATED,
+            )
+            .unwrap();
+        let saved = rows(&store);
+        assert!(
+            saved
+                .iter()
+                .all(|(_, key, _)| key != "agent:main:telegram:dm:gone")
+        );
+        assert!(
+            saved
+                .iter()
+                .any(|(_, key, _)| key == "agent:main:telegram:dm:kept")
+        );
+    }
+
+    /// A sweep fence that has not aged out hides the route on a save and on a file read.
+    #[test]
+    fn an_unexpired_sweep_fence_hides_the_route() {
+        let (folder, mut store) = home();
+        let now = ferrmes_types::Timestamp::now().as_secs_f64();
+        let conn = rusqlite::Connection::open(store.path()).unwrap();
+        conn.execute(
+            "INSERT INTO state_meta (key, value) VALUES (?1, ?2)",
+            (
+                "gateway.retired_route.v1.work:fresh",
+                format!(r#"{{"expires":true,"retired_at":{now}}}"#),
+            ),
+        )
+        .unwrap();
+        drop(conn);
+        store
+            .upsert_routing_entry(
+                "agent:work:telegram:dm:fresh",
+                SCOPE,
+                r#"{"session_id":"fresh"}"#,
+                now,
+            )
+            .unwrap();
+        assert!(
+            rows(&store)
+                .iter()
+                .all(|(_, key, _)| key != "agent:work:telegram:dm:fresh")
+        );
+        let sessions = folder.path().join("sessions");
+        fs::create_dir_all(&sessions).unwrap();
+        fs::write(
+            sessions.join("sessions.json"),
+            r#"{"agent:work:telegram:dm:fresh":{"session_id":"fresh","platform":"telegram"}}"#,
+        )
+        .unwrap();
+        let scope = sessions_scope(folder.path());
+        let conn = rusqlite::Connection::open(store.path()).unwrap();
+        conn.execute(
+            "INSERT INTO state_meta (key, value) VALUES (?1, ?2)",
+            (
+                format!("{ROUTE_FENCE_PREFIX}work:file-id"),
+                format!(r#"{{"expires":true,"retired_at":{now}}}"#),
+            ),
+        )
+        .unwrap();
+        drop(conn);
+        fs::write(
+            sessions.join("sessions.json"),
+            r#"{"agent:work:telegram:dm:file":{"session_id":"file-id","platform":"telegram"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            store
+                .reader()
+                .unwrap()
+                .routing_entry("agent:work:telegram:dm:file", &scope)
+                .unwrap(),
+            None
+        );
+    }
+
+    /// A damaged marker still fences a route in another namespace.
+    #[test]
+    fn a_damaged_marker_fences_a_secondary_route() {
+        let (_folder, mut store) = home();
+        let conn = rusqlite::Connection::open(store.path()).unwrap();
+        conn.execute(
+            "INSERT INTO state_meta (key, value) VALUES (?1, 'not-json')",
+            (format!("{RETIRED_PREFIX}broken-work"),),
+        )
+        .unwrap();
+        drop(conn);
+        store
+            .upsert_routing_entry(
+                "agent:work:telegram:dm:broken",
+                SCOPE,
+                r#"{"session_id":"broken-work"}"#,
+                UPDATED,
+            )
+            .unwrap();
+        assert!(
+            rows(&store)
+                .iter()
+                .all(|(_, key, _)| key != "agent:work:telegram:dm:broken")
+        );
+    }
+
+    /// A subagent marker is not the chat, unless the chat owns that row. An ended row is not live.
+    #[test]
+    fn a_delegate_marker_is_not_the_chat_unless_the_chat_owns_it() {
+        let (_folder, mut store) = home();
+        let conn = rusqlite::Connection::open(store.path()).unwrap();
+        conn.execute(
+            "INSERT INTO sessions (id, source, started_at, model_config) VALUES
+             ('delegated', 'telegram', 1, '{\"_delegate_from\":\"parent\"}'),
+             ('reset', 'telegram', 1, '{\"_delegate_from\":\"parent\",\"_reset_from\":\"parent\"}'),
+             ('adopted', 'telegram', 1, '{\"_delegate_from\":\"parent\",\"_chat_adopted\":true}'),
+             ('ended', 'telegram', 1, NULL)",
+            [],
+        )
+        .unwrap();
+        conn.execute("UPDATE sessions SET ended_at = 1 WHERE id = 'ended'", [])
+            .unwrap();
+        drop(conn);
+        for (id, route, live) in [
+            ("delegated", "agent:main:telegram:dm:delegated", false),
+            ("reset", "agent:main:telegram:dm:reset", true),
+            ("adopted", "agent:main:telegram:dm:adopted", true),
+            ("ended", "agent:main:telegram:dm:ended", false),
+        ] {
+            seed_route(&store, SCOPE, route, &format!(r#"{{"session_id":"{id}"}}"#));
+            let next = format!("next-{id}");
+            let opened = store
+                .open_channel_session(&open_for(
+                    &next,
+                    route,
+                    &format!(r#"{{"session_id":"{next}","platform":"telegram"}}"#),
+                ))
+                .unwrap();
+            assert_eq!(opened.id.as_str() == id, live, "{id}");
+        }
+    }
+
+    /// The route text must name the new chat, and an id that is already there is not written again.
+    #[test]
+    fn an_open_refuses_a_mismatched_or_existing_id() {
+        let (_folder, mut store) = home();
+        let mismatched = open_for("asked-id", ROUTE, r#"{"session_id":"other-id"}"#);
+        let error = store.open_channel_session(&mismatched).unwrap_err();
+        assert!(matches!(error, StoreError::NotWritable(_)));
+        let conn = rusqlite::Connection::open(store.path()).unwrap();
+        conn.execute(
+            "INSERT INTO sessions (id, source, started_at) VALUES ('asked-id', 'telegram', 1)",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        let existing = open_for("asked-id", ROUTE, r#"{"session_id":"asked-id"}"#);
+        let error = store.open_channel_session(&existing).unwrap_err();
+        assert!(matches!(error, StoreError::NotWritable(_)));
     }
 
     #[test]
