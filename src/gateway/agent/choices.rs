@@ -16,6 +16,9 @@ const LIST: &str = "command_allowlist";
 const CONFIG_VERSION: u32 = 60;
 const IGNORED: &str = "config.yaml is ignored in this run (--ignore-user-config, --safe-mode): start ferrmes without it \
     to change settings";
+/// Exact Hermes log text when `save_allowlist` fails and `approval.gate` logs the error (`ferrmes-3fk`).
+const IGNORED_LOG: &str = "config.yaml is ignored in this run (--ignore-user-config, --safe-mode): start Hermes without it \
+    to change settings";
 
 /// Saves the word after `/approvals`. With a home that a package manager owns, nothing changes.
 pub(in crate::gateway) fn save_mode(home: &Path, mode: ApprovalMode) -> Result<(), ModeNotSaved> {
@@ -52,7 +55,7 @@ pub(in crate::gateway) fn save_mode(home: &Path, mode: ApprovalMode) -> Result<(
 /// Hermes: `save_permanent_allowlist` in `approval/gate.py`.
 pub(super) fn save_always(state: &ApprovalState, home: &Path) -> Result<(), String> {
     if is_ignored() {
-        return Err(IGNORED.to_owned());
+        return Err(IGNORED_LOG.to_owned());
     }
     let is_fixed = is_managed(home) || disk::owner_of_setting(LIST, None).is_some();
     let mut list = Vec::new();

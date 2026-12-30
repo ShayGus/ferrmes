@@ -29,6 +29,11 @@ const FREE_PART_OF_DISK: u64 = 50;
 
 /// Returns the path of the backup, or why there is none.
 pub(crate) fn save(database: &Path) -> Result<PathBuf, String> {
+    save_with_log(database).map_err(|(shown, _)| shown)
+}
+
+/// Returns the path of the backup, or `(user_reason, hermes_log_reason)` when refused.
+pub(super) fn save_with_log(database: &Path) -> Result<PathBuf, (String, String)> {
     let shown = show_path(database);
     if has_connection(database) {
         let reason = format!(
@@ -36,7 +41,7 @@ pub(crate) fn save(database: &Path) -> Result<PathBuf, String> {
              advisory locks. Close all SessionDB handles first."
         );
         error!(target: LOG, "Refusing to raw-copy {shown} for backup: {reason}");
-        return Err(reason);
+        return Err((reason.clone(), reason));
     }
     let time = Local::now().format("%Y%m%d_%H%M%S");
     let name = format!(".malformed-backup-{time}");
@@ -59,14 +64,15 @@ pub(crate) fn save(database: &Path) -> Result<PathBuf, String> {
         );
         return Ok(newest);
     }
-    if let Some(reason) = no_space_for_backup(database) {
-        error!(target: LOG, "Refusing forensic backup of {shown}: {reason}");
-        return Err(reason);
+    if let Some((shown_reason, log_reason)) = no_space_for_backup_with_log(database) {
+        error!(target: LOG, "Refusing forensic backup of {shown}: {log_reason}");
+        return Err((shown_reason, log_reason));
     }
     let unfinished = beside(database, &format!(".backup-staging-{time}"));
     copy_files(database, &unfinished, &backup).map_err(|error| {
         warn!(target: LOG, "Could not back up malformed DB {shown}: {error}");
-        format!("backup copy failed: {error}")
+        let msg = format!("backup copy failed: {error}");
+        (msg.clone(), msg)
     })?;
     remove_old(database);
     Ok(backup)
@@ -237,7 +243,7 @@ impl Space {
     }
 
     /// Why there is not enough space for a backup.
-    fn problem_of_backup(&self, database: &Path) -> Option<String> {
+    fn problem_of_backup_for(&self, database: &Path, bin: &str) -> Option<String> {
         (self.free < self.needed + self.reserve).then(|| {
             format!(
                 "only {}GB free on {}; copying the damaged DB needs {}GB and must leave {}GB headroom. {}",
@@ -245,9 +251,14 @@ impl Space {
                 show_path(folder_of(database)),
                 gigabytes(self.needed),
                 gigabytes(self.reserve),
-                hint(database),
+                hint_for(database, bin),
             )
         })
+    }
+
+    #[cfg(test)]
+    fn problem_of_backup(&self, database: &Path) -> Option<String> {
+        self.problem_of_backup_for(database, "ferrmes")
     }
 
     /// The repair needs one copy, and `SQLite` can need two more while it writes the copy again.
@@ -277,19 +288,31 @@ fn size(database: &Path) -> Result<u64, String> {
     Ok(size)
 }
 
-fn hint(database: &Path) -> String {
+fn hint_for(database: &Path, bin: &str) -> String {
     format!(
-        "Free disk space, then retry (or recover manually with `ferrmes sessions recover --source {} --inspect-only` \
+        "Free disk space, then retry (or recover manually with `{bin} sessions recover --source {} --inspect-only` \
          first).",
         show_path(database)
     )
 }
 
-fn no_space_for_backup(database: &Path) -> Option<String> {
+fn no_space_for_backup_with_log(database: &Path) -> Option<(String, String)> {
     match Space::of(database, "forensic copy") {
-        Ok(space) => space.problem_of_backup(database),
-        Err(reason) => Some(format!("{reason}. {}", hint(database))),
+        Ok(space) => {
+            let shown = space.problem_of_backup_for(database, "ferrmes")?;
+            let log = space.problem_of_backup_for(database, "hermes")?;
+            Some((shown, log))
+        }
+        Err(reason) => Some((
+            format!("{reason}. {}", hint_for(database, "ferrmes")),
+            format!("{reason}. {}", hint_for(database, "hermes")),
+        )),
     }
+}
+
+#[cfg(test)]
+fn no_space_for_backup(database: &Path) -> Option<String> {
+    no_space_for_backup_with_log(database).map(|(shown, _)| shown)
 }
 
 pub(super) fn no_space_for_repair(database: &Path) -> Option<String> {
@@ -297,6 +320,10 @@ pub(super) fn no_space_for_repair(database: &Path) -> Option<String> {
         Ok(space) => space.problem_of_repair(database),
         Err(reason) => Some(reason),
     }
+}
+
+pub(super) fn no_space_for_repair_with_log(database: &Path) -> Option<(String, String)> {
+    no_space_for_repair(database).map(|reason| (reason.clone(), reason))
 }
 
 /// The problems of a backup and of a repair on a disk of another size.

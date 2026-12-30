@@ -158,6 +158,40 @@ const DAMAGED: &str = "FATAL: state.db reported structural corruption (database 
     shadow tables) on a live handle; refusing further writes, automatic reopen, and the close-time WAL checkpoint on \
     this file. Stop the gateway, then run `ferrmes sessions recover --source <state.db> --inspect-only` or restore a \
     snapshot. Unwritten transcripts are diverted to sessions/<id>.jsonl (and the gateway pending_messages spool).";
+/// Exact Hermes log text for `StoreError::ReopenRefused` (`ferrmes-3fk`).
+const DAMAGED_LOG: &str = "FATAL: state.db reported structural corruption (database disk image is malformed outside the FTS \
+    shadow tables) on a live handle; refusing further writes, automatic reopen, and the close-time WAL checkpoint on \
+    this file. Stop the gateway, then run `hermes sessions recover --source <state.db> --inspect-only` or restore a \
+    snapshot. Unwritten transcripts are diverted to sessions/<id>.jsonl (and the gateway pending_messages spool).";
+
+impl StoreError {
+    /// Returns the Hermes-verbatim log message for this error (`ferrmes-3fk`), while `Display`
+    /// renders the ferrmes-branded message for user-facing surfaces.
+    #[must_use]
+    pub fn log_message(&self) -> String {
+        match self {
+            Self::WriteLocked { waited } => format!(
+                "database is locked (another Hermes process held the state.db write lock for over {}s — likely a long \
+                 maintenance operation such as VACUUM, a large WAL checkpoint, or an older pre-update process; the database \
+                 itself is healthy)",
+                waited.as_secs()
+            ),
+            Self::ReopenRefused(prefix, cause) => format!("{prefix}{DAMAGED_LOG} (cause: {cause})"),
+            Self::Damaged(cause) => format!("{DAMAGED_LOG} (cause: {cause})"),
+            Self::LogLost => LOG_LOST_LOG.to_owned(),
+            Self::ClosedByCompression { session, tip } => format!(
+                "the chat `{session}` ended when Hermes made it shorter. The continuation is `{tip}`"
+            ),
+            Self::Json(_) => "state.db has JSON that Hermes cannot read either".to_owned(),
+            Self::ReopenFailed { work, reason } => format!(
+                "state.db connection was closed while a {work} was still in flight (a session-teardown path called close() \
+                 before this worker finished — #94736) and the automatic reopen failed: {}",
+                reason.log_message()
+            ),
+            other => other.to_string(),
+        }
+    }
+}
 
 impl From<rusqlite::Error> for StoreError {
     fn from(error: rusqlite::Error) -> Self {

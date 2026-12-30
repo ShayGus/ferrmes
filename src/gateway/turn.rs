@@ -737,7 +737,8 @@ impl Turn {
                     tracing::error!(
                         target: "agent.chat_completion_helpers",
                         parent: None,
-                        "Streaming failed before delivery: {error}"
+                        "Streaming failed before delivery: {}",
+                        error.log_message()
                     );
                 }
                 let next = self
@@ -822,11 +823,13 @@ impl Turn {
                     ),
                     reason if reason.can_retry() => tracing::error!(
                         target: "agent.conversation_loop",
-                        "API call failed after {tries} retries. {error} | provider={provider} model={model}"
+                        "API call failed after {tries} retries. {} | provider={provider} model={model}",
+                        error.log_message()
                     ),
                     _ => tracing::error!(
                         target: "agent.conversation_loop",
-                        "Non-retryable client error: {error}"
+                        "Non-retryable client error: {}",
+                        error.log_message()
                     ),
                 }
                 self.recovery.show_trail(last_line(&error, route, tries));

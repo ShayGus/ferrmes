@@ -107,7 +107,7 @@ fn bash() -> io::Result<OsString> {
         .chain([PathBuf::from("/nix/var/nix/profiles/default/bin")]);
     dirs.map(|p|p.join("bash")).chain(std::env::var_os("SHELL").map(PathBuf::from).filter(|p|p.ends_with("bash")))
         .find(|p|p.is_file() && access(p.as_path(), Access::EXEC_OK).is_ok())
-        .map(PathBuf::into_os_string).ok_or_else(||io::Error::other("No shell found. ferrmes needs bash (Git for Windows on Windows). Run `hermes pm install` or reinstall the bundle."))
+        .map(PathBuf::into_os_string).ok_or_else(||io::Error::other("No shell found. Hermes needs bash (Git for Windows on Windows). Run `hermes pm install` or reinstall the bundle."))
 }
 
 async fn execute(

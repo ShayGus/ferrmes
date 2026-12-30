@@ -97,8 +97,8 @@ enum Decision {
 impl Decision {
     /// Nobody serves the profile now, so the log of the profile says why. The line is from Hermes (MIT, see
     /// test-kit/HERMES-LICENSE).
-    fn refuse(message: String, exit_code: u8) -> Self {
-        tracing::warn!(target: "hermes_cli.gateway", "gateway run refused (exit {exit_code}): {message}");
+    fn refuse_split(message: String, log_message: &str, exit_code: u8) -> Self {
+        tracing::warn!(target: "hermes_cli.gateway", "gateway run refused (exit {exit_code}): {log_message}");
         Self::Decline(Declined { message, exit_code })
     }
 }
@@ -314,9 +314,13 @@ impl Host {
                 exit_code: if self.is_supervised { TRY_AGAIN } else { 0 },
             }),
             Answer::DoesNotServe(first) if first.profiles.is_none() => {
-                Decision::refuse(first.does_not_answer(profile), TRY_AGAIN)
+                let (shown, log) = first.does_not_answer_with_log(profile);
+                Decision::refuse_split(shown, &log, TRY_AGAIN)
             }
-            Answer::DoesNotServe(first) => Decision::refuse(first.will_not_serve(profile), NEVER),
+            Answer::DoesNotServe(first) => {
+                let (shown, log) = first.will_not_serve_with_log(profile);
+                Decision::refuse_split(shown, &log, NEVER)
+            }
         }
     }
 
@@ -335,21 +339,22 @@ impl Host {
         });
         let ask = |other: &FirstGateway| {
             if other.profiles.is_none() {
-                return Some(other.does_not_answer(profile));
+                return Some(other.does_not_answer_with_log(profile));
             }
             other.serves(profile).then(|| {
-                format!(
+                let text = format!(
                     "The host gateway still serves profile '{profile}'; gateway.standalone is not live yet. Wait \
                      for the host gateway to rescan (<=30s), or send the rescan-profiles control verb to the host \
                      gateway before starting this profile's gateway."
-                )
+                );
+                (text.clone(), text)
             })
         };
         let problem = first
             .and_then(ask)
             .or_else(|| others.into_iter().find_map(|other| ask(&other)));
-        if let Some(message) = problem {
-            return Some(Decision::refuse(message, TRY_AGAIN));
+        if let Some((message, log_message)) = problem {
+            return Some(Decision::refuse_split(message, &log_message, TRY_AGAIN));
         }
         tracing::info!(
             target: "gateway.host_attach",
@@ -834,30 +839,36 @@ impl FirstGateway {
         )
     }
 
-    fn does_not_answer(&self, profile: &str) -> String {
-        format!(
-            "⏳ A gateway already owns this host and has not published its served set yet.\n   \
-             {}\n   \
-             Whether it will serve profile '{profile}' is unknown, so starting a second gateway\n   \
-             now could double-bind this profile's platforms. Nothing was started; this is a\n   \
-             transient state and a service supervisor will retry.\n   \
-             Take the host over (only from the home that launched it):  ferrmes gateway run --replace\n   \
-             Start anyway:  ferrmes gateway run --force",
-            self.describe()
-        )
+    fn does_not_answer_with_log(&self, profile: &str) -> (String, String) {
+        let desc = self.describe();
+        let build = |bin: &str| {
+            format!(
+                "⏳ A gateway already owns this host and has not published its served set yet.\n   \
+                 {desc}\n   \
+                 Whether it will serve profile '{profile}' is unknown, so starting a second gateway\n   \
+                 now could double-bind this profile's platforms. Nothing was started; this is a\n   \
+                 transient state and a service supervisor will retry.\n   \
+                 Take the host over (only from the home that launched it):  {bin} gateway run --replace\n   \
+                 Start anyway:  {bin} gateway run --force"
+            )
+        };
+        (build("ferrmes"), build("hermes"))
     }
 
-    fn will_not_serve(&self, profile: &str) -> String {
-        format!(
-            "❌ A gateway already owns this host and will not serve profile '{profile}'.\n   \
-             {}\n   \
-             Exactly one gateway per host serves every profile, so starting a second one\n   \
-             would double-bind this profile's platforms.\n   \
-             Fold this profile into it:   hermes gateway migrate --multiplex\n   \
-             Or start one anyway:         ferrmes gateway run --force\n   \
-             (--replace only replaces an owner that serves this profile, so it would not take this one over.)",
-            self.describe()
-        )
+    fn will_not_serve_with_log(&self, profile: &str) -> (String, String) {
+        let desc = self.describe();
+        let build = |bin: &str| {
+            format!(
+                "❌ A gateway already owns this host and will not serve profile '{profile}'.\n   \
+                 {desc}\n   \
+                 Exactly one gateway per host serves every profile, so starting a second one\n   \
+                 would double-bind this profile's platforms.\n   \
+                 Fold this profile into it:   hermes gateway migrate --multiplex\n   \
+                 Or start one anyway:         {bin} gateway run --force\n   \
+                 (--replace only replaces an owner that serves this profile, so it would not take this one over.)"
+            )
+        };
+        (build("ferrmes"), build("hermes"))
     }
 }
 

@@ -163,11 +163,11 @@ impl PlatformLock {
             };
             holder = new_holder;
         }
-        let (message, own) = profiles.conflict(&holder, desc);
+        let (message, log_message, own) = profiles.conflict_with_log(&holder, desc);
         if own {
-            warn!(target:crate::channel::LOG,"[{name}] {message}");
+            warn!(target:crate::channel::LOG,"[{name}] {log_message}");
         } else {
-            tracing::error!(target:crate::channel::LOG,"[{name}] {message}");
+            tracing::error!(target:crate::channel::LOG,"[{name}] {log_message}");
         }
         Err(fatal(resource.code, message))
     }
@@ -310,15 +310,24 @@ impl LockProfiles {
     /// the same home can still be releasing the channel during shutdown.
     #[must_use]
     pub fn conflict(&self, existing: &Value, desc: &str) -> (String, bool) {
+        let (shown, _, own) = self.conflict_with_log(existing, desc);
+        (shown, own)
+    }
+
+    /// Returns `(user_message, hermes_log_message, is_same_home)` so log lines keep Hermes parity
+    /// (`ferrmes-3fk`) while user-facing errors use ferrmes branding.
+    #[must_use]
+    pub(crate) fn conflict_with_log(&self, existing: &Value, desc: &str) -> (String, String, bool) {
         let pid = owner_pid(existing).map_or_else(String::new, |p| format!(" (PID {p})"));
         let owner_home = self.owner_home(existing);
         if owner_home.is_some() && owner_home == self.launch {
-            return (
-                format!(
-                    "{desc} is still held by another process of this ferrmes home{pid}, usually the previous gateway shutting down; retrying until it is released."
-                ),
-                true,
+            let shown = format!(
+                "{desc} is still held by another process of this ferrmes home{pid}, usually the previous gateway shutting down; retrying until it is released."
             );
+            let log = format!(
+                "{desc} is still held by another process of this Hermes home{pid}, usually the previous gateway shutting down; retrying until it is released."
+            );
+            return (shown, log, true);
         }
         let profile = self.owner(existing, owner_home.as_deref());
         let text = match profile {
@@ -327,7 +336,7 @@ impl LockProfiles {
             ),
             None => format!("{desc} already in use{pid}. Stop the other gateway first."),
         };
-        (text, false)
+        (text.clone(), text, false)
     }
 }
 

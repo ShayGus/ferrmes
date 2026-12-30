@@ -32,7 +32,7 @@ BROKEN = [(start + "Your settings file (<root>/home/config.yaml) has a formattin
                ("", " Details: expected ',' or ']', but got '<stream end>'\n"),
                ("⚠️  hermes config: ", "\n    Details: expected ',' or ']', but got '<stream end>'\n"))]
 # ferrmes has no `hermes pm`. Its texts name what a user of ferrmes can do.
-REPAIR = [("Run hermes pm repair, then", "Install the plugin again with `hermes plugins install --force`, then")]
+REPAIR = [("Run hermes pm repair, then", "Install the plugin again with `ferrmes plugins install --force`, then")]
 RESOLVE = [("Run `hermes pm install` to resolve dependencies, then retry.", "To try again, install the plugin with --force.")]
 WAY_OUT = [("run `hermes pm repair`", "to start without the packages of the plugins, move the folder "
             "<root>/home/installs/<installation> away")]

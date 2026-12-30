@@ -488,6 +488,11 @@ fn approval_descriptions_and_plugin_install_texts_have_zero_brand_leaks() {
             .contains("was removed from the ferrmes plugin catalog and is blocked from "),
         "plugins_cmd_catalog.py missing branded removal notice"
     );
+    assert!(
+        include_str!("../crates/plugin-library/own/hermes_cli/plugins_activation.py")
+            .contains("`ferrmes plugins install --force`"),
+        "plugins_activation.py missing branded install hint"
+    );
 }
 
 fn collect_non_log_strings(v: &Value, out: &mut Vec<String>) {

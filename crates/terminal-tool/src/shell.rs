@@ -59,6 +59,8 @@ const QUIET: Timespec = Timespec {
 
 const NO_SHELL: &str = "No shell found. ferrmes needs bash (Git for Windows on Windows). \
      Run `hermes pm install` or reinstall the bundle.";
+const NO_SHELL_LOG: &str = "No shell found. Hermes needs bash (Git for Windows on Windows). \
+     Run `hermes pm install` or reinstall the bundle.";
 
 static EXPORTED_NAME: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(r"(?m)^(?:declare -[A-Za-z-]+|export) ([A-Za-z_][A-Za-z0-9_]*)").ok()
@@ -335,19 +337,32 @@ impl Shell {
     }
 
     fn start_without_profile(&self, facts: &CallFacts<'_>, error: &str) -> Start {
+        let log_error = if error == NO_SHELL {
+            NO_SHELL_LOG
+        } else {
+            error
+        };
         let probe = Launch::probe("true");
         let id = &self.id;
         let detail = match self.run_quietly(facts, probe, &PLAIN_SHELL_LIMIT.into()) {
             Ok(outcome) if outcome.code == 0 => {
                 tracing::warn!(
                     target: loggers::ENVIRONMENT,
-                    "init_session failed (session={id}): {error} — \
+                    "init_session failed (session={id}): {log_error} — \
                      login bash unusable; falling back to non-login bash -c"
                 );
                 return Start::Plain;
             }
-            Ok(_) => python_strip(error).to_owned(),
-            Err(probe) => format!("{error}; non-login probe: {probe}"),
+            Ok(_) => python_strip(log_error).to_owned(),
+            Err(probe) => {
+                let probe_text = probe.to_string();
+                let log_probe = if probe_text == NO_SHELL {
+                    NO_SHELL_LOG
+                } else {
+                    probe_text.as_str()
+                };
+                format!("{log_error}; non-login probe: {log_probe}")
+            }
         };
         tracing::warn!(
             target: loggers::ENVIRONMENT,

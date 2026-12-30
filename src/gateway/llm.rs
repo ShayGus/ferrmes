@@ -660,12 +660,13 @@ impl LlmError {
             "no address associated with hostname",
             "network is unreachable",
         ];
+        const NO_NETWORK_USER: &str = "ferrmes can't reach the model provider. You may be offline. Check your internet connection and \
+            try again.";
         let causes = with_causes(error).to_lowercase();
         let (is_timeout, was_connected) = (error.is_timeout(), !error.is_connect());
         Self::Unanswered {
             reason: if NO_NETWORK.iter().any(|words| causes.contains(words)) {
-                "ferrmes can't reach the model provider. You may be offline. Check your internet connection and \
-                 try again."
+                NO_NETWORK_USER
             } else if is_timeout && was_connected {
                 Break::Silent.text()
             } else if is_timeout {
@@ -677,6 +678,21 @@ impl LlmError {
             was_connected: is_timeout && was_connected,
             is_timeout,
         }
+    }
+
+    /// Returns the Hermes-verbatim log message (`ferrmes-3fk`), while `Display` renders the
+    /// ferrmes-branded user-facing message.
+    pub(super) fn log_message(&self) -> String {
+        const NO_NETWORK_USER: &str = "ferrmes can't reach the model provider. You may be offline. Check your internet connection and \
+            try again.";
+        const NO_NETWORK_LOG: &str = "Hermes can't reach the model provider. You may be offline. Check your internet connection and \
+            try again.";
+        if let Self::Unanswered { reason, .. } = self
+            && *reason == NO_NETWORK_USER
+        {
+            return NO_NETWORK_LOG.to_owned();
+        }
+        self.to_string()
     }
 
     /// `error` came during an answer.
