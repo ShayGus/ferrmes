@@ -167,5 +167,17 @@
      {"text": null, "calls": [["terminal", "{\"command\": \"echo 1\"}"]]},
      {"text": null},
      {"text": "It says 1."}],
-   "do": [{"ask": "One?"}, {"until_done": true}, {"result": true}]}
+   "do": [{"ask": "One?"}, {"until_done": true}, {"result": true}]},
+  {"name": "a model decides about the commands",
+   "config": {"approvals": {"mode": "smart"}},
+   "files": {"work/a/1.txt": "1\n", "work/b/1.txt": "1\n", "work/c/1.txt": "1\n"},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf a\"}"]]},
+     {"text": "APPROVE", "side": true},
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf b\"}"]]},
+     {"text": "DENY", "side": true},
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf c\"}"]]},
+     {"text": "ESCALATE", "side": true},
+     {"text": "Done."}],
+   "do": [{"ask": "Remove them"}, {"wait_for": "approval.request"}, {"respond": {"choice": "once"}}, {"wait_for": "approval.request"}, {"respond": {"choice": "deny"}}, {"until_done": true}, {"result": true}]}
 ]

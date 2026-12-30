@@ -97,11 +97,13 @@ class FakeLLM:
     def reply(self, body):
         with self.lock:
             # A request without tools is a side job of Hermes (a session title, for example). It must not use up the script.
-            if not body.get("tools"):
+            # A reply with `side` is for such a request, so the script gives it.
+            n = len(self.requests)
+            if not body.get("tools") and not (n < len(self.replies) and self.replies[n].get("side")):
                 self.extra.append(body)
                 return {"text": "Side answer", "n": 0}
             self.requests.append(body)
-            n = len(self.requests)
+            n += 1
             r = self.replies[n - 1] if n <= len(self.replies) else {"text": "NO MORE REPLIES IN THE SCRIPT"}
             return {**r, "n": n}
 
