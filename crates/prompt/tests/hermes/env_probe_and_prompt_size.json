@@ -1,0 +1,83 @@
+{
+  "_notice": "Recorded from NousResearch/hermes-agent v1.0.8 (MIT License, see test-kit/HERMES-LICENSE).",
+  "env_probe_cases": [
+    {
+      "name": "clean",
+      "python3_version": "3.13.3",
+      "python_version": null,
+      "python3_has_pip": true,
+      "pip_bound_to": "3.13",
+      "python3_pep668": false,
+      "has_uv": false,
+      "output": ""
+    },
+    {
+      "name": "pep668_with_uv_clean",
+      "python3_version": "3.12.4",
+      "python_version": null,
+      "python3_has_pip": true,
+      "pip_bound_to": "3.12",
+      "python3_pep668": true,
+      "has_uv": true,
+      "output": ""
+    },
+    {
+      "name": "allen_mismatch",
+      "python3_version": "3.11.15",
+      "python_version": null,
+      "python3_has_pip": false,
+      "pip_bound_to": "3.12",
+      "python3_pep668": true,
+      "has_uv": false,
+      "output": "Python toolchain: python3=3.11.15 (no pip module), python=missing (use python3), pip→python3.12 (mismatch), PEP 668=yes (use venv or uv)."
+    },
+    {
+      "name": "no_python3_no_pip",
+      "python3_version": null,
+      "python_version": null,
+      "python3_has_pip": false,
+      "pip_bound_to": null,
+      "python3_pep668": false,
+      "has_uv": false,
+      "output": "Python toolchain: python3=missing, pip=missing."
+    },
+    {
+      "name": "py3_no_pip_with_uv",
+      "python3_version": "3.12.0",
+      "python_version": "3.10.0",
+      "python3_has_pip": false,
+      "pip_bound_to": "3.12",
+      "python3_pep668": true,
+      "has_uv": true,
+      "output": "Python toolchain: python3=3.12.0 (no pip module), python=3.10.0, pip→python3.12, PEP 668=yes (use venv or uv), uv=installed."
+    },
+    {
+      "name": "pep668_no_uv",
+      "python3_version": "3.12.4",
+      "python_version": "3.12.4",
+      "python3_has_pip": true,
+      "pip_bound_to": "3.12",
+      "python3_pep668": true,
+      "has_uv": false,
+      "output": "Python toolchain: python3=3.12.4, PEP 668=yes (use venv or uv)."
+    }
+  ],
+  "prompt_size_tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read_file",
+        "description": "Read a file."
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "terminal",
+        "description": "Run a shell command."
+      }
+    }
+  ],
+  "prompt_size_rendered": "Prompt-size breakdown (platform=cli, model=anthropic/claude-sonnet-4.5)\n\n  System prompt total :    2,480 B  (2.4 KB, 2,450 chars)\n\n  Major blocks:\n    skills index       :        0 B  (0.0 KB)\n    memory             :        0 B  (0.0 KB)\n    user profile       :        0 B  (0.0 KB)\n\n  Prompt tiers:\n    stable (identity/guidance/skills)   :    1,820 B  (1.8 KB)\n    context (AGENTS.md/cwd files)       :      200 B  (0.2 KB)\n    volatile (memory/profile/timestamp) :      456 B  (0.4 KB)\n\n  Tool schemas         :      183 B  (0.2 KB, 2 tools)\n\n  Toolsets by size (tool-schema JSON, largest first):\n    toolset                tools      schema\n    terminal                   1        93 B  (0.1 KB)\n    file                       1        86 B  (0.1 KB)",
+  "surface_switch_cli_to_tui": "[System: This conversation is now being answered on a different interface: tui — any earlier interface guidance in this conversation is superseded — follow the guidance below for formatting, file delivery and any interface-specific capability.]\nYou are in the Hermes terminal UI (TUI). Files: there is no attachment channel and MEDIA:/path tags are NOT intercepted here (they print as literal text) — deliver a file by stating its absolute path or URL in plain text."
+}

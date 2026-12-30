@@ -23,11 +23,12 @@ pub struct ShownMessage {
     pub is_archived: bool,
 }
 
-/// When Hermes makes a chat shorter, it copies the last messages. A person sees only the newest copy.
+/// When Hermes makes a chat shorter, it copies the last messages. A person sees only the copy that the model gets, or
+/// else the newest one. A change of a tool result leaves the full text in a copy that is newer than the message.
 const SHOWN: &str = "SELECT * FROM messages AS message WHERE session_id = ? AND (active = 1 OR (compacted = 1 AND NOT EXISTS (
          SELECT 1 FROM messages AS copy
-         WHERE copy.session_id = message.session_id AND copy.id > message.id
-             AND (copy.active = 1 OR copy.compacted = 1)
+         WHERE copy.session_id = message.session_id
+             AND (copy.active = 1 OR (copy.compacted = 1 AND copy.id > message.id))
              AND (copy.message_uid = message.message_uid OR copy.display_identity = message.display_identity)
      ))) ORDER BY id";
 pub(super) const ACTIVE: &str =

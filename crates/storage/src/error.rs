@@ -1,6 +1,6 @@
 use std::{io, path::PathBuf, time::Duration};
 
-use ferrmes_types::{JsonError, SessionId};
+use ferrmes_types::{JsonError, MessageId, SessionId};
 use rusqlite::{ErrorCode, ffi};
 use rustix::io::Errno;
 
@@ -70,10 +70,18 @@ pub enum StoreError {
     Ledgered(String),
     #[error("another program works on the chat `{0}`")]
     InUse(SessionId),
+    /// The gateway ended in the middle of a turn of the chat, and nobody knows what this turn did.
+    #[error("unknown_execution")]
+    LostTurn,
+    /// Nobody has to say what happens with this turn, or it has another number.
+    #[error("stale_generation")]
+    NotLost,
     #[error("a whole number as content must fit into 64 bits with a sign")]
     ContentIntegerOutOfRange,
     #[error("an id or a provider text has half of a surrogate pair, and the file cannot keep it")]
     HalfCharacter,
+    #[error("row {} no longer holds the pruned tool message", .0.get())]
+    RowMoved(MessageId),
     #[error("a skipped batch message has no row address")]
     MissingBatchAddress,
     #[error("a session counter is not an integer")]

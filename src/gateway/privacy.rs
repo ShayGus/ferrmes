@@ -29,13 +29,7 @@ pub(super) fn close(home: &Path, folder: &Path, variable: impl Fn(&str) -> Optio
     let number = |name| variable(name).and_then(|value| value.parse().ok());
     let (user, group) = (number("HERMES_UID"), number("HERMES_GID"));
     let wanted = variable("HERMES_HOME_MODE").filter(|mode| !mode.trim().is_empty());
-    let is_shared = || {
-        ["HERMES_CONTAINER", "HERMES_SKIP_CHMOD"]
-            .into_iter()
-            .any(|name| variable(name).is_some_and(|value| !value.is_empty()))
-            || is_container(&variable)
-    };
-    if wanted.is_some() || !is_shared() {
+    if wanted.is_some() || !is_shared(&variable) {
         let mode = wanted
             .and_then(|mode| {
                 let digits = mode.trim().trim_start_matches("0o");
@@ -47,6 +41,14 @@ pub(super) fn close(home: &Path, folder: &Path, variable: impl Fn(&str) -> Optio
     if user.is_some() || group.is_some() {
         chown(folder, user, group).ok();
     }
+}
+
+/// Whether the owner of a container chooses the rights of the files.
+pub(super) fn is_shared(variable: impl Fn(&str) -> Option<String>) -> bool {
+    ["HERMES_CONTAINER", "HERMES_SKIP_CHMOD"]
+        .into_iter()
+        .any(|name| variable(name).is_some_and(|value| !value.is_empty()))
+        || is_container(&variable)
 }
 
 /// Whether a package manager such as Nix owns this home.
@@ -69,7 +71,7 @@ pub(super) fn is_managed(home: &Path, variable: impl Fn(&str) -> Option<String>)
 }
 
 /// Looks for the same signs of a container as Hermes.
-fn is_container(variable: impl Fn(&str) -> Option<String>) -> bool {
+pub(super) fn is_container(variable: impl Fn(&str) -> Option<String>) -> bool {
     const RUNTIMES: [&str; 3] = ["kubepods", "containerd", "crio"];
     let names_runtime = |text: &str| RUNTIMES.iter().any(|name| text.contains(name));
     let read = |path| fs::read_to_string(path).unwrap_or_default();

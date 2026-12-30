@@ -4,7 +4,7 @@ use std::{collections::BTreeSet, ops::Range, sync::LazyLock};
 
 use super::{Prefixes, is_only_a_name, joined, matches};
 use crate::{
-    mask::mask,
+    mask::Hide,
     pattern::{Flags, Pattern, Result, anywhere},
 };
 
@@ -86,7 +86,7 @@ fn end_of_command(text: &str, at: usize, sign: char) -> Result<Option<usize>> {
 }
 
 /// Hides each key that has noise in it.
-pub(super) fn redact(prefixes: &Prefixes, text: String) -> Result<String> {
+pub(super) fn redact(prefixes: &Prefixes, text: String, hide: Hide<'_>) -> Result<String> {
     if !text.contains(|sign| is_noise(sign) || sign == '\u{9b}') {
         return Ok(text);
     }
@@ -109,7 +109,7 @@ pub(super) fn redact(prefixes: &Prefixes, text: String) -> Result<String> {
     for place in joined(all) {
         if starts.range(place.clone()).next().is_some() {
             changed.push_str(&text[end..place.start]);
-            changed.push_str(&mask(&clean.part(&text, place.clone())));
+            changed.push_str(&hide.hide(&clean.part(&text, place.clone())));
             end = place.end;
         }
     }

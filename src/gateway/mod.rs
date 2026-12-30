@@ -3,11 +3,13 @@
 //! One gateway serves one home. [`run`] takes the home, opens the control socket and the WebSocket,
 //! and serves chats until a signal comes or, if a client started it, until nobody uses it.
 
+mod agent;
 #[cfg(test)]
 mod bridge;
 mod command;
 mod config;
 mod control;
+mod dialect;
 mod disk;
 mod home;
 mod host;
@@ -25,6 +27,7 @@ mod plugins;
 mod privacy;
 mod profiles;
 mod python_gate;
+mod reasoning;
 mod recovery;
 mod repetition;
 mod rpc;
@@ -39,6 +42,7 @@ mod takeover;
 mod text;
 mod thoughts;
 mod tickets;
+mod tool_calls;
 mod turn;
 mod usage;
 mod wire;
@@ -53,8 +57,9 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use ferrmes_storage::{LocalChat, Store, StoreOptions};
-use ferrmes_types::{Session as SavedSession, Source};
+use ferrmes_approval::reconcile_prompts_at_boot;
+use ferrmes_storage::{LocalChat, LostTurn, Reader, Store, StoreOptions};
+use ferrmes_types::{Session as SavedSession, Source, Timestamp};
 use serde_json::Value;
 use tokio::{
     net::TcpListener,
@@ -67,6 +72,7 @@ use tracing::level_filters::LevelFilter;
 
 use crate::logging::Log;
 
+pub(crate) use agent::prompt_size;
 pub(crate) use command::{CommandHome, start_log};
 pub(crate) use home::{HomeSources, root_of};
 pub(crate) use host::Manner;
@@ -76,11 +82,12 @@ pub use plugins::end_gateway;
 pub(crate) use plugins::program_folder;
 pub(crate) use profiles::Profiles;
 
+use agent::{Agent, ChatAgent, Start};
 use config::{Config, ConfigError, Environment};
 use control::{ControlError, ControlSocket};
 use home::{HomeError, ProfileHome};
 use host::{Declined, Host, HostRole};
-use ids::{InstanceId, ProfileId, SessionId, random_hex};
+use ids::{Epoch, Generation, InstanceId, ProfileId, Revision, SessionId, random_hex};
 use llm::LlmClient;
 use loop_guard::LoopGuard;
 use ownership::{Ownership, OwnershipError, RuntimeStatus, SessionStore};
@@ -168,6 +175,8 @@ enum Problem {
     Signals(#[source] io::Error),
     #[error("cannot prepare the connection to model servers")]
     Llm(#[from] reqwest::Error),
+    #[error("cannot prepare the tools")]
+    Tools(#[source] ferrmes_tools::RegistryError),
 }
 
 impl GatewayError {
@@ -198,6 +207,7 @@ impl GatewayError {
 /// Who this gateway is. It does not change while it runs.
 struct Identity {
     instance_id: InstanceId,
+    epoch: Epoch,
     profile_id: ProfileId,
     profile_name: String,
     /// The name of the person for the chats: `uid:` and the number of the user.
@@ -208,9 +218,10 @@ struct Identity {
 }
 
 impl Identity {
-    fn new(home: &ProfileHome) -> Self {
+    fn new(home: &ProfileHome, instance_id: InstanceId, epoch: Epoch) -> Self {
         Self {
-            instance_id: random_hex().into(),
+            instance_id,
+            epoch,
             profile_id: home.id().clone(),
             profile_name: home.name().to_owned(),
             user: format!("uid:{}", rustix::process::getuid().as_raw()),
@@ -290,6 +301,7 @@ struct Gateway {
     host: String,
     tickets: Tickets,
     llm: Arc<LlmClient>,
+    agent: Arc<Agent>,
     storage: Arc<Storage>,
     sessions: Mutex<HashMap<SessionId, Arc<Session>>>,
     /// Two requests with the same name must not both make their chat.
@@ -329,6 +341,14 @@ pub(crate) async fn run(
         .map_err(|problem| GatewayError { problem, home })
 }
 
+/// The settings, and the mistake if the file has one. Then there are no settings.
+async fn read_config(home: &ProfileHome) -> (Config, Option<ConfigError>) {
+    match Config::read(home.path()).await {
+        Ok(config) => (config, None),
+        Err(mistake) => (Config::without_files(), Some(mistake)),
+    }
+}
+
 async fn serve(
     sources: HomeSources,
     level_of_stderr: LevelFilter,
@@ -339,10 +359,7 @@ async fn serve(
     let home = tokio::task::spawn_blocking(move || ProfileHome::open(sources))
         .await
         .map_err(Problem::HomeTask)??;
-    let (config, mistake) = match Config::read(home.path()).await {
-        Ok(config) => (config, None),
-        Err(mistake) => (Config::without_files(), Some(mistake)),
-    };
+    let (config, mistake) = read_config(&home).await;
     let is_managed = privacy::is_managed(home.path(), |name| env::var(name).ok());
     plugins::live_settings().read_before_the_log(home.path());
     let mut log = Log::start(home.path(), is_managed, config.log(), level_of_stderr);
@@ -406,15 +423,19 @@ async fn serve(
     }
     reads.at(Moment::Runtime).await;
     let storage = open_storage(&home, &config, &ownership).await?;
+    let (instance_id, epoch) = begin_epoch(&storage, &home).await?;
+    let agent = Agent::new(home.path()).map_err(Problem::Tools)?;
+    agent.warm_up();
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
         supervisor,
-        identity: Arc::new(Identity::new(&home)),
+        identity: Arc::new(Identity::new(&home, instance_id, epoch)),
         ownership,
         home,
         host: address,
         tickets: Tickets::default(),
         llm,
+        agent: Arc::new(agent),
         storage: Arc::new(storage),
         sessions: Mutex::default(),
         creates: tokio::sync::Mutex::default(),
@@ -516,6 +537,39 @@ async fn open_storage(
     })?;
     ownership.announce_the_session_store(SessionStore::Ok);
     Ok(storage)
+}
+
+/// Counts this start in the file. The questions of an earlier run are void from now on.
+///
+/// Hermes: `register_runtime_authority` and `restore_session_prompts`.
+async fn begin_epoch(
+    storage: &Storage,
+    home: &ProfileHome,
+) -> Result<(InstanceId, Epoch), Problem> {
+    let id = random_hex();
+    let instance_id = InstanceId::from(id.clone());
+    let epoch = storage.write(move |store| store.begin_epoch(&id)).await;
+    let epoch = epoch.map_err(|source| Problem::Storage {
+        path: home.path().join("state.db"),
+        source,
+    })?;
+    let voids = async {
+        let records = storage.read(Reader::all_prompts).await?;
+        let now = Timestamp::now().as_secs_f64();
+        for (chat, saved) in records {
+            if let Some(record) = reconcile_prompts_at_boot(&saved, epoch, now) {
+                storage
+                    .write(move |store| store.save_prompts(&chat, &record))
+                    .await?;
+            }
+        }
+        Ok::<_, StorageError>(())
+    };
+    voids
+        .await
+        .unwrap_or_else(|problem| session::warn_unsaved(&problem));
+    session::warn_about_lost_turns(storage, &home.id().to_string()).await;
+    Ok((instance_id, epoch.into()))
 }
 
 /// Looks at the other gateways of this user. That can take seconds.
@@ -645,6 +699,7 @@ impl Gateway {
         if let Some(role) = &mut role {
             role.serve(self.home.name());
         }
+        session::finish_old_closes(&self.storage).await;
         let server = server::start(Arc::clone(&self), Arc::clone(&plugins), listener);
         crate::startup_watchdog::disarm();
         let (ready, is_ready) = oneshot::channel();
@@ -887,10 +942,13 @@ impl Gateway {
     async fn open_saved_session(&self, id: &SessionId) -> Result<Arc<Session>, Refusal> {
         let saved_id = id.to_string().try_into().map_err(|_| Refusal::NotFound)?;
         let is_open = self.session(id).is_ok();
-        let found = self
-            .storage
-            .read(move |reader| reader.open_local(&saved_id))
-            .await?;
+        let read = move |reader: &Reader| {
+            Ok((
+                reader.open_local(&saved_id)?,
+                reader.lost_turns(Some(&saved_id))?,
+            ))
+        };
+        let (found, lost) = self.storage.read(read).await?;
         let (parts, receipt, lineage) = match found {
             LocalChat::Gone => {
                 // Another program can remove a chat that is open here.
@@ -908,7 +966,7 @@ impl Gateway {
                 lineage,
             } => (parts, receipt, lineage),
         };
-        self.add_saved_session(parts, receipt, lineage).await
+        self.add_saved_session(parts, receipt, lineage, lost).await
     }
 
     /// Adds a chat that is in the file, with all its parts and the open record read in the same transaction.
@@ -917,6 +975,7 @@ impl Gateway {
         mut parts: Vec<SavedSession>,
         receipt: Option<String>,
         lineage: Option<&'static str>,
+        lost: Vec<LostTurn>,
     ) -> Result<Arc<Session>, Refusal> {
         let newest = parts.last().ok_or(Refusal::Unavailable)?;
         // Hermes goes on in another chat after this end; ferrmes does not open shortened chats yet.
@@ -964,6 +1023,13 @@ impl Gateway {
                 .map_err(|error| error.to_string()),
             Err(error) => Err(error.to_string()),
         };
+        let cwd = cwd.or_else(home_of_the_person);
+        let policy = receipt.and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        let policy = policy.and_then(|mut receipt| Some(receipt.get_mut("policy")?.take()));
+        let start = Start::Saved(policy.unwrap_or_default());
+        let agent = self.chat_agent(session.id.clone(), &source, cwd.clone(), start);
+        // Nobody asks for tools, so there is nothing to refuse.
+        let agent = agent.await.ok();
         let about = About {
             id: session.id.to_string().into(),
             saved_id: session.id,
@@ -976,10 +1042,29 @@ impl Gateway {
             gateway: Arc::clone(&self.identity),
             owner,
             source,
-            cwd: cwd.or_else(home_of_the_person),
+            cwd,
             route,
+            agent,
         };
-        Ok(self.add_session(about, session.generation, session.revision))
+        let turns = (session.generation.into(), session.revision.into());
+        Ok(self.add_session(about, turns, lost))
+    }
+
+    /// The tools of a chat. The error says why it cannot have the ones that the client wants.
+    async fn chat_agent(
+        &self,
+        chat: ferrmes_types::SessionId,
+        source: &str,
+        cwd: Option<String>,
+        start: Start,
+    ) -> Result<Arc<ChatAgent>, String> {
+        let (agent, source) = (Arc::clone(&self.agent), source.to_owned());
+        let cwd = cwd.map(PathBuf::from);
+        let new = move || ChatAgent::new(agent, chat, &source, cwd, start);
+        match tokio::task::spawn_blocking(new).await {
+            Ok(agent) => Ok(Arc::new(agent?)),
+            Err(problem) => Err(problem.to_string()),
+        }
     }
 
     fn is_first_refusal(&self, method: &str) -> bool {
@@ -1012,12 +1097,18 @@ impl Gateway {
     }
 
     /// Adds a chat, or returns the chat that has the same name.
-    fn add_session(&self, about: About, generation: i64, revision: i64) -> Arc<Session> {
+    fn add_session(
+        &self,
+        about: About,
+        turns: (Generation, Revision),
+        lost: Vec<LostTurn>,
+    ) -> Arc<Session> {
         let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         let session = sessions.entry(about.id.clone()).or_insert_with(|| {
             Arc::new(Session::new(
                 about,
-                (generation.into(), revision.into()),
+                turns,
+                lost,
                 Arc::clone(&self.storage),
                 self.drain.clone(),
                 Arc::clone(&self.halt),
@@ -1121,7 +1212,13 @@ impl Gateway {
             tokio::select! {
                 () = self.used.notified() => {}
                 () = tokio::time::sleep(window) => {
-                    if self.connections.is_empty() && self.turns.is_empty() && !self.tickets.any_open() {
+                    // As in Hermes, a message that waits behind a lost turn holds the gateway. The lost turn does not.
+                    let has_queue = || self.sessions().iter().any(|session| session.has_queue());
+                    if self.connections.is_empty()
+                        && self.turns.is_empty()
+                        && !self.tickets.any_open()
+                        && !has_queue()
+                    {
                         return window;
                     }
                 }
@@ -1428,6 +1525,23 @@ fn missing_binding(receipt: &Value) -> Option<String> {
 /// enforces every Hermes `restore_policy` check on receipts created by Hermes v1.0.8.
 pub(super) const UNFROZEN_POLICY_KEY: &str = "ferrmes_unfrozen";
 
+/// Whether ferrmes wrote this `policy`. Beside the marker, it can have what [`Launch::to_policy`](agent::Launch) keeps.
+fn is_own_policy(policy: &serde_json::Map<String, Value>) -> bool {
+    let is_object = |value: &Value| {
+        let text = value.as_str();
+        text.is_some_and(|text| serde_json::from_str::<serde_json::Map<_, Value>>(text).is_ok())
+    };
+    policy.get(UNFROZEN_POLICY_KEY) == Some(&Value::Bool(true))
+        && policy.iter().all(|(name, value)| match name.as_str() {
+            UNFROZEN_POLICY_KEY | "coding_posture" => value.is_boolean(),
+            "config_json" | "request_json" => is_object(value),
+            "toolsets" => value
+                .as_array()
+                .is_some_and(|names| names.iter().all(Value::is_string)),
+            _ => false,
+        })
+}
+
 /// Checks `policy` in the exact order and wording of Hermes `restore_policy` (`gateway/session_policy.py:1184`).
 fn policy_refusal(policy: Option<&Value>) -> Option<String> {
     const REQUIRED: &[&str] = &[
@@ -1446,7 +1560,7 @@ fn policy_refusal(policy: Option<&Value>) -> Option<String> {
                 .to_owned(),
         );
     };
-    if policy.len() == 1 && policy.get(UNFROZEN_POLICY_KEY) == Some(&Value::Bool(true)) {
+    if is_own_policy(policy) {
         return None;
     }
     for name in REQUIRED {
@@ -1680,7 +1794,7 @@ fn valid_client_env(value: Option<&Value>, rules: bool) -> bool {
     }
 }
 
-fn platform_of(source: &str) -> Option<&'static str> {
+pub(super) fn platform_of(source: &str) -> Option<&'static str> {
     match source {
         "cli" | "tool" | "oneshot" | "kanban" => Some("cli"),
         "tui" => Some("tui"),

@@ -3,9 +3,9 @@
 use std::sync::LazyLock;
 
 use crate::{
-    fields::{hide_json_value, json_value},
+    fields::{Surrogates, hide_json_value, json_value},
     keys::{SHELL_VARIABLE, is_secret_value, reads_a_variable},
-    mask::{is_masked, mask},
+    mask::{Hide, is_masked, mask},
     pattern::{Flags, Found, Pattern, Result, anywhere, whole},
     python::{back, is_space},
 };
@@ -254,7 +254,11 @@ fn redact_cookies(mut text: String) -> Result<String> {
 }
 
 /// Hides the values of these headers in JSON. A value without its end goes to the end of the line.
-pub(crate) fn redact_json(mut text: String) -> Result<String> {
+pub(crate) fn redact_json(
+    mut text: String,
+    hide: Hide<'_>,
+    mut surrogates: Option<&mut Surrogates<'_>>,
+) -> Result<String> {
     const COOKIES: &str = "(?:Set-)?Cookie";
     const LETTER: &str = r#"(?:\\[^\r\n]|[^"\\\r\n])"#;
     static KEY: LazyLock<Pattern> = LazyLock::new(|| {
@@ -284,19 +288,23 @@ pub(crate) fn redact_json(mut text: String) -> Result<String> {
     static VARIABLE: LazyLock<Pattern> = LazyLock::new(|| whole(SHELL_VARIABLE, Flags::NONE));
     for pattern in [&KEY, &COOKIE] {
         text = pattern.replace(text, |found| {
-            let value = json_value(found.group(2));
+            let value = json_value(found.group(2), surrogates.as_deref_mut());
             // The pattern also finds `COOKİE`, but its small letters are not `cookie`.
             let is_key = if found.group(1).to_lowercase().contains("cookie") {
                 is_cookie(&value, false)?
             } else {
                 !is_masked(&value) && !reads_a_variable(&value) && !VARIABLE.is_match(&value)?
             };
-            Ok(is_key.then(|| hide_json_value(found, &value)))
+            Ok(is_key.then(|| hide_json_value(found, &value, hide)))
         })?;
     }
     for pattern in [&KEY_WITHOUT_END, &COOKIE_WITHOUT_END] {
         text = pattern.replace(text, |found| {
-            Ok(Some(hide_json_value(found, &json_value(found.group(2)))))
+            Ok(Some(hide_json_value(
+                found,
+                &json_value(found.group(2), surrogates.as_deref_mut()),
+                hide,
+            )))
         })?;
     }
     Ok(text)
@@ -315,7 +323,7 @@ fn is_cookie(value: &str, has_long_name: bool) -> Result<bool> {
 }
 
 /// Hides the value of `cookie=` and `SESSION_COOKIE=`.
-pub(crate) fn redact_cookie_setting(text: String) -> Result<String> {
+pub(crate) fn redact_cookie_setting(text: String, hide: Hide<'_>) -> Result<String> {
     static SETTING: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
             concat!(
@@ -338,6 +346,6 @@ pub(crate) fn redact_cookie_setting(text: String) -> Result<String> {
             found.place(1).end..found.place(0).end
         };
         let key = &found.text[value.clone()];
-        Ok(is_cookie(key, name.contains('_'))?.then(|| found.with(value, &mask(key))))
+        Ok(is_cookie(key, name.contains('_'))?.then(|| found.with(value, &hide.hide(key))))
     })
 }

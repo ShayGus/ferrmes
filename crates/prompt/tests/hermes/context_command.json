@@ -1,0 +1,4006 @@
+{
+ "source": "NousResearch/hermes-agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE)",
+ "commit": "a6a705983d77be85fa50121eb5f7768f4f6c321d",
+ "cases": [
+  {
+   "name": "a new chat",
+   "words": "",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [],
+   "live": null,
+   "answer": [
+    "No context data available yet. Send a message to start a session."
+   ]
+  },
+  {
+   "name": "a saved chat that does not run",
+   "words": "",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    },
+    {
+     "role": "user",
+     "content": "What does the file main.rs do?",
+     "platform_message_id": "a1"
+    },
+    {
+     "role": "assistant",
+     "content": null,
+     "tool_calls": [
+      {
+       "id": "call_1",
+       "type": "function",
+       "function": {
+        "name": "read_file",
+        "arguments": "{\"path\": \"main.rs\"}"
+       }
+      }
+     ],
+     "finish_reason": "tool_calls",
+     "reasoning": "I have to read the file first.",
+     "reasoning_content": "I have to read the file first."
+    },
+    {
+     "role": "tool",
+     "content": "1|fn main() {\n2|    println!(\"It's \\\"done\\\"\");\n3|}",
+     "tool_call_id": "call_1",
+     "tool_name": "read_file"
+    },
+    {
+     "role": "assistant",
+     "content": "It prints one line.",
+     "finish_reason": "stop",
+     "reasoning": "Only one line, so the answer is short."
+    },
+    {
+     "role": "assistant",
+     "content": ""
+    },
+    {
+     "role": "user",
+     "content": []
+    }
+   ],
+   "live": null,
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Estimated context: ~119 tokens across 4 messages",
+    "_(Full compression and throughput stats available after the first agent response)_"
+   ]
+  },
+  {
+   "name": "a file that nobody can read",
+   "words": "",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": null,
+   "live": null,
+   "answer": [
+    "⚠️ I can't read this conversation's history right now (your earlier messages exist but cannot be loaded). Run `hermes doctor --fix` on the host, or use /new to start fresh."
+   ]
+  },
+  {
+   "name": "after the first answer",
+   "words": "",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": [
+     101,
+     10,
+     1
+    ],
+    "last_answer": [
+     101,
+     10,
+     1
+    ],
+    "compression": [
+     150000,
+     0.75
+    ],
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": null
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 200,000 tokens (pinned)",
+    "In use: 101 / 200,000 (0%)",
+    "░░░░░░░░░░░░░░░░░░░░░░░░",
+    "Headroom to limit: 199,899 tokens",
+    "",
+    "Auto-compresses at: 150,000 (75%) — 149,899 to go",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 1 API calls)",
+    "Input 101 · Output 10 · Reasoning 0",
+    "Total billed: 111",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt    ~       36 tokens ~  0.0%",
+    "▣ Tool definitions ~      119 tokens ~  0.1%",
+    "▩ Rules            ~       13 tokens ~  0.0%",
+    "▨ Conversation     ~       53 tokens ~  0.0%",
+    "· Free space       ~  199,779 tokens ~ 99.9%",
+    "",
+    "Context window: 111 / 200,000 tokens (0%)",
+    "Source: provider usage; category counts are local estimates.",
+    "",
+    "Use /context all for per-skill and per-toolset costs.",
+    "",
+    "Context files",
+    "✓ AGENTS.md ~        5 tokens",
+    "✓ SOUL.md   ~      167 tokens"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 111,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a turn with tools",
+   "words": "all",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    },
+    {
+     "role": "user",
+     "content": "What does the file main.rs do?",
+     "platform_message_id": "a1"
+    },
+    {
+     "role": "assistant",
+     "content": null,
+     "tool_calls": [
+      {
+       "id": "call_1",
+       "type": "function",
+       "function": {
+        "name": "read_file",
+        "arguments": "{\"path\": \"main.rs\"}"
+       }
+      }
+     ],
+     "finish_reason": "tool_calls",
+     "reasoning": "I have to read the file first.",
+     "reasoning_content": "I have to read the file first."
+    },
+    {
+     "role": "tool",
+     "content": "1|fn main() {\n2|    println!(\"It's \\\"done\\\"\");\n3|}",
+     "tool_call_id": "call_1",
+     "tool_name": "read_file"
+    },
+    {
+     "role": "assistant",
+     "content": "It prints one line.",
+     "finish_reason": "stop",
+     "reasoning": "Only one line, so the answer is short."
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": [
+     4120,
+     60,
+     3
+    ],
+    "last_answer": [
+     4300,
+     20,
+     5
+    ],
+    "compression": null,
+    "totals": [
+     3,
+     2400,
+     90,
+     35,
+     8611
+    ],
+    "cache": [
+     55,
+     false
+    ]
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 200,000 tokens (pinned)",
+    "In use: 4,300 / 200,000 (2%)",
+    "█░░░░░░░░░░░░░░░░░░░░░░░",
+    "Headroom to limit: 195,700 tokens",
+    "",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 3 API calls)",
+    "Input 2,400 · Output 90 · Reasoning 35",
+    "Total billed: 8,611",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt    ~       36 tokens ~  0.0%",
+    "▣ Tool definitions ~      119 tokens ~  0.1%",
+    "▩ Rules            ~       13 tokens ~  0.0%",
+    "▨ Conversation     ~      228 tokens ~  0.1%",
+    "· Free space       ~  199,604 tokens ~ 99.8%",
+    "",
+    "Context window: ~4,261 / 200,000 tokens (~2%)",
+    "Source: provider usage + estimated new messages; category counts are local estimates.",
+    "Prompt cache: warm until 13:29 (29m 5s left; 30m, declared).",
+    "",
+    "Toolsets by schema cost (largest first)",
+    "  file                       2 tools ~      75 tokens",
+    "  terminal                   1 tools ~      43 tokens",
+    "",
+    "Context files",
+    "✓ AGENTS.md ~        5 tokens",
+    "✓ SOUL.md   ~      167 tokens"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 228
+     }
+    ],
+    "estimated_total": 396,
+    "context_max": 200000,
+    "context_percent": 2,
+    "context_used": 4261,
+    "context_source": "provider_usage_plus_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782908945.0,
+     "estimated_until": 1782908945.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782907145.0,
+     "coverage": {
+      "30m": 1782908945.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the second question of a turn without a new answer",
+   "words": " FULL ",
+   "model": "grok-5",
+   "window": 131072,
+   "window_source": "known",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    },
+    {
+     "role": "user",
+     "content": "What does the file main.rs do?",
+     "platform_message_id": "a1"
+    },
+    {
+     "role": "assistant",
+     "content": null,
+     "tool_calls": [
+      {
+       "id": "call_1",
+       "type": "function",
+       "function": {
+        "name": "read_file",
+        "arguments": "{\"path\": \"main.rs\"}"
+       }
+      }
+     ],
+     "finish_reason": "tool_calls",
+     "reasoning": "I have to read the file first.",
+     "reasoning_content": "I have to read the file first."
+    },
+    {
+     "role": "tool",
+     "content": "1|fn main() {\n2|    println!(\"It's \\\"done\\\"\");\n3|}",
+     "tool_call_id": "call_1",
+     "tool_name": "read_file"
+    },
+    {
+     "role": "assistant",
+     "content": "It prints one line.",
+     "finish_reason": "stop",
+     "reasoning": "Only one line, so the answer is short."
+    },
+    {
+     "role": "user",
+     "content": "And the tests?",
+     "platform_message_id": "a2"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": [
+     4120,
+     60,
+     3
+    ],
+    "last_answer": [
+     4300,
+     20,
+     5
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": [
+     3600,
+     false
+    ]
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 131,072 tokens",
+    "In use: 4,300 / 131,072 (3%)",
+    "█░░░░░░░░░░░░░░░░░░░░░░░",
+    "Headroom to limit: 126,772 tokens",
+    "",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 1 API calls)",
+    "Input 101 · Output 10 · Reasoning 0",
+    "Total billed: 111",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt    ~       36 tokens ~  0.0%",
+    "▣ Tool definitions ~      119 tokens ~  0.1%",
+    "▩ Rules            ~       13 tokens ~  0.0%",
+    "▨ Conversation     ~      250 tokens ~  0.2%",
+    "· Free space       ~  130,654 tokens ~ 99.7%",
+    "",
+    "Context window: ~4,283 / 131,072 tokens (~3%)",
+    "Source: provider usage + estimated new messages; category counts are local estimates.",
+    "Prompt cache: expired 30m ago (30m, declared); the next message re-processes the full prompt.",
+    "",
+    "Toolsets by schema cost (largest first)",
+    "  file                       2 tools ~      75 tokens",
+    "  terminal                   1 tools ~      43 tokens",
+    "",
+    "Context files",
+    "✓ AGENTS.md ~        5 tokens",
+    "✓ SOUL.md   ~      167 tokens"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 250
+     }
+    ],
+    "estimated_total": 418,
+    "context_max": 131072,
+    "context_percent": 3,
+    "context_used": 4283,
+    "context_source": "provider_usage_plus_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782905400.0,
+     "estimated_until": 1782905400.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782903600.0,
+     "coverage": {
+      "30m": 1782905400.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "old thoughts count only after the last answer",
+   "words": "",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": null,
+     "tool_calls": [
+      {
+       "id": "call_1",
+       "type": "function",
+       "function": {
+        "name": "read_file",
+        "arguments": "{\"path\": \"main.rs\"}"
+       }
+      }
+     ],
+     "finish_reason": "tool_calls",
+     "reasoning": "I have to read the file first.",
+     "reasoning_content": "I have to read the file first."
+    },
+    {
+     "role": "tool",
+     "content": "1|fn main() {\n2|    println!(\"It's \\\"done\\\"\");\n3|}",
+     "tool_call_id": "call_1",
+     "tool_name": "read_file"
+    },
+    {
+     "role": "assistant",
+     "content": null,
+     "tool_calls": [
+      {
+       "id": "call_3",
+       "type": "function",
+       "function": {
+        "name": "read_file",
+        "arguments": "{\"path\": \"lib.rs\"}"
+       }
+      }
+     ],
+     "finish_reason": "tool_calls",
+     "reasoning": "I have to read the file first.",
+     "reasoning_content": "I have to read the file first."
+    },
+    {
+     "role": "tool",
+     "content": "1|fn main() {\n2|    println!(\"It's \\\"done\\\"\");\n3|}",
+     "tool_call_id": "call_3",
+     "tool_name": "read_file"
+    },
+    {
+     "role": "assistant",
+     "content": "It prints one line.",
+     "finish_reason": "stop",
+     "reasoning": "Only one line, so the answer is short."
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": [
+     3000,
+     40,
+     1
+    ],
+    "last_answer": [
+     3100,
+     50,
+     5
+    ],
+    "compression": null,
+    "totals": [
+     3,
+     9100,
+     130,
+     40,
+     9230
+    ],
+    "cache": null
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 200,000 tokens (pinned)",
+    "In use: 3,100 / 200,000 (2%)",
+    "░░░░░░░░░░░░░░░░░░░░░░░░",
+    "Headroom to limit: 196,900 tokens",
+    "",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 3 API calls)",
+    "Input 9,100 · Output 130 · Reasoning 40",
+    "Total billed: 9,230",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt    ~       36 tokens ~  0.0%",
+    "▣ Tool definitions ~      119 tokens ~  0.1%",
+    "▩ Rules            ~       13 tokens ~  0.0%",
+    "▨ Conversation     ~      287 tokens ~  0.1%",
+    "· Free space       ~  199,545 tokens ~ 99.8%",
+    "",
+    "Context window: ~3,216 / 200,000 tokens (~2%)",
+    "Source: provider usage + estimated new messages; category counts are local estimates.",
+    "",
+    "Use /context all for per-skill and per-toolset costs.",
+    "",
+    "Context files",
+    "✓ AGENTS.md ~        5 tokens",
+    "✓ SOUL.md   ~      167 tokens"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 287
+     }
+    ],
+    "estimated_total": 455,
+    "context_max": 200000,
+    "context_percent": 2,
+    "context_used": 3216,
+    "context_source": "provider_usage_plus_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a picture, and a text that only the model got",
+   "words": "",
+   "model": "gemini-4",
+   "window": 256000,
+   "window_source": "fallback",
+   "messages": [
+    {
+     "role": "user",
+     "content": [
+      {
+       "type": "text",
+       "text": "What is this?"
+      },
+      {
+       "type": "image_url",
+       "image_url": {
+        "url": "data:image/png;base64,iVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgoiVBORw0KGgo"
+       }
+      },
+      {
+       "type": "input_audio",
+       "input_audio": {
+        "data": "",
+        "format": "wav"
+       }
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": "A cat.",
+     "finish_reason": "stop"
+    },
+    {
+     "role": "user",
+     "content": "Again",
+     "api_content": "[Tuesday] Again, with the note that the program adds."
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [],
+    "first_answer": null,
+    "last_answer": [
+     250000,
+     4000,
+     1
+    ],
+    "compression": [
+     217600,
+     0.85
+    ],
+    "totals": [
+     12,
+     1250000,
+     40000,
+     12000,
+     1302000
+    ],
+    "cache": [
+     5525,
+     false
+    ]
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `gemini-4`",
+    "Window: 256,000 tokens (fallback)",
+    "In use: 250,000 / 256,000 (98%)",
+    "███████████████████████░",
+    "Headroom to limit: 6,000 tokens",
+    "",
+    "⚠️ **Over auto-compression threshold (217,600, 85%)**",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 12 API calls)",
+    "Input 1,250,000 · Output 40,000 · Reasoning 12,000",
+    "Total billed: 1,302,000",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt    ~       36 tokens ~  0.0%",
+    "▣ Tool definitions ~      119 tokens ~  0.0%",
+    "▩ Rules            ~       13 tokens ~  0.0%",
+    "▨ Conversation     ~    1,598 tokens ~  0.6%",
+    "· Free space       ~  254,234 tokens ~ 99.3%",
+    "",
+    "Context window: ~254,027 / 256,000 tokens (~99%)",
+    "Source: provider usage + estimated new messages; category counts are local estimates.",
+    "Prompt cache: expired 1h 2m ago (30m, declared); the next message re-processes the full prompt.",
+    "",
+    "Use /context all for per-skill and per-toolset costs."
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 1598
+     }
+    ],
+    "estimated_total": 1766,
+    "context_max": 256000,
+    "context_percent": 99,
+    "context_used": 254027,
+    "context_source": "provider_usage_plus_estimate",
+    "context_estimated": true,
+    "model": "gemini-4",
+    "prompt_cache": {
+     "guaranteed_until": 1782903475.0,
+     "estimated_until": 1782903475.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782901675.0,
+     "coverage": {
+      "30m": 1782903475.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": []
+   }
+  },
+  {
+   "name": "a server that counts no tokens",
+   "words": "",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": null,
+    "last_answer": [
+     0,
+     0,
+     1
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "cache": null
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Estimated context: ~53 tokens across 2 messages",
+    "_(Full compression and throughput stats available after the first agent response)_"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 221,
+    "context_source": "local_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "nobody knows the window",
+   "words": "",
+   "model": "",
+   "window": 0,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": null,
+    "last_answer": [
+     101,
+     10,
+     1
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": null
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Estimated context: ~53 tokens across 2 messages",
+    "_(Full compression and throughput stats available after the first agent response)_"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 0,
+    "context_percent": 0,
+    "context_used": 111,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "no model",
+   "words": "",
+   "model": "",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      0,
+      "empty"
+     ],
+     [
+      "CLAUDE.md",
+      1234,
+      "shadowed"
+     ]
+    ],
+    "first_answer": [
+     5000,
+     2000,
+     1
+    ],
+    "last_answer": [
+     5000,
+     2000,
+     1
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": null
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `?`",
+    "Window: 200,000 tokens (pinned)",
+    "In use: 5,000 / 200,000 (2%)",
+    "█░░░░░░░░░░░░░░░░░░░░░░░",
+    "Headroom to limit: 195,000 tokens",
+    "",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 1 API calls)",
+    "Input 101 · Output 10 · Reasoning 0",
+    "Total billed: 111",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt    ~       36 tokens ~  0.0%",
+    "▣ Tool definitions ~      119 tokens ~  0.1%",
+    "▩ Rules            ~       13 tokens ~  0.0%",
+    "▨ Conversation     ~       53 tokens ~  0.0%",
+    "· Free space       ~  199,779 tokens ~ 99.9%",
+    "",
+    "Context window: 7,000 / 200,000 tokens (4%)",
+    "Source: provider usage; category counts are local estimates.",
+    "",
+    "Use /context all for per-skill and per-toolset costs.",
+    "",
+    "Context files",
+    "○ AGENTS.md ~        0 tokens  (not loaded — empty file)",
+    "○ CLAUDE.md ~    1,234 tokens  (not loaded — higher-priority context type wins)"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 200000,
+    "context_percent": 4,
+    "context_used": 7000,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 0,
+      "status": "empty"
+     },
+     {
+      "label": "CLAUDE.md",
+      "est_tokens": 1234,
+      "status": "shadowed"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a running chat that nobody can read",
+   "words": "all",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": null,
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": null,
+    "last_answer": [
+     101,
+     10,
+     1
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": null
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 200,000 tokens (pinned)",
+    "In use: 101 / 200,000 (0%)",
+    "░░░░░░░░░░░░░░░░░░░░░░░░",
+    "Headroom to limit: 199,899 tokens",
+    "",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 1 API calls)",
+    "Input 101 · Output 10 · Reasoning 0",
+    "Total billed: 111",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "⚠️ I can't read this conversation's history right now (your earlier messages exist but cannot be loaded). Run `hermes doctor --fix` on the host, or use /new to start fresh."
+   ]
+  },
+  {
+   "name": "many tools, on this computer",
+   "words": "details",
+   "model": "grok-5",
+   "window": 32768,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ],
+     [
+      "delegate_task",
+      "delegation",
+      "Give a part of the work to another agent."
+     ],
+     [
+      "mcp_notes_search",
+      "mcp-notes",
+      "Search the notes."
+     ],
+     [
+      "mystery",
+      "",
+      "A tool without a set."
+     ],
+     [
+      "tool_0",
+      "set_0",
+      ""
+     ],
+     [
+      "tool_1",
+      "set_1",
+      "Word "
+     ],
+     [
+      "tool_2",
+      "set_2",
+      "Word Word "
+     ],
+     [
+      "tool_3",
+      "set_3",
+      "Word Word Word "
+     ],
+     [
+      "tool_4",
+      "set_4",
+      "Word Word Word Word "
+     ],
+     [
+      "tool_5",
+      "set_5",
+      "Word Word Word Word Word "
+     ],
+     [
+      "tool_6",
+      "set_6",
+      "Word Word Word Word Word Word "
+     ],
+     [
+      "tool_7",
+      "set_7",
+      "Word Word Word Word Word Word Word "
+     ],
+     [
+      "tool_8",
+      "set_8",
+      "Word Word Word Word Word Word Word Word "
+     ],
+     [
+      "tool_9",
+      "set_9",
+      "Word Word Word Word Word Word Word Word Word "
+     ],
+     [
+      "tool_10",
+      "set_10",
+      "Word Word Word Word Word Word Word Word Word Word "
+     ],
+     [
+      "tool_11",
+      "set_11",
+      "Word Word Word Word Word Word Word Word Word Word Word "
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": [
+     31130,
+     100,
+     1
+    ],
+    "last_answer": [
+     31130,
+     100,
+     1
+    ],
+    "compression": [
+     27852,
+     0.85
+    ],
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": [
+     7200,
+     true
+    ]
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 32,768 tokens (pinned)",
+    "In use: 31,130 / 32,768 (95%)",
+    "███████████████████████░",
+    "Headroom to limit: 1,638 tokens",
+    "",
+    "⚠️ **Over auto-compression threshold (27,852, 85%)**",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 1 API calls)",
+    "Input 101 · Output 10 · Reasoning 0",
+    "Total billed: 111",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt        ~       36 tokens ~  0.1%",
+    "▣ Tool definitions     ~      555 tokens ~  1.7%",
+    "▩ Rules                ~       13 tokens ~  0.0%",
+    "▥ MCP                  ~       34 tokens ~  0.1%",
+    "▦ Subagent definitions ~       39 tokens ~  0.1%",
+    "▨ Conversation         ~       53 tokens ~  0.2%",
+    "· Free space           ~   32,038 tokens ~ 97.8%",
+    "",
+    "Context window: 31,230 / 32,768 tokens (95%)",
+    "Source: provider usage; category counts are local estimates.",
+    "Prompt cache: unknown (this provider does not publish its cache retention).",
+    "",
+    "Toolsets by schema cost (largest first)",
+    "  file                       2 tools ~      75 tokens",
+    "  terminal                   1 tools ~      43 tokens",
+    "  set_11                     1 tools ~      41 tokens",
+    "  set_10                     1 tools ~      39 tokens",
+    "  delegation                 1 tools ~      39 tokens",
+    "  set_9                      1 tools ~      38 tokens",
+    "  set_8                      1 tools ~      37 tokens",
+    "  set_7                      1 tools ~      35 tokens",
+    "  set_6                      1 tools ~      34 tokens",
+    "  mcp-notes                  1 tools ~      33 tokens",
+    "  set_5                      1 tools ~      33 tokens",
+    "  (unknown)                  1 tools ~      32 tokens",
+    "  set_4                      1 tools ~      32 tokens",
+    "  set_3                      1 tools ~      30 tokens",
+    "  set_2                      1 tools ~      29 tokens",
+    "  … and 2 more",
+    "",
+    "Context files",
+    "✓ AGENTS.md ~        5 tokens",
+    "✓ SOUL.md   ~      167 tokens"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 555
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-mcp)",
+      "id": "mcp",
+      "label": "MCP",
+      "tokens": 34
+     },
+     {
+      "color": "var(--context-usage-subagents)",
+      "id": "subagent_definitions",
+      "label": "Subagent definitions",
+      "tokens": 39
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 730,
+    "context_max": 32768,
+    "context_percent": 95,
+    "context_used": 31230,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782901800.0,
+     "estimated_until": null,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782900000.0,
+     "coverage": {
+      "30m": 1782901800.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a cache on this computer",
+   "words": "",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [],
+    "files": [],
+    "first_answer": [
+     101,
+     10,
+     1
+    ],
+    "last_answer": [
+     101,
+     10,
+     1
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": [
+     0,
+     true
+    ]
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 200,000 tokens (pinned)",
+    "In use: 101 / 200,000 (0%)",
+    "░░░░░░░░░░░░░░░░░░░░░░░░",
+    "Headroom to limit: 199,899 tokens",
+    "",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 1 API calls)",
+    "Input 101 · Output 10 · Reasoning 0",
+    "Total billed: 111",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt ~       36 tokens ~  0.0%",
+    "▩ Rules         ~       13 tokens ~  0.0%",
+    "▨ Conversation  ~       53 tokens ~  0.0%",
+    "· Free space    ~  199,898 tokens ~ 99.9%",
+    "",
+    "Context window: 111 / 200,000 tokens (0%)",
+    "Source: provider usage; category counts are local estimates.",
+    "Prompt cache: warm until 13:30 (30m left; 30m, declared).",
+    "",
+    "Use /context all for per-skill and per-toolset costs."
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 102,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 111,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782909000.0,
+     "estimated_until": null,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782907200.0,
+     "coverage": {
+      "30m": 1782909000.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": []
+   }
+  },
+  {
+   "name": "no tools",
+   "words": "all",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": [
+     101,
+     10,
+     1
+    ],
+    "last_answer": [
+     101,
+     10,
+     1
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": [
+     1799,
+     false
+    ]
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 200,000 tokens (pinned)",
+    "In use: 101 / 200,000 (0%)",
+    "░░░░░░░░░░░░░░░░░░░░░░░░",
+    "Headroom to limit: 199,899 tokens",
+    "",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 1 API calls)",
+    "Input 101 · Output 10 · Reasoning 0",
+    "Total billed: 111",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt ~       36 tokens ~  0.0%",
+    "▩ Rules         ~       13 tokens ~  0.0%",
+    "▨ Conversation  ~       53 tokens ~  0.0%",
+    "· Free space    ~  199,898 tokens ~ 99.9%",
+    "",
+    "Context window: 111 / 200,000 tokens (0%)",
+    "Source: provider usage; category counts are local estimates.",
+    "Prompt cache: warm until 13:00 (1s left; 30m, declared).",
+    "",
+    "Context files",
+    "✓ AGENTS.md ~        5 tokens",
+    "✓ SOUL.md   ~      167 tokens"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 102,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 111,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782907201.0,
+     "estimated_until": 1782907201.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782905401.0,
+     "coverage": {
+      "30m": 1782907201.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "more than the window",
+   "words": "",
+   "model": "grok-5",
+   "window": 4096,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": [
+     5000,
+     10,
+     1
+    ],
+    "last_answer": [
+     5000,
+     10,
+     1
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": [
+     1859,
+     false
+    ]
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 4,096 tokens (pinned)",
+    "In use: 5,000 / 4,096 (100%)",
+    "████████████████████████",
+    "Headroom to limit: 0 tokens",
+    "",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 1 API calls)",
+    "Input 101 · Output 10 · Reasoning 0",
+    "Total billed: 111",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt    ~       36 tokens ~  0.9%",
+    "▣ Tool definitions ~      119 tokens ~  2.9%",
+    "▩ Rules            ~       13 tokens ~  0.3%",
+    "▨ Conversation     ~       53 tokens ~  1.3%",
+    "· Free space       ~    3,875 tokens ~ 94.6%",
+    "",
+    "Context window: 4,096 / 4,096 tokens (100%)",
+    "Source: provider usage; category counts are local estimates.",
+    "Prompt cache: expired 59s ago (30m, declared); the next message re-processes the full prompt.",
+    "",
+    "Use /context all for per-skill and per-toolset costs.",
+    "",
+    "Context files",
+    "✓ AGENTS.md ~        5 tokens",
+    "✓ SOUL.md   ~      167 tokens"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 4096,
+    "context_percent": 100,
+    "context_used": 4096,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782907141.0,
+     "estimated_until": 1782907141.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782905341.0,
+     "coverage": {
+      "30m": 1782907141.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "some messages are gone",
+   "words": "",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": [
+     4120,
+     60,
+     3
+    ],
+    "last_answer": [
+     4300,
+     20,
+     5
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": [
+     600,
+     false
+    ]
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 200,000 tokens (pinned)",
+    "In use: 4,300 / 200,000 (2%)",
+    "█░░░░░░░░░░░░░░░░░░░░░░░",
+    "Headroom to limit: 195,700 tokens",
+    "",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 1 API calls)",
+    "Input 101 · Output 10 · Reasoning 0",
+    "Total billed: 111",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt    ~       36 tokens ~  0.0%",
+    "▣ Tool definitions ~      119 tokens ~  0.1%",
+    "▩ Rules            ~       13 tokens ~  0.0%",
+    "▨ Conversation     ~       29 tokens ~  0.0%",
+    "· Free space       ~  199,803 tokens ~ 99.9%",
+    "",
+    "Context window: 4,300 / 200,000 tokens (2%)",
+    "Source: provider usage; category counts are local estimates.",
+    "Prompt cache: warm until 13:20 (20m left; 30m, declared).",
+    "",
+    "Use /context all for per-skill and per-toolset costs.",
+    "",
+    "Context files",
+    "✓ AGENTS.md ~        5 tokens",
+    "✓ SOUL.md   ~      167 tokens"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 29
+     }
+    ],
+    "estimated_total": 197,
+    "context_max": 200000,
+    "context_percent": 2,
+    "context_used": 4300,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782908400.0,
+     "estimated_until": 1782908400.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782906600.0,
+     "coverage": {
+      "30m": 1782908400.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a chat from Codex",
+   "words": "",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Done.",
+     "finish_reason": "stop",
+     "codex_reasoning_items": [
+      {
+       "type": "reasoning",
+       "id": "rs_1",
+       "encrypted_content": "gAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAA"
+      },
+      {
+       "type": "compaction",
+       "encrypted_content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     ],
+     "codex_message_items": [
+      {
+       "type": "message",
+       "id": "msg_1"
+      }
+     ],
+     "reasoning_details": [
+      {
+       "type": "reasoning.encrypted",
+       "data": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+      }
+     ]
+    },
+    {
+     "role": "user",
+     "content": "More"
+    },
+    {
+     "role": "assistant",
+     "content": "Done again.",
+     "finish_reason": "stop",
+     "codex_reasoning_items": [
+      {
+       "type": "reasoning",
+       "encrypted_content": "gAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAAgAAAA"
+      }
+     ],
+     "display_metadata": {
+      "reasoning_tokens": 320
+     }
+    },
+    {
+     "role": "user",
+     "content": "More"
+    },
+    {
+     "role": "assistant",
+     "content": "Done.",
+     "codex_reasoning_items": [
+      {
+       "type": "reasoning",
+       "encrypted_content": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+       "_issuer_kind": "xai_responses"
+      }
+     ],
+     "codex_message_items": []
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": null,
+    "last_answer": [
+     900,
+     10,
+     4
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": null
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 200,000 tokens (pinned)",
+    "In use: 900 / 200,000 (0%)",
+    "░░░░░░░░░░░░░░░░░░░░░░░░",
+    "Headroom to limit: 199,100 tokens",
+    "",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 1 API calls)",
+    "Input 101 · Output 10 · Reasoning 0",
+    "Total billed: 111",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt    ~       36 tokens ~  0.0%",
+    "▣ Tool definitions ~      119 tokens ~  0.1%",
+    "▩ Rules            ~       13 tokens ~  0.0%",
+    "▨ Conversation     ~    1,123 tokens ~  0.6%",
+    "· Free space       ~  198,709 tokens ~ 99.4%",
+    "",
+    "Context window: ~1,480 / 200,000 tokens (~1%)",
+    "Source: provider usage + estimated new messages; category counts are local estimates.",
+    "",
+    "Use /context all for per-skill and per-toolset costs.",
+    "",
+    "Context files",
+    "✓ AGENTS.md ~        5 tokens",
+    "✓ SOUL.md   ~      167 tokens"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 1123
+     }
+    ],
+    "estimated_total": 1291,
+    "context_max": 200000,
+    "context_percent": 1,
+    "context_used": 1480,
+    "context_source": "provider_usage_plus_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "other languages, and what a group said",
+   "words": "",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Привет, 世界! Größe: 5 – «ok»\n​",
+     "observed": 1
+    },
+    {
+     "role": "user",
+     "content": "[CONTEXT COMPACTION] Earlier turns were made shorter.",
+     "_compressed_summary": 1
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "call_2",
+       "type": "function",
+       "function": {
+        "name": "terminal",
+        "arguments": "{\"command\": \"echo '\\u00fc'\", \"timeout\": 1.5, \"background\": false, \"cwd\": null}"
+       }
+      }
+     ],
+     "finish_reason": "tool_calls"
+    },
+    {
+     "role": "tool",
+     "content": "stopped",
+     "tool_call_id": "call_2",
+     "tool_name": "terminal",
+     "effect_disposition": "unknown"
+    },
+    {
+     "role": "session_meta",
+     "content": "{}"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": null,
+    "last_answer": [
+     700,
+     10,
+     2
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": null
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 200,000 tokens (pinned)",
+    "In use: 700 / 200,000 (0%)",
+    "░░░░░░░░░░░░░░░░░░░░░░░░",
+    "Headroom to limit: 199,300 tokens",
+    "",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 1 API calls)",
+    "Input 101 · Output 10 · Reasoning 0",
+    "Total billed: 111",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt    ~       36 tokens ~  0.0%",
+    "▣ Tool definitions ~      119 tokens ~  0.1%",
+    "▩ Rules            ~       13 tokens ~  0.0%",
+    "▨ Conversation     ~      188 tokens ~  0.1%",
+    "· Free space       ~  199,644 tokens ~ 99.8%",
+    "",
+    "Context window: ~763 / 200,000 tokens (~0%)",
+    "Source: provider usage + estimated new messages; category counts are local estimates.",
+    "",
+    "Use /context all for per-skill and per-toolset costs.",
+    "",
+    "Context files",
+    "✓ AGENTS.md ~        5 tokens",
+    "✓ SOUL.md   ~      167 tokens"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 172
+     }
+    ],
+    "estimated_total": 340,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 747,
+    "context_source": "provider_usage_plus_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a note of the program before the first question",
+   "words": "",
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "session_meta",
+     "content": "{\"a\": 1}"
+    },
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": [
+     101,
+     10,
+     1
+    ],
+    "last_answer": [
+     101,
+     10,
+     1
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": null
+   },
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 200,000 tokens (pinned)",
+    "In use: 101 / 200,000 (0%)",
+    "░░░░░░░░░░░░░░░░░░░░░░░░",
+    "Headroom to limit: 199,899 tokens",
+    "",
+    "Compressions this session: 0",
+    "",
+    "Session totals (cumulative across 1 API calls)",
+    "Input 101 · Output 10 · Reasoning 0",
+    "Total billed: 111",
+    "_Throughput, not context size — each call re-sends the window above._",
+    "",
+    "Estimated usage by category",
+    "■ System prompt    ~       36 tokens ~  0.0%",
+    "▣ Tool definitions ~      119 tokens ~  0.1%",
+    "▩ Rules            ~       13 tokens ~  0.0%",
+    "▨ Conversation     ~       71 tokens ~  0.0%",
+    "· Free space       ~  199,761 tokens ~ 99.9%",
+    "",
+    "Context window: 101 / 200,000 tokens (0%)",
+    "Source: provider usage; category counts are local estimates.",
+    "",
+    "Use /context all for per-skill and per-toolset costs.",
+    "",
+    "Context files",
+    "✓ AGENTS.md ~        5 tokens",
+    "✓ SOUL.md   ~      167 tokens"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 111,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the full screen: a new chat",
+   "words": "",
+   "shown": [],
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [],
+   "live": null,
+   "answer": [
+    "Conversation is empty (no messages yet).",
+    "  user: 0, assistant: 0, tool: 0, system: 0",
+    "Model: grok-5",
+    "Provider: auto"
+   ]
+  },
+  {
+   "name": "the full screen: after a turn",
+   "words": "",
+   "shown": [
+    "user",
+    "assistant",
+    "tool",
+    "assistant"
+   ],
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "session_meta",
+     "content": "{\"a\": 1}"
+    },
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": [
+     101,
+     10,
+     1
+    ],
+    "last_answer": [
+     101,
+     10,
+     1
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": null
+   },
+   "answer": [
+    "Conversation: 4 messages",
+    "  user: 1, assistant: 2, tool: 1, system: 0",
+    "Model: grok-5",
+    "Provider: auto",
+    "",
+    "Estimated usage by category",
+    "■ System prompt    ~       36 tokens ~  0.0%",
+    "▣ Tool definitions ~      119 tokens ~  0.1%",
+    "▩ Rules            ~       13 tokens ~  0.0%",
+    "▨ Conversation     ~       53 tokens ~  0.0%",
+    "· Free space       ~  199,779 tokens ~ 99.9%",
+    "",
+    "Context window: 111 / 200,000 tokens (0%)",
+    "Source: provider usage; category counts are local estimates.",
+    "",
+    "Use /context all for per-skill and per-toolset costs."
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 111,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the full screen: all",
+   "words": "all",
+   "shown": [
+    "user",
+    "assistant"
+   ],
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": null,
+    "last_answer": [
+     0,
+     0,
+     1
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": [
+     1200,
+     false
+    ]
+   },
+   "answer": [
+    "Conversation: 2 messages",
+    "  user: 1, assistant: 1, tool: 0, system: 0",
+    "Model: grok-5",
+    "Provider: auto",
+    "",
+    "Estimated usage by category",
+    "■ System prompt    ~       36 tokens ~  0.0%",
+    "▣ Tool definitions ~      119 tokens ~  0.1%",
+    "▩ Rules            ~       13 tokens ~  0.0%",
+    "▨ Conversation     ~       53 tokens ~  0.0%",
+    "· Free space       ~  199,779 tokens ~ 99.9%",
+    "",
+    "Context window: ~221 / 200,000 tokens (~0%)",
+    "Source: local estimate; category counts are local estimates.",
+    "Prompt cache: warm until 13:10 (10m left; 30m, declared).",
+    "",
+    "Toolsets by schema cost (largest first)",
+    "  file                       2 tools ~      75 tokens",
+    "  terminal                   1 tools ~      43 tokens"
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 221,
+    "context_source": "local_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782907800.0,
+     "estimated_until": 1782907800.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782906000.0,
+     "coverage": {
+      "30m": 1782907800.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the full screen: a saved chat",
+   "words": "",
+   "shown": [
+    "user",
+    "assistant",
+    "system",
+    "hook"
+   ],
+   "model": "",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "live": null,
+   "answer": [
+    "Conversation: 4 messages",
+    "  user: 1, assistant: 1, tool: 0, system: 1",
+    "Provider: auto"
+   ]
+  },
+  {
+   "name": "the full screen: nobody can read it",
+   "words": "",
+   "shown": [],
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": null,
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": null,
+    "last_answer": [
+     5010,
+     10,
+     1
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": null
+   },
+   "answer": [
+    "Conversation is empty (no messages yet).",
+    "  user: 0, assistant: 0, tool: 0, system: 0",
+    "Model: grok-5",
+    "Provider: auto",
+    "Context usage: 5,010 / 200,000 tokens (2.5%)"
+   ]
+  },
+  {
+   "name": "the full screen: nobody can read it or knows the window",
+   "words": "",
+   "shown": [],
+   "model": "grok-5",
+   "window": 0,
+   "window_source": "settings",
+   "messages": null,
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": null,
+    "last_answer": [
+     5010,
+     10,
+     1
+    ],
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": null
+   },
+   "answer": [
+    "Conversation is empty (no messages yet).",
+    "  user: 0, assistant: 0, tool: 0, system: 0",
+    "Model: grok-5",
+    "Provider: auto",
+    "Context usage: 5,010 tokens"
+   ]
+  },
+  {
+   "name": "the full screen: nobody can read or count it",
+   "words": "",
+   "shown": [],
+   "model": "grok-5",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": null,
+   "live": {
+    "prompt": {
+     "stable": "You are Hermes, a helpful assistant.\n\n# Tools\nRead a file before you change it.",
+     "context": "# Project Context\n\n## AGENTS.md\n\n# Rules\nUse tabs.",
+     "volatile": "Conversation started: Wednesday, July 01, 2026\nModel: grok-5"
+    },
+    "tools": [
+     [
+      "read_file",
+      "file",
+      "Read a text file with line numbers."
+     ],
+     [
+      "write_file",
+      "file",
+      "Write content to a file, and make its folders."
+     ],
+     [
+      "terminal",
+      "terminal",
+      "Run a command in a shell. The files stay between two commands."
+     ]
+    ],
+    "files": [
+     [
+      "AGENTS.md",
+      5,
+      "loaded"
+     ],
+     [
+      "SOUL.md",
+      167,
+      "loaded"
+     ]
+    ],
+    "first_answer": null,
+    "last_answer": null,
+    "compression": null,
+    "totals": [
+     1,
+     101,
+     10,
+     0,
+     111
+    ],
+    "cache": null
+   },
+   "answer": [
+    "Conversation is empty (no messages yet).",
+    "  user: 0, assistant: 0, tool: 0, system: 0",
+    "Model: grok-5",
+    "Provider: auto"
+   ]
+  }
+ ],
+ "saved": [
+  {
+   "name": "a chat without a request",
+   "prompt": null,
+   "tools": [],
+   "messages": [],
+   "window": 200000,
+   "last_answer": null,
+   "page": {
+    "categories": [],
+    "estimated_total": 0,
+    "context_max": 0,
+    "context_percent": 0,
+    "context_used": 0,
+    "context_estimated": false,
+    "context_source": "provider_usage",
+    "model": "",
+    "prompt_cache": null
+   }
+  },
+  {
+   "name": "a chat that ended with an answer",
+   "prompt": "You are Hermes, a helpful assistant.\n\n## Skills\n<available_skills>\n  notes: How to write a note.\n</available_skills>\n\nConversation started: Wednesday, July 01, 2026",
+   "tools": [
+    [
+     "read_file",
+     "file",
+     "Read a text file with line numbers."
+    ],
+    [
+     "write_file",
+     "file",
+     "Write content to a file, and make its folders."
+    ],
+    [
+     "terminal",
+     "terminal",
+     "Run a command in a shell. The files stay between two commands."
+    ]
+   ],
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "window": 200000,
+   "last_answer": [
+    4120,
+    60,
+    1
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 24
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-skills)",
+      "id": "skills",
+      "label": "Skills",
+      "tokens": 17
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 213,
+    "context_max": 200000,
+    "context_percent": 2,
+    "context_used": 4180,
+    "context_estimated": false,
+    "context_source": "provider_usage",
+    "model": "",
+    "prompt_cache": null
+   }
+  },
+  {
+   "name": "messages after the last counted answer",
+   "prompt": "You are Hermes, a helpful assistant.\n\n## Skills\n<available_skills>\n  notes: How to write a note.\n</available_skills>\n\nConversation started: Wednesday, July 01, 2026",
+   "tools": [
+    [
+     "read_file",
+     "file",
+     "Read a text file with line numbers."
+    ],
+    [
+     "write_file",
+     "file",
+     "Write content to a file, and make its folders."
+    ],
+    [
+     "terminal",
+     "terminal",
+     "Run a command in a shell. The files stay between two commands."
+    ]
+   ],
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    },
+    {
+     "role": "user",
+     "content": "What does the file main.rs do?",
+     "platform_message_id": "a1"
+    },
+    {
+     "role": "assistant",
+     "content": null,
+     "tool_calls": [
+      {
+       "id": "call_1",
+       "type": "function",
+       "function": {
+        "name": "read_file",
+        "arguments": "{\"path\": \"main.rs\"}"
+       }
+      }
+     ],
+     "finish_reason": "tool_calls",
+     "reasoning": "I have to read the file first.",
+     "reasoning_content": "I have to read the file first."
+    },
+    {
+     "role": "tool",
+     "content": "1|fn main() {\n2|    println!(\"It's \\\"done\\\"\");\n3|}",
+     "tool_call_id": "call_1",
+     "tool_name": "read_file"
+    },
+    {
+     "role": "assistant",
+     "content": "It prints one line.",
+     "finish_reason": "stop",
+     "reasoning": "Only one line, so the answer is short."
+    }
+   ],
+   "window": 4000,
+   "last_answer": [
+    4120,
+    60,
+    3
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 24
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-skills)",
+      "id": "skills",
+      "label": "Skills",
+      "tokens": 17
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 228
+     }
+    ],
+    "estimated_total": 388,
+    "context_max": 4000,
+    "context_percent": 100,
+    "context_used": 4000,
+    "context_estimated": true,
+    "context_source": "provider_usage_plus_estimate",
+    "model": "",
+    "prompt_cache": null
+   }
+  },
+  {
+   "name": "a server that counts nothing",
+   "prompt": "You are Hermes.",
+   "tools": [
+    [
+     "read_file",
+     "file",
+     "Read a text file with line numbers."
+    ],
+    [
+     "write_file",
+     "file",
+     "Write content to a file, and make its folders."
+    ],
+    [
+     "terminal",
+     "terminal",
+     "Run a command in a shell. The files stay between two commands."
+    ]
+   ],
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "window": 200000,
+   "last_answer": null,
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 4
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 176,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 176,
+    "context_estimated": true,
+    "context_source": "local_estimate",
+    "model": "",
+    "prompt_cache": null
+   }
+  },
+  {
+   "name": "a model that nobody knows",
+   "prompt": "You are Hermes.",
+   "tools": [],
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    },
+    {
+     "role": "user",
+     "content": "What does the file main.rs do?",
+     "platform_message_id": "a1"
+    },
+    {
+     "role": "assistant",
+     "content": null,
+     "tool_calls": [
+      {
+       "id": "call_1",
+       "type": "function",
+       "function": {
+        "name": "read_file",
+        "arguments": "{\"path\": \"main.rs\"}"
+       }
+      }
+     ],
+     "finish_reason": "tool_calls",
+     "reasoning": "I have to read the file first.",
+     "reasoning_content": "I have to read the file first."
+    },
+    {
+     "role": "tool",
+     "content": "1|fn main() {\n2|    println!(\"It's \\\"done\\\"\");\n3|}",
+     "tool_call_id": "call_1",
+     "tool_name": "read_file"
+    },
+    {
+     "role": "assistant",
+     "content": "It prints one line.",
+     "finish_reason": "stop",
+     "reasoning": "Only one line, so the answer is short."
+    }
+   ],
+   "window": 0,
+   "last_answer": [
+    4120,
+    60,
+    3
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 4
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 228
+     }
+    ],
+    "estimated_total": 232,
+    "context_max": 0,
+    "context_percent": 0,
+    "context_used": 4261,
+    "context_estimated": true,
+    "context_source": "provider_usage_plus_estimate",
+    "model": "",
+    "prompt_cache": null
+   }
+  },
+  {
+   "name": "a model that nobody knows and a server that counts nothing",
+   "prompt": "You are Hermes.",
+   "tools": [],
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "window": 0,
+   "last_answer": null,
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 4
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 57,
+    "context_max": 0,
+    "context_percent": 0,
+    "context_used": 0,
+    "context_estimated": false,
+    "context_source": "provider_usage",
+    "model": "",
+    "prompt_cache": null
+   }
+  }
+ ]
+}

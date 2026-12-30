@@ -42,6 +42,12 @@ pub(super) enum Notice {
     Line(String),
     /// Stands in the line that says what the gateway does now. The next text replaces it.
     Now(String),
+    /// A program prints it as it is.
+    Print(String),
+    /// A part of the answer.
+    Text(String),
+    /// The model wrote this text as a whole, and the turn goes on after it.
+    Whole(String),
 }
 
 /// What the gateway does next for the same part of an answer.
@@ -57,6 +63,8 @@ pub(super) enum Step {
     CheckNetwork,
     /// Calls [`Recovery::network_is`] again. The network is back, and the chat waited for its place in the line.
     GoOnInLine,
+    /// Runs the tools that the model called.
+    RunTools,
 }
 
 /// What a chat knows about its model server. It lives longer than a turn.
@@ -158,7 +166,7 @@ pub(super) struct Recovery {
     chance: fn() -> f64,
     part: Part,
     /// The lines about the tries. A person sees them only if the turn fails.
-    trail: Vec<String>,
+    trail: Vec<Notice>,
     notices: VecDeque<Notice>,
     /// What a person reads who stops the turn during a pause.
     waits_for: Option<String>,
@@ -170,6 +178,8 @@ pub(super) struct Recovery {
 #[derive(Default)]
 struct Part {
     reconnections: u32,
+    /// The connection broke while the model wrote a call.
+    is_in_call: bool,
     /// The number of requests that failed, without the reconnections.
     tries: u32,
     has_new_connection: bool,
@@ -247,8 +257,52 @@ impl Recovery {
     /// Shows what the gateway tried, because the turn fails.
     pub(super) fn show_trail(&mut self, last: Option<String>) {
         let trail = mem::take(&mut self.trail);
-        self.notices
-            .extend(trail.into_iter().chain(last).map(Notice::Line));
+        self.notices.extend(trail);
+        self.notices.extend(last.map(Notice::Line));
+    }
+
+    /// The person sees the line if the turn fails.
+    pub(super) fn say_later(&mut self, line: String) {
+        self.trail.push(Notice::Line(line));
+    }
+
+    /// Prints the text if the turn fails.
+    pub(super) fn print_later(&mut self, text: String) {
+        self.trail.push(Notice::Print(text));
+    }
+
+    pub(super) fn print(&mut self, text: String) {
+        self.notices.push_back(Notice::Print(text));
+    }
+
+    /// Adds a text of the gateway to the answer that the person sees.
+    pub(super) fn add_text(&mut self, text: String) {
+        self.notices.push_back(Notice::Text(text));
+    }
+
+    pub(super) fn show_whole(&mut self, text: String) {
+        self.notices.push_back(Notice::Whole(text));
+    }
+
+    /// The model gave a text, so what the turn tried before for an answer counts no more.
+    pub(super) fn end_empty_answers(&mut self) {
+        self.reminders = 0;
+        self.empty_answers.clear();
+        self.trail.clear();
+    }
+
+    /// The model ran tools. As in Hermes, its empty answers count on, unless one of them had only thoughts.
+    pub(super) fn after_tools(&mut self) {
+        if mem::take(&mut self.reminders) > 0 {
+            self.empty_answers.clear();
+        }
+    }
+
+    /// Whether the turn sends the same request again, although the person saw a text beside the call that broke.
+    pub(super) fn reconnects_in_call(&mut self, error: &LlmError, route: &Route) -> bool {
+        self.part.is_in_call =
+            error.name_of_drop().is_some() && self.part.reconnections < route.reconnections;
+        self.part.is_in_call
     }
 
     pub(super) fn show(&mut self, line: String) {
@@ -287,15 +341,20 @@ impl Recovery {
             if self.part.reconnections < sent.route.reconnections {
                 self.part.reconnections += 1;
                 let number = self.part.reconnections;
+                let kind = if mem::take(&mut self.part.is_in_call) {
+                    "drop mid tool-call"
+                } else {
+                    "drop"
+                };
                 tracing::warn!(
                     target: "agent.stream_diag",
                     parent: None,
-                    "Stream drop on attempt {number}/{all} — retrying. provider={} error_type={name} \
+                    "Stream {kind} on attempt {number}/{all} — retrying. provider={} error_type={name} \
                      error={error}",
                     sent.route.provider
                 );
-                self.trail.push(format!(
-                    "⚠️ {} stream drop ({name}) after {:.1}s — attempt {number}/{all} dropped, reconnecting",
+                self.say_later(format!(
+                    "⚠️ {} stream {kind} ({name}) after {:.1}s — attempt {number}/{all} dropped, reconnecting",
                     sent.route.provider,
                     now.duration_since(sent.at).as_secs_f64()
                 ));
@@ -316,6 +375,7 @@ impl Recovery {
                 no_stream(sent, all)
             };
             // Hermes says it once for a connection that breaks, and each time for an empty answer.
+            let notice = Notice::Line(notice);
             if matches!(error, LlmError::Empty) || !self.trail.contains(&notice) {
                 self.trail.push(notice);
             }
@@ -428,7 +488,7 @@ impl Recovery {
         {
             self.notices.push_back(Notice::Line(line));
         } else {
-            self.trail.push(line);
+            self.say_later(line);
         }
         let why = reset.map_or_else(
             || "waiting on provider —".to_owned(),
@@ -625,7 +685,7 @@ impl Recovery {
                 "Thinking-only response (no visible content) — requesting completion ({}/{MAX_REMINDERS})",
                 self.reminders
             );
-            self.trail.push(format!(
+            self.say_later(format!(
                 "↻ Thinking-only response — requesting completion ({}/{MAX_REMINDERS})",
                 self.reminders
             ));
@@ -654,7 +714,7 @@ impl Recovery {
                 },
                 pause.as_secs_f64()
             );
-            self.trail.push(format!(
+            self.say_later(format!(
                 "⚠️ Empty response from model — retrying ({number}/{MAX_EMPTY_ANSWERS}) in {:.0}s",
                 pause.as_secs_f64()
             ));
@@ -668,7 +728,7 @@ impl Recovery {
                 "Repeated empty response detected (finish_reason={}) — skipping remaining retries",
                 answers[0].reason
             );
-            self.trail.push(
+            self.say_later(
                 "⚠️ Model is repeatedly returning empty content — skipping further retries to avoid repeat \
                  charges"
                     .to_owned(),

@@ -43,36 +43,44 @@ const NO_LIMIT: u64 = u32::MAX as u64;
     reason = "each one is a flag of Python"
 )]
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Flags {
+pub struct Flags {
     /// `re.IGNORECASE`
-    pub(crate) ignore_case: bool,
+    pub ignore_case: bool,
     /// `re.MULTILINE`
-    pub(crate) multi_line: bool,
+    pub multi_line: bool,
     /// `re.DOTALL`
-    pub(crate) dot_all: bool,
+    pub dot_all: bool,
     /// `re.ASCII`
-    ascii: bool,
+    pub ascii: bool,
     /// `re.VERBOSE`
-    verbose: bool,
+    pub verbose: bool,
 }
 
 impl Flags {
-    pub(crate) const NONE: Self = Self {
+    pub const NONE: Self = Self {
         ignore_case: false,
         multi_line: false,
         dot_all: false,
         ascii: false,
         verbose: false,
     };
-    pub(crate) const IGNORE_CASE: Self = Self {
+    pub const IGNORE_CASE: Self = Self {
         ignore_case: true,
         ..Self::NONE
     };
-    pub(crate) const MULTI_LINE: Self = Self {
+    pub const IGNORE_CASE_DOT_ALL: Self = Self {
+        dot_all: true,
+        ..Self::IGNORE_CASE
+    };
+    pub const DOT_ALL: Self = Self {
+        dot_all: true,
+        ..Self::NONE
+    };
+    pub const MULTI_LINE: Self = Self {
         multi_line: true,
         ..Self::NONE
     };
-    pub(crate) const IGNORE_CASE_MULTI_LINE: Self = Self {
+    pub const IGNORE_CASE_MULTI_LINE: Self = Self {
         ignore_case: true,
         ..Self::MULTI_LINE
     };
@@ -80,7 +88,7 @@ impl Flags {
 
 /// Why a pattern cannot be used. The author of a plugin reads it in the log, so the texts are the ones of Python.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum PatternError {
+pub enum PatternError {
     #[error("{0}")]
     Syntax(String),
     /// Python has no `re.error` for these, but another exception.

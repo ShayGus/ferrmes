@@ -4,6 +4,8 @@
 //! model to go on, as Hermes does.
 
 use std::{
+    borrow::Cow,
+    collections::HashSet,
     mem,
     ops::ControlFlow,
     slice,
@@ -11,17 +13,30 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod rules;
+mod shown;
+
 use chrono::{DateTime, Local, Utc};
-use ferrmes_storage::says_disk_full;
+use ferrmes_redact::python::is_space;
+use ferrmes_storage::{Appended, says_disk_full};
+use ferrmes_tools::{
+    IncomingToolCall, LoggedRow, SUMMARY_REQUEST, TurnEnd as EndByRule, ValidationLine,
+    calls::TRUNCATED_COPY, exit_reason_failure, limit_exit_reason,
+};
 use serde_json::{Value, json};
 
+pub(super) use self::rules::{Places, TurnRules};
+use self::shown::Delivered;
 use super::{
+    agent::Notes,
     config::Route,
     ids::random_hex,
-    llm::{Answered, Ending, LlmError, Message, Reason, Role},
-    recovery::{self, EmptyAnswer, Health, Notice, Recovery, Sent, Step},
+    llm::{AnswerKind, Answered, Ending, ForServer, LlmError, Message, Reason, Role},
+    reasoning::{Carriers, Items, Received, Thoughts},
+    recovery::{self, Health, Notice, Recovery, Sent, Step},
     repetition,
     thoughts::{self, Filter, without_thoughts},
+    tool_calls,
     usage::TokenUsage,
     wire::Outcome,
 };
@@ -43,6 +58,19 @@ const GO_ON_AFTER_BREAK: &str = "[System: The previous response was cut off by a
     transport interruption, NOT a change in your capabilities. Your tools are still fully available; call \
     them as normal and ignore any earlier claim that you lack tool access. Continue the task from where you \
     left off. Do not restart or repeat prior text.]";
+/// The two sides of the names of the calls that a broken connection took away.
+const LOST_CALLS: [&str; 2] = [
+    "[System: Your previous tool call (",
+    ") was too large and the stream timed out before it could be delivered. Do NOT retry the same tool call with the \
+     same large content. Instead, break the content into multiple smaller tool calls (e.g. use multiple patch calls \
+     or write smaller files). Each tool call's arguments must be under ~8K tokens to avoid stream timeouts. The cut \
+     was a transport interruption, not a capability change — your tools remain fully available.]",
+];
+/// Tells the person that the text comes a second time.
+const RECONNECTS: &str = "\n\n⚠ Connection dropped mid tool-call; reconnecting…\n\n";
+/// Ends the text of a failed turn that ran tools, and stands for the end of a turn that was lost.
+const PARTLY_DONE: &str = "This turn did not complete. Some actions may already have run; verify their effects \
+    before resending.";
 const NO_TEXT_BEFORE_LIMIT: &str = "⚠️ **No visible answer was produced.** The model hit its output-token \
     limit on every continuation attempt — its reasoning consumed the entire budget each time.\n\n\
     To fix this:\n→ Lower reasoning effort: `/reasoning low` or `/reasoning none`\n\
@@ -68,11 +96,10 @@ const NO_HISTORY: &str = "⚠️ This session's history is temporarily unavailab
 /// Stands for a stopped answer that repeats itself.
 const STOPPED_REPEATS: &str = "[the reply degenerated into a repetition loop and was interrupted]";
 
-/// Stands after a text that only the marks for thoughts make incomplete.
-const RECOVERED: &str = "⚠️ No reply: streaming stopped early and only a partial response was recovered. Send \
-    `continue` to resume from where it stopped.";
 const TOO_LARGE_TO_GO_ON: &str = "The request no longer fits the model's context window, so the partial response \
     was not continued. Run /compress to shrink this session, or /new to continue in a fresh one.";
+const STREAM_TOO_LARGE: &str = "⚠️ Stream ended on a context-overflow error after partial delivery — not continuing (the \
+    request no longer fits the model's context window).";
 /// Ends the text of a turn after which the chat starts new.
 const NEW_CHAT: &str = "🔄 Session auto-reset — the conversation exceeded the maximum context size and could \
     not be compressed further. Your next message will start a fresh session.";
@@ -125,6 +152,8 @@ const STREAM_WORDS: [&str; 7] = [
 ];
 
 const MAX_CONTINUATIONS: u32 = 3;
+/// How many times the turn asks again for calls that were cut at the limit.
+const MOST_CUT_CALLS: u32 = 4;
 /// A model with less space than this in its context cannot go on.
 const SPACE_TO_GO_ON: u64 = 512;
 /// A model often repeats some text after a break. A shorter repeat can be a part of the answer.
@@ -139,46 +168,91 @@ const FAILED_TURN: &str = "failed_turn";
 /// The longest text of an error in the chat, in characters.
 const LONGEST_ERROR: usize = 2000;
 
+/// The finish reasons of messages whose text has another source than one complete answer.
+const NOT_FROM_MODEL: [&str; 2] = ["error", "interrupted"];
+
+/// How long a message stays in the chat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Life {
+    Usual,
+    /// A part of a cut answer, or the question for the next part. The last part makes them usual messages.
+    PartOfCut,
+    /// Only the later requests of this turn have the message.
+    ThisTurn,
+}
+
 /// A message that a turn puts after its question.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Added {
     pub(super) message: Message,
-    pub(super) finish_reason: Option<&'static str>,
+    pub(super) finish_reason: Option<Cow<'static, str>>,
     /// Tells a client how to show the message.
     pub(super) display_kind: Option<&'static str>,
     pub(super) display_metadata: Option<Value>,
     /// What the model gets in place of the text.
-    pub(super) for_model: Option<&'static str>,
-    /// The model wrote only thoughts, so it does not get this message.
-    has_only_thoughts: bool,
-    /// A part of a cut answer, or the question for the next part. The last part makes them usual messages.
-    pub(super) is_of_a_cut: bool,
+    pub(super) for_model: Option<Cow<'static, str>>,
+    pub(super) life: Life,
     /// The text before the last addition to the message.
     pub(super) before_addition: Option<Arc<str>>,
+    /// The message in its form in the file. `None` until somebody tries to save it.
+    pub(super) logged: Option<Box<LoggedRow>>,
 }
 
 impl Added {
-    /// The message as the model gets it in the next turn.
-    pub(super) fn in_next_turn(&self) -> Message {
-        let text = self.for_model.unwrap_or(&self.message.content);
-        Message::new(self.message.role, text)
+    /// The message as the model gets it in later requests.
+    pub(super) fn in_later_requests(&self) -> Message {
+        let mut message = self.message.clone();
+        if let Some(text) = &self.for_model {
+            message.content = text.as_ref().into();
+        }
+        message.kind = AnswerKind::of(self.finish_reason.as_deref(), Items::None);
+        message
+    }
+
+    fn with_thoughts(mut self, thoughts: Thoughts) -> Self {
+        self.message.thoughts = Some(thoughts.into());
+        self
+    }
+
+    /// What the tools put into the chat.
+    pub(super) fn logged(message: Message, row: LoggedRow) -> Self {
+        Self {
+            message,
+            logged: Some(Box::new(row)),
+            ..Self::new(Role::Tool, "", None)
+        }
+    }
+
+    /// Whether the model wrote the text, and the file does not have it yet.
+    pub(super) fn is_text_of_model(&self) -> bool {
+        let reason = self.finish_reason.as_deref();
+        let is_from_model = reason.is_some_and(|reason| !NOT_FROM_MODEL.contains(&reason));
+        is_from_model && self.logged.is_none()
+    }
+
+    /// The row of the message in the file.
+    pub(super) fn saved(&self) -> Option<&Appended> {
+        self.logged.as_ref()?.saved.as_ref()
     }
 
     fn new(role: Role, text: &str, finish_reason: Option<&'static str>) -> Self {
         Self {
             message: Message::new(role, text),
-            finish_reason,
+            finish_reason: finish_reason.map(Cow::Borrowed),
             display_kind: None,
             display_metadata: None,
             for_model: None,
-            has_only_thoughts: false,
-            is_of_a_cut: false,
+            life: Life::Usual,
             before_addition: None,
+            logged: None,
         }
     }
 
-    fn answer(text: &str) -> Self {
-        Self::new(Role::Assistant, text, Some("stop"))
+    /// The answer has all its parts, so each one is a usual message.
+    fn is_part_no_more(&mut self) {
+        if self.life == Life::PartOfCut {
+            self.life = Life::Usual;
+        }
     }
 
     /// Says why the turn has no answer.
@@ -189,57 +263,96 @@ impl Added {
         }
     }
 
+    /// Stands for the end of a turn that a person discarded, because the gateway ended in the middle of it.
+    pub(super) fn lost() -> Self {
+        Self::no_answer(PARTLY_DONE)
+    }
+
     /// Stands for an answer that nobody should see again. The model gets a note in its place.
     fn hidden() -> Self {
         Self {
             display_kind: Some("hidden"),
-            for_model: Some(EMPTY_PART),
+            for_model: Some(EMPTY_PART.into()),
             ..Self::new(Role::Assistant, "", Some("interrupted"))
         }
     }
 }
 
+/// An answer that calls tools.
+pub(super) struct Round {
+    /// The text beside the calls, without thoughts.
+    pub(super) text: String,
+    pub(super) calls: Vec<IncomingToolCall>,
+    /// The word of the server for the end of the answer.
+    pub(super) reason: String,
+    pub(super) thoughts: Thoughts,
+}
+
+/// What became one message in the chat before the turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Joins {
+    Nothing,
+    Older,
+    /// The chat ended with a message of the person, so the model gets the question as a part of it.
+    Question,
+}
+
 /// The turn that runs now.
 pub(super) struct Turn {
     id: String,
-    /// The chat for the model, up to the question of this turn.
-    chat: Vec<Message>,
+    /// The chat with the question, before parts of it join for the request.
+    asked: Vec<Message>,
+    /// The fields for thoughts in the running request.
+    carriers: Carriers,
     /// The number of messages before the question.
     history: usize,
+    joins: Joins,
     /// Texts that ask for a next part and stand in the question, because no part came before them.
     after_question: String,
-    /// The parts of the answer, and the texts that ask for a next part.
+    /// The messages up to the last results of tools.
+    rounds: Vec<Added>,
+    /// The parts of the answer after `rounds`, and the texts that ask for a next part.
     added: Vec<Added>,
+    /// The calls of the last answer, until the tools begin.
+    round: Option<Round>,
     parts: Vec<Part>,
     /// How many times the answer was cut.
     cuts: u32,
     /// The limit for the next request, after a cut.
     limit: Option<u32>,
     last_limit: Option<u32>,
+    /// How many times the calls of an answer were cut at the limit since the last results of tools.
+    cut_calls: u32,
+    /// The names of the calls that the model began in the running request. The clients do not get its text after them.
+    begun_calls: Vec<String>,
+    /// What the clients have.
+    sent: Delivered,
     /// The text of the running request that a person saw, see [`Self::was_seen`].
     shown: String,
-    /// Whether the clients have a text of the running request.
-    has_begun: bool,
     /// The line of the running request still says that the model works.
     shows_face: bool,
     /// Takes the thoughts out of the text of the running request.
     filter: Filter,
-    /// White space at the start of an answer. The clients get it with the first word.
-    unseen: String,
-    /// The length of all text that the clients have, in UTF-16 units.
-    sent_utf16: usize,
     /// When the current answer part started; request errors preserve this clock.
     asked_at: Option<Instant>,
     recovery: Recovery,
     /// What the chat knows about its model server.
     health: Health,
-    /// The next request reminds the model that it gave no answer.
-    reminds: bool,
+    rules: TurnRules,
+    places: Places,
+    /// Ends the last message of the next request, because the answer before was none.
+    hint: Option<&'static str>,
+    /// The thoughts took all the space for the last answer, so the next request asks for none.
+    wants_no_thoughts: bool,
+    /// A tool ran, and it may have changed something.
+    may_have_acted: bool,
+    /// The note about edits of files that failed.
+    failed_edits: Option<String>,
     /// The number of requests, without those that only repeat a failed request.
     calls: u64,
     usage: TokenUsage,
-    /// The number of answers whose tokens are known.
-    counted: u64,
+    /// The tokens of the last answer, until the file has them.
+    unsaved: Option<TokenUsage>,
 }
 
 /// A part of an answer that was cut.
@@ -248,18 +361,49 @@ struct Part {
     is_from_broken_stream: bool,
 }
 
+/// An answer that ended too soon.
+struct Cut<'a> {
+    text: String,
+    thoughts: Received,
+    /// The names of the calls that did not come completely.
+    lost_calls: &'a [String],
+    how: HowCut,
+    usage: Option<TokenUsage>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HowCut {
+    AtLimit,
+    /// The server closed the stream without a reason for the end.
+    BySilentEnd,
+    /// The connection broke.
+    ByBreak,
+}
+
 /// Why a turn ended.
 #[derive(Debug)]
 pub(super) enum Stop {
-    /// The last part of the answer came. The text is this part.
-    Answered(String),
+    /// The last part of the answer came.
+    Answered {
+        last: String,
+        /// The word of the server for the end of the answer.
+        reason: String,
+        thoughts: Thoughts,
+        /// The answer came among the thoughts, so the chat keeps no text for it.
+        is_promoted: bool,
+    },
     Incomplete(Incomplete),
     /// The model did not want to answer. The text is its reason.
     Refused(String),
-    /// The model gave no text, also after more requests.
-    Empty,
+    /// The model gave no text, also after more requests. These are the word of the server for the end of the last answer,
+    /// and its thoughts.
+    Empty(String, Thoughts),
     /// The whole answer has no text without its thoughts, but the person saw this text of it.
     Recovered(String),
+    /// The turn needs no answer of the model.
+    Ended(EndByRule),
+    /// The turn used all its requests. The text sums it up.
+    OutOfRequests(String),
     /// The chat became too large for the model during the answer. A request for the next part would be larger.
     TooLargeToGoOn,
     Failed(LlmError),
@@ -268,6 +412,19 @@ pub(super) enum Stop {
     /// Nobody can read the chat, so the turn did not begin.
     NoHistory,
     Interrupted,
+    /// The calls went in a circle. The text says so, and the chat has it.
+    Halted(String),
+    /// The model gave no calls that can run.
+    WrongCalls {
+        response: String,
+        reason: &'static str,
+    },
+    /// The file did not take the calls or their results.
+    Unsaved {
+        cause: &'static str,
+        /// The tools of the round ran.
+        after_tools: bool,
+    },
 }
 
 /// Why the turn does not ask for the next part of an answer.
@@ -318,62 +475,89 @@ pub(super) struct TurnEnd {
     /// Whether the person sees a part of an answer that is not complete.
     pub(super) is_partial: bool,
     pub(super) error: Option<String>,
-    pub(super) exit_reason: Option<&'static str>,
+    pub(super) exit_reason: Option<Cow<'static, str>>,
     pub(super) calls: u64,
     pub(super) usage: TokenUsage,
-    /// The number of answers whose tokens are known.
-    pub(super) counted: u64,
-    /// Whether the turn began at all.
-    pub(super) has_run: bool,
+    ran: Ran,
+    /// Whether the turn ended in its usual way, and before its last request.
+    pub(super) is_complete: bool,
+}
+
+/// What ran in a turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ran {
+    /// The turn did not begin.
+    Nothing,
+    Model,
+    Tools,
 }
 
 impl Turn {
     pub(super) fn new(history: Vec<Message>, question: Message, health: Health) -> Self {
-        let mut older: Vec<Message> = Vec::new();
-        for message in history {
-            merge_saved(&mut older, message, false);
-        }
+        let mut older = repaired(history);
+        older.retain(|message| !is_left_out(message));
         let history = older.len();
-        merge_saved(&mut older, question, true);
-        let mut chat = Vec::new();
-        // An empty part of an old answer is left out, and the messages around it become one.
-        let is_empty_part = |message: &Message| {
-            message.role == Role::Assistant
-                && message.content.is_empty()
-                && message.of_tools.is_empty()
+        let mut asked = repaired(older);
+        let is_open = |last: &Message| last.role == Role::User && !last.is_summary;
+        let joins = if asked.last().is_some_and(is_open) {
+            Joins::Question
+        } else if asked.len() < history {
+            Joins::Older
+        } else {
+            Joins::Nothing
         };
-        for message in older.into_iter().filter(|message| !is_empty_part(message)) {
-            merge_for_send(&mut chat, message);
-        }
+        merge_saved(&mut asked, question, true);
         Self {
             id: random_hex(),
-            chat,
+            asked,
+            carriers: Carriers::default(),
             history,
+            joins,
             after_question: String::new(),
+            rounds: Vec::new(),
             added: Vec::new(),
+            round: None,
             parts: Vec::new(),
             cuts: 0,
             limit: None,
             last_limit: None,
+            cut_calls: 0,
+            begun_calls: Vec::new(),
+            sent: Delivered::default(),
             shown: String::new(),
-            has_begun: false,
             shows_face: false,
             filter: Filter::new(),
-            unseen: String::new(),
-            sent_utf16: 0,
             asked_at: None,
             recovery: Recovery::new(fastrand::f64),
             health,
-            reminds: false,
+            rules: TurnRules::default(),
+            places: Places::default(),
+            hint: None,
+            wants_no_thoughts: false,
+            may_have_acted: false,
+            failed_edits: None,
             calls: 0,
             usage: TokenUsage::default(),
-            counted: 0,
+            unsaved: None,
+        }
+    }
+
+    /// Adds a text for the model to the question.
+    pub(super) fn add_notes(&mut self, notes: &Notes) {
+        if let Some(question) = self.asked.last_mut()
+            && let Some(text) = notes.around(&question.content)
+        {
+            question.replace_text(text);
         }
     }
 
     /// The number of messages before the question.
     pub(super) fn history(&self) -> usize {
         self.history
+    }
+
+    pub(super) fn joins(&self) -> Joins {
+        self.joins
     }
 
     pub(super) fn id(&self) -> &str {
@@ -384,9 +568,19 @@ impl Turn {
         self.health.takes_no_stream
     }
 
-    /// Whether the next request does not only repeat a failed one.
-    pub(super) fn needs_new_call(&self) -> bool {
-        self.asked_at.is_none()
+    /// The number of requests, without those that only repeat a failed request.
+    pub(super) fn calls(&self) -> u64 {
+        self.calls
+    }
+
+    /// Whether the next request asks for an answer without thoughts. Only this one request does.
+    pub(super) fn wants_no_thoughts(&mut self) -> bool {
+        mem::take(&mut self.wants_no_thoughts)
+    }
+
+    /// The tokens of the last answer, if the server gave them and the file does not have them.
+    pub(super) fn take_unsaved_usage(&mut self) -> Option<TokenUsage> {
+        self.unsaved.take()
     }
 
     /// The elapsed time for the current answer part.
@@ -396,7 +590,8 @@ impl Turn {
     }
 
     /// Starts a request. Returns the chat for the model and the longest answer.
-    pub(super) fn ask(&mut self, now: Instant) -> (Vec<Message>, Option<u32>) {
+    pub(super) fn ask(&mut self, now: Instant, carriers: Carriers) -> (Vec<Message>, Option<u32>) {
+        self.carriers = carriers;
         if self.asked_at.is_none() {
             self.asked_at = Some(now);
             self.calls += 1;
@@ -405,116 +600,61 @@ impl Turn {
                 .say_now(format!("{} {}...", any(FACES), any(VERBS)));
         }
         self.shown.clear();
-        self.has_begun = false;
+        self.begun_calls.clear();
         self.shows_face = true;
-        self.unseen.clear();
+        self.sent.start_request();
         self.last_limit = self.limit;
+        tool_calls::order_results(&mut self.rounds, |added| &added.message);
         (self.messages(), self.limit)
     }
 
-    /// The chat for the model.
-    fn messages(&self) -> Vec<Message> {
-        let mut chat = self.chat.clone();
+    /// The messages of the chat up to now, before anything joins or changes them for the request.
+    pub(super) fn counted_messages(&self) -> Vec<Message> {
+        let mut chat = self.asked.clone();
         if let Some(question) = chat.last_mut() {
             question.append(&self.after_question);
         }
-        for message in self.added.iter().filter(|part| !part.has_only_thoughts) {
-            let mut message = message.message.clone();
-            if message.content.is_empty() {
-                message.content = EMPTY_PART.into();
-            }
-            merge_for_send(&mut chat, message);
-        }
-        if self.reminds
-            && let Some(last) = chat.last_mut().filter(|last| last.role == Role::User)
-        {
-            last.append(&format!("\n\n{ANSWER_NOW}"));
-        }
+        let messages = self.rounds.iter().chain(&self.added);
+        chat.extend(messages.map(Added::in_later_requests));
         chat
     }
 
-    /// Adds a part of the answer. Returns the text for the clients, and the length of the text before it in
-    /// UTF-16 units.
+    /// The chat for the model.
     ///
-    /// Hermes counts in these units because some of its clients are JavaScript programs.
-    pub(super) fn add_text(&mut self, part: &str) -> Option<(String, usize)> {
-        self.hide_face();
-        let text = mem::take(&mut self.unseen) + &self.filter.add(part);
-        if !self.has_begun && text.trim().is_empty() {
-            self.unseen = text;
-            return None;
+    /// Hermes: `build_api_messages` in `agent/turn_context.py`, then `_sanitize_api_messages` and
+    /// `drop_thinking_only_and_merge_users` in `agent/agent_runtime_helpers.py`.
+    fn messages(&self) -> Vec<Message> {
+        let has_no_text = |message: &Message| {
+            message.of_tools.is_empty() && message.content.trim_matches(is_space).is_empty()
+        };
+        let mut all = self.counted_messages();
+        if let Some((_, older)) = all.split_last_mut() {
+            for message in older {
+                if has_no_text(message) && !self.carriers.shape(message).has_payload() {
+                    message.content = EMPTY_PART.into();
+                    message.is_null = false;
+                }
+            }
         }
-        self.has_begun = true;
-        let text = self.without_first_lines(text);
-        (!text.is_empty()).then(|| self.count(text))
-    }
-
-    /// Line breaks before the first text of an answer are not for the clients.
-    fn without_first_lines(&self, mut text: String) -> String {
-        if self.shown.is_empty() {
-            let lines = text.len() - text.trim_start_matches('\n').len();
-            text.drain(..lines);
+        let mut chat = Vec::new();
+        for message in tool_calls::repair(all) {
+            // Some servers refuse an answer that has only thoughts.
+            if !(has_no_text(&message) && self.carriers.shape(&message).is_thought()) {
+                merge_for_send(&mut chat, message);
+            }
         }
-        text
-    }
-
-    /// Returns a text for the clients in the form of [`Self::add_text`].
-    fn count(&mut self, text: String) -> (String, usize) {
-        let offset = self.sent_utf16;
-        self.sent_utf16 += text.encode_utf16().count();
-        (text, offset)
-    }
-
-    /// The model began to write or to think, so the line does not say it any more.
-    pub(super) fn hide_face(&mut self) {
-        if mem::take(&mut self.shows_face) {
-            self.recovery.say_now(String::new());
+        if let Some(hint) = self.hint
+            && let Some(last) = chat.last_mut()
+            && last.role != Role::Assistant
+        {
+            last.append(&format!("\n\n{hint}"));
         }
-    }
-
-    /// The model says nothing more, so the line is empty.
-    pub(super) fn end_line(&mut self) {
-        self.recovery.say_now(String::new());
-    }
-
-    /// The answer of a request is over. Returns the text of a complete answer if it was only white space, in the
-    /// form of [`Self::add_text`].
-    pub(super) fn end_text(
-        &mut self,
-        answered: &Result<Answered, LlmError>,
-    ) -> Option<(String, usize)> {
-        if answered.is_ok() || self.has_shown_text() {
-            self.end_line();
-        }
-        let is_complete = matches!(answered, Ok(answer) if answer.ending == Ending::Finished);
-        let text = mem::take(&mut self.unseen);
-        (is_complete && !text.is_empty()).then(|| {
-            let text = self.without_first_lines(text);
-            self.count(text)
-        })
-    }
-
-    /// The turn sends a new request. Returns the end of the text before it that was no mark for thoughts, in the
-    /// form of [`Self::add_text`]. As in Hermes, the clients do not get this end in the last answer of a turn.
-    pub(super) fn end_filter(&mut self) -> Option<(String, usize)> {
-        let text = self.filter.end();
-        (!text.is_empty()).then(|| self.count(text))
+        chat
     }
 
     /// Whether a request of the turn runs now.
     pub(super) fn is_asking(&self) -> bool {
         self.asked_at.is_some() && self.recovery.waits_for().is_none()
-    }
-
-    /// Whether a person saw a part of the running answer.
-    pub(super) fn has_shown_text(&self) -> bool {
-        !self.shown.trim().is_empty()
-    }
-
-    /// A person saw this text on the way. What nobody saw is not a part of the answer when the answer
-    /// breaks off: then the turn asks the same question again.
-    pub(super) fn was_seen(&mut self, text: &str) {
-        self.shown += text;
     }
 
     /// Makes each pause of the turn as long as `chance` says.
@@ -536,11 +676,20 @@ impl Turn {
         sent: &Sent<'_>,
         now: Instant,
     ) -> ControlFlow<Stop, Step> {
+        // Without the call, the text that the person saw is worth nothing, so the turn asks again.
+        if let Err(error) = &answered
+            && self.has_shown_text()
+            && !self.begun_calls.is_empty()
+            && self.recovery.reconnects_in_call(error, sent.route)
+        {
+            self.recovery.add_text(RECONNECTS.to_owned());
+            self.shown.clear();
+        }
         match answered {
             Ok(answer) => self.add_good_answer(answer, sent.route, now),
             // The person already sees a part of the answer, so the question is not asked again.
             Err(error) if self.has_shown_text() => {
-                let text = self.shown.trim().to_owned();
+                let mut text = self.shown.trim().to_owned();
                 let length = text.chars().count();
                 tracing::warn!(
                     target: "agent.chat_completion_helpers",
@@ -553,7 +702,9 @@ impl Turn {
                         "Partial stream ended on a context-overflow error after {length} chars; NOT seeding a \
                          continuation stub (transcript is already over budget): {error}"
                     );
-                    self.log_cut();
+                    self.tell_of_cut(HowCut::ByBreak, None, None, sent.route);
+                    self.recovery.show_trail(None);
+                    self.recovery.print(STREAM_TOO_LARGE.to_owned());
                     return ControlFlow::Break(Stop::TooLargeToGoOn);
                 }
                 tracing::warn!(
@@ -561,7 +712,25 @@ impl Turn {
                     "Partial stream delivered before error; returning length-truncated stub with {length} chars of \
                      recovered content so the loop can continue from where the stream died: {error}"
                 );
-                self.go_on(text, false, true, None)
+                let names = mem::take(&mut self.begun_calls);
+                if !names.is_empty() {
+                    let warning = stalled(&names);
+                    tracing::warn!(
+                        target: "agent.chat_completion_helpers",
+                        "Partial stream dropped tool call(s) {names:?} after {length} chars of text; surfaced warning \
+                         to user: {error}"
+                    );
+                    text += &warning;
+                    self.recovery.add_text(warning);
+                }
+                let cut = Cut {
+                    text,
+                    thoughts: Received::default(),
+                    lost_calls: &names,
+                    how: HowCut::ByBreak,
+                    usage: None,
+                };
+                self.go_on(cut, sent.route)
             }
             Err(error) => {
                 if error.name_of_drop().is_none() {
@@ -674,7 +843,7 @@ impl Turn {
     ) -> ControlFlow<Stop, Step> {
         self.health.is_good();
         self.limit = None;
-        self.reminds = false;
+        self.hint = None;
         match answer.ending {
             Ending::Refused => {
                 tracing::warn!(
@@ -685,10 +854,21 @@ impl Turn {
                 );
                 ControlFlow::Break(Stop::Refused(answer.text))
             }
-            Ending::RepeatedItself => repeats_itself(Found::WhileItCame),
+            Ending::RepeatedItself => {
+                self.stop_incomplete(Incomplete::RepeatsItself(Found::WhileItCame))
+            }
+            Ending::CutAtLimit if !answer.calls.is_empty() => {
+                let full = full_context(answer.usage, route);
+                self.tell_of_cut(HowCut::AtLimit, answer.usage, full, route);
+                self.ask_again_for_calls()
+            }
             Ending::CutAtLimit | Ending::BrokenOff => {
-                let is_from_broken_stream = answer.ending == Ending::BrokenOff;
-                if is_from_broken_stream {
+                let how = if answer.ending == Ending::BrokenOff {
+                    HowCut::BySilentEnd
+                } else {
+                    HowCut::AtLimit
+                };
+                if how == HowCut::BySilentEnd && answer.lost_calls.is_empty() {
                     tracing::warn!(
                         target: "agent.chat_completion_helpers",
                         parent: None,
@@ -696,46 +876,16 @@ impl Turn {
                          delivering text with no tool calls. The server or a proxy closed the stream cleanly."
                     );
                 }
-                let context = answer.usage.zip(route.context_length);
-                let has_thoughts = answer.has_thoughts;
-                self.go_on(answer.text, has_thoughts, is_from_broken_stream, context)
-            }
-            Ending::Finished => {
-                self.log_answer(&answer, route, now);
-                self.usage += answer.usage.unwrap_or_default();
-                self.counted += u64::from(answer.usage.is_some());
-                if !without_thoughts(&answer.text).trim().is_empty() {
-                    return self.add_last_part(answer.text);
-                }
-                let seen = without_thoughts(&self.shown);
-                if !seen.trim().is_empty() {
-                    let seen = seen.trim().to_owned();
-                    tracing::info!(
-                        target: "agent.conversation_loop",
-                        "Partial stream content delivered ({} chars) — using as final response",
-                        seen.chars().count()
-                    );
-                    self.recovery.show(
-                        "↻ Stream interrupted — using delivered content as final response"
-                            .to_owned(),
-                    );
-                    return ControlFlow::Break(Stop::Recovered(seen));
-                }
-                let tokens = answer.usage.filter(|usage| usage.prompt_tokens > 0);
-                let answer = EmptyAnswer {
-                    reason: answer.reason,
-                    has_thoughts: answer.has_thoughts || thoughts::has_mark(&answer.text),
-                    has_tokens: tokens
-                        .map(|usage| usage.completion_tokens > 0 || usage.reasoning_tokens > 0),
+                let cut = Cut {
+                    text: answer.text,
+                    thoughts: answer.thoughts,
+                    lost_calls: &answer.lost_calls,
+                    how,
+                    usage: answer.usage,
                 };
-                let next = self.recovery.after_empty_answer(answer, route);
-                let Some((step, reminds)) = next else {
-                    return ControlFlow::Break(Stop::Empty);
-                };
-                self.reminds = reminds;
-                self.start_call();
-                ControlFlow::Continue(step)
+                self.go_on(cut, route)
             }
+            Ending::Finished => self.add_complete_answer(answer, route, now),
         }
     }
 
@@ -759,24 +909,90 @@ impl Turn {
         );
     }
 
+    /// The calls of the answer are not complete, so none of them runs. The model gets more space for them. The same
+    /// request goes out again, so it counts as no new one.
+    fn ask_again_for_calls(&mut self) -> ControlFlow<Stop, Step> {
+        if self.cut_calls >= MOST_CUT_CALLS {
+            let last = "⚠️  Truncated tool call response detected again — refusing to execute incomplete tool arguments.";
+            self.recovery.show_trail(None);
+            self.recovery.print(last.to_owned());
+            return ControlFlow::Break(Stop::WrongCalls {
+                response: TRUNCATED_COPY.to_owned(),
+                reason: CUT,
+            });
+        }
+        self.cut_calls += 1;
+        let number = self.cut_calls;
+        self.recovery.print_later(format!(
+            "⚠️  Truncated tool call detected — retrying API call ({number}/{MOST_CUT_CALLS})..."
+        ));
+        self.limit = Some(boosted_output_cap(self.last_limit, number));
+        ControlFlow::Continue(Step::Ask)
+    }
+
+    /// The calls that the tools have to run now.
+    pub(super) fn take_round(&mut self) -> Option<Round> {
+        self.round.take()
+    }
+
+    /// The parts of the answer that the file does not have yet, and the text to put after the question.
+    pub(super) fn unsaved(&mut self) -> (&mut Vec<Added>, &str) {
+        (&mut self.added, &self.after_question)
+    }
+
+    /// The ids of all calls in the chat.
+    pub(super) fn call_ids(&self) -> HashSet<String> {
+        let messages = self.asked.iter();
+        let messages = messages.chain(self.rounds.iter().map(|added| &added.message));
+        let calls = messages.filter_map(|message| message.of_tools.get("tool_calls")?.as_array());
+        let ids = calls.flatten().filter_map(|call| call["id"].as_str());
+        ids.map(str::to_owned).collect()
+    }
+
+    /// Whether the last message of the chat is a result of a tool.
+    pub(super) fn ends_with_result(&self) -> bool {
+        self.added.is_empty() && self.last_is_result()
+    }
+
+    fn last_is_result(&self) -> bool {
+        let last = self.rounds.last();
+        last.is_some_and(|last| last.message.role == Role::Tool)
+    }
+
+    /// The tools put these messages into the chat, after the parts of the answer.
+    pub(super) fn add_round(&mut self, messages: Vec<Added>) {
+        if !messages.is_empty() {
+            self.rounds.append(&mut self.added);
+            self.rounds.extend(messages);
+        }
+    }
+
+    /// Tells the person about calls that cannot run.
+    pub(super) fn say(&mut self, lines: Vec<ValidationLine>) {
+        for line in lines {
+            match line {
+                ValidationLine::Now(text) => self.recovery.print(text),
+                ValidationLine::IfTheTurnFails(text) => self.recovery.print_later(text),
+                ValidationLine::ShowWaiting => self.recovery.show_trail(None),
+            }
+        }
+    }
+
+    /// The turn goes on after a round of tools.
+    pub(super) fn end_round(&mut self) {
+        self.cut_calls = 0;
+        self.set_needs_break();
+    }
+
+    /// A tool of the turn ran, and it may have changed something.
+    pub(super) fn may_have_acted(&mut self) {
+        self.may_have_acted = true;
+    }
+
     /// The next request does not only repeat a failed one.
     fn start_call(&mut self) {
         self.recovery.start_part();
         self.asked_at = None;
-    }
-
-    fn add_last_part(&mut self, text: String) -> ControlFlow<Stop, Step> {
-        let last = without_thoughts(&text).trim().to_owned();
-        self.parts.push(Part {
-            text,
-            is_from_broken_stream: false,
-        });
-        let answer = self.text();
-        if answer.chars().count() >= repetition::RUNAWAY_LENGTH && repetition::only_repeats(&answer)
-        {
-            return repeats_itself(Found::InTheWholeAnswer);
-        }
-        ControlFlow::Break(Stop::Answered(last))
     }
 
     /// The answer so far, without the thoughts.
@@ -784,75 +1000,139 @@ impl Turn {
         without_thoughts(&join(&self.parts)).trim().to_owned()
     }
 
-    fn log_cut(&self) {
+    /// The texts for the person and the log are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    fn tell_of_cut(
+        &mut self,
+        how: HowCut,
+        usage: Option<TokenUsage>,
+        full: Option<(u64, u64)>,
+        route: &Route,
+    ) {
+        let what = match (how, full) {
+            (HowCut::BySilentEnd, _) => {
+                "— server ended the stream without ever sending finish_reason (no transport error — the server or a \
+                 proxy closed the stream cleanly)"
+                    .to_owned()
+            }
+            (HowCut::ByBreak, _) => "— stream ended before completion".to_owned(),
+            (HowCut::AtLimit, Some((prompt, context))) => format!(
+                "(finish_reason='length') - the prompt filled the context window ({}/{} tokens)",
+                with_commas(prompt),
+                with_commas(context)
+            ),
+            (HowCut::AtLimit, None) => {
+                "(finish_reason='length') - model hit max output tokens".to_owned()
+            }
+        };
+        self.recovery
+            .print(format!("⚠️  Response truncated {what}"));
         tracing::info!(
             target: "agent.conversation_loop",
-            "API call #{} truncated: finish_reason=length cap={}",
+            "API call #{} truncated: finish_reason=length out={} cap={} model={}",
             self.calls,
+            usage.map_or(0, |usage| usage.completion_tokens),
             self.last_limit
-                .map_or_else(|| "None".to_owned(), |limit| limit.to_string())
+                .map_or_else(|| "None".to_owned(), |limit| limit.to_string()),
+            route.model
         );
     }
 
+    /// The turn does not ask for the rest of the answer.
+    fn stop_incomplete(&mut self, why: Incomplete) -> ControlFlow<Stop, Step> {
+        let line = match &why {
+            Incomplete::TooManyParts => {
+                let result = if self.text().is_empty() {
+                    "no visible text was produced."
+                } else {
+                    "keeping the partial response received so far."
+                };
+                format!(
+                    "⚠️  Response still truncated after {} continuation attempts — {result}",
+                    MAX_CONTINUATIONS + 1
+                )
+            }
+            Incomplete::ContextIsFull { .. } => {
+                "⚠️  Not continuing — each attempt would only grow the prompt.".to_owned()
+            }
+            Incomplete::OnlyThoughts => {
+                "💭 Reasoning exhausted the output token budget — no visible response was \
+                                         produced."
+                    .to_owned()
+            }
+            Incomplete::RepeatsItself(found) => {
+                let stopping = match found {
+                    Found::WhileItCame => "the stream mid-loop",
+                    Found::AfterACut => "instead of continuing a degenerate response",
+                    Found::InTheWholeAnswer => "before delivery",
+                };
+                format!("🔁 Response dominated by repeated text — stopping {stopping}.")
+            }
+        };
+        self.recovery.print(line);
+        ControlFlow::Break(Stop::Incomplete(why))
+    }
+
     /// Keeps a part of an answer that was cut, and asks for the next part if that makes sense.
-    fn go_on(
-        &mut self,
-        text: String,
-        has_thoughts: bool,
-        is_from_broken_stream: bool,
-        context: Option<(TokenUsage, u64)>,
-    ) -> ControlFlow<Stop, Step> {
-        self.log_cut();
+    fn go_on(&mut self, cut: Cut<'_>, route: &Route) -> ControlFlow<Stop, Step> {
+        let Cut {
+            text,
+            thoughts,
+            lost_calls,
+            how,
+            usage,
+        } = cut;
+        let is_from_broken_stream = how != HowCut::AtLimit;
+        let full = full_context(usage, route);
+        self.tell_of_cut(how, usage, full, route);
         let visible = without_thoughts(&text);
         let visible = visible.trim();
         if visible.is_empty() && thoughts::has_open_mark(&text) {
-            return ControlFlow::Break(Stop::Incomplete(Incomplete::OnlyThoughts));
+            return self.stop_incomplete(Incomplete::OnlyThoughts);
         }
         if repetition::fills(visible) {
-            return repeats_itself(Found::AfterACut);
+            return self.stop_incomplete(Incomplete::RepeatsItself(Found::AfterACut));
         }
-        if !text.is_empty() {
+        let is_empty = text.is_empty();
+        if !is_empty {
+            let part = Added::new(Role::Assistant, visible, Some("length"));
             self.added.push(Added {
-                has_only_thoughts: visible.is_empty()
-                    && (has_thoughts || thoughts::has_pair(&text)),
-                is_of_a_cut: true,
-                ..Added::new(Role::Assistant, visible, Some("length"))
+                life: Life::PartOfCut,
+                ..part.with_thoughts(thoughts.into_thoughts(&text, false))
             });
             self.parts.push(Part {
                 text,
                 is_from_broken_stream,
             });
         }
-        if let Some((usage, context)) = context
-            && usage.prompt_tokens > 0
-            && context.saturating_sub(usage.prompt_tokens) < SPACE_TO_GO_ON
-        {
-            return ControlFlow::Break(Stop::Incomplete(Incomplete::ContextIsFull {
-                prompt: usage.prompt_tokens,
-                context,
-            }));
+        if let Some((prompt, context)) = full {
+            return self.stop_incomplete(Incomplete::ContextIsFull { prompt, context });
         }
         if self.cuts >= MAX_CONTINUATIONS {
-            return ControlFlow::Break(Stop::Incomplete(Incomplete::TooManyParts));
+            return self.stop_incomplete(Incomplete::TooManyParts);
         }
         self.cuts += 1;
+        self.wants_no_thoughts = is_empty && !is_from_broken_stream;
         self.limit = Some(boosted_output_cap(self.last_limit, self.cuts));
         self.start_call();
-        let more = if is_from_broken_stream {
-            GO_ON_AFTER_BREAK
+        let more = if !lost_calls.is_empty() {
+            let names = lost_calls[..lost_calls.len().min(3)].join(", ");
+            Cow::Owned(LOST_CALLS.join(&names))
+        } else if is_from_broken_stream {
+            GO_ON_AFTER_BREAK.into()
         } else {
-            GO_ON_AFTER_LIMIT
+            GO_ON_AFTER_LIMIT.into()
         };
         // Some model servers refuse a chat with two messages of the person in a row.
+        let follows_result = self.ends_with_result();
         match self.added.last_mut() {
-            None => self.after_question.extend(["\n\n", more]),
+            None if !follows_result => self.after_question.extend(["\n\n", &*more]),
             Some(last) if last.message.role == Role::User => {
                 last.before_addition = Some(Arc::clone(&last.message.content));
                 last.message.append(&format!("\n\n{more}"));
             }
-            Some(_) => self.added.push(Added {
-                is_of_a_cut: true,
-                ..Added::new(Role::User, more, None)
+            _ => self.added.push(Added {
+                life: Life::PartOfCut,
+                ..Added::new(Role::User, &more, None)
             }),
         }
         ControlFlow::Continue(Step::Ask)
@@ -868,66 +1148,33 @@ impl Turn {
         let text = self.text();
         let is_question_too_large =
             matches!(&stop, Stop::Failed(problem) if self.is_question_too_large(problem));
-        let mut messages = mem::take(&mut self.added);
-        let after_question = mem::take(&mut self.after_question);
+        let (mut rounds, mut messages) = (mem::take(&mut self.rounds), mem::take(&mut self.added));
+        for list in [&mut rounds, &mut messages] {
+            list.retain(|added| added.life != Life::ThisTurn);
+        }
+        let is_result = |added: &Added| added.message.role == Role::Tool;
+        let has_result = messages.is_empty() && rounds.last().is_some_and(is_result);
         let reason = match &stop {
             Stop::Incomplete(_) => "length",
             _ => "error",
         };
-        let end = TurnEnd {
-            counted: self.counted,
-            ..TurnEnd::failed(&text, reason, after_question, self.calls, self.usage)
-        };
+        let end = TurnEnd::failed(
+            &text,
+            reason,
+            mem::take(&mut self.after_question),
+            (self.calls, self.usage),
+            if rounds.iter().any(is_result) {
+                Ran::Tools
+            } else {
+                Ran::Model
+            },
+        );
         let mut end = match stop {
-            Stop::Answered(last) => {
-                for message in &mut messages {
-                    message.is_of_a_cut = false;
-                }
-                TurnEnd {
-                    outcome: Outcome::Completed,
-                    added: with(messages, Added::answer(&last)),
-                    exit_reason: Some("text_response(finish_reason=stop)"),
-                    response: text,
-                    ..end
-                }
-            }
-            Stop::Incomplete(why) => {
-                let (response, error) = why.explain(&text);
-                TurnEnd {
-                    response,
-                    added: match why {
-                        Incomplete::OnlyThoughts | Incomplete::RepeatsItself(_) => {
-                            with(messages, Added::no_answer(NOT_PROCESSED))
-                        }
-                        Incomplete::TooManyParts | Incomplete::ContextIsFull { .. } => end.added,
-                    },
-                    failure_reason: Some(CUT),
-                    can_retry: true,
-                    is_partial: true,
-                    error: Some(error),
-                    ..end
-                }
-            }
+            Stop::Incomplete(why) => end.incomplete(&why, &text, messages),
             Stop::Refused(reason) => end.refused(&reason, route),
-            Stop::Empty => TurnEnd {
-                outcome: Outcome::Completed,
-                response: no_reply(route),
-                added: with(messages, Added::new(Role::Assistant, EMPTY_ANSWER, None)),
-                failure_reason: Some("empty_response"),
-                can_retry: true,
-                exit_reason: Some("empty_response_exhausted"),
-                ..end
-            },
-            Stop::Recovered(text) => TurnEnd {
-                outcome: Outcome::Completed,
-                response: with_note(&text, RECOVERED),
-                added: with(messages, Added::new(Role::Assistant, &text, None)),
-                exit_reason: Some("partial_stream_recovery"),
-                ..end
-            },
             Stop::TooLargeToGoOn => TurnEnd {
                 response: TOO_LARGE_TO_GO_ON.to_owned(),
-                added: messages,
+                added: closed(messages, has_result, TOO_LARGE_TO_GO_ON),
                 failure_reason: Some(Reason::ContextOverflow.name()),
                 error: Some(TOO_LARGE_TO_GO_ON.to_owned()),
                 ..end
@@ -944,15 +1191,26 @@ impl Turn {
                 response: format!("This chat cannot ask a model: {problem}."),
                 failure_reason: Some("configuration"),
                 error: Some(problem),
-                exit_reason: Some("configuration_error"),
+                exit_reason: Some("configuration_error".into()),
                 ..end
             },
             Stop::NoHistory => TurnEnd {
-                has_run: false,
+                ran: Ran::Nothing,
                 ..end
             },
-            Stop::Interrupted => self.interrupted(messages, end, now),
+            Stop::Interrupted => self.interrupted(messages, has_result, end, now),
+            Stop::WrongCalls { response, reason } => {
+                let is_open = !has_result && !rounds.is_empty();
+                end.because_of_calls(response, reason, has_result, is_open.then_some(messages))
+            }
+            Stop::Unsaved { cause, after_tools } => {
+                self.unsaved_end(end, cause, after_tools, route)
+            }
+            stop => self.completed(stop, text, messages, end, route),
         };
+        if end.kept != Kept::AllButTheQuestion {
+            end.added.splice(0..0, rounds);
+        }
         end.note_error(route);
         // A new chat learns again what its model server can do.
         let health = match end.kept {
@@ -962,17 +1220,115 @@ impl Turn {
         (end, health)
     }
 
-    fn interrupted(&mut self, messages: Vec<Added>, end: TurnEnd, now: Instant) -> TurnEnd {
+    /// The end of a turn with an answer, or with a text in its place.
+    fn completed(
+        &self,
+        stop: Stop,
+        text: String,
+        mut messages: Vec<Added>,
+        end: TurnEnd,
+        route: Option<&Route>,
+    ) -> TurnEnd {
+        let (calls, limit) = self.use_of_limit();
+        let row = |text: &str| Some(Added::new(Role::Assistant, text, None));
+        let (response, last, reason) = match stop {
+            Stop::Answered {
+                last,
+                reason,
+                thoughts,
+                is_promoted,
+            } => {
+                messages.iter_mut().for_each(Added::is_part_no_more);
+                let exit_reason = format!("text_response(finish_reason={reason})");
+                let last = Added {
+                    finish_reason: Some(reason.into()),
+                    for_model: is_promoted.then(|| text.clone().into()),
+                    ..Added::new(Role::Assistant, &last, None).with_thoughts(thoughts)
+                };
+                (text, Some(last), exit_reason.into())
+            }
+            Stop::Empty(reason, thoughts) => {
+                let last = Added {
+                    finish_reason: Some(reason.into()),
+                    ..Added::new(Role::Assistant, EMPTY_ANSWER, None).with_thoughts(thoughts)
+                };
+                (
+                    EMPTY_ANSWER.to_owned(),
+                    Some(last),
+                    "empty_response_exhausted".into(),
+                )
+            }
+            Stop::Recovered(text) => {
+                let last = row(&text);
+                (text, last, "partial_stream_recovery".into())
+            }
+            Stop::Ended(by_rule) => (
+                by_rule.answer,
+                row(&by_rule.row),
+                by_rule.exit_reason.into(),
+            ),
+            Stop::OutOfRequests(summary) => {
+                messages.push(Added::new(Role::User, SUMMARY_REQUEST, None));
+                let last = row(&summary);
+                (summary, last, limit_exit_reason(calls, limit).into())
+            }
+            Stop::Halted(response) => (response, None, Cow::Borrowed("guardrail_halt")),
+            // `Self::end` handles all others itself.
+            _ => (String::new(), None, Cow::default()),
+        };
+        messages.extend(last);
+        let failure = exit_reason_failure(&reason);
+        let mut end = TurnEnd {
+            outcome: Outcome::Completed,
+            response,
+            added: messages,
+            failure_reason: failure.map(|failure| failure.code),
+            can_retry: failure.is_some_and(|failure| failure.is_retryable),
+            is_complete: calls < limit || reason.starts_with("text_response("),
+            exit_reason: Some(reason),
+            ..end
+        };
+        self.explain(&mut end, route, "");
+        end
+    }
+
+    fn interrupted(
+        &mut self,
+        messages: Vec<Added>,
+        has_result: bool,
+        end: TurnEnd,
+        now: Instant,
+    ) -> TurnEnd {
         self.health.was_stopped();
+        // The text stands after the results. Without one, only the model reads that there is no answer.
+        let without_answer = |response: &str| {
+            let note = json!({"interrupted": true});
+            match response {
+                _ if !has_result => Added::no_answer(end.notice()),
+                "" => Added {
+                    display_metadata: Some(note),
+                    ..Added::hidden()
+                },
+                response => Added {
+                    display_metadata: Some(note),
+                    ..Added::new(Role::Assistant, response, Some("interrupted"))
+                },
+            }
+        };
+        let was_in_tools = has_result && self.asked_at.is_none();
         let shown = without_thoughts(&self.shown);
         let shown = shown.trim();
         let waits_for = self.recovery.waits_for();
         let (response, last) = if let Some(waits_for) = waits_for {
             let response = format!("Operation interrupted: {waits_for}.");
-            (response, Added::no_answer(NOT_PROCESSED))
+            let last = without_answer(&response);
+            (response, last)
+        } else if was_in_tools {
+            (String::new(), without_answer(""))
         } else if shown.is_empty() {
             let response = interrupted_after(self.waited(now));
-            (response, Added::no_answer(NOT_PROCESSED))
+            let last = without_answer(&response);
+            (response, last)
         } else if repetition::only_repeats(shown) {
             (STOPPED_REPEATS.to_owned(), Added::hidden())
         } else {
@@ -986,7 +1342,11 @@ impl Turn {
             outcome: Outcome::Interrupted,
             response,
             added: with(messages, last),
-            exit_reason: waits_for.is_none().then_some("interrupted_during_api_call"),
+            exit_reason: match waits_for {
+                Some(_) => None,
+                None if was_in_tools => Some("interrupted_by_user".into()),
+                None => Some("interrupted_during_api_call".into()),
+            },
             ..end
         }
     }
@@ -1008,7 +1368,13 @@ impl Turn {
 
     /// The bytes of the last question and of the whole chat.
     fn sizes(&self) -> (usize, usize) {
-        let size = |messages: &[Message]| serde_json::to_vec(messages).map_or(0, |json| json.len());
+        let size = |messages: &[Message]| {
+            let messages = messages.iter();
+            let messages: Vec<_> = messages
+                .map(|message| ForServer(message, self.carriers))
+                .collect();
+            serde_json::to_vec(&messages).map_or(0, |json| json.len())
+        };
         let chat = self.messages();
         let question = chat.iter().rfind(|message| message.role == Role::User);
         let question = question.map_or(0, |question| size(slice::from_ref(question)));
@@ -1016,33 +1382,89 @@ impl Turn {
     }
 }
 
-/// Pass 1 of Hermes (`session_rules/turns.py:_merge_consecutive_users`): joins consecutive plain
-/// user rows using stored text (or the live question's outgoing text when `is_live` is true) and
-/// drops `api_content`. Keeps a summary separate (matching Hermes `scaffolding_replay_fields`) so
-/// pass 2 can join its outgoing text at send time.
-fn merge_saved(chat: &mut Vec<Message>, message: Message, is_live: bool) {
-    let Some(last) = chat.last_mut().filter(|last| can_join(last, &message)) else {
-        return chat.push(message);
-    };
-    if last.role == Role::User {
-        if last.is_summary {
-            return chat.push(message);
-        }
-        let prev = last.stored.clone();
-        let next = if is_live {
-            message.content.clone()
+/// A saved chat in which the sides take turns and each call has its result.
+///
+/// Hermes: the passes of `repair_message_sequence` in `session_rules/turns.py` after `project_partial_batches`. A pass can
+/// put two messages of one side after each other. For answers, only the next repair joins them.
+fn repaired(messages: Vec<Message>) -> Vec<Message> {
+    let mut chat = tool_calls::keep_pairs(joined(messages, Role::Assistant));
+    tool_calls::order_results(&mut chat, |message| message);
+    joined(chat, Role::User)
+}
+
+/// The messages of a chat after [`merge_saved`] for one side.
+fn joined(messages: Vec<Message>, side: Role) -> Vec<Message> {
+    let mut chat = Vec::with_capacity(messages.len());
+    for message in messages {
+        if message.role == side {
+            merge_saved(&mut chat, message, false);
         } else {
-            message.stored.clone()
-        };
-        let merged = join_texts(&prev, &next, "\n\n");
-        last.stored = Arc::clone(&merged);
-        last.content = merged;
-        return;
+            chat.push(message);
+        }
     }
-    if last.content.is_empty() {
-        *last = message;
-    } else if !message.content.is_empty() {
-        last.append(&format!("\n{}", message.content));
+    chat
+}
+
+/// The model does not get an older message without a text again, also not the thoughts beside it. An answer that came
+/// among the thoughts has its text only in `content`.
+///
+/// Hermes: `_build_gateway_agent_history` in `gateway/run.py`.
+fn is_left_out(message: &Message) -> bool {
+    message.stored.trim_matches(is_space).is_empty()
+        && (message.role == Role::User
+            || message.role == Role::Assistant
+                && message.of_tools.is_empty()
+                && message.content.is_empty())
+}
+
+/// Passes 0 and 3 of Hermes (`_merge_consecutive_assistants` and `_merge_consecutive_users` in
+/// `session_rules/turns.py`): joins consecutive messages of one side by their stored texts (or the live question's
+/// outgoing text when `is_live` is true) and drops `api_content`. Keeps a summary separate (matching Hermes
+/// `scaffolding_replay_fields`) so pass 2 can join its outgoing text at send time.
+fn merge_saved(chat: &mut Vec<Message>, message: Message, is_live: bool) {
+    let last = chat.last_mut().filter(|last| last.role == message.role);
+    match last {
+        Some(last) if last.role == Role::Assistant => match (last.kind, message.kind) {
+            (AnswerKind::Interim, _) | (_, AnswerKind::Interim) => chat.push(message),
+            (AnswerKind::Candidate, _) => *last = message,
+            _ => merge_answer(last, message),
+        },
+        Some(last) if last.role == Role::User && !last.is_summary => {
+            let next = if is_live {
+                &message.content
+            } else {
+                &message.stored
+            };
+            let merged = join_texts(&last.stored, next, "\n\n");
+            last.stored = Arc::clone(&merged);
+            last.content = merged;
+        }
+        _ => chat.push(message),
+    }
+}
+
+/// `_merge_assistant_into` of Hermes. The last answer gets the calls of both.
+fn merge_answer(last: &mut Message, message: Message) {
+    let strip = |text: &str| text.trim_matches(is_space).to_owned();
+    let merged = join_texts(&strip(&last.stored), &strip(&message.stored), "\n");
+    if merged != last.stored {
+        last.content = Arc::clone(&merged);
+        last.stored = merged;
+    }
+    last.is_null = last.stored.is_empty() && (last.is_null || message.is_null);
+    if let Some(content) = message.thoughts.and_then(|later| later.content.clone())
+        && let earlier = Arc::make_mut(last.thoughts.get_or_insert_default())
+        && earlier.content.as_ref().is_none_or(String::is_empty)
+    {
+        earlier.content = Some(content);
+    }
+    for (name, value) in message.of_tools {
+        match (last.of_tools.get_mut(&name), value) {
+            (Some(Value::Array(calls)), Value::Array(more)) => calls.extend(more),
+            (_, value) => {
+                last.of_tools.insert(name, value);
+            }
+        }
     }
 }
 
@@ -1082,6 +1504,9 @@ fn join_texts(prev: &str, next: &str, between: &str) -> Arc<str> {
 fn can_join(last: &Message, message: &Message) -> bool {
     last.role == message.role
         && last.role != Role::Tool
+        && ![last, message]
+            .iter()
+            .any(|one| one.kind == AnswerKind::Interim)
         && last.of_tools.is_empty()
         && message.of_tools.is_empty()
 }
@@ -1147,8 +1572,57 @@ impl Incomplete {
     }
 }
 
-fn repeats_itself(found: Found) -> ControlFlow<Stop, Step> {
-    ControlFlow::Break(Stop::Incomplete(Incomplete::RepeatsItself(found)))
+fn notice_after(ran: Ran) -> &'static str {
+    if ran == Ran::Tools {
+        PARTLY_DONE
+    } else {
+        NOT_PROCESSED
+    }
+}
+
+/// Ends a chat whose last message is a result. Some models invent an answer if the next question follows a result.
+fn closed(messages: Vec<Added>, has_result: bool, text: &str) -> Vec<Added> {
+    if has_result {
+        vec![Added::new(Role::Assistant, text, None)]
+    } else {
+        messages
+    }
+}
+
+/// Says that calls with these names did not run, because the connection broke.
+fn stalled(names: &[String]) -> String {
+    let more = match names.len() {
+        0..=3 => String::new(),
+        all => format!(", +{} more", all - 3),
+    };
+    let names = names[..names.len().min(3)].join(", ");
+    format!(
+        "\n\n⚠ Stream stalled mid tool-call ({names}{more}); the action was not executed. Ask me to retry if you want \
+         to continue."
+    )
+}
+
+/// `session_persistence_failed:<cause>` for each cause of `classify_persistence_error`.
+fn unsaved_because(cause: &str) -> &'static str {
+    match cause {
+        "corrupt" => "session_persistence_failed:corrupt",
+        "replaced" => "session_persistence_failed:replaced",
+        "deleted_wal" => "session_persistence_failed:deleted_wal",
+        "session_row_missing" => "session_persistence_failed:session_row_missing",
+        "compression_closed" => "session_persistence_failed:compression_closed",
+        "disk" => "session_persistence_failed:disk",
+        "locked" => "session_persistence_failed:locked",
+        "fts_index" => "session_persistence_failed:fts_index",
+        "compression" => "session_persistence_failed:compression",
+        "turn_lease" => "session_persistence_failed:turn_lease",
+        _ => "session_persistence_failed:unknown",
+    }
+}
+
+/// The tokens of the request and the space of the model, if the request took nearly all of it.
+fn full_context(usage: Option<TokenUsage>, route: &Route) -> Option<(u64, u64)> {
+    let (prompt, context) = (usage?.prompt_tokens, route.context_length?);
+    (prompt > 0 && context.saturating_sub(prompt) < SPACE_TO_GO_ON).then_some((prompt, context))
 }
 
 impl TurnEnd {
@@ -1157,12 +1631,12 @@ impl TurnEnd {
         answer: &str,
         finish_reason: &'static str,
         after_question: String,
-        calls: u64,
-        usage: TokenUsage,
+        (calls, usage): (u64, TokenUsage),
+        ran: Ran,
     ) -> Self {
         // The chat has the parts of the answer as one message, without the texts between them.
         let one_message = match answer {
-            "" => Added::no_answer(NOT_PROCESSED),
+            "" => Added::no_answer(notice_after(ran)),
             answer => Added::new(Role::Assistant, answer, Some(finish_reason)),
         };
         Self {
@@ -1179,9 +1653,72 @@ impl TurnEnd {
             exit_reason: None,
             calls,
             usage,
-            counted: 0,
-            has_run: true,
+            ran,
+            is_complete: false,
         }
+    }
+
+    /// The last thoughts of the model since the last message of the person.
+    ///
+    /// Hermes: `_last_turn_reasoning` in `agent/turn_finalizer.py`.
+    pub(super) fn last_thoughts(&self) -> Option<&str> {
+        let answers = self.added.iter().rev();
+        let mut answers = answers.take_while(|added| added.message.role != Role::User);
+        let last = answers.find_map(|added| {
+            let text = added.message.thoughts.as_ref()?.text.as_deref();
+            text.filter(|text| !text.is_empty())
+        });
+        // Only the result of a whole turn of Hermes has them.
+        let last = last.filter(|_| self.exit_reason.is_some());
+        let last = last.map(|text| text.trim_matches(is_space));
+        last.filter(|text| !text.is_empty())
+    }
+
+    /// Whether the turn began at all.
+    pub(super) fn has_run(&self) -> bool {
+        self.ran != Ran::Nothing
+    }
+
+    fn incomplete(self, why: &Incomplete, answer: &str, messages: Vec<Added>) -> Self {
+        let (response, error) = why.explain(answer);
+        Self {
+            response,
+            added: match why {
+                Incomplete::OnlyThoughts | Incomplete::RepeatsItself(_) => {
+                    with(messages, Added::no_answer(self.notice()))
+                }
+                Incomplete::TooManyParts | Incomplete::ContextIsFull { .. } => self.added,
+            },
+            failure_reason: Some(CUT),
+            can_retry: true,
+            is_partial: true,
+            error: Some(error),
+            ..self
+        }
+    }
+
+    /// The model gave no calls that can run. `messages` are the ones after an answer of the last tools, if it has any.
+    fn because_of_calls(
+        self,
+        response: String,
+        reason: &'static str,
+        has_result: bool,
+        messages: Option<Vec<Added>>,
+    ) -> Self {
+        Self {
+            added: messages.unwrap_or_else(|| closed(self.added, has_result, &response)),
+            failure_reason: Some(reason),
+            can_retry: true,
+            is_partial: true,
+            error: Some(response.clone()),
+            response,
+            ..self
+        }
+    }
+
+    /// Says what the person can do after a turn that did not work.
+    fn notice(&self) -> &'static str {
+        notice_after(self.ran)
     }
 
     /// Adds the error to its note in the chat, so that a client can show it again after a restart.
@@ -1199,7 +1736,7 @@ impl TurnEnd {
 
     /// What a client needs to show the error, as in `agent/error_surface.py` of Hermes.
     pub(super) fn error_surface(&self, route: Option<&Route>) -> Value {
-        let error = if self.has_run {
+        let error = if self.has_run() {
             self.error.clone().unwrap_or_default()
         } else {
             self.closing_text()
@@ -1219,7 +1756,7 @@ impl TurnEnd {
         // A turn that did not begin has no model server.
         if let Some(Route {
             provider, model, ..
-        }) = route.filter(|_| self.has_run)
+        }) = route.filter(|_| self.has_run())
         {
             surface["provider"] = provider.as_str().into();
             surface["model"] = model.as_str().into();
@@ -1293,12 +1830,12 @@ impl TurnEnd {
             Reason::ContextOverflow.name(),
         ];
         let is_closed = is_closed.map(Some);
-        if !self.has_run {
+        if !self.has_run() {
             NO_HISTORY.to_owned()
         } else if self.kept == Kept::Nothing {
             with_note(&self.response, NEW_CHAT)
         } else if self.outcome == Outcome::Failed && !is_closed.contains(&self.failure_reason) {
-            with_note(&self.response, NOT_PROCESSED)
+            with_note(&self.response, self.notice())
         } else {
             self.response.clone()
         }
@@ -1364,14 +1901,6 @@ fn with_note(answer: &str, note: &str) -> String {
     } else {
         format!("{answer}\n\n{note}")
     }
-}
-
-fn no_reply(route: Option<&Route>) -> String {
-    let model = route.map_or("the model", |route| &route.model);
-    format!(
-        "⚠️ No reply: {model} didn't produce a reply this time, even after retries. Send `continue` to try \
-         again, or switch models with /model."
-    )
 }
 
 fn interrupted_after(waited: Duration) -> String {
@@ -1592,7 +2121,7 @@ mod tests {
             Message::asked("Stored two", Some("Api two")),
             Health::default(),
         );
-        let (messages, _) = turn.ask(Instant::now());
+        let (messages, _) = turn.ask(Instant::now(), Carriers::default());
         assert_eq!(messages.len(), 1);
         assert_eq!(&*messages[0].content, "Stored one\n\nApi two");
     }
@@ -1610,10 +2139,95 @@ mod tests {
             Message::asked("live", None),
             Health::default(),
         );
-        let (messages, _) = turn.ask(Instant::now());
+        let (messages, _) = turn.ask(Instant::now(), Carriers::default());
         assert_eq!(messages.len(), 3);
         assert_eq!(&*messages[0].content, "stored one\n\nstored two");
         assert_eq!(turn.history(), 2);
+    }
+
+    /// A chat goes on with the answers that the model already knows. The expected values are what
+    /// `repair_message_sequence` of Hermes v1.0.8 gives for the same rows.
+    #[test]
+    fn saved_answers_after_each_other_join_as_in_hermes() {
+        let answer = |stored: &str, api: &str, calls: &[&str]| {
+            let mut message = Message::new(Role::Assistant, api).with_stored(stored);
+            message.is_null = stored.is_empty() && !calls.is_empty();
+            if !calls.is_empty() {
+                message.of_tools.insert("tool_calls".into(), json!(calls));
+            }
+            message
+        };
+        let part = "[interrupt: no assistant output for this turn]";
+        let cases = [
+            (
+                [
+                    answer("", part, &[]),
+                    answer("Gateway stops.", "Gateway stops.", &[]),
+                ],
+                json!({"role": "assistant", "content": "Gateway stops."}),
+            ),
+            (
+                [answer("one", "ONE", &[]), answer("", "TWO", &[])],
+                json!({"role": "assistant", "content": "ONE"}),
+            ),
+            (
+                [answer(" one\n", "ONE", &[]), answer(" two ", "TWO", &[])],
+                json!({"role": "assistant", "content": "one\ntwo"}),
+            ),
+            (
+                [answer("text", "text", &[]), answer("", "", &["a"])],
+                json!({"role": "assistant", "content": "text", "tool_calls": ["a"]}),
+            ),
+            (
+                [answer("", "", &["a"]), answer("more", "more", &["b"])],
+                json!({"role": "assistant", "content": "more", "tool_calls": ["a", "b"]}),
+            ),
+            (
+                [answer("", "", &["a"]), answer("", "", &["b"])],
+                json!({"role": "assistant", "content": null, "tool_calls": ["a", "b"]}),
+            ),
+        ];
+        for (saved, expected) in cases {
+            assert_eq!(
+                json!(joined(saved.to_vec(), Role::Assistant)),
+                json!([expected])
+            );
+        }
+    }
+
+    /// The task: after a crash the chat has a call without a result, and the model must not see one
+    /// (`test-kit/message_pairs_oracle.py`).
+    #[test]
+    fn saved_calls_and_results_come_in_pairs_as_in_hermes() {
+        let saved = include_str!("../../tests/gateway/hermes/message_pairs.json");
+        let saved: Value = serde_json::from_str(saved).unwrap();
+        let read = |list: &Value| -> Vec<Message> {
+            let messages = list.as_array().unwrap().iter().map(|one| {
+                let role = match one["role"].as_str().unwrap() {
+                    "user" => Role::User,
+                    "assistant" => Role::Assistant,
+                    _ => Role::Tool,
+                };
+                let of_tools = ["tool_calls", "tool_call_id"].into_iter();
+                let of_tools =
+                    of_tools.filter_map(|name| Some((name.into(), one.get(name)?.clone())));
+                let thoughts = one["reasoning_content"].as_str().map(|text| Thoughts {
+                    content: Some(text.to_owned()),
+                    ..Thoughts::default()
+                });
+                Message {
+                    of_tools: of_tools.collect(),
+                    thoughts: thoughts.map(Arc::new),
+                    kind: AnswerKind::of(one["finish_reason"].as_str(), Items::None),
+                    ..Message::new(role, one["content"].as_str().unwrap())
+                }
+            });
+            messages.collect()
+        };
+        for case in saved["cases"].as_array().unwrap() {
+            let found = repaired(read(&case["chat"]));
+            assert_eq!(found, read(&case["expected"]), "{}", case["name"]);
+        }
     }
 
     /// A saved summary stays separate in pass 1 (preserving history count) and joins with `api_content` at send time.
@@ -1627,7 +2241,7 @@ mod tests {
             Health::default(),
         );
         assert_eq!(turn.history(), 2);
-        let (messages, _) = turn.ask(Instant::now());
+        let (messages, _) = turn.ask(Instant::now(), Carriers::default());
         assert_eq!(messages.len(), 1);
         assert_eq!(
             &*messages[0].content,
@@ -1645,7 +2259,7 @@ mod tests {
             Message::asked("Next?", Some("Api next?")),
             Health::default(),
         );
-        let (messages, _) = turn.ask(Instant::now());
+        let (messages, _) = turn.ask(Instant::now(), Carriers::default());
         assert_eq!(messages.len(), 1);
         assert_eq!(&*messages[0].content, "Api summary.\n\nApi next?");
     }
@@ -1669,6 +2283,7 @@ mod tests {
     use crate::gateway::{
         limits::{Limit, Words},
         llm::Break,
+        reasoning::Received,
     };
 
     const REPEATED: &str = "This repeated sentence is longer than thirty-two characters.";
@@ -1682,7 +2297,7 @@ mod tests {
         let mut messages: Vec<_> = messages.into_iter().collect();
         let question = messages.pop().unwrap();
         let mut turn = Turn::new(messages, question, Health::default());
-        turn.ask(now);
+        turn.ask(now, Carriers::default());
         turn
     }
 
@@ -1705,6 +2320,8 @@ mod tests {
             limit: Limit::default(),
             largest_request: None,
             rejects_usage: false,
+            refuses_thinking: false,
+            text: Box::default(),
         }
     }
 
@@ -1732,7 +2349,9 @@ mod tests {
             ending,
             reason: String::new(),
             usage: None,
-            has_thoughts: false,
+            thoughts: Received::default(),
+            calls: Vec::new(),
+            lost_calls: Vec::new(),
         };
         turn.add_good_answer(answered, &Route::example(), Instant::now())
     }
@@ -1740,7 +2359,7 @@ mod tests {
     /// The turn asks for the next part. Returns the chat for the model and the limit.
     fn next_part(turn: &mut Turn, next: &ControlFlow<Stop, Step>) -> (Vec<Message>, Option<u32>) {
         assert!(matches!(next, ControlFlow::Continue(Step::Ask)), "{next:?}");
-        turn.ask(Instant::now())
+        turn.ask(Instant::now(), Carriers::of(&Route::example()))
     }
 
     fn end(mut turn: Turn, next: ControlFlow<Stop, Step>) -> TurnEnd {
@@ -1778,7 +2397,7 @@ mod tests {
             let start = Instant::now();
             let mut turn = ask([Message::new(Role::User, "Hello?")], start);
             let _next = fail(&mut turn, refusal(status));
-            turn.ask(start + Duration::from_secs(60));
+            turn.ask(start + Duration::from_secs(60), Carriers::default());
             let elapsed = turn.waited(start + Duration::from_secs(61));
             assert_eq!(elapsed, Duration::from_secs(61));
             assert_eq!(turn.calls, 1);
@@ -1789,7 +2408,7 @@ mod tests {
             };
             let mut usage = ChatUsage::default();
             usage.start_turn();
-            usage.add(Some(tokens), elapsed);
+            usage.add(Some(tokens), elapsed, 1);
             let stats = usage.stats(None);
             let bar = serde_json::to_value(StatusBar::from(&stats)).unwrap();
             let stats = serde_json::to_value(stats).unwrap();
@@ -1821,7 +2440,7 @@ mod tests {
         let mut turn = ask([Message::new(Role::User, "Hello?")], start);
         let _pause = fail(&mut turn, refusal(StatusCode::TOO_MANY_REQUESTS));
         let _ask = turn.after_pause(&Route::example());
-        turn.ask(start + Duration::from_secs(2));
+        turn.ask(start + Duration::from_secs(2), Carriers::default());
         let (end, _) = turn.end(Stop::Interrupted, None, start + Duration::from_secs(3));
         assert_eq!(
             end.response,
@@ -1837,20 +2456,20 @@ mod tests {
             let mut turn = ask([Message::new(Role::User, "Hello?")], start);
             let next = answer(&mut turn, "", ending);
             assert!(matches!(next, ControlFlow::Continue(_)));
-            assert!(turn.needs_new_call());
-            turn.ask(start + Duration::from_secs(60));
+            assert_eq!(turn.calls(), 1);
+            turn.ask(start + Duration::from_secs(60), Carriers::default());
             assert_eq!(
                 turn.waited(start + Duration::from_secs(61)),
                 Duration::from_secs(1)
             );
             let next = fail(&mut turn, LlmError::Broken(Break::Closed));
             assert!(matches!(next, ControlFlow::Continue(Step::Pause(_))));
-            turn.ask(start + Duration::from_secs(62));
+            turn.ask(start + Duration::from_secs(62), Carriers::default());
             assert_eq!(
                 turn.waited(start + Duration::from_secs(63)),
                 Duration::from_secs(3)
             );
-            assert_eq!(turn.calls, 2);
+            assert_eq!(turn.calls(), 2);
         }
     }
 
@@ -1892,11 +2511,14 @@ mod tests {
                         } else {
                             // Only the same request has the limit of the one before.
                             let _pause = fail(&mut turn, LlmError::Broken(Break::Closed));
-                            assert_eq!(turn.ask(Instant::now()), (chat.clone(), Some(limit)));
+                            assert_eq!(
+                                turn.ask(Instant::now(), Carriers::default()),
+                                (chat.clone(), Some(limit))
+                            );
                             fail(&mut turn, refusal(StatusCode::TOO_MANY_REQUESTS))
                         };
                         assert!(matches!(next, ControlFlow::Continue(Step::Pause(_))));
-                        let (retried, max_tokens) = turn.ask(Instant::now());
+                        let (retried, max_tokens) = turn.ask(Instant::now(), Carriers::default());
                         assert_eq!(max_tokens, None);
                         assert_eq!(retried, chat);
                     }
@@ -1926,7 +2548,7 @@ mod tests {
         let next = answer(&mut turn, "part four.", Ending::BrokenOff);
         let end = end(turn, next);
         assert_eq!((end.outcome, end.calls), (Outcome::Failed, 4));
-        let added = end.added.iter().map(Added::in_next_turn);
+        let added = end.added.iter().map(Added::in_later_requests);
         [question].into_iter().chain(added).collect()
     }
 
@@ -1984,7 +2606,7 @@ mod tests {
             if next.is_break() {
                 return next;
             }
-            turn.ask(Instant::now());
+            turn.ask(Instant::now(), Carriers::default());
         }
     }
 
@@ -2012,7 +2634,7 @@ mod tests {
                 panic!("{:?}", end.added);
             };
             assert_eq!(added.message, Message::new(Role::Assistant, PARTIAL));
-            assert_eq!(added.finish_reason, Some("error"));
+            assert_eq!(added.finish_reason.as_deref(), Some("error"));
         }
     }
 
@@ -2033,6 +2655,8 @@ mod tests {
                 limit: Limit::read(status, &head, &body, &words),
                 largest_request: None,
                 rejects_usage: false,
+                refuses_thinking: false,
+                text: Box::default(),
             });
             end(turn, next).error_surface(None)
         };
@@ -2062,7 +2686,7 @@ mod tests {
         show(&mut turn, " \n");
         let next = fail(&mut turn, LlmError::Broken(Break::Closed));
         assert!(matches!(next, ControlFlow::Continue(Step::Pause(_))));
-        let (chat, _) = turn.ask(Instant::now());
+        let (chat, _) = turn.ask(Instant::now(), Carriers::default());
         assert_eq!(texts(&chat), ["Write a report"]);
         let next = answer(&mut turn, "Recovered answer.", Ending::Finished);
         let end = end(turn, next);
@@ -2084,7 +2708,7 @@ mod tests {
             turn.after_pause(&Route::example()),
             ControlFlow::Continue(Step::Ask)
         ));
-        turn.ask(Instant::now());
+        turn.ask(Instant::now(), Carriers::default());
         let next = answer(&mut turn, "Final ok response.", Ending::Finished);
         let end = end(turn, next);
         assert_eq!(end.outcome, Outcome::Completed);
@@ -2110,7 +2734,10 @@ mod tests {
                 "Review the 5 changes"
             ]
         );
-        assert_eq!(end.exit_reason, Some("text_response(finish_reason=stop)"));
+        assert_eq!(
+            end.exit_reason.as_deref(),
+            Some("text_response(finish_reason=stop)")
+        );
         for (parts, expected) in [
             (&[][..], ""),
             (&["only"][..], "only"),
@@ -2167,9 +2794,10 @@ mod tests {
 
         let question = [Message::new(Role::User, "Write a report")];
         let next = Message::new(Role::User, "Thanks");
-        let added = end.added.iter().map(Added::in_next_turn);
+        let added = end.added.iter().map(Added::in_later_requests);
         let chat = question.into_iter().chain(added).collect();
-        let (chat, _) = Turn::new(chat, next, Health::default()).ask(Instant::now());
+        let mut later = Turn::new(chat, next, Health::default());
+        let (chat, _) = later.ask(Instant::now(), Carriers::default());
         assert_eq!(
             texts(&chat),
             [
@@ -2183,7 +2811,7 @@ mod tests {
     /// `build_error_surface_from_result` of Hermes.
     #[test]
     fn an_error_has_the_end_of_its_limit_but_not_for_a_full_disk() {
-        let mut end = TurnEnd::failed("", "error", String::new(), 1, usage(0));
+        let mut end = TurnEnd::failed("", "error", String::new(), (1, usage(0)), Ran::Model);
         end.resets_at = Some(5.0);
         for (error, resets_at) in [("HTTP 429: wait", json!(5.0)), ("Disk full", Value::Null)] {
             end.error = Some(error.to_owned());
@@ -2195,7 +2823,7 @@ mod tests {
     /// `build_error_surface_from_result` of Hermes.
     #[test]
     fn an_error_without_a_reason_can_be_a_broken_connection() {
-        let mut end = TurnEnd::failed("", "error", String::new(), 1, usage(0));
+        let mut end = TurnEnd::failed("", "error", String::new(), (1, usage(0)), Ran::Model);
         end.failure_reason = None;
         for (error, layer, code) in [
             ("no model", "provider", "unknown"),
@@ -2216,7 +2844,12 @@ mod tests {
             ending: Ending::CutAtLimit,
             reason: String::new(),
             usage: None,
-            has_thoughts: true,
+            thoughts: Received {
+                content: Some("I think.".to_owned()),
+                ..Received::default()
+            },
+            calls: Vec::new(),
+            lost_calls: Vec::new(),
         };
         let next = turn.add_good_answer(answered, &Route::example(), Instant::now());
         let (chat, _) = next_part(&mut turn, &next);
@@ -2240,7 +2873,9 @@ mod tests {
                 ending: Ending::CutAtLimit,
                 reason: "length".to_owned(),
                 usage: Some(usage(prompt_tokens)),
-                has_thoughts: false,
+                thoughts: Received::default(),
+                calls: Vec::new(),
+                lost_calls: Vec::new(),
             };
             let next = turn.add_good_answer(answered, &route, Instant::now());
             (turn, next)

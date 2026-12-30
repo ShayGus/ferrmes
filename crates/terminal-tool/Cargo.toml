@@ -1,0 +1,43 @@
+[package]
+name = "ferrmes-terminal-tool"
+version.workspace = true
+edition.workspace = true
+description = "The terminal tool of ferrmes: shell commands on the computer of the gateway, matching Hermes Agent v1.0.8."
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+# The secret exports of a command leave through a pipe that the shell gets under a fixed number.
+command-fds = "0.3.4"
+ferrmes-redact.workspace = true
+ferrmes-storage.workspace = true
+ferrmes-tools = { path = "../tools" }
+ferrmes-types.workspace = true
+ferrmes-yaml.workspace = true
+# A command starts in its own session, as `start_new_session=True` does in Hermes. The standard library has no stable way.
+process-wrap = { version = "11.1.0", default-features = false, features = ["process-session", "std"] }
+# A real terminal for a program: it opens the pair and makes the child its owner.
+pty-process = "0.5.4"
+# The home folder of the account, from the user list of the system. `process-wrap` and `command-fds` use this version too.
+nix = { version = "0.32.0", default-features = false, features = ["signal", "user"] }
+# The environment keeps its order: a forced name and the name itself can both have a value, and the later one counts.
+indexmap.workspace = true
+regex.workspace = true
+rusqlite.workspace = true
+rustix = { workspace = true, features = ["event", "fs", "process"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
+# The programs that a shell started, so a stop also ends the ones that left its process group.
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+tokio = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+tracing-subscriber.workspace = true

@@ -7,7 +7,11 @@ use ferrmes_types::{
 };
 use rusqlite::{OptionalExtension, Transaction, named_params};
 
-use super::{RESET_FROM, check_not_retired, leases::earlier_parts};
+use super::{
+    RESET_FROM, check_not_retired,
+    leases::earlier_parts,
+    turns::{self, TurnInput, TurnOutcome},
+};
 use crate::{
     Reader, Store, StoreError,
     messages::{check_open, turn::add_stop_note},
@@ -17,7 +21,8 @@ const CREATE: &str = include_str!("create_local.sql");
 const ADD_USAGE: &str = include_str!("usage.sql");
 const RESET: &str = include_str!("reset.sql");
 /// Counts the new starts of a place, for example of the direct chat with a person.
-const COUNT_RESET: &str = "INSERT INTO conversation_generations (source, session_key, generation)
+pub(super) const COUNT_RESET: &str =
+    "INSERT INTO conversation_generations (source, session_key, generation)
      SELECT trim(source), trim(session_key), 1 FROM sessions
      WHERE id = ? AND trim(source) != '' AND trim(session_key) != ''
      ON CONFLICT (source, session_key) DO UPDATE SET generation = generation + 1";
@@ -189,13 +194,24 @@ impl Store {
         })
     }
 
-    /// Starts a turn, and returns its number. The newest `part` of the chat goes on if it ended.
+    /// Starts the turn for `input`, and returns its number. The newest `part` of the chat goes on if it ended. `before` is
+    /// how the turn before this one ended: the file could have refused that end.
     ///
     /// # Errors
     ///
-    /// If the chat is missing, or if the file does not work.
-    pub fn start_turn(&mut self, chat: &SessionId, part: &SessionId) -> Result<i64, StoreError> {
+    /// [`StoreError::LostTurn`] if the chat has a turn that nobody ended, if the chat is missing, or if the file does not
+    /// work.
+    pub fn start_turn(
+        &mut self,
+        chat: &SessionId,
+        part: &SessionId,
+        input: &TurnInput,
+        before: Option<TurnOutcome>,
+    ) -> Result<i64, StoreError> {
         self.write_for(WAIT, |tx| {
+            if turns::has_lost(tx, chat)? {
+                return Err(StoreError::LostTurn);
+            }
             let has_ended = tx
                 .prepare_cached("SELECT end_reason IS NOT NULL FROM sessions WHERE id = ?")?
                 .query_row([part.as_str()], |row| row.get(0))
@@ -203,7 +219,9 @@ impl Store {
             if has_ended.ok_or_else(|| StoreError::NoSession(part.clone()))? {
                 open_again(tx, part.as_str())?;
             }
-            count(tx, chat, "runtime_generation")
+            let generation = count(tx, chat, "runtime_generation")?;
+            turns::begin(tx, chat, generation, input, before)?;
+            Ok(generation)
         })
     }
 
@@ -243,9 +261,9 @@ impl Store {
         })
     }
 
-    /// Ends a turn, and returns the number of changes of the chat. If the gateway stopped the turn, the newest `part`
-    /// of the chat gets a note about it, with the last row before the turn. The note takes the place of another one of
-    /// the turn.
+    /// Ends the turn of a message, and returns the number of changes of the chat. If the gateway stopped the turn, the
+    /// newest `part` of the chat gets a note about it, with the last row before the turn. The note takes the place of
+    /// another one of the turn.
     ///
     /// # Errors
     ///
@@ -254,12 +272,14 @@ impl Store {
         &mut self,
         chat: &SessionId,
         part: &SessionId,
+        (admission, outcome): (&str, TurnOutcome),
         stop_note: Option<&(i64, BatchMessage)>,
     ) -> Result<i64, StoreError> {
         self.write_for(WAIT, |tx| {
             if let Some((last_row, note)) = stop_note {
                 add_stop_note(tx, part, *last_row, note)?;
             }
+            turns::end(tx, admission, outcome)?;
             count(tx, chat, "runtime_revision")
         })
     }
@@ -726,7 +746,7 @@ fn retire_queued(tx: &Transaction<'_>, session: &str) -> rusqlite::Result<usize>
 }
 
 /// Lets a chat go on that ended, and takes it out of the archive. A chat that a person put there stays there.
-fn open_again(tx: &Transaction<'_>, part: &str) -> rusqlite::Result<()> {
+pub(super) fn open_again(tx: &Transaction<'_>, part: &str) -> rusqlite::Result<()> {
     retire_queued(tx, part)?;
     mark_later_chats(tx, part)?;
     tx.prepare_cached("UPDATE sessions SET ended_at = NULL, end_reason = NULL WHERE id = ?")?
@@ -746,7 +766,11 @@ fn open_again(tx: &Transaction<'_>, part: &str) -> rusqlite::Result<()> {
 }
 
 /// Adds one to a counter of the chat, and returns it. The first part has the counters for all parts.
-fn count(tx: &Transaction<'_>, chat: &SessionId, counter: &str) -> Result<i64, StoreError> {
+pub(super) fn count(
+    tx: &Transaction<'_>,
+    chat: &SessionId,
+    counter: &str,
+) -> Result<i64, StoreError> {
     let number = tx
         .prepare_cached(&format!(
             "UPDATE sessions SET {counter} = {counter} + 1 WHERE id = ? RETURNING {counter}"
@@ -912,6 +936,16 @@ mod tests {
         (home, store)
     }
 
+    fn question() -> TurnInput {
+        TurnInput {
+            admission: "admission-1".to_owned(),
+            request: "request-1".to_owned(),
+            person: "uid:1000".to_owned(),
+            epoch: 1,
+            payload: Json::from(serde_json::json!({"text": "Go on"})),
+        }
+    }
+
     fn add_parent(path: &std::path::Path, created: Option<&str>, profile: Option<&str>) {
         let file = Connection::open(path).unwrap();
         file.execute(
@@ -1004,7 +1038,9 @@ mod tests {
         }
         drop(file);
         let parent = SessionId::new("parent").unwrap();
-        store.start_turn(&parent, &parent).unwrap();
+        store
+            .start_turn(&parent, &parent, &question(), None)
+            .unwrap();
         let file = Connection::open(&path).unwrap();
         let mark = |id: &str| {
             file.query_row(
@@ -1126,7 +1162,9 @@ mod tests {
         .unwrap();
         drop(file);
         let parent = SessionId::new("parent").unwrap();
-        store.start_turn(&parent, &parent).unwrap();
+        store
+            .start_turn(&parent, &parent, &question(), None)
+            .unwrap();
         let file = Connection::open(&path).unwrap();
         let active = |content: &str| {
             file.query_row(
@@ -1165,7 +1203,7 @@ mod tests {
             )
             .unwrap();
         let parent = SessionId::new("parent").unwrap();
-        let refused = store.start_turn(&parent, &parent);
+        let refused = store.start_turn(&parent, &parent, &question(), None);
         assert!(refused.is_err(), "{refused:?}");
         let kept = Connection::open(&path)
             .unwrap()

@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use crate::{
     keys::{PASSWORD_OR_PW, has_random_part},
-    mask::{is_marker, mask},
+    mask::{Hide, is_marker},
     pattern::{Flags, Found, Pattern, Result, anywhere, whole},
     python::{is_digit, is_space},
 };
@@ -20,7 +20,7 @@ const VALUE: &str = concat!(
     r#"|["'][^\n]*+|\S++"#
 );
 
-pub(crate) fn redact(mut text: String) -> Result<String> {
+pub(crate) fn redact(mut text: String, hide: Hide<'_>) -> Result<String> {
     /// A `-` directly after a closed part is a minus in a program.
     static OPTION: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
@@ -89,12 +89,12 @@ pub(crate) fn redact(mut text: String) -> Result<String> {
                 if is_no_key(found, value)? {
                     Ok(None)
                 } else {
-                    hide_value(found)
+                    hide_value(found, hide)
                 }
             })?;
         }
         if LOGIN_START.is_match(&text)? {
-            text = LOGIN.replace(text, hide_value)?;
+            text = LOGIN.replace(text, |found| hide_value(found, hide))?;
         }
     }
     if has_option && text.contains(',') {
@@ -103,12 +103,12 @@ pub(crate) fn redact(mut text: String) -> Result<String> {
             if is_no_key(found, value.trim_matches(QUOTES))? {
                 Ok(None)
             } else {
-                hide_value(found)
+                hide_value(found, hide)
             }
         })?;
     }
     if AZURE_NAME.is_match(&text)? {
-        text = AZURE.replace(text, hide_value)?;
+        text = AZURE.replace(text, |found| hide_value(found, hide))?;
     }
     Ok(text)
 }
@@ -116,7 +116,7 @@ pub(crate) fn redact(mut text: String) -> Result<String> {
 const QUOTES: [char; 2] = ['\'', '"'];
 
 /// Hides the value of an option, with its quotes. The name of a variable and a number are no key.
-fn hide_value(found: &Found<'_>) -> Result<Option<String>> {
+fn hide_value(found: &Found<'_>, hide: Hide<'_>) -> Result<Option<String>> {
     let Some(value) = found.named("value") else {
         return Ok(None);
     };
@@ -129,7 +129,7 @@ fn hide_value(found: &Found<'_>) -> Result<Option<String>> {
     {
         return Ok(None);
     }
-    Ok(Some(found.with(value.range(), &mask(key))))
+    Ok(Some(found.with(value.range(), &hide.hide(key))))
 }
 
 /// If the text after an option is no key, but the next word or the name of a file.

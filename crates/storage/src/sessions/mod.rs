@@ -1,12 +1,15 @@
 //! The chats. Hermes calls them sessions.
 
+mod agent;
 pub(crate) mod compression;
 pub(crate) mod leases;
 pub(crate) mod local;
 pub(crate) mod older;
 pub(crate) mod orphans;
+mod permissions;
 mod profile;
 mod read;
+pub(crate) mod turns;
 
 use ferrmes_types::{Json, NewSession, Session, SessionId, SessionLineageKind, Timestamp};
 use rusqlite::{Connection, Transaction, named_params};

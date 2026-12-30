@@ -2,7 +2,9 @@
 
 use std::{
     collections::HashMap,
-    env, fmt, fs, io,
+    env,
+    ffi::OsString,
+    fmt, fs, io,
     num::NonZeroU32,
     path::{Path, PathBuf},
     string::FromUtf8Error,
@@ -11,6 +13,7 @@ use std::{
 
 use ferrmes_plugins::LoopLimits;
 use ferrmes_storage::DatabaseSettings;
+use ferrmes_tools::is_truthy_value;
 use ferrmes_yaml::{Yaml, YamlError, safe_load};
 use reqwest::Url;
 use serde::{Deserialize, Deserializer};
@@ -18,7 +21,7 @@ use serde_json::Value;
 
 use tracing::level_filters::LevelFilter;
 
-use super::stopping::whole_number;
+use super::{dialect::Thinking, stopping::whole_number};
 use crate::logging::{Limit, LogSettings};
 
 const DEFAULT_IDLE_EXIT: Duration = Duration::from_mins(10);
@@ -261,6 +264,21 @@ pub(super) struct Route {
     pub(super) network_wait: Duration,
     /// Whether two equal answers without text end the tries.
     pub(super) guards_empty_answers: bool,
+    pub(super) thinking: Thinking,
+    /// The server wants the thoughts back beside each call.
+    pub(super) echoes_thoughts: bool,
+}
+
+impl Route {
+    /// The same for another server. `None` if this is no address of one.
+    pub(super) fn at(self, base_url: &str, key: String) -> Option<Self> {
+        Some(Self {
+            url: chat_completions(base_url)?,
+            base_url: base_url.trim_end_matches('/').to_owned(),
+            key: ApiKey(key),
+            ..self
+        })
+    }
 }
 
 /// A key for a model server. Its `Debug` text does not show the key.
@@ -298,6 +316,8 @@ impl Route {
             recovery_rounds: DEFAULT_ROUNDS,
             network_wait: DEFAULT_NETWORK_WAIT,
             guards_empty_answers: true,
+            thinking: Thinking::Unsaid,
+            echoes_thoughts: false,
         }
     }
 }
@@ -569,6 +589,7 @@ impl Config {
             .unwrap_or_else(|| NO_KEY.to_owned());
         Ok(Route {
             provider: "custom".to_owned(),
+            thinking: Thinking::from_settings(self.file.get("agent"), &model),
             model,
             base_url: base_url.trim_end_matches('/').to_owned(),
             url,
@@ -592,6 +613,9 @@ impl Config {
                 },
             ),
             guards_empty_answers: self.guards_empty_answers(),
+            echoes_thoughts: self
+                .setting("model", "reasoning_echo")
+                .is_some_and(|echoes| is_truthy_value(&echoes.to_json())),
         })
     }
 
@@ -777,6 +801,17 @@ impl Environment {
         value.or_else(|| env::var(name).ok())
     }
 
+    /// The names that the file defines.
+    pub(super) fn names(&self) -> impl Iterator<Item = &str> {
+        self.file.keys().map(String::as_str)
+    }
+
+    /// Every variable of the process, and then those of the file, which replace them.
+    pub(super) fn all(&self) -> impl Iterator<Item = (OsString, OsString)> {
+        let file = self.file.iter();
+        env::vars_os().chain(file.map(|(name, value)| (name.into(), value.into())))
+    }
+
     /// Replaces `${NAME}` and `${env:NAME}`. A name that has no value stays as it is.
     pub(super) fn expand(&self, text: &str) -> String {
         ferrmes_storage::expand_variables(text, |name| self.value(name))
@@ -869,6 +904,8 @@ unknown_section: {a: [1, 2]}
                 key: ApiKey("secret-1".to_owned()),
                 context_length: Some(200_000),
                 attempts: NonZeroU32::MIN,
+                thinking: Thinking::Level("medium".to_owned()),
+                echoes_thoughts: false,
             }
         );
         let chosen = config(yaml, "").route(Some("large-model")).unwrap();

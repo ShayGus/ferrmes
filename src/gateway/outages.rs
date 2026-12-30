@@ -6,7 +6,7 @@
 
 use std::{
     ops::ControlFlow,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -21,7 +21,9 @@ use tokio::{
 
 use super::{
     config::{Config, Route},
+    dialect::Thinking,
     llm::{AnswerForm, LlmClient, Message, Part, Question, Role},
+    reasoning::Carriers,
     recovery::{Health, Notice, Sent, Step},
     turn::{Added, Kept, Stop, Turn, TurnEnd},
 };
@@ -282,6 +284,7 @@ impl<'a> Run<'a> {
                     let place = || self.llm.network().place_in_line(&address);
                     turn.network_is(is_reachable, &address, place, &self.route, self.now)
                 }
+                Step::RunTools => unreachable!("no answer in these cases calls a tool"),
             };
             self.show_notices(&mut turn);
             match next {
@@ -296,13 +299,18 @@ impl<'a> Run<'a> {
             self.write_down(match notice {
                 Notice::Line(text) => format!("status.update: {text}"),
                 Notice::Now(text) => format!("thinking.delta: {text}"),
+                // The saved answers of Hermes have no `agent.print`. The chats of `tests/gateway/agent.rs` have it.
+                Notice::Print(_) => continue,
+                Notice::Text(text) => format!("message.delta: {text}"),
+                Notice::Whole(text) => format!("message.interim: {text}"),
             });
         }
     }
 
     async fn send(&mut self, turn: &mut Turn, wants_stream: bool) -> ControlFlow<Stop, Step> {
         self.change_text(turn, Turn::end_filter);
-        let (messages, max_tokens) = turn.ask(self.now);
+        let carriers = Carriers::of(&self.route);
+        let (messages, max_tokens) = turn.ask(self.now, carriers);
         self.show_notices(turn);
         if wants_stream {
             let messages = messages.iter();
@@ -315,11 +323,15 @@ impl<'a> Run<'a> {
             AnswerForm::Whole
         };
         let question = Question {
+            system: None,
             messages,
+            tools: Arc::default(),
             max_tokens,
+            thinking: Thinking::Unsaid,
+            carriers,
             form,
         };
-        let body = question.to_json(&self.route.model).unwrap();
+        let body = question.to_json(&self.route).unwrap();
         let route = self.route.clone();
         let sent = Sent {
             route: &route,
@@ -345,7 +357,7 @@ impl<'a> Run<'a> {
             parts.lock().unwrap().push(match part {
                 Part::Text(text) => Some(text.to_owned()),
                 Part::Thoughts => None,
-                Part::Other => return,
+                Part::Call(_) | Part::Other => return,
             });
         };
         let answered = self.llm.answer(&route, body, on_part).await;
@@ -389,7 +401,7 @@ async fn play(case: &Value, chance: fn() -> f64) -> (Vec<Value>, Trace, Vec<Valu
         if end.kept == Kept::Nothing {
             chat.clear();
         }
-        chat.extend(end.added.iter().map(Added::in_next_turn));
+        chat.extend(end.added.iter().map(Added::in_later_requests));
         health = new_health;
     }
     let steps = run.trace.iter();

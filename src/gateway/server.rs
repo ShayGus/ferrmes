@@ -367,7 +367,10 @@ async fn receive_all(
                     );
                     client.refuse(refusal);
                 }
-                Ok(request) if request.is_for_a_question() => continue,
+                Ok(request) if request.is_for_a_question() => {
+                    client.answer_question(&request);
+                    continue;
+                }
                 Ok(request) if request.is_done_at_once() => client.handle(&request).await,
                 request => {
                     let is_urgent = request.as_ref().is_ok_and(Request::is_urgent);

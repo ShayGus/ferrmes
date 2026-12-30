@@ -18,7 +18,7 @@ use tokio::task::spawn_blocking;
 
 use crate::{
     hermes::{CONFIG, Case, as_str, cases, model_of},
-    kit::{A_MOMENT, Client, Gateway, Model, PATIENCE, soon},
+    kit::{A_MOMENT, Client, Gateway, Model, PATIENCE, chat_in, soon},
 };
 
 /// What a row or a message has from parts that ferrmes does not have yet. The script has the same list.
@@ -132,11 +132,10 @@ fn config_for(model: &Model) -> String {
     CONFIG.replace("http://127.0.0.1:9/v1", model.base_url())
 }
 
-/// The role and the text of each message of a request, and what it says about tools. Without those of the system.
+/// The role and the text of each message of a request, and what it says about tools.
 fn chat_of(request: &Value) -> Value {
-    let messages = request["messages"].as_array().unwrap().iter();
-    let messages = messages.filter(|message| message["role"] != "system");
-    messages
+    chat_in(request)
+        .iter()
         .map(|message| {
             let text = message["content"].as_str().map(|text| {
                 let length = text.chars().count();
@@ -159,28 +158,31 @@ fn chat_of(request: &Value) -> Value {
         .collect()
 }
 
-/// The chats and the messages as they are in the file. A value that is NULL is left out.
+/// The rows that a query finds. A value that is NULL is left out.
+pub fn rows(file: &Connection, query: &str) -> Vec<Value> {
+    let mut statement = file.prepare(query).unwrap();
+    let names: Vec<String> = statement.column_names().map(str::to_owned).collect();
+    let rows = statement.query_map([], |row| {
+        let mut found = Map::new();
+        for (index, name) in names.iter().enumerate() {
+            let value = match row.get_ref(index)? {
+                ValueRef::Null => continue,
+                ValueRef::Blob(bytes) => json!({ "bytes": bytes }),
+                ValueRef::Integer(number) => number.into(),
+                ValueRef::Real(number) => number.into(),
+                ValueRef::Text(text) => String::from_utf8_lossy(text).into(),
+            };
+            found.insert(name.clone(), value);
+        }
+        Ok(found.into())
+    });
+    rows.unwrap().map(Result::unwrap).collect()
+}
+
+/// The chats and the messages as they are in the file.
 fn saved_rows(path: &Path) -> Value {
     let file = Connection::open(path).unwrap();
-    let rows = |query: &str| -> Vec<Value> {
-        let mut statement = file.prepare(query).unwrap();
-        let names: Vec<String> = statement.column_names().map(str::to_owned).collect();
-        let rows = statement.query_map([], |row| {
-            let mut found = Map::new();
-            for (index, name) in names.iter().enumerate() {
-                let value = match row.get_ref(index)? {
-                    ValueRef::Null => continue,
-                    ValueRef::Blob(bytes) => json!({ "bytes": bytes }),
-                    ValueRef::Integer(number) => number.into(),
-                    ValueRef::Real(number) => number.into(),
-                    ValueRef::Text(text) => String::from_utf8_lossy(text).into(),
-                };
-                found.insert(name.clone(), value);
-            }
-            Ok(found.into())
-        });
-        rows.unwrap().map(Result::unwrap).collect()
-    };
+    let rows = |query| rows(&file, query);
     let mut chats = rows("SELECT * FROM sessions ORDER BY started_at, rowid");
     for chat in chats.iter_mut().filter_map(Value::as_object_mut) {
         // The other settings of the model are from another part.
@@ -214,7 +216,7 @@ impl Names {
             Value::Object(values) => {
                 let mut values: Vec<_> = values.into_iter().collect();
                 values.sort_by(|(one, _), (other, _)| one.cmp(other));
-                // ferrmes does not save thoughts yet, so it does not say either that a new message has none.
+                // The saved answers leave out that a message has no thoughts. `agent/answers.json` has it.
                 values.retain(|(name, value)| {
                     let is_no_thought = name == "reasoning" && value.is_null();
                     !OF_OTHER_PARTS.contains(&name.as_str()) && !is_no_thought
@@ -424,6 +426,8 @@ impl Player<'_> {
     fn open_the_file(&self) -> Connection {
         let file = Connection::open(self.prepared.home.join("state.db")).unwrap();
         file.busy_timeout(Duration::from_secs(20)).unwrap();
+        // As in the Python of `gateway_oracle.py`: a chat can go away while the row of its turn stays.
+        file.pragma_update(None, "foreign_keys", false).unwrap();
         file
     }
 

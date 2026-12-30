@@ -5,6 +5,7 @@
 
 use std::{mem, sync::LazyLock};
 
+use ferrmes_redact::python::is_space;
 use regex::Regex;
 
 use super::text::pattern;
@@ -216,13 +217,29 @@ pub(super) fn without_thoughts(text: &str) -> String {
     })
 }
 
-/// Whether a text has thoughts between two marks.
-pub(super) fn has_pair(text: &str) -> bool {
-    let marks = marks_in(text);
-    marks.iter().enumerate().any(|(place, mark)| {
-        let end = mark.end_in(&marks[place..]);
-        end.is_some_and(|end| !text[mark.end..end.start].trim().is_empty())
-    })
+/// The texts between two marks. As in Hermes, those of one mark stand before those of the next.
+///
+/// `_INLINE_REASONING_PATTERNS` in `agent/agent_runtime_helpers.py`.
+pub(super) fn between_marks(text: &str) -> Vec<String> {
+    static PAIRS: LazyLock<[Regex; 10]> =
+        LazyLock::new(|| MARKS.map(|mark| pattern(&format!("(?s)<{mark}>(.*?)</{mark}>"))));
+    if !text.contains('<') {
+        return Vec::new();
+    }
+    PAIRS.iter().flat_map(|pair| texts_of(pair, text)).collect()
+}
+
+/// The same for the first mark alone. Hermes looks for no other in a text that came in blocks.
+pub(super) fn between_first_marks(text: &str) -> Option<String> {
+    static PAIR: LazyLock<Regex> = LazyLock::new(|| pattern("(?s-i)<think>(.*?)</think>"));
+    let texts = texts_of(&PAIR, text).filter(|text| !text.is_empty());
+    let texts: Vec<_> = texts.collect();
+    (!texts.is_empty()).then(|| texts.join("\n\n"))
+}
+
+fn texts_of(pair: &Regex, text: &str) -> impl Iterator<Item = String> {
+    let texts = pair.captures_iter(text);
+    texts.map(|text| text[1].trim_matches(is_space).to_owned())
 }
 
 /// Whether an answer without a visible word has thoughts. As in Hermes, only three marks count.

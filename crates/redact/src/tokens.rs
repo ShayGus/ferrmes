@@ -5,14 +5,14 @@ use std::sync::LazyLock;
 use base64::{Engine as _, alphabet, engine::GeneralPurpose};
 
 use crate::{
-    mask::mask,
+    mask::{Hide, mask},
     pattern::{Flags, Found, Pattern, Result, anywhere},
     private_key::LENIENT,
     python::{back, is_decimal},
 };
 
 /// Hides keys of Zhipu and of Discord. Both have a dot.
-pub(crate) fn redact_dotted(text: String) -> Result<String> {
+pub(crate) fn redact_dotted(text: String, hide: Hide<'_>) -> Result<String> {
     static ZHIPU: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
             r"(?<![A-Za-z0-9_.-])([0-9a-f]{32}\.[A-Za-z0-9]{16,}+)(?![A-Za-z0-9_.-])",
@@ -22,11 +22,12 @@ pub(crate) fn redact_dotted(text: String) -> Result<String> {
     if !text.contains('.') {
         return Ok(text);
     }
-    redact_discord(ZHIPU.replace(text, |found| Ok(Some(mask(found.group(1)))))?)
+    let text = ZHIPU.replace(text, |found| Ok(Some(hide.hide(found.group(1)))))?;
+    redact_discord(text, hide)
 }
 
 /// Hides the key of a Discord bot. A long name with dots can look like one, but its start is not the number of a user.
-fn redact_discord(text: String) -> Result<String> {
+fn redact_discord(text: String, hide: Hide<'_>) -> Result<String> {
     static KEY: LazyLock<Pattern> = LazyLock::new(|| {
         const END: &str = r"(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-])";
         anywhere(
@@ -58,7 +59,7 @@ fn redact_discord(text: String) -> Result<String> {
             continue;
         }
         changed.push_str(&text[end..place.start]);
-        changed.push_str(&mask(key));
+        changed.push_str(&hide.hide(key));
         end = place.end;
     }
     if end == 0 {

@@ -158,7 +158,7 @@ fn ends_word(name: &str, at: usize) -> bool {
 }
 
 /// The variables of PostgreSQL, MySQL and sshpass have a password but no word for it.
-fn is_known_variable(name: &str) -> bool {
+pub(crate) fn is_known_variable(name: &str) -> bool {
     let name = name.trim_matches(['"', '\'']);
     ["pgpassword", "mysql_pwd", "sshpass"].contains(&fold_case(name).as_str())
 }

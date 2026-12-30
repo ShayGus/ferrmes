@@ -5,6 +5,9 @@ usage: sessions.py record|check HERMES_COMMAND [-k NAME] [-j N] [--golden FOLDER
 
 record   runs each session two times, and writes the golden file only if both runs are the same
 check    runs each session one time, and compares it with the golden file. Exit code 1 if something is different.
+
+NAME is a part of a name, or several with commas between them. A `config.yaml` in the golden FOLDER goes into the
+config.yaml of each session. In such a folder, `check` runs only the sessions that it has.
 """
 import argparse
 import concurrent.futures as cf
@@ -181,7 +184,7 @@ def rows(db, sql, n):
         return [f"{type(e).__name__}: {e}"]
 
 
-def play(name, hermes):
+def play(name, hermes, config=""):
     s = SESSIONS[name]
     top = tempfile.mkdtemp(prefix="hks.")
     home, work = Path(top, "home"), Path(top, "work")
@@ -189,7 +192,7 @@ def play(name, hermes):
     llm = FakeLLM(s["replies"])
     python = os.path.realpath(sys.executable)
     try:
-        conf = f"model:\n  provider: custom\n  base_url: {llm.url}\n  default: fake\n  api_key: x\n  context_length: 200000\n" + s.get("config", "")
+        conf = f"model:\n  provider: custom\n  base_url: {llm.url}\n  default: fake\n  api_key: x\n  context_length: 200000\n" + s.get("config", "") + config
         (home / "config.yaml").write_text(conf.replace("{python}", python).replace("{home}", str(home)))
         for base, files in ((home, s.get("home", {})), (work, s.get("files", {}))):
             for f, body in files.items():
@@ -243,17 +246,20 @@ def main():
     ap.add_argument("--golden", default=str(Path(__file__).resolve().parent / "golden"))
     ap.add_argument("--out")
     a = ap.parse_args()
-    names = [n for n in SESSIONS if a.k in n]
+    golden = Path(a.golden)
+    config = (golden / "config.yaml").read_text() if (golden / "config.yaml").exists() else ""
+    names = [n for n in SESSIONS if any(part in n for part in a.k.split(","))
+             and (a.mode == "record" or not config or (golden / f"{n}.json").exists())]
     hermes = os.path.abspath(a.hermes)
 
     def one(name):
-        gold = Path(a.golden, name + ".json")
+        gold = golden / f"{name}.json"
         try:
-            got = play(name, hermes)
+            got = play(name, hermes, config)
             if a.out:
                 Path(a.out).mkdir(parents=True, exist_ok=True)
                 Path(a.out, name + ".json").write_text(json.dumps(got, indent=1, ensure_ascii=False))
-            want = play(name, hermes) if a.mode == "record" else json.loads(gold.read_text())
+            want = play(name, hermes, config) if a.mode == "record" else json.loads(gold.read_text())
         except (subprocess.TimeoutExpired, OSError) as e:
             return name, [f"{type(e).__name__}: {e}"]
         d = differences(want, got)

@@ -1,0 +1,4 @@
+# Only the tools for files and `terminal`. `terminal_tools` is the old name in Hermes for this one tool: the toolset
+# `terminal` also has `process_manage`.
+platform_toolsets:
+  cli: [file, terminal_tools]

@@ -15,10 +15,15 @@ repository = "https://github.com/ShayGus/ferrmes"
 publish = false
 
 [workspace.dependencies]
+ferrmes-approval = { path = "crates/approval" }
+ferrmes-file-tools = { path = "crates/file-tools" }
 ferrmes-open-file-lock = { path = "crates/open-file-lock" }
 ferrmes-plugin-library = { path = "crates/plugin-library" }
+ferrmes-prompt = { path = "crates/prompt" }
 ferrmes-redact = { path = "crates/redact" }
 ferrmes-storage = { path = "crates/storage" }
+ferrmes-terminal-tool = { path = "crates/terminal-tool" }
+ferrmes-tools = { path = "crates/tools" }
 ferrmes-types = { path = "crates/types" }
 ferrmes-yaml = { path = "crates/yaml" }
 # The versions of the libraries that more than one package uses.
@@ -33,6 +38,9 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 hmac = "0.13.0"
 hyper-util = { version = "0.1.22", default-features = false }
 indexmap = "2.15.0"
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+# From version 0.30, a lock on a part of a file and a look at an open file by its number need `unsafe` code.
+nix = { version = "0.29.0", default-features = false }
 openssl = "0.10.83"
 percent-encoding = "2.3.2"
 pretty_assertions = "1.4.1"
@@ -47,6 +55,7 @@ rustix = "1.1.7"
 rustpython-wtf8 = "0.6.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+sha1 = "0.11.0"
 sha2 = "0.11.3"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
@@ -63,7 +72,7 @@ uuid = { version = "1.29.3", features = ["v4", "v5"] }
 name = "ferrmes"
 version.workspace = true
 edition.workspace = true
-description = "Rust port of Hermes Agent. Early work: the gateway answers plain questions and saves the chats, without tools."
+description = "Rust port of Hermes Agent. Early work: the gateway answers questions, uses the tools for files and commands with permissions, and saves the chats."
 repository.workspace = true
 publish.workspace = true
 default-run = "ferrmes"
@@ -106,7 +115,12 @@ base16ct.workspace = true
 chrono = { workspace = true, features = ["serde"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
 dotenvy.workspace = true
+ferrmes-approval.workspace = true
+ferrmes-file-tools.workspace = true
+ferrmes-prompt.workspace = true
 ferrmes-storage.workspace = true
+ferrmes-terminal-tool.workspace = true
+ferrmes-tools.workspace = true
 ferrmes-types.workspace = true
 ferrmes-yaml.workspace = true
 fastrand = "2.5.0"
@@ -119,6 +133,7 @@ ferrmes-redact.workspace = true
 futures-util.workspace = true
 hyper-util = { workspace = true, features = ["client-proxy"] }
 indexmap = { workspace = true, features = ["serde"] }
+jiff.workspace = true
 # Only for `build.rs`: Cargo tells the place of libpython to the packages that depend on this one directly.
 pyo3-ffi.workspace = true
 regex.workspace = true

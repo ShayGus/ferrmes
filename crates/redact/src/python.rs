@@ -43,12 +43,14 @@ pub(crate) fn is_word(ch: char) -> bool {
 }
 
 /// `ch.isspace()`. Unlike Rust, Python counts the four separators of ASCII as white space.
-pub(crate) fn is_space(ch: char) -> bool {
+#[must_use]
+pub fn is_space(ch: char) -> bool {
     ch.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&ch)
 }
 
 /// `text.casefold()`
-pub(crate) fn fold_case(text: &str) -> String {
+#[must_use]
+pub fn fold_case(text: &str) -> String {
     UniCase::new(text).to_folded_case()
 }
 
@@ -68,7 +70,16 @@ pub(crate) fn lines_with_ends(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-fn ends_line(ch: char) -> bool {
+/// `text.splitlines()`
+pub fn lines(text: &str) -> impl Iterator<Item = &str> {
+    lines_with_ends(text).map(|line| {
+        line.strip_suffix("\r\n")
+            .or_else(|| line.strip_suffix(ends_line))
+            .unwrap_or(line)
+    })
+}
+
+pub(crate) fn ends_line(ch: char) -> bool {
     matches!(ch, '\n'..='\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
 

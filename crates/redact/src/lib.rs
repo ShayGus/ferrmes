@@ -10,21 +10,30 @@ mod fields;
 mod growing;
 mod headers;
 mod keys;
+mod known;
 mod mask;
-mod pattern;
+pub mod pattern;
 mod prefix;
 mod private_key;
-mod python;
+pub mod python;
 mod settings;
 mod shown;
+mod stores;
+mod stream;
+mod terminal;
 mod tokens;
 
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, RwLock};
 
 pub use growing::Growing;
+pub use known::{KnownSecrets, Sureness};
 pub use prefix::AddError;
 pub use shown::Shown;
+pub use stream::StreamRedactor;
 
+use ferrmes_types::Wtf8;
+
+use mask::Hide;
 use pattern::{Flags, Pattern, Result, anywhere};
 use prefix::{Added, Prefixes};
 
@@ -45,6 +54,10 @@ pub struct Redactor {
 }
 
 /// How to search. The default is for a text that stays on this computer.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is a switch of its own, and a caller names the ones that it needs"
+)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Options {
     /// Hides the keys also if the person turned the search off, and looks for more kinds of them.
@@ -53,6 +66,13 @@ pub struct Options {
     pub in_addresses: bool,
     /// The setting `security.redact_phone_numbers: false`.
     pub keeps_phone_numbers: bool,
+    /// The text is a part of a program. Then `MAX_TOKENS=100` and `"apiKey": "test"` are no keys.
+    pub code_file: bool,
+    /// The text is the content of a file, which a model can write back. Each key becomes `«redacted:…»`, so that nobody
+    /// takes the sign for a key. It includes `code_file`.
+    pub file_read: bool,
+    /// The file is one that holds keys, such as `.env` or `.netrc`. It wins over `code_file`.
+    pub secret_file: bool,
 }
 
 /// Hides the keys in a text that leaves this computer, for example in a message to a chat.
@@ -71,6 +91,11 @@ impl Redactor {
             prefixes_of_growing: OnceLock::new(),
             added: Mutex::default(),
         }
+    }
+
+    #[must_use]
+    pub const fn is_enabled(&self) -> bool {
+        self.is_on
     }
 
     /// Adds the patterns of a plugin, and gives the number of the new ones. `source` names the plugin in the log. A
@@ -106,7 +131,7 @@ impl Redactor {
         if text.is_empty() || !(self.is_on || options.always) {
             return text.to_owned();
         }
-        self.search(text.to_owned(), options)
+        self.search(text.to_owned(), options, None)
             .unwrap_or_else(|_| UNAVAILABLE.to_owned())
     }
 
@@ -143,14 +168,39 @@ impl Redactor {
     }
 
     /// The form of a command or a question for the person who has to answer: without keys, and with a name for each
-    /// sign that has no picture. `always` is the one of [`Options`].
+    /// sign that has no picture. In a command, half of a surrogate pair has one too. `always` is the one of [`Options`].
     #[must_use]
-    pub fn redact_shown(&self, text: &str, shown: Shown, always: bool) -> String {
+    pub fn redact_shown(
+        &self,
+        text: &(impl AsRef<Wtf8> + ?Sized),
+        shown: Shown,
+        always: bool,
+    ) -> String {
+        let python = text.as_ref();
+        if python.is_empty() {
+            return String::new();
+        }
         let options = Options {
             always,
             ..Options::default()
         };
-        shown::show(&self.redact(text, options), shown).unwrap_or_else(|_| UNAVAILABLE.to_owned())
+        let text = python.to_string_lossy();
+        let mut surrogates = fields::Surrogates::new(&text);
+        let is_command = shown == Shown::Command;
+        let text = match python.as_str() {
+            Err(_) if is_command => surrogates.hold(python),
+            _ => text.clone().into_owned(),
+        };
+        let redacted = if self.is_on || options.always {
+            self.search(text, options, is_command.then_some(&mut surrogates))
+                .unwrap_or_else(|_| {
+                    surrogates.clear();
+                    UNAVAILABLE.to_owned()
+                })
+        } else {
+            text
+        };
+        shown::show(&redacted, shown, &surrogates).unwrap_or_else(|_| UNAVAILABLE.to_owned())
     }
 
     /// For a text that leaves this computer. The phone numbers are the setting `security.redact_phone_numbers`.
@@ -163,26 +213,47 @@ impl Redactor {
     }
 
     /// Each rule sees the text that the one before it wrote, so the order is a part of the result.
-    fn search(&self, mut text: String, options: Options) -> Result<String> {
+    fn search(
+        &self,
+        mut text: String,
+        options: Options,
+        mut surrogates: Option<&mut fields::Surrogates<'_>>,
+    ) -> Result<String> {
+        let prefixes = self.prefixes();
+        let hide = if options.file_read {
+            Hide::OnlyKind(prefixes.starts())
+        } else {
+            Hide::KeepsEnds
+        };
+        let is_program = (options.code_file || options.file_read) && !options.secret_file;
         text = private_key::redact(text)?;
-        text = self.prefixes().redact(text)?;
-        text = tokens::redact_dotted(text)?;
-        text = settings::redact_equals(text)?;
-        text = fields::redact(text)?;
-        text = settings::redact_yaml(text)?;
-        text = command_line::redact(text)?;
-        text = settings::redact_labelled(text)?;
+        text = prefixes.redact(text, hide)?;
+        text = tokens::redact_dotted(text, hide)?;
+        let mut commands = Vec::new();
+        if options.secret_file {
+            text = stores::redact(text, hide)?;
+            commands = stores::names_of_commands(&text)?;
+        }
+        if !is_program {
+            text = stores::outside(text, &commands, |text| {
+                let text = settings::redact_equals(text, hide)?;
+                let text = fields::redact(text, hide, surrogates.as_deref_mut())?;
+                settings::redact_yaml(text, hide)
+            })?;
+        }
+        text = command_line::redact(text, hide)?;
+        text = settings::redact_labelled(text, hide)?;
         if options.always {
             text = address::redact_user_setting(text)?;
         }
         text = headers::redact_authorization(text)?;
         text = headers::redact(text)?;
         text = tokens::redact_telegram(text)?;
-        text = address::redact(text)?;
+        text = address::redact(text, hide, is_program)?;
         if options.always {
             text = address::redact_network_path(text)?;
         }
-        text = connection::redact(text)?;
+        text = connection::redact(text, is_program)?;
         text = tokens::redact_jwt(text)?;
         text = tokens::redact_sign_in_link(text)?;
         if options.in_addresses {
@@ -249,5 +320,95 @@ mod tests {
         assert_eq!(redactor.outgoing(false).redact(text), hidden);
         let line = redactor.log_entry("gateway.run", "INFO gateway.run: ", text, "");
         assert_eq!(line, format!("INFO gateway.run: {hidden}"));
+    }
+
+    #[test]
+    fn approval_display_keeps_lone_surrogate_escapes_in_json_headers() {
+        // Recorded directly from Hermes v1.0.8 `agent.redact.redact_approval_display`
+        // (ferrmes-euo.5 lone-surrogate regression).
+        let redactor = Redactor::new(true);
+        let cases = [
+            (
+                r#"{"x-api-key": "\ud800abcdefghijklmnopqrst"}"#,
+                r#"{"x-api-key": "\ud800abcde...qrst"}"#,
+            ),
+            (
+                r#"{"apikey": "\ud800abcdefghijklmnopqrst"}"#,
+                r#"{"apikey": "\ud800abcde...qrst"}"#,
+            ),
+            (
+                r#"{"x-api-key": "\ud800\ud800\ud800\ud800abcdefghijklmnop"}"#,
+                "{\"x-api-key\": \"⟨\\ud800 ×4⟩ab...mnop\"}",
+            ),
+            (
+                r#"{"x-api-key": "\ud800\ud800\ud800abcdefghijklmnopq"}"#,
+                r#"{"x-api-key": "\ud800\ud800\ud800abc...nopq"}"#,
+            ),
+            (
+                r#"{"x-api-key": "\ud800\ud801abcdefghijklmnopqr"}"#,
+                r#"{"x-api-key": "\ud800\ud801abcd...opqr"}"#,
+            ),
+            (
+                r#"{"x-api-key": "abcdefghijklmnopqrs\ud800"}"#,
+                r#"{"x-api-key": "abcdef...qrs\ud800"}"#,
+            ),
+            (
+                r#"{"x-api-key": "abcdefghijklmnop\ud800\ud800\ud800\ud800"}"#,
+                "{\"x-api-key\": \"abcdef...⟨\\ud800 ×4⟩\"}",
+            ),
+            (
+                r#"{"x-api-key": "\ud800\udc00abcdefghijklmnopqrst"}"#,
+                "{\"x-api-key\": \"\u{10000}abcde...qrst\"}",
+            ),
+            (
+                r#"{"x-api-key": "\ud800\ud800\udc00abcdefghijklmnopqr"}"#,
+                "{\"x-api-key\": \"\\ud800\u{10000}abcd...opqr\"}",
+            ),
+            (
+                r#"{"x-api-key": "\udca5\ud83dabcd123456789012"}"#,
+                r#"{"x-api-key": "\udca5\ud83dabcd...9012"}"#,
+            ),
+            (
+                r#"{"x-api-token": "\ud800aBcDeFgHiJkLmNoPqRsTuV"}"#,
+                r#"{"x-api-token": "***"}"#,
+            ),
+            (
+                r#"{"Cookie": "\ud800=abcdefghijklmnopqrst"}"#,
+                r#"{"Cookie": "\ud800=abcd...qrst"}"#,
+            ),
+            (
+                r#"{"x-api-key": "\ud800abcdefghijklmnopqrst"#,
+                r#"{"x-api-key": "\ud800abcde...qrst"#,
+            ),
+            (
+                r#"{"x-api-key": "\ud800\\abcdefghijklmnopqr"}"#,
+                r#"{"x-api-key": "\ud800\\abcd...opqr"}"#,
+            ),
+            (
+                // Real private-use chars in the input must not collide with placeholders.
+                "{\"x-api-key\": \"\\ud800abcdefghijklmnopqrst\"} \u{f0000}",
+                "{\"x-api-key\": \"\\ud800abcde...qrst\"} \\U000f0000",
+            ),
+            (
+                // The same for a private-use char that an escape stands for, before and after the half pair.
+                r#"{"x-api-key": "\ud800abcdefghijklmnopqrst", "x-api-key": "\udb80\udc00abcdefghijklmnopqrst"}"#,
+                r#"{"x-api-key": "\ud800abcde...qrst", "x-api-key": "\U000f0000abcde...qrst"}"#,
+            ),
+            (
+                r#"{"x-api-key": "\udb80\udc00abcdefghijklmnopqrst", "x-api-key": "\ud800abcdefghijklmnopqrst"}"#,
+                r#"{"x-api-key": "\U000f0000abcde...qrst", "x-api-key": "\ud800abcde...qrst"}"#,
+            ),
+            (
+                r#"{"x-api-key": "\ud800\udb80\udc00\ud800\udb80\udc00abcdefghijklmnopqrst"}"#,
+                r#"{"x-api-key": "\ud800\U000f0000\ud800\U000f0000ab...qrst"}"#,
+            ),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(
+                redactor.redact_shown(input, Shown::Command, false),
+                expected,
+                "input: {input}"
+            );
+        }
     }
 }

@@ -14,6 +14,11 @@ def tools(*calls, say=None):
     return {"text": say, "calls": [(n, a if isinstance(a, str) else json.dumps(a)) for n, a in calls]}
 
 
+def parts(*deltas, end="tool_calls"):
+    """The parts of an answer in the stream form, as the server sends them, and the reason for its end."""
+    return {"deltas": list(deltas), "end": end}
+
+
 def error(status, message, **headers):
     return {"status": status, "message": message, "headers": headers}
 
@@ -48,7 +53,7 @@ class FakeLLM:
                 r = outer.reply(body)
                 if "status" in r:
                     return self._json(r["status"], {"error": {"message": r["message"], "type": "fake"}}, tuple(r["headers"].items()))
-                msg = {"role": "assistant", "content": r["text"]}
+                msg = {"role": "assistant", "content": r.get("text")}
                 if r.get("calls"):
                     msg["tool_calls"] = [{"id": f"call_{r['n']}_{i}", "type": "function", "function": {"name": n, "arguments": a}} for i, (n, a) in enumerate(r["calls"])]
                 end = "tool_calls" if r.get("calls") else "stop"
@@ -66,6 +71,13 @@ class FakeLLM:
                     self.wfile.write(b"data: " + json.dumps(d).encode() + b"\n\n")
                     self.wfile.flush()
 
+                if "deltas" in r:
+                    for delta in r["deltas"]:
+                        chunk(delta)
+                    chunk({}, r["end"])
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    self.close_connection = True
+                    return
                 chunk({"role": "assistant", "content": ""})
                 for word in (r["text"] or "").split(" ") if r["text"] else []:
                     chunk({"content": word if word == r["text"].split(" ")[0] else " " + word})
@@ -85,11 +97,13 @@ class FakeLLM:
     def reply(self, body):
         with self.lock:
             # A request without tools is a side job of Hermes (a session title, for example). It must not use up the script.
-            if not body.get("tools"):
+            # A reply with `side` is for such a request, so the script gives it.
+            n = len(self.requests)
+            if not body.get("tools") and not (n < len(self.replies) and self.replies[n].get("side")):
                 self.extra.append(body)
                 return {"text": "Side answer", "n": 0}
             self.requests.append(body)
-            n = len(self.requests)
+            n += 1
             r = self.replies[n - 1] if n <= len(self.replies) else {"text": "NO MORE REPLIES IN THE SCRIPT"}
             return {**r, "n": n}
 

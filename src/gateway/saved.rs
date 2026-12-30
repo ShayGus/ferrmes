@@ -1,10 +1,17 @@
 //! The messages of a chat in their form in `state.db`: what a turn saves, and what the gateway reads back.
 
-use ferrmes_storage::{Appended, ShownMessage, has_notes};
+use ferrmes_storage::{ShownMessage, has_notes};
+use ferrmes_tools::{
+    LoggedRow,
+    replay::{
+        ReplayMessage, expire_dangerous_confirmations, note_unanswered_calls,
+        sanitize_replay_history,
+    },
+};
 use ferrmes_types::{
-    BatchMessage, Content, Effect, Json, JsonObject, Message as Body, MessageDetails, MessageLinks,
-    NewMessage, OtherMessage, PlatformMessageId, ProviderJson, Role as StoredRole, StoredMessage,
-    Timestamp,
+    BatchMessage, CallUids, Content, Effect, Json, JsonObject, Message as Body, MessageDetails,
+    MessageId, MessageLinks, NewMessage, OtherMessage, PlatformMessageId, ProviderJson, Reasoning,
+    Role as StoredRole, StoredMessage, Timestamp, ToolCall, ToolCallId, ToolCallUid,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json, value::RawValue};
@@ -12,9 +19,10 @@ use uuid::Uuid;
 
 use super::{
     ids::{AdmissionId, SessionId, SubmissionId},
-    llm::{Message, Role},
+    llm::{AnswerKind, Message, Role},
+    reasoning::{Items, Thoughts},
     text::read_json,
-    turn::Added,
+    turn::{Added, Life},
 };
 
 /// The question of a turn.
@@ -59,20 +67,34 @@ fn owner(chat: &SessionId, admission: &AdmissionId) -> String {
     Uuid::new_v5(&Uuid::NAMESPACE_URL, place.as_str().as_bytes()).to_string()
 }
 
+/// A message that the tools put into the chat, as the model gets it. `None` for a message that it does not get.
+pub(super) fn of_tools(row: LoggedRow) -> Option<Added> {
+    let NewMessage { body, details, .. } = &row.row.message;
+    let mut message = message_for_model(body, details)?;
+    message.text_is_last = row.is_of_wrong_call;
+    Some(Added::logged(message, row))
+}
+
 /// A message that a turn added after its question.
 pub(super) fn answer(added: &Added) -> BatchMessage {
+    if let Some(logged) = &added.logged {
+        return logged.row.clone();
+    }
     let role = match added.message.role {
         Role::User => StoredRole::User,
         Role::Assistant => StoredRole::Assistant,
         Role::Tool => StoredRole::Tool,
     };
+    let thoughts = added.message.thoughts.as_deref();
     let body = OtherMessage {
-        finish_reason: added.finish_reason.map(str::to_owned),
+        reasoning: thoughts.map_or_default(reasoning),
+        finish_reason: added.finish_reason.as_deref().map(str::to_owned),
         ..OtherMessage::new(role, &*added.message.content)
     };
     let details = MessageDetails {
         api_content: added
             .for_model
+            .as_deref()
             .map(str::to_owned)
             .or_else(|| again(&added.message.content)),
         display_kind: added.display_kind.map(str::to_owned),
@@ -83,6 +105,50 @@ pub(super) fn answer(added: &Added) -> BatchMessage {
         ..MessageDetails::default()
     };
     new_message(body, details)
+}
+
+/// The thoughts as the file has them.
+pub(super) fn reasoning(thoughts: &Thoughts) -> Reasoning {
+    let details = Some(&thoughts.details).filter(|details| !details.is_empty());
+    Reasoning {
+        text: thoughts.text.clone(),
+        content: thoughts.content.clone(),
+        details: details.map(|details| ProviderJson::Value(Value::from(details.clone()).into())),
+        ..Reasoning::default()
+    }
+}
+
+/// The thoughts in a row of the file.
+fn thoughts_in(saved: &Reasoning) -> Thoughts {
+    let value = |name: &str, json: &Option<ProviderJson>| of_provider(name, json.as_ref());
+    let details = value("reasoning_details", &saved.details);
+    let items = value("codex_reasoning_items", &saved.codex_reasoning_items);
+    let messages = value("codex_message_items", &saved.codex_message_items);
+    Thoughts {
+        text: saved.text.clone().filter(|text| !text.is_empty()),
+        content: saved.content.clone(),
+        details: match details {
+            Some(Value::Array(details)) => details,
+            _ => Vec::new(),
+        },
+        items: Items::new(items.as_ref(), messages.as_ref()),
+    }
+}
+
+/// What a row of the file has from a provider. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+fn of_provider(name: &str, saved: Option<&ProviderJson>) -> Option<Value> {
+    let value = match saved? {
+        ProviderJson::Text(text) if text.is_empty() => return None,
+        ProviderJson::Text(text) => Json::parse(text).map_or_else(
+            |_| {
+                tracing::warn!(target: "hermes_state", "Failed to deserialize {name}, falling back to None");
+                Value::Null
+            },
+            |json| to_value(&json),
+        ),
+        ProviderJson::Value(json) => to_value(json),
+    };
+    Some(value).filter(|value| !value.is_null())
 }
 
 fn new_message(body: OtherMessage, details: MessageDetails) -> BatchMessage {
@@ -103,15 +169,61 @@ fn to_object(value: Value) -> JsonObject {
     Json::from(value).to_object().unwrap_or_default()
 }
 
-/// The messages that the model gets of the chat with the next question.
-pub(super) fn for_model(messages: &[StoredMessage]) -> Vec<Message> {
-    messages.iter().filter_map(message_for_model).collect()
+/// The chat before a question.
+#[derive(Default)]
+pub(super) struct Past {
+    /// What the model gets of it.
+    pub(super) messages: Vec<Message>,
+    pub(super) last_row: i64,
+    pub(super) unanswered: Option<LastResult>,
+}
+
+/// The last message is the result of a tool, so the turn before the question stopped without an answer.
+#[derive(Clone, Copy)]
+pub(super) struct LastResult {
+    pub(super) time: Option<Timestamp>,
+}
+
+impl Past {
+    /// `now` is the time of the question.
+    pub(super) fn new(chat: Vec<StoredMessage>, now: Timestamp) -> Self {
+        let last_row = chat.last().and_then(|last| last.id.sqlite_id());
+        let last = chat.iter().rfind(|stored| is_for_model(&stored.body));
+        let time = last.and_then(|last| last.timestamp);
+        let messages = for_model(chat, now);
+        let ends_with_result = messages.last().is_some_and(|last| last.role == Role::Tool);
+        Self {
+            messages,
+            last_row: last_row.map_or(0, MessageId::get),
+            unanswered: ends_with_result.then_some(LastResult { time }),
+        }
+    }
+}
+
+/// The messages that the model gets of the chat with a question from `now`.
+///
+/// Hermes: `canonicalize_replay_history` in `agent/replay_cleanup.py`, and the first pass of `repair_message_sequence` in
+/// `session_rules/turns.py`.
+fn for_model(messages: Vec<StoredMessage>, now: Timestamp) -> Vec<Message> {
+    let messages = messages
+        .into_iter()
+        .filter(|stored| is_for_model(&stored.body));
+    let messages = sanitize_replay_history(messages.map(ReplayMessage::from).collect());
+    let (messages, _) = note_unanswered_calls(expire_dangerous_confirmations(messages, now));
+    let messages = messages.iter();
+    let messages =
+        messages.filter_map(|message| message_for_model(&message.body, &message.details));
+    messages.collect()
+}
+
+/// Hermes keeps notes about the chat under a role of their own.
+fn is_for_model(body: &Body) -> bool {
+    !matches!(body, Body::System(_) | Body::Other(_))
 }
 
 /// A message without its details. `None` for a message that the model does not get.
-fn message_for_model(stored: &StoredMessage) -> Option<Message> {
-    let details = &stored.details;
-    let (role, content, of_tools) = match &stored.body {
+fn message_for_model(body: &Body, details: &MessageDetails) -> Option<Message> {
+    let (role, content, of_tools) = match body {
         Body::User(message) => (Role::User, &message.content, Map::new()),
         Body::Assistant(message) => {
             let calls = message.tool_calls.iter();
@@ -130,9 +242,18 @@ fn message_for_model(stored: &StoredMessage) -> Option<Message> {
             let fields = Map::from_iter([("tool_call_id".to_owned(), id.into())]);
             (Role::Tool, &message.content, fields)
         }
-        // Hermes keeps notes about the chat under a role of their own.
         Body::System(_) | Body::Other(_) => return None,
     };
+    let (thoughts, reason) = match body {
+        Body::Assistant(message) => (
+            Some(thoughts_in(&message.reasoning)),
+            message.finish_reason.as_deref(),
+        ),
+        _ => (None, None),
+    };
+    let items = thoughts
+        .as_ref()
+        .map_or(Items::None, |thoughts| thoughts.items);
     let stored = text_of(content);
     let api = details
         .api_content
@@ -149,12 +270,16 @@ fn message_for_model(stored: &StoredMessage) -> Option<Message> {
         of_tools,
         is_summary: details.compressed_summary,
         stored: stored.into(),
+        kind: AnswerKind::of(reason, items),
+        thoughts: thoughts
+            .filter(|thoughts| *thoughts != Thoughts::default())
+            .map(Into::into),
         ..Message::new(role, &shown)
     })
 }
 
 /// The text of a content. A list of parts comes as its JSON.
-fn text_of(content: &Content) -> String {
+pub(super) fn text_of(content: &Content) -> String {
     match content {
         Content::Empty => String::new(),
         Content::Text(text) => text.clone(),
@@ -210,28 +335,19 @@ pub(super) fn shown(shown: &ShownMessage) -> serde_json::Result<ShownRow> {
     );
     fields.set_text("api_content", details.api_content.as_deref());
     fields.set_text("display_kind", details.display_kind.as_deref());
-    let metadata = &details.display_metadata;
-    let metadata = (!metadata.is_empty()).then(|| to_value(&metadata.into()));
-    fields.set_some("display_metadata", metadata);
+    fields.set_links(&stored.links);
+    fields.set_metadata(&details.display_metadata);
     let time = stored.timestamp.map(Timestamp::as_secs_f64);
     fields.set_some(
         "timestamp",
         time.filter(|time| *time != 0.0).map(Value::from),
     );
-    let call_id = body.call_id.as_ref();
-    fields.set_some(
-        "tool_call_id",
-        call_id.map(|id| to_value(&Json::from(id.as_wtf8()))),
+    fields.set_answered_call(
+        body.call_id.as_ref(),
+        body.tool_name.as_deref(),
+        body.effect.as_ref(),
     );
-    fields.set_text("tool_name", body.tool_name.as_deref());
-    fields.set_text(
-        "effect_disposition",
-        body.effect.as_ref().map(Effect::as_str),
-    );
-    if !body.tool_calls.is_empty() {
-        let calls = body.tool_calls.iter().map(|call| to_value(call.as_json()));
-        fields.set("tool_calls", Value::from_iter(calls));
-    }
+    fields.set_calls(&body.tool_calls);
     let message_id = details.platform_message_id.as_ref();
     fields.set_text("message_id", message_id.map(PlatformMessageId::as_str));
     if details.observed {
@@ -245,23 +361,12 @@ pub(super) fn shown(shown: &ShownMessage) -> serde_json::Result<ShownRow> {
             "reasoning_content",
             reasoning.content.clone().map(Value::from),
         );
-        for (name, json) in [
+        for (name, saved) in [
             ("reasoning_details", &reasoning.details),
             ("codex_reasoning_items", &reasoning.codex_reasoning_items),
             ("codex_message_items", &reasoning.codex_message_items),
         ] {
-            let value = json.as_ref().and_then(|json| match json {
-                ProviderJson::Text(text) if text.is_empty() => None,
-                ProviderJson::Text(text) => Json::parse(text).map_or_else(
-                    |_| {
-                        tracing::warn!(target: "hermes_state", "Failed to deserialize {name}, falling back to None");
-                        None
-                    },
-                    |json| Some(to_value(&json)),
-                ),
-                ProviderJson::Value(json) => Some(to_value(json)),
-            });
-            fields.set_some(name, value.filter(|value| !value.is_null()));
+            fields.set_some(name, of_provider(name, saved.as_ref()));
         }
     }
     if shown.is_archived {
@@ -274,18 +379,42 @@ pub(super) fn shown(shown: &ShownMessage) -> serde_json::Result<ShownRow> {
     })
 }
 
-/// The messages of a turn in its result, with their `rows` if they are saved, or with the time `now`.
-pub(super) fn in_result(added: &[Added], rows: &[Appended], now: Timestamp) -> Vec<Value> {
-    let mut rows = rows.iter();
+/// The messages of a turn in its result, with their rows if they are saved, or with the time `now`.
+pub(super) fn in_result(added: &[Added], now: Timestamp) -> Vec<Value> {
     let added = added.iter().map(|added| {
         let mut fields = Fields::default();
+        let BatchMessage {
+            message: NewMessage { body, details, .. },
+            ..
+        } = &answer(added);
         fields.set("role", json!(added.message.role));
-        fields.set("content", &*added.message.content);
-        fields.set_text("finish_reason", added.finish_reason);
-        fields.set_text("api_content", added.for_model);
-        fields.set_text("display_kind", added.display_kind);
-        fields.set_some("display_metadata", added.display_metadata.clone());
-        if added.is_of_a_cut {
+        match body {
+            Body::Assistant(message) => {
+                fields.set("content", text_of(&message.content));
+                fields.set_calls(&message.tool_calls);
+                fields.set_text("finish_reason", message.finish_reason.as_deref());
+                // Hermes says of each answer of the model whether it has thoughts, but not of a text of its own.
+                if !message.tool_calls.is_empty() || added.message.thoughts.is_some() {
+                    fields.set_thoughts(added, &message.reasoning);
+                }
+            }
+            Body::Tool(message) => {
+                fields.set("content", text_of(&message.content));
+                let effect = message.effect.as_ref();
+                let name = message.tool_name.as_deref();
+                // Hermes writes this field only for a tool that ran.
+                let of_tool = name.filter(|_| !added.message.text_is_last);
+                fields.set_answered_call(message.call_id.as_ref(), of_tool, effect);
+                fields.set_text("name", name);
+            }
+            _ => fields.set("content", &*added.message.content),
+        }
+        let is_said_again = details.api_content.as_deref() == Some(&*added.message.content);
+        let for_model = details.api_content.as_deref();
+        fields.set_text("api_content", for_model.filter(|_| !is_said_again));
+        fields.set_text("display_kind", details.display_kind.as_deref());
+        fields.set_metadata(&details.display_metadata);
+        if added.life == Life::PartOfCut {
             let mark = match added.message.role {
                 Role::Assistant => "_length_continuation_fragment",
                 Role::User | Role::Tool => "_length_continuation_nudge",
@@ -293,10 +422,11 @@ pub(super) fn in_result(added: &[Added], rows: &[Appended], now: Timestamp) -> V
             fields.set(mark, true);
         }
         fields.set_text("_merged_turn_prefix", added.before_addition.as_deref());
-        let row = rows.next();
+        let row = added.saved();
         if let Some(row) = row {
             fields.set("_db_persisted", true);
             fields.set("_row_id", row.id.get());
+            fields.set_links(&row.links);
             if let Some(uid) = &row.uid {
                 fields.set("message_uid", to_value(&Json::from(uid.as_wtf8())));
             }
@@ -308,7 +438,7 @@ pub(super) fn in_result(added: &[Added], rows: &[Appended], now: Timestamp) -> V
     added.collect()
 }
 
-fn to_value(json: &Json) -> Value {
+pub(super) fn to_value(json: &Json) -> Value {
     read_json(json.as_str())
 }
 
@@ -329,6 +459,62 @@ impl Fields {
 
     fn set_text(&mut self, name: &str, text: Option<&str>) {
         self.set_some(name, text.filter(|text| !text.is_empty()).map(Value::from));
+    }
+
+    fn set_calls(&mut self, calls: &[ToolCall]) {
+        if !calls.is_empty() {
+            let calls = calls.iter().map(|call| to_value(call.as_json()));
+            self.set("tool_calls", Value::from_iter(calls));
+        }
+    }
+
+    /// The live message of Hermes has `reasoning` also for an answer of the model without thoughts.
+    fn set_thoughts(&mut self, added: &Added, thoughts: &Reasoning) {
+        self.set("reasoning", thoughts.text.clone());
+        self.set_some(
+            "reasoning_content",
+            thoughts.content.clone().map(Value::from),
+        );
+        let details = of_provider("reasoning_details", thoughts.details.as_ref());
+        self.set_some("reasoning_details", details);
+        let signature = added
+            .message
+            .thoughts
+            .as_deref()
+            .and_then(Thoughts::signature);
+        self.set_some("extra_content", signature.cloned());
+    }
+
+    fn set_answered_call(
+        &mut self,
+        call: Option<&ToolCallId>,
+        tool: Option<&str>,
+        effect: Option<&Effect>,
+    ) {
+        let id = call.map(|id| to_value(&Json::from(id.as_wtf8())));
+        self.set_some("tool_call_id", id);
+        self.set_text("tool_name", tool);
+        self.set_text("effect_disposition", effect.map(Effect::as_str));
+    }
+
+    fn set_links(&mut self, links: &MessageLinks) {
+        let uid = |uid: &ToolCallUid| to_value(&Json::from(uid.as_wtf8()));
+        let calls = links.tool_calls.iter().map(|(id, uids)| {
+            let uids = match uids {
+                CallUids::One(one) => uid(one),
+                CallUids::Each(uids) => uids.iter().map(uid).collect(),
+            };
+            (id.as_wtf8().to_string_lossy().into_owned(), uids)
+        });
+        let calls: Map<_, _> = calls.collect();
+        self.set_some("_tool_call_uids", (!calls.is_empty()).then(|| calls.into()));
+        let answered = links.answered_call.as_ref();
+        self.set_some("_tool_call_uid", answered.map(uid));
+    }
+
+    fn set_metadata(&mut self, metadata: &JsonObject) {
+        let metadata = (!metadata.is_empty()).then(|| to_value(&metadata.into()));
+        self.set_some("display_metadata", metadata);
     }
 }
 

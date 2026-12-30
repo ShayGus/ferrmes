@@ -1,11 +1,11 @@
 //! The JSON that the gateway sends about chats, in the form `hermes-gateway-v1`.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json, value::RawValue};
+use serde_json::{Map, Value, json, value::RawValue};
 
 use super::{
     ids::{
-        AdmissionId, Generation, InstanceId, ProfileId, Revision, Sequence, SessionId,
+        AdmissionId, Epoch, Generation, InstanceId, ProfileId, Revision, Sequence, SessionId,
         SubmissionId, SubscriptionId,
     },
     saved::ShownRow,
@@ -14,8 +14,6 @@ use super::{
 };
 
 pub(super) const PROTOCOL: &str = "hermes-gateway-v1";
-/// Hermes adds one each time that a gateway opens the database. ferrmes does not count them yet (ferrmes-6zh.1).
-pub(super) const AUTHORITY_EPOCH: u32 = 1;
 
 /// What kind of `hermes` command made the chat.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,6 +41,8 @@ pub(super) enum Status {
     Queued,
     Started,
     Terminal,
+    /// The gateway ended in the middle of the turn.
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -64,11 +64,11 @@ pub(super) struct SessionRef<'a> {
 pub(super) struct Receipt<'a> {
     pub(super) admission_id: &'a AdmissionId,
     pub(super) r#ref: SessionRef<'a>,
-    /// The place of the message in the chat. The first message has 1.
-    pub(super) sequence: usize,
+    /// The place of the message in the chat.
+    pub(super) sequence: i64,
     pub(super) status: Status,
     pub(super) outcome: Option<Outcome>,
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) execution_generation: Option<Generation>,
 }
 
@@ -100,14 +100,16 @@ pub(super) struct Snapshot<'a> {
     pub(super) messages: Vec<ShownRow>,
     pub(super) message_count: usize,
     pub(super) running: bool,
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) replay_epoch: &'a str,
     pub(super) last_sequence: Sequence,
     pub(super) revision: Revision,
     pub(super) execution_generation: Generation,
     pub(super) pending: Vec<PendingMessage<'a>>,
-    /// Questions from tools to the person. This port has no tools.
-    pub(super) prompts: [(); 0],
+    /// The open questions to the person.
+    pub(super) prompts: Vec<Value>,
+    /// Still-waiting server->client requests (such as `sudo` password prompts) for a joining viewer.
+    pub(super) open_requests: Vec<Value>,
     pub(super) info: SnapshotInfo<'a>,
 }
 
@@ -130,7 +132,7 @@ pub(super) struct SnapshotInfo<'a> {
 pub(super) struct ExecutionHandle<'a> {
     pub(super) r#ref: SessionRef<'a>,
     pub(super) instance_id: &'a InstanceId,
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) revision: Revision,
     pub(super) execution_generation: Generation,
     pub(super) execution_state: &'static str,
@@ -180,7 +182,7 @@ pub(super) fn replay_gap(
 
 #[derive(Serialize)]
 pub(super) struct EventSource<'a> {
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) execution_generation: Generation,
     pub(super) admission_id: &'a AdmissionId,
 }
@@ -190,7 +192,7 @@ pub(super) struct EventSource<'a> {
 pub(super) struct QueueInfo<'a> {
     pub(super) stored_session_id: &'a SessionId,
     pub(super) pending: Vec<PendingMessage<'a>>,
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) desktop_protocol: &'static str,
     pub(super) running: bool,
     pub(super) execution_generation: Generation,
@@ -208,10 +210,70 @@ pub(super) struct TurnStart<'a> {
 pub(super) struct TextDelta<'a> {
     pub(super) text: &'a str,
     pub(super) turn_id: &'a str,
-    /// The number of tool calls before this text. This port has no tools.
+    /// The number of [`WholeText`] events before this text.
     pub(super) segment: u32,
-    /// The length of the text before this part, in UTF-16 units.
+    /// The length of the text of this segment before this part, in UTF-16 units.
     pub(super) offset: usize,
+}
+
+/// The payload of `message.delta` that closes a text before tools run.
+#[derive(Serialize)]
+pub(super) struct TextEnd {
+    pub(super) text: (),
+}
+
+/// The payload of `message.interim`: the whole text beside the calls of an answer.
+#[derive(Serialize)]
+pub(super) struct WholeText<'a> {
+    pub(super) text: &'a str,
+    /// Whether the client got all of it in parts.
+    pub(super) already_streamed: bool,
+    pub(super) turn_id: &'a str,
+    pub(super) segment: u32,
+}
+
+/// The payload of `agent.step`.
+#[derive(Serialize)]
+pub(super) struct StepStart {
+    /// The number of the request in the turn. The first one has 1.
+    pub(super) iteration: u64,
+}
+
+/// The payload of `tool.generating`: the model writes a call.
+#[derive(Serialize)]
+pub(super) struct CallBegins<'a> {
+    pub(super) name: &'a str,
+}
+
+/// The payload of `agent.print`.
+#[derive(Serialize)]
+pub(super) struct Printed<'a> {
+    pub(super) text: &'a str,
+}
+
+/// The payload of `tool.start`, and the first part of [`ToolEnd`].
+#[derive(Serialize)]
+pub(super) struct ToolStart<'a> {
+    pub(super) tool_id: &'a str,
+    pub(super) name: &'a str,
+    /// The call in a few words.
+    pub(super) context: &'a str,
+    pub(super) tool_call_id: &'a str,
+    pub(super) tool_name: &'a str,
+    pub(super) args: &'a Map<String, Value>,
+}
+
+/// The payload of `tool.complete`.
+#[derive(Serialize)]
+pub(super) struct ToolEnd<'a> {
+    #[serde(flatten)]
+    pub(super) call: ToolStart<'a>,
+    pub(super) is_error: bool,
+    pub(super) result: &'a str,
+    pub(super) duration_s: f64,
+    pub(super) inline_diff: Option<&'a str>,
+    /// No tool of ferrmes makes a picture.
+    pub(super) image_path: Option<&'a str>,
 }
 
 /// The payload of `status.update`.
@@ -249,6 +311,9 @@ pub(super) struct TurnComplete<'a> {
     pub(super) unsaved: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) persisted_turn: Option<SavedTurnEvent<'a>>,
+    /// The last thoughts of the model in the turn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) reasoning: Option<&'a str>,
     /// A turn that did not begin has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) usage: Option<StatusBar<'a>>,
@@ -403,7 +468,7 @@ pub(super) struct TurnResult<'a> {
     /// When the limit of the model server ends, in seconds from 1970.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) failure_resets_at: Option<f64>,
-    pub(super) turn_exit_reason: Option<&'static str>,
+    pub(super) turn_exit_reason: Option<&'a str>,
     #[serde(rename = "_turn_user_row", skip_serializing_if = "Option::is_none")]
     pub(super) question: Option<&'a Value>,
     /// The messages after the question.
@@ -417,11 +482,22 @@ pub(super) struct TurnResult<'a> {
     pub(super) storage_warning: Option<&'a str>,
     pub(super) session_id: &'a str,
     pub(super) model: Option<&'a str>,
-    pub(super) provider: Option<&'a str>,
     pub(super) api_calls: u64,
     /// The tokens of the chat from its start to the end of this turn.
+    pub(super) input_tokens: u64,
+    pub(super) output_tokens: u64,
     #[serde(flatten)]
-    pub(super) tokens: Usage,
+    pub(super) of_whole_turn: Option<OfWholeTurn<'a>>,
+}
+
+/// What Hermes knows only about a turn that went to its own end. Such a turn has a `turn_exit_reason`.
+#[derive(Serialize)]
+pub(super) struct OfWholeTurn<'a> {
+    pub(super) provider: Option<&'a str>,
+    pub(super) cache_read_tokens: u64,
+    pub(super) cache_write_tokens: u64,
+    pub(super) reasoning_tokens: u64,
+    pub(super) total_tokens: u64,
     pub(super) estimated_cost_usd: f64,
     pub(super) cost_status: &'static str,
     pub(super) cost_source: &'static str,

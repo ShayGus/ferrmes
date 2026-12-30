@@ -42,7 +42,6 @@ use super::{
     privacy, python_gate,
     settings_reads::Moment,
     tickets,
-    wire::AUTHORITY_EPOCH,
 };
 
 const PROTOCOL: u32 = 1;
@@ -591,7 +590,7 @@ fn identify(gateway: &Gateway) -> Value {
         "code_version": super::HERMES_VERSION,
         "instance_id": gateway.identity.instance_id,
         "runtime_protocol": PROTOCOL,
-        "authority_epoch": AUTHORITY_EPOCH,
+        "authority_epoch": gateway.identity.epoch,
         "api_origin": gateway.origin(),
         "served_profiles": [{"profile_id": profile_id, "home": profile_id}],
         "parked_profiles": {},

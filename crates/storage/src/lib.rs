@@ -3,6 +3,8 @@
 //! The Python programs of Hermes read what this package writes, and this package reads what they wrote. The rules
 //! are those of Hermes, also where they look strange. The tests compare them with Hermes.
 //!
+//! [`open_small`] opens the other databases of a home, whose tables belong to the packages that use them.
+//!
 //! Today the package saves a chat with its messages, and reads it back:
 //!
 //! ```
@@ -40,6 +42,7 @@ mod schema;
 mod search;
 mod search_index;
 mod sessions;
+mod small;
 pub mod startup_progress;
 mod store;
 #[cfg(test)]
@@ -51,6 +54,8 @@ pub use files::folder::make as make_profile_dir;
 pub use hermes_format::{os_error, repr::str_repr};
 pub use messages::{
     Appended, BatchError, BatchUids, CanonicalRow, RowDisposition,
+    links::{OpenCalls, call_id, call_id_forms, result_id_forms},
+    tool_rows::ToolRowChange,
     turn::TurnQuestion,
     view::{ShownMessage, has_notes},
 };
@@ -64,6 +69,8 @@ pub use search::{MessageSearch, SearchContext, SearchHit, SearchOrder};
 pub use search_index::renewal::{FileSize, Renewal, RenewalStep, RenewalWatch, Unfinished};
 pub use sessions::local::{LocalChat, NewReceipt, NextPart, TurnUsage, iso_local, iso_local_in};
 pub use sessions::orphans::{Donor, Orphan};
+pub use sessions::turns::{LostTurn, TurnInput, TurnOutcome};
+pub use small::open_small;
 pub use store::{
     ClearedMarks, SmallValue, StorageProbe, Store,
     reader::{ReadOptions, Reader},

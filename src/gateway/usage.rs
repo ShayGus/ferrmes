@@ -1,14 +1,16 @@
 //! Counts the tokens and the time that a chat used, and writes them as Hermes does.
 
-use std::{collections::VecDeque, ops::AddAssign, str::FromStr, time::Duration};
+use std::{collections::VecDeque, mem, ops::AddAssign, str::FromStr, time::Duration};
 
+use ferrmes_prompt::{CountedAnswer, SessionTotals};
 use ferrmes_types::Session;
+use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::{
     config::Route,
-    wire::{ContextBar, SessionUsage, StatusBar},
+    wire::{ContextBar, SessionUsage, StatusBar, Usage},
 };
 
 /// How many answers count for the speed of the model.
@@ -123,6 +125,21 @@ pub(super) struct ChatUsage {
     recent: VecDeque<(Duration, u64)>,
     completion_tokens_of_turn: u64,
     has_run: bool,
+    /// The first answer of the last turn that has one, and the newest answer.
+    first_answer: Option<CountedAnswer>,
+    newest_answer: Option<CountedAnswer>,
+    /// The turn has no counted answer yet.
+    is_new_turn: bool,
+    /// When the gateway sent the last request whose answer used the cache of the model server.
+    cache_used_at: Option<Timestamp>,
+}
+
+/// What `/context` shows about the answers of a chat.
+pub(super) struct ContextUsage {
+    pub(super) first_answer: Option<CountedAnswer>,
+    pub(super) last_answer: Option<CountedAnswer>,
+    pub(super) totals: SessionTotals,
+    pub(super) cache_used_at: Option<Timestamp>,
 }
 
 impl ChatUsage {
@@ -137,10 +154,12 @@ impl ChatUsage {
     pub(super) fn start_turn(&mut self) {
         self.has_run = true;
         self.completion_tokens_of_turn = 0;
+        self.is_new_turn = true;
     }
 
-    /// Adds a finished answer. Some model servers do not say how many tokens it has.
-    pub(super) fn add(&mut self, answer: Option<TokenUsage>, took: Duration) {
+    /// Adds a finished answer. Some model servers do not say how many tokens it has. `messages` is how many messages
+    /// the request had.
+    pub(super) fn add(&mut self, answer: Option<TokenUsage>, took: Duration, messages: usize) {
         self.answers += 1;
         let Some(tokens) = answer else { return };
         self.tokens += tokens;
@@ -148,8 +167,37 @@ impl ChatUsage {
             .completion_tokens_of_turn
             .saturating_add(tokens.completion_tokens);
         self.last_answer = tokens;
+        let counted = CountedAnswer {
+            prompt_tokens: tokens.prompt_tokens,
+            completion_tokens: tokens.completion_tokens,
+            messages,
+        };
+        self.newest_answer = Some(counted);
+        if mem::take(&mut self.is_new_turn) {
+            self.first_answer = Some(counted);
+        }
+        if tokens.cache_read_tokens > 0 || tokens.cache_write_tokens > 0 {
+            self.cache_used_at = Timestamp::now().checked_sub(took).ok();
+        }
         self.recent.truncate(RECENT_ANSWERS - 1);
         self.recent.push_front((took, tokens.completion_tokens));
+    }
+
+    /// `None` before the first turn.
+    pub(super) fn context(&self) -> Option<ContextUsage> {
+        let tokens = Usage::from(self.tokens);
+        self.has_run.then_some(ContextUsage {
+            first_answer: self.first_answer,
+            last_answer: self.newest_answer,
+            totals: SessionTotals {
+                answers: self.answers,
+                input_tokens: tokens.input_tokens,
+                output_tokens: tokens.output_tokens,
+                reasoning_tokens: tokens.reasoning_tokens,
+                total_tokens: tokens.total_tokens,
+            },
+            cache_used_at: self.cache_used_at,
+        })
     }
 
     pub(super) fn stats<'a>(&self, route: Option<&'a Route>) -> SessionUsage<'a> {
@@ -308,15 +356,15 @@ mod tests {
             "prompt_tokens_details": {"cached_tokens": 10, "cache_write_tokens": 5},
         }))
         .unwrap();
-        usage.add(Some(first), Duration::from_secs(1));
+        usage.add(Some(first), Duration::from_secs(1), 1);
         let second = TokenUsage {
             prompt_tokens: 900,
             completion_tokens: 30,
             ..TokenUsage::default()
         };
         usage.start_turn();
-        usage.add(Some(second), Duration::from_secs(3));
-        usage.add(None, Duration::from_secs(50));
+        usage.add(Some(second), Duration::from_secs(3), 1);
+        usage.add(None, Duration::from_secs(50), 1);
 
         let route = route(128_000);
         let stats = usage.stats(Some(&route));
@@ -369,7 +417,7 @@ mod tests {
             usage.start_turn();
             let text = r#"{"prompt_tokens": 123456789012345678901, "completion_tokens": "123456789012345678901"}"#;
             let answer = serde_json::from_str(text).unwrap();
-            usage.add(Some(answer), Duration::from_secs(1));
+            usage.add(Some(answer), Duration::from_secs(1), 1);
             let route = route(1_000);
             let stats = usage.stats(Some(&route));
             assert_eq!(stats.tokens.total_tokens, u64::MAX);
@@ -421,7 +469,7 @@ mod tests {
             prompt_tokens: 1_200,
             ..TokenUsage::default()
         };
-        usage.add(Some(answer), Duration::from_secs(1));
+        usage.add(Some(answer), Duration::from_secs(1), 1);
         let stats = usage.stats(Some(&route));
         assert_eq!(stats.context_tokens, 1_000);
         let bar = StatusBar::from(&stats);

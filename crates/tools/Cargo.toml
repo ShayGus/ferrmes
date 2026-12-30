@@ -1,0 +1,38 @@
+[package]
+name = "ferrmes-tools"
+version.workspace = true
+edition.workspace = true
+description = "The tool call pipeline, guardrails, result storage, and CLI toolsets of ferrmes, matching Hermes Agent v1.0.8."
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base16ct.workspace = true
+# Lookaround regexes matching Hermes v1.0.8 (failure markers, JSON pointer escape checks).
+fancy-regex.workspace = true
+ferrmes-redact.workspace = true
+ferrmes-storage.workspace = true
+ferrmes-types.workspace = true
+ferrmes-yaml.workspace = true
+indexmap = { workspace = true, features = ["serde"] }
+percent-encoding.workspace = true
+regex.workspace = true
+rustix = { workspace = true, features = ["fs", "process"] }
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+sha1.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "macros", "rt", "rt-multi-thread", "sync", "time"] }
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rusqlite.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

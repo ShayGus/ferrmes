@@ -51,7 +51,7 @@ const META: &[&str] = &[
 const BY_ID: &str = "SELECT * FROM messages WHERE session_id = ? AND id = ?";
 const LOGICAL: &str = "SELECT * FROM messages WHERE session_id = ? AND active = 1 AND role = ? AND message_uid = ? ORDER BY id DESC LIMIT 1";
 
-fn snapshot(row: &Row<'_>) -> rusqlite::Result<String> {
+pub(super) fn snapshot(row: &Row<'_>) -> rusqlite::Result<String> {
     let mut digest = Blake2b::<U16>::new();
     for column in OWNED {
         let (tag, bytes) = match row.get_ref(*column)? {

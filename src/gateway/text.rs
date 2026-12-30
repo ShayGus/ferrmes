@@ -4,6 +4,7 @@
 
 use std::{collections::HashMap, fmt};
 
+use ferrmes_types::{Json, Wtf8};
 use indexmap::IndexMap;
 use regex::{Regex, RegexBuilder};
 use serde::{
@@ -24,7 +25,7 @@ pub(super) fn pattern(words: &str) -> Regex {
 }
 
 /// A text from a client.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
 pub(super) struct WireText {
     /// The text with U+FFFD in place of each half of a surrogate pair.
@@ -37,6 +38,26 @@ pub(super) struct WireText {
 impl WireText {
     pub(super) fn readable(&self) -> &str {
         &self.readable
+    }
+
+    pub(super) fn to_json(&self) -> Json {
+        let as_sent = self.with_halves.as_deref().and_then(Wtf8::from_bytes);
+        as_sent.map_or_else(|| Json::from(self.readable()), Json::from)
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Self {
+        let readable = replace_surrogates(bytes);
+        let with_halves = (readable.as_bytes() != bytes).then(|| bytes.to_vec());
+        Self {
+            readable,
+            with_halves,
+        }
+    }
+}
+
+impl From<&Wtf8> for WireText {
+    fn from(text: &Wtf8) -> Self {
+        Self::from_bytes(text.as_bytes())
     }
 }
 
@@ -52,12 +73,7 @@ impl<'de> Deserialize<'de> for WireText {
             }
 
             fn visit_bytes<E: de::Error>(self, bytes: &[u8]) -> Result<WireText, E> {
-                let readable = replace_surrogates(bytes);
-                let with_halves = (readable.as_bytes() != bytes).then(|| bytes.to_vec());
-                Ok(WireText {
-                    readable,
-                    with_halves,
-                })
+                Ok(WireText::from_bytes(bytes))
             }
         }
 

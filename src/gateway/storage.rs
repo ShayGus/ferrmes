@@ -10,6 +10,7 @@ use std::{
 };
 
 use ferrmes_storage::{Reader, SqliteProblem, Store, StoreError, StoreOptions, cause_in, str_repr};
+use ferrmes_tools::{BoxFuture, ChatChange, ChatWriter};
 use tokio::{
     sync::{Mutex, Semaphore},
     task::spawn_blocking,
@@ -181,6 +182,18 @@ impl Storage {
         {
             tracing::error!(target: "gateway.run", "Closing the session store failed: {error}");
         }
+    }
+}
+
+impl ChatWriter for Storage {
+    fn write(self: Arc<Self>, change: ChatChange) -> BoxFuture<'static, Result<(), StoreError>> {
+        Box::pin(async move {
+            let written = Self::write(&self, change).await;
+            written.map_err(|problem| match problem {
+                StorageError::Store(error) => error,
+                problem => StoreError::NotWritable(problem.to_string()),
+            })
+        })
     }
 }
 

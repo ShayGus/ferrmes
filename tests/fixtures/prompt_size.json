@@ -1,0 +1,774 @@
+{
+ "source": "NousResearch/hermes-agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE)",
+ "commit": "a6a705983d77be85fa50121eb5f7768f4f6c321d",
+ "config": {
+  "agent": {
+   "environment_probe": false
+  },
+  "platform_toolsets": {
+   "cli": [
+    "file",
+    "terminal_tools"
+   ],
+   "tui": [
+    "file",
+    "terminal_tools"
+   ],
+   "desktop": [
+    "file",
+    "terminal_tools"
+   ],
+   "api_server": [
+    "file",
+    "terminal_tools"
+   ],
+   "cron": [
+    "file",
+    "terminal_tools"
+   ],
+   "telegram": [
+    "file",
+    "terminal_tools"
+   ],
+   "discord": [
+    "file",
+    "terminal_tools"
+   ],
+   "slack": [
+    "file",
+    "terminal_tools"
+   ],
+   "whatsapp": [
+    "file",
+    "terminal_tools"
+   ],
+   "email": [
+    "file",
+    "terminal_tools"
+   ],
+   "irc": [
+    "file",
+    "terminal_tools"
+   ],
+   "photon": [
+    "file",
+    "terminal_tools"
+   ],
+   "unknown_one": [
+    "file",
+    "terminal_tools"
+   ],
+   "Telegram": [
+    "file",
+    "terminal_tools"
+   ]
+  }
+ },
+ "cases": [
+  {
+   "args": [],
+   "answer": {
+    "code": 0,
+    "stdout": "Prompt-size breakdown (platform=cli, model=unset)\n\n  System prompt total : x\n\n  Major blocks:\n    skills index       :        0 B  (0.0 KB)\n    memory             :        0 B  (0.0 KB)\n    user profile       :        0 B  (0.0 KB)\n\n  Prompt tiers:\n    stable (identity/guidance/skills)   :    3,660 B  (3.6 KB)\n    context (AGENTS.md/cwd files)       :        0 B  (0.0 KB)\n    volatile (memory/profile/timestamp) : x\n\n  Tool schemas         :    7,427 B  (7.3 KB, 5 tools)\n\n  Toolsets by size (tool-schema JSON, largest first):\n    toolset                tools      schema\n    file                       4     4,893 B  (4.8 KB)\n    terminal                   1     2,524 B  (2.5 KB)\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "cli"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cli\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4179,\n    \"bytes\": 4199\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3640,\n      3660\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      537,\n      537\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "tui"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"tui\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 3989,\n    \"bytes\": 4007\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3450,\n      3468\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      537,\n      537\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "desktop"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"desktop\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 5411,\n    \"bytes\": 5433\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      4868,\n      4890\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      541,\n      541\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "api_server"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"api_server\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4487,\n    \"bytes\": 4507\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3941,\n      3961\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      544,\n      544\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "cron"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cron\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 3354,\n    \"bytes\": 3370\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      2814,\n      2830\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      538,\n      538\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "telegram"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"telegram\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4390,\n    \"bytes\": 4406\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3846,\n      3862\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      542,\n      542\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "discord"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"discord\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4260,\n    \"bytes\": 4278\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3717,\n      3735\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      541,\n      541\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "slack"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"slack\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4260,\n    \"bytes\": 4278\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3719,\n      3737\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      539,\n      539\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "whatsapp"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"whatsapp\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4203,\n    \"bytes\": 4223\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3659,\n      3679\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      542,\n      542\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "email"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"email\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4142,\n    \"bytes\": 4160\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3601,\n      3619\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      539,\n      539\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "irc"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"irc\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4045,\n    \"bytes\": 4063\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3506,\n      3524\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      537,\n      537\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "photon"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"photon\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4719,\n    \"bytes\": 4735\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      4177,\n      4193\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      540,\n      540\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "unknown_one"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"unknown_one\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 3774,\n    \"bytes\": 3790\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3227,\n      3243\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      545,\n      545\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "Telegram"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"Telegram\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4390,\n    \"bytes\": 4406\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3846,\n      3862\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      542,\n      542\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--platform",
+    ""
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "Prompt-size breakdown (platform=cli, model=unset)\n\n  System prompt total : x\n\n  Major blocks:\n    skills index       :        0 B  (0.0 KB)\n    memory             :        0 B  (0.0 KB)\n    user profile       :        0 B  (0.0 KB)\n\n  Prompt tiers:\n    stable (identity/guidance/skills)   :    3,660 B  (3.6 KB)\n    context (AGENTS.md/cwd files)       :        0 B  (0.0 KB)\n    volatile (memory/profile/timestamp) : x\n\n  Tool schemas         :    7,427 B  (7.3 KB, 5 tools)\n\n  Toolsets by size (tool-schema JSON, largest first):\n    toolset                tools      schema\n    file                       4     4,893 B  (4.8 KB)\n    terminal                   1     2,524 B  (2.5 KB)\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--platform=cli",
+    "--json"
+   ],
+   "files": {
+    "work/AGENTS.md": "# Rules\nUse tabs.\n",
+    ".hermes/SOUL.md": "You are the helper of a small shop.\n"
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cli\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 6497,\n    \"bytes\": 6529\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      5192,\n      5218\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      764,\n      770\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      537,\n      537\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "config": {
+    "terminal": {
+     "cwd": "~/shop"
+    }
+   },
+   "files": {
+    "shop/AGENTS.md": "# Shop\nPrices are in euros.\n"
+   },
+   "cwd": "shop",
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cli\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 7135,\n    \"bytes\": 7171\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      5820,\n      5850\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      774,\n      780\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      537,\n      537\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "config": {
+    "terminal": {
+     "cwd": "."
+    }
+   },
+   "env": {
+    "TERMINAL_CWD": "/no/such/folder"
+   },
+   "files": {
+    "work/AGENTS.md": "# Work\n"
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cli\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 7114,\n    \"bytes\": 7150\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      5820,\n      5850\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      753,\n      759\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      537,\n      537\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "config": {
+    "platform_hints": {
+     "cli": {
+      "append": "Answer in short sentences."
+     }
+    }
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cli\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4207,\n    \"bytes\": 4227\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3668,\n      3688\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      537,\n      537\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "telegram"
+   ],
+   "config": {
+    "platform_hints": {
+     "telegram": {
+      "replace": "You are in a chat with a customer."
+     }
+    }
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"telegram\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 3807,\n    \"bytes\": 3823\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3263,\n      3279\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      542,\n      542\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "telegram"
+   ],
+   "config": {
+    "platforms": {
+     "telegram": {
+      "extra": {
+       "rich_messages": true
+      }
+     }
+    }
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"telegram\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 5343,\n    \"bytes\": 5359\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      4799,\n      4815\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      542,\n      542\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "telegram"
+   ],
+   "config": {
+    "gateway": {
+     "platforms": {
+      "telegram": {
+       "extra": {
+        "rich_messages": true
+       }
+      }
+     }
+    }
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"telegram\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 5343,\n    \"bytes\": 5359\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      4799,\n      4815\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      542,\n      542\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "telegram"
+   ],
+   "config": {
+    "platforms": {
+     "telegram": {
+      "extra": {
+       "rich_messages": false
+      }
+     }
+    },
+    "gateway": {
+     "platforms": {
+      "telegram": {
+       "extra": {
+        "rich_messages": true
+       }
+      }
+     }
+    }
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"telegram\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4390,\n    \"bytes\": 4406\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3846,\n      3862\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      542,\n      542\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "cron"
+   ],
+   "env": {
+    "HERMES_CRON_AUTO_DELIVER_PLATFORM": "telegram"
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cron\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4006,\n    \"bytes\": 4022\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3466,\n      3482\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      538,\n      538\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json",
+    "--platform",
+    "tui"
+   ],
+   "env": {
+    "HERMES_DESKTOP_TERMINAL": "1"
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"tui\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4180,\n    \"bytes\": 4200\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3641,\n      3661\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      537,\n      537\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "env": {
+    "HERMES_ENVIRONMENT_HINT": "The shop runs in a box."
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cli\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4204,\n    \"bytes\": 4224\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3640,\n      3660\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      562,\n      562\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "config": {
+    "agent": {
+     "environment_probe": false,
+     "disabled_toolsets": [
+      "terminal"
+     ]
+    }
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cli\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4179,\n    \"bytes\": 4199\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 4,\n    \"json_bytes\": 4901\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3640,\n      3660\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      537,\n      537\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "config": {
+    "platform_toolsets": {
+     "cli": []
+    }
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cli\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 2015,\n    \"bytes\": 2027\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 0,\n    \"json_bytes\": 2\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      1476,\n      1488\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      537,\n      537\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": []\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [],
+   "config": {
+    "platform_toolsets": {
+     "cli": []
+    }
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "Prompt-size breakdown (platform=cli, model=unset)\n\n  System prompt total : x\n\n  Major blocks:\n    skills index       :        0 B  (0.0 KB)\n    memory             :        0 B  (0.0 KB)\n    user profile       :        0 B  (0.0 KB)\n\n  Prompt tiers:\n    stable (identity/guidance/skills)   :    1,488 B  (1.5 KB)\n    context (AGENTS.md/cwd files)       :        0 B  (0.0 KB)\n    volatile (memory/profile/timestamp) : x\n\n  Tool schemas         :        2 B  (0.0 KB, 0 tools)\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "config": {
+    "model": {
+     "default": "openai/gpt-5.5"
+    }
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cli\",\n  \"model\": \"openai/gpt-5.5\",\n  \"system_prompt\": {\n    \"chars\": 8981,\n    \"bytes\": 9035\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7748\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      8420,\n      8474\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      559,\n      559\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 5214\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "config": {
+    "model": "my-model"
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cli\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 4179,\n    \"bytes\": 4199\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3640,\n      3660\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      537,\n      537\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "config": {
+    "model": {
+     "default": {
+      "model": "inner",
+      "provider": "openrouter"
+     }
+    }
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cli\",\n  \"model\": \"inner\",\n  \"system_prompt\": {\n    \"chars\": 4192,\n    \"bytes\": 4212\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3640,\n      3660\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      550,\n      550\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [],
+   "config": {
+    "model": {
+     "default": "m-1"
+    }
+   },
+   "files": {
+    "work/AGENTS.md": [
+     "- Write a test for each change.\n",
+     9000
+    ]
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "⚠️  Context file AGENTS.md TRUNCATED: 288013 chars exceeds limit of 61440 — trim the file, pin a larger context_file_max_chars, or use a larger-context model!\n⚠️  Context file AGENTS.md TRUNCATED: 288013 chars exceeds limit of 61440 — trim the file, pin a larger context_file_max_chars, or use a larger-context model!\nPrompt-size breakdown (platform=cli, model=m-1)\n\n  System prompt total : x\n\n  Major blocks:\n    skills index       :        0 B  (0.0 KB)\n    memory             :        0 B  (0.0 KB)\n    user profile       :        0 B  (0.0 KB)\n\n  Prompt tiers:\n    stable (identity/guidance/skills)   :    5,850 B  (5.7 KB)\n    context (AGENTS.md/cwd files)       :   56,320 B  (55.0 KB)\n    volatile (memory/profile/timestamp) : x\n\n  Tool schemas         :    7,427 B  (7.3 KB, 5 tools)\n\n  Toolsets by size (tool-schema JSON, largest first):\n    toolset                tools      schema\n    file                       4     4,893 B  (4.8 KB)\n    terminal                   1     2,524 B  (2.5 KB)\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "config": {
+    "model": {
+     "default": "m-1",
+     "context_length": 100000
+    }
+   },
+   "files": {
+    "work/AGENTS.md": [
+     "- Write a test for each change.\n",
+     9000
+    ]
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "⚠️  Context file AGENTS.md TRUNCATED: 288013 chars exceeds limit of 24000 — trim the file, pin a larger context_file_max_chars, or use a larger-context model!\n⚠️  Context file AGENTS.md TRUNCATED: 288013 chars exceeds limit of 24000 — trim the file, pin a larger context_file_max_chars, or use a larger-context model!\n{\n  \"platform\": \"cli\",\n  \"model\": \"m-1\",\n  \"system_prompt\": {\n    \"chars\": 28989,\n    \"bytes\": 29025\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      5820,\n      5850\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      22617,\n      22623\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      548,\n      548\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "config": {
+    "model": {
+     "default": "m-1",
+     "provider": "custom",
+     "base_url": "http://127.0.0.1:9/v1",
+     "context_length": 70000
+    }
+   },
+   "files": {
+    "work/AGENTS.md": [
+     "- Write a test for each change.\n",
+     9000
+    ]
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "⚠️  Context file AGENTS.md TRUNCATED: 288013 chars exceeds limit of 61440 — trim the file, pin a larger context_file_max_chars, or use a larger-context model!\n⚠️  Context file AGENTS.md TRUNCATED: 288013 chars exceeds limit of 61440 — trim the file, pin a larger context_file_max_chars, or use a larger-context model!\n{\n  \"platform\": \"cli\",\n  \"model\": \"m-1\",\n  \"system_prompt\": {\n    \"chars\": 62686,\n    \"bytes\": 62722\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      5820,\n      5850\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      56314,\n      56320\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      548,\n      548\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "config": {
+    "context_file_max_chars": 3000
+   },
+   "files": {
+    "work/AGENTS.md": [
+     "- Write a test for each change.\n",
+     9000
+    ],
+    ".hermes/SOUL.md": [
+     "- Write a test for each change.\n",
+     9000
+    ]
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "⚠️  Context file SOUL.md TRUNCATED: 287999 chars exceeds limit of 3000 — trim the file, pin a larger context_file_max_chars, or use a larger-context model!\n⚠️  Context file AGENTS.md TRUNCATED: 288013 chars exceeds limit of 3000 — trim the file, pin a larger context_file_max_chars, or use a larger-context model!\n⚠️  Context file SOUL.md TRUNCATED: 287999 chars exceeds limit of 3000 — trim the file, pin a larger context_file_max_chars, or use a larger-context model!\n⚠️  Context file AGENTS.md TRUNCATED: 288013 chars exceeds limit of 3000 — trim the file, pin a larger context_file_max_chars, or use a larger-context model!\n{\n  \"platform\": \"cli\",\n  \"model\": \"\",\n  \"system_prompt\": {\n    \"chars\": 12394,\n    \"bytes\": 12426\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      8138,\n      8164\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      3715,\n      3721\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      537,\n      537\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [],
+   "config": {
+    "model": {
+     "default": "m-1",
+     "context_length": 8000
+    }
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "Could not compute prompt-size breakdown: Model m-1 has a context window of 8,000 tokens, which is below the minimum 64,000 required by Hermes Agent.  Choose a model with at least 64K context.  If your server reports a window smaller than the model's true window, set model.context_length in config.yaml to the real value (this must be at least 64K).\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "config": {
+    "context_length": 9000
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "Could not compute prompt-size breakdown: Model  has a context window of 9,000 tokens, which is below the minimum 64,000 required by Hermes Agent.  Choose a model with at least 64K context.  If your server reports a window smaller than the model's true window, set model.context_length in config.yaml to the real value (this must be at least 64K).\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [],
+   "config": {
+    "model": {
+     "default": "m-1",
+     "context_length": "256K"
+    }
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "Prompt-size breakdown (platform=cli, model=m-1)\n\n  System prompt total : x\n\n  Major blocks:\n    skills index       :        0 B  (0.0 KB)\n    memory             :        0 B  (0.0 KB)\n    user profile       :        0 B  (0.0 KB)\n\n  Prompt tiers:\n    stable (identity/guidance/skills)   :    3,660 B  (3.6 KB)\n    context (AGENTS.md/cwd files)       :        0 B  (0.0 KB)\n    volatile (memory/profile/timestamp) : x\n\n  Tool schemas         :    7,427 B  (7.3 KB, 5 tools)\n\n  Toolsets by size (tool-schema JSON, largest first):\n    toolset                tools      schema\n    file                       4     4,893 B  (4.8 KB)\n    terminal                   1     2,524 B  (2.5 KB)\n",
+    "stderr": "\n⚠ Invalid model.context_length in config.yaml: '256K'\n  Must be a plain integer (e.g. 256000, not '256K').\n  Falling back to auto-detected context window.\n\n"
+   }
+  },
+  {
+   "args": [],
+   "config": {
+    "model": {
+     "default": "m-1",
+     "context_length": "256K"
+    },
+    "display": {
+     "suppress_warning_notifications": true
+    }
+   },
+   "files": {
+    "work/AGENTS.md": [
+     "- Write a test for each change.\n",
+     9000
+    ]
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "Prompt-size breakdown (platform=cli, model=m-1)\n\n  System prompt total : x\n\n  Major blocks:\n    skills index       :        0 B  (0.0 KB)\n    memory             :        0 B  (0.0 KB)\n    user profile       :        0 B  (0.0 KB)\n\n  Prompt tiers:\n    stable (identity/guidance/skills)   :    5,850 B  (5.7 KB)\n    context (AGENTS.md/cwd files)       :   56,320 B  (55.0 KB)\n    volatile (memory/profile/timestamp) : x\n\n  Tool schemas         :    7,427 B  (7.3 KB, 5 tools)\n\n  Toolsets by size (tool-schema JSON, largest first):\n    toolset                tools      schema\n    file                       4     4,893 B  (4.8 KB)\n    terminal                   1     2,524 B  (2.5 KB)\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--json"
+   ],
+   "config": {
+    "model": {
+     "default": "m-1",
+     "context_length": [
+      1
+     ]
+    },
+    "display": {
+     "suppress_warning_notifications": true,
+     "platforms": {
+      "cli": {
+       "suppress_warning_notifications": "no"
+      }
+     }
+    }
+   },
+   "answer": {
+    "code": 0,
+    "stdout": "{\n  \"platform\": \"cli\",\n  \"model\": \"m-1\",\n  \"system_prompt\": {\n    \"chars\": 4190,\n    \"bytes\": 4210\n  },\n  \"skills_index\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"memory\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"user_profile\": {\n    \"chars\": 0,\n    \"bytes\": 0\n  },\n  \"tools\": {\n    \"count\": 5,\n    \"json_bytes\": 7427\n  },\n  \"sections\": [\n    [\n      \"stable (identity/guidance/skills)\",\n      3640,\n      3660\n    ],\n    [\n      \"context (AGENTS.md/cwd files)\",\n      0,\n      0\n    ],\n    [\n      \"volatile (memory/profile/timestamp)\",\n      548,\n      548\n    ]\n  ],\n  \"skills_breakdown\": [],\n  \"toolsets_breakdown\": [\n    {\n      \"toolset\": \"file\",\n      \"tool_count\": 4,\n      \"json_bytes\": 4893\n    },\n    {\n      \"toolset\": \"terminal\",\n      \"tool_count\": 1,\n      \"json_bytes\": 2524\n    }\n  ]\n}\n",
+    "stderr": "\n⚠ Invalid model.context_length in config.yaml: [1]\n  Must be a plain integer (e.g. 256000, not '256K').\n  Falling back to auto-detected context window.\n\n"
+   }
+  },
+  {
+   "args": [
+    "--help"
+   ],
+   "answer": {
+    "code": 0,
+    "stdout": "usage: hermes prompt-size [-h] [--platform PLATFORM] [--json]\n\nReport the fixed prompt budget for a fresh session: system prompt total,\nskills index, memory, user profile, and tool-schema JSON. Runs offline (no API\ncall).\n\noptions:\n  -h, --help           show this help message and exit\n  --platform PLATFORM  Platform to simulate (cli, telegram, discord, ...).\n                       Default: cli\n  --json               Emit the breakdown as JSON\n",
+    "stderr": ""
+   }
+  },
+  {
+   "args": [
+    "--platform"
+   ],
+   "answer": {
+    "code": 2,
+    "stdout": "",
+    "stderr": "usage: hermes prompt-size [-h] [--platform PLATFORM] [--json]\nhermes prompt-size: error: argument --platform: expected one argument\n"
+   }
+  },
+  {
+   "args": [
+    "--text"
+   ],
+   "answer": {
+    "code": 2,
+    "stdout": "",
+    "stderr": "usage: hermes [-h] [--version] [-z PROMPT] [--usage-file PATH]\n              [--cpu-profile PATH] [-m MODEL] [--provider PROVIDER]\n              [--reasoning LEVEL] [-t TOOLSETS] [--resume SESSION]\n              [--no-restore-cwd] [--in DIR] [--continue [SESSION_NAME]]\n              [--worktree] [--accept-hooks] [--skills SKILLS] [--yolo]\n              [--pass-session-id] [--checkpoints] [--ignore-user-config]\n              [--ignore-rules] [--safe-mode] [--tui] [--native] [--cli]\n              [--dev]\n              <command> ...\nhermes: error: unrecognized arguments: --text\n"
+   }
+  },
+  {
+   "args": [
+    "now"
+   ],
+   "answer": {
+    "code": 2,
+    "stdout": "",
+    "stderr": "usage: hermes [-h] [--version] [-z PROMPT] [--usage-file PATH]\n              [--cpu-profile PATH] [-m MODEL] [--provider PROVIDER]\n              [--reasoning LEVEL] [-t TOOLSETS] [--resume SESSION]\n              [--no-restore-cwd] [--in DIR] [--continue [SESSION_NAME]]\n              [--worktree] [--accept-hooks] [--skills SKILLS] [--yolo]\n              [--pass-session-id] [--checkpoints] [--ignore-user-config]\n              [--ignore-rules] [--safe-mode] [--tui] [--native] [--cli]\n              [--dev]\n              <command> ...\nhermes: error: unrecognized arguments: now\n"
+   }
+  }
+ ]
+}

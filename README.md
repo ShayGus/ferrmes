@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, and it returns the answer of the model and saves the chat. The gateway has no tools or long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, the model can read and change files and run commands with your permission, and the gateway returns the answer and saves the chat. It has no other tools, no skills and no long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -16,12 +16,17 @@ The goal is a program that does what the Hermes command line program does, with 
 | `crates/types/` | The `ferrmes-types` library: chats and messages, with one type for each role |
 | `crates/storage/` | The `ferrmes-storage` library: the database of a Hermes home |
 | `crates/channels/` | The `ferrmes-channels` library and its recorded comparisons with Hermes |
+| `crates/tools/` | The `ferrmes-tools` library: the list of tools for the model, the rounds of tool calls, their limits and their saved results |
+| `crates/approval/` | The `ferrmes-approval` library: decides which commands and files need a permission, and asks the person |
+| `crates/file-tools/` | The `ferrmes-file-tools` library: the tools that read, write, change and search files |
 | `crates/plugin-library/` | The `ferrmes-plugin-library` library: the Python modules that plugins of Hermes import |
 | `crates/python-sys/` | The `ferrmes-python-sys` library: starts the Python inside ferrmes, with the SQLite of ferrmes |
 | `crates/plugins/` | The `ferrmes-plugins` library: finds and loads the plugins and the hooks of the gateway |
 | `crates/program-folder/` | The program `ferrmes-program-folder`, which makes [the folder in which ferrmes runs](#the-folder-of-the-program) |
 | `crates/yaml/` | The `ferrmes-yaml` library: reads `config.yaml` with the values of Hermes |
 | `crates/redact/` | The `ferrmes-redact` library: hides keys and passwords in the log and in texts for people |
+| `crates/terminal-tool/` | The `ferrmes-terminal-tool` library: the tool `terminal`, which runs shell commands on this computer |
+| `crates/prompt/` | The `ferrmes-prompt` library: the system text, the rules of a project, and the answers of `/context` and `/personality` |
 | [`test-kit/`](test-kit/README.md) | Runs the original Hermes tests and recorded sessions against another gateway or store |
 | [`AGENTS.md`](AGENTS.md) | Rules for work on the code, for people and AI agents |
 
@@ -32,8 +37,14 @@ The gateway is the background program behind the `hermes` command. `ferrmes gate
 These things work with the `hermes` command of Hermes v1.0.8:
 
 - `hermes -z "question"`, `hermes chat -q "question"` and a typed `hermes chat`, with the answer as it comes and Ctrl-C to stop it.
+- The tools `read_file`, `write_file`, `patch`, `search_files` and `terminal`. The model gets the results and goes on until it has an answer. The command shows each call as it runs. See [the tools and their permissions](#the-tools-and-their-permissions).
+- The system text of Hermes, with `SOUL.md`, the rules of the project such as `AGENTS.md`, facts about the folder and the computer, and `agent.system_prompt`. It stays the same for a chat, also after a restart.
+- The rules in the folders below, also as in Hermes. The first call of a tool that touches such a folder brings its `AGENTS.md`, `CLAUDE.md` or `.cursorrules` with the result. The person does not see this text.
+- `--toolsets`, `agent.disabled_toolsets` and `platform_toolsets`, for the tools that ferrmes has.
+- The commands `/approve`, `/deny`, `/yolo`, `/approvals`, `/personality` and `/context` in a chat, also in a typed `hermes chat`. The gateway refuses the other commands that Hermes runs in the gateway.
+- `ferrmes prompt-size` prints the bytes and characters of the start of each request, like `hermes prompt-size`.
 - More than one chat at the same time, and messages that wait for the running one.
-- `hermes --resume` continues a saved local chat even after the gateway restarts. It also works with compatible local chats from the Hermes v1.0.8 gateway. A local chat that an earlier build of this program saved has no open record: it stays in the file and no longer opens. The model gets the active history again. If the gateway cannot read the chat, it returns an error instead of starting an empty chat.
+- `hermes --resume` continues a saved local chat even after the gateway restarts. It also works with compatible local chats from the Hermes v1.0.8 gateway. A chat with tools goes on too. When the gateway crashed in the middle of a turn, nobody knows what the tools of this turn did. So the gateway does not run the turn again, and the chat takes no new turn until a person discards it, with `/discard` in the chat or with `hermes sessions discard`. The model then reads that this turn was lost. A local chat that an earlier build of this program saved has no open record: it stays in the file and no longer opens. The model gets the active history again. If the gateway cannot read the chat, it returns an error instead of starting an empty chat.
 - When the model reaches its output limit, the gateway can ask it to continue up to three times. It discards repetitive cut answers. It also stops an answer, or the thoughts of the model, when they only repeat themselves, and discards a complete answer of that kind from 16,000 characters on. If the connection breaks mid-answer, the gateway asks the model to continue from the text a client could show. With no visible text it retries the request instead. `hermes -z` and `hermes chat -q` show only the final answer, so they also discard the unfinished part on interruption.
 - When the model refuses to answer, the person sees the reason. The gateway hides the refused question from the model on later turns. If it cannot save that change, it logs a warning and the model may see the question again.
 - The numbers of tokens after each step of an answer, which the command reads for its status bar. Individual counts and totals are capped at 18,446,744,073,709,551,615.
@@ -43,24 +54,40 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 These things are not ported:
 
-- Tools, skills, MCP, memory, the system prompt, `SOUL.md`, images, [chat app integration](#the-channels-today) and timed jobs. The model gets only the text of the chat.
+- The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [chat app integration](#the-channels-today) and timed jobs.
+- Commands in Docker, over SSH or in another place than this computer.
+- Hooks in `config.yaml`. The gateway does not run them. A `pre_tool_call` hook that stops a tool in Hermes stops nothing here. With `--accept-hooks`, the gateway refuses a chat that has hooks. Without it, the chat starts and the hooks do not run.
 - Most of what a plugin can add. The gateway [loads plugins](#the-loader-for-plugins), but nothing calls their hooks yet, and they cannot add tools or commands.
 - Chats from before the gateway of Hermes, and going back to Hermes with a chat that ferrmes made. Migration is one-way: ferrmes opens compatible local chats from Hermes v1.0.8, and does not save Hermes settings for Hermes to continue chats that ferrmes created. The messages are in `state.db`.
-- Some parts of a saved chat: its title, the thoughts of the model, the settings that the chat began with, the numbers for each model, and the mark that a client closed it. A message that waits while the gateway stops is lost. ferrmes cannot make a chat shorter. A chat that Hermes made shorter goes on, but not if Hermes went on in a new chat.
+- Some parts of a saved chat: its title and the numbers for each model. A message that waits while the gateway stops is lost. ferrmes cannot make a chat shorter. A chat that Hermes made shorter goes on, but not if Hermes went on in a new chat.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Backup providers (`hermes fallback add`). Some texts of ferrmes name this command, because they are those of Hermes.
 - Shortening a chat to fit the model before trying again. See [how the gateway handles status 413](#when-the-server-returns-status-413).
 - Most of the text of a refusal. Hermes also reads there that no money is left, or that a firewall refused the request. ferrmes looks at the status. It reads the text only for the end of a limit, a model that does not exist, and the reason of status 413.
 - A separate view of the model’s thoughts as they arrive.
-- The [log filter](#keys-in-the-log) does not yet apply to client messages or stored chats. The gateway separately hides its own API key in model server errors.
+- The [log filter](#keys-in-the-log) does not apply to the questions and answers in a chat. The results of tools have a filter of their own. The gateway separately hides its own API key in model server errors.
 - The start of a question, and of a message that is not JSON, in the log.
-- Options such as `--toolsets` and `--reasoning`. The gateway refuses them with a clear message.
+- Options such as `--yolo` and `--reasoning`. The gateway refuses them with a clear message.
 - Windows, where ferrmes does not compile. ferrmes is tested on Linux. On macOS only the storage is tested, and the gateway does not start there, because nobody made [its folder](#the-folder-of-the-program).
 
-The short check of the test kit passes 0 of 101 gateway tests and 0 of 4 recorded sessions. Almost all of them need tools or the system prompt.
+In the short check of the test kit, 52 of 101 gateway tests pass and 0 of 4 recorded sessions are the same. The sessions were recorded with all tools, skills and the memory of Hermes. The 12 sessions in [`golden_local_agent`](test-kit/sessions/golden_local_agent/) were recorded with only the tools for files and commands, and all 12 are the same.
 
 The [gateway and storage test tool](test-kit/README.md#parity-of-the-gateway-and-the-storage) runs unchanged Hermes tests against Rust. Its saved results and limitations are documented there; the tool does not establish parity with Hermes.
+
+### The tools and their permissions
+
+Each call of a tool goes through the rules of Hermes v1.0.8 before it runs. Most commands and changes of files run at once. A dangerous command, such as `rm -r`, and a change of a sensitive file, such as `~/.bashrc` or `AGENTS.md`, need a permission. Some commands, and changes of files such as a private key or `config.yaml`, are never allowed.
+
+- `approvals.mode` says who gives the permission. With `smart`, the default, a model looks at a dangerous command first. When it does not approve the command, the person decides. With `manual`, the person decides each time. With `off`, nobody is asked.
+- The person allows a call one time, for this chat or always, or refuses it. "Always" goes into `command_allowlist` in `config.yaml`.
+- Without an answer in `approvals.timeout` seconds, the call does not run. The same is true when nobody can answer, as with `hermes -z`, unless `approvals.single_query_mode` is `approve`.
+- When a command in a typed chat runs `sudo` without `SUDO_PASSWORD`, the gateway sends a masked `sudo` password question to connected clients, replays it to a client that joins while it waits, and sends `request.cancel` when it is answered, interrupted, or times out after 120 seconds.
+- `/yolo` turns the questions off for one chat, also after a restart. The commands in `approvals.deny` and those that are never allowed do not run even then.
+- When `config.yaml` has a mistake, the gateway uses the last good settings. Without any, and when the file can have rules in `approvals.deny`, no command runs.
+- A command with half of a surrogate pair (a broken Unicode character) does not run, and the model gets the error of Python. A question about such a command shows the half as `\ud83d`. The log files do not have a line with it: an error on stderr takes its place.
+
+Each call and its result are in `state.db`. Long results go into a file, and the model gets the start of it and the path. ferrmes takes keys out of the results, as `security.redact_secrets` says. The result of a whole turn, which `prompt.receipt` returns, has no keys either: not in the answer, the calls or the results. The live events show the text as the model wrote it.
 
 ## The channels today
 
@@ -416,6 +443,20 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `gateway.loop_watchdog` | `false` turns the watchdog of the hooks off. Default: `true` |
 | `gateway.loop_watchdog_probe_interval_s`, `gateway.loop_watchdog_probe_timeout_s`, `gateway.loop_watchdog_max_strikes` | The seconds between two checks of the hooks, the seconds for an answer, and how many missing answers in a row end the gateway. Default: 30, 10 and 3 |
 | `database` | How the gateway opens `state.db`, see [how the file stays safe](#how-the-file-stays-safe) |
+| `agent.max_turns` | How many requests to the model one question may need. Without it, there is no limit |
+| `agent.system_prompt`, `agent.environment_hint`, `agent.coding_context`, `agent.personalities` | Parts of the system text, see [cli-config.yaml.example](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/cli-config.yaml.example) of Hermes |
+| `agent.reasoning_effort`, `agent.reasoning_overrides` | How much the model thinks before it answers |
+| `model.reasoning_echo` | `true` sends a field for the thoughts with each older answer, for a server that needs it. Default: `false` |
+| `context_file_max_chars`, `context_file_read_timeout` | How much of `SOUL.md` and `AGENTS.md` the model gets, and how long the gateway waits for them |
+| `platform_toolsets`, `agent.disabled_toolsets` | The groups of tools that a chat has |
+| `approvals`, `command_allowlist` | [The permissions](#the-tools-and-their-permissions) |
+| `auxiliary.approval` | The model for `approvals.mode: smart`. Without it, the model of the chat |
+| `terminal` | How commands run. Only `backend: local` works. With another backend, a chat has no tools for commands and files |
+| `file_read_max_chars`, `tool_output`, `timeouts.tools` | The limits of the tools |
+| `tool_loop_guardrails`, `agent.stall_guards` | What stops a model that repeats itself |
+| `security.redact_secrets`, `security.redact_phone_numbers` | Whether the model and `state.db` get keys and phone numbers from tool results, saved answers, and thoughts. The first one counts only after a new start of the gateway |
+| `security.protected_instruction_files`, `security.protected_instruction_extra_patterns` | Which files with rules for the model need a permission |
+| `security.approval.transport`, `security.approval.transport_fallback` | Another way to ask about a dangerous command. Only a plugin can bring one, and in ferrmes no plugin can yet. So with another name than `builtin`, a command that needs your answer does not run and nobody is asked, unless the fallback is `builtin`. Questions about files stay in the chat |
 | `logging.level` | What `agent.log` has: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. Default: `INFO` |
 | `logging.max_size_mb`, `logging.backup_count` | When `agent.log` is full, and how many full files stay. Default: 5 and 3 |
 
@@ -446,7 +487,7 @@ The server URL is the first non-empty value in this order: `model.base_url`, top
 
 The key comes from `model.api_key`, then the variable named by `model.key_env`, then the variable that belongs to the host of the server. For example, `api.deepseek.com` gets `DEEPSEEK_API_KEY`. Without one, the server gets no real key.
 
-The gateway saves a new chat in `state.db` at once, a message before it asks the model, and the answer at the end of the turn. When the file does not open at the start, the gateway ends with code 1, and `gateway_state.json` has `unavailable` as the status of `session_store`. One connection writes, and up to four reads run at the same time. With a write-ahead log, one chat can open while another waits for a writer.
+The gateway saves a new chat in `state.db` at once, a message before it asks the model, each call of a tool before it runs, its result directly after it, and the answer at the end of the turn. When the file does not open at the start, the gateway ends with code 1, and `gateway_state.json` has `unavailable` as the status of `session_store`. One connection writes, and up to four reads run at the same time. With a write-ahead log, one chat can open while another waits for a writer.
 
 The gateway keeps one `.disk_reserve` file in the Hermes root, shared by its profiles. `runtime.disk_reserve_mb` in the root's `config.yaml` sets the size, 16 MiB by default or 0 to turn it off. The administrator's `config.yaml` in `/etc/hermes` or `HERMES_MANAGED_DIR` can override it. The gateway releases the reserve when opening, reading or writing the live store reports a full disk. A message search releases it only if the search returns the disk-full error. It keeps the reserve if the search can still answer. A command or housekeeping tick also releases it when the root refuses a write. A quota refusal counts as a full disk. The reserve is not a backup of `state.db`.
 
@@ -481,7 +522,9 @@ The gateway reads a requested pause from the `Retry-After` header first, then fr
 
 A server can say when a rate limit ends without asking for a pause. The gateway keeps its own retry schedule. If the turn fails because of the limit, the gateway shows a future reset time in local time and returns the known reset time in `failure_resets_at` as seconds since the Unix epoch, even if it has passed. [The reset rules](src/gateway/limits.rs) cover fields such as `resets_at`, `reset_at` and `resets_in_seconds`, the headers `x-ratelimit-reset`, `x-ratelimit-reset-requests`, `x-ratelimit-reset-tokens` and selected `anthropic-ratelimit-` headers, and phrases such as `try again in 5 minutes`.
 
-The gateway removes thoughts between `<think>` and `</think>` or [nine other pairs of tags](src/gateway/thoughts.rs) from the final answer and chat history. During streaming, it hides a block that starts a line even when a tag arrives in pieces. Mid-sentence, it hides a complete pair, but clients can see the opening tag and text if the closing tag arrives later.
+The gateway removes thoughts between `<think>` and `</think>` or [nine other pairs of tags](src/gateway/thoughts.rs) from the final answer and from the text in the chat history. During streaming, it hides a block that starts a line even when a tag arrives in pieces. Mid-sentence, it hides a complete pair, but clients can see the opening tag and text if the closing tag arrives later.
+
+The chat keeps the thoughts beside the answer, without the keys in them. A later request sends them back, but each server gets only the fields that it reads. [The list of servers](src/gateway/reasoning.rs) is the one of Hermes. When a server refuses such a field, the chat asks again without it, and does not send it to this server and model again.
 
 Each continuation's token cap follows Hermes's `boosted_output_cap` rule, using the preceding request's cap or 4096 when it had none. Rate-limit and empty-answer retries carry no cap.
 
@@ -521,7 +564,7 @@ The home must belong to the gateway user and must not be writable by others. Rea
 
 ### Keys in the log
 
-The gateway checks each log entry before writing it to a file or stderr. This filter is always on. The gateway does not yet read `HERMES_REDACT_SECRETS`, `security.redact_secrets` or `security.redact_phone_numbers`. Diagnostics written directly to stderr, such as a warning that a log file cannot be written, bypass the filter.
+The gateway checks each log entry before writing it to a file or stderr. This filter is always on. `HERMES_REDACT_SECRETS`, `security.redact_secrets` and `security.redact_phone_numbers` do not change it: they count for tool results, saved answers, and thoughts. Diagnostics written directly to stderr, such as a warning that a log file cannot be written, bypass the filter.
 
 The filter recognizes service prefixes such as `ghp_`, fields such as `password=`, credentials in headers and URLs, private keys and phone numbers. The usual mask is `***` for short keys. For keys with at least 18 visible characters, it keeps the first six and last four, as in `sk-abc...uvwx`. If a search fails, `[redaction-unavailable]` replaces the affected message or the whole log line.
 
@@ -561,6 +604,9 @@ hermes gateway stop
 | Run one program test | `cargo test --locked --test gateway half_a_surrogate_pair` |
 | Test the database and its types | `cargo test --locked -p ferrmes-storage -p ferrmes-types` |
 | Test the channels | `cargo test --locked -p ferrmes-channels` |
+| Test the tools for files (needs Linux, and downloads ripgrep once) | `cargo test --locked -p ferrmes-file-tools` |
+| Test the tool calls, the permissions, the system text and `terminal` (needs Linux) | `cargo test --locked -p ferrmes-tools -p ferrmes-approval -p ferrmes-prompt -p ferrmes-terminal-tool` |
+| Test whole chats with tools (needs Linux) | `cargo test --locked --test gateway agent::` |
 | Test the library for plugins (needs Linux, where the saved answers come from) | `cargo test --locked -p ferrmes-plugin-library` |
 | Test Python inside ferrmes, the loader for plugins and the hooks of profiles (needs Linux) | `cargo test --locked -p ferrmes-python-sys -p ferrmes-plugins` |
 | Test the search for keys | `cargo test --locked -p ferrmes-redact` |
@@ -570,6 +616,8 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines, errors and [notices](crates/storage/src/notices.rs) of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, the statements, query rules and log texts in `crates/storage/src/search/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/`, `crates/plugins/tests/hermes/` and `crates/plugin-library/tests/hermes/`, the errors and log texts in `crates/plugins/src/` and parts of its Python files, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/`, the notices and log texts in `crates/channels/`, the log lines, errors and [notices](crates/storage/src/notices.rs) of `crates/storage`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the rules, scripts, name lists and texts in `crates/terminal-tool/src/`, the cases and answers in `crates/terminal-tool/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, the statements, query rules and log texts in `crates/storage/src/search/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/`, `crates/plugins/tests/hermes/` and `crates/plugin-library/tests/hermes/`, the errors and log texts in `crates/plugins/src/` and parts of its Python files, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+
+The texts and rules in `src/` of `crates/file-tools/`, `crates/tools/`, `crates/approval/` and `crates/prompt/`, parts of the Python files of `crates/file-tools/`, the cases and answers in `tests/` of these four, `tests/gateway/agent/` and `tests/fixtures/prompt_size.json` are from Hermes Agent too, under the same license.
 
 The C code in `crates/python-sys/cpython/` is from CPython 3.14.9, copyright 2001 Python Software Foundation. See [its license](crates/python-sys/cpython/LICENSE).

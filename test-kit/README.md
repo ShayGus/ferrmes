@@ -3,7 +3,7 @@
 The kit runs the original tests of Hermes v1.0.8 (commit `a6a705983d77`) against another gateway or another storage program.
 Python Hermes is the oracle: a test counts only if it passes on Python Hermes. The Hermes checkout is not changed.
 
-The recorded sessions in `sessions/golden/` contain prompts and tool texts from Hermes. The license of Hermes for them is in [HERMES-LICENSE](HERMES-LICENSE).
+The recorded sessions in `sessions/golden/` and `sessions/golden_local_agent/` contain prompts and tool texts from Hermes. The license of Hermes for them is in [HERMES-LICENSE](HERMES-LICENSE).
 
 ## The three checks
 
@@ -38,6 +38,16 @@ Use `-` for GATEWAY_PROGRAM to keep the Python gateway (for example, to test onl
 
 `HKIT_JOBS=2` runs fewer files at the same time. Each part prints how many tests pass and names each test that does not.
 One file: `python3 run_files.py hermes venv-rust/bin/python out.json tests/gateway/test_session_commands.py`, then `python3 compare.py results/gateway.json out.json --list`.
+
+### Sessions with only the tools for files and `terminal`
+
+`sessions/golden_local_agent/` has 12 of the sessions again. Its `config.yaml` goes into the settings of each session, so Hermes gives the model only `read_file`, `write_file`, `patch`, `search_files` and `terminal`. ferrmes has these tools and not the others.
+
+```
+python3 sessions/sessions.py check $PWD/venv-rust/bin/hermes --golden sessions/golden_local_agent
+```
+
+The system text in a recording names the kind of the computer and its Python tools. These recordings are from Linux in WSL, with `uv` and a `python3` that has no pip. On another kind of computer, record them again with Hermes: `sessions.py record $PWD/venv/bin/hermes -k NAMES --golden FOLDER`.
 
 ## What a gateway program must do
 
@@ -165,6 +175,24 @@ oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 test-kit/venv/bin/python -B test-kit/sessions_cli_oracle.py test-kit/hermes tests/sessions/core_cases.json > tests/sessions/core_answers.json
 ```
 
+`prompt_commands_oracle.py` records what Hermes answers to the commands about the system text of a chat. The part `size` runs `hermes prompt-size` in homes that it makes itself, at most 4 at the same time, and `tests/cli_prompt_size.rs` does the same with ferrmes. The part `hints` saves the texts of the channel plugins of Hermes. The part `context` gives the messages and the counted tokens of each case to `/context` of the real gateway code, and `crates/prompt/tests/context_command.rs` compares the answers. The part `personality` does the same for `/personality`, with a `config.yaml` for each case, and `crates/prompt/tests/personality_command.rs` also compares the file after the command. From the repository root, with `HERMES_HOME` set to an empty folder:
+
+```sh
+oracle() { test-kit/venv/bin/python -B test-kit/prompt_commands_oracle.py test-kit/hermes "$@"; }
+oracle hints > hints.json  # compare with crates/prompt/src/plugin_hints.json
+oracle size tests/fixtures/prompt_size.json > sizes.json  # then move it to tests/fixtures/prompt_size.json
+oracle context crates/prompt/tests/hermes/context_command.json > context.json  # then move it there
+oracle personality crates/prompt/tests/hermes/personality_command.json > personality.json  # then move it there
+```
+
+`subdirectory_hints_oracle.py` asks Hermes which rules of the folders below the work folder come with the result of a call. Each case has files in a folder of its own and calls of tools. The cases and the answers are in `crates/prompt/tests/hermes/subdirectory_hints.json`, and the script explains their fields at its top. To add a case, write it without `answers`. From the repository root:
+
+```sh
+FILE=crates/prompt/tests/hermes/subdirectory_hints.json
+test-kit/venv/bin/python -B test-kit/subdirectory_hints_oracle.py test-kit/hermes "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
 `optimize_space_oracle.py` records what `hermes sessions optimize-storage` says about the free disk. The sizes of the file and of the free disk are numbers in the script, so the answers do not depend on the disk of the computer. A Rust test in `src/cli/sessions/optimize.rs` compares with them. From the repository root:
 
 ```sh
@@ -243,9 +271,26 @@ For each part that starts a gateway, you can pass a substring of a case name aft
 
 The first ten parts, `plugins`, `hooks` and `rights` start gateways in temporary homes under `~/.cache/ferrmes-gateway-oracle`. The `frames` cases share one gateway, and the `answers` cases too. The others of these parts start a gateway per case. A first start takes about 20 seconds. The `rotations`, `notes`, `records`, `limits`, `numbers` and `looks` parts call Hermes directly without starting a gateway.
 
-The `outages` part takes about 8 minutes, because Hermes waits up to one minute between its tries. The Rust test in `src/gateway/outages.rs` jumps over these pauses. It omits notices about shortening the chat because ferrmes cannot shorten it yet. It plays each case with the shortest and with the longest pauses, and the times and numbers of Hermes must be between them.
+The `outages` part takes about 8 minutes, because Hermes waits up to one minute between its tries. The Rust test in `src/gateway/outages.rs` jumps over these pauses. It omits notices about shortening the chat because ferrmes cannot shorten it yet, and the event `agent.print`, which the saved answers do not have. It plays each case with the shortest and with the longest pauses, and the times and numbers of Hermes must be between them.
 
 When a full gateway replaces one with `--sessions-only`, it can exit with 75 while the old gateway still holds the lock. The script allows up to eight attempts for this case and saves only a run in which the new gateway stays.
+
+`thoughts_oracle.py` asks the real agent of Hermes what the chat keeps of the thoughts of a model, what each server gets back of them, and what follows when a server refuses a field for them. It sends no request. The cases and the answers are in `tests/gateway/hermes/thoughts.json`, and the tests in `src/gateway/reasoning.rs` and `src/gateway/llm.rs` read them. Write a new case without `expected`, then run this from the root of the repository. It takes less than a minute:
+
+```sh
+export HERMES_HOME=$(mktemp -d)
+FILE=tests/gateway/hermes/thoughts.json
+test-kit/venv/bin/python test-kit/thoughts_oracle.py test-kit/hermes "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
+`message_pairs_oracle.py` asks Hermes what a saved chat with calls without results, or results without calls, becomes before the model gets it. The cases and the answers are in `tests/gateway/hermes/message_pairs.json`, and a test in `src/gateway/turn.rs` reads them:
+
+```sh
+FILE=tests/gateway/hermes/message_pairs.json
+test-kit/venv/bin/python test-kit/message_pairs_oracle.py test-kit/hermes "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
 
 ## Answers for the disk reserve and startup watchdog
 
@@ -337,7 +382,7 @@ PROPTEST_CASES=300 PROPTEST_RNG_SEED=1 cargo test --locked -p ferrmes-channels -
 
 ## Answers for the search for keys in Rust
 
-`redact_oracle.py` gives the same texts to the search for keys of Hermes that a test of `crates/redact` gives to Rust. The cases are in `crates/redact/tests/hermes/cases.json`, and the answers of Hermes in `answers.json` beside it. The Rust test needs no Python. Most texts come from the tests of Hermes, and all keys in them are made up. Each long word in the files has a `¦` after eight letters, so that no scanner takes one for a real key. The test and the script take it out again.
+`redact_oracle.py` gives the same texts to the search for keys of Hermes that a test of `crates/redact` gives to Rust. The cases are in `crates/redact/tests/hermes/cases.json`, and the answers of Hermes in `answers.json` beside it. The Rust test needs no Python. Most texts come from the tests of Hermes, and all keys in them are made up. Each long word in the files has a `¦` after eight letters, so that no scanner takes one for a real key. The test and the script take it out again. A case with `known` has values that Hermes got from a password manager or typed into a page, and must hide in each text. With `stream`, the text comes in parts. A case with `output` is the output of the command in `of`: in the output of `env` or `cat .env`, more counts as a key than in a program.
 
 Run it from the root of the repository after a change of the cases, with the environment from the [first section](#make-the-test-environment-one-time):
 
@@ -355,6 +400,169 @@ PROPTEST_CASES=12000 cargo test --release --locked -p ferrmes-redact --test herm
 ```
 
 This takes about 20 seconds after the build. As for the [random steps](#random-steps), `PROPTEST_RNG_SEED` repeats a run, and Proptest prints the smallest text with a difference. Fix the Rust code, and add the text to `cases.json` with the answer of Hermes.
+
+## Answers for permissions in Rust
+
+`approval_oracle.py` asks Hermes about dangerous commands, the paths that a tool may write or read, the `approvals` settings, who may answer a request, and the other cases in `crates/approval/tests/fixtures/hermes_v1_0_8_oracle.json`. It prints the file again with the answers of Hermes, one case in a line. The Rust test `hermes_oracle_parity` compares ferrmes with them and needs no Python. Hermes only reads the commands. All of them are made up.
+
+To add a case, write only its inputs into its group. Then run this from the root of the repository, with the environment from the [first section](#make-the-test-environment-one-time). It takes about half a minute. Some settings in the file have mistakes on purpose, so Hermes prints warnings:
+
+```sh
+ROOT=$PWD
+CASES=$ROOT/crates/approval/tests/fixtures/hermes_v1_0_8_oracle.json
+(cd / && HOME=/home/testuser HERMES_HOME=/home/testuser/.hermes \
+  "$ROOT"/test-kit/venv/bin/python -B "$ROOT"/test-kit/approval_oracle.py "$ROOT"/test-kit/hermes "$CASES") > "$CASES".new &&
+  mv "$CASES".new "$CASES"
+```
+
+## Answers for questions to a person in Rust
+
+`approval_gate_oracle.py` asks Hermes what happens between a tool and the person who may allow it, for `crates/approval`. The cases and the answers of Hermes are in `crates/approval/tests/hermes`. The Rust tests need no Hermes. The script explains the fields of its cases at its top.
+
+| File | What it asks |
+| --- | --- |
+| `turns.json` | Calls of the real tools `terminal`, `write_file` and `patch`: the questions, what the model reads, the lines in the log, and the files that are left. The commands really run, each chat in a new folder, for Hermes and for Rust |
+| `chats.json` | The open questions of a chat as a client sees and answers them, their record in the database, and the commands `/approve`, `/deny`, `/yolo` and `/approvals` |
+| `people.json` | Who may use these commands in a chat with several people |
+| `reviewer.json` | The requests to the model of `approvals.mode: smart`, and what its answers mean. A small server on this computer stands in for the model |
+
+To add a case, write it without `expected`. Then run the script from the root of the repository, with the environment from the [first section](#make-the-test-environment-one-time). Each file takes less than a minute:
+
+```sh
+FILE=crates/approval/tests/hermes/turns.json
+test-kit/venv/bin/python -B test-kit/approval_gate_oracle.py test-kit/hermes answers "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
+## Answers for the tools for files in Rust
+
+`file_tools_oracle.py` runs the tools `read_file`, `write_file`, `patch` and `search_files` of Hermes for `crates/file-tools`. The cases are in `crates/file-tools/tests/hermes`, in one file for each part, with the answers of Hermes and the files that it left. The Rust tests need no Hermes. The script explains the fields of a case at its top.
+
+To add a case, write it without `expected`. Then run the script from the root of the repository, with the environment from the [first section](#make-the-test-environment-one-time). Hermes needs the same ripgrep as the Rust tests, and `ripgrep.sh` downloads it once:
+
+```sh
+export HERMES_HOME=$(mktemp -d)
+RIPGREP=$(crates/file-tools/tests/ripgrep.sh "$PWD/target/ripgrep")
+FILE=crates/file-tools/tests/hermes/read.json
+test-kit/venv/bin/python test-kit/file_tools_oracle.py test-kit/hermes "$RIPGREP" answers "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
+Each file takes less than a minute. Never search in a case above its own folder: the answer would hold the names of your own files. The script stops when it finds the path of your home folder.
+
+## Answers for the tool calls in Rust
+
+Six scripts ask Hermes what is right for `crates/tools`. The cases and the answers of Hermes are in `crates/tools/tests/hermes`, in one file for each part. The Rust tests need no Python. Each script explains the fields of its cases at its top.
+
+| Script | Files | What it asks |
+| --- | --- | --- |
+| `tools_schema_oracle.py` | `arg_coercion`, `arg_validation`, `schema_sanitizer`, `tool_schemas`, `toolsets_and_validation` | Toolsets, tool schemas, and the check of arguments |
+| `tools_calls_oracle.py` | `calls_and_repair`, `results_and_limits` | Repair of calls, long results, and errors |
+| `tools_rounds_oracle.py` | `guardrails`, `batch_planning`, `replay`, `saved_chats` | Guards against loops, calls at the same time, and saved chats |
+| `tools_batch_oracle.py` | `tool_rounds` | The real agent with a real `state.db`. Only the work of the tools and the rules of folders are made up |
+| `tools_final_answer_oracle.py` | `final_answer` | What ends a turn that has tools: answers that are none, texts about the end, and the limit of requests |
+| `tools_display_oracle.py` | `display` | What a person sees of a call: its short text, the changes in a file and their colors |
+
+To add a case, write it without `expected`. Then run the script of the file from the root of the repository, with the environment from the [first section](#make-the-test-environment-one-time):
+
+```sh
+export HERMES_HOME=$(mktemp -d)
+FILE=crates/tools/tests/hermes/guardrails.json
+test-kit/venv/bin/python test-kit/tools_rounds_oracle.py test-kit/hermes answers "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
+`tools_batch_oracle.py` needs an empty folder too, and takes about 16 seconds:
+
+```sh
+FILE=crates/tools/tests/hermes/tool_rounds.json
+test-kit/venv/bin/python test-kit/tools_batch_oracle.py test-kit/hermes "$(mktemp -d)" answers "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
+`tools_final_answer_oracle.py` and `tools_display_oracle.py` take only the folder of Hermes and the file:
+
+```sh
+export HERMES_HOME=$(mktemp -d)
+FILE=crates/tools/tests/hermes/final_answer.json
+test-kit/venv/bin/python test-kit/tools_final_answer_oracle.py test-kit/hermes "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
+## Answers for chats with tools
+
+`agent_oracle.py` plays whole chats through a real gateway with a scripted model. It prints what the client, the model, `state.db` and the folder of the chat get. The cases are in `tests/gateway/agent/cases.json`, and the answers of Hermes in `answers.json` beside it. The Rust test in `tests/gateway/agent.rs` plays the same steps and compares everything.
+
+A case has these fields. `files` and `config` are the files and the settings at the start, and `create` has more parameters for the new chat. `shows_config` puts `config.yaml` into the answer. `shows_queue` puts the messages with the state of their turns into it, as `state.db` has them.
+
+`replies` has one answer of the model for each request:
+
+| Field | What it is |
+| --- | --- |
+| `text` | The text of the answer |
+| `calls` | Calls of tools, each with its name and its arguments |
+| `deltas`, `end` | The parts of the answer as the server sends them, and how it ends. With these a case can cut an answer or number the calls in another way |
+| `side` | With `true`, the answer for the model that looks at commands (`approvals.mode: smart`) |
+
+`do` has the steps of the client, one after the other:
+
+| Step | What it does |
+| --- | --- |
+| `ask` | Sends a question |
+| `wait_for`, `wait_for_file`, `until_done` | Waits for an event, for a file, or for the end of all turns |
+| `respond` | Answers the last question about a permission |
+| `slash` | Sends a command such as `/yolo` |
+| `interrupt` | Stops the turn |
+| `leave`, `come_back` | Closes the connection, and opens a new one |
+| `edit` | Changes a text in `config.yaml` |
+| `restart` | Stops the gateway with this signal and starts it again. `KILL` stands for a crash: the turn has no end in `state.db` |
+| `waiting` | Asks which turns wait, and remembers the one that a crash cut off |
+| `discard` | Discards this turn. The fields of the step replace those of the request |
+| `close` | Closes the chat with this reason, and waits until it is closed in `state.db` |
+| `resume`, `result`, `call` | Asks for the state of the chat, for the result of the turn, or anything else, and puts the answer into the answers |
+
+To add a case, write it into `cases.json`. Then ask Hermes for the answer to it. The last word is a part of its name, so the other cases do not run. Put what comes back into `answers.json`. Each case takes less than a minute:
+
+```sh
+test-kit/venv/bin/python test-kit/agent_oracle.py "$PWD/test-kit/venv/bin/hermes" tests/gateway/agent/cases.json "a question that nobody answers"
+```
+
+With `test-kit/venv-rust/bin/hermes` the same script shows what ferrmes does.
+
+`approval_settings_oracle.py` asks Hermes how `/approvals` and "always" change `config.yaml`. The cases and the answers are in `tests/gateway/agent/approval_settings.json`:
+
+```sh
+FILE=tests/gateway/agent/approval_settings.json
+test-kit/venv/bin/python test-kit/approval_settings_oracle.py test-kit/hermes "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
+## Answers for the tool `terminal` in Rust
+
+`terminal_oracle.py` asks Hermes what is right for `crates/terminal-tool`. The cases and the answers of Hermes are in `crates/terminal-tool/tests/hermes`. The Rust tests need no Python. The script explains the fields of its cases at its top.
+
+| File | What it asks |
+| --- | --- |
+| `texts.json` | Single functions: checks of a command, notes, scripts for bash, names of keys, long output, questions to a terminal, and which command checks a project |
+| `sessions.json` | Whole chats with the real tool. The commands really run, each chat in a new folder, for Hermes and for Rust. Some of them also read the database `verification_evidence.db` |
+| `log.json` | Chats whose lines in the log count too. Two of them wait 14 seconds, as Hermes does before it tries a command again |
+
+No chat uses the real `sudo` or a real password. A program in the folder of the chat stands in for it.
+
+To add a case, write it without `expected`. Then run the script from the root of the repository, with the environment from the [first section](#make-the-test-environment-one-time). The chats take about a minute, and the other files less:
+
+```sh
+export HERMES_HOME=$(mktemp -d)
+FILE=crates/terminal-tool/tests/hermes/sessions.json
+test-kit/venv/bin/python test-kit/terminal_oracle.py test-kit/hermes answers "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
+The package also has texts and lists of Hermes in `crates/terminal-tool/src/data`: the names of keys that no command gets, the ones among them that Hermes finds in its plugins, the usual settings, and two scripts for `sudo`. This writes them again:
+
+```sh
+test-kit/venv/bin/python test-kit/terminal_oracle.py test-kit/hermes data crates/terminal-tool/src/data
+```
 
 ## Answers for the library for plugins
 

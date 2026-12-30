@@ -6,8 +6,10 @@
 HERMES is the folder with the source of Hermes. Run it with the Python of the test environment (see README.md) and with
 HERMES_HOME set to an empty folder.
 
-A case has one text under the name of the function that gets it, and settings such as "always". A "long" text is a list
-of parts, each with the number of times that it comes, and it can have the "patterns" of a plugin. The texts are the
+A case has one text under the name of the function that gets it, and settings such as "always" or "secret_file". A "long" text is a list
+of parts, each with the number of times that it comes, and it can have the "patterns" of a plugin. A case with "known"
+has the values that a password manager or a page got before its "texts" or the parts of its "stream". An "output" is
+the one of a command, and "/homes/one/" stands for the folder of the profile. The texts are the
 ones of the tests of Hermes (MIT, see HERMES-LICENSE) and some more, and all keys in them are made up. So that no
 scanner takes one for a real key, each long word of the files has a `¦` after eight letters. The program takes it out
 again.
@@ -25,8 +27,12 @@ from pathlib import Path
 HERMES, WORK, *ARGUMENTS = sys.argv[1:]
 sys.path.insert(0, HERMES)
 
-from agent import redact, redact_phone_policy
+from agent import redact, redact_phone_policy, redact_secret_sources, redact_vault_values
+from agent.redaction.exact_stream import ExactValueStreamScrubber, redact_exact_values
 from gateway import stream_consumer_redact
+from hermes_constants import get_hermes_home
+
+redact._is_under_hermes_home = lambda path: path.startswith("/homes/one/")
 
 MARK = "¦"
 LONG_WORD = re.compile(r"[A-Za-z0-9_-]{8}(?=[A-Za-z0-9_-]{4})")
@@ -37,9 +43,10 @@ def answer(case):
     keeps_phone_numbers = bool(case.get("keeps_phone_numbers"))
     redact_phone_policy.chat_keeps_phone_numbers = lambda: keeps_phone_numbers
     force = bool(case.get("always"))
+    kinds = {name: bool(case.get(name)) for name in ("code_file", "file_read", "secret_file")}
 
     def redacted(text):
-        return redact.redact_sensitive_text(text, force=force, redact_url_credentials=bool(case.get("in_addresses")), keep_phone_numbers=keeps_phone_numbers)
+        return redact.redact_sensitive_text(text, force=force, redact_url_credentials=bool(case.get("in_addresses")), keep_phone_numbers=keeps_phone_numbers, **kinds)
 
     match case:
         case {"redact": text}:
@@ -67,6 +74,12 @@ def answer(case):
             return part(text, shown, done)
         case {"plugins": plugins, "texts": texts}:
             return with_plugins(plugins, texts, redacted)
+        case {"output": text, "of": command}:
+            return redact.redact_terminal_output(text, command, force=force)
+        case {"known": steps, "texts": texts}:
+            return with_known_values(steps, texts)
+        case {"known": steps, "stream": parts}:
+            return with_known_values(steps, [], parts)
     raise ValueError(case)
 
 
@@ -130,6 +143,33 @@ def with_plugins(plugins, texts, redacted):
     finally:
         redact._reset_plugin_redaction_patterns()
         redact.logger.removeHandler(handler)
+
+
+def with_known_values(steps, texts, parts=None):
+    """A step adds the values of a password manager or of a page, or takes all values of pages away. The answer has each
+    text before a cut, and as the result of a tool. For the parts of a stream, it has what each part lets out, and the
+    rest."""
+    try:
+        for step in steps:
+            match step:
+                case {"origin": origin, "values": values}:
+                    least = redact_secret_sources.MIN_KNOWN_SECRET_CHARS if step.get("typed") else 8
+                    redact_secret_sources.publish_secret_source_values(
+                        get_hermes_home(), dict(values), origin=origin, min_chars=least)
+                case {"vault": value}:
+                    redact_vault_values.register_vault_redaction_value(value)
+                case "clear_vault":
+                    redact_vault_values.clear_vault_redaction_values()
+        if parts is not None:
+            stream = ExactValueStreamScrubber()
+            return [*map(stream.feed, parts), stream.flush()]
+        return [
+            {"cut": redact_exact_values(text), "result": redact_secret_sources.redact_secret_source_values(text)}
+            for text in texts
+        ]
+    finally:
+        redact_secret_sources._VALUES_BY_HOME.clear()
+        redact_vault_values._VAULT_REDACTION_VALUES.clear()
 
 
 def changed(value, change):

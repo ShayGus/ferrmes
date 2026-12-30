@@ -96,8 +96,11 @@ fn make_environment(folder: &ProgramFolder) -> Result<(), MakeError> {
     if environment.exists() {
         fs::remove_dir_all(&environment).map_err(at(&environment))?;
     }
-    uv(&["python", "install", "--no-bin", PYTHON])?;
-    let found = uv(&["python", "find", "--managed-python", "--no-project", PYTHON])?;
+    let found =
+        uv(&["python", "find", "--managed-python", "--no-project", PYTHON]).or_else(|_| {
+            uv(&["python", "install", "--no-bin", PYTHON])?;
+            uv(&["python", "find", "--managed-python", "--no-project", PYTHON])
+        })?;
     // `<Python>/bin/python3.14`. The path can go through a link that `uv` keeps for the newest version.
     let found = Path::new(found.trim());
     let found = found.canonicalize().map_err(at(found))?;

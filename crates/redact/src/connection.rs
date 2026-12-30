@@ -3,7 +3,7 @@
 use std::sync::LazyLock;
 
 use crate::{
-    pattern::{Flags, Pattern, Result, anywhere},
+    pattern::{Flags, Pattern, Result, anywhere, whole},
     python::lines_with_ends,
 };
 
@@ -16,7 +16,9 @@ const FIELDS: &str = concat!(
 const START: &str = r#"(?<![^\s;"'])"#;
 
 /// Hides these passwords. A line needs one more field, so a text about `password=` stays as it is.
-pub(crate) fn redact(text: String) -> Result<String> {
+///
+/// In a program, a value such as `{password}` is a template.
+pub(crate) fn redact(text: String, is_program: bool) -> Result<String> {
     static ANY_PASSWORD: LazyLock<Pattern> =
         LazyLock::new(|| anywhere(r"(?:password|pwd)\s*=", Flags::IGNORE_CASE));
     static OTHER_FIELD: LazyLock<Pattern> =
@@ -27,7 +29,7 @@ pub(crate) fn redact(text: String) -> Result<String> {
     let mut changed = String::with_capacity(text.len());
     for line in lines_with_ends(&text) {
         if ANY_PASSWORD.is_match(line)? && OTHER_FIELD.is_match(line)? {
-            redact_line(line, &mut changed)?;
+            redact_line(line, is_program, &mut changed)?;
         } else {
             changed.push_str(line);
         }
@@ -44,7 +46,7 @@ enum Form {
     Spaces,
 }
 
-fn redact_line(line: &str, changed: &mut String) -> Result<()> {
+fn redact_line(line: &str, is_program: bool, changed: &mut String) -> Result<()> {
     static PASSWORD: LazyLock<Pattern> = LazyLock::new(|| {
         anywhere(
             &format!(r"{START}(?:password|pwd)[ \t]*=[ \t]*"),
@@ -69,10 +71,10 @@ fn redact_line(line: &str, changed: &mut String) -> Result<()> {
     } else {
         Form::Spaces
     };
-    let mut written = 0;
+    let (mut written, mut scanned) = (0, 0);
     for name in PASSWORD.find_all(line) {
         let name = name?.place(0);
-        if name.start < written {
+        if name.start < scanned {
             continue;
         }
         let end = name.end + length_of_value(&line[name.end..], form);
@@ -86,12 +88,34 @@ fn redact_line(line: &str, changed: &mut String) -> Result<()> {
         if value.is_empty() || is_sentence {
             continue;
         }
+        scanned = end;
+        // A template with the name of another field in it is a password.
+        if is_program
+            && is_template(value.trim_matches(['"', '\'']), form)?
+            && PASSWORD.find(&line[..end], name.end)?.is_none()
+        {
+            continue;
+        }
         changed.push_str(&line[written..name.end]);
         changed.push_str(hidden(value, form));
         written = end;
     }
     changed.push_str(&line[written..]);
     Ok(())
+}
+
+/// `{password}`, `${PASSWORD}` or `{0}`. ODBC also writes a password itself in braces.
+fn is_template(value: &str, form: Form) -> Result<bool> {
+    static SLOT: LazyLock<Pattern> = LazyLock::new(|| {
+        whole(
+            r"\{\s*+(?:[A-Za-z0-9_](?:[^;{}@$&#!]|![rsa](?=\s*+[:}]))*+)?\}",
+            Flags::NONE,
+        )
+    });
+    let is_variable = value.starts_with("${");
+    Ok((is_variable || value.starts_with('{'))
+        && value.ends_with('}')
+        && (is_variable || form == Form::Spaces || SLOT.is_match(value)?))
 }
 
 /// The sign for a password, with its quotes.
