@@ -2,12 +2,13 @@
 //!
 //! Hermes: `gateway/session_pending_controls.py` and `gateway/session_prompt_restore.py`.
 
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 use ferrmes_approval::{
     ApprovalState, GatewayApprovalRequest, GatewayNotifyCb, PendingPrompts, PromptAnswer,
     PromptUpdate,
 };
+use ferrmes_storage::Reader;
 use ferrmes_types::Timestamp;
 use serde_json::{Value, value::to_raw_value};
 use tokio::runtime::Handle;
@@ -42,10 +43,34 @@ impl Drop for TakesQuestions {
     }
 }
 
+/// Where Hermes keeps the entries of the chats of a home in `gateway_routing`: `_routing_scope` in
+/// `gateway/session_persistence.py`.
+pub(super) fn scope_in(home: &Path) -> String {
+    let home = home.canonicalize().unwrap_or_else(|_| home.to_owned());
+    let folder = home.join("sessions");
+    let folder = folder.canonicalize().unwrap_or(folder);
+    folder.to_string_lossy().into_owned()
+}
+
 impl Session {
     /// The name of the chat for its permissions.
     pub(in crate::gateway) fn route(&self) -> String {
         format!("agent:main:local:dm:{}", self.about.id)
+    }
+
+    /// The last `/yolo` that the file has for the chat. It waits for the file.
+    pub(super) fn saved_yolo(&self) -> Result<Option<bool>, StorageError> {
+        let (route, home) = (self.route(), self.about.gateway.home.clone());
+        let saved = self
+            .storage
+            .read(move |reader| reader.yolo(&route, &scope_in(&home)));
+        Handle::current().block_on(saved)
+    }
+
+    /// Whether the chat began with `--yolo`.
+    pub(super) fn is_yolo_from_start(&self) -> bool {
+        let agent = self.about.agent.as_ref();
+        agent.is_some_and(|agent| agent.launch().is_yolo())
     }
 
     /// A chat without tools has no questions, so an empty state is as good.
@@ -58,13 +83,13 @@ impl Session {
     pub(super) async fn take_questions(self: &Arc<Self>) -> TakesQuestions {
         self.read_questions().await;
         let (approvals, route) = (self.approvals(), self.route());
-        let of_file = route.clone();
-        let yolo = self.storage.read(move |reader| reader.yolo(&of_file)).await;
-        let yolo = yolo.unwrap_or_else(|problem| {
+        let (of_file, home) = (route.clone(), self.about.gateway.home.clone());
+        let yolo = move |reader: &Reader| reader.yolo(&of_file, &scope_in(&home));
+        let yolo = self.storage.read(yolo).await.unwrap_or_else(|problem| {
             tracing::warn!(target: "gateway.run", "Could not read /yolo of the chat: {problem}");
             None
         });
-        approvals.restore_gateway_yolo(&route, yolo, false);
+        approvals.restore_gateway_yolo(&route, yolo, self.is_yolo_from_start());
         let generation = self.state().generation;
         let (session, of_chat) = (Arc::clone(self), Arc::clone(&approvals));
         let ask: GatewayNotifyCb =

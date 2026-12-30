@@ -4,6 +4,7 @@ pub(super) mod choices;
 mod commands;
 mod context;
 mod events;
+mod launch;
 pub(super) mod permissions;
 mod prompt;
 mod reviewer;
@@ -26,7 +27,7 @@ use ferrmes_redact::Redactor;
 use ferrmes_terminal_tool::TerminalTool;
 use ferrmes_tools::{
     FinalAnswerRules, FinalAnswerSettings, RegistryError, SchemaContext, ToolRegistry, WorkingDir,
-    get_tool_definitions, resolve_turn_limit,
+    get_tool_definitions,
 };
 use ferrmes_types::{SessionId as SavedId, Timestamp};
 use ferrmes_yaml::Yaml;
@@ -35,11 +36,12 @@ use serde_json::{Value, json};
 pub(crate) use self::size::prompt_size;
 use self::{
     commands::Turns,
+    launch::Followed,
     prompt::{Facts, is_on},
-    toolsets::Toolsets,
 };
 pub(super) use self::{
     context::ForContext,
+    launch::Launch,
     permissions::Asker,
     reviewer::Reviewer,
     rounds::{ChatBefore, ForTurn, ToolTurn},
@@ -162,8 +164,21 @@ pub(super) struct ChatAgent {
     is_one_shot: bool,
     /// The settings at the time when the gateway opened the chat.
     settings: Yaml,
-    toolsets: Toolsets,
+    launch: Launch,
+    followed: Mutex<Arc<Followed>>,
     ready: Mutex<Ready>,
+}
+
+/// How the gateway comes to a chat.
+pub(super) enum Start {
+    New {
+        /// The list of toolsets that the client asked for.
+        wanted: Option<Value>,
+        /// The client named the folder of the chat.
+        has_named_folder: bool,
+    },
+    /// The chat is from an earlier run. This is the policy in its open record.
+    Saved(Value),
 }
 
 /// What each request of the chat begins with.
@@ -242,19 +257,28 @@ pub(super) struct ToSave {
 }
 
 impl ChatAgent {
-    /// `wanted` is the list of toolsets that the client asked for. The error says what is wrong with it.
+    /// The error says what is wrong with the toolsets that the client asked for.
     pub(super) fn new(
         agent: Arc<Agent>,
         chat: SavedId,
         source: &str,
         cwd: Option<PathBuf>,
-        wanted: Option<&Value>,
-        has_named_folder: bool,
+        start: Start,
     ) -> Result<Self, String> {
         let settings = agent.settings();
         let is_one_shot = source == "oneshot";
-        let folder = cwd.as_deref().filter(|_| has_named_folder);
-        let toolsets = Toolsets::of(&settings, wanted, folder, is_one_shot, &agent.registry)?;
+        let registry = &agent.registry;
+        let launch = match start {
+            Start::New {
+                wanted,
+                has_named_folder,
+            } => {
+                let folder = cwd.as_deref().filter(|_| has_named_folder);
+                Launch::new(&settings, wanted, folder, is_one_shot, registry)?
+            }
+            Start::Saved(policy) => Launch::read(&policy, is_one_shot),
+        };
+        let followed = launch.follow(&settings, is_one_shot, registry);
         let own = || std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
         Ok(Self {
             agent,
@@ -263,9 +287,38 @@ impl ChatAgent {
             cwd,
             is_one_shot,
             settings,
-            toolsets,
+            launch,
+            followed: Mutex::new(Arc::new(followed)),
             ready: Mutex::default(),
         })
+    }
+
+    pub(super) fn launch(&self) -> &Launch {
+        &self.launch
+    }
+
+    /// What the settings say for this chat now. It reads files. [`Self::take_settings`] makes it count.
+    pub(super) fn new_settings(&self) -> Followed {
+        let settings = self.agent.settings();
+        self.launch
+            .follow(&settings, self.is_one_shot, &self.agent.registry)
+    }
+
+    /// Hermes: `refresh_resumed_policy` in `gateway/session_policy_refresh.py`.
+    pub(super) fn take_settings(&self, new: Followed) {
+        let new = Arc::new(new);
+        let old = std::mem::replace(
+            &mut *self.followed.lock().unwrap_or_else(PoisonError::into_inner),
+            Arc::clone(&new),
+        );
+        if old.toolsets != new.toolsets {
+            // The next turn makes the list of the tools again.
+            self.ready().part = None;
+        }
+    }
+
+    fn followed(&self) -> Arc<Followed> {
+        Arc::clone(&self.followed.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Whether the settings name a program that runs at an event (`_parse_hooks` in `agent/shell_hooks/spec.py`).
@@ -374,15 +427,10 @@ impl ChatAgent {
         Timestamp::now().as_secs_f64() - stopped.as_secs_f64() <= window
     }
 
-    /// The rules for the end of a turn. As in Hermes, the limit of its requests and what a person reads under an answer
-    /// follow a change of the settings at once.
+    /// The rules for the end of a turn. As in Hermes, what a person reads under an answer follows a change of the
+    /// settings at once, and the limit of the requests stays until a client opens the chat again.
     fn rules(&self, has_tools: bool, model: &str, provider: &str) -> TurnRules {
         let settings = self.agent.settings();
-        let limit = settings
-            .get("agent")
-            .and_then(|agent| agent.get("max_turns"));
-        let limit = limit.or_else(|| settings.get("max_turns")).cloned();
-        let of_variable = || self.agent.variable("HERMES_MAX_ITERATIONS").map(Yaml::Text);
         let display = settings.get("display");
         let shows = |name: &str, variable: &str| match self.agent.variable(variable) {
             Some(word) => !["0", "false", "no", "off"].contains(&&*word.trim().to_lowercase()),
@@ -392,7 +440,7 @@ impl ChatAgent {
         let answers = FinalAnswerSettings::new(at_the_start, has_tools, model, provider);
         TurnRules {
             answers: FinalAnswerRules::new(answers),
-            limit: resolve_turn_limit(limit.or_else(of_variable).as_ref()),
+            limit: self.followed().limit,
             explains: shows(
                 "turn_completion_explainer",
                 "HERMES_TURN_COMPLETION_EXPLAINER",
@@ -418,7 +466,8 @@ impl ChatAgent {
             code_execution: Value::Null,
             config_version: None,
         };
-        let mut fresh = get_tool_definitions(registry, self.toolsets.request(), &context, None);
+        let followed = self.followed();
+        let mut fresh = get_tool_definitions(registry, followed.toolsets.request(), &context, None);
         let Pin {
             tools: pinned,
             is_same_program,
@@ -426,7 +475,7 @@ impl ChatAgent {
         if pinned.is_empty() {
             return (fresh.into(), None);
         }
-        let allowed = self.toolsets.allowed(registry);
+        let allowed = followed.toolsets.allowed(registry);
         let mut tools = Vec::with_capacity(fresh.len());
         for item in &pinned {
             let Some(name) = item.as_str().or_else(|| name_of(item)) else {

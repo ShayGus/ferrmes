@@ -385,6 +385,11 @@ impl State {
         let mut admissions = self.admissions.iter();
         admissions.any(|admission| matches!(admission.progress, Progress::Queued))
     }
+
+    /// Whether a turn runs, waits, or did not settle yet.
+    fn is_busy(&self) -> bool {
+        self.running.is_some() || self.is_claimed || self.has_waiting_message()
+    }
 }
 
 impl Session {
@@ -489,6 +494,9 @@ impl Session {
 
     /// Lets a connection watch the chat, and returns all that it needs to show the chat.
     pub(super) async fn watch(&self, outbox: &Outbox) -> Answer {
+        if !self.is_watched_by(outbox) {
+            self.follow_settings().await;
+        }
         for _ in 0..READS {
             let (before, id) = {
                 let state = self.state();
@@ -533,6 +541,22 @@ impl Session {
             }
         }
         Err(Refusal::Unavailable)
+    }
+
+    /// A client that comes to the chat makes the settings of now count, as a new start of `hermes chat` once did. A turn
+    /// that runs or waits keeps the ones that it began with.
+    async fn follow_settings(&self) {
+        let Some(agent) = &self.about.agent else {
+            return;
+        };
+        let of_chat = Arc::clone(agent);
+        let Ok(new) = spawn_blocking(move || of_chat.new_settings()).await else {
+            return;
+        };
+        let state = self.state();
+        if !state.is_busy() {
+            agent.take_settings(new);
+        }
     }
 
     fn snapshot(
@@ -1678,10 +1702,10 @@ impl Session {
             started_at,
         };
         let route = self.route();
-        let of_file = route.clone();
+        let (of_file, home) = (route.clone(), self.about.gateway.home.clone());
         let reset = move |store: &mut Store| {
             let turns = store.reset_local_session(&id, &part, &next)?;
-            store.set_yolo(&of_file, None)?;
+            store.set_yolo(&of_file, &questions::scope_in(&home), None)?;
             Ok(turns)
         };
         match self.storage.write(reset).await {

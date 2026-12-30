@@ -16,7 +16,7 @@ use ferrmes_types::{ModelConfig, StoredMessage, Timestamp};
 use serde_json::{Value, json, value::to_raw_value};
 use tokio::{runtime::Handle, task::spawn_blocking};
 
-use super::{Session, row::counted_answer};
+use super::{Session, questions::scope_in, row::counted_answer};
 use crate::gateway::{
     agent::{ForContext, choices, permissions},
     config::Route,
@@ -217,18 +217,11 @@ impl Session {
     }
 
     /// It waits for the file.
-    fn saved_yolo(&self) -> Result<Option<bool>, Refusal> {
-        let route = self.route();
-        let saved = self.storage.read(move |reader| reader.yolo(&route));
-        Ok(Handle::current().block_on(saved)?)
-    }
-
-    /// It waits for the file.
     fn save_yolo(&self, is_on: bool) -> Result<(), String> {
-        let route = self.route();
+        let (route, home) = (self.route(), self.about.gateway.home.clone());
         let saved = self
             .storage
-            .write(move |store| store.set_yolo(&route, Some(is_on)));
+            .write(move |store| store.set_yolo(&route, &scope_in(&home), Some(is_on)));
         Handle::current()
             .block_on(saved)
             .map_err(|problem| problem.to_string())
@@ -245,7 +238,7 @@ impl Session {
         let is_on = spawn_blocking(move || {
             let (state, route) = (session.approvals(), session.route());
             let saved = session.saved_yolo()?;
-            state.restore_gateway_yolo(&route, saved, false);
+            state.restore_gateway_yolo(&route, saved, session.is_yolo_from_start());
             let is_saved = saved == Some(true);
             let wanted = match change {
                 None => return Ok(is_saved || state.is_session_yolo_enabled(&route)),

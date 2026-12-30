@@ -24,6 +24,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     Gateway, Identity,
+    agent::Start,
     config::{ConfigError, present},
     home::{DEFAULT_PROFILE, named_profile},
     home_of_the_person,
@@ -940,8 +941,10 @@ impl Client {
                 saved_id.clone(),
                 source,
                 cwd.clone(),
-                wanted,
-                has_named_folder,
+                Start::New {
+                    wanted,
+                    has_named_folder,
+                },
             )
             .await
             .map_err(Refusal::WrongToolsets)?;
@@ -1138,7 +1141,8 @@ struct PreparedReceipt {
 
 /// The open record ferrmes keeps for a new local chat so a later open can enforce owner, origin,
 /// route, and lineage checks. Migration is one-way (`ferrmes-mma.30`), so `policy` carries the
-/// unfrozen marker rather than frozen Hermes settings.
+/// unfrozen marker rather than frozen Hermes settings, and only the choices of the client that the
+/// settings do not give again.
 fn creation_receipt(about: &About, request_id: &str) -> Result<PreparedReceipt, serde_json::Error> {
     let id = about.saved_id.to_string();
     let key = format!("agent:main:local:dm:{id}");
@@ -1146,6 +1150,11 @@ fn creation_receipt(about: &About, request_id: &str) -> Result<PreparedReceipt, 
     let entry = new_entry(&key, &id, &when, &about.gateway.user);
     let profile_id = about.gateway.profile_id.to_string();
     let sorted_entry = sort_value(&entry);
+    let mut policy = about
+        .agent
+        .as_ref()
+        .map_or_else(Map::new, |agent| agent.launch().to_policy());
+    policy.insert(super::UNFROZEN_POLICY_KEY.to_owned(), true.into());
     let receipt = json!({
         "profile_id": profile_id,
         "principal_id": about.gateway.user,
@@ -1153,7 +1162,7 @@ fn creation_receipt(about: &About, request_id: &str) -> Result<PreparedReceipt, 
         "session_id": id,
         "route": key,
         "entry": sorted_entry,
-        "policy": { super::UNFROZEN_POLICY_KEY: true },
+        "policy": policy,
     });
     Ok(PreparedReceipt {
         receipt: serde_json::to_string(&sort_value(&receipt))?,

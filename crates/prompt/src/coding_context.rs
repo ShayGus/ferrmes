@@ -260,6 +260,19 @@ pub enum CodingContextMode {
 }
 
 impl CodingContextMode {
+    /// The toolsets of a chat for code under `focus`, or `None` otherwise. It is for a chat whose folder was looked at
+    /// before (`focus_toolsets`).
+    #[must_use]
+    pub fn focus_toolsets(self, enabled_mcp_servers: &[String]) -> Option<Vec<String>> {
+        if self != Self::Focus {
+            return None;
+        }
+        let mut servers = enabled_mcp_servers.to_vec();
+        servers.sort();
+        servers.insert(0, CODING_TOOLSET.to_owned());
+        Some(servers)
+    }
+
     /// Parse from a string or YAML scalar matching `agent/coding_context.py::_coding_mode`.
     #[must_use]
     pub fn parse(raw: &str) -> Self {
@@ -353,15 +366,9 @@ impl RuntimeMode {
     /// Toolset list under `focus` (keeping enabled MCP servers), or `None` otherwise.
     #[must_use]
     pub fn toolset_selection(&self, enabled_mcp_servers: &[String]) -> Option<Vec<String>> {
-        if self.config_mode != CodingContextMode::Focus || !self.is_coding() {
-            return None;
-        }
-        let mut out = Vec::with_capacity(1 + enabled_mcp_servers.len());
-        out.push(CODING_TOOLSET.to_owned());
-        let mut sorted_mcp = enabled_mcp_servers.to_vec();
-        sorted_mcp.sort();
-        out.extend(sorted_mcp);
-        Some(out)
+        self.is_coding()
+            .then(|| self.config_mode.focus_toolsets(enabled_mcp_servers))
+            .flatten()
     }
 
     /// Return `(prefix, workspace, trailing)` posture blocks matching

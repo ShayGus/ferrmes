@@ -81,7 +81,7 @@ pub use plugins::end_gateway;
 pub(crate) use plugins::program_folder;
 pub(crate) use profiles::Profiles;
 
-use agent::{Agent, ChatAgent};
+use agent::{Agent, ChatAgent, Start};
 use config::{Config, ConfigError, Environment};
 use control::{ControlError, ControlSocket};
 use home::{HomeError, ProfileHome};
@@ -1018,8 +1018,11 @@ impl Gateway {
             Err(error) => Err(error.to_string()),
         };
         let cwd = cwd.or_else(home_of_the_person);
-        let agent = self.chat_agent(session.id.clone(), &source, cwd.clone(), None, true);
-        // The settings chose the tools, so there is nothing to refuse.
+        let policy = receipt.and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        let policy = policy.and_then(|mut receipt| Some(receipt.get_mut("policy")?.take()));
+        let start = Start::Saved(policy.unwrap_or_default());
+        let agent = self.chat_agent(session.id.clone(), &source, cwd.clone(), start);
+        // Nobody asks for tools, so there is nothing to refuse.
         let agent = agent.await.ok();
         let about = About {
             id: session.id.to_string().into(),
@@ -1040,19 +1043,17 @@ impl Gateway {
         Ok(self.add_session(about, session.generation, session.revision))
     }
 
-    /// The tools of a chat. The error says why it cannot have the ones that the client `wanted`.
+    /// The tools of a chat. The error says why it cannot have the ones that the client wants.
     async fn chat_agent(
         &self,
         chat: ferrmes_types::SessionId,
         source: &str,
         cwd: Option<String>,
-        wanted: Option<Value>,
-        has_named_folder: bool,
+        start: Start,
     ) -> Result<Arc<ChatAgent>, String> {
         let (agent, source) = (Arc::clone(&self.agent), source.to_owned());
         let cwd = cwd.map(PathBuf::from);
-        let new =
-            move || ChatAgent::new(agent, chat, &source, cwd, wanted.as_ref(), has_named_folder);
+        let new = move || ChatAgent::new(agent, chat, &source, cwd, start);
         match tokio::task::spawn_blocking(new).await {
             Ok(agent) => Ok(Arc::new(agent?)),
             Err(problem) => Err(problem.to_string()),
@@ -1505,6 +1506,23 @@ fn missing_binding(receipt: &Value) -> Option<String> {
 /// enforces every Hermes `restore_policy` check on receipts created by Hermes v1.0.8.
 pub(super) const UNFROZEN_POLICY_KEY: &str = "ferrmes_unfrozen";
 
+/// Whether ferrmes wrote this `policy`. Beside the marker, it can have what [`Launch::to_policy`](agent::Launch) keeps.
+fn is_own_policy(policy: &serde_json::Map<String, Value>) -> bool {
+    let is_object = |value: &Value| {
+        let text = value.as_str();
+        text.is_some_and(|text| serde_json::from_str::<serde_json::Map<_, Value>>(text).is_ok())
+    };
+    policy.get(UNFROZEN_POLICY_KEY) == Some(&Value::Bool(true))
+        && policy.iter().all(|(name, value)| match name.as_str() {
+            UNFROZEN_POLICY_KEY | "coding_posture" => value.is_boolean(),
+            "config_json" | "request_json" => is_object(value),
+            "toolsets" => value
+                .as_array()
+                .is_some_and(|names| names.iter().all(Value::is_string)),
+            _ => false,
+        })
+}
+
 /// Checks `policy` in the exact order and wording of Hermes `restore_policy` (`gateway/session_policy.py:1184`).
 fn policy_refusal(policy: Option<&Value>) -> Option<String> {
     const REQUIRED: &[&str] = &[
@@ -1523,7 +1541,7 @@ fn policy_refusal(policy: Option<&Value>) -> Option<String> {
                 .to_owned(),
         );
     };
-    if policy.len() == 1 && policy.get(UNFROZEN_POLICY_KEY) == Some(&Value::Bool(true)) {
+    if is_own_policy(policy) {
         return None;
     }
     for name in REQUIRED {

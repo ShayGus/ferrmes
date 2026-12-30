@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-use ferrmes_prompt::{CodingContextMode, resolve_runtime_mode};
+use ferrmes_prompt::{CodingContextMode, is_coding_context};
 use ferrmes_tools::{
     ToolRegistry, ToolsetFacts, ToolsetRequest, ToolsetResolver, enabled_mcp_server_names,
     parse_config_string_list, resolve_toolset, saved_toolset_resolver, select_tool_names,
@@ -30,49 +30,70 @@ pub(in crate::gateway) struct Toolsets {
 }
 
 impl Toolsets {
-    /// `wanted` is what the client asked for with `--toolsets`. The error says what is wrong with it. `folder` is the one
-    /// that the client named for the chat.
-    pub(super) fn of(
+    /// The groups that the settings name. In a chat `for_code`, the person can want fewer of them
+    /// (`agent.coding_context: focus`).
+    pub(super) fn of_settings(
         config: &Yaml,
-        wanted: Option<&Value>,
-        folder: Option<&Path>,
+        for_code: bool,
+        is_one_shot: bool,
+        registry: &ToolRegistry,
+    ) -> Self {
+        let (settings, facts) = (config.to_json(), ToolsetFacts::default());
+        let fewer = Some(CodingContextMode::from_config(Some(config))).filter(|_| for_code);
+        let fewer = fewer.and_then(|mode| {
+            let servers = enabled_mcp_server_names(&settings, &facts);
+            mode.focus_toolsets(&Vec::from_iter(servers))
+        });
+        let enabled = fewer.map_or_else(
+            || ToolsetResolver::new(&settings, registry, &facts).platform_toolsets(PLATFORM, true),
+            BTreeSet::from_iter,
+        );
+        Self {
+            enabled: enabled.into_iter().collect(),
+            disabled: disabled(&settings, PLATFORM, is_one_shot),
+        }
+    }
+
+    /// The groups that the client asked for with `--toolsets`. The error says what is wrong with `wanted`.
+    pub(super) fn picked(
+        config: &Yaml,
+        wanted: &Value,
         is_one_shot: bool,
         registry: &ToolRegistry,
     ) -> Result<Self, String> {
         let facts = ToolsetFacts::default();
         let mut settings = config.to_json();
-        let wanted = wanted
-            .map(|wanted| checked(wanted, &settings, registry, &facts))
-            .transpose()?;
-        if let Some(wanted) = &wanted {
-            pick(&mut settings, wanted);
-        }
+        let wanted = checked(wanted, &settings, registry, &facts)?;
+        pick(&mut settings, &wanted);
         let resolver = ToolsetResolver::new(&settings, registry, &facts);
-        let for_code = folder
-            .filter(|_| wanted.is_none())
-            .and_then(|folder| toolsets_for_code(config, folder, &settings, &facts));
-        let enabled = for_code.unwrap_or_else(|| resolver.platform_toolsets(PLATFORM, true));
-        if let Some(wanted) = &wanted {
-            let tools = |names: &mut dyn Iterator<Item = &String>| -> BTreeSet<String> {
-                names
-                    .flat_map(|name| resolve_toolset(name, Some(registry)))
-                    .collect()
-            };
-            let missing: Vec<_> = tools(&mut wanted.iter())
-                .difference(&tools(&mut enabled.iter()))
-                .cloned()
-                .collect();
-            if !missing.is_empty() {
-                return Err(format!(
-                    "not available on this surface: {}",
-                    missing.join(", ")
-                ));
-            }
+        let enabled = resolver.platform_toolsets(PLATFORM, true);
+        let tools = |names: &mut dyn Iterator<Item = &String>| -> BTreeSet<String> {
+            names
+                .flat_map(|name| resolve_toolset(name, Some(registry)))
+                .collect()
+        };
+        let missing: Vec<_> = tools(&mut wanted.iter())
+            .difference(&tools(&mut enabled.iter()))
+            .cloned()
+            .collect();
+        if !missing.is_empty() {
+            return Err(format!(
+                "not available on this surface: {}",
+                missing.join(", ")
+            ));
         }
         Ok(Self {
             enabled: enabled.into_iter().collect(),
             disabled: disabled(&settings, PLATFORM, is_one_shot),
         })
+    }
+
+    /// The groups that the file has for a chat. `config` has the settings of the time when the chat began.
+    pub(super) fn saved(enabled: Vec<String>, config: &Value, is_one_shot: bool) -> Self {
+        Self {
+            enabled,
+            disabled: disabled(config, PLATFORM, is_one_shot),
+        }
     }
 
     /// The groups of a new chat on any platform, also on one whose chats ferrmes does not have.
@@ -108,31 +129,21 @@ fn disabled(settings: &Value, platform: &str, is_one_shot: bool) -> Vec<String> 
     session_disabled_toolsets(&names, platform, is_one_shot)
 }
 
-/// The toolsets of a chat in a folder with code, if the person wants fewer tools there (`agent.coding_context: focus`).
-fn toolsets_for_code(
-    config: &Yaml,
-    folder: &Path,
-    settings: &Value,
-    facts: &ToolsetFacts,
-) -> Option<BTreeSet<String>> {
+/// Whether a new chat in this `folder` is one for code that gets fewer tools (`in_focus_workspace` in
+/// `agent/coding_context.py`).
+pub(super) fn is_for_code(config: &Yaml, folder: &Path) -> bool {
     let mode = CodingContextMode::from_config(Some(config));
-    if mode != CodingContextMode::Focus {
-        return None;
-    }
-    let mode = resolve_runtime_mode(
-        PLATFORM,
-        folder,
-        mode,
-        None,
-        "",
-        std::env::home_dir().as_deref(),
-        Some(&std::env::temp_dir()),
-    );
-    let servers: Vec<_> = enabled_mcp_server_names(settings, facts)
-        .into_iter()
-        .collect();
-    let toolsets = mode.toolset_selection(&servers)?;
-    Some(toolsets.into_iter().collect())
+    let home = std::env::home_dir();
+    let is_coding = || {
+        is_coding_context(
+            PLATFORM,
+            folder,
+            mode,
+            home.as_deref(),
+            Some(&std::env::temp_dir()),
+        )
+    };
+    mode == CodingContextMode::Focus && is_coding()
 }
 
 fn checked(

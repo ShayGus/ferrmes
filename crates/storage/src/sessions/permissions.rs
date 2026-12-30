@@ -41,15 +41,20 @@ impl Store {
         self.write_for(WAIT, |tx| Ok(meta::set(tx, &key, record)?))
     }
 
-    /// Saves the last `/yolo` of a chat in the entry of its `route`. `None` forgets it. Without an entry, there is
-    /// nothing to save.
+    /// Saves the last `/yolo` of a chat in the entry of its `route` that [`Reader::yolo`] reads. `None` forgets it.
+    /// Without an entry, there is nothing to save.
     ///
     /// # Errors
     ///
     /// If the entry is damaged, or if the file does not work.
-    pub fn set_yolo(&mut self, route: &str, is_on: Option<bool>) -> Result<(), StoreError> {
+    pub fn set_yolo(
+        &mut self,
+        route: &str,
+        scope: &str,
+        is_on: Option<bool>,
+    ) -> Result<(), StoreError> {
         self.write_for(WAIT, |tx| {
-            let Some(text) = entry_of(tx, route)? else {
+            let Some(Entry { scope, text }) = entry_of(tx, route, scope)? else {
                 return Ok(());
             };
             let entry =
@@ -65,11 +70,12 @@ impl Store {
             );
             tx.prepare_cached(
                 "UPDATE gateway_routing SET entry_json = ?1, updated_at = ?2
-                 WHERE scope = '' AND session_key = ?3 AND entry_json IS NOT ?1",
+                 WHERE scope = ?3 AND session_key = ?4 AND entry_json IS NOT ?1",
             )?
             .execute((
                 Json::from(&entry).as_str(),
                 Timestamp::now().as_secs_f64(),
+                scope,
                 route,
             ))?;
             Ok(())
@@ -97,15 +103,16 @@ impl Reader {
         self.read(|conn| Ok(meta::get(conn, &key)?))
     }
 
-    /// The last `/yolo` in the entry of a `route`. `None` if nobody changed it.
+    /// The last `/yolo` in the entry of a `route`. `None` if nobody changed it. The gateway of Hermes keeps its entries
+    /// in a `scope`, the full path of its folder `sessions` (`_routing_scope` in `gateway/session_persistence.py`).
     ///
     /// # Errors
     ///
     /// If the file does not work.
-    pub fn yolo(&self, route: &str) -> Result<Option<bool>, StoreError> {
-        let text = self.read(|conn| Ok(entry_of(conn, route)?))?;
+    pub fn yolo(&self, route: &str, scope: &str) -> Result<Option<bool>, StoreError> {
+        let entry = self.read(|conn| Ok(entry_of(conn, route, scope)?))?;
         let entry: Option<serde_json::Value> =
-            text.and_then(|text| serde_json::from_str(&text).ok());
+            entry.and_then(|entry| serde_json::from_str(&entry.text).ok());
         let Some(entry) = entry else {
             return Ok(None);
         };
@@ -119,12 +126,44 @@ impl Reader {
     }
 }
 
-fn entry_of(conn: &rusqlite::Connection, route: &str) -> rusqlite::Result<Option<String>> {
-    conn.prepare_cached(
-        "SELECT entry_json FROM gateway_routing WHERE scope = '' AND session_key = ?",
-    )?
-    .query_row([route], |row| row.get(0))
-    .optional()
+/// A row of `gateway_routing`.
+struct Entry {
+    scope: String,
+    text: String,
+}
+
+/// The entry of a `route` that has the last `/yolo`.
+///
+/// Each chat has an entry without a scope from its start. The one that the gateway of Hermes has in its `scope` counts
+/// more, as long as both name the same part of the chat: after a new start of the chat by ferrmes, it is out of date.
+fn entry_of(
+    conn: &rusqlite::Connection,
+    route: &str,
+    scope: &str,
+) -> rusqlite::Result<Option<Entry>> {
+    let find = |scope: &str| {
+        conn.prepare_cached(
+            "SELECT entry_json FROM gateway_routing WHERE scope = ? AND session_key = ?",
+        )?
+        .query_row([scope, route], |row| {
+            Ok(Entry {
+                scope: scope.to_owned(),
+                text: row.get(0)?,
+            })
+        })
+        .optional()
+    };
+    let part = |entry: &Entry| -> Option<String> {
+        let entry: serde_json::Value = serde_json::from_str(&entry.text).ok()?;
+        Some(entry.get("session_id")?.as_str()?.to_owned())
+    };
+    let (first, of_gateway) = (find("")?, find(scope)?);
+    let is_newer = |entry: &Entry| {
+        first
+            .as_ref()
+            .is_none_or(|first| part(first) == part(entry))
+    };
+    Ok(of_gateway.filter(is_newer).or(first))
 }
 
 #[cfg(test)]
@@ -163,35 +202,66 @@ mod tests {
         assert_eq!(row, (1, 2, "second".to_owned()));
     }
 
+    const SCOPE: &str = "/home/person/.hermes/sessions";
+
+    fn save(store: &Store, scope: &str, entry: &str) {
+        let conn = rusqlite::Connection::open(store.path()).unwrap();
+        conn.execute(
+            "INSERT OR REPLACE INTO gateway_routing (scope, session_key, entry_json, updated_at)
+             VALUES (?, ?, ?, 1)",
+            [scope, ROUTE, entry],
+        )
+        .unwrap();
+    }
+
     /// `SessionEntry.from_dict` of Hermes: `yolo_toggle` decides, and in an older entry only `true` is a choice.
     #[test]
     fn yolo_that_nobody_changed_is_not_off() {
         let (_folder, mut store) = store();
-        let conn = rusqlite::Connection::open(store.path()).unwrap();
-        let save = |entry: &str| {
-            conn.execute(
-                "INSERT OR REPLACE INTO gateway_routing (scope, session_key, entry_json, updated_at)
-                 VALUES ('', ?, ?, 1)",
-                [ROUTE, entry],
-            )
-            .unwrap();
-        };
         let reader = store.reader().unwrap();
-        assert_eq!(reader.yolo(ROUTE).unwrap(), None);
-        save(r#"{"yolo": false}"#);
-        assert_eq!(reader.yolo(ROUTE).unwrap(), None);
-        save(r#"{"yolo": true}"#);
-        assert_eq!(reader.yolo(ROUTE).unwrap(), Some(true));
-        save(r#"{"chat_type": "dm", "yolo": false, "yolo_toggle": null, "metadata": {}}"#);
-        assert_eq!(reader.yolo(ROUTE).unwrap(), None);
-        store.set_yolo(ROUTE, Some(true)).unwrap();
-        assert_eq!(reader.yolo(ROUTE).unwrap(), Some(true));
-        store.set_yolo(ROUTE, Some(false)).unwrap();
-        assert_eq!(reader.yolo(ROUTE).unwrap(), Some(false));
+        let yolo = || reader.yolo(ROUTE, SCOPE).unwrap();
+        assert_eq!(yolo(), None);
+        save(&store, "", r#"{"yolo": false}"#);
+        assert_eq!(yolo(), None);
+        save(&store, "", r#"{"yolo": true}"#);
+        assert_eq!(yolo(), Some(true));
+        save(
+            &store,
+            "",
+            r#"{"chat_type": "dm", "yolo": false, "yolo_toggle": null, "metadata": {}}"#,
+        );
+        assert_eq!(yolo(), None);
+        store.set_yolo(ROUTE, SCOPE, Some(true)).unwrap();
+        assert_eq!(yolo(), Some(true));
+        store.set_yolo(ROUTE, SCOPE, Some(false)).unwrap();
+        assert_eq!(yolo(), Some(false));
         assert_eq!(
             entry(&store),
             r#"{"chat_type": "dm", "yolo": false, "yolo_toggle": false, "metadata": {}}"#
         );
+    }
+
+    /// The gateway of Hermes saves `/yolo` in the entry of its `_routing_scope`, and leaves the entry without a scope
+    /// from the start of the chat as it is. A chat of Hermes with `/yolo` goes on with it.
+    #[test]
+    fn yolo_of_the_gateway_of_hermes_counts_until_the_chat_starts_again() {
+        let (_folder, mut store) = store();
+        let reader = store.reader().unwrap();
+        let first =
+            r#"{"session_id": "20260101_120000_abcdef", "yolo": false, "yolo_toggle": null}"#;
+        save(&store, "", first);
+        let of_hermes =
+            r#"{"session_id": "20260101_120000_abcdef", "yolo": true, "yolo_toggle": true}"#;
+        save(&store, SCOPE, of_hermes);
+        assert_eq!(reader.yolo(ROUTE, SCOPE).unwrap(), Some(true));
+        assert_eq!(reader.yolo(ROUTE, "/other/sessions").unwrap(), None);
+        store.set_yolo(ROUTE, SCOPE, Some(false)).unwrap();
+        assert_eq!(reader.yolo(ROUTE, SCOPE).unwrap(), Some(false));
+        store.set_yolo(ROUTE, SCOPE, Some(true)).unwrap();
+        let next =
+            r#"{"session_id": "20260102_120000_abcdef", "yolo": false, "yolo_toggle": null}"#;
+        save(&store, "", next);
+        assert_eq!(reader.yolo(ROUTE, SCOPE).unwrap(), None);
     }
 
     #[test]
