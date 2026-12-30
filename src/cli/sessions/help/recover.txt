@@ -1,4 +1,4 @@
-usage: hermes sessions recover [-h] --source SOURCE [--output OUTPUT]
+usage: ferrmes sessions recover [-h] --source SOURCE [--output OUTPUT]
                                [--inspect-only] [--work-dir WORK_DIR]
                                [--chunk-size CHUNK_SIZE] [--allow-partial]
                                [--report REPORT]

@@ -1,6 +1,9 @@
 //! Runs `prompt-size` in the homes of `tests/fixtures/prompt_size.json`, and compares it with what
 //! `test-kit/prompt_commands_oracle.py` saw at Hermes: both outputs and the exit code.
 
+mod common;
+use common as brand_oracle;
+
 use std::{collections::BTreeMap, fs, path::Path, process::Command};
 
 use ferrmes_prompt::{EnvironmentHintsInput, build_environment_hints};
@@ -59,7 +62,8 @@ fn prompt_size_answers_as_hermes_does() {
         if day != today() {
             answer = case.run(&fixture.config, &today());
         }
-        assert_eq!(answer, case.answer, "{:?} {:?}", case.args, case.config);
+        let expected = case.branded_expected();
+        assert_eq!(answer, expected, "{:?} {:?}", case.args, case.config);
     }
 }
 
@@ -69,6 +73,89 @@ fn today() -> String {
 }
 
 impl Case {
+    fn branded_expected(&self) -> Answer {
+        let stderr = brand_oracle::apply_str(&self.answer.stderr);
+        if self.answer.code != 0 || self.args.iter().any(|arg| arg == "--help" || arg == "-h") {
+            return Answer {
+                code: self.answer.code,
+                stdout: brand_oracle::apply_str(&self.answer.stdout),
+                stderr,
+            };
+        }
+        // Exact signed byte/char deltas derived directly from brand_decisions.json (ferrmes-mma.48):
+        // - DEFAULT_SOUL_MD (unless a custom .hermes/SOUL.md is provided)
+        // - HERMES_AGENT_HELP_GUIDANCE_NO_SKILLS
+        // - STEER_CHANNEL_NOTE ("Hermes" -> "ferrmes"): +1 byte/char when tools are enabled
+        // - platform_hint ("Hermes" -> "ferrmes"): +1 byte/char on tui/desktop/google_chat unless replaced
+        // - active_profile_line ("Active Hermes profile:" -> "Active ferrmes profile:"): +1 byte/char in volatile
+        let has_custom_soul = self.files.contains_key(".hermes/SOUL.md");
+        let soul_hermes = "You are Hermes Agent, built by Nous Research.";
+        let soul_ferrmes = "You are ferrmes.";
+        let soul_delta: isize = if has_custom_soul {
+            0
+        } else {
+            isize::try_from(soul_ferrmes.len()).unwrap()
+                - isize::try_from(soul_hermes.len()).unwrap()
+        };
+        let help_hermes = concat!(
+            "For help with Hermes Agent itself — configuring, setting up, using, extending, or troubleshooting it — ",
+            "or to understand your own features, tools, or capabilities, the documentation at ",
+            "https://hermes-agent.nousresearch.com/docs is the ",
+            "authoritative reference and always holds the latest, most up-to-date information. Point the user there ",
+            "(or read it yourself if you have a way to fetch web content)."
+        );
+        let help_ferrmes = brand_oracle::apply_str(help_hermes);
+        let help_delta: isize = isize::try_from(help_ferrmes.len()).unwrap()
+            - isize::try_from(help_hermes.len()).unwrap();
+        let platform = self.effective_platform();
+        let tools_disabled = self
+            .config
+            .get("platform_toolsets")
+            .and_then(|v| v.get(&platform))
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty);
+        let steer_delta: isize = isize::from(!(tools_disabled || platform == "cron"));
+        let hint_replaced = self
+            .config
+            .get("platform_hints")
+            .and_then(|v| v.get(&platform))
+            .and_then(|v| v.get("replace"))
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty());
+        let platform_delta: isize = isize::from(
+            !hint_replaced && matches!(platform.as_str(), "tui" | "desktop" | "google_chat"),
+        );
+        let stable_delta = soul_delta + help_delta + steer_delta + platform_delta;
+        let volatile_delta: isize = 3;
+        let total_delta = stable_delta + volatile_delta;
+        let stdout = adjust_prompt_size_stdout(
+            &self.answer.stdout,
+            stable_delta,
+            volatile_delta,
+            total_delta,
+        );
+        Answer {
+            code: self.answer.code,
+            stdout,
+            stderr,
+        }
+    }
+
+    fn effective_platform(&self) -> String {
+        let mut iter = self.args.iter();
+        while let Some(arg) = iter.next() {
+            if let Some(val) = arg.strip_prefix("--platform=") {
+                return val.to_lowercase();
+            }
+            if arg == "--platform"
+                && let Some(val) = iter.next()
+            {
+                return val.to_lowercase();
+            }
+        }
+        "cli".to_owned()
+    }
+
     fn run(&self, usual: &Map<String, Value>, day: &str) -> Answer {
         let folder = tempfile::tempdir().unwrap();
         let user = folder.path().canonicalize().unwrap();
@@ -148,4 +235,71 @@ fn without(output: &str, part: &str) -> String {
             .replace(&output, change)
             .into_owned()
     })
+}
+
+fn adjust_prompt_size_stdout(
+    output: &str,
+    stable_delta: isize,
+    volatile_delta: isize,
+    total_delta: isize,
+) -> String {
+    let shift = |raw: &str, delta: isize| -> usize {
+        let n: isize = raw.replace(',', "").parse().unwrap();
+        usize::try_from(n + delta).unwrap()
+    };
+    if !output.contains("{\n") {
+        let re = Regex::new(
+            r"(?m)^(    stable \(identity/guidance/skills\)\s*:\s*)([\d,]+)( B\s+\()([\d.]+)( KB\))",
+        )
+        .unwrap();
+        return re
+            .replace(output, |caps: &Captures<'_>| {
+                let bytes = shift(&caps[2], stable_delta);
+                let formatted = format_with_commas(bytes);
+                #[expect(clippy::cast_precision_loss, reason = "display KB with 1 decimal")]
+                let kb = format!("{:.1}", bytes as f64 / 1024.0);
+                format!(
+                    "{} {formatted:>8}{}{kb}{}",
+                    caps[1].trim_end(),
+                    &caps[3],
+                    &caps[5]
+                )
+            })
+            .into_owned();
+    }
+    let mut out = output.to_owned();
+    for (pattern, delta) in [
+        (
+            r#"("system_prompt": \{\s+"chars": )(\d+)(,\s+"bytes": )(\d+)"#,
+            total_delta,
+        ),
+        (r#"("stable [^"]*",\s+)(\d+)(,\s+)(\d+)"#, stable_delta),
+        (r#"("volatile [^"]*",\s+)(\d+)(,\s+)(\d+)"#, volatile_delta),
+    ] {
+        out = Regex::new(pattern)
+            .unwrap()
+            .replace(&out, |caps: &Captures<'_>| {
+                format!(
+                    "{}{}{}{}",
+                    &caps[1],
+                    shift(&caps[2], delta),
+                    &caps[3],
+                    shift(&caps[4], delta)
+                )
+            })
+            .into_owned();
+    }
+    out
+}
+
+fn format_with_commas(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, ch) in s.chars().rev().enumerate() {
+        if i > 0 && i % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out.chars().rev().collect()
 }

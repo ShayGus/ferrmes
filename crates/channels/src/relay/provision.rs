@@ -86,7 +86,7 @@ impl Identity {
     async fn resolve(&self, settings: &RelaySettings) -> Result<String, String> {
         if self.url.is_empty() {
             let Some(provider) = &settings.identity else {
-                return Err("Hermes is not logged into Nous Portal.".into());
+                return Err("ferrmes is not logged into the relay portal.".into());
             };
             return provider.resolve_nous_access_token(&settings.home).await;
         }

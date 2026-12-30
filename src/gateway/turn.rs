@@ -85,10 +85,10 @@ const ANSWER_NOW: &str = "[System: Your previous response contained only interna
     the tool call you were planning).]";
 /// Stands in the chat after a turn that the end of the gateway stopped.
 pub(super) const GATEWAY_STOPS: &str = "Gateway shutting down: this turn was interrupted and will not be run again. \
-    Send your message again once Hermes is back.";
+    Send your message again once ferrmes is back.";
 /// The same for a gateway that starts again.
 pub(super) const GATEWAY_RESTARTS: &str = "Gateway restarting: this turn was interrupted and will not be run again. \
-    Send your message again once Hermes reconnects.";
+    Send your message again once ferrmes reconnects.";
 /// Says that nobody can read the chat. The next message starts no new chat in its place.
 const NO_HISTORY: &str = "⚠️ This session's history is temporarily unavailable, so this message was not processed. \
     Ask the operator to inspect state.db, then resend after it is healthy. Use /reset only if you intentionally \
@@ -2014,7 +2014,7 @@ fn explain_problem(problem: &LlmError, route: Option<&Route>, tries: u32) -> Str
         Reason::FormatError => {
             return format!(
                 "{provider} rejected this request as malformed, so the model didn't answer. Start a clean \
-                 session with /new or switch models with /model; if it keeps happening, run `hermes doctor`.\n\n\
+                 session with /new or switch models with /model; if it keeps happening, run `ferrmes doctor`.\n\n\
                  Provider said: {problem}"
             );
         }

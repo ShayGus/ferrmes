@@ -15,9 +15,8 @@ use crate::{
     options::profile_option,
 };
 
-/// The guide of Hermes for a person whose file is lost or damaged.
-pub const RECOVERY_GUIDE: &str =
-    "https://hermes-agent.nousresearch.com/docs/user-guide/session-storage-recovery";
+/// Recovery guide URL (removed per `ferrmes-mma.48`; kept empty for API compatibility).
+pub const RECOVERY_GUIDE: &str = "";
 
 const CONSEQUENCE: &str = "Sessions will not be saved until this is fixed.";
 /// A network drive cannot have the write-ahead log of `SQLite`, and these are its errors.
@@ -73,7 +72,7 @@ impl<'a> Notices<'a> {
             matches!(cause, "disk" | "unknown") && (says_disk_full(error) || probe(self.home));
         let cause = if is_full { "disk" } else { cause };
         let option = &self.option;
-        let doctor = || format!("Run `hermes {option}doctor --fix` to diagnose and repair.");
+        let doctor = || format!("Run `ferrmes {option}doctor --fix` to diagnose and repair.");
         let (code, what, action) = match cause {
             _ if is_full => (
                 "disk_full",
@@ -82,9 +81,9 @@ impl<'a> Notices<'a> {
             ),
             "locked" => (
                 "storage_locked",
-                "the session database is locked by another Hermes process",
+                "the session database is locked by another ferrmes process",
                 format!(
-                    "Wait a moment and try again; if it persists, stop the other Hermes process (`hermes \
+                    "Wait a moment and try again; if it persists, stop the other ferrmes process (`hermes \
                      {option}gateway stop`)."
                 ),
             ),
@@ -97,39 +96,38 @@ impl<'a> Notices<'a> {
                 "storage_corrupt",
                 "the session database file is damaged",
                 format!(
-                    "{} Recovery: `hermes {option}sessions recover --source <state.db> --inspect-only`.",
+                    "{} Recovery: `ferrmes {option}sessions recover --source <state.db> --inspect-only`.",
                     doctor()
                 ),
             ),
             "session_row_missing" => (
                 "storage_session_missing",
                 "this session's database row was deleted while the chat was still open and could not be recreated",
-                format!("Try again; if it persists, run `hermes {option}doctor`."),
+                format!("Try again; if it persists, run `ferrmes {option}doctor`."),
             ),
             "fts_index" => (
                 "storage_index_corrupt",
                 "the session search index is damaged (the messages themselves are intact)",
                 format!(
-                    "Run `hermes {option}doctor --fix` (or `hermes {option}sessions repair`) to rebuild it."
+                    "Run `ferrmes {option}doctor --fix` (or `ferrmes {option}sessions repair`) to rebuild it."
                 ),
             ),
             "replaced" => (
                 "storage_replaced",
-                "the session database file was replaced while Hermes was running",
+                "the session database file was replaced while ferrmes was running",
                 format!(
-                    "Stop Hermes (`hermes {option}gateway stop`), run `hermes {option}doctor`, then start it again."
+                    "Stop ferrmes (`hermes {option}gateway stop`), run `ferrmes {option}doctor`, then start it again."
                 ),
             ),
             // The code of a replaced file, because programs know it. Only the text has another help.
             "deleted_wal" => (
                 "storage_replaced",
-                "another Hermes process still holds an old copy of the session database's write-ahead log, so Hermes \
+                "another ferrmes process still holds an old copy of the session database's write-ahead log, so ferrmes \
                  stopped writing to keep the file safe",
                 format!(
-                    "Nothing is lost. Quit every Hermes process on this profile (Desktop app, `hermes {option}gateway \
-                     stop`, dashboard, cron), run `hermes {option}doctor` — it names any process still holding the log \
-                     — then start Hermes again. Do not run `doctor --fix` or delete any state.db files while they run. \
-                     Guide: {RECOVERY_GUIDE}"
+                    "Nothing is lost. Quit every ferrmes process on this profile (Desktop app, `hermes {option}gateway \
+                     stop`, dashboard, cron), run `ferrmes {option}doctor` — it names any process still holding the log \
+                     — then start ferrmes again. Do not run `doctor --fix` or delete any state.db files while they run."
                 ),
             ),
             "compression" => (
@@ -144,7 +142,7 @@ impl<'a> Notices<'a> {
             ),
             "turn_lease" => (
                 "storage_busy",
-                "another Hermes process took over this session",
+                "another ferrmes process took over this session",
                 "Wait for it to finish, then send your message again.".to_owned(),
             ),
             _ => (
@@ -169,11 +167,11 @@ impl<'a> Notices<'a> {
     }
 
     fn unavailable(&self, error: Option<&str>, start: Option<&str>, has_details: bool) -> String {
-        let start = start.unwrap_or("Hermes can't open its session history right now");
+        let start = start.unwrap_or("ferrmes can't open its session history right now");
         let option = &self.option;
         let Some(error) = error else {
             return format!(
-                "{start}. {CONSEQUENCE} Run `hermes {option}doctor` to check the storage location."
+                "{start}. {CONSEQUENCE} Run `ferrmes {option}doctor` to check the storage location."
             );
         };
         let StorageFailure {
@@ -189,7 +187,7 @@ impl<'a> Notices<'a> {
                 // The doctor cannot repair a drive.
                 what = "the session database could not be opened; it may be on a network or unsupported drive";
                 action = format!(
-                    "Move it to a local disk (`hermes {option}doctor` shows where it is), then start Hermes again."
+                    "Move it to a local disk (`ferrmes {option}doctor` shows where it is), then start ferrmes again."
                 );
             } else {
                 action.push_str(
@@ -215,7 +213,7 @@ impl<'a> Notices<'a> {
         );
         format!(
             "The disk holding {place} is full. {consequence} Free some disk space: `hermes {}worktree prune --emergency` \
-             reclaims what old Hermes worktrees hold.",
+             reclaims what old ferrmes worktrees hold.",
             self.option
         )
     }
@@ -234,11 +232,11 @@ impl<'a> Notices<'a> {
         if cause == "disk" {
             return format!(
                 "{LOST} The disk holding {home} is probably full: free some space (`hermes {option}worktree prune \
-                 --emergency` reclaims what old Hermes worktrees hold) or fix the permissions on {home}/state.db."
+                 --emergency` reclaims what old ferrmes worktrees hold) or fix the permissions on {home}/state.db."
             );
         }
         format!(
-            "{LOST} Hermes could not write to the session history ({cause}). Run `hermes {option}doctor`."
+            "{LOST} ferrmes could not write to the session history ({cause}). Run `ferrmes {option}doctor`."
         )
     }
 
@@ -248,7 +246,7 @@ impl<'a> Notices<'a> {
         let (why, help) = if cause == "disk" {
             ("the disk was full", String::new())
         } else {
-            (cause, format!(" Run `hermes {}doctor`.", self.option))
+            (cause, format!(" Run `ferrmes {}doctor`.", self.option))
         };
         format!(
             "No resume command this time: a reply in this session was not saved ({why}), so resuming would come back \
@@ -397,7 +395,12 @@ mod tests {
             serde_json::from_str(include_str!("../tests/hermes/notice_answers.json")).unwrap();
         assert_eq!(cases.len(), answers.len());
         for (case, of_hermes) in cases.iter().zip(answers) {
-            assert_eq!(texts_for(case), of_hermes, "{:?}", case.error);
+            assert_eq!(
+                texts_for(case),
+                crate::testing::apply_brand_json(of_hermes),
+                "{:?}",
+                case.error
+            );
         }
     }
 }

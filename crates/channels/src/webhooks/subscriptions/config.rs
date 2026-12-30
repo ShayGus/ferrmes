@@ -35,7 +35,7 @@ fn setup(home: &Path) -> String {
      WEBHOOK_PORT=8644
      WEBHOOK_SECRET=your-global-secret
 
-  Then start the gateway: hermes gateway run
+  Then start the gateway: ferrmes gateway run
 "#
     )
 }

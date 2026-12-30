@@ -199,7 +199,10 @@ fn the_last_user_of_a_shared_store_can_close_it_again_after_an_error() {
     let (case, of_hermes) = cases
         .find(|(case, _)| case["name"] == "a lost log that cannot be saved")
         .unwrap();
-    assert_eq!(run_in_new_program(&case, true), of_hermes);
+    assert_eq!(
+        run_in_new_program(&case, true),
+        crate::testing::apply_brand_file_case(of_hermes)
+    );
 }
 
 fn compare_with_hermes(test: &str, cases: &SavedList) {

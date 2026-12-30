@@ -860,7 +860,7 @@ impl super::TelegramChannel {
         self.send_control(
             to,
             "update".into(),
-            &format!("☤ *{}*\n\n{prompt}{hint}", tr(lang, "prompt.update_header")),
+            &format!("❖ *{}*\n\n{prompt}{hint}", tr(lang, "prompt.update_header")),
             keyboard(&[
                 button(tr(lang, "prompt.affirm"), &format!("update_prompt:y:{id}")),
                 button(tr(lang, "prompt.negate"), &format!("update_prompt:n:{id}")),

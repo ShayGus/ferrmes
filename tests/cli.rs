@@ -1,3 +1,6 @@
+mod common;
+use common as brand_oracle;
+
 use std::{
     fs::OpenOptions,
     io::{BufRead as _, BufReader, Read as _, Write as _},
@@ -72,13 +75,13 @@ fn whatsapp_matches_the_offline_hermes_command() {
             .unwrap();
         assert_eq!(
             String::from_utf8(output.stderr).unwrap(),
-            case.stderr,
+            brand_oracle::apply_str(&case.stderr),
             "{:?}",
             case.args
         );
         assert_eq!(
             String::from_utf8(output.stdout).unwrap(),
-            case.stdout,
+            brand_oracle::apply_str(&case.stdout),
             "{:?}",
             case.args
         );
@@ -255,9 +258,7 @@ fn disk_watchdog_cli_recovers_a_quota_refusal() {
     assert!(first.status.success());
     assert_eq!(
         String::from_utf8_lossy(&first.stderr),
-        expected["command"]["stderr"]
-            .as_str()
-            .unwrap()
+        brand_oracle::apply_str(expected["command"]["stderr"].as_str().unwrap())
             .replace("<home>", "~/hermes")
     );
     assert!(!reserve.exists());
@@ -313,9 +314,7 @@ fn disk_watchdog_cli_reports_failed_writes() {
     assert_eq!(write.status.code(), Some(1));
     assert_eq!(
         String::from_utf8_lossy(&write.stderr),
-        expected["command"]["write_error"]
-            .as_str()
-            .unwrap()
+        brand_oracle::apply_str(expected["command"]["write_error"].as_str().unwrap())
             .replace("<home>", home.to_str().unwrap())
     );
     assert_eq!(write.stdout, b"" as &[u8]);

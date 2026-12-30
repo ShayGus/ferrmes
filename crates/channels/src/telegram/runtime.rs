@@ -41,7 +41,7 @@ const QUIET: Duration = Duration::from_secs(120);
 // Hermes Agent v1.0.8 diagnostic strings, copyright 2025 Nous Research, MIT
 // (test-kit/HERMES-LICENSE).
 const NO_PROGRESS: &str = "Telegram getUpdates made no progress within 60s during initial connect — failing startup so the gateway retries with a fresh adapter (#67498)";
-const CONFLICT: &str = "Telegram polling could not recover after 5 retries (200s total wait). The previous gateway session is still held open on Telegram's servers, or another process is using the same bot token. Retrying in the background; it reconnects automatically once the competing getUpdates session expires. If it never recovers, check for another Hermes or OpenClaw instance using this token.";
+const CONFLICT: &str = "Telegram polling could not recover after 5 retries (200s total wait). The previous gateway session is still held open on Telegram's servers, or another process is using the same bot token. Retrying in the background; it reconnects automatically once the competing getUpdates session expires. If it never recovers, check for another ferrmes or OpenClaw instance using this token.";
 const NETWORK: &str = "Telegram polling could not reconnect after 10 network error retries. Escalating to gateway recovery.";
 
 #[derive(Clone, Default)]

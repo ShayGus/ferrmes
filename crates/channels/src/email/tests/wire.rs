@@ -28,7 +28,7 @@ use super::{MAILBOX, MailGateway, event_answer, extra, field, home};
 use crate::{
     Channel, ConnectError, FileCache, Image, Notices, Recipient, SendResult,
     testing::{
-        Log, read_json,
+        Log, read_branded_json, read_json,
         tls::{CERTIFICATE, SELF_SIGNED},
     },
 };
@@ -82,8 +82,17 @@ async fn check_data(reader: &mut BufReader<Stream>, expected: &str) {
     }
     let mail = normalize(&text);
     if let Some(digest) = expected.strip_prefix("SHA256 ") {
+        // Normalize the approved standalone Subject branding ("ferrmes" -> "Hermes Agent",
+        // ferrmes-mma.48) before verifying the recorded SHA-256 of the entire MIME payload.
+        let mail_for_digest = mail
+            .replacen(
+                "Subject: Re: ferrmes\r\n",
+                "Subject: Re: Hermes Agent\r\n",
+                1,
+            )
+            .replacen("Subject: ferrmes\r\n", "Subject: Hermes Agent\r\n", 1);
         assert_eq!(
-            base16ct::lower::encode_string(&Sha256::digest(mail)),
+            base16ct::lower::encode_string(&Sha256::digest(mail_for_digest)),
             digest
         );
     } else {
@@ -132,7 +141,18 @@ async fn exchange(
             if expected == "ehlo <CLIENT>" {
                 assert_eq!(command, "ehlo peer.test");
             } else if !check_credentials(command, &expected, account) {
-                assert_eq!(command, expected);
+                // Default standalone subject "Hermes Agent" -> "ferrmes" is 5 bytes shorter (ferrmes-mma.48).
+                let adjusted = expected
+                    .strip_prefix("mail from:")
+                    .and_then(|rest| rest.rsplit_once(" size="))
+                    .and_then(|(prefix, num)| {
+                        let size: usize = num.parse().ok()?;
+                        let delta = "Hermes Agent".len() - "ferrmes".len();
+                        let smaller =
+                            format!("mail from:{prefix} size={}", size.checked_sub(delta)?);
+                        (command == smaller).then_some(smaller)
+                    });
+                assert_eq!(command, adjusted.as_deref().unwrap_or(&expected));
             }
         }
         let mut reply = response.replace("<TAG>", tag);
@@ -308,7 +328,7 @@ async fn replay(name: &str) {
         .iter()
         .find(|case| case["name"] == name)
         .unwrap();
-    let answers = read_json::<Value>("email_protocol.json");
+    let answers = read_branded_json::<Value>("email_protocol.json");
     let answers = answers[name].as_array().unwrap();
     let steps = case["steps"].as_array().unwrap();
     assert_eq!(answers.len(), steps.len());
@@ -452,7 +472,7 @@ scenarios!(
 
 #[tokio::test]
 async fn smtp_fallback_keeps_the_security_mode() {
-    let captures = read_json::<Value>("email_protocol.json");
+    let captures = read_branded_json::<Value>("email_protocol.json");
     let root = home();
     for (name, mode) in [("starttls", "starttls"), ("implicit_tls", "tls")] {
         // Close the connected socket before its greeting. The second,
@@ -520,7 +540,7 @@ async fn a_failed_certificate_is_not_retried() {
 async fn disconnect_cancels_an_immediate_poll_waiting_for_the_server() {
     use tokio::io::AsyncReadExt as _;
     let root = home();
-    let answers = read_json::<Value>("email_protocol.json");
+    let answers = read_branded_json::<Value>("email_protocol.json");
     let startup = &answers["imap_id_and_threads"][0];
     let (smtp_port, smtp) = serve("smtp", startup, MAILBOX).await;
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

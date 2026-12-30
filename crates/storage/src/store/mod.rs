@@ -485,7 +485,7 @@ mod tests {
             .write_for(Duration::from_millis(200), |_| Ok(()))
             .unwrap_err()
             .to_string();
-        assert!(error.contains("another Hermes process"), "{error}");
+        assert!(error.contains("another ferrmes process"), "{error}");
         assert!(error.contains("healthy"), "{error}");
     }
 

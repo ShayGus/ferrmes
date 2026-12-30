@@ -19,7 +19,7 @@ use tempfile::TempDir;
 use crate::{
     Admission, Channel, ChannelSettings, ChatInfo, ConnectError, Connected, Gateway, MessageEvent,
     Platform, Proxies, RawMessage, Recipient, SendError, SendResult, Sent,
-    testing::{Log, Recorder, read_json},
+    testing::{Log, Recorder, read_branded_json, read_json},
     webhooks::{WebhookChannel, WebhookDelivery, WebhookProfile, WebhookRuntime, WebhookSettings},
 };
 
@@ -436,7 +436,7 @@ async fn settle(channel: &WebhookChannel) {
 
 async fn scenario(name: &str) {
     let inputs: Value = read_json("webhook_wire.json");
-    let expected: Value = read_json("webhook_protocol.json");
+    let expected: Value = read_branded_json("webhook_protocol.json");
     let case = &inputs["wire"][name];
     let fixture = Arc::new(Fixture::new(case));
     fixture.install();

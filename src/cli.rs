@@ -20,7 +20,7 @@ use crate::{
 };
 
 // The root parser diagnostic in Hermes v1.0.8. See test-kit/HERMES-LICENSE.
-const USAGE: &str = "usage: hermes [-h] [--version] [-z PROMPT] [--usage-file PATH]
+const USAGE: &str = "usage: ferrmes [-h] [--version] [-z PROMPT] [--usage-file PATH]
               [--cpu-profile PATH] [-m MODEL] [--provider PROVIDER]
               [--reasoning LEVEL] [-t TOOLSETS] [--resume SESSION]
               [--no-restore-cwd] [--in DIR] [--continue [SESSION_NAME]]
@@ -30,11 +30,11 @@ const USAGE: &str = "usage: hermes [-h] [--version] [-z PROMPT] [--usage-file PA
               [--dev]
               <command> ...";
 
-/// A Rust port of Hermes Agent. Only a part of the gateway works today.
+/// Autonomous AI agent gateway and CLI.
 #[derive(Debug, Parser)]
 #[command(version)]
 pub struct Cli {
-    /// The Hermes profile.
+    /// The ferrmes profile.
     #[arg(short, long, global = true)]
     profile: Option<String>,
     #[command(subcommand)]
@@ -43,7 +43,7 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// The background program that the `hermes` command talks to.
+    /// The background gateway process.
     #[command(subcommand)]
     Gateway(Gateway),
     /// Set up `WhatsApp` integration

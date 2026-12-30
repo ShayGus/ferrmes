@@ -39,7 +39,7 @@
     "media.kind_video": "video file",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ Couldn't download your {kind}{name} ({error}). Please try sending it again.",
-    "header": "Hermes wants to run a command that needs your OK",
+    "header": "ferrmes wants to run a command that needs your OK",
     "reason_label": "Why it was flagged",
     "deadline": "If you don't answer within {window} it will NOT run.",
     "default_reason": "dangerous command",
@@ -124,7 +124,7 @@
     "vault_code.ended": "This code request has ended; nothing was entered.",
     "vault_code.submitted_footer": "✓ Code submitted",
     "vault_code.input_label": "One-time code",
-    "vault_code.body": "Reply to this message with the code. Hermes deletes your reply right away and enters the code into the page; the model never sees it.",
+    "vault_code.body": "Reply to this message with the code. ferrmes deletes your reply right away and enters the code into the page; the model never sees it.",
     "vault_code.delete_failed": "Couldn't delete your reply here. Please delete it yourself."
   },
   "zh": {
@@ -167,7 +167,7 @@
     "media.kind_video": "视频文件",
     "media.named_suffix": " （{name}）",
     "media.download_failed": "⚠️ 无法下载你的{kind}{name}（{error}）。请重新发送一次。",
-    "header": "Hermes 想要运行一条需要你确认的命令",
+    "header": "ferrmes 想要运行一条需要你确认的命令",
     "reason_label": "标记原因",
     "deadline": "如果你在 {window} 内未回应，它将不会运行。",
     "default_reason": "危险命令",
@@ -252,7 +252,7 @@
     "vault_code.ended": "这个验证码请求已结束，没有填入任何内容。",
     "vault_code.submitted_footer": "✓ 验证码已提交",
     "vault_code.input_label": "一次性验证码",
-    "vault_code.body": "请用验证码回复此消息。Hermes 会立即删除你的回复并把验证码填入页面；模型不会看到它。",
+    "vault_code.body": "请用验证码回复此消息。ferrmes 会立即删除你的回复并把验证码填入页面；模型不会看到它。",
     "vault_code.delete_failed": "无法在此删除你的回复，请手动删除。"
   },
   "zh-hant": {
@@ -295,7 +295,7 @@
     "media.kind_video": "影片檔",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ 無法下載你的{kind}{name}（{error}）。請再傳送一次。",
-    "header": "Hermes 想執行一個需要你批准的指令",
+    "header": "ferrmes 想執行一個需要你批准的指令",
     "reason_label": "標記原因",
     "deadline": "若你在 {window} 內未回應，指令將「不會」執行。",
     "default_reason": "危險指令",
@@ -380,7 +380,7 @@
     "vault_code.ended": "這個驗證碼請求已結束，沒有填入任何內容。",
     "vault_code.submitted_footer": "✓ 驗證碼已送出",
     "vault_code.input_label": "一次性驗證碼",
-    "vault_code.body": "請用驗證碼回覆此訊息。Hermes 會立即刪除你的回覆並把驗證碼填入頁面；模型不會看到它。",
+    "vault_code.body": "請用驗證碼回覆此訊息。ferrmes 會立即刪除你的回覆並把驗證碼填入頁面；模型不會看到它。",
     "vault_code.delete_failed": "無法在此刪除你的回覆，請手動刪除。"
   },
   "ja": {
@@ -423,7 +423,7 @@
     "media.kind_video": "動画ファイル",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ {kind}{name} をダウンロードできませんでした（{error}）。もう一度送信してください。",
-    "header": "Hermes があなたの承認が必要なコマンドを実行しようとしています",
+    "header": "ferrmes があなたの承認が必要なコマンドを実行しようとしています",
     "reason_label": "フラグの理由",
     "deadline": "{window} 以内に回答がない場合、実行されません。",
     "default_reason": "危険なコマンド",
@@ -508,7 +508,7 @@
     "vault_code.ended": "このコードのリクエストは終了しました。何も入力されていません。",
     "vault_code.submitted_footer": "✓ コードを送信しました",
     "vault_code.input_label": "ワンタイムコード",
-    "vault_code.body": "このメッセージにコードを返信してください。Hermes は返信をすぐに削除し、コードをページに入力します。モデルがコードを見ることはありません。",
+    "vault_code.body": "このメッセージにコードを返信してください。ferrmes は返信をすぐに削除し、コードをページに入力します。モデルがコードを見ることはありません。",
     "vault_code.delete_failed": "ここで返信を削除できませんでした。ご自身で削除してください。"
   },
   "de": {
@@ -551,7 +551,7 @@
     "media.kind_video": "Videodatei",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ {kind}{name} konnte nicht heruntergeladen werden ({error}). Bitte senden Sie die Datei erneut.",
-    "header": "Hermes möchte einen Befehl ausführen, der Ihre Zustimmung braucht",
+    "header": "ferrmes möchte einen Befehl ausführen, der Ihre Zustimmung braucht",
     "reason_label": "Grund der Markierung",
     "deadline": "Wenn Sie nicht innerhalb von {window} antworten, wird er NICHT ausgeführt.",
     "default_reason": "gefährlicher Befehl",
@@ -636,7 +636,7 @@
     "vault_code.ended": "Diese Code-Anfrage ist beendet; es wurde nichts eingetragen.",
     "vault_code.submitted_footer": "✓ Code gesendet",
     "vault_code.input_label": "Einmalcode",
-    "vault_code.body": "Antworte auf diese Nachricht mit dem Code. Hermes löscht deine Antwort sofort und trägt den Code in die Seite ein; das Modell sieht ihn nie.",
+    "vault_code.body": "Antworte auf diese Nachricht mit dem Code. ferrmes löscht deine Antwort sofort und trägt den Code in die Seite ein; das Modell sieht ihn nie.",
     "vault_code.delete_failed": "Deine Antwort konnte hier nicht gelöscht werden. Bitte lösche sie selbst."
   },
   "es": {
@@ -679,7 +679,7 @@
     "media.kind_video": "archivo de video",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ No se pudo descargar tu {kind}{name} ({error}). Intenta enviarlo de nuevo.",
-    "header": "Hermes quiere ejecutar un comando que necesita tu aprobación",
+    "header": "ferrmes quiere ejecutar un comando que necesita tu aprobación",
     "reason_label": "Por qué se marcó",
     "deadline": "Si no respondes en {window}, NO se ejecutará.",
     "default_reason": "comando peligroso",
@@ -764,7 +764,7 @@
     "vault_code.ended": "Esta solicitud de código ha terminado; no se introdujo nada.",
     "vault_code.submitted_footer": "✓ Código enviado",
     "vault_code.input_label": "Código de un solo uso",
-    "vault_code.body": "Responde a este mensaje con el código. Hermes borra tu respuesta de inmediato e introduce el código en la página; el modelo nunca lo ve.",
+    "vault_code.body": "Responde a este mensaje con el código. ferrmes borra tu respuesta de inmediato e introduce el código en la página; el modelo nunca lo ve.",
     "vault_code.delete_failed": "No se pudo borrar tu respuesta aquí. Bórrala tú, por favor."
   },
   "fr": {
@@ -807,7 +807,7 @@
     "media.kind_video": "fichier vidéo",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ Impossible de télécharger votre {kind}{name} ({error}). Veuillez réessayer de l'envoyer.",
-    "header": "Hermes veut exécuter une commande qui nécessite votre accord",
+    "header": "ferrmes veut exécuter une commande qui nécessite votre accord",
     "reason_label": "Motif du signalement",
     "deadline": "Sans réponse de votre part dans {window}, elle ne sera PAS exécutée.",
     "default_reason": "commande dangereuse",
@@ -892,7 +892,7 @@
     "vault_code.ended": "Cette demande de code est terminée ; rien n'a été saisi.",
     "vault_code.submitted_footer": "✓ Code envoyé",
     "vault_code.input_label": "Code à usage unique",
-    "vault_code.body": "Répondez à ce message avec le code. Hermes supprime aussitôt votre réponse et saisit le code dans la page ; le modèle ne le voit jamais.",
+    "vault_code.body": "Répondez à ce message avec le code. ferrmes supprime aussitôt votre réponse et saisit le code dans la page ; le modèle ne le voit jamais.",
     "vault_code.delete_failed": "Impossible de supprimer votre réponse ici. Supprimez-la vous-même."
   },
   "tr": {
@@ -935,7 +935,7 @@
     "media.kind_video": "video dosyası",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ {kind}{name} indirilemedi ({error}). Lütfen yeniden göndermeyi deneyin.",
-    "header": "Hermes, onayınızı gerektiren bir komut çalıştırmak istiyor",
+    "header": "ferrmes, onayınızı gerektiren bir komut çalıştırmak istiyor",
     "reason_label": "İşaretlenme nedeni",
     "deadline": "{window} içinde yanıt vermezseniz komut çalıştırılMAYACAK.",
     "default_reason": "tehlikeli komut",
@@ -1020,7 +1020,7 @@
     "vault_code.ended": "Bu kod isteği sona erdi; hiçbir şey girilmedi.",
     "vault_code.submitted_footer": "✓ Kod gönderildi",
     "vault_code.input_label": "Tek kullanımlık kod",
-    "vault_code.body": "Bu mesajı kodla yanıtla. Hermes yanıtını hemen siler ve kodu sayfaya girer; model kodu hiç görmez.",
+    "vault_code.body": "Bu mesajı kodla yanıtla. ferrmes yanıtını hemen siler ve kodu sayfaya girer; model kodu hiç görmez.",
     "vault_code.delete_failed": "Yanıtın burada silinemedi. Lütfen kendin sil."
   },
   "uk": {
@@ -1063,7 +1063,7 @@
     "media.kind_video": "відеофайл",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ Не вдалося завантажити {kind}{name} ({error}). Спробуйте надіслати ще раз.",
-    "header": "Hermes хоче виконати команду, яка потребує вашого дозволу",
+    "header": "ferrmes хоче виконати команду, яка потребує вашого дозволу",
     "reason_label": "Чому позначено",
     "deadline": "Якщо ви не відповісте протягом {window}, команду НЕ буде виконано.",
     "default_reason": "небезпечна команда",
@@ -1148,7 +1148,7 @@
     "vault_code.ended": "Цей запит коду завершено; нічого не введено.",
     "vault_code.submitted_footer": "✓ Код надіслано",
     "vault_code.input_label": "Одноразовий код",
-    "vault_code.body": "Дайте відповідь на це повідомлення кодом. Hermes одразу видалить вашу відповідь і введе код на сторінці; модель його не побачить.",
+    "vault_code.body": "Дайте відповідь на це повідомлення кодом. ferrmes одразу видалить вашу відповідь і введе код на сторінці; модель його не побачить.",
     "vault_code.delete_failed": "Не вдалося видалити вашу відповідь. Видаліть її, будь ласка, самі."
   },
   "af": {
@@ -1191,7 +1191,7 @@
     "media.kind_video": "videolêer",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ Kon nie jou {kind}{name} aflaai nie ({error}). Probeer asseblief om dit weer te stuur.",
-    "header": "Hermes wil 'n opdrag uitvoer wat jou goedkeuring nodig het",
+    "header": "ferrmes wil 'n opdrag uitvoer wat jou goedkeuring nodig het",
     "reason_label": "Hoekom dit gemerk is",
     "deadline": "As jy nie binne {window} antwoord nie, sal dit NIE uitgevoer word nie.",
     "default_reason": "gevaarlike opdrag",
@@ -1276,7 +1276,7 @@
     "vault_code.ended": "Hierdie kodeversoek is verby; niks is ingevoer nie.",
     "vault_code.submitted_footer": "✓ Kode ingedien",
     "vault_code.input_label": "Eenmalige kode",
-    "vault_code.body": "Antwoord op hierdie boodskap met die kode. Hermes vee jou antwoord dadelik uit en vul die kode op die bladsy in; die model sien dit nooit.",
+    "vault_code.body": "Antwoord op hierdie boodskap met die kode. ferrmes vee jou antwoord dadelik uit en vul die kode op die bladsy in; die model sien dit nooit.",
     "vault_code.delete_failed": "Kon nie jou antwoord hier uitvee nie. Vee dit asseblief self uit."
   },
   "ko": {
@@ -1319,7 +1319,7 @@
     "media.kind_video": "동영상 파일",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ {kind}{name}을(를) 다운로드할 수 없었어요 ({error}). 다시 보내 주세요.",
-    "header": "Hermes가 승인이 필요한 명령을 실행하려고 해요",
+    "header": "ferrmes가 승인이 필요한 명령을 실행하려고 해요",
     "reason_label": "표시된 이유",
     "deadline": "{window} 안에 답하지 않으면 실행되지 않아요.",
     "default_reason": "위험한 명령",
@@ -1404,7 +1404,7 @@
     "vault_code.ended": "이 코드 요청은 끝났어요. 아무것도 입력되지 않았어요.",
     "vault_code.submitted_footer": "✓ 코드 제출됨",
     "vault_code.input_label": "일회용 코드",
-    "vault_code.body": "이 메시지에 코드로 답장하세요. Hermes가 답장을 즉시 삭제하고 코드를 페이지에 입력합니다. 모델은 코드를 보지 않습니다.",
+    "vault_code.body": "이 메시지에 코드로 답장하세요. ferrmes가 답장을 즉시 삭제하고 코드를 페이지에 입력합니다. 모델은 코드를 보지 않습니다.",
     "vault_code.delete_failed": "여기서 답장을 삭제하지 못했습니다. 직접 삭제해 주세요."
   },
   "it": {
@@ -1447,7 +1447,7 @@
     "media.kind_video": "il file video",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ Impossibile scaricare {kind}{name} ({error}). Prova a inviarlo di nuovo.",
-    "header": "Hermes vuole eseguire un comando che richiede il tuo OK",
+    "header": "ferrmes vuole eseguire un comando che richiede il tuo OK",
     "reason_label": "Motivo della segnalazione",
     "deadline": "Se non rispondi entro {window} NON verrà eseguito.",
     "default_reason": "comando pericoloso",
@@ -1532,7 +1532,7 @@
     "vault_code.ended": "Questa richiesta di codice è terminata; non è stato inserito nulla.",
     "vault_code.submitted_footer": "✓ Codice inviato",
     "vault_code.input_label": "Codice monouso",
-    "vault_code.body": "Rispondi a questo messaggio con il codice. Hermes elimina subito la tua risposta e inserisce il codice nella pagina; il modello non lo vede mai.",
+    "vault_code.body": "Rispondi a questo messaggio con il codice. ferrmes elimina subito la tua risposta e inserisce il codice nella pagina; il modello non lo vede mai.",
     "vault_code.delete_failed": "Impossibile eliminare la tua risposta qui. Eliminala tu."
   },
   "ga": {
@@ -1575,7 +1575,7 @@
     "media.kind_video": "comhad físe",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ Níorbh fhéidir do {kind}{name} a íoslódáil ({error}). Bain triail as é a sheoladh arís le do thoil.",
-    "header": "Ba mhaith le Hermes ordú a rith a dteastaíonn do chead uaidh",
+    "header": "Ba mhaith le ferrmes ordú a rith a dteastaíonn do chead uaidh",
     "reason_label": "Cén fáth ar bratacháladh é",
     "deadline": "Mura bhfreagraíonn tú laistigh de {window}, NÍ rithfear é.",
     "default_reason": "ordú contúirteach",
@@ -1660,7 +1660,7 @@
     "vault_code.ended": "Tá an t-iarratas cóid seo thart; níor cuireadh aon rud isteach.",
     "vault_code.submitted_footer": "✓ Cód seolta",
     "vault_code.input_label": "Cód aonúsáide",
-    "vault_code.body": "Freagair an teachtaireacht seo leis an gcód. Scriosann Hermes do fhreagra láithreach agus cuireann sé an cód isteach sa leathanach; ní fheiceann an tsamhail é riamh.",
+    "vault_code.body": "Freagair an teachtaireacht seo leis an gcód. Scriosann ferrmes do fhreagra láithreach agus cuireann sé an cód isteach sa leathanach; ní fheiceann an tsamhail é riamh.",
     "vault_code.delete_failed": "Níorbh fhéidir do fhreagra a scriosadh anseo. Scrios féin é, le do thoil."
   },
   "pt": {
@@ -1703,7 +1703,7 @@
     "media.kind_video": "arquivo de vídeo",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ Não foi possível baixar seu {kind}{name} ({error}). Tente enviar novamente.",
-    "header": "O Hermes quer executar um comando que precisa da sua aprovação",
+    "header": "O ferrmes quer executar um comando que precisa da sua aprovação",
     "reason_label": "Motivo da sinalização",
     "deadline": "Se não responder em {window}, ele NÃO será executado.",
     "default_reason": "comando perigoso",
@@ -1788,7 +1788,7 @@
     "vault_code.ended": "Este pedido de código terminou; nada foi inserido.",
     "vault_code.submitted_footer": "✓ Código enviado",
     "vault_code.input_label": "Código de uso único",
-    "vault_code.body": "Responda a esta mensagem com o código. O Hermes apaga sua resposta na hora e insere o código na página; o modelo nunca o vê.",
+    "vault_code.body": "Responda a esta mensagem com o código. O ferrmes apaga sua resposta na hora e insere o código na página; o modelo nunca o vê.",
     "vault_code.delete_failed": "Não foi possível apagar sua resposta aqui. Apague-a você mesmo."
   },
   "ru": {
@@ -1831,7 +1831,7 @@
     "media.kind_video": "видеофайл",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ Не удалось скачать {kind}{name} ({error}). Попробуйте отправить ещё раз.",
-    "header": "Hermes хочет выполнить команду, требующую вашего одобрения",
+    "header": "ferrmes хочет выполнить команду, требующую вашего одобрения",
     "reason_label": "Почему помечена",
     "deadline": "Если вы не ответите в течение {window}, команда НЕ будет выполнена.",
     "default_reason": "опасная команда",
@@ -1916,7 +1916,7 @@
     "vault_code.ended": "Этот запрос кода завершён; ничего не введено.",
     "vault_code.submitted_footer": "✓ Код отправлен",
     "vault_code.input_label": "Одноразовый код",
-    "vault_code.body": "Ответьте на это сообщение кодом. Hermes сразу удалит ваш ответ и введёт код на странице; модель его не увидит.",
+    "vault_code.body": "Ответьте на это сообщение кодом. ferrmes сразу удалит ваш ответ и введёт код на странице; модель его не увидит.",
     "vault_code.delete_failed": "Не удалось удалить ваш ответ. Удалите его, пожалуйста, сами."
   },
   "hu": {
@@ -1959,7 +1959,7 @@
     "media.kind_video": "videófájl",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ Nem sikerült letölteni a következőt: {kind}{name} ({error}). Próbáld meg újra elküldeni.",
-    "header": "A Hermes olyan parancsot futtatna, amihez a jóváhagyásod kell",
+    "header": "A ferrmes olyan parancsot futtatna, amihez a jóváhagyásod kell",
     "reason_label": "Miért lett megjelölve",
     "deadline": "Ha {window} alatt nem válaszolsz, NEM fut le.",
     "default_reason": "veszélyes parancs",
@@ -2044,7 +2044,7 @@
     "vault_code.ended": "Ez a kódkérés lezárult; semmi nem lett beírva.",
     "vault_code.submitted_footer": "✓ Kód elküldve",
     "vault_code.input_label": "Egyszer használatos kód",
-    "vault_code.body": "Válaszolj erre az üzenetre a kóddal. A Hermes azonnal törli a válaszodat, és beírja a kódot az oldalba; a modell soha nem látja.",
+    "vault_code.body": "Válaszolj erre az üzenetre a kóddal. A ferrmes azonnal törli a válaszodat, és beírja a kódot az oldalba; a modell soha nem látja.",
     "vault_code.delete_failed": "Nem sikerült törölni a válaszodat. Kérlek, töröld te."
   },
   "ar": {
@@ -2087,7 +2087,7 @@
     "media.kind_video": "ملف الفيديو",
     "media.named_suffix": " ({name})",
     "media.download_failed": "⚠️ تعذّر تنزيل {kind}{name} ({error}). حاول إرساله مرة أخرى.",
-    "header": "يريد Hermes تشغيل أمر يحتاج إلى موافقتك",
+    "header": "يريد ferrmes تشغيل أمر يحتاج إلى موافقتك",
     "reason_label": "سبب التنبيه",
     "deadline": "إن لم تردّ خلال {window} فلن يُنفَّذ.",
     "default_reason": "أمر خطير",
@@ -2172,7 +2172,7 @@
     "vault_code.ended": "انتهى طلب الرمز هذا؛ لم يُدخل أي شيء.",
     "vault_code.submitted_footer": "✓ تم إرسال الرمز",
     "vault_code.input_label": "رمز لمرة واحدة",
-    "vault_code.body": "رُدّ على هذه الرسالة بالرمز. يحذف Hermes ردّك فورًا ويُدخل الرمز في الصفحة؛ لا يرى النموذج الرمز أبدًا.",
+    "vault_code.body": "رُدّ على هذه الرسالة بالرمز. يحذف ferrmes ردّك فورًا ويُدخل الرمز في الصفحة؛ لا يرى النموذج الرمز أبدًا.",
     "vault_code.delete_failed": "تعذّر حذف ردّك هنا. يُرجى حذفه بنفسك."
   }
 }

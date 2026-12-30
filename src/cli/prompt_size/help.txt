@@ -1,4 +1,4 @@
-usage: hermes prompt-size [-h] [--platform PLATFORM] [--json]
+usage: ferrmes prompt-size [-h] [--platform PLATFORM] [--json]
 
 Report the fixed prompt budget for a fresh session: system prompt total,
 skills index, memory, user profile, and tool-schema JSON. Runs offline (no API

@@ -158,10 +158,7 @@ async fn inbound_files_keep_original_names_but_use_distinct_paths_and_only_local
     );
     for call in connector.calls() {
         assert!(call.header("authorization").unwrap().starts_with("Bearer "));
-        assert_eq!(
-            call.header("user-agent"),
-            Some("HermesAgent-Relay/1.0 (+https://github.com/NousResearch/hermes-agent)")
-        );
+        assert_eq!(call.header("user-agent"), Some("ferrmes-Relay/1.0"));
     }
     assert!(foreign.calls()[0].header("authorization").is_none());
     connector.finish().await;

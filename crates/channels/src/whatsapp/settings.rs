@@ -13,7 +13,7 @@ use tracing::warn;
 use super::{LOG, session};
 use crate::{ConnectError, platform_lock::PlatformLock, python};
 
-pub(super) const PREFIX: &str = "☤ *Hermes Agent*\n────────────\n";
+pub(super) const PREFIX: &str = "❖ *ferrmes*\n────────────\n";
 const BASE_LOG: &str = "gateway.platforms.base";
 const DEFAULT_LIMIT: usize = 4096;
 type Variables = dyn Fn(&str) -> Option<String> + Send + Sync;

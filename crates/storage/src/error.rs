@@ -25,7 +25,7 @@ pub enum StoreError {
     )]
     NoProfileHome(PathBuf),
     /// Restore cannot prove that the canonical destination epoch will not be reused.
-    #[error("Cannot read the canonical runtime epoch at {}; refusing in-place restore. Use `hermes sessions recover --source <snapshot> --output <separate-path>` to salvage transcripts into a separate output.", crate::hermes_format::show_path(.path))]
+    #[error("Cannot read the canonical runtime epoch at {}; refusing in-place restore. Use `ferrmes sessions recover --source <snapshot> --output <separate-path>` to salvage transcripts into a separate output.", crate::hermes_format::show_path(.path))]
     RestoreEpoch { path: PathBuf, source: Box<Self> },
     #[error("restore_from needs a writable store admin for {}", crate::hermes_format::show_path(.0))]
     ReadOnlyRestore(PathBuf),
@@ -63,7 +63,7 @@ pub enum StoreError {
     NoSession(SessionId),
     #[error("the chat `{0}` was deleted, and a deleted chat does not come back")]
     Retired(SessionId),
-    #[error("the chat `{session}` ended when Hermes made it shorter. The continuation is `{tip}`")]
+    #[error("the chat `{session}` ended when ferrmes made it shorter. The continuation is `{tip}`")]
     ClosedByCompression { session: SessionId, tip: SessionId },
     /// The gateway has a record of work for the chat, so the chat cannot go to another file.
     #[error("{0} has gateway admission/worker history; not moved")]
@@ -93,7 +93,7 @@ pub enum StoreError {
     #[error("database is locked")]
     Locked,
     #[error(
-        "database is locked (another Hermes process held the state.db write lock for over {}s — likely a long \
+        "database is locked (another ferrmes process held the state.db write lock for over {}s — likely a long \
          maintenance operation such as VACUUM, a large WAL checkpoint, or an older pre-update process; the database \
          itself is healthy)",
         .waited.as_secs()
@@ -131,24 +131,23 @@ pub enum StoreError {
     EmptyKey(&'static str),
     #[error("{}", sqlite_message(.0))]
     Sqlite(#[source] rusqlite::Error),
-    #[error("state.db has JSON that Hermes cannot read either")]
+    #[error("state.db has JSON that ferrmes cannot read either")]
     Json(#[from] JsonError),
 }
 
 pub(crate) const REPLACED: &str = "FATAL: state.db was replaced underneath the gateway; refusing further writes to this \
     file. Divert transcripts to sessions/<id>.jsonl (and the gateway pending_messages spool) and restore or reopen \
     after operator intervention.";
-pub(crate) const LOG_LOST: &str = "FATAL: session storage stopped writing because another Hermes process still holds a \
-    deleted state.db-wal or state.db-shm inode (an old copy of the write-ahead log). Nothing is lost: quit every Hermes \
-    process on this profile (Desktop app, gateway, dashboard, cron), run `hermes doctor` (it names the processes still \
-    holding the log), then start Hermes again. Do not delete the WAL yourself and do not run `hermes doctor --fix` \
-    while they are running. Guide: \
-    https://hermes-agent.nousresearch.com/docs/user-guide/session-storage-recovery Detail: the path names a different \
+pub(crate) const LOG_LOST: &str = "FATAL: session storage stopped writing because another ferrmes process still holds a \
+    deleted state.db-wal or state.db-shm inode (an old copy of the write-ahead log). Nothing is lost: quit every ferrmes \
+    process on this profile (Desktop app, gateway, dashboard, cron), run `ferrmes doctor` (it names the processes still \
+    holding the log), then start ferrmes again. Do not delete the WAL yourself and do not run `ferrmes doctor --fix` \
+    while they are running. Detail: the path names a different \
     (or missing) generation than the one this process holds open; opening or writing through it would mint a second \
     WAL (split-brain). database.journal_mode: delete is operator containment, not a new default.";
 const DAMAGED: &str = "FATAL: state.db reported structural corruption (database disk image is malformed outside the FTS \
     shadow tables) on a live handle; refusing further writes, automatic reopen, and the close-time WAL checkpoint on \
-    this file. Stop the gateway, then run `hermes sessions recover --source <state.db> --inspect-only` or restore a \
+    this file. Stop the gateway, then run `ferrmes sessions recover --source <state.db> --inspect-only` or restore a \
     snapshot. Unwritten transcripts are diverted to sessions/<id>.jsonl (and the gateway pending_messages spool).";
 
 impl From<rusqlite::Error> for StoreError {

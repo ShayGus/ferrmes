@@ -598,7 +598,7 @@ async fn hooks_file_reports_the_hermes_storage_or_discovery_failure() {
         let expected = &reference["hooks_file"][if managed { "managed" } else { "regular" }];
         assert_eq!(output.status.code().unwrap(), expected["exit_code"]);
         let stdout = String::from_utf8(output.stdout).unwrap();
-        assert!(stdout.contains("Hermes Gateway Starting..."), "{stdout}");
+        assert!(stdout.contains("❖ ferrmes Gateway Starting..."), "{stdout}");
         let stderr = String::from_utf8(output.stderr)
             .unwrap()
             .replace(home.to_str().unwrap(), "HOME");

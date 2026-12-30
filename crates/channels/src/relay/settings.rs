@@ -219,7 +219,7 @@ impl RelaySettings {
         let value = if name.is_empty() {
             self.branding
                 .as_deref()
-                .filter(|name| *name != "Hermes Agent")?
+                .filter(|name| *name != "ferrmes" && *name != "Hermes Agent")?
         } else {
             &name
         };

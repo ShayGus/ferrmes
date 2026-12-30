@@ -1,0 +1,445 @@
+{
+  "decision": "ferrmes-mma.48",
+  "replacements": [
+    [
+      "You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process. No filler (\"Great question,\" \"I'd be happy to\"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default.",
+      "You are ferrmes. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process. No filler (\"Great question,\" \"I'd be happy to\"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default."
+    ],
+    [
+      "For help with Hermes Agent itself — configuring, setting up, using, extending, or troubleshooting it — or to understand your own features, tools, or capabilities, the documentation at https://hermes-agent.nousresearch.com/docs is your authoritative reference and always holds the latest, most up-to-date information. The `hermes-agent` skill has the actual commands and proven workflows — load it with skill_view(name='hermes-agent') before configuring, modifying, or troubleshooting Hermes so you don't guess or invent workarounds.",
+      "For help with ferrmes itself — configuring, setting up, using, extending, or troubleshooting it — or to understand your own features, tools, or capabilities, inspect the available skills or local configuration before configuring, modifying, or troubleshooting ferrmes so you don't guess or invent workarounds."
+    ],
+    [
+      "For help with Hermes Agent itself — configuring, setting up, using, extending, or troubleshooting it — or to understand your own features, tools, or capabilities, the documentation at https://hermes-agent.nousresearch.com/docs is the authoritative reference and always holds the latest, most up-to-date information. Point the user there (or read it yourself if you have a way to fetch web content).",
+      "For help with ferrmes itself — configuring, setting up, using, extending, or troubleshooting it — or to understand your own features, tools, or capabilities, inspect the local configuration or run `ferrmes doctor` instead of guessing."
+    ],
+    [
+      " — see https://github.com/NousResearch/hermes-agent/security/advisories/GHSA-3vpc-7q5r-276h",
+      ""
+    ],
+    [
+      " Before opening it to customers, see\n    https://hermes-agent.nousresearch.com/docs/user-guide/messaging/whatsapp/#customer-facing-bot",
+      " Restrict WHATSAPP_ALLOWED_USERS or set a home channel before opening it to customers."
+    ],
+    [
+      " Guide: https://hermes-agent.nousresearch.com/docs/user-guide/session-storage-recovery",
+      ""
+    ],
+    [
+      "\nRecovery guide: https://hermes-agent.nousresearch.com/docs/user-guide/session-storage-recovery",
+      ""
+    ],
+    [
+      "┌─────────────────────────────────────────────────────────┐\n│           ☤ Hermes Gateway Starting...                 │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                    │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘",
+      "┌─────────────────────────────────────────────────────────┐\n│              ❖ ferrmes Gateway Starting...              │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                   │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘"
+    ],
+    [
+      "\u001b[36m┌",
+      "\u001b[38;5;209m┌"
+    ],
+    [
+      "\u001b[36m│",
+      "\u001b[38;5;209m│"
+    ],
+    [
+      "\u001b[36m└",
+      "\u001b[38;5;209m└"
+    ],
+    [
+      "\u001b[36m→",
+      "\u001b[38;5;209m→"
+    ],
+    [
+      "│                 🩺 Hermes Doctor                        │",
+      "│                    ❖ ferrmes Doctor                     │"
+    ],
+    [
+      "☤ WhatsApp Setup",
+      "❖ ferrmes WhatsApp Setup"
+    ],
+    [
+      "☤ *Hermes Agent*\n────────────\n",
+      "❖ *ferrmes*\n────────────\n"
+    ],
+    [
+      "'☤ Hermes Agent'",
+      "'❖ ferrmes'"
+    ],
+    [
+      "(\"name\" \"hermes-agent\" \"version\" \"1.0.8\" \"vendor\" \"NousResearch\" \"support-email\" \"noreply@nousresearch.com\")",
+      "(\"name\" \"ferrmes\" \"version\" \"0.1.0\" \"vendor\" \"ferrmes\")"
+    ],
+    [
+      "HermesAgent-Relay/1.0 (+https://github.com/NousResearch/hermes-agent)",
+      "ferrmes-Relay/1.0"
+    ],
+    [
+      "Hermes is not logged into Nous Portal.",
+      "ferrmes is not logged into the relay portal."
+    ],
+    [
+      "Hermes Agent — a general-purpose agent reachable over A2A.",
+      "ferrmes — a general-purpose agent reachable over A2A."
+    ],
+    [
+      "Hermes profile '",
+      "ferrmes profile '"
+    ],
+    [
+      "Hermes Agent",
+      "ferrmes"
+    ],
+    [
+      "☤ ",
+      "❖ "
+    ],
+    [
+      "☤ *",
+      "❖ *"
+    ],
+    [
+      "# Hermes runtime environment",
+      "# ferrmes runtime environment"
+    ],
+    [
+      "<!-- End Hermes runtime environment -->",
+      "<!-- End ferrmes runtime environment -->"
+    ],
+    [
+      "Active Hermes profile:",
+      "Active ferrmes profile:"
+    ],
+    [
+      "Mid-turn, the user can steer you: Hermes delivers",
+      "Mid-turn, the user can steer you: ferrmes delivers"
+    ],
+    [
+      "You are in the Hermes terminal UI (TUI).",
+      "You are in the ferrmes terminal UI (TUI)."
+    ],
+    [
+      "Hermes app chat (desktop, web or mobile).",
+      "ferrmes app chat (desktop, web or mobile)."
+    ],
+    [
+      "which Hermes points at its own scratch dir",
+      "which ferrmes points at its own scratch dir"
+    ],
+    [
+      "where Hermes itself is running",
+      "where ferrmes itself is running"
+    ],
+    [
+      "where Hermes itself runs",
+      "where ferrmes itself runs"
+    ],
+    [
+      "of the Hermes process are irrelevant",
+      "of the ferrmes process are irrelevant"
+    ],
+    [
+      "the Hermes install tree",
+      "the ferrmes install tree"
+    ],
+    [
+      "'Hermes is thinking…'",
+      "'ferrmes is thinking…'"
+    ],
+    [
+      "Hermes is running on ",
+      "ferrmes is running on "
+    ],
+    [
+      "once Hermes is back.",
+      "once ferrmes is back."
+    ],
+    [
+      "once Hermes reconnects.",
+      "once ferrmes reconnects."
+    ],
+    [
+      "Hermes deleted its emergency reserve",
+      "ferrmes deleted its emergency reserve"
+    ],
+    [
+      "old Hermes worktrees",
+      "old ferrmes worktrees"
+    ],
+    [
+      "another Hermes process",
+      "another ferrmes process"
+    ],
+    [
+      "other Hermes process",
+      "other ferrmes process"
+    ],
+    [
+      "other Hermes windows",
+      "other ferrmes windows"
+    ],
+    [
+      "every Hermes process",
+      "every ferrmes process"
+    ],
+    [
+      "while Hermes was running",
+      "while ferrmes was running"
+    ],
+    [
+      "Stop Hermes (",
+      "Stop ferrmes ("
+    ],
+    [
+      "so Hermes stopped writing",
+      "so ferrmes stopped writing"
+    ],
+    [
+      "then start Hermes again",
+      "then start ferrmes again"
+    ],
+    [
+      "Hermes can't open its session history right now",
+      "ferrmes can't open its session history right now"
+    ],
+    [
+      "Hermes could not write to the session history",
+      "ferrmes could not write to the session history"
+    ],
+    [
+      "Hermes couldn't save",
+      "ferrmes couldn't save"
+    ],
+    [
+      "and Hermes could not recreate it",
+      "and ferrmes could not recreate it"
+    ],
+    [
+      "restart Hermes, which repairs",
+      "restart ferrmes, which repairs"
+    ],
+    [
+      "when Hermes made it shorter",
+      "when ferrmes made it shorter"
+    ],
+    [
+      "that Hermes cannot read either",
+      "that ferrmes cannot read either"
+    ],
+    [
+      "this Hermes home",
+      "this ferrmes home"
+    ],
+    [
+      "Hermes Telegram onboarding service",
+      "ferrmes Telegram onboarding service"
+    ],
+    [
+      "WhatsApp with Hermes?",
+      "WhatsApp with ferrmes?"
+    ],
+    [
+      "another Hermes or OpenClaw",
+      "another ferrmes or OpenClaw"
+    ],
+    [
+      "Hermes needs bash",
+      "ferrmes needs bash"
+    ],
+    [
+      "Hello from hermes webhook test",
+      "Hello from ferrmes webhook test"
+    ],
+    [
+      "Diagnose issues with Hermes setup",
+      "Diagnose issues with ferrmes setup"
+    ],
+    [
+      "Hermes never live-",
+      "ferrmes never live-"
+    ],
+    [
+      "another Hermes SQLite store",
+      "another ferrmes SQLite store"
+    ],
+    [
+      "session into Hermes",
+      "session into ferrmes"
+    ],
+    [
+      "native Hermes plugins",
+      "native ferrmes plugins"
+    ],
+    [
+      "curated Hermes plugin catalog",
+      "curated ferrmes plugin catalog"
+    ],
+    [
+      "Hermes process holds state.db",
+      "ferrmes process holds state.db"
+    ],
+    [
+      "Hermes wants to run",
+      "ferrmes wants to run"
+    ],
+    [
+      "Hermes deletes your reply",
+      "ferrmes deletes your reply"
+    ],
+    [
+      "Reset your Hermes session",
+      "Reset your ferrmes session"
+    ],
+    [
+      "Show Hermes session status",
+      "Show ferrmes session status"
+    ],
+    [
+      "Stop the running Hermes agent",
+      "Stop the running ferrmes agent"
+    ],
+    [
+      "Gracefully restart the Hermes gateway",
+      "Gracefully restart the ferrmes gateway"
+    ],
+    [
+      "start a Hermes session in it",
+      "start a ferrmes session in it"
+    ],
+    [
+      "usage: hermes [-h]",
+      "usage: ferrmes [-h]"
+    ],
+    [
+      "usage: hermes doctor",
+      "usage: ferrmes doctor"
+    ],
+    [
+      "usage: hermes sessions",
+      "usage: ferrmes sessions"
+    ],
+    [
+      "usage: hermes webhook",
+      "usage: ferrmes webhook"
+    ],
+    [
+      "usage: hermes whatsapp",
+      "usage: ferrmes whatsapp"
+    ],
+    [
+      "usage: hermes prompt-size",
+      "usage: ferrmes prompt-size"
+    ],
+    [
+      "usage: hermes plugins",
+      "usage: ferrmes plugins"
+    ],
+    [
+      "Usage: hermes webhook",
+      "Usage: ferrmes webhook"
+    ],
+    [
+      "hermes: error:",
+      "ferrmes: error:"
+    ],
+    [
+      "hermes doctor: error:",
+      "ferrmes doctor: error:"
+    ],
+    [
+      "hermes sessions: ",
+      "ferrmes sessions: "
+    ],
+    [
+      "hermes sessions ",
+      "ferrmes sessions "
+    ],
+    [
+      "hermes webhook: ",
+      "ferrmes webhook: "
+    ],
+    [
+      "hermes webhook ",
+      "ferrmes webhook "
+    ],
+    [
+      "hermes whatsapp: ",
+      "ferrmes whatsapp: "
+    ],
+    [
+      "'hermes whatsapp'",
+      "'ferrmes whatsapp'"
+    ],
+    [
+      "hermes prompt-size",
+      "ferrmes prompt-size"
+    ],
+    [
+      "hermes plugins install",
+      "ferrmes plugins install"
+    ],
+    [
+      "hermes plugins: ",
+      "ferrmes plugins: "
+    ],
+    [
+      "hermes doctor",
+      "ferrmes doctor"
+    ],
+    [
+      "hermes gateway run",
+      "ferrmes gateway run"
+    ],
+    [
+      "`hermes webhook`",
+      "`ferrmes webhook`"
+    ],
+    [
+      "`hermes sessions`",
+      "`ferrmes sessions`"
+    ],
+    [
+      "hermes -p default doctor",
+      "ferrmes -p default doctor"
+    ],
+    [
+      "hermes -p default sessions",
+      "ferrmes -p default sessions"
+    ],
+    [
+      "hermes -p research doctor",
+      "ferrmes -p research doctor"
+    ],
+    [
+      "hermes -p research sessions",
+      "ferrmes -p research sessions"
+    ],
+    [
+      "hermes -p work doctor",
+      "ferrmes -p work doctor"
+    ],
+    [
+      "hermes -p work sessions",
+      "ferrmes -p work sessions"
+    ],
+    [
+      "hermes -p ops doctor",
+      "ferrmes -p ops doctor"
+    ],
+    [
+      "hermes -p ops sessions",
+      "ferrmes -p ops sessions"
+    ],
+    [
+      "Hermes '",
+      "ferrmes '"
+    ],
+    [
+      "Hermes default",
+      "ferrmes default"
+    ],
+    [
+      "Hermes mine",
+      "ferrmes mine"
+    ]
+  ]
+}

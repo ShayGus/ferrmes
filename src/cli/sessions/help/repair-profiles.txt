@@ -1,4 +1,4 @@
-usage: hermes sessions repair-profiles [-h] [--apply] [--json] [--yes]
+usage: ferrmes sessions repair-profiles [-h] [--apply] [--json] [--yes]
                                        [--legacy-main {report,rekey,move}]
 
 Scan every profile's state.db (and the gateway's voice-mode / sessions.json

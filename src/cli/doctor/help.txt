@@ -1,6 +1,6 @@
-usage: hermes doctor [-h] [--fix] [--live] [--ack ADVISORY_ID]
+usage: ferrmes doctor [-h] [--fix] [--live] [--ack ADVISORY_ID]
 
-Diagnose issues with Hermes Agent setup
+Diagnose issues with ferrmes setup
 
 options:
   -h, --help         show this help message and exit
@@ -11,5 +11,5 @@ options:
                      checks. Makes real network calls.
   --ack ADVISORY_ID  Acknowledge a security advisory by ID and exit. After
                      ack, the advisory will no longer trigger startup banners.
-                     Run `hermes doctor` first to see active advisories and
+                     Run `ferrmes doctor` first to see active advisories and
                      their IDs.

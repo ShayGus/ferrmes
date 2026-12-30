@@ -6,7 +6,9 @@ use serde_json::Value;
 use super::kit::{A_MOMENT, Gateway, Model, command, program};
 
 fn answers() -> Value {
-    serde_json::from_str(include_str!("hermes/disk-watchdog.json")).unwrap()
+    super::brand_oracle::apply_json(
+        serde_json::from_str(include_str!("hermes/disk-watchdog.json")).unwrap(),
+    )
 }
 
 // DISK-001 and DISK-003 in ferrmes-7th.25.1: the gateway arms real bytes on its first housekeeping tick.

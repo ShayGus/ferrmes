@@ -288,7 +288,7 @@ pub fn active_profile_line(hermes_home: &Path, default_hermes_root: &Path) -> St
     let profile = profile_name_for_home(hermes_home, default_hermes_root);
     if profile == "default" {
         return format!(
-            "Active Hermes profile: default. Other profiles (if any) live under \
+            "Active ferrmes profile: default. Other profiles (if any) live under \
              {}/profiles/<name>/. Each profile has its own skills/, plugins/, cron/, \
              and memories/ that affect a different session than this one. Do not modify \
              another profile's skills/plugins/cron/memories unless the user explicitly directs you to.",
@@ -296,7 +296,7 @@ pub fn active_profile_line(hermes_home: &Path, default_hermes_root: &Path) -> St
         );
     }
     format!(
-        "Active Hermes profile: {profile}. This session reads and writes {}/. \
+        "Active ferrmes profile: {profile}. This session reads and writes {}/. \
          The default profile's data lives at {root}/skills/, {root}/plugins/, \
          {root}/cron/, {root}/memories/ — those belong to a different session run from a \
          different shell. Do NOT modify another profile's skills/plugins/cron/memories \

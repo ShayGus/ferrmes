@@ -1,7 +1,6 @@
 //! What the person reads when a turn ends without a usual answer (`agent/turn_explainers.py`, `agent/turn_finalizer.py`,
 //! `agent/turn_failure_copy.py`, `agent/turn_tool_tally.py`, and the English texts of `locales/en.yaml`).
 
-use ferrmes_storage::RECOVERY_GUIDE;
 use ferrmes_types::Effect;
 use serde_json::Value;
 
@@ -111,7 +110,7 @@ fn storage_text(facts: &ExitFacts<'_>) -> String {
             return format!("session storage was busy. {CHECK_ACTIONS}");
         }
         ("compression" | "turn_lease", true) => {
-            return format!("Hermes couldn't save this tool round. {CHECK_ACTIONS}");
+            return format!("ferrmes couldn't save this tool round. {CHECK_ACTIONS}");
         }
         (cause, _) => cause_text(cause),
     };
@@ -119,8 +118,7 @@ fn storage_text(facts: &ExitFacts<'_>) -> String {
         .replace("{home}", facts.home)
         .replace("{profile_arg}", facts.profile_option)
         .replace("{db_path}", facts.database)
-        .replace("{backups_dir}", facts.backups)
-        .replace("{recovery_docs}", RECOVERY_GUIDE);
+        .replace("{backups_dir}", facts.backups);
     if facts.tools_may_have_run {
         format!("{text} {CHECK_ACTIONS}")
     } else {
@@ -140,39 +138,39 @@ fn cause_text(cause: &str) -> &'static str {
              up the new session id, then send your message again."
         }
         "turn_lease" => {
-            "the turn was stopped because another Hermes process took over this session. Your reply was not saved — wait \
+            "the turn was stopped because another ferrmes process took over this session. Your reply was not saved — wait \
              for the other process to finish, then send your message again."
         }
         "session_row_missing" => {
-            "this session was deleted from storage while the chat was still open, and Hermes could not recreate it, so \
-             this message was not saved. Send your message again; if it keeps failing, run `hermes \
+            "this session was deleted from storage while the chat was still open, and ferrmes could not recreate it, so \
+             this message was not saved. Send your message again; if it keeps failing, run `ferrmes \
              {profile_arg}doctor`."
         }
         "locked" => {
-            "the turn was stopped because session storage was busy (another Hermes process was writing to the state \
+            "the turn was stopped because session storage was busy (another ferrmes process was writing to the state \
              database). Your message should already be saved — please send it again in a moment."
         }
         "replaced" => {
-            "the session database file was replaced while Hermes was running, so this message was not saved (a copy is \
-             kept in {home}/sessions/). Stop Hermes (`hermes {profile_arg}gateway stop`), run `hermes \
-             {profile_arg}doctor` — not `hermes {profile_arg}doctor --fix`, which would repair the wrong file in place \
+            "the session database file was replaced while ferrmes was running, so this message was not saved (a copy is \
+             kept in {home}/sessions/). Stop ferrmes (`hermes {profile_arg}gateway stop`), run `ferrmes \
+             {profile_arg}doctor` — not `ferrmes {profile_arg}doctor --fix`, which would repair the wrong file in place \
              — then start it again and send your message once more. Advanced recovery steps are in the log."
         }
         "deleted_wal" => {
-            "another Hermes process still holds an old copy of the session database's write-ahead log, so Hermes \
+            "another ferrmes process still holds an old copy of the session database's write-ahead log, so ferrmes \
              stopped writing to keep the file safe and this message was not saved (a copy is kept in {home}/sessions/). \
-             Nothing is lost. Quit every Hermes process on this profile (Desktop app, `hermes {profile_arg}gateway \
-             stop`, dashboard, cron), run `hermes {profile_arg}doctor` — it names any process still holding the log — \
-             then start Hermes again and send your message once more. Do not run `doctor --fix` or delete any state.db \
-             files while they run. Guide: {recovery_docs}"
+             Nothing is lost. Quit every ferrmes process on this profile (Desktop app, `hermes {profile_arg}gateway \
+             stop`, dashboard, cron), run `ferrmes {profile_arg}doctor` — it names any process still holding the log — \
+             then start ferrmes again and send your message once more. Do not run `doctor --fix` or delete any state.db \
+             files while they run."
         }
         "corrupt" => {
             "the turn was stopped because the state database reported structural corruption (the transcript would have \
              been lost on restart). Freeing disk space will not help. Recovery options:\n\
-             1. Run `hermes {profile_arg}doctor --fix`\n\
+             1. Run `ferrmes {profile_arg}doctor --fix`\n\
              2. Stop the gateway, then recover with:\n   \
-             hermes {profile_arg}sessions recover --source {db_path} --inspect-only\n   \
-             (if it reports recoverable) hermes {profile_arg}sessions recover --source {db_path} --output \
+             ferrmes {profile_arg}sessions recover --source {db_path} --inspect-only\n   \
+             (if it reports recoverable) ferrmes {profile_arg}sessions recover --source {db_path} --output \
              recovered-state.db\n   \
              — recovery snapshots the damaged file first; do NOT run `sqlite3 ... \".recover\"` against the live \
              state.db, a vulnerable sqlite3 CLI can corrupt it further\n\
@@ -182,17 +180,17 @@ fn cause_text(cause: &str) -> &'static str {
         "fts_index" => {
             "the turn was stopped because the session search index (FTS5) is corrupt and could not be detached, so this \
              message was not saved. The message store itself is not damaged: do not run recovery tools or restore a \
-             backup. Run `hermes {profile_arg}doctor --fix` (or restart Hermes, which repairs the index on open), then \
+             backup. Run `ferrmes {profile_arg}doctor --fix` (or restart ferrmes, which repairs the index on open), then \
              send your message again."
         }
         "disk" => {
-            "Hermes couldn't save this conversation to disk, so it stopped rather than lose your messages. The disk is \
+            "ferrmes couldn't save this conversation to disk, so it stopped rather than lose your messages. The disk is \
              probably full: free some space (or fix the permissions on {home}/state.db), then send your message again."
         }
         _ => {
-            "Hermes couldn't save this conversation, so it stopped rather than lose your messages. Possible causes: the \
-             drive is out of room, or another Hermes process is holding the database. Close other Hermes windows, run \
-             `hermes {profile_arg}doctor` to check storage, then send your message again."
+            "ferrmes couldn't save this conversation, so it stopped rather than lose your messages. Possible causes: the \
+             drive is out of room, or another ferrmes process is holding the database. Close other ferrmes windows, run \
+             `ferrmes {profile_arg}doctor` to check storage, then send your message again."
         }
     }
 }

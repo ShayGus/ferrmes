@@ -1,4 +1,4 @@
-usage: hermes sessions clean-markers [-h] [--dry-run] [--no-backup]
+usage: ferrmes sessions clean-markers [-h] [--dry-run] [--no-backup]
 
 Before the #78148 fix, a local tool-call template could persist a bare
 bracketed marker (e.g. "[memory]") as an assistant turn's content instead of

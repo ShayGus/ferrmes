@@ -4,6 +4,7 @@
 //! makes the profile home, lets the command connect, opens a chat, sends each message to the model
 //! and returns the answer. README.md lists what is not ported.
 
+pub mod brand;
 mod cli;
 mod gateway;
 mod logging;

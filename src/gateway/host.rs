@@ -59,13 +59,7 @@ const TRY_AGAIN: u8 = 75;
 /// The exit code that asks a supervisor to stop trying.
 const NEVER: u8 = 78;
 
-const BOX: &str = "\
-┌─────────────────────────────────────────────────────────┐
-│           ☤ Hermes Gateway Starting...                 │
-├─────────────────────────────────────────────────────────┤
-│  Messaging platforms + cron scheduler                    │
-│  Press Ctrl+C to stop                                   │
-└─────────────────────────────────────────────────────────┘";
+use crate::brand::{ColorMode, GATEWAY_BOX};
 
 /// What a gateway needs to find the others of this user.
 #[derive(Clone)]
@@ -226,7 +220,7 @@ impl Host {
                     "A gateway is already running (PID {pid}), so your bots are most likely online already.\n  \
                      Check with `hermes gateway status`.\n  \
                      To restart it: `hermes gateway restart`. To stop it: `hermes gateway stop`.\n  \
-                     To replace it from here: `hermes gateway run --replace`."
+                     To replace it from here: `ferrmes gateway run --replace`."
                 )),
                 exit_code: 1,
             });
@@ -254,7 +248,7 @@ impl Host {
                          One gateway per host serves every profile, so there is nothing to start here.\n   \
                          Attach is impossible: PID {pid} published no usable host record\n   \
                          (an older build, or an unwritable lock directory).\n   \
-                         Take the host over:  hermes gateway run --replace\n   \
+                         Take the host over:  ferrmes gateway run --replace\n   \
                          Or stop it first:    hermes gateway stop\n"
                     ),
                     exit_code: 1,
@@ -366,7 +360,13 @@ impl Host {
 }
 
 pub(super) fn banner() {
-    say(&format!("{BOX}\n"));
+    let color = ColorMode::of_stdout();
+    let painted = GATEWAY_BOX
+        .lines()
+        .map(|line| color.paint_primary(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    say(&format!("{painted}\n"));
 }
 
 /// Tells something to the person, on stdout as in Hermes. The gateway also works when nobody reads it.
@@ -510,7 +510,7 @@ impl HostRole {
                  second one (it would double-bind this profile's platforms).\n   \
                  Fold every profile onto the owner:  hermes gateway migrate --multiplex\n   \
                  Or stop the other gateway first, then start this one.\n   \
-                 Or start one anyway (skips the host-lock check):  hermes gateway run --force\n   \
+                 Or start one anyway (skips the host-lock check):  ferrmes gateway run --force\n   \
                  (--replace does not skip this check; it only replaces an owner that serves this profile.)"
             ),
             exit_code: TRY_AGAIN,
@@ -841,8 +841,8 @@ impl FirstGateway {
              Whether it will serve profile '{profile}' is unknown, so starting a second gateway\n   \
              now could double-bind this profile's platforms. Nothing was started; this is a\n   \
              transient state and a service supervisor will retry.\n   \
-             Take the host over (only from the home that launched it):  hermes gateway run --replace\n   \
-             Start anyway:  hermes gateway run --force",
+             Take the host over (only from the home that launched it):  ferrmes gateway run --replace\n   \
+             Start anyway:  ferrmes gateway run --force",
             self.describe()
         )
     }
@@ -854,7 +854,7 @@ impl FirstGateway {
              Exactly one gateway per host serves every profile, so starting a second one\n   \
              would double-bind this profile's platforms.\n   \
              Fold this profile into it:   hermes gateway migrate --multiplex\n   \
-             Or start one anyway:         hermes gateway run --force\n   \
+             Or start one anyway:         ferrmes gateway run --force\n   \
              (--replace only replaces an owner that serves this profile, so it would not take this one over.)",
             self.describe()
         )

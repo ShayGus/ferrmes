@@ -173,7 +173,7 @@ impl Device {
         let transport = offline::Offline;
         let gate = Arc::new(gate::Gate::default());
         let props = DevicePropsOverride::new()
-            .with_os("Hermes Agent")
+            .with_os("ferrmes")
             .with_platform_type(wa::device_props::PlatformType::CHROME);
         let mut builder = Bot::builder()
             .with_backend_arc(store.clone())

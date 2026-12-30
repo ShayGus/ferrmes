@@ -6,7 +6,6 @@ use std::{
 };
 
 use crate::{
-    RECOVERY_GUIDE,
     hermes_format::{path_text, show_path},
     holders::{self, Holder, deleted_path, describe, foreign_holders},
     options::profile_option,
@@ -69,7 +68,7 @@ impl StoreAdmin {
             }
         }
         let mut lines = vec![format!(
-            "Refusing `hermes sessions {command}`: another process is using {}.",
+            "Refusing `ferrmes sessions {command}`: another process is using {}.",
             show_path(shown)
         )];
         lines.extend(files.into_iter().map(|(pid, files)| {
@@ -92,7 +91,6 @@ impl StoreAdmin {
             self.profile_option()
         ));
         lines.push("Override with --force if you accept the risk.".to_owned());
-        lines.push(format!("Recovery guide: {RECOVERY_GUIDE}"));
         lines.join("\n")
     }
 }
@@ -124,7 +122,7 @@ mod tests {
         assert_eq!(
             lines[..3],
             [
-                "Refusing `hermes sessions optimize`: another process is using /x/state.db.",
+                "Refusing `ferrmes sessions optimize`: another process is using /x/state.db.",
                 "  PID 4294967295 (command line unavailable): state.db, state.db-wal",
                 "  cannot prove the database is quiet (holder scan incomplete: uninspectable holder: hermes serve)",
             ]

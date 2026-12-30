@@ -1,4 +1,4 @@
-usage: hermes sessions repair [-h] [--check-only] [--no-backup]
+usage: ferrmes sessions repair [-h] [--check-only] [--no-backup]
 
 Recover a state.db whose schema is malformed (e.g. 'table messages_fts already
 exists'), which makes Desktop/Dashboard show no sessions. A backup is made

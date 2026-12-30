@@ -315,7 +315,7 @@ impl LockProfiles {
         if owner_home.is_some() && owner_home == self.launch {
             return (
                 format!(
-                    "{desc} is still held by another process of this Hermes home{pid}, usually the previous gateway shutting down; retrying until it is released."
+                    "{desc} is still held by another process of this ferrmes home{pid}, usually the previous gateway shutting down; retrying until it is released."
                 ),
                 true,
             );

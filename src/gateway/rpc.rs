@@ -933,6 +933,7 @@ impl Client {
                 "sources": [Source::Cli, Source::Oneshot],
                 "parameters": CREATE_PARAMETERS,
             },
+            "skin": crate::brand::resolve_skin(&identity.home),
         }))?)
     }
 

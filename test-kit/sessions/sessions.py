@@ -231,6 +231,28 @@ def play(name, hermes, config=""):
             time.sleep(0.5)
 
 
+def _apply_brand_decisions(value):
+    path = Path(__file__).resolve().parent.parent.parent / "brand_decisions.json"
+    data = json.loads(path.read_text("utf-8"))
+    assert data["decision"] == "ferrmes-mma.48"
+    replacements = data["replacements"]
+
+    def walk(node):
+        if isinstance(node, str):
+            out = node
+            for hermes, ferrmes in replacements:
+                if hermes in out:
+                    out = out.replace(hermes, ferrmes)
+            return out
+        if isinstance(node, list):
+            return [walk(item) for item in node]
+        if isinstance(node, dict):
+            return {k: walk(v) for k, v in node.items()}
+        return node
+
+    return walk(value)
+
+
 def differences(a, b, limit=40):
     x, y = (json.dumps(v, indent=1, ensure_ascii=False).splitlines() for v in (a, b))
     d = [line[:240] for line in difflib.unified_diff(x, y, "expected", "found", lineterm="", n=1)]
@@ -259,7 +281,11 @@ def main():
             if a.out:
                 Path(a.out).mkdir(parents=True, exist_ok=True)
                 Path(a.out, name + ".json").write_text(json.dumps(got, indent=1, ensure_ascii=False))
-            want = play(name, hermes, config) if a.mode == "record" else json.loads(gold.read_text())
+            want = (
+                play(name, hermes, config)
+                if a.mode == "record"
+                else _apply_brand_decisions(json.loads(gold.read_text()))
+            )
         except (subprocess.TimeoutExpired, OSError) as e:
             return name, [f"{type(e).__name__}: {e}"]
         d = differences(want, got)

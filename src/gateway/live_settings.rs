@@ -475,14 +475,14 @@ fn is_settled(version: Version, now: DateTime<Utc>) -> bool {
 fn warn(home: &Path, problem: &Problem, until_then: UntilThen) {
     let until_then = match until_then {
         UntilThen::Loaded => {
-            "Hermes is running on the settings it loaded before the edit until it is fixed, so recent changes are not \
+            "ferrmes is running on the settings it loaded before the edit until it is fixed, so recent changes are not \
              applied."
         }
         UntilThen::Copy => {
-            "Hermes is running on your last good settings until it is fixed, so recent changes are not applied."
+            "ferrmes is running on your last good settings until it is fixed, so recent changes are not applied."
         }
         UntilThen::Defaults => {
-            "Hermes is running on default settings until it is fixed, so none of your saved settings are applied."
+            "ferrmes is running on default settings until it is fixed, so none of your saved settings are applied."
         }
     };
     let path = home.join("config.yaml");

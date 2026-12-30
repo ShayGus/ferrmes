@@ -1,6 +1,8 @@
 //! Runs the program as the `hermes` command runs it, with a model server that follows a script.
 
 mod agent;
+#[path = "../common/mod.rs"]
+mod brand_oracle;
 mod chats;
 mod disk_watchdog;
 mod hermes;
@@ -1483,4 +1485,53 @@ fn the_path_of_the_home_can_have_a_tilde_and_a_variable() {
         .unwrap();
     assert!(status.success());
     assert!(home.join("gateway_state.json").exists());
+}
+
+/// Intent: Beads ferrmes-tzw.1.1 / ferrmes-mma.48 — `runtime.describe` returns the Forged Rust
+/// ferrmes skin when `display.skin` is default/unset, and honors an explicit user `skins/*.yaml`.
+#[tokio::test]
+async fn runtime_describe_returns_forged_rust_skin_and_honors_user_skin() {
+    let model = Model::start([]).await;
+    let gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    let reply = client.call("runtime.describe", json!({})).await;
+    let skin = &reply["result"]["skin"];
+    assert_eq!(skin["name"], "default");
+    assert_eq!(skin["branding"]["agent_name"], "ferrmes");
+    assert_eq!(
+        skin["branding"]["tagline"],
+        "❖ ferrmes · Autonomous AI agent"
+    );
+    assert_eq!(skin["branding"]["prompt_symbol"], "▸");
+    assert_eq!(skin["tool_prefix"], "│");
+    assert_eq!(skin["help_header"], "❖ ferrmes Commands");
+    assert_eq!(skin["colors"]["banner_title"], "#F06A3E");
+    assert_eq!(skin["light_colors"]["banner_title"], "#B83B18");
+    assert!(skin["banner_logo"].as_str().unwrap().contains("███████╗"));
+    assert!(skin["banner_hero"].as_str().unwrap().contains("26  55.845"));
+    let serialized = serde_json::to_string(skin).unwrap();
+    assert!(!serialized.contains("Hermes"), "skin leaked Hermes");
+    assert!(
+        !serialized.to_ascii_lowercase().contains("nous"),
+        "skin leaked Nous"
+    );
+
+    // Explicit user skin override via config.yaml + skins/<name>.yaml
+    let custom_dir = gateway.home().join("skins");
+    std::fs::create_dir_all(&custom_dir).unwrap();
+    std::fs::write(
+        custom_dir.join("forge-custom.yaml"),
+        "name: forge-custom\ncolors:\n  banner_title: '#112233'\nbranding:\n  agent_name: CustomAgent\n",
+    )
+    .unwrap();
+    let cfg_path = gateway.home().join("config.yaml");
+    let mut cfg = std::fs::read_to_string(&cfg_path).unwrap_or_default();
+    cfg.push_str("\ndisplay:\n  skin: forge-custom\n");
+    std::fs::write(&cfg_path, cfg).unwrap();
+
+    let custom_reply = client.call("runtime.describe", json!({})).await;
+    let custom_skin = &custom_reply["result"]["skin"];
+    assert_eq!(custom_skin["name"], "forge-custom");
+    assert_eq!(custom_skin["colors"]["banner_title"], "#112233");
+    assert_eq!(custom_skin["branding"]["agent_name"], "CustomAgent");
 }

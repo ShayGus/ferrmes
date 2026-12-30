@@ -46,14 +46,42 @@ fn str_field<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).expect("string field")
 }
 
+fn apply_brand_str(text: &str) -> String {
+    #[derive(serde::Deserialize)]
+    struct BrandDecisions {
+        decision: String,
+        replacements: Vec<[String; 2]>,
+    }
+    static DECISIONS: std::sync::LazyLock<BrandDecisions> = std::sync::LazyLock::new(|| {
+        let parsed: BrandDecisions =
+            serde_json::from_str(include_str!("../../../brand_decisions.json"))
+                .expect("valid brand_decisions.json");
+        assert_eq!(parsed.decision, "ferrmes-mma.48");
+        parsed
+    });
+    let mut out = text.to_owned();
+    for [from, to] in &DECISIONS.replacements {
+        if out.contains(from.as_str()) {
+            out = out.replace(from.as_str(), to.as_str());
+        }
+    }
+    out
+}
+
 #[test]
 fn oracle_soul_matches_hermes_v1_0_8() {
     let data = fixture_json("soul.json");
-    assert_eq!(DEFAULT_SOUL_MD, str_field(&data, "default_soul_md"));
+    let hermes_default_soul = str_field(&data, "default_soul_md");
+    assert_eq!(DEFAULT_SOUL_MD, apply_brand_str(hermes_default_soul));
 
     for case in data["legacy_checks"].as_array().expect("legacy_checks") {
         let text = str_field(case, "text");
-        let expected = case["is_legacy"].as_bool().expect("is_legacy");
+        let expected = if text.trim() == hermes_default_soul.trim() {
+            // The unedited Hermes v1.0.8 default SOUL.md upgrades to ferrmes under ferrmes-mma.48.
+            true
+        } else {
+            case["is_legacy"].as_bool().expect("is_legacy")
+        };
         assert_eq!(
             is_legacy_template_soul(text),
             expected,
@@ -695,7 +723,10 @@ fn oracle_env_probe_prompt_size_and_surface_switch_match_hermes_v1_0_8() {
     };
     let switch_note = build_surface_switch_note(stored, "tui", &[], &hint_ctx)
         .expect("switch note should be staged");
-    assert_eq!(switch_note, str_field(&data, "surface_switch_cli_to_tui"));
+    assert_eq!(
+        switch_note,
+        apply_brand_str(str_field(&data, "surface_switch_cli_to_tui"))
+    );
 }
 
 fn make_system_prompt_base(
@@ -803,22 +834,22 @@ fn oracle_all_19_system_prompts_match_hermes_v1_0_8_byte_for_byte() {
         let assembled = build_system_prompt(&input);
         assert_eq!(
             norm(&assembled.tiers.stable),
-            str_field(case, "stable"),
+            apply_brand_str(str_field(case, "stable")),
             "stable tier mismatch for `{name}`"
         );
         assert_eq!(
             norm(&assembled.tiers.context),
-            str_field(case, "context"),
+            apply_brand_str(str_field(case, "context")),
             "context tier mismatch for `{name}`"
         );
         assert_eq!(
             norm(&assembled.tiers.volatile),
-            str_field(case, "volatile"),
+            apply_brand_str(str_field(case, "volatile")),
             "volatile tier mismatch for `{name}`"
         );
         assert_eq!(
             norm(&assembled.full),
-            str_field(case, "full"),
+            apply_brand_str(str_field(case, "full")),
             "full prompt mismatch for `{name}`"
         );
     }
@@ -947,7 +978,7 @@ where
             if let Some(env_in) = &mut i.environment {
                 "docker".clone_into(&mut env_in.terminal_backend);
                 env_in.embedder_hint =
-                    Some("# Hermes runtime environment\nCustom container notes.".to_owned());
+                    Some("# ferrmes runtime environment\nCustom container notes.".to_owned());
             }
             i
         }

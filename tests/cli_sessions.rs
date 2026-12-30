@@ -1,6 +1,9 @@
 //! Runs the commands that check, repair and shrink `state.db` on the files of the cases in `tests/sessions`, and compares
 //! them with what `test-kit/sessions_cli_oracle.py` saw at Hermes: the text, the exit code, the files and their rows.
 
+mod common;
+use common as brand_oracle;
+
 use std::{
     collections::BTreeMap,
     fmt::Write as _,
@@ -599,10 +602,26 @@ fn compare(cases: &str, answers: &str) {
                         continue;
                     }
                     let expected = answers.iter().find(|answer| answer["name"] == case.name);
-                    let expected = expected.expect("Hermes has no answer for this case");
+                    let mut expected = brand_oracle::apply_json(
+                        expected.expect("Hermes has no answer for this case").clone(),
+                    );
+                    // Recovery guide docs URL line removed under ferrmes-mma.48.
+                    if let Some(runs) = expected.get_mut("runs").and_then(Value::as_array_mut) {
+                        for run in runs {
+                            if let Some(lines) = run.get_mut("stdout").and_then(Value::as_array_mut)
+                            {
+                                lines.retain(|line| {
+                                    line.as_str()
+                                        != Some(
+                                            "Recovery guide: https://hermes-agent.nousresearch.com/docs/user-guide/session-storage-recovery",
+                                        )
+                                });
+                            }
+                        }
+                    }
                     let found = answer(case, &moving);
                     let config = Config::new(CompareMode::Strict);
-                    if let Err(text) = assert_json_matches_no_panic(&found, expected, config) {
+                    if let Err(text) = assert_json_matches_no_panic(&found, &expected, config) {
                         differences
                             .lock()
                             .unwrap()

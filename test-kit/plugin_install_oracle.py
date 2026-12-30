@@ -467,6 +467,24 @@ def cases():
     return module.CASES
 
 
+def _brand_replacements():
+    path = Path(__file__).resolve().parent.parent / "brand_decisions.json"
+    data = json.loads(path.read_text("utf-8"))
+    assert data["decision"] == "ferrmes-mma.48"
+    # Only apply CLI wrapper replacements; plugin-library Python output stays Hermes until ported.
+    cli_keys = (
+        "usage: hermes [-h]",
+        "usage: hermes plugins",
+        "hermes: error:",
+        "hermes plugins: ",
+        "native Hermes plugins",
+        "curated Hermes plugin catalog",
+    )
+    pairs = [pair for pair in data["replacements"] if pair[0] in cli_keys]
+    pairs.append(["hermes plugins install: error:", "ferrmes plugins install: error:"])
+    return pairs
+
+
 def difference(case, saved, answer):
     """The lines of ferrmes that are not those of Hermes, after the changes that the case names and explains."""
     if "refused" in case:
@@ -481,6 +499,10 @@ def difference(case, saved, answer):
                 hermes, ferrmes = (json.dumps(part, ensure_ascii=False)[1:-1] for part in (hermes, ferrmes))
                 assert hermes in text, f"{case['name']}: Hermes does not say {hermes!r}"
                 text = text.replace(hermes, ferrmes)
+            for hermes, ferrmes in _brand_replacements():
+                h_esc, f_esc = (json.dumps(part, ensure_ascii=False)[1:-1] for part in (hermes, ferrmes))
+                if h_esc in text:
+                    text = text.replace(h_esc, f_esc)
         lines.append(text.replace("\\n", "\n").splitlines())
     return "\n".join(difflib.unified_diff(*lines, f"{case['name']}: Hermes", "ferrmes", n=1, lineterm=""))
 

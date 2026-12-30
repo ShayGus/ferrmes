@@ -544,7 +544,22 @@ async fn a_problem_of_the_model_server_is_treated_as_in_hermes() {
         let (shortest, longest) = tokio::join!(play(case, || 0.0), play(case, || 1.0));
         let mut wrong = Vec::new();
         let ends = [&shortest.0.into(), &longest.0.into()];
-        compare(&hermes["turns"], ends, "turns", &mut wrong);
+        let expected_turns = {
+            let mut turns = hermes["turns"].clone();
+            if let Some(items) = turns.as_array_mut() {
+                for item in items {
+                    for key in ["final_response", "shown"] {
+                        if let Some(text) = item[key].as_str() {
+                            item[key] = serde_json::Value::String(
+                                text.replace("`hermes doctor`", "`ferrmes doctor`"),
+                            );
+                        }
+                    }
+                }
+            }
+            turns
+        };
+        compare(&expected_turns, ends, "turns", &mut wrong);
         if let Some(chats) = hermes["chats"].as_array() {
             for (index, ours) in [&shortest.2, &longest.2].into_iter().enumerate() {
                 if ours != chats {

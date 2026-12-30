@@ -1,14 +1,14 @@
-usage: hermes plugins [-h]
+usage: ferrmes plugins [-h]
                       {install,search,browse,validate,update,auto-update,autoupdate,adopt,trust-update-url,check-updates,check,remove,rm,uninstall,list,ls,enable,disable,capabilities,idle-tasks,doctor,pack,show,info,config,configure,settings} ...
 
-Install, update, remove, list, or validate native Hermes plugins and portable
+Install, update, remove, list, or validate native ferrmes plugins and portable
 Agent Plugins v1 packages. Portable packages install disabled.
 
 positional arguments:
   {install,search,browse,validate,update,auto-update,autoupdate,adopt,trust-update-url,check-updates,check,remove,rm,uninstall,list,ls,enable,disable,capabilities,idle-tasks,doctor,pack,show,info,config,configure,settings}
     install             Install a plugin from the curated catalog, a Git URL,
                         or owner/repo
-    search              Search the curated Hermes plugin catalog
+    search              Search the curated ferrmes plugin catalog
     browse              List every curated plugin catalog entry
     validate            Validate a plugin directory for catalog admission (CI
                         gate)

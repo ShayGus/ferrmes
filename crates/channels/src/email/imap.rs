@@ -23,7 +23,7 @@ use responses::Responses;
 
 const MAX_HEADERS: usize = 64 * 1024;
 const HEADER_FIELDS: &str = "FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE";
-const ID: &str = r#"("name" "hermes-agent" "version" "1.0.8" "vendor" "NousResearch" "support-email" "noreply@nousresearch.com")"#;
+const ID: &str = r#"("name" "ferrmes" "version" "0.1.0" "vendor" "ferrmes")"#;
 
 struct Inbox {
     responses: Responses,

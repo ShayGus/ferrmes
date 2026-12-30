@@ -1,11 +1,11 @@
 //! Help from Hermes Agent v1.0.8 `hermes_cli/subcommands/webhook.py`.
 //! See `test-kit/HERMES-LICENSE` for the MIT notice.
 
-pub(super) const USAGE: &str = "Usage: hermes webhook {subscribe|list|remove|test|pending|flush}
-Run 'hermes webhook --help' for details.
+pub(super) const USAGE: &str = "Usage: ferrmes webhook {subscribe|list|remove|test|pending|flush}
+Run 'ferrmes webhook --help' for details.
 ";
 
-pub(super) const HELP: &str = "usage: hermes webhook [-h]
+pub(super) const HELP: &str = "usage: ferrmes webhook [-h]
                       {subscribe,add,list,ls,remove,rm,test,pending,flush} ...
 
 Create, list, and remove webhook subscriptions for event-driven agent
@@ -25,7 +25,7 @@ options:
 ";
 
 pub(super) const HELP_SUBSCRIBE: &str =
-    "usage: hermes webhook subscribe [-h] [--prompt PROMPT] [--events EVENTS]
+    "usage: ferrmes webhook subscribe [-h] [--prompt PROMPT] [--events EVENTS]
                                 [--description DESCRIPTION] [--skills SKILLS]
                                 [--deliver DELIVER]
                                 [--deliver-chat-id DELIVER_CHAT_ID]
@@ -93,13 +93,13 @@ options:
                         EVENTS events are waiting (default 20).
 ";
 
-pub(super) const HELP_LIST: &str = "usage: hermes webhook list [-h]
+pub(super) const HELP_LIST: &str = "usage: ferrmes webhook list [-h]
 
 options:
   -h, --help  show this help message and exit
 ";
 
-pub(super) const HELP_REMOVE: &str = "usage: hermes webhook remove [-h] name
+pub(super) const HELP_REMOVE: &str = "usage: ferrmes webhook remove [-h] name
 
 positional arguments:
   name        Subscription name to remove
@@ -108,7 +108,7 @@ options:
   -h, --help  show this help message and exit
 ";
 
-pub(super) const HELP_TEST: &str = "usage: hermes webhook test [-h] [--payload PAYLOAD] name
+pub(super) const HELP_TEST: &str = "usage: ferrmes webhook test [-h] [--payload PAYLOAD] name
 
 positional arguments:
   name               Subscription name to test
@@ -118,7 +118,7 @@ options:
   --payload PAYLOAD  JSON payload to send (default: test payload)
 ";
 
-pub(super) const HELP_PENDING: &str = "usage: hermes webhook pending [-h] name
+pub(super) const HELP_PENDING: &str = "usage: ferrmes webhook pending [-h] name
 
 positional arguments:
   name        Subscription name
@@ -127,7 +127,7 @@ options:
   -h, --help  show this help message and exit
 ";
 
-pub(super) const HELP_FLUSH: &str = "usage: hermes webhook flush [-h] name
+pub(super) const HELP_FLUSH: &str = "usage: ferrmes webhook flush [-h] name
 
 positional arguments:
   name        Subscription name
@@ -199,6 +199,6 @@ pub(super) fn unknown(action: &str) -> String {
         format!("Did you mean: {choices}?\n")
     };
     format!(
-        "hermes webhook: '{action}' is not a \x60hermes webhook\x60 command.\n{hint}Run \x60hermes webhook --help\x60 to see all commands."
+        "ferrmes webhook: '{action}' is not a \x60ferrmes webhook\x60 command.\n{hint}Run \x60ferrmes webhook --help\x60 to see all commands."
     )
 }

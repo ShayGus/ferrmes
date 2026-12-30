@@ -22,8 +22,19 @@ use crate::{
     threats::scan_context_content,
 };
 
-/// Default `SOUL.md` / `DEFAULT_AGENT_IDENTITY` of Hermes Agent v1.0.8 (MIT, see `test-kit/HERMES-LICENSE`).
+/// Default `SOUL.md` / `DEFAULT_AGENT_IDENTITY` of ferrmes (approved under Beads `ferrmes-mma.48`).
 pub const DEFAULT_SOUL_MD: &str = concat!(
+    "You are ferrmes. Be direct: match the length of your reply to the weight of ",
+    "the ask — a one-line question gets a one-line answer, and finished work gets a short report of what ",
+    "changed, what's verified, and what's left, never a replay of the process. No filler (\"Great question,\" ",
+    "\"I'd be happy to\"), no restating the request back, no re-summarizing what you already said, no narrating ",
+    "tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's ",
+    "right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or ",
+    "the stakes demand it, not by default."
+);
+
+/// Legacy Hermes v1.0.8 default `SOUL.md` kept only for automatic in-place upgrade detection.
+const LEGACY_HERMES_DEFAULT_SOUL: &str = concat!(
     "You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of ",
     "the ask — a one-line question gets a one-line answer, and finished work gets a short report of what ",
     "changed, what's verified, and what's left, never a replay of the process. No filler (\"Great question,\" ",
@@ -90,6 +101,8 @@ pub fn is_legacy_template_soul(text: &str) -> bool {
         format!("{SCAFFOLD_HEAD}{SCAFFOLD_EXAMPLES}{SCAFFOLD_TAIL}"),
         format!("{SCAFFOLD_HEAD}{SCAFFOLD_TAIL}"),
         PREVIOUS_DEFAULT_SOUL.to_owned(),
+        LEGACY_HERMES_DEFAULT_SOUL.to_owned(),
+        LEGACY_HERMES_DEFAULT_SOUL.replace('\u{2014}', "--"),
         DEFAULT_SOUL_MD.replace('\u{2014}', "--"),
     ];
     legacy_templates

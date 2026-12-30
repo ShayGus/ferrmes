@@ -1,4 +1,4 @@
-usage: hermes sessions [-h]
+usage: ferrmes sessions [-h]
                        {list,export,delete,prune,archive,optimize,clean-markers,optimize-storage,repair,set-journal-mode,repair-routing,repair-profiles,repair-prompts,refresh-prompts,recover,stats,rename,discard,adopt,pin,unpin,pinned,retitle-skills,browse,import} ...
 
 View and manage the SQLite session store; with no subcommand, pick a recent
@@ -47,7 +47,7 @@ positional arguments:
                         /skill's own text
     browse              Interactive session picker — browse, search, and
                         resume sessions
-    import              Import a Claude Code or Codex CLI session into Hermes
+    import              Import a Claude Code or Codex CLI session into ferrmes
 
 options:
   -h, --help            show this help message and exit

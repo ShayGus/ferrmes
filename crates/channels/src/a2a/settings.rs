@@ -17,7 +17,7 @@ use std::{
 };
 use tracing::warn;
 
-const DEFAULT_DESCRIPTION: &str = "Hermes Agent — a general-purpose agent reachable over A2A.";
+const DEFAULT_DESCRIPTION: &str = "ferrmes — a general-purpose agent reachable over A2A.";
 
 #[derive(Clone)]
 pub(super) struct Agent {
@@ -107,10 +107,10 @@ fn profile_agent(key: &str, item: &Value, root: &Agent) -> Option<Agent> {
         tenant: strip(&field("tenant", slug)).to_owned(),
         profile: profile.to_owned(),
         local,
-        name: field("name", &format!("Hermes {slug}")),
+        name: field("name", &format!("ferrmes {slug}")),
         description: field(
             "description",
-            &format!("Hermes profile '{profile}' exposed over A2A."),
+            &format!("ferrmes profile '{profile}' exposed over A2A."),
         ),
         timeout: root.timeout,
         toolsets,
@@ -363,7 +363,7 @@ impl A2aSettings {
         if !agent.tenant.is_empty() {
             interface["tenant"] = json!(agent.tenant);
         }
-        let org = (self.variable)("A2A_PROVIDER_ORG").unwrap_or_else(|| "Hermes Agent".to_owned());
+        let org = (self.variable)("A2A_PROVIDER_ORG").unwrap_or_else(|| "ferrmes".to_owned());
         let provider = (self.variable)("A2A_PROVIDER_URL").filter(|v| !v.is_empty());
         let mut card = json!({
             "name":agent.name,"description":agent.description,"url":url,"version":"1.0.0",
@@ -394,7 +394,7 @@ fn skills(mut registered: BTreeMap<String, Vec<String>>, configured: &[String]) 
     }
     registered.into_iter().map(|(name,tools)|{
         let tags=std::iter::once(&name).chain(tools.iter().take(10)).collect::<Vec<_>>();
-        json!({"id":format!("toolset.{name}"),"name":name,"description":format!("Hermes '{name}' capabilities"),"tags":tags})
+        json!({"id":format!("toolset.{name}"),"name":name,"description":format!("ferrmes '{name}' capabilities"),"tags":tags})
     }).collect()
 }
 

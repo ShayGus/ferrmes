@@ -75,7 +75,7 @@ impl Plugin {
         let disabled = listed("disabled");
         if (!present || !(enabled || disabled)) && installing(home, name, present).await {
             return format!(
-                "{intro}; another Hermes process is installing plugins right now: retry in a minute, once it finishes"
+                "{intro}; another ferrmes process is installing plugins right now: retry in a minute, once it finishes"
             );
         }
         if !present {
