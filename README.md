@@ -39,6 +39,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 - `hermes -z "question"`, `hermes chat -q "question"` and a typed `hermes chat`, with the answer as it comes and Ctrl-C to stop it.
 - The tools `read_file`, `write_file`, `patch`, `search_files` and `terminal`. The model gets the results and goes on until it has an answer. The command shows each call as it runs. See [the tools and their permissions](#the-tools-and-their-permissions).
 - The system text of Hermes, with `SOUL.md`, the rules of the project such as `AGENTS.md`, facts about the folder and the computer, and `agent.system_prompt`. It stays the same for a chat, also after a restart.
+- The rules in the folders below, also as in Hermes. The first call of a tool that touches such a folder brings its `AGENTS.md`, `CLAUDE.md` or `.cursorrules` with the result. The person does not see this text.
 - `--toolsets`, `agent.disabled_toolsets` and `platform_toolsets`, for the tools that ferrmes has.
 - The commands `/approve`, `/deny`, `/yolo`, `/approvals`, `/personality` and `/context` in a chat, also in a typed `hermes chat`. The gateway refuses the other commands that Hermes runs in the gateway.
 - `ferrmes prompt-size` tells how many tokens the start of each request has, like `hermes prompt-size`.

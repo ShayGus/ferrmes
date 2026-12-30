@@ -1207,23 +1207,27 @@ pub fn toolguard_note(decision: &ToolGuardrailDecision) -> String {
 /// Appends `note` as its own paragraph to a [`ToolOutput`] (mutating multimodal text part cleanly).
 #[must_use]
 pub fn append_tool_result_note(output: ToolOutput, note: &str) -> ToolOutput {
+    append_text(output, &format!("\n\n{note}"))
+}
+
+/// Appends `text` as it is, for a result with pictures to its first text part and to its summary.
+pub(crate) fn append_text(output: ToolOutput, text: &str) -> ToolOutput {
     match output {
-        ToolOutput::Text(text) => ToolOutput::Text(format!("{text}\n\n{note}")),
+        ToolOutput::Text(mut before) => {
+            before.push_str(text);
+            ToolOutput::Text(before)
+        }
         ToolOutput::Multimodal {
             mut content,
             mut text_summary,
         } => {
-            let paragraph = format!("\n\n{note}");
             let mut appended = false;
             for part in &mut content {
                 if let Some(obj) = part.as_object_mut()
                     && obj.get("type").and_then(Value::as_str) == Some("text")
                 {
                     let prev = obj.get("text").map_or_default(python_str);
-                    obj.insert(
-                        "text".to_owned(),
-                        Value::String(format!("{prev}{paragraph}")),
-                    );
+                    obj.insert("text".to_owned(), Value::String(format!("{prev}{text}")));
                     appended = true;
                     break;
                 }
@@ -1231,11 +1235,11 @@ pub fn append_tool_result_note(output: ToolOutput, note: &str) -> ToolOutput {
             if !appended {
                 let mut part = Map::new();
                 part.insert("type".to_owned(), Value::String("text".to_owned()));
-                part.insert("text".to_owned(), Value::String(paragraph.clone()));
+                part.insert("text".to_owned(), Value::String(text.to_owned()));
                 content.insert(0, Value::Object(part));
             }
             if !text_summary.is_empty() {
-                text_summary.push_str(&paragraph);
+                text_summary.push_str(text);
             }
             ToolOutput::Multimodal {
                 content,

@@ -1439,6 +1439,8 @@ name = "ferrmes-prompt"
 version = "0.1.0"
 dependencies = [
  "fancy-regex",
+ "ferrmes-approval",
+ "ferrmes-tools",
  "ferrmes-types",
  "ferrmes-yaml",
  "indexmap",

@@ -279,6 +279,10 @@ pub enum PictureSupport {
 /// Finds texts that attack the model, and gives their ids (`scan_for_threats` with the scope `context`).
 pub type ThreatScan = Arc<dyn Fn(&str) -> Vec<String> + Send + Sync>;
 
+/// Finds the rules of the project that belong to a call, by the name of its tool and its arguments as the model wrote them.
+/// The text goes behind the result of the call. It reads files, and it gives the rules of a folder only once.
+pub type FolderRules = Arc<dyn Fn(&str, &JsonObject) -> Option<String> + Send + Sync>;
+
 /// Runtime context passed into every [`ToolHandler::execute`](crate::traits::ToolHandler::execute) call.
 #[derive(Clone)]
 pub struct ToolContext {
@@ -300,6 +304,8 @@ pub struct ToolContext {
     pub archives: Archives,
     /// Without it, no output of an untrusted source is reported as a risk.
     pub threat_scan: Option<ThreatScan>,
+    /// Without it, the model gets no rules of the folders that its calls touch.
+    pub folder_rules: Option<FolderRules>,
     pub failed_edits: FailedEdits,
     pub interrupt: Interrupt,
     pub yields: YieldRequests,
@@ -346,6 +352,7 @@ impl ToolContext {
             redactor: Arc::new(Redactor::new(true)),
             secrets: Arc::new(KnownSecrets::new()),
             threat_scan: None,
+            folder_rules: None,
             failed_edits: FailedEdits::default(),
             interrupt: Interrupt::new(),
             yields: YieldRequests::default(),

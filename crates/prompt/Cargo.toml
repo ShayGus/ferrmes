@@ -11,6 +11,10 @@ workspace = true
 
 [dependencies]
 fancy-regex.workspace = true
+# Python's `shlex` and `os.path`, for the paths in the calls of tools.
+ferrmes-approval.workspace = true
+# The folders that a search and the project rules leave out.
+ferrmes-tools.workspace = true
 ferrmes-types.workspace = true
 ferrmes-yaml.workspace = true
 indexmap.workspace = true

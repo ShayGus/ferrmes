@@ -341,5 +341,24 @@
    "replies": [
      {"text": "I remove it.", "calls": [["terminal", "{\"command\": \"rm -rf a\"}"]]},
      {"text": "end"}],
-   "do": [{"ask": "go"}, {"wait_for": "approval.request"}, {"restart": "KILL"}, {"ask": "more"}, {"waiting": true}, {"close": "cli_close"}, {"resume": true}]}
+   "do": [{"ask": "go"}, {"wait_for": "approval.request"}, {"restart": "KILL"}, {"ask": "more"}, {"waiting": true}, {"close": "cli_close"}, {"resume": true}]},
+  {"name": "rules in folders below the work folder",
+   "files": {"work/a.txt": "one\n", "work/sub/AGENTS.md": "Sub rule.\n", "work/sub/deep/x.txt": "1\n", "work/lib/CLAUDE.md": "Lib rule.\n", "work/lib/y.txt": "2\n"},
+   "replies": [
+     {"text": null, "calls": [["read_file", "{\"path\": \"sub/deep/x.txt\"}"]]},
+     {"text": null, "calls": [["terminal", "{\"command\": \"cat lib/y.txt\"}"]]},
+     {"text": null, "calls": [["write_file", "{\"path\": \"sub/new.txt\", \"content\": \"n\\n\"}"]]},
+     {"text": "I know both rules."}],
+   "do": [{"ask": "Look around"}, {"until_done": true}, {"result": true}]},
+  {"name": "rules of a folder come once, and again after a restart",
+   "config": {"approvals": {"mode": "manual"}},
+   "files": {"work/sub/AGENTS.md": "Sub rule.\n", "work/sub/x.txt": "1\n"},
+   "replies": [
+     {"text": null, "calls": [["read_file", "{\"path\": \"sub/x.txt\"}"]]},
+     {"text": "One."},
+     {"text": null, "calls": [["terminal", "{\"command\": \"cat sub/x.txt\"}"]]},
+     {"text": "Still one."},
+     {"text": null, "calls": [["terminal", "{\"command\": \"cat sub/x.txt\"}"]]},
+     {"text": "One again."}],
+   "do": [{"ask": "What is in x?"}, {"until_done": true}, {"ask": "And now?"}, {"until_done": true}, {"restart": "INT"}, {"ask": "And now?"}, {"until_done": true}]}
 ]

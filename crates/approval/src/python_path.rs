@@ -50,7 +50,8 @@ fn named_home(_name: &str) -> Option<String> {
 }
 
 /// `os.path.expanduser`, where `home` is the home of the process.
-pub(crate) fn expanduser(path: &str, home: &str, os_family: OsFamily) -> String {
+#[must_use]
+pub fn expanduser(path: &str, home: &str, os_family: OsFamily) -> String {
     let Some(rest) = path.strip_prefix('~') else {
         return path.to_owned();
     };
@@ -132,7 +133,8 @@ pub(crate) fn dirname(path: &str, os_family: OsFamily) -> &str {
 }
 
 /// `str(Path(path))`: the path without `.` and double separators.
-pub(crate) fn clean(path: &str, os_family: OsFamily) -> String {
+#[must_use]
+pub fn clean(path: &str, os_family: OsFamily) -> String {
     let windows = os_family == OsFamily::Windows;
     let (drive, rest) = path.split_at(if windows { drive_len(path) } else { 0 });
     let names = rest.trim_start_matches(separators(os_family));
@@ -206,7 +208,8 @@ enum Part {
 
 /// `os.path.realpath`, where `cwd` is the folder that a relative path starts at. A part of the path that does not exist
 /// stays as it is.
-pub(crate) fn realpath(path: &str, cwd: &str, os_family: OsFamily) -> String {
+#[must_use]
+pub fn realpath(path: &str, cwd: &str, os_family: OsFamily) -> String {
     if cfg!(windows) || os_family == OsFamily::Windows {
         return windows_realpath(path, cwd);
     }

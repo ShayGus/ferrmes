@@ -18,7 +18,7 @@ use serde::Serialize;
 use unicase::UniCase;
 
 use crate::{
-    threats::{ThreatScope, scan_context_content, scan_for_threats},
+    threats::{ThreatScope, py_strip, scan_context_content, scan_for_threats},
     tokens::{CHARS_PER_TOKEN, estimate_tokens_rough, format_commas, python_json_dumps},
 };
 
@@ -185,8 +185,11 @@ fn read_file_with_timeout_inner(
         let outcome = if let Some(custom) = reader {
             custom.read_text(&path_owned)
         } else {
-            fs::read_to_string(&path_owned)
-                .map(|raw| raw.strip_prefix('\u{feff}').unwrap_or(&raw).to_owned())
+            fs::read_to_string(&path_owned).map(|raw| {
+                let text = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
+                // The text mode of Python knows the ends of lines of all systems.
+                text.replace("\r\n", "\n").replace('\r', "\n")
+            })
         };
         drop(tx.send(outcome));
     })?;
@@ -618,10 +621,9 @@ pub fn is_read_blocked_path(raw_path: &Path, resolved: &Path, hermes_dirs: &[Pat
 /// or when `$HOME` cannot be determined; otherwise returns `anchor`.
 #[must_use]
 pub fn containment_root(anchor: &Path, directory: &Path, user_home: Option<&Path>) -> PathBuf {
-    let wide = match user_home.and_then(|h| fs::canonicalize(h).ok()) {
-        Some(home) => home.starts_with(anchor),
-        None => true,
-    };
+    // `Path.resolve` leaves a path as it is where nothing exists.
+    let resolve = |home: &Path| fs::canonicalize(home).unwrap_or_else(|_| home.to_owned());
+    let wide = user_home.is_none_or(|home| resolve(home).starts_with(anchor));
     if wide {
         directory.to_path_buf()
     } else {
@@ -800,7 +802,7 @@ fn read_context_file(
         .read_timeout
         .unwrap_or_else(|| Duration::from_secs_f64(DEFAULT_READ_TIMEOUT_SECS));
     match read_text_with_arc_timeout(&read_target, timeout, reader) {
-        Ok(Some(text)) => Some(text.trim().to_owned()),
+        Ok(Some(text)) => Some(py_strip(&text).to_owned()),
         Ok(None) => Some(String::new()),
         Err(err) => {
             tracing::debug!(

@@ -6,7 +6,7 @@
 //! `hermes_cli/prompt_size.py`, `agent/prompt_builder.py`, `agent/system_prompt.py`,
 //! `agent/environment_probe.py`, `agent/prompt_refresh.py`, `agent/surface_switch.py`,
 //! `agent/context_file_sources.py`, `agent/context_breakdown.py`, `agent/coding_context.py`,
-//! and `approval/threat_patterns.py`.
+//! `agent/subdirectory_hints.py`, and `approval/threat_patterns.py`.
 
 pub mod coding_context;
 pub mod context_command;
@@ -20,6 +20,7 @@ pub mod prompt_size;
 pub mod refresh;
 pub mod settings_file;
 pub mod soul;
+pub mod subdirectory_hints;
 pub mod system_prompt;
 pub mod threats;
 pub mod tokens;
@@ -92,6 +93,7 @@ pub use soul::{
     DEFAULT_AGENT_IDENTITY, DEFAULT_SOUL_MD, LoadedSoul, ensure_default_soul_md,
     is_legacy_template_soul, is_soul_user_authored, load_soul_md, strip_legacy_protocol,
 };
+pub use subdirectory_hints::SubdirectoryHints;
 pub use system_prompt::{
     AssembledPrompt, PromptBuildInput, PromptTiers, active_profile_line, build_system_prompt,
     build_system_prompt_with_reader, format_zone_bits, parse_session_id_timestamp,

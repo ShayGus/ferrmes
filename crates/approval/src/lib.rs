@@ -16,7 +16,7 @@ mod homes;
 pub mod pending;
 pub mod prompt;
 pub mod provenance;
-mod python_path;
+pub mod python_path;
 mod re;
 pub mod smart;
 pub mod threat_patterns;

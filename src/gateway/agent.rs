@@ -21,13 +21,14 @@ use std::{
 use ferrmes_approval::ApprovalState;
 use ferrmes_file_tools::{FileToolSettings, FileTools};
 use ferrmes_prompt::{
-    EnvironmentProbeCache, SessionPromptCache, StoredSessionPrompt, ensure_default_soul_md,
+    EnvironmentProbeCache, SessionPromptCache, StoredSessionPrompt, SubdirectoryHints,
+    ensure_default_soul_md,
 };
 use ferrmes_redact::Redactor;
 use ferrmes_terminal_tool::TerminalTool;
 use ferrmes_tools::{
-    FinalAnswerRules, FinalAnswerSettings, RegistryError, SchemaContext, ToolRegistry, WorkingDir,
-    get_tool_definitions,
+    FinalAnswerRules, FinalAnswerSettings, FolderRules, RegistryError, SchemaContext, ToolRegistry,
+    WorkingDir, get_tool_definitions,
 };
 use ferrmes_types::{SessionId as SavedId, Timestamp};
 use ferrmes_yaml::Yaml;
@@ -190,6 +191,8 @@ struct Ready {
     part: Option<SavedId>,
     prompt: SessionPromptCache,
     tools: Arc<[Value]>,
+    /// The rules in the folders below the work folder. As in Hermes, a chat that is opened again begins without any.
+    folder_rules: Option<Arc<Mutex<SubdirectoryHints>>>,
     /// What the file does not have yet.
     unsaved: ToSave,
 }
@@ -349,6 +352,7 @@ impl ChatAgent {
                 part: Some(before.part.clone()),
                 prompt: SessionPromptCache::new(),
                 tools,
+                folder_rules: Some(self.new_folder_rules()),
                 unsaved: ToSave { prompt: None, pin },
             };
         }
@@ -494,6 +498,23 @@ impl ChatAgent {
         tools.append(&mut fresh);
         let new_pin = (!is_same_program || tools != pinned).then(|| pin_of(&tools));
         (tools.into(), new_pin)
+    }
+
+    fn new_folder_rules(&self) -> Arc<Mutex<SubdirectoryHints>> {
+        let folder = self.cwd.clone().or_else(|| env::current_dir().ok());
+        let options = self.agent.rule_options(&self.agent.settings());
+        let rules = SubdirectoryHints::new(&folder.unwrap_or_default(), &options);
+        Arc::new(Mutex::new(rules))
+    }
+
+    /// Finds the rules of the folders that a call touches. This part of the chat gets those of a folder once.
+    fn folder_rules(&self, settings: &Yaml) -> Option<FolderRules> {
+        let rules = self.ready().folder_rules.clone()?;
+        let options = self.agent.rule_options(settings);
+        Some(Arc::new(move |tool, args| {
+            let mut rules = rules.lock().unwrap_or_else(PoisonError::into_inner);
+            rules.check_tool_call(tool, args, &options)
+        }))
     }
 
     fn ready(&self) -> std::sync::MutexGuard<'_, Ready> {

@@ -541,8 +541,14 @@ fn is_py_word_char(ch: char) -> bool {
     ch.is_alphanumeric() || ch == '_'
 }
 
-fn is_py_ws_char(ch: char) -> bool {
+/// `str.isspace` for one letter.
+pub(crate) fn is_py_ws_char(ch: char) -> bool {
     ch.is_whitespace() || matches!(ch, '\u{001c}'..='\u{001f}')
+}
+
+/// `str.strip`
+pub(crate) fn py_strip(text: &str) -> &str {
+    text.trim_matches(is_py_ws_char)
 }
 
 fn is_forget_word_char(ch: char) -> bool {

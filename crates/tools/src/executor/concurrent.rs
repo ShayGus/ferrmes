@@ -40,6 +40,8 @@ enum SlotState {
     Ended(Ended),
     Committed {
         result: Box<ExecutedToolResult>,
+        /// The rules of folders at the end of the text for the model.
+        rules: Option<String>,
         /// Saved before the guardrails read it.
         is_held: bool,
     },
@@ -341,9 +343,10 @@ impl Group<'_, '_> {
             log_error(&call.name, ended.duration.as_secs_f64(), &shown);
         }
         let place = if is_held { " (ahead)" } else { "" };
-        let result = self.batch.commit(call, ended, place).await;
+        let (result, rules) = self.batch.commit(call, ended, place).await;
         self.slots[index].state = SlotState::Committed {
             result: Box::new(result),
+            rules,
             is_held: is_held && has_answer,
         };
         if !is_held && self.batch.save_error.is_none() {
@@ -354,10 +357,15 @@ impl Group<'_, '_> {
     /// Lets the guardrails read the held results whose earlier calls are all there (`_drain`).
     async fn read_held(&mut self) {
         while let Some(slot) = self.slots.get_mut(self.next)
-            && let SlotState::Committed { result, is_held } = &mut slot.state
+            && let SlotState::Committed {
+                result,
+                rules,
+                is_held,
+            } = &mut slot.state
         {
             if std::mem::take(is_held) && !result.blocked {
-                self.batch.observe_saved(&slot.call, result).await;
+                let rules = rules.as_deref();
+                self.batch.observe_saved(&slot.call, result, rules).await;
             }
             self.next += 1;
         }
@@ -400,7 +408,12 @@ impl Group<'_, '_> {
 
 impl Batch<'_> {
     /// The guardrails read a saved result. A note of them goes into the saved row (`_join`).
-    async fn observe_saved(&mut self, call: &Call, result: &mut ExecutedToolResult) {
+    async fn observe_saved(
+        &mut self,
+        call: &Call,
+        result: &mut ExecutedToolResult,
+        rules: Option<&str>,
+    ) {
         let before = &result.display_output;
         let observed = self.observe(call, before.clone(), result.is_error);
         if observed == *before {
@@ -409,7 +422,7 @@ impl Batch<'_> {
         // The saved row names the first archive. If the row cannot change, that file must still have its text.
         let id = format!("{}_observed_{}", call.id, Uuid::new_v4().simple());
         let (_, output) = self.archive(&call.name, &id, observed).await;
-        let (output, _) = self.for_model(&call.name, output);
+        let (output, _) = self.for_model(&call.name, output, rules);
         if output == result.output {
             return;
         }

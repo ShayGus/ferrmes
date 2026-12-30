@@ -26,6 +26,7 @@ without one.
     "guardrails"  the section `tool_loop_guardrails` of the settings
     "budget"      the limits for long results
     "sequential_timeout", "concurrent_timeout"    in seconds
+    "rules"       the rules of folders, by an argument of the calls there. The first of these calls brings them.
 
 The cases follow the tests of Hermes (MIT, see HERMES-LICENSE).
 """
@@ -152,6 +153,15 @@ def built_in(work):
                               closure=(types.CellType(work),))
 
 
+def folder_rules(rules):
+    left = dict(rules)
+
+    def check_tool_call(_name, args):
+        return next((left.pop(value) for value in args.values() if isinstance(value, str) and value in left), None)
+
+    return check_tool_call
+
+
 @contextlib.contextmanager
 def world(case, home):
     """An agent with an own home, whose tools do what the case says."""
@@ -172,6 +182,7 @@ def world(case, home):
     agent.valid_tool_names = set(case.get("offered", [tool["name"] for tool in case["tools"]]))
     agent._tool_guardrails = ToolCallGuardrailController(ToolCallGuardrailConfig.from_mapping(case.get("guardrails")))
     agent._dispatch_delegate_task = tools.work
+    agent._subdirectory_hints = types.SimpleNamespace(check_tool_call=folder_rules(case.get("rules", {})))
     agent.tool_start_callback, agent.tool_complete_callback = tools.on_start, tools.on_complete
     agent.tool_progress_callback = tools.on_progress
     pictures = case.get("pictures")

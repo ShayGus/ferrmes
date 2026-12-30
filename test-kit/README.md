@@ -185,6 +185,14 @@ oracle context crates/prompt/tests/hermes/context_command.json > context.json  #
 oracle personality crates/prompt/tests/hermes/personality_command.json > personality.json  # then move it there
 ```
 
+`subdirectory_hints_oracle.py` asks Hermes which rules of the folders below the work folder come with the result of a call. Each case has files in a folder of its own and calls of tools. The cases and the answers are in `crates/prompt/tests/hermes/subdirectory_hints.json`, and the script explains their fields at its top. To add a case, write it without `answers`. From the repository root:
+
+```sh
+FILE=crates/prompt/tests/hermes/subdirectory_hints.json
+test-kit/venv/bin/python -B test-kit/subdirectory_hints_oracle.py test-kit/hermes "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
 `optimize_space_oracle.py` records what `hermes sessions optimize-storage` says about the free disk. The sizes of the file and of the free disk are numbers in the script, so the answers do not depend on the disk of the computer. A Rust test in `src/cli/sessions/optimize.rs` compares with them. From the repository root:
 
 ```sh
@@ -451,7 +459,7 @@ Six scripts ask Hermes what is right for `crates/tools`. The cases and the answe
 | `tools_schema_oracle.py` | `arg_coercion`, `arg_validation`, `schema_sanitizer`, `tool_schemas`, `toolsets_and_validation` | Toolsets, tool schemas, and the check of arguments |
 | `tools_calls_oracle.py` | `calls_and_repair`, `results_and_limits`, `browser_input` | Repair of calls, long results, errors, and texts typed into a browser |
 | `tools_rounds_oracle.py` | `guardrails`, `batch_planning`, `replay`, `saved_chats` | Guards against loops, calls at the same time, and saved chats |
-| `tools_batch_oracle.py` | `tool_rounds` | The real agent with a real `state.db`. Only the work of the tools is made up |
+| `tools_batch_oracle.py` | `tool_rounds` | The real agent with a real `state.db`. Only the work of the tools and the rules of folders are made up |
 | `tools_final_answer_oracle.py` | `final_answer` | What ends a turn that has tools: answers that are none, texts about the end, and the limit of requests |
 | `tools_display_oracle.py` | `display` | What a person sees of a call: its short text, the changes in a file and their colors |
 

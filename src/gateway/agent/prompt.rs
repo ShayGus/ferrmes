@@ -4,8 +4,8 @@ use std::{collections::HashSet, env, path::PathBuf};
 
 use ferrmes_prompt::{
     CodingContextMode, ContextLoadOptions, EnvironmentHintsInput, ModelGate, PromptBuildInput,
-    parse_coding_instructions, parse_platform_hint_overrides, resolve_embedder_environment_hint,
-    resolve_ephemeral_system_prompt_with_env,
+    credential_store_dirs, parse_coding_instructions, parse_platform_hint_overrides,
+    resolve_embedder_environment_hint, resolve_ephemeral_system_prompt_with_env,
 };
 use ferrmes_yaml::Yaml;
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
@@ -99,10 +99,19 @@ impl Agent {
         input.coding_context_mode = CodingContextMode::from_config(settings);
         input.coding_instructions = parse_coding_instructions(settings);
         input.platform_hint_overrides = parse_platform_hint_overrides(settings);
-        input.context_options = ContextLoadOptions::from_config(settings);
+        input.context_options = self.rule_options(facts.settings);
         input.context_cwd.clone_from(&facts.cwd);
         input.coding_cwd = facts.cwd;
         input
+    }
+
+    /// How the files with the rules of a project are read.
+    pub(super) fn rule_options(&self, settings: &Yaml) -> ContextLoadOptions {
+        ContextLoadOptions {
+            user_home: env::home_dir(),
+            hermes_credential_dirs: credential_store_dirs(&self.home, &self.root),
+            ..ContextLoadOptions::from_config(Some(settings))
+        }
     }
 
     /// Where the commands of the model run.

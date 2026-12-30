@@ -26,6 +26,7 @@ pub mod replay;
 pub mod results;
 pub mod schema_sanitizer;
 pub mod schemas;
+pub mod search_policy;
 pub mod spill_safety;
 pub mod spillover;
 pub mod toolset_validation;
@@ -56,8 +57,8 @@ pub use calls::{
     uniquify_tool_call_ids, validate_tool_calls,
 };
 pub use context::{
-    ActiveModel, ApprovalMode, CallIds, Interrupt, PictureSupport, ThreatScan, ToolContext,
-    WorkingDir, YieldRequests,
+    ActiveModel, ApprovalMode, CallIds, FolderRules, Interrupt, PictureSupport, ThreatScan,
+    ToolContext, WorkingDir, YieldRequests,
 };
 pub use events::{
     ChannelEventSink, CompletedView, NoopEventSink, OutputRisk, RecordingEventSink, RiskLevel,
@@ -110,6 +111,7 @@ pub use schema_sanitizer::{
 pub use schemas::{
     SchemaContext, ToolDefinitionsCache, apply_dynamic_schemas, get_tool_definitions,
 };
+pub use search_policy::SEARCH_PRUNE_DIR_NAMES;
 pub use spillover::Archives;
 pub use toolset_validation::{
     PLATFORMS, ToolsetFacts, is_known_platform_bundle, parse_platform_toolsets_value,

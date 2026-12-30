@@ -44,7 +44,7 @@ use crate::{
     },
     context::{ActiveModel, PictureSupport, ToolContext},
     events::{OutputRisk, RiskLevel, ToolLifecycleEvent},
-    guardrails::{ToolCallGuardrailController, toolguard_synthetic_result},
+    guardrails::{ToolCallGuardrailController, append_text, toolguard_synthetic_result},
     json_fmt::{python_json, python_str},
     persistence::{ChatLog, tool_result_row},
     registry::{ToolRegistry, answer_of_handler},
@@ -581,7 +581,7 @@ impl Batch<'_> {
                 &call.name
             };
             let display_output = ToolOutput::Text(text(name, &why));
-            let (output, _) = self.for_model(name, display_output.clone());
+            let (output, _) = self.for_model(name, display_output.clone(), None);
             let effect = Some(Effect::Nothing);
             let id = call.pairing_id();
             let saved = self.save(&id, name, &output, effect.clone(), stage).await;
@@ -605,7 +605,7 @@ impl Batch<'_> {
 
     async fn refuse_arguments(&mut self, call: Call, error: String) {
         let display_output = ToolOutput::Text(error);
-        let (output, _) = self.for_model(&call.name, display_output.clone());
+        let (output, _) = self.for_model(&call.name, display_output.clone(), None);
         let stage = "invalid tool arguments";
         let saved = self.save(&call.id, &call.name, &output, None, stage).await;
         self.results.push(ExecutedToolResult {
@@ -708,7 +708,7 @@ impl Batch<'_> {
         } else {
             info!(target: "agent.tool_executor", "tool {name} completed ({duration:.2}s, {length} chars)");
         }
-        let result = self.commit(call, ended, "").await;
+        let (result, _) = self.commit(call, ended, "").await;
         self.results.push(result);
     }
 
@@ -740,14 +740,26 @@ impl Batch<'_> {
         blocking(move || edits.note(&tool, &args, &output, is_error, &folder)).await;
     }
 
-    /// Saves the result of a call. If that works, the surfaces learn about it.
-    async fn commit(&mut self, call: Call, ended: Ended, place: &str) -> ExecutedToolResult {
-        let Call { id, name, args, .. } = call;
+    /// Saves the result of a call. If that works, the surfaces learn about it. It also gives the rules of folders that the
+    /// call brought: they are only in the text for the model.
+    async fn commit(
+        &mut self,
+        call: Call,
+        ended: Ended,
+        place: &str,
+    ) -> (ExecutedToolResult, Option<String>) {
+        let Call {
+            id,
+            name,
+            args,
+            exact_args,
+        } = call;
         let (display_output, output) = self.archive(&name, &id, ended.output).await;
         if let Some(path) = archive_path(&output) {
             self.guardrails.record_persisted_result(&id, &path);
         }
-        let (output, risk) = self.for_model(&name, output);
+        let rules = self.folder_rules(&name, exact_args).await;
+        let (output, risk) = self.for_model(&name, output, rules.as_deref());
         let stage = format!("tool result{place}");
         let effect = ended.effect.clone();
         let saved = self.save(&id, &name, &output, effect, &stage).await;
@@ -766,7 +778,14 @@ impl Batch<'_> {
         if saved {
             self.announce(&result, risk).await;
         }
-        result
+        (result, rules)
+    }
+
+    /// The rules of the folders that a call touched for the first time, also if it failed or never ran
+    /// (`check_tool_call`). A call without readable arguments touches none.
+    async fn folder_rules(&self, name: &str, args: Option<Arc<JsonObject>>) -> Option<String> {
+        let (find, name, args) = (self.ctx.folder_rules.clone()?, name.to_owned(), args?);
+        blocking(move || find(&name, &args)).await
     }
 
     /// Moves a long text into the archive of the chat. Gives the output as it was, and the one with only the start of
@@ -783,9 +802,18 @@ impl Batch<'_> {
         .await
     }
 
-    /// Leaves out pictures that the model cannot read, hides the known keys, and marks the output of a source that
-    /// nobody trusts.
-    fn for_model(&self, name: &str, output: ToolOutput) -> (ToolOutput, Option<OutputRisk>) {
+    /// Adds the rules of folders, leaves out pictures that the model cannot read, hides the known keys, and marks the output
+    /// of a source that nobody trusts.
+    fn for_model(
+        &self,
+        name: &str,
+        output: ToolOutput,
+        rules: Option<&str>,
+    ) -> (ToolOutput, Option<OutputRisk>) {
+        let output = match rules {
+            Some(rules) => append_text(output, rules),
+            None => output,
+        };
         let output = readable_for(&self.ctx.model, name, output);
         let output = hide_known_secrets(output, &self.ctx.secrets);
         let scan = self.ctx.threat_scan.as_ref();

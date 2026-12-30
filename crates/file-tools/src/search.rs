@@ -3,6 +3,7 @@
 
 use std::{collections::HashMap, fs, os::unix::fs::MetadataExt, sync::LazyLock, time::Duration};
 
+use ferrmes_tools::SEARCH_PRUNE_DIR_NAMES;
 use regex::Regex;
 
 use crate::{
@@ -31,48 +32,6 @@ static RIPGREP_VERSION: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
-/// `SEARCH_PRUNE_DIR_NAMES` (`agent/search_policy.py`), in the order of the call: the folders with nothing that a person
-/// wrote. A look at the hidden files leaves them out.
-const HEAVY_FOLDERS: &[&str] = &[
-    ".Trash",
-    ".archive",
-    ".backups",
-    ".cache",
-    ".git",
-    ".gradle",
-    ".hg",
-    ".m2",
-    ".mypy_cache",
-    ".next",
-    ".nox",
-    ".npm",
-    ".nuget",
-    ".nuxt",
-    ".parcel-cache",
-    ".pnpm-store",
-    ".pytest_cache",
-    ".ruff_cache",
-    ".svelte-kit",
-    ".svn",
-    ".tox",
-    ".turbo",
-    ".venv",
-    ".yarn",
-    "__pycache__",
-    "backup",
-    "backups",
-    "build",
-    "coverage",
-    "dist",
-    "dist-packages",
-    "node_modules",
-    "out",
-    "site-packages",
-    "target",
-    "third_party",
-    "vendor",
-    "venv",
-];
 /// So many long lines of an answer show the text around their match, and not their start.
 const WINDOWS: usize = 20;
 /// The characters on each side of a match.
@@ -916,7 +875,7 @@ fn fetched(page: Page, has_context: bool) -> usize {
 
 /// The globs that leave out the heavy folders. A glob counts from each root, so one of the two forms is for the root.
 fn pruned() -> Vec<String> {
-    HEAVY_FOLDERS
+    SEARCH_PRUNE_DIR_NAMES
         .iter()
         .flat_map(|name| [format!("!{name}/**"), format!("!**/{name}/**")])
         .flat_map(|glob| ["--glob".to_owned(), glob])

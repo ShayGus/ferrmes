@@ -86,6 +86,7 @@ impl ChatAgent {
     pub(in crate::gateway) fn tools_for(&self, session: Arc<Session>, turn: ForTurn) -> ToolTurn {
         let settings = self.agent.settings();
         let output_limits = ToolOutputLimits::from_yaml(&settings);
+        let folder_rules = self.folder_rules(&settings);
         let settings = settings.to_json();
         let at_the_start = self.settings.to_json();
         let part = turn.part.to_string();
@@ -114,6 +115,7 @@ impl ChatAgent {
         context.threat_scan = Some(Arc::new(|text| {
             scan_for_threats(text, ThreatScope::Context)
         }));
+        context.folder_rules = folder_rules;
         let of_chat = commands::of_chat(self.chat.as_str(), turn.part.as_str(), &turn.asker);
         let gate = permissions::gate(
             Arc::clone(&self.agent.approvals),

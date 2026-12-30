@@ -23,11 +23,12 @@ use ferrmes_redact::Sureness;
 use ferrmes_storage::{Store, StoreOptions};
 use ferrmes_tools::{
     ApprovalDecision, ApprovalGate, ApprovalKind, ApprovalRequest, ApprovalSource, BatchOutcome,
-    BoxFuture, BudgetConfig, ChatLog, HumanWaitClock, IncomingToolCall, InlineToolRegistry,
-    PictureSupport, SyncToolHandler, ToolCallGuardrailConfig, ToolCallGuardrailController,
-    ToolContext, ToolError, ToolEventSink, ToolExecutor, ToolExecutorConfig, ToolHandler,
-    ToolLifecycleEvent, ToolOutput, ToolRegistration, ToolRegistry, ToolRound, ToolRoundEnd,
-    ToolRoundVerdict, ToolValidationState, handle_function_call, tool_calls_row,
+    BoxFuture, BudgetConfig, ChatLog, FolderRules, HumanWaitClock, IncomingToolCall,
+    InlineToolRegistry, PictureSupport, SyncToolHandler, ToolCallGuardrailConfig,
+    ToolCallGuardrailController, ToolContext, ToolError, ToolEventSink, ToolExecutor,
+    ToolExecutorConfig, ToolHandler, ToolLifecycleEvent, ToolOutput, ToolRegistration,
+    ToolRegistry, ToolRound, ToolRoundEnd, ToolRoundVerdict, ToolValidationState,
+    handle_function_call, tool_calls_row,
 };
 use ferrmes_types::{AssistantMessage, Message, NewSession, SessionId, Source, UserMessage};
 use logged::logged;
@@ -420,7 +421,25 @@ fn chat_of(case: &Value) -> Outcome<(Chat, Arc<Work>)> {
     chat.config = config(case)?;
     let guardrails = ToolCallGuardrailConfig::from_json(case.get("guardrails"), None);
     chat.guardrails = ToolCallGuardrailController::new(guardrails);
+    chat.ctx.folder_rules = case
+        .get("rules")
+        .and_then(Value::as_object)
+        .map(folder_rules);
     Ok((chat, work))
+}
+
+/// Gives each text once, to the first call with an argument of this name.
+fn folder_rules(rules: &Map<String, Value>) -> FolderRules {
+    let left = Mutex::new(rules.clone());
+    Arc::new(move |_, args| {
+        let mut values = args.iter().filter_map(|(_, value)| value.to_text());
+        values.find_map(|value| {
+            locked(&left)
+                .remove(&*value.to_string_lossy())
+                .as_ref()
+                .map(text)
+        })
+    })
 }
 
 fn incoming(calls: &Value) -> Outcome<Vec<IncomingToolCall>> {
