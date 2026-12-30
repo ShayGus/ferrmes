@@ -110,7 +110,9 @@ pub(super) const PLATFORM_OF_CHATS: &str = "local";
 /// process say, for example after `hermes -p`.
 fn detection(home: &Path, profile: &str) -> DetectionEnv {
     let mut env = DetectionEnv::from_process();
-    env.temp_dir = super::scratch_dir(home);
+    if env::var_os("TMPDIR").is_none_or(|v| v.is_empty()) {
+        env.temp_dir = super::scratch_dir(home);
+    }
     let real = fs::canonicalize(home).unwrap_or_else(|_| home.to_owned());
     let homes = [home, &real].map(|home| home.to_string_lossy().into_owned());
     env.home_fold.hermes_homes = homes.into();

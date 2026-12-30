@@ -7,7 +7,7 @@ use std::{
 };
 
 use ferrmes_approval::threat_patterns::{ThreatScope, scan_for_threats};
-use ferrmes_redact::{Options, Redactor};
+use ferrmes_redact::{KnownSecrets, Options, Redactor};
 use ferrmes_terminal_tool::SudoUser;
 use ferrmes_tools::{
     ActiveModel, CallIds, ChatLog, ChatWriter, FailedEdits, InlineToolRegistry, Interrupt,
@@ -212,41 +212,37 @@ impl ChatAgent {
             ..Options::default()
         };
         let redacted = self.agent.redactor.redact(text, options);
-        if self.agent.redactor.is_enabled() {
-            self.agent.known_secrets.redact(&redacted)
-        } else {
-            redacted
-        }
+        // Hermes `redact_sensitive_text` always masks registered known secrets (such as sudo passwords)
+        // even when `security.redact_secrets: false`.
+        self.agent.known_secrets.redact(&redacted)
     }
 
     /// The same for the thoughts of the model. As in Hermes, the setting for phone numbers does not count there.
     pub(in crate::gateway) fn hide_keys_in(&self, thoughts: &mut Thoughts) {
-        let enabled = self.agent.redactor.is_enabled();
         thoughts.hide_keys(|text| {
             let redacted = self.agent.redactor.redact(text, Options::default());
-            if enabled {
-                self.agent.known_secrets.redact(&redacted)
-            } else {
-                redacted
-            }
+            self.agent.known_secrets.redact(&redacted)
         });
     }
 
     /// The same for each text of a stored result. As in Hermes, the setting for phone numbers does not count there.
     pub(in crate::gateway) fn hide_keys_in_result(&self, result: &mut Value) {
-        hide_keys(&self.agent.redactor, result);
+        hide_keys(&self.agent.redactor, &self.agent.known_secrets, result);
     }
 }
 
-fn hide_keys(redactor: &Redactor, value: &mut Value) {
+fn hide_keys(redactor: &Redactor, known_secrets: &KnownSecrets, value: &mut Value) {
     match value {
         Value::String(text) if !INLINE_MEDIA.is_match(text) => {
-            *text = redactor.redact(text, Options::default());
+            let redacted = redactor.redact(text, Options::default());
+            *text = known_secrets.redact(&redacted);
         }
-        Value::Array(items) => items.iter_mut().for_each(|item| hide_keys(redactor, item)),
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| hide_keys(redactor, known_secrets, item)),
         Value::Object(fields) => fields
             .values_mut()
-            .for_each(|field| hide_keys(redactor, field)),
+            .for_each(|field| hide_keys(redactor, known_secrets, field)),
         _ => {}
     }
 }
@@ -388,15 +384,17 @@ mod tests {
             "A".repeat(40)
         );
         let key = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XNy_IOH0d3NLQxpCw8Mk";
+        let known = KnownSecrets::new();
+        known.add_vault_value("SudoPassSecret12345");
         let mut result = json!({
-            "final_response": format!("token {key}"),
+            "final_response": format!("token {key} pass SudoPassSecret12345"),
             "error": format!("data:text/plain,{key}"),
             "messages": [{"role": "tool", "content": [
                 {"type": "image_url", "image_url": {"url": picture}},
-                {"type": "text", "text": format!("token {key}")},
+                {"type": "text", "text": format!("token {key} SudoPassSecret12345")},
             ]}],
         });
-        hide_keys(&Redactor::new(true), &mut result);
+        hide_keys(&Redactor::new(true), &known, &mut result);
         let content = &result["messages"][0]["content"];
         assert_eq!(content[0]["image_url"]["url"], picture);
         for hidden in [
@@ -406,6 +404,15 @@ mod tests {
         ] {
             let hidden = hidden.as_str().unwrap();
             assert!(!hidden.contains(key), "{hidden}");
+            assert!(!hidden.contains("SudoPassSecret12345"), "{hidden}");
         }
+        let mut disabled_result = json!({"final_response": "SudoPassSecret12345"});
+        hide_keys(&Redactor::new(false), &known, &mut disabled_result);
+        assert!(
+            !disabled_result["final_response"]
+                .as_str()
+                .unwrap()
+                .contains("SudoPassSecret12345")
+        );
     }
 }

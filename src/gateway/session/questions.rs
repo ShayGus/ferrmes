@@ -3,7 +3,7 @@
 //! Hermes: `gateway/session_pending_controls.py` and `gateway/session_prompt_restore.py`.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::Path,
     sync::{Arc, mpsc},
     time::{Duration, Instant},
@@ -19,14 +19,26 @@ use ferrmes_terminal_tool::SudoPrompt;
 use ferrmes_types::Timestamp;
 use serde_json::{Value, json, value::to_raw_value};
 use tokio::runtime::Handle;
+use tokio_util::sync::CancellationToken;
 
 use super::{Session, State};
 use crate::gateway::{
-    ids::{Generation, random_hex},
+    ids::{Generation, SubscriptionId, random_hex},
     outbox::Outbox,
     rpc::{Answer, Refusal},
     storage::StorageError,
 };
+
+/// Decline error codes (`NOT_SHOWN_CODE = 4404` and JSON-RPC method-not-found `-32601`): a viewer
+/// replying with one of these declines without settling the prompt for other attached viewers.
+const DECLINE_CODES: [i64; 2] = [4404, -32601];
+
+struct PendingSudo {
+    tx: mpsc::Sender<String>,
+    command: String,
+    recipients: Vec<SubscriptionId>,
+    declined: HashSet<SubscriptionId>,
+}
 
 /// The questions of one chat.
 #[derive(Default)]
@@ -36,12 +48,15 @@ pub(super) struct Questions {
     /// The record that the file does not have yet.
     unsaved: Option<String>,
     /// Pending server->client `sudo` password requests (`srq-*`) waiting on a viewer response.
-    sudo_requests: HashMap<String, mpsc::Sender<String>>,
+    sudo_requests: HashMap<String, PendingSudo>,
+    /// Insertion order of open `sudo` requests for `open_requests` replay on `session.resume`.
+    sudo_order: Vec<String>,
 }
 
 /// Sends a masked `sudo` password request to connected viewers of this session (`gateway/session_sudo_prompt.py`).
 pub(super) struct GatewaySudoPrompt {
     pub(super) session: Arc<Session>,
+    pub(super) cancel: CancellationToken,
 }
 
 impl SudoPrompt for GatewaySudoPrompt {
@@ -67,7 +82,21 @@ impl SudoPrompt for GatewaySudoPrompt {
                 );
                 false
             } else {
-                state.questions.sudo_requests.insert(request_id.clone(), tx);
+                let recipients: Vec<SubscriptionId> = state
+                    .watchers
+                    .iter()
+                    .map(|w| w.subscription.clone())
+                    .collect();
+                state.questions.sudo_requests.insert(
+                    request_id.clone(),
+                    PendingSudo {
+                        tx,
+                        command: redacted.clone(),
+                        recipients,
+                        declined: HashSet::new(),
+                    },
+                );
+                state.questions.sudo_order.push(request_id.clone());
                 let frame = json!({
                     "jsonrpc": "2.0",
                     "id": request_id,
@@ -82,30 +111,39 @@ impl SudoPrompt for GatewaySudoPrompt {
             }
         };
         if !sent {
-            self.session
-                .state()
-                .questions
-                .sudo_requests
-                .remove(&request_id);
+            let mut state = self.session.state();
+            state.questions.sudo_requests.remove(&request_id);
+            state.questions.sudo_order.retain(|id| id != &request_id);
             return Ok(String::new());
         }
         let deadline = Instant::now() + SUDO_TIMEOUT;
-        let answer = loop {
+        let (answer, cancel_reason) = loop {
             match rx.recv_timeout(POLL) {
-                Ok(value) => break value,
-                Err(mpsc::RecvTimeoutError::Disconnected) => break String::new(),
+                Ok(value) => break (value, "resolved"),
+                Err(mpsc::RecvTimeoutError::Disconnected) => break (String::new(), "interrupted"),
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if Instant::now() >= deadline || self.session.state().running.is_none() {
-                        break String::new();
+                    if self.cancel.is_cancelled() || self.session.state().running.is_none() {
+                        break (String::new(), "interrupted");
+                    }
+                    if Instant::now() >= deadline {
+                        break (String::new(), "timeout");
                     }
                 }
             }
         };
-        self.session
-            .state()
-            .questions
-            .sudo_requests
-            .remove(&request_id);
+        let mut state = self.session.state();
+        state.questions.sudo_requests.remove(&request_id);
+        state.questions.sudo_order.retain(|id| id != &request_id);
+        self.session.publish(
+            &mut state,
+            None,
+            "request.cancel",
+            &json!({
+                "id": request_id,
+                "method": "sudo",
+                "reason": cancel_reason,
+            }),
+        );
         Ok(answer)
     }
 }
@@ -201,19 +239,68 @@ impl Session {
         self.state().questions.open.get_or_insert(open);
     }
 
-    /// Shows a question of the turn `generation`. It runs on a thread that can wait for the file.
+    /// Still-waiting server->client requests (`open_requests`) for a viewer that joins or reconnects.
+    pub(super) fn open_sudo_requests(&self, state: &State) -> Vec<Value> {
+        let session_id = self.about.id.to_string();
+        state
+            .questions
+            .sudo_order
+            .iter()
+            .filter_map(|id| {
+                let pending = state.questions.sudo_requests.get(id)?;
+                Some(json!({
+                    "id": id,
+                    "method": "sudo",
+                    "params": {
+                        "session_id": session_id,
+                        "command": pending.command,
+                    }
+                }))
+            })
+            .collect()
+    }
+
     /// Settles a pending server->client `sudo` password prompt (`srq-*`) if this session owns it.
-    pub(in crate::gateway) fn answer_sudo(&self, request_id: &str, value: String) -> bool {
-        let sender = self.state().questions.sudo_requests.remove(request_id);
-        match sender {
-            Some(tx) => {
-                drop(tx.send(value));
+    /// A decline error (`4404` or `-32601`) from one viewer leaves the prompt open until every
+    /// recipient declines, matching Hermes `gateway/session_server_requests.py`.
+    pub(in crate::gateway) fn answer_sudo(
+        &self,
+        outbox: &Outbox,
+        request_id: &str,
+        value: String,
+        error_code: Option<i64>,
+    ) -> bool {
+        let mut state = self.state();
+        let watcher_sub = state.watcher(outbox).map(|w| w.subscription.clone());
+        let is_decline = error_code.is_some_and(|code| DECLINE_CODES.contains(&code));
+        if is_decline {
+            let Some(pending) = state.questions.sudo_requests.get_mut(request_id) else {
+                return false;
+            };
+            let Some(sub) = watcher_sub else {
+                return true;
+            };
+            pending.declined.insert(sub);
+            let all_declined = pending
+                .recipients
+                .iter()
+                .all(|r| pending.declined.contains(r));
+            if !all_declined {
+                return true;
+            }
+        }
+        let pending = state.questions.sudo_requests.remove(request_id);
+        state.questions.sudo_order.retain(|id| id != request_id);
+        match pending {
+            Some(pending) => {
+                drop(pending.tx.send(value));
                 true
             }
             None => false,
         }
     }
 
+    /// Shows a question of the turn `generation`. It runs on a thread that can wait for the file.
     fn ask_person(
         self: &Arc<Self>,
         approvals: &ApprovalState,
@@ -330,4 +417,101 @@ pub(in crate::gateway) fn warn_unsaved(problem: &StorageError) {
 
 fn now() -> f64 {
     Timestamp::now().as_secs_f64()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gateway::rpc::tests::opened_chat;
+
+    #[tokio::test]
+    async fn sudo_prompt_decline_replay_resolve_and_cancel() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_gw, _client1, session) = opened_chat(dir.path()).await;
+        let outbox1 = Outbox::default();
+        let _ = session.watch(&outbox1).await.unwrap();
+        let outbox2 = Outbox::default();
+        let _ = session.watch(&outbox2).await.unwrap();
+        let cancel = CancellationToken::new();
+        let prompt = GatewaySudoPrompt {
+            session: Arc::clone(&session),
+            cancel: cancel.clone(),
+        };
+        let worker = std::thread::spawn(move || prompt.password("sudo true").unwrap());
+
+        // Wait until the sudo request frame arrives at outbox1.
+        let req_id: String = loop {
+            let frames = outbox1.take().await;
+            if let Some(id) = frames.iter().find_map(|f| {
+                let v: Value = serde_json::from_str(&f.text).ok()?;
+                (v.get("method").and_then(Value::as_str) == Some("sudo"))
+                    .then(|| v.get("id")?.as_str().map(str::to_owned))
+                    .flatten()
+            }) {
+                break id;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        };
+
+        // Late-joining viewer sees the pending sudo prompt in open_requests on session.resume.
+        let outbox3 = Outbox::default();
+        let resumed = session.watch(&outbox3).await.unwrap();
+        let resumed_json: Value = serde_json::from_str(resumed.get()).unwrap();
+        let open = resumed_json["open_requests"].as_array().unwrap();
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0]["id"], req_id);
+        assert_eq!(open[0]["method"], "sudo");
+
+        // Decline (4404) from outbox1 does NOT settle while outbox2 is still a recipient.
+        assert!(session.answer_sudo(&outbox1, &req_id, String::new(), Some(4404)));
+        assert!(!worker.is_finished());
+
+        // Answering from outbox2 resolves the prompt and broadcasts request.cancel (resolved).
+        assert!(session.answer_sudo(&outbox2, &req_id, "hunter2".to_owned(), None));
+        let answer = worker.join().unwrap();
+        assert_eq!(answer, "hunter2");
+        let frames = outbox1.take().await;
+        let has_cancel = frames.iter().any(|f| {
+            let v: Value = serde_json::from_str(&f.text).unwrap_or(Value::Null);
+            v["params"]["type"] == "request.cancel"
+                && v["params"]["payload"]["id"] == req_id
+                && v["params"]["payload"]["reason"] == "resolved"
+        });
+        assert!(has_cancel, "expected request.cancel resolved");
+        assert!(
+            !frames.iter().any(|f| f.text.contains("hunter2")),
+            "password must never ride the event stream"
+        );
+
+        // Cancelling the turn's token immediately interrupts a pending sudo prompt even without clearing running.
+        let cancel2 = CancellationToken::new();
+        let prompt2 = GatewaySudoPrompt {
+            session: Arc::clone(&session),
+            cancel: cancel2.clone(),
+        };
+        let worker2 = std::thread::spawn(move || prompt2.password("sudo id").unwrap());
+        let req_id2: String = loop {
+            let frames = outbox1.take().await;
+            if let Some(id) = frames.iter().find_map(|f| {
+                let v: Value = serde_json::from_str(&f.text).ok()?;
+                (v.get("method").and_then(Value::as_str) == Some("sudo"))
+                    .then(|| v.get("id")?.as_str().map(str::to_owned))
+                    .flatten()
+            }) {
+                break id;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        };
+        cancel2.cancel();
+        let answer2 = worker2.join().unwrap();
+        assert!(answer2.is_empty());
+        let frames2 = outbox1.take().await;
+        let has_interrupted = frames2.iter().any(|f| {
+            let v: Value = serde_json::from_str(&f.text).unwrap_or(Value::Null);
+            v["params"]["type"] == "request.cancel"
+                && v["params"]["payload"]["id"] == req_id2
+                && v["params"]["payload"]["reason"] == "interrupted"
+        });
+        assert!(has_interrupted, "expected request.cancel interrupted");
+    }
 }

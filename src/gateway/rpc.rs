@@ -182,6 +182,7 @@ pub(super) struct Request {
     method: String,
     params: Option<Box<RawValue>>,
     result: Option<Box<RawValue>>,
+    error: Option<Box<RawValue>>,
     /// The client answers a question of the gateway, and asks for nothing.
     is_response: bool,
 }
@@ -215,6 +216,7 @@ impl Request {
             },
             params: parts.remove("params"),
             result: parts.remove("result"),
+            error: parts.remove("error"),
             is_response,
         })
     }
@@ -585,14 +587,25 @@ impl Client {
         else {
             return;
         };
-        let value = request
-            .result
+        let error_code = request
+            .error
             .as_deref()
             .and_then(|raw| serde_json::from_str::<Value>(raw.get()).ok())
-            .and_then(|res| res.get("value").and_then(Value::as_str).map(str::to_owned))
-            .unwrap_or_default();
+            .and_then(|err| err.get("code").and_then(Value::as_i64));
+        let value = if request.error.is_some() {
+            String::new()
+        } else {
+            request
+                .result
+                .as_deref()
+                .and_then(|raw| serde_json::from_str::<Value>(raw.get()).ok())
+                .and_then(|res| res.get("value").and_then(Value::as_str).map(str::to_owned))
+                .unwrap_or_default()
+        };
         for session in self.gateway.sessions() {
-            if session.is_watched_by(&self.outbox) && session.answer_sudo(&id, value.clone()) {
+            if session.is_watched_by(&self.outbox)
+                && session.answer_sudo(&self.outbox, &id, value.clone(), error_code)
+            {
                 return;
             }
         }
@@ -1114,10 +1127,7 @@ impl Client {
         }
         let surface = match params.surface {
             Some(ref s)
-                if matches!(
-                    s.as_str(),
-                    "cli" | "tui" | "desktop" | "acp" | "hud" | "voice-live"
-                ) =>
+                if matches!(s.as_str(), "cli" | "tui" | "desktop" | "hud" | "voice-live") =>
             {
                 Some(s.clone())
             }
@@ -1332,7 +1342,7 @@ pub(super) fn local_session_id(profile_id: &str, user: &str, request_id: &str) -
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::{
         collections::HashMap,
         fs::File,
@@ -2095,7 +2105,9 @@ mod tests {
         assert_eq!(rows, 0);
     }
 
-    async fn opened_chat(folder: &Path) -> (Arc<Gateway>, Client, Arc<Session>) {
+    pub(in crate::gateway) async fn opened_chat(
+        folder: &Path,
+    ) -> (Arc<Gateway>, Client, Arc<Session>) {
         settings(folder);
         let gateway = gateway(folder).await;
         let client = client(&gateway);

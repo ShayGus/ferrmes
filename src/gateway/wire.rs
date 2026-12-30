@@ -108,6 +108,8 @@ pub(super) struct Snapshot<'a> {
     pub(super) pending: Vec<PendingMessage<'a>>,
     /// The open questions to the person.
     pub(super) prompts: Vec<Value>,
+    /// Still-waiting server->client requests (such as `sudo` password prompts) for a joining viewer.
+    pub(super) open_requests: Vec<Value>,
     pub(super) info: SnapshotInfo<'a>,
 }
 

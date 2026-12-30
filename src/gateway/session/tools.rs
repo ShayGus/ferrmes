@@ -42,7 +42,7 @@ impl Session {
         }
         let tools = match tools {
             Some(tools) => tools,
-            None => match self.tools_for(llm, route).await {
+            None => match self.tools_for(llm, route, cancel).await {
                 Ok(new) => tools.insert(new),
                 Err(problem) => return ControlFlow::Break(Stop::NoRoute(problem)),
             },
@@ -187,6 +187,7 @@ impl Session {
         self: &Arc<Self>,
         llm: &Arc<LlmClient>,
         route: &Route,
+        cancel: &CancellationToken,
     ) -> Result<ToolTurn, String> {
         let agent = self.about.agent.clone();
         let agent = agent.ok_or("the chat has no tools")?;
@@ -222,6 +223,7 @@ impl Session {
                 } else {
                     SudoUser::Present(Arc::new(super::questions::GatewaySudoPrompt {
                         session: Arc::clone(self),
+                        cancel: cancel.clone(),
                     }))
                 },
             }

@@ -639,6 +639,7 @@ impl Session {
             execution_generation: state.generation,
             pending: self.pending(&state),
             prompts,
+            open_requests: self.open_sudo_requests(&state),
             info: SnapshotInfo {
                 model,
                 provider: route.map(|route| route.provider.as_str()),
@@ -1317,7 +1318,7 @@ impl Session {
             }
         }
         for warning in &head.warnings {
-            self.print(warning);
+            self.tell(warning);
         }
         self.save_head(agent, id, head.to_save).await;
         Ok(route)

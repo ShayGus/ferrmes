@@ -58,6 +58,7 @@ impl ForContext<'_> {
         let input = agent.agent.prompt_input(prompt::Facts {
             settings: &agent.settings,
             platform: &agent.platform,
+            reply_surface: None,
             model,
             provider: &route.provider,
             part: self.part.id.as_str(),

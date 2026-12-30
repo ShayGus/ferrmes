@@ -43,6 +43,7 @@ pub(crate) fn prompt_size(home: &Path, platform: &str) -> Result<PromptSizeBreak
     let mut prompt = agent.prompt_input(Facts {
         settings: &settings,
         platform,
+        reply_surface: None,
         model: &model.name,
         provider: "",
         part: "",

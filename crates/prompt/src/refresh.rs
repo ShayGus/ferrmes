@@ -364,8 +364,9 @@ impl SessionPromptCache {
                     &hint_ctx,
                 );
             }
+            let current_surface = input.reply_surface.as_deref().unwrap_or(&input.platform);
             let switch_note =
-                build_surface_switch_note(&warm, &input.platform, prior_user_texts, &hint_ctx);
+                build_surface_switch_note(&warm, current_surface, prior_user_texts, &hint_ctx);
             return PromptTurnResolution {
                 system_prompt: warm,
                 static_prefix: self.cached_static.clone(),
@@ -467,8 +468,9 @@ impl SessionPromptCache {
         self.cached_prompt = Some(raw_stored.to_owned());
         self.prompt_refresh_epoch = Some(requested_refresh_epoch);
         self.reconstruct_static_prefix(use_prompt_caching, input);
+        let current_surface = input.reply_surface.as_deref().unwrap_or(&input.platform);
         let switch_note =
-            build_surface_switch_note(raw_stored, &input.platform, prior_user_texts, hint_ctx);
+            build_surface_switch_note(raw_stored, current_surface, prior_user_texts, hint_ctx);
         PromptTurnResolution {
             system_prompt: raw_stored.to_owned(),
             static_prefix: self.cached_static.clone(),
@@ -527,8 +529,9 @@ impl SessionPromptCache {
             self.frozen_workspace_snapshot = Some((key, block));
         }
 
+        let current_surface = input.reply_surface.as_deref().unwrap_or(&input.platform);
         let switch_note =
-            build_surface_switch_note(&built.full, &input.platform, prior_user_texts, hint_ctx);
+            build_surface_switch_note(&built.full, current_surface, prior_user_texts, hint_ctx);
         self.cached_prompt = Some(built.full.clone());
         self.cached_static = Some(built.tiers.stable.clone());
         self.static_rebuild_failed_for = None;

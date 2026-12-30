@@ -82,6 +82,7 @@ Each call of a tool goes through the rules of Hermes v1.0.8 before it runs. Most
 - `approvals.mode` says who gives the permission. With `smart`, the default, a model looks at a dangerous command first. When it does not approve the command, the person decides. With `manual`, the person decides each time. With `off`, nobody is asked.
 - The person allows a call one time, for this chat or always, or refuses it. "Always" goes into `command_allowlist` in `config.yaml`.
 - Without an answer in `approvals.timeout` seconds, the call does not run. The same is true when nobody can answer, as with `hermes -z`, unless `approvals.single_query_mode` is `approve`.
+- When a command in a typed chat runs `sudo` without `SUDO_PASSWORD`, the gateway sends a masked `sudo` password question to connected clients, replays it to a client that joins while it waits, and sends `request.cancel` when it is answered, interrupted, or times out after 120 seconds.
 - `/yolo` turns the questions off for one chat, also after a restart. The commands in `approvals.deny` and those that are never allowed do not run even then.
 - When `config.yaml` has a mistake, the gateway uses the last good settings. Without any, and when the file can have rules in `approvals.deny`, no command runs.
 - A command with half of a surrogate pair (a broken Unicode character) does not run, and the model gets the error of Python. A question about such a command shows the half as `\ud83d`. The log files do not have a line with it: an error on stderr takes its place.

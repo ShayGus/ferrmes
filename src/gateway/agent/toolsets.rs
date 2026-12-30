@@ -44,8 +44,12 @@ impl Toolsets {
             let servers = enabled_mcp_server_names(&settings, &facts);
             mode.focus_toolsets(&Vec::from_iter(servers))
         });
+        let toolset_platform = if platform == "acp" { "acp" } else { "cli" };
         let enabled = fewer.map_or_else(
-            || ToolsetResolver::new(&settings, registry, &facts).platform_toolsets(platform, true),
+            || {
+                ToolsetResolver::new(&settings, registry, &facts)
+                    .platform_toolsets(toolset_platform, true)
+            },
             BTreeSet::from_iter,
         );
         Self {
@@ -81,9 +85,10 @@ impl Toolsets {
         let facts = ToolsetFacts::default();
         let settings = config.to_json();
         let resolver = ToolsetResolver::new(&settings, registry, &facts);
+        let toolset_platform = if platform == "acp" { "acp" } else { "cli" };
         let surface_label = if is_one_shot { "oneshot" } else { platform };
         let enabled = resolver
-            .resolve_picked_toolsets(&list, platform, surface_label)
+            .resolve_picked_toolsets(&list, toolset_platform, surface_label)
             .map_err(|refusal| refusal.detail().to_owned())?;
         Ok(Self {
             enabled: enabled.into_iter().collect(),

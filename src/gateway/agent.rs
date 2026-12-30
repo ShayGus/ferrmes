@@ -413,10 +413,21 @@ impl ChatAgent {
                 unsaved: ToSave { prompt: None, pin },
             };
         }
-        let effective_platform = before.reply_surface.unwrap_or(&self.platform);
+        // Hermes `arm_surface_turn` (`gateway/session_surface.py`): keep the chat's platform intact
+        // and pass the per-turn reply surface separately; `hud` / `voice-live` suppress switch notes.
+        let reply_surface = if matches!(self.platform.as_str(), "cli" | "tui" | "desktop") {
+            match before.reply_surface {
+                Some("hud" | "voice-live") => Some(""),
+                Some(surface) => Some(surface),
+                None => Some(self.platform.as_str()),
+            }
+        } else {
+            None
+        };
         let input = self.agent.prompt_input(Facts {
             settings: &self.settings,
-            platform: effective_platform,
+            platform: &self.platform,
+            reply_surface,
             model: before.model,
             provider: before.provider,
             part: before.part.as_str(),

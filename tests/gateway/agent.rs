@@ -347,6 +347,594 @@ async fn refused_reasoning_emits_agent_print_without_status_update() {
     );
 }
 
+fn tool_names_in_request(req: &Value) -> Vec<String> {
+    req["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|t| t["function"]["name"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// Continued `gui` and `tui` chats use `cli` toolsets (keeping `read_file` and `terminal`), while an `acp`
+/// editor chat uses `platform_toolsets.acp` (`gateway/session_policy.py::_resolve_toolsets`).
+#[tokio::test]
+async fn continued_gui_tui_and_acp_chats_keep_expected_tools() {
+    for (created_source, platform, expect_terminal) in [
+        ("gui", "desktop", true),
+        ("tui", "tui", true),
+        ("acp", "acp", false),
+    ] {
+        let case = json!({
+            "name": format!("{created_source} tools"),
+            "config": {"platform_toolsets": {"cli": ["file", "terminal"], "acp": ["file"]}},
+            "replies": [{"text": "first"}, {"text": "second"}],
+        });
+        let folder = tempfile::Builder::new()
+            .prefix("chat-")
+            .rand_bytes(8)
+            .tempdir_in("/tmp")
+            .unwrap();
+        let places = Places::prepare(&case, &folder.path().canonicalize().unwrap());
+        let replies = case["replies"].as_array().unwrap().iter();
+        let model = Model::start(replies.map(|reply| places.reply(reply))).await;
+        model.go_on();
+        std::fs::write(
+            places.home.join("config.yaml"),
+            with_spaces(&config_of(&case, &model)),
+        )
+        .unwrap();
+        let mut gateway = Gateway::of(
+            folder,
+            places.home.clone(),
+            places.command().spawn().unwrap(),
+        );
+        gateway.wait_for_the_start().await;
+        let mut client = gateway.connect().await;
+        let made = client
+            .call(
+                "session.create",
+                json!({"request_id": "1", "source": "cli", "cwd": places.work}),
+            )
+            .await;
+        let chat = as_str(&made["result"]["session_id"]).to_owned();
+        submit_and_wait(
+            &mut client,
+            json!({"session_id": chat, "input_id": "1", "text": "One?"}),
+        )
+        .await;
+        gateway.send_signal(Signal::INT);
+        gateway.wait().await;
+        {
+            let db = Connection::open(places.home.join("state.db")).unwrap();
+            db.execute(
+                "UPDATE sessions SET created_source = ?1, model_config = NULL WHERE id = ?2",
+                [created_source, &chat],
+            )
+            .unwrap();
+            db.execute(
+                "UPDATE system_prompts SET prompt = REPLACE(prompt, 'Platform: cli', 'Platform: ' || ?1)",
+                [platform],
+            )
+            .unwrap();
+        }
+        gateway.process = places.command().spawn().unwrap();
+        gateway.wait_for_the_start().await;
+        let mut client = gateway.connect().await;
+        let _ = client
+            .call("session.resume", json!({"session_id": chat}))
+            .await;
+        submit_and_wait(
+            &mut client,
+            json!({"session_id": chat, "input_id": "2", "text": "Two?"}),
+        )
+        .await;
+        gateway.send_signal(Signal::INT);
+        gateway.wait().await;
+        let tools = tool_names_in_request(model.requests().last().unwrap());
+        assert!(
+            tools.iter().any(|t| t == "read_file"),
+            "{created_source}: missing read_file in {tools:?}"
+        );
+        assert_eq!(
+            tools.iter().any(|t| t == "terminal"),
+            expect_terminal,
+            "{created_source}: terminal presence mismatch in {tools:?}"
+        );
+    }
+}
+
+/// `surface: "acp"` is refused, `hud`/`voice-live` do not inject a false interface switch note,
+/// and `surface: "desktop"` on a `cli` chat delivers `DESKTOP_REPLY_HINT` without altering `Platform: cli`.
+#[tokio::test]
+async fn reply_surface_rules_and_acp_rejection() {
+    let case = json!({
+        "name": "reply surface rules",
+        "replies": [{"text": "one"}, {"text": "two"}, {"text": "three"}, {"text": "four"}],
+    });
+    let folder = tempfile::Builder::new()
+        .prefix("chat-")
+        .rand_bytes(8)
+        .tempdir_in("/tmp")
+        .unwrap();
+    let places = Places::prepare(&case, &folder.path().canonicalize().unwrap());
+    let replies = case["replies"].as_array().unwrap().iter();
+    let model = Model::start(replies.map(|reply| places.reply(reply))).await;
+    model.go_on();
+    std::fs::write(
+        places.home.join("config.yaml"),
+        with_spaces(&config_of(&case, &model)),
+    )
+    .unwrap();
+    let mut gateway = Gateway::of(
+        folder,
+        places.home.clone(),
+        places.command().spawn().unwrap(),
+    );
+    gateway.wait_for_the_start().await;
+    let mut client = gateway.connect().await;
+    let made = client
+        .call(
+            "session.create",
+            json!({"request_id": "1", "source": "cli", "cwd": places.work}),
+        )
+        .await;
+    let chat = as_str(&made["result"]["session_id"]).to_owned();
+    let acp_err = client
+        .call(
+            "prompt.submit",
+            json!({"session_id": chat, "input_id": "bad", "text": "No", "surface": "acp"}),
+        )
+        .await;
+    assert!(
+        acp_err.get("error").is_some(),
+        "surface: acp must be refused: {acp_err}"
+    );
+    submit_and_wait(
+        &mut client,
+        json!({"session_id": chat, "input_id": "1", "text": "First", "surface": "hud"}),
+    )
+    .await;
+    assert_eq!(last_user_message(&model), "First");
+    submit_and_wait(
+        &mut client,
+        json!({"session_id": chat, "input_id": "2", "text": "Second", "surface": "voice-live"}),
+    )
+    .await;
+    assert_eq!(last_user_message(&model), "Second");
+    submit_and_wait(
+        &mut client,
+        json!({"session_id": chat, "input_id": "3", "text": "Third", "surface": "desktop"}),
+    )
+    .await;
+    let desktop_user = last_user_message(&model);
+    assert!(
+        desktop_user.contains("different interface: desktop"),
+        "expected desktop switch note: {desktop_user}"
+    );
+    assert!(
+        desktop_user.contains("Hermes app chat (desktop, web or mobile)"),
+        "expected DESKTOP_REPLY_HINT in desktop switch note: {desktop_user}"
+    );
+    let system_text = model.requests().last().unwrap()["messages"][0]["content"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        system_text.contains("Platform: cli"),
+        "stored system prompt must keep Platform: cli"
+    );
+    gateway.send_signal(Signal::INT);
+    gateway.wait().await;
+}
+
+/// A truncated project rule file (`AGENTS.md` over the cap) emits both `agent.print` and `status.update`.
+#[tokio::test]
+async fn cut_rule_file_emits_agent_print_and_status_update() {
+    let long_rules = "rule line\n".repeat(100);
+    let case = json!({
+        "name": "cut rule file warning",
+        "config": {"context_file_max_chars": 200},
+        "files": {"work/AGENTS.md": long_rules},
+        "replies": [{"text": "Done."}],
+        "do": [{"ask": "Hi"}, {"until_done": true}, {"result": true}],
+    });
+    let found = play(&case).await;
+    let events = found["events"].as_array().unwrap();
+    let has_print = events.iter().any(|e| {
+        e[0] == "agent.print"
+            && e[1]["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("AGENTS.md"))
+    });
+    let has_status = events.iter().any(|e| {
+        e[0] == "status.update"
+            && e[1]["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("AGENTS.md"))
+    });
+    assert!(has_print, "expected agent.print for truncated AGENTS.md");
+    assert!(has_status, "expected status.update for truncated AGENTS.md");
+}
+
+/// `--toolsets: ["file"]` excludes an enabled MCP server that was not named (`_unnamed_extension_toolsets`).
+#[tokio::test]
+async fn picked_toolsets_excludes_unnamed_mcp_server() {
+    let case = json!({
+        "name": "picked toolsets excludes unnamed mcp",
+        "config": {"mcp_servers": {"demo": {"command": "echo", "enabled": true}}},
+        "create": {"toolsets": ["file"]},
+        "replies": [{"text": "ok"}],
+        "do": [{"ask": "Hi"}, {"until_done": true}],
+    });
+    let folder = tempfile::Builder::new()
+        .prefix("chat-")
+        .rand_bytes(8)
+        .tempdir_in("/tmp")
+        .unwrap();
+    let places = Places::prepare(&case, &folder.path().canonicalize().unwrap());
+    let replies = case["replies"].as_array().unwrap().iter();
+    let model = Model::start(replies.map(|reply| places.reply(reply))).await;
+    model.go_on();
+    std::fs::write(
+        places.home.join("config.yaml"),
+        with_spaces(&config_of(&case, &model)),
+    )
+    .unwrap();
+    let mut gateway = Gateway::of(
+        folder,
+        places.home.clone(),
+        places.command().spawn().unwrap(),
+    );
+    gateway.wait_for_the_start().await;
+    let mut client = gateway.connect().await;
+    let made = client
+        .call(
+            "session.create",
+            json!({"request_id": "1", "source": "cli", "cwd": places.work, "toolsets": ["file"]}),
+        )
+        .await;
+    let chat = as_str(&made["result"]["session_id"]).to_owned();
+    submit_and_wait(
+        &mut client,
+        json!({"session_id": chat, "input_id": "1", "text": "Hi"}),
+    )
+    .await;
+    gateway.send_signal(Signal::INT);
+    gateway.wait().await;
+    let db = Connection::open(places.home.join("state.db")).unwrap();
+    let receipt_json: String = db
+        .query_row(
+            "SELECT value FROM state_meta WHERE key = ?1",
+            [format!("gateway.local_policy.v1:{chat}")],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let receipt: Value = serde_json::from_str(&receipt_json).unwrap();
+    assert_eq!(receipt["policy"]["toolsets"], json!(["file"]));
+}
+
+/// Known secrets (such as `SUDO_PASSWORD`) stay redacted in later turns' tool output, saved answer,
+/// thoughts, and stored result even when `security.redact_secrets: false`.
+#[tokio::test]
+async fn known_sudo_password_redacted_in_later_turn_even_with_redact_secrets_false() {
+    let secret = "MySuperSecretSudoPass98765";
+    let case = json!({
+        "name": "sudo password redacted in later turns",
+        "config": {
+            "security": {"redact_secrets": false},
+            "approvals": {"mode": "off"},
+        },
+        "env": {"SUDO_PASSWORD": secret},
+        "replies": [
+            {
+                "deltas": [{"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "terminal", "arguments": "{\"command\": \"sudo true\"}"}}]}],
+                "end": "tool_calls"
+            },
+            {"text": "first done"},
+            {
+                "deltas": [{"tool_calls": [{"index": 0, "id": "c2", "type": "function", "function": {"name": "terminal", "arguments": format!("{{\"command\": \"echo leak-{secret}\"}}")}}]}],
+                "end": "tool_calls"
+            },
+            {
+                "deltas": [
+                    {"reasoning_content": format!("thought-{secret}")},
+                    {"content": format!("answer-{secret}")},
+                ],
+                "end": "stop"
+            },
+        ],
+    });
+    let folder = tempfile::Builder::new()
+        .prefix("chat-")
+        .rand_bytes(8)
+        .tempdir_in("/tmp")
+        .unwrap();
+    let places = Places::prepare(&case, &folder.path().canonicalize().unwrap());
+    let fake_bin = places.work.join("bin");
+    std::fs::create_dir_all(&fake_bin).unwrap();
+    let fake_sudo = fake_bin.join("sudo");
+    std::fs::write(
+        &fake_sudo,
+        "#!/bin/sh\ncase \" $* \" in *\" -n \"*) exit 1;; esac\nexit 0\n",
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&fake_sudo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let replies = case["replies"].as_array().unwrap().iter();
+    let model = Model::start(replies.map(|reply| places.reply(reply))).await;
+    model.go_on();
+    std::fs::write(
+        places.home.join("config.yaml"),
+        with_spaces(&config_of(&case, &model)),
+    )
+    .unwrap();
+    std::fs::write(
+        places.home.join(".env"),
+        format!("SUDO_PASSWORD={secret}\n"),
+    )
+    .unwrap();
+    let mut cmd = places.command();
+    let old_path = std::env::var("PATH").unwrap_or_default();
+    cmd.env("PATH", format!("{}:{old_path}", fake_bin.display()));
+    cmd.env("SUDO_PASSWORD", secret);
+    let mut gateway = Gateway::of(folder, places.home.clone(), cmd.spawn().unwrap());
+    gateway.wait_for_the_start().await;
+    let mut client = gateway.connect().await;
+    let made = client
+        .call(
+            "session.create",
+            json!({"request_id": "1", "source": "cli", "cwd": places.work}),
+        )
+        .await;
+    let chat = as_str(&made["result"]["session_id"]).to_owned();
+    submit_and_wait(
+        &mut client,
+        json!({"session_id": chat, "input_id": "1", "text": "Turn 1"}),
+    )
+    .await;
+    submit_and_wait(
+        &mut client,
+        json!({"session_id": chat, "input_id": "2", "text": "Turn 2"}),
+    )
+    .await;
+    gateway.send_signal(Signal::INT);
+    gateway.wait().await;
+    let db = Connection::open(places.home.join("state.db")).unwrap();
+    let mut stmt = db
+        .prepare("SELECT content, reasoning FROM messages WHERE session_id = ?1")
+        .unwrap();
+    let rows: Vec<(Option<String>, Option<String>)> = stmt
+        .query_map([&chat], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    for (content, reasoning) in &rows {
+        if let Some(c) = content {
+            assert!(!c.contains(secret), "secret leaked in saved content: {c}");
+        }
+        if let Some(r) = reasoning {
+            assert!(!r.contains(secret), "secret leaked in saved reasoning: {r}");
+        }
+    }
+}
+
+/// Terminal commands get `HERMES_SCRATCH_DIR` with `0700` permissions (not overridden by pre-set TMPDIR)
+/// and installed plugin secret env vars are stripped from command environments.
+#[tokio::test]
+async fn terminal_gets_private_scratch_dir_and_strips_plugin_secret_env() {
+    let case = json!({
+        "name": "scratch dir and plugin secrets",
+        "config": {"approvals": {"mode": "off"}},
+        "env": {"DEMO_PLUGIN_API_KEY": "plugin-secret-value-123"},
+        "replies": [
+            {
+                "deltas": [{"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "terminal", "arguments": "{\"command\": \"printf 'SCRATCH=%s KEY=%s\\n' \\\"$HERMES_SCRATCH_DIR\\\" \\\"$DEMO_PLUGIN_API_KEY\\\"\"}"}}]}],
+                "end": "tool_calls"
+            },
+            {"text": "checked"},
+        ],
+    });
+    let folder = tempfile::Builder::new()
+        .prefix("chat-")
+        .rand_bytes(8)
+        .tempdir_in("/tmp")
+        .unwrap();
+    let places = Places::prepare(&case, &folder.path().canonicalize().unwrap());
+    let plugin_dir = places.home.join("plugins").join("demo_plugin");
+    std::fs::create_dir_all(&plugin_dir).unwrap();
+    std::fs::write(
+        plugin_dir.join("plugin.yaml"),
+        "name: demo_plugin\nconfig_schema:\n  api_key:\n    type: secret\n",
+    )
+    .unwrap();
+    let replies = case["replies"].as_array().unwrap().iter();
+    let model = Model::start(replies.map(|reply| places.reply(reply))).await;
+    model.go_on();
+    std::fs::write(
+        places.home.join("config.yaml"),
+        with_spaces(&config_of(&case, &model)),
+    )
+    .unwrap();
+    let mut cmd = places.command();
+    cmd.env_remove("TMPDIR")
+        .env_remove("TEMP")
+        .env_remove("TMP");
+    let mut gateway = Gateway::of(folder, places.home.clone(), cmd.spawn().unwrap());
+    gateway.wait_for_the_start().await;
+    let mut client = gateway.connect().await;
+    let made = client
+        .call(
+            "session.create",
+            json!({"request_id": "1", "source": "cli", "cwd": places.work}),
+        )
+        .await;
+    let chat = as_str(&made["result"]["session_id"]).to_owned();
+    submit_and_wait(
+        &mut client,
+        json!({"session_id": chat, "input_id": "1", "text": "Check env"}),
+    )
+    .await;
+    gateway.send_signal(Signal::INT);
+    gateway.wait().await;
+    let tool_msg = model.requests().last().unwrap()["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["role"] == "tool")
+        .unwrap()["content"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        tool_msg.contains("cache/scratch"),
+        "expected HERMES_SCRATCH_DIR in tool output: {tool_msg}"
+    );
+    assert!(
+        !tool_msg.contains("plugin-secret-value-123"),
+        "plugin secret leaked to terminal: {tool_msg}"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(places.home.join("cache/scratch"))
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o700, "scratch dir must be 0700, got {mode:o}");
+    }
+}
+
+/// A chat resumed with `safe_mode: true` in its saved policy keeps its frozen approval mode (`manual`)
+/// even when live `config.yaml` sets `approvals.mode: off`.
+#[tokio::test]
+async fn safe_mode_chat_uses_frozen_policy_approvals() {
+    let case = json!({
+        "name": "safe mode frozen approvals",
+        "config": {"approvals": {"mode": "off"}},
+        "replies": [
+            {"text": "first"},
+            {
+                "deltas": [{"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "terminal", "arguments": "{\"command\": \"rm -rf /tmp/nonexistent-ferrmes-test\"}"}}]}],
+                "end": "tool_calls"
+            },
+            {"text": "denied"},
+        ],
+    });
+    let folder = tempfile::Builder::new()
+        .prefix("chat-")
+        .rand_bytes(8)
+        .tempdir_in("/tmp")
+        .unwrap();
+    let places = Places::prepare(&case, &folder.path().canonicalize().unwrap());
+    let replies = case["replies"].as_array().unwrap().iter();
+    let model = Model::start(replies.map(|reply| places.reply(reply))).await;
+    model.go_on();
+    std::fs::write(
+        places.home.join("config.yaml"),
+        with_spaces(&config_of(&case, &model)),
+    )
+    .unwrap();
+    let mut gateway = Gateway::of(
+        folder,
+        places.home.clone(),
+        places.command().spawn().unwrap(),
+    );
+    gateway.wait_for_the_start().await;
+    let mut client = gateway.connect().await;
+    let made = client
+        .call(
+            "session.create",
+            json!({"request_id": "1", "source": "cli", "cwd": places.work}),
+        )
+        .await;
+    let chat = as_str(&made["result"]["session_id"]).to_owned();
+    submit_and_wait(
+        &mut client,
+        json!({"session_id": chat, "input_id": "1", "text": "Hi"}),
+    )
+    .await;
+    gateway.send_signal(Signal::INT);
+    gateway.wait().await;
+    {
+        let db = Connection::open(places.home.join("state.db")).unwrap();
+        let key = format!("gateway.local_policy.v1:{chat}");
+        let raw: String = db
+            .query_row("SELECT value FROM state_meta WHERE key = ?1", [&key], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let mut receipt: Value = serde_json::from_str(&raw).unwrap();
+        receipt["policy"] = json!({
+            "source": "cli",
+            "platform": "cli",
+            "cwd": places.work,
+            "model": "small",
+            "safe_mode": true,
+            "ignore_user_config": true,
+            "toolsets": ["file", "terminal"],
+            "config_json": json!({"approvals": {"mode": "manual"}}).to_string(),
+            "request_json": "{}",
+            "terminal_json": json!({"TERMINAL_CWD": places.work}).to_string(),
+        });
+        db.execute(
+            "UPDATE state_meta SET value = ?1 WHERE key = ?2",
+            [receipt.to_string(), key],
+        )
+        .unwrap();
+    }
+    gateway.process = places.command().spawn().unwrap();
+    gateway.wait_for_the_start().await;
+    let mut client = gateway.connect().await;
+    let resumed = client
+        .call("session.resume", json!({"session_id": chat}))
+        .await;
+    assert!(resumed.get("error").is_none(), "resume failed: {resumed}");
+    let submitted = client
+        .call(
+            "prompt.submit",
+            json!({"session_id": chat, "input_id": "2", "text": "Run rm"}),
+        )
+        .await;
+    assert!(
+        submitted.get("error").is_none(),
+        "submit failed: {submitted}"
+    );
+    let mut saw_prompt = false;
+    loop {
+        let event = client.event().await;
+        if event["type"] == "approval.request" {
+            saw_prompt = true;
+            let payload = &event["payload"];
+            let resp = client
+                .call(
+                    "approval.respond",
+                    json!({
+                        "session_id": chat,
+                        "prompt_id": payload["prompt_id"],
+                        "execution_generation": payload["execution_generation"],
+                        "choice": "deny",
+                    }),
+                )
+                .await;
+            assert!(resp.get("error").is_none(), "respond failed: {resp}");
+        }
+        if event["type"] == "message.complete" {
+            break;
+        }
+    }
+    gateway.send_signal(Signal::INT);
+    gateway.wait().await;
+    assert!(
+        saw_prompt,
+        "safe_mode chat must ask for approval despite live approvals.mode: off"
+    );
+}
+
 async fn compare(is_wanted: impl Fn(&str) -> bool) {
     let read = |text| -> Vec<Value> { serde_json::from_str(text).unwrap() };
     let cases = read(include_str!("agent/cases.json"));

@@ -16,6 +16,7 @@ use super::Agent;
 pub(super) struct Facts<'a> {
     pub(super) settings: &'a Yaml,
     pub(super) platform: &'a str,
+    pub(super) reply_surface: Option<&'a str>,
     pub(super) model: &'a str,
     pub(super) provider: &'a str,
     /// The part of the chat that has its messages now, and its first part.
@@ -82,6 +83,7 @@ impl Agent {
         facts.model.clone_into(&mut input.model);
         facts.provider.clone_into(&mut input.provider);
         facts.platform.clone_into(&mut input.platform);
+        input.reply_surface = facts.reply_surface.map(str::to_owned);
         facts.part.clone_into(&mut input.session_id);
         input.lineage_root_session_id = Some(facts.first_part.to_owned());
         input.session_start = started_at(facts.started_at, now.time_zone());

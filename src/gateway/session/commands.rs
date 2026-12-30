@@ -341,3 +341,55 @@ impl Session {
         chat.answer(args)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::gateway::{outbox::Outbox, rpc::tests::opened_chat};
+
+    #[tokio::test]
+    async fn yolo_off_after_restart_stays_off_when_save_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_gw, _client, session) = opened_chat(dir.path()).await;
+        let outbox = Outbox::default();
+        let _ = session.watch(&outbox).await.unwrap();
+        let route = session.route();
+        let db_path = dir.path().join("state.db");
+        {
+            let conn = rusqlite::Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS gateway_routing (
+                    scope TEXT NOT NULL,
+                    session_key TEXT NOT NULL,
+                    entry_json TEXT NOT NULL,
+                    updated_at REAL NOT NULL,
+                    PRIMARY KEY (scope, session_key)
+                );",
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT OR REPLACE INTO gateway_routing (scope, session_key, entry_json, updated_at)
+                 VALUES ('', ?1, ?2, 0.0)",
+                (&route, r#"{"yolo": true, "yolo_toggle": true}"#),
+            )
+            .unwrap();
+            conn.execute_batch(
+                "CREATE TRIGGER fail_yolo_write BEFORE UPDATE ON gateway_routing
+                 BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END;",
+            )
+            .unwrap();
+        }
+        let reply = session.run_command("/yolo", false).await.unwrap();
+        let body: serde_json::Value = serde_json::from_str(reply.get()).unwrap();
+        assert!(
+            body["output"].as_str().is_some_and(
+                |o| o.to_lowercase().contains("off") || o.to_lowercase().contains("disabled")
+            ),
+            "expected /yolo to turn off, got: {body}"
+        );
+        let ctx = ferrmes_approval::ApprovalContext::gateway(route, "local");
+        assert!(
+            !session.approvals().is_yolo_active(&ctx),
+            "yolo must stay off in memory even when persistence fails"
+        );
+    }
+}

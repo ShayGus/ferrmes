@@ -160,11 +160,6 @@ fn add_own_variables(env: &mut EnvMap, home: &Path, settings: &Yaml) {
     if !is_known {
         env.insert("HERMES_HOME".into(), home.into());
     }
-    let scratch = super::scratch_dir(home);
-    for var in ["TMPDIR", "TEMP", "TMP"] {
-        env.entry(var.into())
-            .or_insert_with(|| scratch.clone().into());
-    }
 }
 
 /// Upper-folded secret env names declared by installed plugins in `<home>/plugins` (`config_schema`
@@ -174,11 +169,17 @@ fn add_own_variables(env: &mut EnvMap, home: &Path, settings: &Yaml) {
 fn plugin_secret_env(home: &Path) -> BTreeSet<String> {
     let root = home.join("plugins");
     let mut names = BTreeSet::new();
-    scan_plugin_dirs(&root, 0, &mut names);
+    scan_plugin_dirs(&root, None, &mut names);
     names
 }
 
-fn scan_plugin_dirs(root: &Path, depth: u8, out: &mut BTreeSet<String>) {
+fn is_skipped_plugin_dir(name: &str) -> bool {
+    (name.starts_with("__") && name.ends_with("__"))
+        || matches!(name, ".claude-plugin" | ".codex-plugin" | ".cursor-plugin")
+        || name.starts_with('.')
+}
+
+fn scan_plugin_dirs(root: &Path, category: Option<&str>, out: &mut BTreeSet<String>) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
@@ -187,12 +188,15 @@ fn scan_plugin_dirs(root: &Path, depth: u8, out: &mut BTreeSet<String>) {
         .filter(|e| {
             let name = e.file_name();
             let s = name.to_string_lossy();
-            !s.starts_with('.') && !s.starts_with('_') && s != "__pycache__" && e.path().is_dir()
+            !is_skipped_plugin_dir(&s) && e.path().is_dir()
         })
         .map(|e| e.path())
         .collect();
     children.sort();
     for dir in children {
+        let dir_name = dir
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let mut found_manifest = false;
         for file_name in ["plugin.yaml", "plugin.yml", "plugin.json"] {
             let path = dir.join(file_name);
@@ -200,42 +204,64 @@ fn scan_plugin_dirs(root: &Path, depth: u8, out: &mut BTreeSet<String>) {
                 continue;
             };
             found_manifest = true;
-            let parsed = if Path::new(file_name)
+            let is_json = Path::new(file_name)
                 .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
-            {
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
+            let parsed = if is_json {
                 serde_json::from_str::<Value>(&text).ok()
             } else {
                 ferrmes_yaml::safe_load(&text).ok().map(|y| y.to_json())
             };
             if let Some(Value::Object(map)) = parsed {
-                collect_manifest_secrets(&dir, &map, out);
+                collect_manifest_secrets(category, &dir_name, is_json, &map, out);
             }
         }
-        if !found_manifest && depth == 0 {
-            scan_plugin_dirs(&dir, 1, out);
+        if !found_manifest && category.is_none() {
+            scan_plugin_dirs(&dir, Some(&dir_name), out);
         }
     }
 }
 
+fn is_python_truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(a)) => !a.is_empty(),
+        Some(Value::Object(o)) => !o.is_empty(),
+    }
+}
+
 fn collect_manifest_secrets(
-    dir: &Path,
+    category: Option<&str>,
+    dir_name: &str,
+    is_json: bool,
     map: &serde_json::Map<String, Value>,
     out: &mut BTreeSet<String>,
 ) {
-    let plugin_id = map
+    let manifest_name = map
         .get("key")
         .or_else(|| map.get("name"))
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty())
-        .map_or_else(
-            || {
-                dir.file_name()
-                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
-            },
-            str::to_owned,
-        );
-    if let Some(Value::Object(schema)) = map.get("config_schema") {
+        .unwrap_or(dir_name);
+    let plugin_id = match category {
+        Some(prefix) => format!("{prefix}/{dir_name}"),
+        None => manifest_name.to_owned(),
+    };
+    let schema = if is_json {
+        map.get("extensions")
+            .and_then(Value::as_object)
+            .and_then(|ext| ext.get("com.nousresearch.hermes"))
+            .and_then(Value::as_object)
+            .and_then(|h| h.get("config_schema"))
+            .or_else(|| map.get("config_schema"))
+            .and_then(Value::as_object)
+    } else {
+        map.get("config_schema").and_then(Value::as_object)
+    };
+    if let Some(schema) = schema {
         for (key, spec) in schema {
             let Value::Object(spec) = spec else {
                 continue;
@@ -270,8 +296,8 @@ fn collect_manifest_secrets(
             let Value::Object(meta) = entry else {
                 continue;
             };
-            let is_secret = meta.get("secret") == Some(&Value::Bool(true))
-                || meta.get("password") == Some(&Value::Bool(true));
+            let is_secret =
+                is_python_truthy(meta.get("secret")) || is_python_truthy(meta.get("password"));
             if is_secret
                 && let Some(name) = meta
                     .get("name")
@@ -331,4 +357,59 @@ pub(super) fn of_chat(chat: &str, part: &str, asker: &Asker) -> BTreeMap<String,
     let all = named.into_iter().chain(empty.map(|name| (name, "")));
     all.map(|(name, value)| (name.to_owned(), Some(value.to_owned())))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plugin_secret_env_handles_category_portable_json_underscore_and_truthy_requires_env() {
+        let dir = tempfile::tempdir().unwrap();
+        let plugins = dir.path().join("plugins");
+
+        // 1. Category folder: <category>/<folder> -> IMAGE_GEN_FAL_API_KEY
+        let cat = plugins.join("image_gen").join("fal");
+        fs::create_dir_all(&cat).unwrap();
+        fs::write(
+            cat.join("plugin.yaml"),
+            "name: fal\nconfig_schema:\n  api_key:\n    type: secret\n",
+        )
+        .unwrap();
+
+        // 2. Portable plugin.json with extensions.com.nousresearch.hermes.config_schema
+        let portable = plugins.join("portable_one");
+        fs::create_dir_all(&portable).unwrap();
+        fs::write(
+            portable.join("plugin.json"),
+            r#"{"name":"portable_one","extensions":{"com.nousresearch.hermes":{"config_schema":{"token":{"type":"secret"}}}}}"#,
+        )
+        .unwrap();
+
+        // 3. Underscore-prefixed plugin folder is NOT skipped (only __dunder__ and dot dirs)
+        let under = plugins.join("_custom");
+        fs::create_dir_all(&under).unwrap();
+        fs::write(
+            under.join("plugin.yaml"),
+            "name: _custom\nconfig_schema:\n  key:\n    type: secret\n    env: CUSTOM_UNDER_KEY\n",
+        )
+        .unwrap();
+
+        // 4. requires_env accepts any Python-truthy value for secret / password
+        let req = plugins.join("req_truthy");
+        fs::create_dir_all(&req).unwrap();
+        fs::write(
+            req.join("plugin.yaml"),
+            "name: req_truthy\nrequires_env:\n  - name: TRUTHY_STR_SECRET\n    secret: \"yes\"\n  - name: TRUTHY_NUM_PASS\n    password: 1\n  - name: FALSE_SECRET\n    secret: false\n",
+        )
+        .unwrap();
+
+        let names = plugin_secret_env(dir.path());
+        assert!(names.contains("IMAGE_GEN_FAL_API_KEY"), "got {names:?}");
+        assert!(names.contains("PORTABLE_ONE_TOKEN"), "got {names:?}");
+        assert!(names.contains("CUSTOM_UNDER_KEY"), "got {names:?}");
+        assert!(names.contains("TRUTHY_STR_SECRET"), "got {names:?}");
+        assert!(names.contains("TRUTHY_NUM_PASS"), "got {names:?}");
+        assert!(!names.contains("FALSE_SECRET"), "got {names:?}");
+    }
 }

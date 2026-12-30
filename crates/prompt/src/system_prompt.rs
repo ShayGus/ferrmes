@@ -87,6 +87,8 @@ pub struct PromptBuildInput {
     pub provider: String,
     /// Surface platform key (`"cli"`, `"tui"`, `"desktop"`, `"cron"`, etc.).
     pub platform: String,
+    /// Optional per-turn reply surface (`"cli"`, `"tui"`, `"desktop"`, or `""` to suppress switch notes).
+    pub reply_surface: Option<String>,
     /// Current session ID (may embed `YYYYMMDD_HHMMSS_...`).
     pub session_id: String,
     /// Optional lineage-root session ID (for rotated compaction segments).
@@ -183,6 +185,7 @@ impl PromptBuildInput {
             model: String::new(),
             provider: String::new(),
             platform: "cli".to_owned(),
+            reply_surface: None,
             session_id: String::new(),
             lineage_root_session_id: None,
             pass_session_id: false,
