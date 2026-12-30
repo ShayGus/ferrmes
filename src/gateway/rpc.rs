@@ -3,6 +3,8 @@
 use std::{collections::HashMap, ops::ControlFlow, path::Path, sync::Arc};
 
 use axum::extract::ws::Utf8Bytes;
+use ferrmes_approval::{PromptAnswer, PromptRefusal};
+use ferrmes_channels::is_profile_name;
 use ferrmes_storage::{NewReceipt, Store, iso_local, str_repr};
 use ferrmes_types::{
     Json, NewSession as SavedChat, Route as SavedRoute, SessionDetails, SessionId as SavedId,
@@ -23,6 +25,7 @@ use sha2::{Digest, Sha256};
 use super::{
     Gateway, Identity,
     config::{ConfigError, present},
+    home::{DEFAULT_PROFILE, named_profile},
     home_of_the_person,
     ids::{AdmissionId, Generation, SessionId, SubscriptionId, random_hex},
     outbox::Outbox,
@@ -32,7 +35,7 @@ use super::{
     storage::StorageError,
     text::WireText,
     unix_seconds,
-    wire::{AUTHORITY_EPOCH, Source},
+    wire::Source,
 };
 
 /// The JSON that answers a request, or the reason why there is none.
@@ -85,6 +88,18 @@ pub(super) enum Refusal {
     /// The gateway is stopping, so it takes no new chat and no new message.
     #[error("runtime_draining")]
     Draining,
+    /// The answer to a question about a permission does not count.
+    #[error(transparent)]
+    Prompt(#[from] PromptRefusal),
+    /// The chat has no such command. The text says what the person can do.
+    #[error("unsupported_command")]
+    UnsupportedCommand(Option<String>),
+    /// The command takes no files.
+    #[error("invalid_params")]
+    TakesNoFiles(&'static str),
+    /// The client named another profile than the one of this gateway.
+    #[error("profile_mismatch")]
+    WrongProfile,
     #[error("internal_error")]
     NotWritten(#[from] serde_json::Error),
     /// The settings have a mistake.
@@ -111,6 +126,7 @@ impl Refusal {
             Self::NotARequest | Self::Settings(_) => {
                 return json!({"code": -32603, "message": message});
             }
+            Self::Prompt(refusal) => return refusal.to_error(),
             Self::UnknownMethod(_) => (-32601, "unknown_method"),
             Self::NotWritten(_) => (-32603, message.as_str()),
             Self::Storage(_) => (5001, message.as_str()),
@@ -126,6 +142,11 @@ impl Refusal {
             Self::WrongToolsets(why) => {
                 data["field"] = "toolsets".into();
                 data["detail"] = why.as_str().into();
+            }
+            Self::UnsupportedCommand(Some(hint)) => data["detail"] = hint.as_str().into(),
+            Self::TakesNoFiles(command) => {
+                data["field"] = "attachments".into();
+                data["detail"] = format!("/{command} does not take attachments").into();
             }
             Self::ChangedRequest(changed) => {
                 data["field"] = "request_id".into();
@@ -397,6 +418,46 @@ impl TryFrom<Value> for TurnNumber {
     }
 }
 
+/// The number of a turn as the client sent it. An answer counts only with a whole number.
+#[derive(Deserialize)]
+#[serde(try_from = "Value")]
+struct TurnNumberAsSent(Value);
+
+impl TryFrom<Value> for TurnNumberAsSent {
+    type Error = &'static str;
+
+    fn try_from(value: Value) -> Result<Self, Self::Error> {
+        TurnNumber::try_from(value.clone()).map(|_| Self(value))
+    }
+}
+
+/// The answer to a question about a permission. All of it must be there.
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct PermissionParams {
+    #[serde(deserialize_with = "present")]
+    session_id: Option<SessionId>,
+    #[serde(deserialize_with = "present")]
+    execution_generation: Option<TurnNumberAsSent>,
+    #[serde(deserialize_with = "present")]
+    prompt_id: Option<String>,
+    #[serde(deserialize_with = "present")]
+    choice: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct CommandParams {
+    #[serde(rename = "session_id")]
+    _session_id: String,
+    #[serde(rename = "profile")]
+    _profile: String,
+    command: String,
+    #[serde(rename = "ask_owner")]
+    _ask_owner: String,
+    attachments: Value,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct ReceiptParams {
@@ -513,6 +574,9 @@ impl Client {
                 tracing::info!(target: "gateway.session_controls", "{line}");
             }
             Refusal::InvalidValue { .. }
+            | Refusal::UnsupportedCommand(Some(_))
+            | Refusal::TakesNoFiles(_)
+            | Refusal::Prompt(PromptRefusal { field: Some(_), .. })
             | Refusal::WrongToolsets(_)
             | Refusal::ChangedRequest(_) => {
                 tracing::warn!(target: "gateway.session_controls", "{line}");
@@ -606,6 +670,8 @@ impl Client {
                 let TurnNumber(generation) = params.execution_generation;
                 session.interrupt(generation.ok_or(Refusal::StaleGeneration)?)
             }
+            "approval.respond" => self.respond(request).await,
+            "slash.exec" => self.run_command(request).await,
             "prompt.receipt" => {
                 let params: ReceiptParams = request.params(&["session_id", "admission_id"])?;
                 self.gateway
@@ -619,6 +685,43 @@ impl Client {
                 Err(Refusal::UnknownMethod(method.to_owned()))
             }
         }
+    }
+
+    async fn respond(&self, request: &Request) -> Answer {
+        let PermissionParams {
+            session_id: Some(session_id),
+            execution_generation: Some(TurnNumberAsSent(generation)),
+            prompt_id: Some(prompt_id),
+            choice: Some(choice),
+        } = request.params(&[])?
+        else {
+            return Err(Refusal::InvalidValues);
+        };
+        let session = self.gateway.open_session(&session_id).await?;
+        let answer = PromptAnswer {
+            execution_generation: &generation,
+            prompt_id: &prompt_id.into(),
+            choice: &choice.into(),
+        };
+        session.respond(&self.outbox, answer).await
+    }
+
+    async fn run_command(&self, request: &Request) -> Answer {
+        let given: Map<String, Value> = request.params(&[])?;
+        let text = |name| given.get(name).and_then(Value::as_str).unwrap_or_default();
+        let profile = text("profile");
+        if !profile.is_empty() && !is_profile_of(profile, &self.gateway.identity.home) {
+            return Err(Refusal::WrongProfile);
+        }
+        let id = SessionId::from(text("session_id").to_owned());
+        let session = self.gateway.open_session(&id).await?;
+        let params = request.params(&[]).map_err(|_| Refusal::InvalidValues)?;
+        let CommandParams {
+            command,
+            attachments,
+            ..
+        } = params;
+        session.run_command(&command, !attachments.is_null()).await
     }
 
     /// The hint of the terminal app has only the start of the name of a chat.
@@ -642,7 +745,7 @@ impl Client {
         Ok(to_raw_value(&json!({
             "instance_id": identity.instance_id,
             "profile_id": identity.profile_id,
-            "authority_epoch": AUTHORITY_EPOCH,
+            "authority_epoch": identity.epoch,
             "capabilities": [],
             "session_create": {
                 "sources": [Source::Cli, Source::Oneshot],
@@ -847,6 +950,21 @@ impl Client {
         let receipt = session.submit(&self.outbox, message).await?;
         Ok((session, receipt))
     }
+}
+
+/// Whether the person means the profile with this home (`profile_matches_home` in `hermes_cli/profiles.py`).
+fn is_profile_of(name: &str, home: &Path) -> bool {
+    let name = name.trim().to_lowercase();
+    let root = named_profile(home).map_or(home, |(root, _)| root);
+    let named = if name == DEFAULT_PROFILE {
+        root.to_owned()
+    } else if is_profile_name(&name) {
+        root.join("profiles").join(name)
+    } else {
+        return false;
+    };
+    let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    real(&named) == real(home)
 }
 
 /// Whether each parameter of a new chat has a value that it can have.
@@ -1063,6 +1181,7 @@ mod tests {
         Arc::new(Gateway {
             identity: Arc::new(Identity {
                 instance_id: random_hex().into(),
+                epoch: 1.into(),
                 profile_id: home.id().clone(),
                 profile_name: home.name().to_owned(),
                 user: "uid:1".to_owned(),
@@ -1124,6 +1243,7 @@ mod tests {
         ] {
             let identity = Identity {
                 instance_id: random_hex().into(),
+                epoch: 1.into(),
                 profile_id: profile.to_owned().into(),
                 profile_name: String::new(),
                 user: "uid:1".to_owned(),
@@ -2100,6 +2220,7 @@ mod tests {
             request: session::Request::Known(Map::new()),
             gateway: Arc::new(Identity {
                 instance_id: super::super::ids::InstanceId::from("inst".to_owned()),
+                epoch: 1.into(),
                 profile_name: "default".to_owned(),
                 profile_id: super::super::ids::ProfileId::from(profile_id.to_owned()),
                 user: "uid:1".to_owned(),

@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json, value::RawValue};
 
 use super::{
     ids::{
-        AdmissionId, Generation, InstanceId, ProfileId, Revision, Sequence, SessionId,
+        AdmissionId, Epoch, Generation, InstanceId, ProfileId, Revision, Sequence, SessionId,
         SubmissionId, SubscriptionId,
     },
     saved::ShownRow,
@@ -14,8 +14,6 @@ use super::{
 };
 
 pub(super) const PROTOCOL: &str = "hermes-gateway-v1";
-/// Hermes adds one each time that a gateway opens the database. ferrmes does not count them yet (ferrmes-6zh.1).
-pub(super) const AUTHORITY_EPOCH: u32 = 1;
 
 /// What kind of `hermes` command made the chat.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,7 +66,7 @@ pub(super) struct Receipt<'a> {
     pub(super) sequence: usize,
     pub(super) status: Status,
     pub(super) outcome: Option<Outcome>,
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) execution_generation: Option<Generation>,
 }
 
@@ -100,14 +98,14 @@ pub(super) struct Snapshot<'a> {
     pub(super) messages: Vec<ShownRow>,
     pub(super) message_count: usize,
     pub(super) running: bool,
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) replay_epoch: &'a str,
     pub(super) last_sequence: Sequence,
     pub(super) revision: Revision,
     pub(super) execution_generation: Generation,
     pub(super) pending: Vec<PendingMessage<'a>>,
-    /// Questions from tools to the person. This port has no tools.
-    pub(super) prompts: [(); 0],
+    /// The open questions to the person.
+    pub(super) prompts: Vec<Value>,
     pub(super) info: SnapshotInfo<'a>,
 }
 
@@ -130,7 +128,7 @@ pub(super) struct SnapshotInfo<'a> {
 pub(super) struct ExecutionHandle<'a> {
     pub(super) r#ref: SessionRef<'a>,
     pub(super) instance_id: &'a InstanceId,
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) revision: Revision,
     pub(super) execution_generation: Generation,
     pub(super) execution_state: &'static str,
@@ -180,7 +178,7 @@ pub(super) fn replay_gap(
 
 #[derive(Serialize)]
 pub(super) struct EventSource<'a> {
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) execution_generation: Generation,
     pub(super) admission_id: &'a AdmissionId,
 }
@@ -190,7 +188,7 @@ pub(super) struct EventSource<'a> {
 pub(super) struct QueueInfo<'a> {
     pub(super) stored_session_id: &'a SessionId,
     pub(super) pending: Vec<PendingMessage<'a>>,
-    pub(super) authority_epoch: u32,
+    pub(super) authority_epoch: Epoch,
     pub(super) desktop_protocol: &'static str,
     pub(super) running: bool,
     pub(super) execution_generation: Generation,

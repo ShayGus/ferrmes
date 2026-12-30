@@ -3,7 +3,7 @@
 //! Ported from Hermes Agent v1.0.8 `approval/gate.py` and `approval/gateway_wait.py`
 //! (MIT, see `test-kit/HERMES-LICENSE`).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -63,7 +63,7 @@ pub type SettleObserver = Box<dyn FnOnce(&str) + Send>;
 pub type GatewayNotifyCb = Arc<dyn Fn(GatewayApprovalRequest) -> Result<(), String> + Send + Sync>;
 
 /// Optional callback persisting newly-added permanent allowlist grants to the `config.yaml` of one profile: the routed
-/// profile with this home key, or the launch profile. See [`ApprovalState::merge_permanent_for_save`].
+/// profile with this home key, or the launch profile. See [`ApprovalState::permanent_to_save`].
 pub type AllowlistSaver =
     Arc<dyn Fn(Option<&str>, &HashSet<String>) -> Result<(), String> + Send + Sync>;
 
@@ -514,9 +514,9 @@ impl ApprovalState {
         grants.baseline = on_disk;
     }
 
-    /// Reconcile in-memory grants against `on_disk` and return the sorted merged list to write.
+    /// The sorted list to write: the entries that are `on_disk` now, and what a person granted in this process.
     #[must_use]
-    pub fn merge_permanent_for_save(
+    pub fn permanent_to_save(
         &self,
         profile_home: Option<&str>,
         on_disk: &HashSet<String>,
@@ -524,12 +524,14 @@ impl ApprovalState {
         let mut state = self.inner();
         let grants = state.permanent_mut(profile_home);
         let new = grants.approved.difference(&grants.baseline);
-        let merged: HashSet<String> = on_disk.iter().chain(new).cloned().collect();
-        grants.approved.clone_from(&merged);
-        grants.baseline.clone_from(&merged);
-        let mut sorted: Vec<String> = merged.into_iter().collect();
-        sorted.sort();
-        sorted
+        let merged: BTreeSet<&String> = on_disk.iter().chain(new).collect();
+        merged.into_iter().cloned().collect()
+    }
+
+    /// The file has this list now, so from here on, an entry that is not in the file counts no more. Before that, a grant
+    /// that the file did not take stays good for this process.
+    pub fn permanent_is_saved(&self, profile_home: Option<&str>, list: &[String]) {
+        self.load_permanent(profile_home, list.iter().cloned());
     }
 
     #[must_use]
@@ -617,7 +619,7 @@ impl ApprovalState {
         if let Some(saver) = saver
             && let Err(err) = saver(home, &new_grants)
         {
-            warn!(error = %err, "Could not save permanent allowlist");
+            warn!(target: "approval.gate", "Could not save allowlist: {err}");
         }
     }
 

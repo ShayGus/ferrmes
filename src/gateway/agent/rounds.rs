@@ -13,8 +13,19 @@ use ferrmes_tools::{
 use ferrmes_types::{AssistantMessage, NewMessage, SessionId as SavedId, str_repr};
 use serde_json::{Map, Value};
 
-use super::{ChatAgent, events::ToolEvents, name_of, toolsets::PLATFORM};
-use crate::gateway::{session::Session, turn::Round};
+use super::{
+    ChatAgent,
+    commands::{self, Known, OfTurn},
+    events::ToolEvents,
+    name_of,
+    permissions::{self, Asker, Rules},
+    reviewer::Reviewer,
+    toolsets::PLATFORM,
+};
+use crate::gateway::{
+    session::{Session, TakesQuestions},
+    turn::Round,
+};
 
 /// The usual limit for one call and for one group of calls, in seconds.
 const USUAL_LIMIT: f64 = 420.0;
@@ -30,6 +41,8 @@ pub(in crate::gateway) struct ToolTurn {
     guardrails: ToolCallGuardrailController,
     log: ChatLog,
     events: Arc<ToolEvents>,
+    _known: Known,
+    _questions: TakesQuestions,
 }
 
 /// The turn that needs tools.
@@ -42,6 +55,9 @@ pub(in crate::gateway) struct ForTurn {
     /// The tools that each request names.
     pub(in crate::gateway) tools: Arc<[Value]>,
     pub(in crate::gateway) file: Arc<dyn ChatWriter>,
+    pub(in crate::gateway) asker: Asker,
+    pub(in crate::gateway) questions: TakesQuestions,
+    pub(in crate::gateway) reviewer: Reviewer,
 }
 
 /// What a round needs to know about the chat before it.
@@ -64,7 +80,7 @@ impl ChatAgent {
         context.call_ids = CallIds {
             task_id: Some(part.clone()),
             session_id: Some(part),
-            turn_id: Some(turn.turn),
+            turn_id: Some(turn.turn.clone()),
             conversation_id: Some(self.chat.to_string()),
             ..CallIds::default()
         };
@@ -84,6 +100,23 @@ impl ChatAgent {
         context.threat_scan = Some(Arc::new(|text| {
             scan_for_threats(text, ThreatScope::Context)
         }));
+        let of_chat = commands::of_chat(self.chat.as_str(), turn.part.as_str(), &turn.asker);
+        let gate = permissions::gate(
+            Arc::clone(&self.agent.approvals),
+            &self.agent.home,
+            turn.asker,
+            context.interrupt.clone(),
+            Arc::new(turn.reviewer),
+        );
+        let known = self.agent.turns.add(
+            turn.turn,
+            OfTurn {
+                settings: self.settings.clone(),
+                variables: of_chat,
+                rules: Arc::new(Rules(Arc::clone(&gate))),
+            },
+        );
+        context.approval = gate;
         let files = self.agent.files.clone();
         let events = Arc::new(ToolEvents::new(session, context.clone(), files));
         context.events = Arc::clone(&events) as _;
@@ -101,6 +134,8 @@ impl ChatAgent {
             guardrails: ToolCallGuardrailController::new(guardrails),
             log: ChatLog::new(turn.file, turn.part),
             events,
+            _known: known,
+            _questions: turn.questions,
         }
     }
 

@@ -1,0 +1,207 @@
+//! The questions about permissions that the turns of a chat ask a person.
+//!
+//! Hermes: `gateway/session_pending_controls.py` and `gateway/session_prompt_restore.py`.
+
+use std::sync::Arc;
+
+use ferrmes_approval::{
+    ApprovalState, GatewayApprovalRequest, GatewayNotifyCb, PendingPrompts, PromptAnswer,
+    PromptUpdate,
+};
+use ferrmes_types::Timestamp;
+use serde_json::{Value, value::to_raw_value};
+use tokio::runtime::Handle;
+
+use super::{Session, State};
+use crate::gateway::{
+    ids::Generation,
+    outbox::Outbox,
+    rpc::{Answer, Refusal},
+    storage::StorageError,
+};
+
+/// The questions of one chat.
+#[derive(Default)]
+pub(super) struct Questions {
+    /// Nothing until the record came from the file.
+    open: Option<PendingPrompts>,
+    /// The record that the file does not have yet.
+    unsaved: Option<String>,
+}
+
+/// The tools of a turn can ask the clients of the chat for as long as this lives. Then nobody waits for an answer any
+/// more.
+pub(in crate::gateway) struct TakesQuestions {
+    approvals: Arc<ApprovalState>,
+    route: String,
+}
+
+impl Drop for TakesQuestions {
+    fn drop(&mut self) {
+        self.approvals.unregister_gateway_notify(&self.route);
+    }
+}
+
+impl Session {
+    /// The name of the chat for its permissions.
+    pub(in crate::gateway) fn route(&self) -> String {
+        format!("agent:main:local:dm:{}", self.about.id)
+    }
+
+    /// A chat without tools has no questions, so an empty state is as good.
+    pub(in crate::gateway) fn approvals(&self) -> Arc<ApprovalState> {
+        let agent = self.about.agent.as_ref();
+        agent.map_or_else(Arc::default, |agent| Arc::clone(agent.approvals()))
+    }
+
+    /// Shows the questions of the running turn to the clients from now on.
+    pub(super) async fn take_questions(self: &Arc<Self>) -> TakesQuestions {
+        self.read_questions().await;
+        let (approvals, route) = (self.approvals(), self.route());
+        let of_file = route.clone();
+        let yolo = self.storage.read(move |reader| reader.yolo(&of_file)).await;
+        let yolo = yolo.unwrap_or_else(|problem| {
+            tracing::warn!(target: "gateway.run", "Could not read /yolo of the chat: {problem}");
+            None
+        });
+        approvals.restore_gateway_yolo(&route, yolo, false);
+        let generation = self.state().generation;
+        let (session, of_chat) = (Arc::clone(self), Arc::clone(&approvals));
+        let ask: GatewayNotifyCb =
+            Arc::new(move |request| session.ask_person(&of_chat, generation, &request));
+        approvals.register_gateway_notify(&route, ask);
+        TakesQuestions { approvals, route }
+    }
+
+    /// The questions that the file still knows. A record that nobody can read counts as an empty one.
+    async fn read_questions(&self) {
+        if self.state().questions.open.is_some() {
+            return;
+        }
+        let id = self.about.saved_id.clone();
+        let saved = self.storage.read(move |reader| reader.prompts(&id)).await;
+        let saved = saved.unwrap_or_else(|problem| {
+            tracing::warn!(
+                target: "gateway.session_prompt_restore",
+                "prompt ledger unavailable; the answer is arbitrated in memory only: {problem}"
+            );
+            None
+        });
+        let epoch = self.about.gateway.epoch.into();
+        let id = self.about.id.to_string();
+        let open = PendingPrompts::new(&id, &self.route(), epoch, saved.as_deref());
+        self.state().questions.open.get_or_insert(open);
+    }
+
+    /// Shows a question of the turn `generation`. It runs on a thread that can wait for the file.
+    fn ask_person(
+        self: &Arc<Self>,
+        approvals: &ApprovalState,
+        generation: Generation,
+        request: &GatewayApprovalRequest,
+    ) -> Result<(), String> {
+        {
+            let mut state = self.state();
+            let runs = state.running_generation() == Some(generation.into());
+            let place = state.place();
+            let open = state.questions.open.as_mut().filter(|_| runs);
+            let open = open.ok_or("stale_generation")?;
+            let update = open.register(generation.into(), request, true, now());
+            self.show_change(&mut state, place, update);
+        }
+        let runtime = Handle::current();
+        runtime.block_on(self.save_questions());
+        let (session, id) = (Arc::clone(self), request.request_id.clone());
+        let end = move |_: &str| {
+            {
+                let questions = &mut session.state().questions;
+                let record = questions.open.as_mut().and_then(|open| open.settle(&id));
+                questions.unsaved = record.or(questions.unsaved.take());
+            }
+            runtime.block_on(session.save_questions());
+        };
+        approvals.observe_gateway_settle(&self.route(), &request.request_id, Box::new(end));
+        Ok(())
+    }
+
+    /// Gives the answer of a client to the tool that waits for it (`approval.respond`).
+    pub(in crate::gateway) async fn respond(
+        self: &Arc<Self>,
+        outbox: &Outbox,
+        answer: PromptAnswer<'_>,
+    ) -> Answer {
+        if !self.is_watched_by(outbox) {
+            return Err(Refusal::NotWatching);
+        }
+        self.read_questions().await;
+        let result = {
+            let mut state = self.state();
+            let (running, place) = (state.running_generation(), state.place());
+            let open = state.questions.open.as_mut().ok_or(Refusal::Unavailable)?;
+            let (result, update) = open.respond(&self.approvals(), answer, running, now());
+            self.show_change(&mut state, place, update);
+            result
+        };
+        self.save_questions().await;
+        Ok(to_raw_value(&result?)?)
+    }
+
+    /// The questions that are open now. Those that nobody waits for any more end.
+    /// `place` is the place of the message of the turn that has them.
+    pub(super) fn open_questions(&self, state: &mut State, place: Option<usize>) -> Vec<Value> {
+        let running = state.running_generation();
+        let Some(open) = &mut state.questions.open else {
+            return Vec::new();
+        };
+        let (questions, update) = open.snapshot(&self.approvals(), running, now());
+        self.show_change(state, place, update);
+        questions
+    }
+
+    fn show_change(&self, state: &mut State, place: Option<usize>, update: PromptUpdate) {
+        for (kind, payload) in update.events {
+            self.publish(state, place, kind, &payload);
+        }
+        if update.ledger.is_some() {
+            state.questions.unsaved = update.ledger;
+        }
+    }
+
+    async fn save_questions(self: &Arc<Self>) {
+        if self.state().questions.unsaved.is_none() {
+            return;
+        }
+        let session = Arc::clone(self);
+        let saved = self.storage.write(move |store| {
+            // Two changes can come before one write, so the newest record is the one to save.
+            let record = session.state().questions.unsaved.take();
+            record.map_or(Ok(()), |record| {
+                store.save_prompts(&session.about.saved_id, &record)
+            })
+        });
+        saved.await.unwrap_or_else(|problem| warn_unsaved(&problem));
+    }
+}
+
+impl State {
+    fn running_generation(&self) -> Option<i64> {
+        self.running.as_ref().map(|_| self.generation.into())
+    }
+
+    /// The place of the message of the running turn.
+    pub(super) fn place(&self) -> Option<usize> {
+        self.running.as_ref().map(|running| running.admission)
+    }
+}
+
+/// The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+pub(in crate::gateway) fn warn_unsaved(problem: &StorageError) {
+    tracing::warn!(
+        target: "gateway.session_prompt_restore",
+        "prompt ledger write failed; the live prompt keeps its in-memory waiter: {problem}"
+    );
+}
+
+fn now() -> f64 {
+    Timestamp::now().as_secs_f64()
+}

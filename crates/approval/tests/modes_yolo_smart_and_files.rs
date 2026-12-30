@@ -339,7 +339,7 @@ fn permanent_allowlist_reconciliation_provenance_and_redacted_prompt_display() {
     // New in-process grant merges cleanly without resurrecting removed on-disk entry.
     state.approve_permanent(None, "find -delete");
     let on_disk: HashSet<String> = ["podman *".to_owned()].into_iter().collect();
-    let merged = state.merge_permanent_for_save(None, &on_disk);
+    let merged = state.permanent_to_save(None, &on_disk);
     assert_eq!(
         merged,
         vec!["find -delete".to_owned(), "podman *".to_owned()]

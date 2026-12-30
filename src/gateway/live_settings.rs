@@ -361,7 +361,7 @@ impl Known {
 }
 
 /// `--ignore-user-config` of Hermes.
-fn is_ignored() -> bool {
+pub(super) fn is_ignored() -> bool {
     env::var_os("HERMES_IGNORE_USER_CONFIG").is_some_and(|value| value == *"1")
 }
 

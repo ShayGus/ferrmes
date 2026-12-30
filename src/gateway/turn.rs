@@ -2114,7 +2114,7 @@ mod tests {
             };
             let mut usage = ChatUsage::default();
             usage.start_turn();
-            usage.add(Some(tokens), elapsed);
+            usage.add(Some(tokens), elapsed, 1);
             let stats = usage.stats(None);
             let bar = serde_json::to_value(StatusBar::from(&stats)).unwrap();
             let stats = serde_json::to_value(stats).unwrap();

@@ -56,8 +56,9 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use ferrmes_storage::{LocalChat, Store, StoreOptions};
-use ferrmes_types::{Session as SavedSession, Source};
+use ferrmes_approval::reconcile_prompts_at_boot;
+use ferrmes_storage::{LocalChat, Reader, Store, StoreOptions};
+use ferrmes_types::{Session as SavedSession, Source, Timestamp};
 use serde_json::Value;
 use tokio::{
     net::TcpListener,
@@ -85,7 +86,7 @@ use config::{Config, ConfigError, Environment};
 use control::{ControlError, ControlSocket};
 use home::{HomeError, ProfileHome};
 use host::{Declined, Host, HostRole};
-use ids::{InstanceId, ProfileId, SessionId, random_hex};
+use ids::{Epoch, InstanceId, ProfileId, SessionId, random_hex};
 use llm::LlmClient;
 use loop_guard::LoopGuard;
 use ownership::{Ownership, OwnershipError, RuntimeStatus, SessionStore};
@@ -205,6 +206,7 @@ impl GatewayError {
 /// Who this gateway is. It does not change while it runs.
 struct Identity {
     instance_id: InstanceId,
+    epoch: Epoch,
     profile_id: ProfileId,
     profile_name: String,
     /// The name of the person for the chats: `uid:` and the number of the user.
@@ -215,9 +217,10 @@ struct Identity {
 }
 
 impl Identity {
-    fn new(home: &ProfileHome) -> Self {
+    fn new(home: &ProfileHome, instance_id: InstanceId, epoch: Epoch) -> Self {
         Self {
-            instance_id: random_hex().into(),
+            instance_id,
+            epoch,
             profile_id: home.id().clone(),
             profile_name: home.name().to_owned(),
             user: format!("uid:{}", rustix::process::getuid().as_raw()),
@@ -419,12 +422,13 @@ async fn serve(
     }
     reads.at(Moment::Runtime).await;
     let storage = open_storage(&home, &config, &ownership).await?;
+    let (instance_id, epoch) = begin_epoch(&storage, &home).await?;
     let agent = Agent::new(home.path()).map_err(Problem::Tools)?;
     agent.warm_up();
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
         supervisor,
-        identity: Arc::new(Identity::new(&home)),
+        identity: Arc::new(Identity::new(&home, instance_id, epoch)),
         ownership,
         home,
         host: address,
@@ -532,6 +536,38 @@ async fn open_storage(
     })?;
     ownership.announce_the_session_store(SessionStore::Ok);
     Ok(storage)
+}
+
+/// Counts this start in the file. The questions of an earlier run are void from now on.
+///
+/// Hermes: `register_runtime_authority` and `restore_session_prompts`.
+async fn begin_epoch(
+    storage: &Storage,
+    home: &ProfileHome,
+) -> Result<(InstanceId, Epoch), Problem> {
+    let id = random_hex();
+    let instance_id = InstanceId::from(id.clone());
+    let epoch = storage.write(move |store| store.begin_epoch(&id)).await;
+    let epoch = epoch.map_err(|source| Problem::Storage {
+        path: home.path().join("state.db"),
+        source,
+    })?;
+    let voids = async {
+        let records = storage.read(Reader::all_prompts).await?;
+        let now = Timestamp::now().as_secs_f64();
+        for (chat, saved) in records {
+            if let Some(record) = reconcile_prompts_at_boot(&saved, epoch, now) {
+                storage
+                    .write(move |store| store.save_prompts(&chat, &record))
+                    .await?;
+            }
+        }
+        Ok::<_, StorageError>(())
+    };
+    voids
+        .await
+        .unwrap_or_else(|problem| session::warn_unsaved(&problem));
+    Ok((instance_id, epoch.into()))
 }
 
 /// Looks at the other gateways of this user. That can take seconds.

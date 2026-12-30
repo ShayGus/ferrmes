@@ -16,9 +16,9 @@ pub mod environment;
 pub mod guidance;
 mod message_tokens;
 pub mod personality;
-mod personality_file;
 pub mod prompt_size;
 pub mod refresh;
+pub mod settings_file;
 pub mod soul;
 pub mod system_prompt;
 pub mod threats;
@@ -71,13 +71,12 @@ pub use guidance::{
     uses_developer_role,
 };
 pub use personality::{
-    BUILTIN_PERSONALITIES, NEUTRAL_PERSONALITY_NAMES, PersistPersonalityError, PersonalityAnswer,
-    UnknownPersonalityError, active_personality_name, apply_ephemeral_and_prefill,
-    available_personalities, combine_effective_system_prompt, describe_personality,
-    load_prefill_messages, normalize_personality_name, persist_personality, personality_answer,
-    prompt_text, render_personality_list, render_personality_prompt,
-    resolve_ephemeral_system_prompt, resolve_ephemeral_system_prompt_with_env, resolve_personality,
-    resolve_prefill_messages_file,
+    BUILTIN_PERSONALITIES, NEUTRAL_PERSONALITY_NAMES, PersonalityAnswer, UnknownPersonalityError,
+    active_personality_name, apply_ephemeral_and_prefill, available_personalities,
+    combine_effective_system_prompt, describe_personality, load_prefill_messages,
+    normalize_personality_name, persist_personality, personality_answer, prompt_text,
+    render_personality_list, render_personality_prompt, resolve_ephemeral_system_prompt,
+    resolve_ephemeral_system_prompt_with_env, resolve_personality, resolve_prefill_messages_file,
 };
 pub use prompt_size::{
     PromptSizeBreakdown, PromptSizeInput, SkillBreakdownEntry, TextSize, ToolSchemasSize,

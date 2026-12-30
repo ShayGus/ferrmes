@@ -14,7 +14,7 @@ use serde::{
 };
 use serde_json::{Map, Value, json, value::RawValue};
 use sse_stream::SseByteStream;
-use tokio::time::{Instant, timeout_at};
+use tokio::time::{Instant, timeout, timeout_at};
 
 use super::{
     config::Route,
@@ -326,6 +326,49 @@ pub(super) enum LlmError {
     /// A part of the stream has no text at all.
     #[error("Provider stream returned an empty SSE data frame (keepalive with no payload).")]
     EmptyFrame,
+}
+
+/// Why a question that does not belong to a chat got no answer.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum Aside {
+    /// `text` is all that the server says.
+    #[error("Error code: {} - {text}", status.as_u16())]
+    Refused { status: StatusCode, text: String },
+    #[error("{0}")]
+    NoAnswer(LlmError),
+    #[error("the answer is not JSON")]
+    NotJson,
+}
+
+impl Aside {
+    /// Whether the same request can work a moment later.
+    pub(super) fn can_pass(&self) -> bool {
+        match self {
+            Self::Refused { status, text } => match status.as_u16() {
+                408 | 503 | 529 => true,
+                500..600 => !blames_the_request(text),
+                _ => false,
+            },
+            Self::NoAnswer(_) => true,
+            Self::NotJson => false,
+        }
+    }
+}
+
+/// Some servers say with the status of their own problem that the request is wrong.
+///
+/// Hermes: `_REQUEST_VALIDATION_PATTERNS` in `agent/error_classifier.py`.
+fn blames_the_request(text: &str) -> bool {
+    const WORDS: [&str; 6] = [
+        "unknown parameter",
+        "unsupported parameter",
+        "unrecognized request argument",
+        "invalid_request_error",
+        "unknown_parameter",
+        "unsupported_parameter",
+    ];
+    let text = text.to_lowercase();
+    WORDS.iter().any(|words| text.contains(words))
 }
 
 /// How a connection ended before the answer was complete.
@@ -837,6 +880,29 @@ impl LlmClient {
         Ok(answered)
     }
 
+    /// Sends a question that does not belong to a chat, and waits at most `limit` for its whole answer.
+    pub(super) async fn ask_aside(
+        &self,
+        route: &Route,
+        question: Vec<u8>,
+        limit: Duration,
+    ) -> Result<Value, Aside> {
+        let answer = async {
+            let response = self.post(route, question).await.map_err(Aside::NoAnswer)?;
+            let status = response.status();
+            let body = response.bytes().await;
+            let body = body.map_err(|error| Aside::NoAnswer(LlmError::broken(&error)))?;
+            if status.is_success() {
+                serde_json::from_slice(&body).map_err(|_| Aside::NotJson)
+            } else {
+                let text = route.key.redact(&String::from_utf8_lossy(&body));
+                Err(Aside::Refused { status, text })
+            }
+        };
+        let late = || Aside::NoAnswer(LlmError::Broken(Break::Silent));
+        timeout(limit, answer).await.unwrap_or_else(|_| Err(late()))
+    }
+
     pub(super) fn network(&self) -> &Network {
         &self.network
     }
@@ -849,6 +915,15 @@ impl LlmClient {
     }
 
     async fn send(&self, route: &Route, question: Vec<u8>) -> Result<Response, LlmError> {
+        let response = self.post(route, question).await?;
+        if response.status().is_success() {
+            Ok(response)
+        } else {
+            Err(refusal(route, response).await)
+        }
+    }
+
+    async fn post(&self, route: &Route, question: Vec<u8>) -> Result<Response, LlmError> {
         let client = if is_this_computer(&route.url) {
             &self.on_this_computer
         } else {
@@ -859,18 +934,12 @@ impl LlmClient {
             .bearer_auth(route.key.secret())
             .header(header::CONTENT_TYPE, "application/json")
             .body(question)
-            .send()
-            .await
-            .map_err(|error| {
-                let error = error.without_url();
-                tracing::debug!(target: "agent.stream_diag", "No answer: {}", with_causes(&error));
-                LlmError::unanswered(&error)
-            })?;
-        if response.status().is_success() {
-            Ok(response)
-        } else {
-            Err(refusal(route, response).await)
-        }
+            .send();
+        response.await.map_err(|error| {
+            let error = error.without_url();
+            tracing::debug!(target: "agent.stream_diag", "No answer: {}", with_causes(&error));
+            LlmError::unanswered(&error)
+        })
     }
 }
 

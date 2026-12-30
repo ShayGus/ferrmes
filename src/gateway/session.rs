@@ -30,7 +30,10 @@ use tokio::{sync::Notify, task::spawn_blocking};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 
-use self::row::{Activity, Close};
+use self::{
+    questions::Questions,
+    row::{Activity, Close},
+};
 use super::{
     Identity,
     agent::{Before, ChatAgent, Notes, SavedHead, ToSave, ToolTurn},
@@ -62,10 +65,13 @@ use super::{
     },
 };
 
+mod commands;
 mod limit;
+mod questions;
 mod row;
 mod tools;
 
+pub(super) use questions::{TakesQuestions, warn_unsaved};
 pub(super) use row::finish_old_closes;
 
 /// How often a client that opens a chat reads it again because it changed on the way, as in Hermes.
@@ -175,6 +181,7 @@ struct State {
     running: Option<Running>,
     /// Whether a task works on the waiting messages.
     has_worker: bool,
+    questions: Questions,
     /// A message was taken, and its end is not settled yet. Also true while the end waits for space on the disk, and
     /// while the chat gets its next part.
     is_claimed: bool,
@@ -399,6 +406,7 @@ impl Session {
                 admissions: Vec::new(),
                 running: None,
                 has_worker: false,
+                questions: Questions::default(),
                 is_claimed: false,
                 kept: None,
                 usage: ChatUsage::default(),
@@ -533,6 +541,8 @@ impl Session {
         messages: Vec<saved::ShownRow>,
         saved: &SavedSession,
     ) -> Result<(Box<RawValue>, Option<Arc<Close>>), Refusal> {
+        let place = state.place();
+        let prompts = self.open_questions(&mut state, place);
         let subscription = if let Some(watcher) = state.watcher(outbox) {
             watcher.subscription.clone()
         } else {
@@ -562,13 +572,13 @@ impl Session {
             message_count: messages.len(),
             messages,
             running: state.running.is_some(),
-            authority_epoch: wire::AUTHORITY_EPOCH,
+            authority_epoch: self.about.gateway.epoch,
             replay_epoch: &self.replay_epoch,
             last_sequence: state.sequence,
             revision: state.revision,
             execution_generation: state.generation,
             pending: self.pending(&state),
-            prompts: [],
+            prompts,
             info: SnapshotInfo {
                 model,
                 provider: route.map(|route| route.provider.as_str()),
@@ -766,7 +776,7 @@ impl Session {
         Ok(to_raw_value(&ExecutionHandle {
             r#ref: self.reference(),
             instance_id: &self.about.gateway.instance_id,
-            authority_epoch: wire::AUTHORITY_EPOCH,
+            authority_epoch: self.about.gateway.epoch,
             revision: state.revision,
             execution_generation: state.generation,
             execution_state: if state.running.is_some() {
@@ -1044,7 +1054,7 @@ impl Session {
 
     async fn ask(
         self: &Arc<Self>,
-        llm: &LlmClient,
+        llm: &Arc<LlmClient>,
         route: &Route,
         cancel: &CancellationToken,
     ) -> Stop {
@@ -1062,7 +1072,7 @@ impl Session {
     async fn ask_with(
         self: &Arc<Self>,
         tools: &mut Option<ToolTurn>,
-        llm: &LlmClient,
+        llm: &Arc<LlmClient>,
         route: &Route,
         cancel: &CancellationToken,
     ) -> Stop {
@@ -1072,7 +1082,7 @@ impl Session {
                 self.hide_new_keys().await;
             }
             let next = if now == Step::RunTools {
-                self.run_tools(tools, route, cancel).await
+                self.run_tools(tools, llm, route, cancel).await
             } else {
                 tokio::select! {
                     biased;
@@ -1183,12 +1193,19 @@ impl Session {
         };
         let head = tokio::task::spawn_blocking(head).await;
         let (head, places) = head.map_err(|problem| problem.to_string())?;
-        if let Some(running) = &mut self.state().running {
-            running.system = Some(head.system);
-            running.tools = head.tools;
-            running.turn.set_rules(head.rules, places);
-            running.turn.add_notes(&head.notes);
-            running.notes = head.notes;
+        {
+            let mut state = self.state();
+            if head.is_changed {
+                state.usage = ChatUsage::default();
+                state.usage.start_turn();
+            }
+            if let Some(running) = &mut state.running {
+                running.system = Some(head.system);
+                running.tools = head.tools;
+                running.turn.set_rules(head.rules, places);
+                running.turn.add_notes(&head.notes);
+                running.notes = head.notes;
+            }
         }
         self.save_head(agent, id, head.to_save).await;
         Ok(route)
@@ -1472,15 +1489,16 @@ impl Session {
     fn end_text(&self, answered: &Result<Answered, LlmError>) {
         self.change_text(|turn| turn.end_text(answered));
         let mut state = self.state();
-        let waited = state
-            .running
-            .as_ref()
-            .map(|running| running.turn.waited(Instant::now()));
         if let Ok(answer) = answered
             && answer.ending == Ending::Finished
-            && let Some(waited) = waited
+            && let State {
+                running: Some(running),
+                usage,
+                ..
+            } = &mut *state
         {
-            state.usage.add(answer.usage, waited);
+            let waited = running.turn.waited(Instant::now());
+            usage.add(answer.usage, waited, running.turn.counted_messages().len());
         }
     }
 
@@ -1656,9 +1674,16 @@ impl Session {
                 .map(|route| route.model.clone()),
             started_at,
         };
-        let reset = move |store: &mut Store| store.reset_local_session(&id, &part, &next);
+        let route = self.route();
+        let of_file = route.clone();
+        let reset = move |store: &mut Store| {
+            let turns = store.reset_local_session(&id, &part, &next)?;
+            store.set_yolo(&of_file, None)?;
+            Ok(turns)
+        };
         match self.storage.write(reset).await {
             Ok((generation, revision)) => {
+                self.approvals().clear_session(&route);
                 let mut state = self.state();
                 state.generation = generation.into();
                 state.revision = revision.into();
@@ -2095,6 +2120,8 @@ impl Session {
         // Under the same lock: who sees the end can stop the gateway at once, and then no turn may run any more.
         state.running = None;
         state.is_claimed = !is_settled;
+        // Nobody waits any more, so each question that still shows ends before the clients read the end of the turn.
+        self.open_questions(&mut state, Some(place));
         self.turns_changed.notify_one();
         match complete {
             Ok(complete) => {
@@ -2165,7 +2192,7 @@ impl Session {
                 Progress::Ended(_, ended) => Some(ended.end.outcome),
                 Progress::Queued | Progress::Started(_) => None,
             },
-            authority_epoch: wire::AUTHORITY_EPOCH,
+            authority_epoch: self.about.gateway.epoch,
             execution_generation: admission.progress.generation(),
         }
     }
@@ -2190,7 +2217,7 @@ impl Session {
         let info = QueueInfo {
             stored_session_id: &self.about.id,
             pending: self.pending(state),
-            authority_epoch: wire::AUTHORITY_EPOCH,
+            authority_epoch: self.about.gateway.epoch,
             desktop_protocol: wire::PROTOCOL,
             running: state.running.is_some(),
             execution_generation: state.generation,
@@ -2261,7 +2288,7 @@ impl Session {
         let execution = place.and_then(|place| {
             let admission = &state.admissions[place];
             Some(EventSource {
-                authority_epoch: wire::AUTHORITY_EPOCH,
+                authority_epoch: self.about.gateway.epoch,
                 execution_generation: admission.progress.generation()?,
                 admission_id: &admission.id,
             })
@@ -2440,6 +2467,7 @@ mod tests {
                 request: Request::Known(Map::new()),
                 gateway: Arc::new(Identity {
                     instance_id: InstanceId::from("run".to_owned()),
+                    epoch: 1.into(),
                     profile_id: ProfileId::from(home.path().display().to_string()),
                     profile_name: "desk".to_owned(),
                     user: "uid:1".to_owned(),

@@ -1,45 +1,47 @@
 //! The tools and the system text of the chats.
 
+pub(super) mod choices;
+mod commands;
+mod context;
 mod events;
+pub(super) mod permissions;
 mod prompt;
+mod reviewer;
 mod rounds;
 mod size;
 mod toolsets;
 
 use std::{
-    ffi::OsString,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
 
+use ferrmes_approval::ApprovalState;
 use ferrmes_file_tools::{FileToolSettings, FileTools};
 use ferrmes_prompt::{EnvironmentProbeCache, SessionPromptCache, StoredSessionPrompt};
 use ferrmes_redact::Redactor;
-use ferrmes_terminal_tool::{EnvMap, Host, TerminalTool};
+use ferrmes_terminal_tool::TerminalTool;
 use ferrmes_tools::{
-    FinalAnswerRules, FinalAnswerSettings, RegistryError, SchemaContext, ToolContext, ToolRegistry,
-    WorkingDir, get_tool_definitions, resolve_turn_limit,
+    FinalAnswerRules, FinalAnswerSettings, RegistryError, SchemaContext, ToolRegistry, WorkingDir,
+    get_tool_definitions, resolve_turn_limit,
 };
 use ferrmes_types::{SessionId as SavedId, Timestamp};
 use ferrmes_yaml::Yaml;
 use serde_json::{Value, json};
 
-pub(super) use self::rounds::{ChatBefore, ForTurn, ToolTurn};
 pub(crate) use self::size::prompt_size;
 use self::{
+    commands::Turns,
     prompt::{Facts, is_on},
     toolsets::Toolsets,
 };
+pub(super) use self::{
+    context::ForContext,
+    permissions::Asker,
+    reviewer::Reviewer,
+    rounds::{ChatBefore, ForTurn, ToolTurn},
+};
 use super::{plugins::live_settings, saved::LastResult, turn::TurnRules};
-
-/// What Hermes puts into its own environment when its gateway starts, so that each command finds it there.
-const OWN_VARIABLES: [(&str, &str); 5] = [
-    ("_HERMES_GATEWAY", "1"),
-    ("HERMES_QUIET", "1"),
-    ("HERMES_EXEC_ASK", "1"),
-    ("AI_AGENT", "hermes-agent"),
-    ("HERMES_AGENT", "true"),
-];
 
 /// Stands before a question that follows results without an answer. The text is from Hermes (MIT, see
 /// test-kit/HERMES-LICENSE).
@@ -59,6 +61,8 @@ pub(super) struct Agent {
     probe: EnvironmentProbeCache,
     /// Takes the keys out of what the chats keep.
     redactor: Arc<Redactor>,
+    approvals: Arc<ApprovalState>,
+    turns: Turns,
 }
 
 impl Agent {
@@ -72,8 +76,9 @@ impl Agent {
         let files =
             files.with_variables(move |name| live_settings().variables(&of_variables).value(name));
         files.register(&registry)?;
-        let of_commands = home.to_owned();
-        let terminal = TerminalTool::new(move |call| host(&of_commands, call));
+        let turns = Turns::default();
+        let (of_commands, of_calls) = (home.to_owned(), turns.clone());
+        let terminal = TerminalTool::new(move |call| of_calls.host(&of_commands, call));
         registry.register(terminal.registration(), false)?;
         Ok(Self {
             home: home.to_owned(),
@@ -82,6 +87,8 @@ impl Agent {
             files,
             probe: EnvironmentProbeCache::new(),
             redactor: Arc::new(Redactor::new(hides_keys(home))),
+            approvals: permissions::state(home),
+            turns,
         })
     }
 
@@ -118,23 +125,6 @@ fn hides_keys(home: &Path) -> bool {
     word.is_none_or(|word| matches!(&*word.to_lowercase(), "1" | "true" | "yes" | "on"))
 }
 
-/// The facts for one command.
-fn host(home: &Path, _call: Option<&ToolContext>) -> Host {
-    let live = live_settings();
-    let variables = live.variables(home);
-    let mut env: EnvMap = variables.all().collect();
-    env.shift_remove(&OsString::from("HERMES_SERVE_HEADLESS"));
-    for (name, value) in OWN_VARIABLES {
-        env.entry(name.into()).or_insert_with(|| value.into());
-    }
-    let mut host = Host::new(env, home.to_owned(), live.all(home));
-    host.raw_config = live
-        .read(home)
-        .map_or(Yaml::Null, |settings| (*settings).clone());
-    host.secret_names = variables.names().map(str::to_owned).collect();
-    host
-}
-
 /// What one chat has from the agent.
 pub(super) struct ChatAgent {
     agent: Arc<Agent>,
@@ -153,6 +143,8 @@ pub(super) struct ChatAgent {
 /// What each request of the chat begins with.
 #[derive(Default)]
 struct Ready {
+    /// The text that comes after the system text, as the last turn had it.
+    overlay: Option<String>,
     /// The part of the chat that this belongs to.
     part: Option<SavedId>,
     prompt: SessionPromptCache,
@@ -192,6 +184,8 @@ pub(super) struct Head {
     pub(super) to_save: ToSave,
     pub(super) notes: Notes,
     pub(super) rules: TurnRules,
+    /// The personality is not the one of the last turn. Hermes then counts the tokens of the chat from zero.
+    pub(super) is_changed: bool,
 }
 
 /// What the model reads around the question. The person does not see it.
@@ -248,6 +242,10 @@ impl ChatAgent {
         })
     }
 
+    pub(super) fn approvals(&self) -> &Arc<ApprovalState> {
+        &self.agent.approvals
+    }
+
     /// Whether the file has to give the start of the requests for this part.
     pub(super) fn needs_saved_head(&self, part: &SavedId) -> bool {
         self.ready().part.as_ref() != Some(part)
@@ -259,6 +257,7 @@ impl ChatAgent {
         if ready.part.as_ref() != Some(&before.part) {
             let (tools, pin) = self.tools(before.saved.pin.as_deref());
             *ready = Ready {
+                overlay: None,
                 part: Some(before.part.clone()),
                 prompt: SessionPromptCache::new(),
                 tools,
@@ -298,7 +297,11 @@ impl ChatAgent {
                 pin: Some(pin_of(&ready.tools)),
             };
         }
-        let texts = [prompt.system_prompt, self.agent.personality(&self.settings)];
+        // As in Hermes, a new personality counts from the next turn on.
+        let overlay = self.agent.personality(&self.agent.settings());
+        let last = ready.overlay.replace(overlay.clone());
+        let is_changed = last.is_some_and(|last| last != overlay);
+        let texts = [prompt.system_prompt, overlay];
         let texts: Vec<_> = texts.into_iter().filter(|text| !text.is_empty()).collect();
         Head {
             system: texts.join("\n\n").into(),
@@ -312,6 +315,7 @@ impl ChatAgent {
                 after: prompt.surface_switch_note,
             },
             rules: self.rules(!ready.tools.is_empty(), before.model, before.provider),
+            is_changed,
         }
     }
 

@@ -41,12 +41,13 @@ impl Store {
         self.write_for(WAIT, |tx| Ok(meta::set(tx, &key, record)?))
     }
 
-    /// Saves the last `/yolo` of a chat in the entry of its `route`. Without an entry, there is nothing to save.
+    /// Saves the last `/yolo` of a chat in the entry of its `route`. `None` forgets it. Without an entry, there is
+    /// nothing to save.
     ///
     /// # Errors
     ///
     /// If the entry is damaged, or if the file does not work.
-    pub fn set_yolo(&mut self, route: &str, is_on: bool) -> Result<(), StoreError> {
+    pub fn set_yolo(&mut self, route: &str, is_on: Option<bool>) -> Result<(), StoreError> {
         self.write_for(WAIT, |tx| {
             let Some(text) = entry_of(tx, route)? else {
                 return Ok(());
@@ -56,10 +57,12 @@ impl Store {
             let mut entry = entry
                 .to_object()
                 .ok_or_else(|| StoreError::NotWritable("the entry is no object".to_owned()))?;
-            let is_on = Json::from(is_on);
             // An older Hermes knows only the first one, which does not tell "off" from "never changed".
-            entry.insert("yolo", is_on.clone());
-            entry.insert("yolo_toggle", is_on);
+            entry.insert("yolo", (is_on == Some(true)).into());
+            entry.insert(
+                "yolo_toggle",
+                is_on.map_or(Json::from(serde_json::Value::Null), Json::from),
+            );
             tx.prepare_cached(
                 "UPDATE gateway_routing SET entry_json = ?1, updated_at = ?2
                  WHERE scope = '' AND session_key = ?3 AND entry_json IS NOT ?1",
@@ -181,9 +184,9 @@ mod tests {
         assert_eq!(reader.yolo(ROUTE).unwrap(), Some(true));
         save(r#"{"chat_type": "dm", "yolo": false, "yolo_toggle": null, "metadata": {}}"#);
         assert_eq!(reader.yolo(ROUTE).unwrap(), None);
-        store.set_yolo(ROUTE, true).unwrap();
+        store.set_yolo(ROUTE, Some(true)).unwrap();
         assert_eq!(reader.yolo(ROUTE).unwrap(), Some(true));
-        store.set_yolo(ROUTE, false).unwrap();
+        store.set_yolo(ROUTE, Some(false)).unwrap();
         assert_eq!(reader.yolo(ROUTE).unwrap(), Some(false));
         assert_eq!(
             entry(&store),

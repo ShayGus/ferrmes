@@ -325,7 +325,8 @@ fn save_always(state: &Arc<ApprovalState>, always: &Arc<Mutex<Vec<String>>>) {
         let state = state_of_chat.upgrade().ok_or("the chat is over")?;
         let mut saved = saved.lock().unwrap();
         let on_disk: HashSet<String> = saved.iter().cloned().collect();
-        *saved = state.merge_permanent_for_save(home, &on_disk);
+        *saved = state.permanent_to_save(home, &on_disk);
+        state.permanent_is_saved(home, &saved);
         Ok(())
     })));
 }

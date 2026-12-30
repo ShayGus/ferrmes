@@ -266,6 +266,18 @@ pub(super) struct Route {
     pub(super) thinking: Thinking,
 }
 
+impl Route {
+    /// The same for another server. `None` if this is no address of one.
+    pub(super) fn at(self, base_url: &str, key: String) -> Option<Self> {
+        Some(Self {
+            url: chat_completions(base_url)?,
+            base_url: base_url.trim_end_matches('/').to_owned(),
+            key: ApiKey(key),
+            ..self
+        })
+    }
+}
+
 /// A key for a model server. Its `Debug` text does not show the key.
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct ApiKey(String);

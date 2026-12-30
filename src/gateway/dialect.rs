@@ -8,6 +8,7 @@ use std::{collections::HashSet, sync::LazyLock};
 use ferrmes_yaml::Yaml;
 use regex::Regex;
 use reqwest::Url;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::text::pattern;
@@ -47,7 +48,7 @@ impl Thinking {
         let of_model = setting("reasoning_overrides").and_then(|all| for_model(all, model));
         let of_all = || {
             let level = setting("reasoning_effort")?;
-            let thinking = parse(level);
+            let thinking = Self::from_setting(level);
             let text = level.to_text();
             if thinking.is_none() && !matches!(level, Yaml::Null) && !text.trim().is_empty() {
                 tracing::warn!(
@@ -60,6 +61,34 @@ impl Thinking {
         of_model
             .or_else(of_all)
             .unwrap_or_else(|| Self::Level(DEFAULT_LEVEL.to_owned()))
+    }
+
+    /// `parse_reasoning_effort`. `None` is no setting, or a wrong one.
+    pub(super) fn from_setting(setting: &Yaml) -> Option<Self> {
+        if let Yaml::Map(_) = setting {
+            if matches!(setting.get("enabled"), Some(Yaml::Bool(false))) {
+                return Some(Self::Off);
+            }
+            let level = setting.get("effort")?;
+            let is_empty = match level {
+                Yaml::Null | Yaml::Bool(false) => true,
+                Yaml::Integer(_) | Yaml::Float(_) => level.to_float() == Some(0.0),
+                _ => false,
+            };
+            let level = level.to_text().trim().to_owned();
+            return (!is_empty && !level.is_empty()).then_some(Self::Level(level));
+        }
+        let level = match setting {
+            Yaml::Null | Yaml::Bool(true) => return None,
+            Yaml::Bool(false) => return Some(Self::Off),
+            setting => setting.to_text().trim().to_lowercase(),
+        };
+        match level.as_str() {
+            "none" | "false" | "disabled" => Some(Self::Off),
+            level => LEVELS
+                .contains(&level)
+                .then(|| Self::Level(level.to_owned())),
+        }
     }
 
     /// What the next request says, after the server refused this one with `problem`, and the line about it for the
@@ -96,34 +125,6 @@ impl Thinking {
     }
 }
 
-/// `parse_reasoning_effort`. `None` is no setting, or a wrong one.
-fn parse(setting: &Yaml) -> Option<Thinking> {
-    if let Yaml::Map(_) = setting {
-        if matches!(setting.get("enabled"), Some(Yaml::Bool(false))) {
-            return Some(Thinking::Off);
-        }
-        let level = setting.get("effort")?;
-        let is_empty = match level {
-            Yaml::Null | Yaml::Bool(false) => true,
-            Yaml::Integer(_) | Yaml::Float(_) => level.to_float() == Some(0.0),
-            _ => false,
-        };
-        let level = level.to_text().trim().to_owned();
-        return (!is_empty && !level.is_empty()).then_some(Thinking::Level(level));
-    }
-    let level = match setting {
-        Yaml::Null | Yaml::Bool(true) => return None,
-        Yaml::Bool(false) => return Some(Thinking::Off),
-        setting => setting.to_text().trim().to_lowercase(),
-    };
-    match level.as_str() {
-        "none" | "false" | "disabled" => Some(Thinking::Off),
-        level => LEVELS
-            .contains(&level)
-            .then(|| Thinking::Level(level.to_owned())),
-    }
-}
-
 /// `resolve_per_model_reasoning_effort`: people write the name of a model with or without the name of its provider,
 /// and with dots or lines.
 fn for_model(settings: &Yaml, model: &str) -> Option<Thinking> {
@@ -134,7 +135,9 @@ fn for_model(settings: &Yaml, model: &str) -> Option<Thinking> {
         return None;
     }
     let names = names_of(model);
-    let exact = names.iter().find_map(|name| parse(settings.get(name)?));
+    let exact = names
+        .iter()
+        .find_map(|name| Thinking::from_setting(settings.get(name)?));
     exact.or_else(|| {
         let names: HashSet<_> = names.iter().map(String::as_str).collect();
         all.iter().find_map(|(name, setting)| {
@@ -146,7 +149,7 @@ fn for_model(settings: &Yaml, model: &str) -> Option<Thinking> {
                 others.extend(names_of(rest));
             }
             let is_same = others.iter().any(|name| names.contains(name.as_str()));
-            is_same.then(|| parse(setting)).flatten()
+            is_same.then(|| Thinking::from_setting(setting)).flatten()
         })
     })
 }
@@ -311,23 +314,82 @@ fn near(text: &str, place: &regex::Match<'_>, before: usize, after: usize) -> St
         .collect()
 }
 
+/// Words of a server that does not know a field.
+const UNKNOWN: [&str; 12] = [
+    "unsupported parameter",
+    "unsupported_parameter",
+    "not supported",
+    "does not support",
+    "doesn't support",
+    "is deprecated for this model",
+    "unknown parameter",
+    "unrecognized request argument",
+    "unrecognized parameter",
+    "invalid parameter",
+    "extra inputs are not permitted",
+    "invalid option: expected one of",
+];
+
+/// Whether the server refuses the field with this name.
+pub(super) fn refuses_field(problem: &str, name: &str) -> bool {
+    let problem = problem.to_lowercase();
+    problem.contains(name) && UNKNOWN.iter().any(|words| problem.contains(words))
+}
+
+/// The `temperature` for a request that wants the most likely answer. `None` for a model that decides by itself.
+///
+/// Hermes: `_fixed_temperature_for_model` in `agent/auxiliary_client.py` and `_forbids_sampling_params` in
+/// `agent/anthropic_adapter.py`.
+pub(super) fn temperature(model: &str) -> Option<Value> {
+    /// The models of Anthropic that still take it.
+    const CLAUDE: [&str; 19] = [
+        "claude-3",
+        "claude-opus-4-0",
+        "claude-opus-4.0",
+        "claude-opus-4-1",
+        "claude-opus-4.1",
+        "claude-sonnet-4-0",
+        "claude-sonnet-4.0",
+        "claude-opus-4-2025",
+        "claude-sonnet-4-2025",
+        "claude-opus-4-5",
+        "claude-opus-4.5",
+        "claude-sonnet-4-5",
+        "claude-sonnet-4.5",
+        "claude-haiku-4-5",
+        "claude-haiku-4.5",
+        "claude-opus-4-6",
+        "claude-opus-4.6",
+        "claude-sonnet-4-6",
+        "claude-sonnet-4.6",
+    ];
+    static GEMINI: LazyLock<Regex> = LazyLock::new(|| pattern(r"^gemini-(\d+)(?:\.(\d+))?"));
+
+    let model = model.trim().to_lowercase();
+    let name = model.rsplit('/').next().unwrap_or_default();
+    let is_openai = ["gpt-5", "o1", "o3", "o4"]
+        .iter()
+        .any(|start| name.starts_with(start));
+    let version = GEMINI.captures(name).map(|numbers| {
+        let number = |place| {
+            numbers
+                .get(place)
+                .map_or(Ok(0), |text| text.as_str().parse())
+        };
+        (number(1).unwrap_or(u32::MAX), number(2).unwrap_or(u32::MAX))
+    });
+    let decides = name == "kimi"
+        || name.starts_with("kimi-")
+        || (is_openai && !name.starts_with("gpt-5-chat"))
+        || name.starts_with("gemini-helium")
+        || version.is_some_and(|version| version >= (3, 6))
+        || (model.contains("claude") && !CLAUDE.iter().any(|old| model.contains(old)));
+    let fixed = name == "trinity-large-thinking";
+    (!decides).then(|| if fixed { 0.5.into() } else { 0.into() })
+}
+
 /// Whether the server refuses what the request says about thoughts.
 pub(super) fn refuses_thinking(problem: &str) -> bool {
-    const UNKNOWN: [&str; 13] = [
-        "unsupported parameter",
-        "unsupported_parameter",
-        "not supported",
-        "does not support",
-        "doesn't support",
-        "is deprecated for this model",
-        "unknown parameter",
-        "unrecognized request argument",
-        "unrecognized parameter",
-        "invalid parameter",
-        "extra inputs are not permitted",
-        "invalid option: expected one of",
-        "reasoning is mandatory",
-    ];
     const CONFLICT: [&str; 4] = [
         "conflicting values",
         "both provided",
@@ -351,6 +413,7 @@ pub(super) fn refuses_thinking(problem: &str) -> bool {
     says_near_field(&problem, 32, 32, &["unsupported"])
         || says_near_field(&problem, 48, 96, &WRONG_LEVEL)
         || UNKNOWN.iter().any(|words| problem.contains(words))
+        || problem.contains("reasoning is mandatory")
         || fields(&problem).any(|field| {
             let near = near(&problem, &field, 64, 96);
             CONFLICT.iter().any(|words| near.contains(words))
@@ -372,6 +435,8 @@ pub(super) struct Dialect {
     pub(super) has_short_ids: bool,
     /// Each answer must come back with a text for its thoughts.
     pub(super) needs_thoughts: bool,
+    /// Without a limit, the server refuses a small question or answers with nothing.
+    pub(super) wants_limit: bool,
     always_thinks: bool,
     knows_only_default: bool,
     is_ollama: bool,
@@ -421,6 +486,7 @@ impl Dialect {
             needs_thoughts: (has(&["deepseek", "mimo", "stealth/missingno"])
                 || is_at(&WITH_THOUGHTS))
                 && !is_at(&STRICT),
+            wants_limit: is_at(&["openrouter.ai", "integrate.api.nvidia.com"]),
             always_thinks: ["minimax-m4", "minimax-m3.1-flash"].contains(&last_name),
             knows_only_default: is_at(&["api.groq.com"]),
             is_ollama: url.port() == Some(11434)

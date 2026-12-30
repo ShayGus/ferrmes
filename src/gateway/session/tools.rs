@@ -10,8 +10,9 @@ use tokio_util::sync::CancellationToken;
 
 use super::{SIGN_OF_LIFE, Session, log_the_interrupt, log_unsaved, without_keys};
 use crate::gateway::{
-    agent::{ChatBefore, ForTurn, ToolTurn},
+    agent::{Asker, ChatBefore, ForTurn, Reviewer, ToolTurn},
     config::Route,
+    llm::LlmClient,
     recovery::Step,
     saved,
     storage::StorageError,
@@ -27,6 +28,7 @@ impl Session {
     pub(super) async fn run_tools(
         self: &Arc<Self>,
         tools: &mut Option<ToolTurn>,
+        llm: &Arc<LlmClient>,
         route: &Route,
         cancel: &CancellationToken,
     ) -> ControlFlow<Stop, Step> {
@@ -39,7 +41,7 @@ impl Session {
         }
         let tools = match tools {
             Some(tools) => tools,
-            None => match self.tools_for(route).await {
+            None => match self.tools_for(llm, route).await {
                 Ok(new) => tools.insert(new),
                 Err(problem) => return ControlFlow::Break(Stop::NoRoute(problem)),
             },
@@ -175,12 +177,18 @@ impl Session {
     }
 
     /// Prepares the tools for the running turn.
-    async fn tools_for(self: &Arc<Self>, route: &Route) -> Result<ToolTurn, String> {
+    async fn tools_for(
+        self: &Arc<Self>,
+        llm: &Arc<LlmClient>,
+        route: &Route,
+    ) -> Result<ToolTurn, String> {
         let agent = self.about.agent.clone();
         let agent = agent.ok_or("the chat has no tools")?;
+        let questions = self.take_questions().await;
         let facts = {
             let state = self.state();
             let running = state.running.as_ref().ok_or("no turn runs")?;
+            let options = &state.admissions[running.admission].message.options;
             ForTurn {
                 part: state.part.id.clone(),
                 turn: running.turn.id().to_owned(),
@@ -189,6 +197,20 @@ impl Session {
                 context_length: route.context_length,
                 tools: Arc::clone(&running.tools),
                 file: Arc::clone(&self.storage) as _,
+                asker: Asker {
+                    route: self.route(),
+                    person: self.about.owner.clone(),
+                    profile: self.about.gateway.profile_name.clone(),
+                    is_finite: options.is_finite == Some(true),
+                    is_from_hermes: options.is_from_hermes,
+                    is_unattended: options.is_unattended,
+                },
+                questions,
+                reviewer: Reviewer::new(
+                    Arc::clone(llm),
+                    route.clone(),
+                    self.about.gateway.home.clone(),
+                ),
             }
         };
         let session = Arc::clone(self);

@@ -29,7 +29,7 @@ pub use limit::{
     NO_TURN_LIMIT, SUMMARY_REQUEST, limit_exit_reason, limit_notices, limit_summary,
     resolve_turn_limit, without_limit_summary,
 };
-pub use reasoning::ThoughtsOnly;
+pub use reasoning::{ThoughtsOnly, is_local_endpoint};
 
 const LOG: &str = "agent.conversation_loop";
 

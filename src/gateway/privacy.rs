@@ -69,7 +69,7 @@ pub(super) fn is_managed(home: &Path, variable: impl Fn(&str) -> Option<String>)
 }
 
 /// Looks for the same signs of a container as Hermes.
-fn is_container(variable: impl Fn(&str) -> Option<String>) -> bool {
+pub(super) fn is_container(variable: impl Fn(&str) -> Option<String>) -> bool {
     const RUNTIMES: [&str; 3] = ["kubepods", "containerd", "crio"];
     let names_runtime = |text: &str| RUNTIMES.iter().any(|name| text.contains(name));
     let read = |path| fs::read_to_string(path).unwrap_or_default();

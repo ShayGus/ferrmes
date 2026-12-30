@@ -4,16 +4,8 @@
 //! `agent/turn_request_assembly.py` of Hermes Agent v1.0.8 (MIT, see `test-kit/HERMES-LICENSE`).
 
 use std::{
-    fs::{self, File, OpenOptions, TryLockError},
-    io::{
-        self,
-        ErrorKind::{CrossesDevices, ResourceBusy},
-        Write,
-    },
+    fs,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
-    thread,
-    time::{Duration, Instant},
 };
 
 use ferrmes_yaml::Yaml;
@@ -21,7 +13,7 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 use thiserror::Error;
 
-use crate::personality_file::with_personality;
+use crate::settings_file::{Setting, SettingsFileError, TextSetting, change_settings};
 
 /// Personality names that mean "no personality overlay".
 pub const NEUTRAL_PERSONALITY_NAMES: [&str; 4] = ["", "none", "default", "neutral"];
@@ -89,15 +81,6 @@ pub const BUILTIN_PERSONALITIES: [(&str, &str); 14] = [
 pub struct UnknownPersonalityError {
     pub requested: String,
     pub available: String,
-}
-
-/// Error returned when persisting `display.personality` into `config.yaml` fails.
-#[derive(Debug, Error)]
-pub enum PersistPersonalityError {
-    #[error("failed to read or write config at {path}: {source}")]
-    Io { path: PathBuf, source: io::Error },
-    #[error("invalid YAML in {path}: {reason}")]
-    InvalidYaml { path: PathBuf, reason: String },
 }
 
 fn yaml_get<'a>(cfg: Option<&'a Yaml>, keys: &[&str]) -> Option<&'a Yaml> {
@@ -364,111 +347,26 @@ pub fn personality_answer(
     }
 }
 
-/// Saves the name in `display.personality` of `config_path` and returns it. All other settings and the comments stay
-/// (`hermes_cli/personality.py::persist_personality`).
-///
-/// A program that also changes the file can hold its lock. Then this function waits up to 15 seconds.
+/// Saves the name in `display.personality` of `config_path` and returns it
+/// (`hermes_cli/personality.py::persist_personality`). For the other arguments, see [`change_settings`].
 ///
 /// # Errors
 ///
-/// Returns [`PersistPersonalityError`] if the file or its folder refuses the change, if its text is not YAML, or if the
-/// change would damage another setting. Then the file stays as it was.
+/// Returns the error of [`change_settings`].
 pub fn persist_personality(
     config_path: &Path,
     value: &str,
     preserve_existing_mode: bool,
-) -> Result<String, PersistPersonalityError> {
+) -> Result<String, SettingsFileError> {
     let name = normalize_personality_name(value);
-    let io = |source| PersistPersonalityError::Io {
-        path: config_path.to_path_buf(),
-        source,
-    };
-    if let Some(folder) = config_path.parent() {
-        fs::create_dir_all(folder).map_err(io)?;
-    }
-    // A link stays a link, and all homes that share the file have one lock.
-    let file = if config_path.is_symlink() {
-        fs::canonicalize(config_path).map_err(io)?
-    } else {
-        config_path.to_path_buf()
-    };
-    let _lock = lock(&file).map_err(io)?;
-    let text = match fs::read_to_string(&file) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
-        text => text.map_err(io)?,
-    };
-    let edited =
-        with_personality(&text, &name).map_err(|error| PersistPersonalityError::InvalidYaml {
-            path: config_path.to_path_buf(),
-            reason: error.to_string(),
-        })?;
-    if let Some(edited) = edited {
-        replace(&file, &edited).map_err(io)?;
-    }
-    #[cfg(unix)]
-    if !preserve_existing_mode {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).ok();
-    }
+    let setting = Setting::Text(TextSetting {
+        section: "display",
+        key: "personality",
+        value: &name,
+        quote: None,
+    });
+    change_settings(config_path, preserve_existing_mode, |_| Ok(vec![setting]))?;
     Ok(name)
-}
-
-/// Hermes takes the same lock.
-fn lock(file: &Path) -> io::Result<File> {
-    const LONGEST: Duration = Duration::from_secs(15);
-    let mut name = file.file_name().unwrap_or_default().to_os_string();
-    name.push(".lock");
-    let mut options = OpenOptions::new();
-    options.create(true).append(true);
-    let lock = options.open(file.with_file_name(name))?;
-    let start = Instant::now();
-    loop {
-        match lock.try_lock() {
-            Ok(()) => return Ok(lock),
-            Err(TryLockError::Error(error)) => return Err(error),
-            Err(TryLockError::WouldBlock) if start.elapsed() >= LONGEST => {
-                return Err(io::ErrorKind::TimedOut.into());
-            }
-            Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(50)),
-        }
-    }
-}
-
-/// Puts the text in the place of the file, which nobody sees half written.
-fn replace(file: &Path, text: &str) -> io::Result<()> {
-    static NUMBER: AtomicU64 = AtomicU64::new(0);
-    let number = NUMBER.fetch_add(1, Ordering::Relaxed);
-    let new = file.with_file_name(format!(".config_{}_{number}.tmp", std::process::id()));
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let write = || {
-        let mut target = options.open(&new)?;
-        target.write_all(text.as_bytes())?;
-        target.sync_all()?;
-        #[cfg(unix)]
-        if let Ok(old) = fs::metadata(file) {
-            use std::os::unix::fs::{MetadataExt, chown};
-            // A command of the administrator must not take the file from its owner.
-            chown(&new, Some(old.uid()), Some(old.gid())).ok();
-            fs::set_permissions(&new, old.permissions())?;
-        }
-        match fs::rename(&new, file) {
-            // A container can have the file as a mount of its own, and nothing can take the place of a mount.
-            Err(error) if [ResourceBusy, CrossesDevices].contains(&error.kind()) => {
-                fs::write(file, text)?;
-                fs::remove_file(&new)
-            }
-            renamed => renamed,
-        }
-    };
-    write().inspect_err(|_| {
-        fs::remove_file(&new).ok();
-    })
 }
 
 // ── Prefill messages ──────────────────────────────────────────────────────────

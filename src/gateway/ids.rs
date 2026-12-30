@@ -59,10 +59,19 @@ macro_rules! counters {
                 Self(number)
             }
         }
+
+        impl From<$name> for i64 {
+            fn from(number: $name) -> Self {
+                number.0
+            }
+        }
     )*};
 }
 
 counters! {
+    /// The number of starts of a gateway with this profile. A yes that a person gave to an earlier run never counts for
+    /// this one.
+    Epoch,
     /// The place of an event in the events of a chat.
     Sequence,
     /// The number of turns that a chat has started.

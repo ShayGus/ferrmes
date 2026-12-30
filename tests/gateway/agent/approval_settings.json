@@ -1,0 +1,626 @@
+{
+ "source": "NousResearch/hermes-agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE)",
+ "cases": [
+  {
+   "name": "no section: off",
+   "config": "# my settings\nmodel:\n  default: fake   # the model\n  provider: custom\n\ntoolsets: [a, b]\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "# my settings\nmodel:\n  default: fake   # the model\n  provider: custom\n\ntoolsets: [a, b]\napprovals:\n  mode: \"off\"\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "no section: smart",
+   "config": "# my settings\nmodel:\n  default: fake   # the model\n  provider: custom\n\ntoolsets: [a, b]\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "# my settings\nmodel:\n  default: fake   # the model\n  provider: custom\n\ntoolsets: [a, b]\napprovals:\n  mode: smart\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "no section: always",
+   "config": "# my settings\nmodel:\n  default: fake   # the model\n  provider: custom\n\ntoolsets: [a, b]\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "# my settings\nmodel:\n  default: fake   # the model\n  provider: custom\n\ntoolsets: [a, b]\ncommand_allowlist:\n  - it's é\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "a section without a mode: off",
+   "config": "approvals:\n  timeout: 60 # one minute\n  deny:\n    - rm *\n\n# end\ndisplay:\n  skin: ares\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "approvals:\n  timeout: 60 # one minute\n  deny:\n    - rm *\n  mode: \"off\"\n\n# end\ndisplay:\n  skin: ares\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a section without a mode: smart",
+   "config": "approvals:\n  timeout: 60 # one minute\n  deny:\n    - rm *\n\n# end\ndisplay:\n  skin: ares\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "approvals:\n  timeout: 60 # one minute\n  deny:\n    - rm *\n  mode: smart\n\n# end\ndisplay:\n  skin: ares\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a section without a mode: always",
+   "config": "approvals:\n  timeout: 60 # one minute\n  deny:\n    - rm *\n\n# end\ndisplay:\n  skin: ares\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "approvals:\n  timeout: 60 # one minute\n  deny:\n    - rm *\n\n# end\ndisplay:\n  skin: ares\ncommand_allowlist:\n  - it's é\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "a mode with a comment: off",
+   "config": "approvals:\n  mode: manual   # ask me\n  timeout: 60\nx: 1\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "approvals:\n  mode: \"off\"    # ask me\n  timeout: 60\nx: 1\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a mode with a comment: smart",
+   "config": "approvals:\n  mode: manual   # ask me\n  timeout: 60\nx: 1\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "approvals:\n  mode: smart    # ask me\n  timeout: 60\nx: 1\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a mode with a comment: always",
+   "config": "approvals:\n  mode: manual   # ask me\n  timeout: 60\nx: 1\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "approvals:\n  mode: manual   # ask me\n  timeout: 60\nx: 1\ncommand_allowlist:\n  - it's é\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "a mode in quotes: off",
+   "config": "approvals:\n  mode: \"smart\"\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "approvals:\n  mode: \"off\"\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a mode in quotes: smart",
+   "config": "approvals:\n  mode: \"smart\"\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "approvals:\n  mode: \"smart\"\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a mode in quotes: always",
+   "config": "approvals:\n  mode: \"smart\"\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "approvals:\n  mode: \"smart\"\ncommand_allowlist:\n  - it's é\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "a section in braces: off",
+   "config": "approvals: {timeout: 60}\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "approvals: {timeout: 60, mode: \"off\"}\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a section in braces: smart",
+   "config": "approvals: {timeout: 60}\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "approvals: {timeout: 60, mode: smart}\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a section in braces: always",
+   "config": "approvals: {timeout: 60}\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "approvals: {timeout: 60}\ncommand_allowlist:\n  - it's é\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "an empty section: off",
+   "config": "approvals:\nx: 1\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "approvals:\n  mode: \"off\"\nx: 1\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "an empty section: smart",
+   "config": "approvals:\nx: 1\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "approvals:\n  mode: smart\nx: 1\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "an empty section: always",
+   "config": "approvals:\nx: 1\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "other_layout": true,
+   "answer": {
+    "config": "x: 1\ncommand_allowlist:\n  - it's é\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "a list at the margin: off",
+   "config": "command_allowlist:\n- old one\n- recursive delete\nx: 1\n",
+   "mode": "off",
+   "other_layout": true,
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "command_allowlist:\n  - old one\n  - recursive delete\nx: 1\napprovals:\n  mode: \"off\"\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list at the margin: smart",
+   "config": "command_allowlist:\n- old one\n- recursive delete\nx: 1\n",
+   "mode": "smart",
+   "other_layout": true,
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "command_allowlist:\n  - old one\n  - recursive delete\nx: 1\napprovals:\n  mode: smart\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list at the margin: always",
+   "config": "command_allowlist:\n- old one\n- recursive delete\nx: 1\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "other_layout": true,
+   "answer": {
+    "config": "command_allowlist:\n  - it's é\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\nx: 1\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "a list with comments: off",
+   "config": "command_allowlist:\n  # mine\n  - old one # why\n  - recursive delete\nx: 1\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "command_allowlist:\n  # mine\n  - old one # why\n  - recursive delete\nx: 1\napprovals:\n  mode: \"off\"\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list with comments: smart",
+   "config": "command_allowlist:\n  # mine\n  - old one # why\n  - recursive delete\nx: 1\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "command_allowlist:\n  # mine\n  - old one # why\n  - recursive delete\nx: 1\napprovals:\n  mode: smart\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list with comments: always",
+   "config": "command_allowlist:\n  # mine\n  - old one # why\n  - recursive delete\nx: 1\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "command_allowlist:\n  # mine\n  - it's é  # why\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\nx: 1\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "a list in brackets: off",
+   "config": "command_allowlist: [b, a]\nx: 1\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "command_allowlist: [b, a]\nx: 1\napprovals:\n  mode: \"off\"\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list in brackets: smart",
+   "config": "command_allowlist: [b, a]\nx: 1\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "command_allowlist: [b, a]\nx: 1\napprovals:\n  mode: smart\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list in brackets: always",
+   "config": "command_allowlist: [b, a]\nx: 1\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "command_allowlist: [a, b, it's é, old one, recursive delete, 'tab: \"quote\" #x']\nx: 1\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "an empty list: off",
+   "config": "command_allowlist: []\nx: 1\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "command_allowlist: []\nx: 1\napprovals:\n  mode: \"off\"\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "an empty list: smart",
+   "config": "command_allowlist: []\nx: 1\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "command_allowlist: []\nx: 1\napprovals:\n  mode: smart\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "an empty list: always",
+   "config": "command_allowlist: []\nx: 1\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "command_allowlist:\n  - it's é\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\nx: 1\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "a list as a text: off",
+   "config": "command_allowlist: '[\"b\", \"a\"]'\nx: 1\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "command_allowlist: '[\"b\", \"a\"]'\nx: 1\napprovals:\n  mode: \"off\"\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list as a text: smart",
+   "config": "command_allowlist: '[\"b\", \"a\"]'\nx: 1\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "command_allowlist: '[\"b\", \"a\"]'\nx: 1\napprovals:\n  mode: smart\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list as a text: always",
+   "config": "command_allowlist: '[\"b\", \"a\"]'\nx: 1\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "command_allowlist:\n  - ' '\n  - '\"'\n  - ','\n  - '['\n  - ']'\n  - a\n  - b\n  - it's é\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\nx: 1\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "lines of Windows: off",
+   "config": "# c\r\nx: 1\r\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "# c\nx: 1\napprovals:\n  mode: \"off\"\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "lines of Windows: smart",
+   "config": "# c\r\nx: 1\r\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "# c\nx: 1\napprovals:\n  mode: smart\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "lines of Windows: always",
+   "config": "# c\r\nx: 1\r\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "# c\nx: 1\ncommand_allowlist:\n  - it's é\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "a mode in single quotes: off",
+   "config": "approvals: # all of them\n  mode: 'manual' # ask\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "approvals: # all of them\n  mode: \"off\"    # ask\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a mode in single quotes: smart",
+   "config": "approvals: # all of them\n  mode: 'manual' # ask\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "approvals: # all of them\n  mode: 'smart'  # ask\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a mode in single quotes: always",
+   "config": "approvals: # all of them\n  mode: 'manual' # ask\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "approvals: # all of them\n  mode: 'manual' # ask\ncommand_allowlist:\n  - it's é\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "a key with a dot: off",
+   "config": "approvals.mode: smart\napprovals:\n  timeout: 3\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode remains smart; the requested value did not become effective.",
+    "config": "approvals.mode: \"off\"\napprovals:\n  timeout: 3\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a key with a dot: smart",
+   "config": "approvals.mode: smart\napprovals:\n  timeout: 3\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "approvals.mode: smart\napprovals:\n  timeout: 3\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a key with a dot: always",
+   "config": "approvals.mode: smart\napprovals:\n  timeout: 3\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "approvals.mode: smart\napprovals:\n  timeout: 3\ncommand_allowlist:\n  - it's é\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "a list with quotes and a long text: off",
+   "config": "command_allowlist: # mine\n- 'a b' # first\n# between\n- \"it's é\"\n- |\n  long\n",
+   "mode": "off",
+   "other_layout": true,
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "command_allowlist: # mine\n  - 'a b' # first\n# between\n  - \"it's é\"\n  - |\n    long\napprovals:\n  mode: \"off\"\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list with quotes and a long text: smart",
+   "config": "command_allowlist: # mine\n- 'a b' # first\n# between\n- \"it's é\"\n- |\n  long\n",
+   "mode": "smart",
+   "other_layout": true,
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "command_allowlist: # mine\n  - 'a b' # first\n# between\n  - \"it's é\"\n  - |\n    long\napprovals:\n  mode: smart\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list with quotes and a long text: always",
+   "config": "command_allowlist: # mine\n- 'a b' # first\n# between\n- \"it's é\"\n- |\n  long\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "other_layout": true,
+   "answer": {
+    "config": "command_allowlist: # mine\n  - 'a b' # first\n# between\n  - \"it's é\"\n  - |\n    long\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "a list with quotes: off",
+   "config": "x: 1\ncommand_allowlist:\n  - 'a b' # first\n  # between\n  - \"zz\"   # last\n  # end\n\nz: 2\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "x: 1\ncommand_allowlist:\n  - 'a b' # first\n  # between\n  - \"zz\"   # last\n  # end\n\nz: 2\napprovals:\n  mode: \"off\"\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list with quotes: smart",
+   "config": "x: 1\ncommand_allowlist:\n  - 'a b' # first\n  # between\n  - \"zz\"   # last\n  # end\n\nz: 2\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "x: 1\ncommand_allowlist:\n  - 'a b' # first\n  # between\n  - \"zz\"   # last\n  # end\n\nz: 2\napprovals:\n  mode: smart\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list with quotes: always",
+   "config": "x: 1\ncommand_allowlist:\n  - 'a b' # first\n  # between\n  - \"zz\"   # last\n  # end\n\nz: 2\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "x: 1\ncommand_allowlist:\n  - 'a b' # first\n  # between\n  - \"it's é\" # last\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\n  - zz\n  # end\n\nz: 2\n_config_version: 60\n",
+    "mode": "600"
+   }
+  },
+  {
+   "name": "a list with a number: off",
+   "config": "command_allowlist: [1, a]\n",
+   "mode": "off",
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "command_allowlist: [1, a]\napprovals:\n  mode: \"off\"\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list with a number: smart",
+   "config": "command_allowlist: [1, a]\n",
+   "mode": "smart",
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "command_allowlist: [1, a]\napprovals:\n  mode: smart\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "a list with a number: always",
+   "config": "command_allowlist: [1, a]\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "command_allowlist: [1, a]\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "an old version and a list without a value: off",
+   "config": "_config_version: 59\ncommand_allowlist: null # none\n",
+   "mode": "off",
+   "other_layout": true,
+   "answer": {
+    "text": "Approval mode: off (persistent profile setting).",
+    "config": "_config_version: 59\ncommand_allowlist:      # none\napprovals:\n  mode: \"off\"\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "an old version and a list without a value: smart",
+   "config": "_config_version: 59\ncommand_allowlist: null # none\n",
+   "mode": "smart",
+   "other_layout": true,
+   "answer": {
+    "text": "Approval mode: smart (persistent profile setting).",
+    "config": "_config_version: 59\ncommand_allowlist:      # none\napprovals:\n  mode: smart\n",
+    "mode": "640"
+   }
+  },
+  {
+   "name": "an old version and a list without a value: always",
+   "config": "_config_version: 59\ncommand_allowlist: null # none\n",
+   "always": [
+    "recursive delete",
+    "tab: \"quote\" #x",
+    "old one",
+    "it's é"
+   ],
+   "answer": {
+    "config": "_config_version: 59\ncommand_allowlist:      # none\n  - it's é\n  - old one\n  - recursive delete\n  - 'tab: \"quote\" #x'\n",
+    "mode": "600"
+   }
+  }
+ ]
+}

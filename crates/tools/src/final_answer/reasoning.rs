@@ -120,7 +120,12 @@ fn host_of(base_url: &str) -> String {
     host.unwrap_or_default().to_lowercase()
 }
 
-/// `is_local_endpoint` of `agent/model_metadata.py`
+/// Whether the address is in the network of this computer (`is_local_endpoint` of `agent/model_metadata.py`).
+#[must_use]
+pub fn is_local_endpoint(base_url: &str) -> bool {
+    is_local(&host_of(base_url))
+}
+
 fn is_local(host: &str) -> bool {
     const SUFFIXES: [&str; 4] = [
         ".docker.internal",

@@ -74,6 +74,16 @@ pub(super) fn read_managed_config() -> Option<Yaml> {
     managed_config(managed_dir().as_deref())
 }
 
+/// The folder of the administrator, if their settings fix this value.
+///
+/// Hermes: `is_key_managed` in `hermes_cli/managed_scope.py`.
+pub(super) fn owner_of_setting(section: &str, key: Option<&str>) -> Option<PathBuf> {
+    let settings = read_managed_config()?;
+    let section = settings.get(section)?;
+    key.map_or(Some(section), |key| section.get(key))?;
+    managed_dir()
+}
+
 fn file_backend(backend: &str) -> bool {
     let backend = backend.trim();
     backend.is_empty() || backend.eq_ignore_ascii_case("file")
