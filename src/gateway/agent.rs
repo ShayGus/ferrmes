@@ -19,7 +19,7 @@ use ferrmes_tools::{
     FinalAnswerRules, FinalAnswerSettings, RegistryError, SchemaContext, ToolContext, ToolRegistry,
     WorkingDir, get_tool_definitions, resolve_turn_limit,
 };
-use ferrmes_types::SessionId as SavedId;
+use ferrmes_types::{SessionId as SavedId, Timestamp};
 use ferrmes_yaml::Yaml;
 use serde_json::{Value, json};
 
@@ -28,7 +28,7 @@ use self::{
     prompt::{Facts, is_on},
     toolsets::Toolsets,
 };
-use super::{plugins::live_settings, turn::TurnRules};
+use super::{plugins::live_settings, saved::LastResult, turn::TurnRules};
 
 /// What Hermes puts into its own environment when its gateway starts, so that each command finds it there.
 const OWN_VARIABLES: [(&str, &str); 5] = [
@@ -38,6 +38,14 @@ const OWN_VARIABLES: [(&str, &str); 5] = [
     ("AI_AGENT", "hermes-agent"),
     ("HERMES_AGENT", "true"),
 ];
+
+/// Stands before a question that follows results without an answer. The text is from Hermes (MIT, see
+/// test-kit/HERMES-LICENSE).
+const IGNORE_RESULTS: &str = "[System note: A new message has arrived. The conversation history contains pending tool \
+    outputs from an interrupted turn. IGNORE those pending results. Address the user's NEW message below FIRST. Do NOT \
+    re-execute old tool calls from the history.]";
+/// How long that note makes sense, in seconds (`_AUTO_CONTINUE_FRESHNESS_SECS_DEFAULT`).
+const RECENT: f64 = 3600.0;
 
 /// The tools, and all that the chats of one gateway share.
 pub(super) struct Agent {
@@ -161,6 +169,7 @@ pub(super) struct Before<'a> {
     /// What the person wrote before this turn.
     pub(super) questions: Vec<&'a str>,
     pub(super) has_history: bool,
+    pub(super) unanswered: Option<LastResult>,
     pub(super) saved: SavedHead,
 }
 
@@ -179,9 +188,29 @@ pub(super) struct Head {
     pub(super) tools: Arc<[Value]>,
     /// The file must have these from now on.
     pub(super) to_save: ToSave,
-    /// For the model, before the question: the person changed from one kind of program to another.
-    pub(super) note: Option<String>,
+    pub(super) notes: Notes,
     pub(super) rules: TurnRules,
+}
+
+/// What the model reads around the question. The person does not see it.
+#[derive(Clone, Default)]
+pub(super) struct Notes {
+    /// The turn before this one stopped after the tools and before an answer.
+    before: Option<&'static str>,
+    /// The person changed from one kind of program to another.
+    after: Option<String>,
+}
+
+impl Notes {
+    /// The question with the notes. `None` without any.
+    pub(super) fn around(&self, question: &str) -> Option<String> {
+        let after = self.after.as_deref();
+        if self.before.is_none() && after.is_none() {
+            return None;
+        }
+        let parts = [self.before, Some(question), after];
+        Some(parts.into_iter().flatten().collect::<Vec<_>>().join("\n\n"))
+    }
 }
 
 #[derive(Clone, Default)]
@@ -273,9 +302,35 @@ impl ChatAgent {
             system: texts.join("\n\n").into(),
             tools: Arc::clone(&ready.tools),
             to_save: ready.unsaved.clone(),
-            note: prompt.surface_switch_note,
+            notes: Notes {
+                before: before
+                    .unanswered
+                    .filter(|last| self.is_recent(*last))
+                    .map(|_| IGNORE_RESULTS),
+                after: prompt.surface_switch_note,
+            },
             rules: self.rules(!ready.tools.is_empty(), before.model, before.provider),
         }
+    }
+
+    /// Whether the turn without an answer can still matter to the person.
+    ///
+    /// Hermes: `_is_fresh_gateway_interruption` in `gateway/run.py`.
+    fn is_recent(&self, stopped: LastResult) -> bool {
+        let settings = self.agent.settings().to_json();
+        let of_settings = settings.pointer("/agent/gateway_auto_continue_freshness");
+        let of_settings = of_settings.map(|value| match value {
+            Value::String(text) => text.clone(),
+            value => value.to_string(),
+        });
+        let window = of_settings.or_else(|| self.agent.variable("HERMES_AUTO_CONTINUE_FRESHNESS"));
+        let window = window
+            .and_then(|window| rounds::number(&window))
+            .unwrap_or(RECENT);
+        let Some(stopped) = stopped.time.filter(|_| window > 0.0) else {
+            return true;
+        };
+        Timestamp::now().as_secs_f64() - stopped.as_secs_f64() <= window
     }
 
     /// The rules for the end of a turn. As in Hermes, the limit of its requests and what a person reads under an answer

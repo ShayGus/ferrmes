@@ -27,6 +27,7 @@ use serde_json::{Value, json};
 pub(super) use self::rules::{Places, TurnRules};
 use self::shown::Delivered;
 use super::{
+    agent::Notes,
     config::Route,
     ids::random_hex,
     llm::{Answered, Ending, LlmError, Message, Reason, Role},
@@ -523,10 +524,12 @@ impl Turn {
     }
 
     /// Adds a text for the model to the question.
-    pub(super) fn add_note(&mut self, note: &str) {
+    pub(super) fn add_notes(&mut self, notes: &Notes) {
         for chat in [&mut self.asked, &mut self.chat] {
-            if let Some(question) = chat.last_mut() {
-                question.append(&format!("\n\n{note}"));
+            if let Some(question) = chat.last_mut()
+                && let Some(text) = notes.around(&question.content)
+            {
+                question.replace_text(text);
             }
         }
     }

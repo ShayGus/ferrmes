@@ -1,11 +1,17 @@
 //! The messages of a chat in their form in `state.db`: what a turn saves, and what the gateway reads back.
 
 use ferrmes_storage::{ShownMessage, has_notes};
-use ferrmes_tools::LoggedRow;
+use ferrmes_tools::{
+    LoggedRow,
+    replay::{
+        ReplayMessage, expire_dangerous_confirmations, note_unanswered_calls,
+        sanitize_replay_history,
+    },
+};
 use ferrmes_types::{
     BatchMessage, CallUids, Content, Effect, Json, JsonObject, Message as Body, MessageDetails,
-    MessageLinks, NewMessage, OtherMessage, PlatformMessageId, ProviderJson, Role as StoredRole,
-    StoredMessage, Timestamp, ToolCall, ToolCallId, ToolCallUid,
+    MessageId, MessageLinks, NewMessage, OtherMessage, PlatformMessageId, ProviderJson,
+    Role as StoredRole, StoredMessage, Timestamp, ToolCall, ToolCallId, ToolCallUid,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json, value::RawValue};
@@ -115,11 +121,56 @@ fn to_object(value: Value) -> JsonObject {
     Json::from(value).to_object().unwrap_or_default()
 }
 
-/// The messages that the model gets of the chat with the next question.
-pub(super) fn for_model(messages: &[StoredMessage]) -> Vec<Message> {
+/// The chat before a question.
+#[derive(Default)]
+pub(super) struct Past {
+    /// What the model gets of it.
+    pub(super) messages: Vec<Message>,
+    pub(super) last_row: i64,
+    pub(super) unanswered: Option<LastResult>,
+}
+
+/// The last message is the result of a tool, so the turn before the question stopped without an answer.
+#[derive(Clone, Copy)]
+pub(super) struct LastResult {
+    pub(super) time: Option<Timestamp>,
+}
+
+impl Past {
+    /// `now` is the time of the question.
+    pub(super) fn new(chat: Vec<StoredMessage>, now: Timestamp) -> Self {
+        let last_row = chat.last().and_then(|last| last.id.sqlite_id());
+        let last = chat.iter().rfind(|stored| is_for_model(&stored.body));
+        let time = last.and_then(|last| last.timestamp);
+        let messages = for_model(chat, now);
+        let ends_with_result = messages.last().is_some_and(|last| last.role == Role::Tool);
+        Self {
+            messages,
+            last_row: last_row.map_or(0, MessageId::get),
+            unanswered: ends_with_result.then_some(LastResult { time }),
+        }
+    }
+}
+
+/// The messages that the model gets of the chat with a question from `now`.
+///
+/// Hermes: `canonicalize_replay_history` in `agent/replay_cleanup.py`, and the first pass of `repair_message_sequence` in
+/// `session_rules/turns.py`.
+fn for_model(messages: Vec<StoredMessage>, now: Timestamp) -> Vec<Message> {
+    let messages = messages
+        .into_iter()
+        .filter(|stored| is_for_model(&stored.body));
+    let messages = sanitize_replay_history(messages.map(ReplayMessage::from).collect());
+    let (messages, _) = note_unanswered_calls(expire_dangerous_confirmations(messages, now));
     let messages = messages.iter();
-    let messages = messages.filter_map(|stored| message_for_model(&stored.body, &stored.details));
+    let messages =
+        messages.filter_map(|message| message_for_model(&message.body, &message.details));
     messages.collect()
+}
+
+/// Hermes keeps notes about the chat under a role of their own.
+fn is_for_model(body: &Body) -> bool {
+    !matches!(body, Body::System(_) | Body::Other(_))
 }
 
 /// A message without its details. `None` for a message that the model does not get.
@@ -143,7 +194,6 @@ fn message_for_model(body: &Body, details: &MessageDetails) -> Option<Message> {
             let fields = Map::from_iter([("tool_call_id".to_owned(), id.into())]);
             (Role::Tool, &message.content, fields)
         }
-        // Hermes keeps notes about the chat under a role of their own.
         Body::System(_) | Body::Other(_) => return None,
     };
     let stored = text_of(content);

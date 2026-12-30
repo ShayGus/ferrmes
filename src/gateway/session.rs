@@ -33,7 +33,7 @@ use tracing::Instrument;
 use self::row::{Activity, Close};
 use super::{
     Identity,
-    agent::{Before, ChatAgent, SavedHead, ToSave, ToolTurn},
+    agent::{Before, ChatAgent, Notes, SavedHead, ToSave, ToolTurn},
     config::Route,
     dialect::Thinking,
     ids::{
@@ -48,7 +48,7 @@ use super::{
     outbox::Outbox,
     recovery::{Health, Notice, Sent, Step},
     rpc::{Answer, Refusal},
-    saved,
+    saved::{self, LastResult, Past},
     storage::{Storage, StorageError},
     text::WireText,
     tool_calls,
@@ -314,8 +314,8 @@ struct Running {
     is_in_older_question: bool,
     /// The chat before the question.
     history: Vec<Message>,
-    /// For the model, after the question: the person now uses another kind of program.
-    note: Option<String>,
+    unanswered: Option<LastResult>,
+    notes: Notes,
     /// The start of each request.
     system: Option<Arc<str>>,
     tools: Arc<[Value]>,
@@ -859,15 +859,11 @@ impl Session {
             .map(|text| text.readable().trim().to_owned());
         let asked = Message::asked(stored, api.as_deref());
         let length = message.text.readable().trim().chars().count();
-        let (history, problem) = match history {
-            Ok(history) => (history, None),
-            Err(problem) => (Vec::new(), Some(problem)),
+        let (past, problem) = match history {
+            Ok(history) => (Past::new(history, Timestamp::now()), None),
+            Err(problem) => (Past::default(), Some(problem)),
         };
-        let last_row = history
-            .last()
-            .and_then(|last| last.id.sqlite_id())
-            .map_or(0, MessageId::get);
-        let history = saved::for_model(&history);
+        let history = past.messages;
         // As in Hermes, the longer chat counts. Another program can add messages to the one in the file.
         let kept = state.kept.take_if(|_| problem.is_none());
         let kept = kept.filter(|kept| kept.len() > history.len());
@@ -916,10 +912,11 @@ impl Session {
             admission: place,
             question: None,
             question_uid: MessageUid::random(),
-            last_row,
+            last_row: past.last_row,
             is_in_older_question,
             history,
-            note: None,
+            unanswered: past.unanswered,
+            notes: Notes::default(),
             system: None,
             tools: Arc::default(),
             turn,
@@ -1037,11 +1034,8 @@ impl Session {
         let running = state.running.as_ref()?;
         let Admission { id, message, .. } = &state.admissions[running.admission];
         let for_model = message.text_for_model.as_ref().map(WireText::readable);
-        let with_note = running.note.as_ref().map(|note| {
-            let text = for_model.unwrap_or(text).trim();
-            format!("{text}\n\n{note}")
-        });
-        let for_model = with_note.as_deref().or(for_model);
+        let with_notes = running.notes.around(for_model.unwrap_or(text).trim());
+        let for_model = with_notes.as_deref().or(for_model);
         let submission = &message.submission_id;
         let mut question = saved::question(&self.about.id, id, submission, text, for_model);
         question.message.uid = Some(running.question_uid.clone());
@@ -1145,12 +1139,16 @@ impl Session {
         let Some(agent) = &self.about.agent else {
             return Ok(route);
         };
-        let (part, history) = {
+        let (part, history, unanswered) = {
             let state = self.state();
             let Some(running) = &state.running else {
                 return Ok(route);
             };
-            (state.part.clone(), running.history.clone())
+            (
+                state.part.clone(),
+                running.history.clone(),
+                running.unanswered,
+            )
         };
         let saved = if agent.needs_saved_head(&part.id) {
             self.saved_head(part.id.clone()).await
@@ -1178,6 +1176,7 @@ impl Session {
                 context_length,
                 questions: questions.map(|message| &*message.content).collect(),
                 has_history: !history.is_empty(),
+                unanswered,
                 saved,
             });
             (head, places)
@@ -1188,10 +1187,8 @@ impl Session {
             running.system = Some(head.system);
             running.tools = head.tools;
             running.turn.set_rules(head.rules, places);
-            if let Some(note) = &head.note {
-                running.turn.add_note(note);
-            }
-            running.note = head.note;
+            running.turn.add_notes(&head.notes);
+            running.notes = head.notes;
         }
         self.save_head(agent, id, head.to_save).await;
         Ok(route)

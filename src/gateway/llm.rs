@@ -109,6 +109,10 @@ impl Message {
         self
     }
 
+    pub(super) fn replace_text(&mut self, text: String) {
+        self.content = text.into();
+    }
+
     pub(super) fn append(&mut self, more: &str) {
         if !more.is_empty() {
             self.content = [&*self.content, more].concat().into();
