@@ -543,7 +543,7 @@ mod tests {
     use super::*;
 
     /// Expected pagination numbers taken from the Hermes v1.0.8 recording of
-    /// `pages with grep` (at `a4279e33`) over three files:
+    /// `pages with grep` over three files:
     /// `three.py` (2 hits), `two.py` (3 hits), `one.py` (1 hit).
     #[test]
     fn files_only_and_count_pages_match_hermes_when_limit_cuts() {
