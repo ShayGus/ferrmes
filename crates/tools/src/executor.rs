@@ -331,7 +331,17 @@ impl ToolExecutor {
         };
         for segment in self.plan(tool_calls, ctx).await {
             match segment.kind {
-                BatchSegmentKind::Sequential => batch.run_in_order(&segment.calls).await,
+                BatchSegmentKind::Sequential => {
+                    let of_one_kind = |one: &IncomingToolCall, next: &IncomingToolCall| {
+                        is_terminal(one) == is_terminal(next)
+                    };
+                    for calls in segment.calls.chunk_by(of_one_kind) {
+                        batch.run_in_order(calls).await;
+                        if batch.save_error.is_some() {
+                            break;
+                        }
+                    }
+                }
                 BatchSegmentKind::Parallel => batch.run_together(&segment.calls).await,
             }
             if batch.save_error.is_some() {
@@ -428,6 +438,14 @@ impl Call {
             ..turn.with_call_id(self.id.clone())
         }
     }
+}
+
+/// Hermes runs the terminal commands beside each other as a group of its own (`terminal_approval_runs`). After a stop, the
+/// model reads another text for the calls of a later group than for the rest of the group that ran.
+fn is_terminal(call: &IncomingToolCall) -> bool {
+    let (call, error) = Call::parse(call);
+    let device = call.args["device"].as_str().unwrap_or_default().trim();
+    call.name == "terminal" && error.is_none() && matches!(device, "" | "agent")
 }
 
 /// The end of a call, before the limits and marks for the model.

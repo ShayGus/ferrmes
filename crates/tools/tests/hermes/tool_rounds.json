@@ -2295,6 +2295,102 @@
    }
   },
   {
+   "about": "a stop while a command runs before calls of other tools",
+   "tools": [
+    {
+     "name": "terminal"
+    },
+    {
+     "name": "read_file"
+    }
+   ],
+   "tool_calls": [
+    {
+     "id": "c1",
+     "name": "terminal",
+     "arguments": "{\"command\": \"make\"}"
+    },
+    {
+     "id": "c2",
+     "name": "terminal",
+     "arguments": "{\"command\": \"make test\"}"
+    },
+    {
+     "id": "c3",
+     "name": "read_file",
+     "arguments": "{\"path\": \"log\"}"
+    },
+    {
+     "id": "c4",
+     "name": "terminal",
+     "arguments": "{\"command\": \"make install\"}"
+    }
+   ],
+   "answers": {
+    "c1": {
+     "stops": "user interrupt",
+     "text": "built"
+    }
+   },
+   "expected": {
+    "saved": [
+     {
+      "role": "tool",
+      "content": "built",
+      "tool_call_id": "c1",
+      "tool_name": "terminal"
+     },
+     {
+      "role": "tool",
+      "content": "[Tool execution skipped — terminal was not started. User interrupt]",
+      "tool_call_id": "c2",
+      "tool_name": "terminal",
+      "effect_disposition": "none"
+     },
+     {
+      "role": "tool",
+      "content": "[Tool execution cancelled — read_file was skipped. User interrupt]",
+      "tool_call_id": "c3",
+      "tool_name": "read_file",
+      "effect_disposition": "none"
+     },
+     {
+      "role": "tool",
+      "content": "[Tool execution cancelled — terminal was skipped. User interrupt]",
+      "tool_call_id": "c4",
+      "tool_name": "terminal",
+      "effect_disposition": "none"
+     }
+    ],
+    "order": [
+     "c1",
+     "c2",
+     "c3",
+     "c4"
+    ],
+    "other_results": {},
+    "ran": [
+     "c1"
+    ],
+    "started": {
+     "c1": {
+      "command": "make"
+     }
+    },
+    "completed": [
+     "c1"
+    ],
+    "archives": {},
+    "log": [
+     [
+      "INFO",
+      "agent.tool_executor",
+      "tool terminal completed (<TIME>, 5 chars)"
+     ]
+    ]
+   }
+  },
+  {
    "about": "a stop that the running tool does not notice",
    "tools": [
     {
