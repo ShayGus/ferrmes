@@ -1,6 +1,8 @@
 //! The tools and the system text of the chats.
 
+mod events;
 mod prompt;
+mod rounds;
 mod toolsets;
 
 use std::{
@@ -11,14 +13,16 @@ use std::{
 
 use ferrmes_file_tools::{FileToolSettings, FileTools};
 use ferrmes_prompt::{EnvironmentProbeCache, SessionPromptCache, StoredSessionPrompt};
+use ferrmes_redact::Redactor;
 use ferrmes_terminal_tool::{EnvMap, Host, TerminalTool};
 use ferrmes_tools::{
-    RegistryError, SchemaContext, ToolContext, ToolRegistry, get_tool_definitions,
+    RegistryError, SchemaContext, ToolContext, ToolRegistry, WorkingDir, get_tool_definitions,
 };
 use ferrmes_types::SessionId as SavedId;
 use ferrmes_yaml::Yaml;
 use serde_json::{Value, json};
 
+pub(super) use self::rounds::{ChatBefore, ForTurn, ToolTurn};
 use self::{prompt::Facts, toolsets::Toolsets};
 use super::plugins::live_settings;
 
@@ -37,18 +41,23 @@ pub(super) struct Agent {
     /// The home without a profile.
     root: PathBuf,
     registry: Arc<ToolRegistry>,
+    files: FileTools,
     probe: EnvironmentProbeCache,
+    /// Takes the keys out of what the chats keep.
+    redactor: Arc<Redactor>,
 }
 
 impl Agent {
     pub(super) fn new(home: &Path) -> Result<Self, RegistryError> {
         let root = super::home::named_profile(home).map_or(home, |(root, _)| root);
         let registry = Arc::new(ToolRegistry::new());
-        let of_files = home.to_owned();
-        FileTools::new(move || {
+        let (of_files, of_variables) = (home.to_owned(), home.to_owned());
+        let files = FileTools::new(move || {
             FileToolSettings::from_config(&live_settings().all(&of_files).to_json())
-        })
-        .register(&registry)?;
+        });
+        let files =
+            files.with_variables(move |name| live_settings().variables(&of_variables).value(name));
+        files.register(&registry)?;
         let of_commands = home.to_owned();
         let terminal = TerminalTool::new(move |call| host(&of_commands, call));
         registry.register(terminal.registration(), false)?;
@@ -56,7 +65,9 @@ impl Agent {
             home: home.to_owned(),
             root: root.to_owned(),
             registry,
+            files,
             probe: EnvironmentProbeCache::new(),
+            redactor: Arc::new(Redactor::new(hides_keys(home))),
         })
     }
 
@@ -73,6 +84,24 @@ impl Agent {
     fn variable(&self, name: &str) -> Option<String> {
         live_settings().variables(&self.home).value(name)
     }
+}
+
+/// Whether the chats keep no keys. As in Hermes, a change of the setting counts only after a new start of the gateway,
+/// so that no command can turn it off.
+fn hides_keys(home: &Path) -> bool {
+    let live = live_settings();
+    let of_settings = live
+        .all(home)
+        .to_json()
+        .pointer("/security/redact_secrets")
+        .filter(|value| !value.is_null())
+        .map(|value| match value {
+            Value::String(text) => text.clone(),
+            value => value.to_string(),
+        });
+    let variable = live.variables(home).value("HERMES_REDACT_SECRETS");
+    let word = variable.or(of_settings);
+    word.is_none_or(|word| matches!(&*word.to_lowercase(), "1" | "true" | "yes" | "on"))
 }
 
 /// The facts for one command.
@@ -98,6 +127,8 @@ pub(super) struct ChatAgent {
     /// The first part of the chat.
     chat: SavedId,
     cwd: Option<PathBuf>,
+    /// Where the tools work. A command can change it.
+    folder: WorkingDir,
     is_one_shot: bool,
     /// The settings at the time when the gateway opened the chat.
     settings: Yaml,
@@ -168,9 +199,11 @@ impl ChatAgent {
         let is_one_shot = source == "oneshot";
         let folder = cwd.as_deref().filter(|_| has_named_folder);
         let toolsets = Toolsets::of(&settings, wanted, folder, is_one_shot, &agent.registry)?;
+        let own = || std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
         Ok(Self {
             agent,
             chat,
+            folder: WorkingDir::new(cwd.clone().unwrap_or_else(own)),
             cwd,
             is_one_shot,
             settings,

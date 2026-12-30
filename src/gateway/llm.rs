@@ -135,13 +135,13 @@ impl Question {
     pub(super) fn to_json(&self, route: &Route) -> serde_json::Result<Vec<u8>> {
         let dialect = Dialect::new(&route.model, &route.url);
         serde_json::to_vec(&Request {
-            model: &route.model,
             messages: Messages {
                 role: dialect.system_role(),
                 system: self.system.as_deref(),
                 messages: &self.messages,
                 dialect,
             },
+            model: &route.model,
             tools: &self.tools,
             reasoning_effort: dialect.effort(&self.thinking),
             think: dialect.turns_thoughts_off(&self.thinking).then_some(false),
@@ -158,8 +158,8 @@ impl Question {
 
 #[derive(Serialize)]
 struct Request<'a> {
-    model: &'a str,
     messages: Messages<'a>,
+    model: &'a str,
     #[serde(skip_serializing_if = "<[Value]>::is_empty")]
     tools: &'a [Value],
     #[serde(skip_serializing_if = "Option::is_none")]

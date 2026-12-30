@@ -38,6 +38,11 @@ pub(crate) struct Places {
 }
 
 impl Places {
+    /// What `~` is in a path of the model.
+    pub(crate) fn home(&self) -> &str {
+        self.tool_home.as_deref().unwrap_or(&self.home)
+    }
+
     pub(crate) fn new(hermes_home: &Path, variable: Variable<'_>) -> Self {
         let set = |name: &str| variable(name).filter(|value| !value.is_empty());
         let home = process_home(variable);

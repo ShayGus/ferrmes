@@ -1,6 +1,11 @@
 //! The entry of this crate: the four tools for a registry, and what they remember between two calls.
 
-use std::{collections::HashSet, os::unix::ffi::OsStrExt, path::Path, sync::Arc};
+use std::{
+    collections::HashSet,
+    os::unix::ffi::OsStrExt,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use ferrmes_tools::{
     RegistryError, SyncToolHandler, ToolContext, ToolError, ToolOutput, ToolRegistration,
@@ -9,8 +14,8 @@ use ferrmes_tools::{
 use serde_json::{Map, Value};
 
 use crate::{
-    arguments::Arguments, patch_tool, posix, python, read_tool, schemas, search_tool,
-    settings::FileToolSettings, state::State, task::Task, write_tool,
+    arguments::Arguments, patch_tool, places::Places, posix, python, read_tool, schemas,
+    search_tool, settings::FileToolSettings, state::State, task::Task, write_tool,
 };
 
 /// `max_result_size_chars` of each file tool.
@@ -126,6 +131,12 @@ impl FileTools {
         emoji.clone_into(&mut tool.emoji);
         tool.max_result_size_chars = Some(MOST_RESULT_CHARS);
         tool
+    }
+
+    /// What `~` is in a path for these tools. It looks for folders on the disk.
+    #[must_use]
+    pub fn home(&self, hermes_home: &Path) -> PathBuf {
+        Places::new(hermes_home, &*self.variables).home().into()
     }
 
     /// A tool that is no `read_file` and no `search_files` ran in this task. So the same read again is no loop, and the

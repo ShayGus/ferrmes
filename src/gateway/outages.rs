@@ -283,6 +283,7 @@ impl<'a> Run<'a> {
                     let place = || self.llm.network().place_in_line(&address);
                     turn.network_is(is_reachable, &address, place, &self.route, self.now)
                 }
+                Step::RunTools => unreachable!("no answer in these cases calls a tool"),
             };
             self.show_notices(&mut turn);
             match next {
@@ -297,6 +298,8 @@ impl<'a> Run<'a> {
             self.write_down(match notice {
                 Notice::Line(text) => format!("status.update: {text}"),
                 Notice::Now(text) => format!("thinking.delta: {text}"),
+                Notice::Print(text) => format!("agent.print: {text}"),
+                Notice::Text(text) => format!("message.delta: {text}"),
             });
         }
     }

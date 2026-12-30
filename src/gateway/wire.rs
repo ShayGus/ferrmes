@@ -1,7 +1,7 @@
 //! The JSON that the gateway sends about chats, in the form `hermes-gateway-v1`.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json, value::RawValue};
+use serde_json::{Map, Value, json, value::RawValue};
 
 use super::{
     ids::{
@@ -208,10 +208,70 @@ pub(super) struct TurnStart<'a> {
 pub(super) struct TextDelta<'a> {
     pub(super) text: &'a str,
     pub(super) turn_id: &'a str,
-    /// The number of tool calls before this text. This port has no tools.
+    /// The number of [`WholeText`] events before this text.
     pub(super) segment: u32,
-    /// The length of the text before this part, in UTF-16 units.
+    /// The length of the text of this segment before this part, in UTF-16 units.
     pub(super) offset: usize,
+}
+
+/// The payload of `message.delta` that closes a text before tools run.
+#[derive(Serialize)]
+pub(super) struct TextEnd {
+    pub(super) text: (),
+}
+
+/// The payload of `message.interim`: the whole text beside the calls of an answer.
+#[derive(Serialize)]
+pub(super) struct WholeText<'a> {
+    pub(super) text: &'a str,
+    /// Whether the client got all of it in parts.
+    pub(super) already_streamed: bool,
+    pub(super) turn_id: &'a str,
+    pub(super) segment: u32,
+}
+
+/// The payload of `agent.step`.
+#[derive(Serialize)]
+pub(super) struct StepStart {
+    /// The number of the request in the turn. The first one has 1.
+    pub(super) iteration: u64,
+}
+
+/// The payload of `tool.generating`: the model writes a call.
+#[derive(Serialize)]
+pub(super) struct CallBegins<'a> {
+    pub(super) name: &'a str,
+}
+
+/// The payload of `agent.print`.
+#[derive(Serialize)]
+pub(super) struct Printed<'a> {
+    pub(super) text: &'a str,
+}
+
+/// The payload of `tool.start`, and the first part of [`ToolEnd`].
+#[derive(Serialize)]
+pub(super) struct ToolStart<'a> {
+    pub(super) tool_id: &'a str,
+    pub(super) name: &'a str,
+    /// The call in a few words.
+    pub(super) context: &'a str,
+    pub(super) tool_call_id: &'a str,
+    pub(super) tool_name: &'a str,
+    pub(super) args: &'a Map<String, Value>,
+}
+
+/// The payload of `tool.complete`.
+#[derive(Serialize)]
+pub(super) struct ToolEnd<'a> {
+    #[serde(flatten)]
+    pub(super) call: ToolStart<'a>,
+    pub(super) is_error: bool,
+    pub(super) result: &'a str,
+    pub(super) duration_s: f64,
+    pub(super) inline_diff: Option<&'a str>,
+    /// No tool of ferrmes makes a picture.
+    pub(super) image_path: Option<&'a str>,
 }
 
 /// The payload of `status.update`.
