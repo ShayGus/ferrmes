@@ -23,6 +23,7 @@ use super::{
     config::{Config, Route},
     dialect::Thinking,
     llm::{AnswerForm, LlmClient, Message, Part, Question, Role},
+    reasoning::Carriers,
     recovery::{Health, Notice, Sent, Step},
     turn::{Added, Kept, Stop, Turn, TurnEnd},
 };
@@ -308,7 +309,8 @@ impl<'a> Run<'a> {
 
     async fn send(&mut self, turn: &mut Turn, wants_stream: bool) -> ControlFlow<Stop, Step> {
         self.change_text(turn, Turn::end_filter);
-        let (messages, max_tokens) = turn.ask(self.now);
+        let carriers = Carriers::of(&self.route);
+        let (messages, max_tokens) = turn.ask(self.now, carriers);
         self.show_notices(turn);
         if wants_stream {
             let messages = messages.iter();
@@ -326,6 +328,7 @@ impl<'a> Run<'a> {
             tools: Arc::default(),
             max_tokens,
             thinking: Thinking::Unsaid,
+            carriers,
             form,
         };
         let body = question.to_json(&self.route).unwrap();
@@ -398,7 +401,7 @@ async fn play(case: &Value, chance: fn() -> f64) -> (Vec<Value>, Trace, Vec<Valu
         if end.kept == Kept::Nothing {
             chat.clear();
         }
-        chat.extend(end.added.iter().map(Added::in_next_turn));
+        chat.extend(end.added.iter().map(Added::in_later_requests));
         health = new_health;
     }
     let steps = run.trace.iter();

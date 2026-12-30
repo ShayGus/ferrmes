@@ -238,6 +238,7 @@ impl Places {
                 Value::Null => None,
                 end if end == "length" => Some("length"),
                 end if end == "tool_calls" => Some("tool_calls"),
+                end if end == "stop" => Some("stop"),
                 end => panic!("the script has no end {end}"),
             };
             return Reply::Deltas(deltas.clone(), End::With(end));
@@ -391,6 +392,13 @@ impl Player<'_> {
                 let request = json!({"session_id": self.chat, "execution_generation": turn});
                 self.call("session.interrupt", request).await;
                 return;
+            }
+            "edit" => {
+                let path = self.places.home.join("config.yaml");
+                let text = std::fs::read_to_string(&path).unwrap();
+                let [old, new] = [&value[0], &value[1]].map(as_str);
+                assert!(text.contains(old), "{old} is not in {text}");
+                return std::fs::write(path, text.replace(old, new)).unwrap();
             }
             "leave" => {
                 let next = self.gateway.connect().await;

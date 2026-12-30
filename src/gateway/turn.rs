@@ -31,7 +31,8 @@ use super::{
     agent::Notes,
     config::Route,
     ids::random_hex,
-    llm::{Answered, Ending, LlmError, Message, Reason, Role},
+    llm::{Answered, Ending, ForServer, LlmError, Message, Reason, Role},
+    reasoning::{Carriers, Received, Thoughts},
     recovery::{self, Health, Notice, Recovery, Sent, Step},
     repetition,
     thoughts::{self, Filter, without_thoughts},
@@ -189,9 +190,7 @@ pub(super) struct Added {
     pub(super) display_kind: Option<&'static str>,
     pub(super) display_metadata: Option<Value>,
     /// What the model gets in place of the text.
-    pub(super) for_model: Option<&'static str>,
-    /// The model wrote only thoughts, so it does not get this message.
-    has_only_thoughts: bool,
+    pub(super) for_model: Option<Cow<'static, str>>,
     pub(super) life: Life,
     /// The text before the last addition to the message.
     pub(super) before_addition: Option<Arc<str>>,
@@ -200,13 +199,18 @@ pub(super) struct Added {
 }
 
 impl Added {
-    /// The message as the model gets it in the next turn.
-    pub(super) fn in_next_turn(&self) -> Message {
-        if !self.message.of_tools.is_empty() {
-            return self.message.clone();
+    /// The message as the model gets it in later requests.
+    pub(super) fn in_later_requests(&self) -> Message {
+        let mut message = self.message.clone();
+        if let Some(text) = &self.for_model {
+            message.content = text.as_ref().into();
         }
-        let text = self.for_model.unwrap_or(&self.message.content);
-        Message::new(self.message.role, text)
+        message
+    }
+
+    fn with_thoughts(mut self, thoughts: Thoughts) -> Self {
+        self.message.thoughts = Some(thoughts.into());
+        self
     }
 
     /// What the tools put into the chat.
@@ -237,7 +241,6 @@ impl Added {
             display_kind: None,
             display_metadata: None,
             for_model: None,
-            has_only_thoughts: false,
             life: Life::Usual,
             before_addition: None,
             logged: None,
@@ -263,7 +266,7 @@ impl Added {
     fn hidden() -> Self {
         Self {
             display_kind: Some("hidden"),
-            for_model: Some(EMPTY_PART),
+            for_model: Some(EMPTY_PART.into()),
             ..Self::new(Role::Assistant, "", Some("interrupted"))
         }
     }
@@ -276,6 +279,16 @@ pub(super) struct Round {
     pub(super) calls: Vec<IncomingToolCall>,
     /// The word of the server for the end of the answer.
     pub(super) reason: String,
+    pub(super) thoughts: Thoughts,
+}
+
+/// What became one message in the chat before the turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Joins {
+    Nothing,
+    Older,
+    /// The chat ended with a message of the person, so the model gets the question as a part of it.
+    Question,
 }
 
 /// The turn that runs now.
@@ -283,10 +296,11 @@ pub(super) struct Turn {
     id: String,
     /// The chat with the question, before parts of it join for the request.
     asked: Vec<Message>,
-    /// The same for the model.
-    chat: Vec<Message>,
+    /// The fields for thoughts in the running request.
+    carriers: Carriers,
     /// The number of messages before the question.
     history: usize,
+    joins: Joins,
     /// Texts that ask for a next part and stand in the question, because no part came before them.
     after_question: String,
     /// The messages up to the last results of tools.
@@ -344,7 +358,7 @@ struct Part {
 /// An answer that ended too soon.
 struct Cut<'a> {
     text: String,
-    has_thoughts: bool,
+    thoughts: Received,
     /// The names of the calls that did not come completely.
     lost_calls: &'a [String],
     how: HowCut,
@@ -368,12 +382,16 @@ pub(super) enum Stop {
         last: String,
         /// The word of the server for the end of the answer.
         reason: String,
+        thoughts: Thoughts,
+        /// The answer came among the thoughts, so the chat keeps no text for it.
+        is_promoted: bool,
     },
     Incomplete(Incomplete),
     /// The model did not want to answer. The text is its reason.
     Refused(String),
-    /// The model gave no text, also after more requests.
-    Empty,
+    /// The model gave no text, also after more requests. These are the word of the server for the end of the last answer,
+    /// and its thoughts.
+    Empty(String, Thoughts),
     /// The whole answer has no text without its thoughts, but the person saw this text of it.
     Recovered(String),
     /// The turn needs no answer of the model.
@@ -472,29 +490,26 @@ enum Ran {
 
 impl Turn {
     pub(super) fn new(history: Vec<Message>, question: Message, health: Health) -> Self {
-        let mut older: Vec<Message> = Vec::new();
-        for message in history {
-            merge_saved(&mut older, message, false);
-        }
+        let mut older = joined(history);
         tool_calls::order_results(&mut older, |message| message);
+        older.retain(|message| !is_left_out(message));
         let history = older.len();
-        merge_saved(&mut older, question, true);
-        let asked = older.clone();
-        let mut chat = Vec::new();
-        // An empty part of an old answer is left out, and the messages around it become one.
-        let is_empty_part = |message: &Message| {
-            message.role == Role::Assistant
-                && message.content.is_empty()
-                && message.of_tools.is_empty()
+        let mut asked = joined(older);
+        let is_open = |last: &Message| last.role == Role::User && !last.is_summary;
+        let joins = if asked.last().is_some_and(is_open) {
+            Joins::Question
+        } else if asked.len() < history {
+            Joins::Older
+        } else {
+            Joins::Nothing
         };
-        for message in older.into_iter().filter(|message| !is_empty_part(message)) {
-            merge_for_send(&mut chat, message);
-        }
+        merge_saved(&mut asked, question, true);
         Self {
             id: random_hex(),
             asked,
-            chat,
+            carriers: Carriers::default(),
             history,
+            joins,
             after_question: String::new(),
             rounds: Vec::new(),
             added: Vec::new(),
@@ -526,18 +541,20 @@ impl Turn {
 
     /// Adds a text for the model to the question.
     pub(super) fn add_notes(&mut self, notes: &Notes) {
-        for chat in [&mut self.asked, &mut self.chat] {
-            if let Some(question) = chat.last_mut()
-                && let Some(text) = notes.around(&question.content)
-            {
-                question.replace_text(text);
-            }
+        if let Some(question) = self.asked.last_mut()
+            && let Some(text) = notes.around(&question.content)
+        {
+            question.replace_text(text);
         }
     }
 
     /// The number of messages before the question.
     pub(super) fn history(&self) -> usize {
         self.history
+    }
+
+    pub(super) fn joins(&self) -> Joins {
+        self.joins
     }
 
     pub(super) fn id(&self) -> &str {
@@ -565,7 +582,8 @@ impl Turn {
     }
 
     /// Starts a request. Returns the chat for the model and the longest answer.
-    pub(super) fn ask(&mut self, now: Instant) -> (Vec<Message>, Option<u32>) {
+    pub(super) fn ask(&mut self, now: Instant, carriers: Carriers) -> (Vec<Message>, Option<u32>) {
+        self.carriers = carriers;
         if self.asked_at.is_none() {
             self.asked_at = Some(now);
             self.calls += 1;
@@ -589,23 +607,33 @@ impl Turn {
             question.append(&self.after_question);
         }
         let messages = self.rounds.iter().chain(&self.added);
-        chat.extend(messages.map(|added| added.message.clone()));
+        chat.extend(messages.map(Added::in_later_requests));
         chat
     }
 
     /// The chat for the model.
+    ///
+    /// Hermes: `build_api_messages` in `agent/turn_context.py`, then `_sanitize_api_messages` and
+    /// `drop_thinking_only_and_merge_users` in `agent/agent_runtime_helpers.py`.
     fn messages(&self) -> Vec<Message> {
-        let mut chat = self.chat.clone();
-        if let Some(question) = chat.last_mut() {
-            question.append(&self.after_question);
-        }
-        let messages = self.rounds.iter().chain(&self.added);
-        for message in messages.filter(|part| !part.has_only_thoughts) {
-            let mut message = message.message.clone();
-            if message.content.is_empty() && message.of_tools.is_empty() {
-                message.content = EMPTY_PART.into();
+        let has_no_text = |message: &Message| {
+            message.of_tools.is_empty() && message.content.trim_matches(is_space).is_empty()
+        };
+        let mut all = self.counted_messages();
+        if let Some((_, older)) = all.split_last_mut() {
+            for message in older {
+                if has_no_text(message) && !self.carriers.shape(message).has_payload() {
+                    message.content = EMPTY_PART.into();
+                    message.is_null = false;
+                }
             }
-            merge_for_send(&mut chat, message);
+        }
+        let mut chat = Vec::new();
+        for message in tool_calls::repair(all) {
+            // Some servers refuse an answer that has only thoughts.
+            if !(has_no_text(&message) && self.carriers.shape(&message).is_thought()) {
+                merge_for_send(&mut chat, message);
+            }
         }
         if let Some(hint) = self.hint
             && let Some(last) = chat.last_mut()
@@ -689,7 +717,7 @@ impl Turn {
                 }
                 let cut = Cut {
                     text,
-                    has_thoughts: false,
+                    thoughts: Received::default(),
                     lost_calls: &names,
                     how: HowCut::ByBreak,
                     usage: None,
@@ -842,7 +870,7 @@ impl Turn {
                 }
                 let cut = Cut {
                     text: answer.text,
-                    has_thoughts: answer.has_thoughts,
+                    thoughts: answer.thoughts,
                     lost_calls: &answer.lost_calls,
                     how,
                     usage: answer.usage,
@@ -906,7 +934,7 @@ impl Turn {
 
     /// The ids of all calls in the chat.
     pub(super) fn call_ids(&self) -> HashSet<String> {
-        let messages = self.chat.iter();
+        let messages = self.asked.iter();
         let messages = messages.chain(self.rounds.iter().map(|added| &added.message));
         let calls = messages.filter_map(|message| message.of_tools.get("tool_calls")?.as_array());
         let ids = calls.flatten().filter_map(|call| call["id"].as_str());
@@ -1040,7 +1068,7 @@ impl Turn {
     fn go_on(&mut self, cut: Cut<'_>, route: &Route) -> ControlFlow<Stop, Step> {
         let Cut {
             text,
-            has_thoughts,
+            thoughts,
             lost_calls,
             how,
             usage,
@@ -1058,11 +1086,10 @@ impl Turn {
         }
         let is_empty = text.is_empty();
         if !is_empty {
+            let part = Added::new(Role::Assistant, visible, Some("length"));
             self.added.push(Added {
-                has_only_thoughts: visible.is_empty()
-                    && (has_thoughts || thoughts::has_pair(&text)),
                 life: Life::PartOfCut,
-                ..Added::new(Role::Assistant, visible, Some("length"))
+                ..part.with_thoughts(thoughts.into_thoughts(&text, false))
             });
             self.parts.push(Part {
                 text,
@@ -1200,14 +1227,31 @@ impl Turn {
         let (calls, limit) = self.use_of_limit();
         let row = |text: &str| Some(Added::new(Role::Assistant, text, None));
         let (response, last, reason) = match stop {
-            Stop::Answered { last, reason } => {
+            Stop::Answered {
+                last,
+                reason,
+                thoughts,
+                is_promoted,
+            } => {
                 messages.iter_mut().for_each(Added::is_part_no_more);
                 let exit_reason = format!("text_response(finish_reason={reason})");
                 let last = Added {
                     finish_reason: Some(reason.into()),
-                    ..Added::new(Role::Assistant, &last, None)
+                    for_model: is_promoted.then(|| text.clone().into()),
+                    ..Added::new(Role::Assistant, &last, None).with_thoughts(thoughts)
                 };
                 (text, Some(last), exit_reason.into())
+            }
+            Stop::Empty(reason, thoughts) => {
+                let last = Added {
+                    finish_reason: Some(reason.into()),
+                    ..Added::new(Role::Assistant, EMPTY_ANSWER, None).with_thoughts(thoughts)
+                };
+                (
+                    EMPTY_ANSWER.to_owned(),
+                    Some(last),
+                    "empty_response_exhausted".into(),
+                )
             }
             Stop::Recovered(text) => {
                 let last = row(&text);
@@ -1224,12 +1268,8 @@ impl Turn {
                 (summary, last, limit_exit_reason(calls, limit).into())
             }
             Stop::Halted(response) => (response, None, Cow::Borrowed("guardrail_halt")),
-            // Only `Stop::Empty` is left.
-            _ => (
-                EMPTY_ANSWER.to_owned(),
-                row(EMPTY_ANSWER),
-                "empty_response_exhausted".into(),
-            ),
+            // `Self::end` handles all others itself.
+            _ => (String::new(), None, Cow::default()),
         };
         messages.extend(last);
         let failure = exit_reason_failure(&reason);
@@ -1323,12 +1363,39 @@ impl Turn {
 
     /// The bytes of the last question and of the whole chat.
     fn sizes(&self) -> (usize, usize) {
-        let size = |messages: &[Message]| serde_json::to_vec(messages).map_or(0, |json| json.len());
+        let size = |messages: &[Message]| {
+            let messages = messages.iter();
+            let messages: Vec<_> = messages
+                .map(|message| ForServer(message, self.carriers))
+                .collect();
+            serde_json::to_vec(&messages).map_or(0, |json| json.len())
+        };
         let chat = self.messages();
         let question = chat.iter().rfind(|message| message.role == Role::User);
         let question = question.map_or(0, |question| size(slice::from_ref(question)));
         (question, size(&chat))
     }
+}
+
+/// The messages of a chat after [`merge_saved`].
+fn joined(messages: Vec<Message>) -> Vec<Message> {
+    let mut chat = Vec::with_capacity(messages.len());
+    for message in messages {
+        merge_saved(&mut chat, message, false);
+    }
+    chat
+}
+
+/// The model does not get an older message without a text again, also not the thoughts beside it. An answer that came
+/// among the thoughts has its text only in `content`.
+///
+/// Hermes: `_build_gateway_agent_history` in `gateway/run.py`.
+fn is_left_out(message: &Message) -> bool {
+    message.stored.trim_matches(is_space).is_empty()
+        && (message.role == Role::User
+            || message.role == Role::Assistant
+                && message.of_tools.is_empty()
+                && message.content.is_empty())
 }
 
 /// Passes 0 and 3 of Hermes (`_merge_consecutive_assistants` and `_merge_consecutive_users` in
@@ -1362,6 +1429,12 @@ fn merge_answer(last: &mut Message, message: Message) {
         last.stored = merged;
     }
     last.is_null = last.stored.is_empty() && (last.is_null || message.is_null);
+    if let Some(content) = message.thoughts.and_then(|later| later.content.clone())
+        && let earlier = Arc::make_mut(last.thoughts.get_or_insert_default())
+        && earlier.content.as_ref().is_none_or(String::is_empty)
+    {
+        earlier.content = Some(content);
+    }
     for (name, value) in message.of_tools {
         match (last.of_tools.get_mut(&name), value) {
             (Some(Value::Array(calls)), Value::Array(more)) => calls.extend(more),
@@ -1558,6 +1631,22 @@ impl TurnEnd {
             ran,
             is_complete: false,
         }
+    }
+
+    /// The last thoughts of the model since the last message of the person.
+    ///
+    /// Hermes: `_last_turn_reasoning` in `agent/turn_finalizer.py`.
+    pub(super) fn last_thoughts(&self) -> Option<&str> {
+        let answers = self.added.iter().rev();
+        let mut answers = answers.take_while(|added| added.message.role != Role::User);
+        let last = answers.find_map(|added| {
+            let text = added.message.thoughts.as_ref()?.text.as_deref();
+            text.filter(|text| !text.is_empty())
+        });
+        // Only the result of a whole turn of Hermes has them.
+        let last = last.filter(|_| self.exit_reason.is_some());
+        let last = last.map(|text| text.trim_matches(is_space));
+        last.filter(|text| !text.is_empty())
     }
 
     /// Whether the turn began at all.
@@ -2007,7 +2096,7 @@ mod tests {
             Message::asked("Stored two", Some("Api two")),
             Health::default(),
         );
-        let (messages, _) = turn.ask(Instant::now());
+        let (messages, _) = turn.ask(Instant::now(), Carriers::default());
         assert_eq!(messages.len(), 1);
         assert_eq!(&*messages[0].content, "Stored one\n\nApi two");
     }
@@ -2025,7 +2114,7 @@ mod tests {
             Message::asked("live", None),
             Health::default(),
         );
-        let (messages, _) = turn.ask(Instant::now());
+        let (messages, _) = turn.ask(Instant::now(), Carriers::default());
         assert_eq!(messages.len(), 3);
         assert_eq!(&*messages[0].content, "stored one\n\nstored two");
         assert_eq!(turn.history(), 2);
@@ -2074,14 +2163,7 @@ mod tests {
             ),
         ];
         for (saved, expected) in cases {
-            let mut turn = Turn::new(
-                saved.to_vec(),
-                Message::asked("next", None),
-                Health::default(),
-            );
-            let (messages, _) = turn.ask(Instant::now());
-            assert_eq!(messages.len(), 2, "{saved:?}");
-            assert_eq!(json!(messages[0]), expected);
+            assert_eq!(json!(joined(saved.to_vec())), json!([expected]));
         }
     }
 
@@ -2096,7 +2178,7 @@ mod tests {
             Health::default(),
         );
         assert_eq!(turn.history(), 2);
-        let (messages, _) = turn.ask(Instant::now());
+        let (messages, _) = turn.ask(Instant::now(), Carriers::default());
         assert_eq!(messages.len(), 1);
         assert_eq!(
             &*messages[0].content,
@@ -2114,7 +2196,7 @@ mod tests {
             Message::asked("Next?", Some("Api next?")),
             Health::default(),
         );
-        let (messages, _) = turn.ask(Instant::now());
+        let (messages, _) = turn.ask(Instant::now(), Carriers::default());
         assert_eq!(messages.len(), 1);
         assert_eq!(&*messages[0].content, "Api summary.\n\nApi next?");
     }
@@ -2138,6 +2220,7 @@ mod tests {
     use crate::gateway::{
         limits::{Limit, Words},
         llm::Break,
+        reasoning::Received,
     };
 
     const REPEATED: &str = "This repeated sentence is longer than thirty-two characters.";
@@ -2151,7 +2234,7 @@ mod tests {
         let mut messages: Vec<_> = messages.into_iter().collect();
         let question = messages.pop().unwrap();
         let mut turn = Turn::new(messages, question, Health::default());
-        turn.ask(now);
+        turn.ask(now, Carriers::default());
         turn
     }
 
@@ -2174,7 +2257,8 @@ mod tests {
             limit: Limit::default(),
             largest_request: None,
             rejects_usage: false,
-            refused_thinking: None,
+            refuses_thinking: false,
+            text: Box::default(),
         }
     }
 
@@ -2202,7 +2286,7 @@ mod tests {
             ending,
             reason: String::new(),
             usage: None,
-            has_thoughts: false,
+            thoughts: Received::default(),
             calls: Vec::new(),
             lost_calls: Vec::new(),
         };
@@ -2212,7 +2296,7 @@ mod tests {
     /// The turn asks for the next part. Returns the chat for the model and the limit.
     fn next_part(turn: &mut Turn, next: &ControlFlow<Stop, Step>) -> (Vec<Message>, Option<u32>) {
         assert!(matches!(next, ControlFlow::Continue(Step::Ask)), "{next:?}");
-        turn.ask(Instant::now())
+        turn.ask(Instant::now(), Carriers::of(&Route::example()))
     }
 
     fn end(mut turn: Turn, next: ControlFlow<Stop, Step>) -> TurnEnd {
@@ -2250,7 +2334,7 @@ mod tests {
             let start = Instant::now();
             let mut turn = ask([Message::new(Role::User, "Hello?")], start);
             let _next = fail(&mut turn, refusal(status));
-            turn.ask(start + Duration::from_secs(60));
+            turn.ask(start + Duration::from_secs(60), Carriers::default());
             let elapsed = turn.waited(start + Duration::from_secs(61));
             assert_eq!(elapsed, Duration::from_secs(61));
             assert_eq!(turn.calls, 1);
@@ -2293,7 +2377,7 @@ mod tests {
         let mut turn = ask([Message::new(Role::User, "Hello?")], start);
         let _pause = fail(&mut turn, refusal(StatusCode::TOO_MANY_REQUESTS));
         let _ask = turn.after_pause(&Route::example());
-        turn.ask(start + Duration::from_secs(2));
+        turn.ask(start + Duration::from_secs(2), Carriers::default());
         let (end, _) = turn.end(Stop::Interrupted, None, start + Duration::from_secs(3));
         assert_eq!(
             end.response,
@@ -2310,14 +2394,14 @@ mod tests {
             let next = answer(&mut turn, "", ending);
             assert!(matches!(next, ControlFlow::Continue(_)));
             assert_eq!(turn.calls(), 1);
-            turn.ask(start + Duration::from_secs(60));
+            turn.ask(start + Duration::from_secs(60), Carriers::default());
             assert_eq!(
                 turn.waited(start + Duration::from_secs(61)),
                 Duration::from_secs(1)
             );
             let next = fail(&mut turn, LlmError::Broken(Break::Closed));
             assert!(matches!(next, ControlFlow::Continue(Step::Pause(_))));
-            turn.ask(start + Duration::from_secs(62));
+            turn.ask(start + Duration::from_secs(62), Carriers::default());
             assert_eq!(
                 turn.waited(start + Duration::from_secs(63)),
                 Duration::from_secs(3)
@@ -2364,11 +2448,14 @@ mod tests {
                         } else {
                             // Only the same request has the limit of the one before.
                             let _pause = fail(&mut turn, LlmError::Broken(Break::Closed));
-                            assert_eq!(turn.ask(Instant::now()), (chat.clone(), Some(limit)));
+                            assert_eq!(
+                                turn.ask(Instant::now(), Carriers::default()),
+                                (chat.clone(), Some(limit))
+                            );
                             fail(&mut turn, refusal(StatusCode::TOO_MANY_REQUESTS))
                         };
                         assert!(matches!(next, ControlFlow::Continue(Step::Pause(_))));
-                        let (retried, max_tokens) = turn.ask(Instant::now());
+                        let (retried, max_tokens) = turn.ask(Instant::now(), Carriers::default());
                         assert_eq!(max_tokens, None);
                         assert_eq!(retried, chat);
                     }
@@ -2398,7 +2485,7 @@ mod tests {
         let next = answer(&mut turn, "part four.", Ending::BrokenOff);
         let end = end(turn, next);
         assert_eq!((end.outcome, end.calls), (Outcome::Failed, 4));
-        let added = end.added.iter().map(Added::in_next_turn);
+        let added = end.added.iter().map(Added::in_later_requests);
         [question].into_iter().chain(added).collect()
     }
 
@@ -2456,7 +2543,7 @@ mod tests {
             if next.is_break() {
                 return next;
             }
-            turn.ask(Instant::now());
+            turn.ask(Instant::now(), Carriers::default());
         }
     }
 
@@ -2505,7 +2592,8 @@ mod tests {
                 limit: Limit::read(status, &head, &body, &words),
                 largest_request: None,
                 rejects_usage: false,
-                refused_thinking: None,
+                refuses_thinking: false,
+                text: Box::default(),
             });
             end(turn, next).error_surface(None)
         };
@@ -2535,7 +2623,7 @@ mod tests {
         show(&mut turn, " \n");
         let next = fail(&mut turn, LlmError::Broken(Break::Closed));
         assert!(matches!(next, ControlFlow::Continue(Step::Pause(_))));
-        let (chat, _) = turn.ask(Instant::now());
+        let (chat, _) = turn.ask(Instant::now(), Carriers::default());
         assert_eq!(texts(&chat), ["Write a report"]);
         let next = answer(&mut turn, "Recovered answer.", Ending::Finished);
         let end = end(turn, next);
@@ -2557,7 +2645,7 @@ mod tests {
             turn.after_pause(&Route::example()),
             ControlFlow::Continue(Step::Ask)
         ));
-        turn.ask(Instant::now());
+        turn.ask(Instant::now(), Carriers::default());
         let next = answer(&mut turn, "Final ok response.", Ending::Finished);
         let end = end(turn, next);
         assert_eq!(end.outcome, Outcome::Completed);
@@ -2643,9 +2731,10 @@ mod tests {
 
         let question = [Message::new(Role::User, "Write a report")];
         let next = Message::new(Role::User, "Thanks");
-        let added = end.added.iter().map(Added::in_next_turn);
+        let added = end.added.iter().map(Added::in_later_requests);
         let chat = question.into_iter().chain(added).collect();
-        let (chat, _) = Turn::new(chat, next, Health::default()).ask(Instant::now());
+        let mut later = Turn::new(chat, next, Health::default());
+        let (chat, _) = later.ask(Instant::now(), Carriers::default());
         assert_eq!(
             texts(&chat),
             [
@@ -2692,7 +2781,10 @@ mod tests {
             ending: Ending::CutAtLimit,
             reason: String::new(),
             usage: None,
-            has_thoughts: true,
+            thoughts: Received {
+                content: Some("I think.".to_owned()),
+                ..Received::default()
+            },
             calls: Vec::new(),
             lost_calls: Vec::new(),
         };
@@ -2718,7 +2810,7 @@ mod tests {
                 ending: Ending::CutAtLimit,
                 reason: "length".to_owned(),
                 usage: Some(usage(prompt_tokens)),
-                has_thoughts: false,
+                thoughts: Received::default(),
                 calls: Vec::new(),
                 lost_calls: Vec::new(),
             };

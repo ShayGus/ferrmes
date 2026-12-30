@@ -72,8 +72,9 @@ pub use failed_edits::FailedEdits;
 pub use final_answer::{
     DroppedCall, ExitFacts, ExitFailure, FinalAnswerRules, FinalAnswerSettings, NO_TURN_LIMIT,
     Next, SUMMARY_REQUEST, ThoughtsOnly, TurnAnswer, TurnEnd, exit_explanation,
-    exit_reason_failure, explained_answer, failed_turn_notice, limit_exit_reason, limit_notices,
-    limit_summary, resolve_turn_limit, tools_may_have_run, without_limit_summary,
+    exit_reason_failure, explained_answer, failed_turn_notice, is_local_endpoint,
+    limit_exit_reason, limit_notices, limit_summary, resolve_turn_limit, tools_may_have_run,
+    without_limit_summary,
 };
 pub use guardrails::{
     GuardrailAction, IdenticalCallObservation, LoopCapConfig, ToolCallGuardrailConfig,

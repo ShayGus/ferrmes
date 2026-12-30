@@ -239,5 +239,64 @@
    "config": {"terminal": {"timeout": "soon"}},
    "replies": [
      {"text": "I have no tools.", "side": true}],
-   "do": [{"ask": "Which tools?"}, {"until_done": true}]}
+   "do": [{"ask": "Which tools?"}, {"until_done": true}]},
+  {"name": "thoughts beside the calls",
+   "files": {"work/a.txt": "one\ntwo\n"},
+   "replies": [
+     {"deltas": [{"reasoning_content": "I think. "}, {"reasoning_content": "More."}, {"content": "Look: "}, {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "read_file", "arguments": "{\"path\":\"a.txt\"}"}}]}], "end": "tool_calls"},
+     {"deltas": [{"reasoning_content": "Now I know."}, {"content": "two lines"}], "end": "stop"},
+     {"text": "end"}],
+   "do": [{"ask": "go"}, {"until_done": true}, {"result": true}, {"ask": "more"}, {"until_done": true}, {"resume": true}]},
+  {"name": "thoughts in the text beside the calls",
+   "files": {"work/a.txt": "one\ntwo\n"},
+   "replies": [
+     {"deltas": [{"content": "<think>hm hm</think>Look"}, {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "read_file", "arguments": "{\"path\":\"a.txt\"}"}}]}], "end": "tool_calls"},
+     {"text": "<think>so</think>two lines"},
+     {"text": "end"}],
+   "do": [{"ask": "go"}, {"until_done": true}, {"result": true}, {"ask": "more"}, {"until_done": true}, {"resume": true}]},
+  {"name": "thoughts of a chat with calls, and a restart",
+   "files": {"work/a.txt": "one\n"},
+   "replies": [
+     {"deltas": [{"reasoning_content": "I think."}, {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "read_file", "arguments": "{\"path\":\"a.txt\"}"}}]}], "end": "tool_calls"},
+     {"deltas": [{"reasoning_content": "So."}, {"content": "one"}], "end": "stop"},
+     {"text": "two"}],
+   "do": [{"ask": "go"}, {"until_done": true}, {"restart": "INT"}, {"ask": "more"}, {"until_done": true}, {"result": true}]},
+  {"name": "a chat that has only the file tools, and a restart",
+   "create": {"toolsets": ["file"]},
+   "files": {"work/a.txt": "one\n"},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"echo made > made.txt\"}"]]},
+     {"text": "one"},
+     {"text": null, "calls": [["terminal", "{\"command\": \"echo made > made.txt\"}"]]},
+     {"text": "two"}],
+   "do": [{"ask": "go"}, {"until_done": true}, {"restart": "INT"}, {"ask": "more"}, {"until_done": true}, {"result": true}]},
+  {"name": "another limit of rounds in the settings, and a restart",
+   "config": {"approvals": {"mode": "off"}, "agent": {"max_turns": 9}},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"echo 1\"}"]]},
+     {"text": "one"},
+     {"text": null, "calls": [["terminal", "{\"command\": \"echo 2\"}"]]},
+     {"text": "two"},
+     {"text": null, "calls": [["terminal", "{\"command\": \"echo 3\"}"]]},
+     {"text": "three"}],
+   "do": [{"ask": "go"}, {"until_done": true}, {"edit": ["\"max_turns\": 9", "\"max_turns\": 1"]}, {"ask": "more"}, {"until_done": true}, {"restart": "INT"}, {"ask": "again"}, {"until_done": true}, {"result": true}]},
+  {"name": "the limit of rounds in the environment",
+   "files": {"home/.env": "HERMES_MAX_ITERATIONS=2\n"},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"echo 1\"}"]]},
+     {"text": null, "calls": [["terminal", "{\"command\": \"echo 1\"}"]]},
+     {"text": null, "calls": [["terminal", "{\"command\": \"echo 1\"}"]]},
+     {"text": "sum"}],
+   "do": [{"ask": "go"}, {"until_done": true}, {"result": true}]},
+  {"name": "thoughts in parts with details and a signature, and a restart",
+   "replies": [
+     {"deltas": [{"reasoning_content": "**The question**\n\nIt is short."}, {"reasoning_content": "**The answer**\n\nNot "}, {"reasoning_content": "the key sk-proj-Synthetic0123456789abcdefABCDEF."}, {"reasoning_details": [{"type": "reasoning.text", "text": "I read ", "index": 0, "id": null}]}, {"reasoning_details": [{"type": "reasoning.text", "text": "it.", "signature": "c2ln", "id": "r1", "index": 0}]}, {"reasoning_details": [{"type": "reasoning.summary", "summary": "No sk-proj-Synthetic0123456789abcdefABCDEF.", "index": 1}]}, {"reasoning_details": [{"type": "reasoning.encrypted", "data": "c2VjcmV0", "index": 2}]}, {"content": "Hi.", "extra_content": {"google": {"thought_signature": "c2lnbmVk"}}}], "end": "stop"},
+     {"text": "Yes."}],
+   "do": [{"ask": "One?"}, {"until_done": true}, {"result": true}, {"restart": "INT"}, {"ask": "Two?"}, {"until_done": true}, {"result": true}]},
+  {"name": "a first part that has only thoughts and a space",
+   "replies": [
+     {"deltas": [{"reasoning_content": "Hm."}, {"content": " "}], "end": "length"},
+     {"text": "Hi."},
+     {"text": "Yes."}],
+   "do": [{"ask": "One?"}, {"until_done": true}, {"ask": "Two?"}, {"until_done": true}, {"result": true}, {"resume": true}]}
 ]

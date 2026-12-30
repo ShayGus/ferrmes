@@ -212,6 +212,11 @@ class Run:
             case "wait_for_file":
                 while not (self.work / value).exists():
                     await asyncio.sleep(0.01)
+            case "edit":
+                path, (old, new) = self.home / "config.yaml", value
+                text = path.read_text()
+                assert old in text, (old, text)
+                path.write_text(text.replace(old, new))
             case "restart":
                 await asyncio.to_thread(self.stop, value)
                 self.start()
@@ -241,7 +246,7 @@ class Run:
                 value = {**value, "estimated_total": "<count>"}
             # In one order, so that a name has the same number for each gateway.
             return {key: self.clean(one, key) for key, one in sorted(value.items())
-                    if key not in OF_OTHER_PARTS and not (key == "reasoning" and one is None)}
+                    if key not in OF_OTHER_PARTS}
         if isinstance(value, list):
             return [self.clean(one) for one in value]
         if isinstance(value, bytes):

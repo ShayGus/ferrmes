@@ -13,6 +13,7 @@ use std::{
 
 use ferrmes_plugins::LoopLimits;
 use ferrmes_storage::DatabaseSettings;
+use ferrmes_tools::is_truthy_value;
 use ferrmes_yaml::{Yaml, YamlError, safe_load};
 use reqwest::Url;
 use serde::{Deserialize, Deserializer};
@@ -264,6 +265,8 @@ pub(super) struct Route {
     /// Whether two equal answers without text end the tries.
     pub(super) guards_empty_answers: bool,
     pub(super) thinking: Thinking,
+    /// The server wants the thoughts back beside each call.
+    pub(super) echoes_thoughts: bool,
 }
 
 impl Route {
@@ -314,6 +317,7 @@ impl Route {
             network_wait: DEFAULT_NETWORK_WAIT,
             guards_empty_answers: true,
             thinking: Thinking::Unsaid,
+            echoes_thoughts: false,
         }
     }
 }
@@ -609,6 +613,9 @@ impl Config {
                 },
             ),
             guards_empty_answers: self.guards_empty_answers(),
+            echoes_thoughts: self
+                .setting("model", "reasoning_echo")
+                .is_some_and(|echoes| is_truthy_value(&echoes.to_json())),
         })
     }
 
@@ -898,6 +905,7 @@ unknown_section: {a: [1, 2]}
                 context_length: Some(200_000),
                 attempts: NonZeroU32::MIN,
                 thinking: Thinking::Level("medium".to_owned()),
+                echoes_thoughts: false,
             }
         );
         let chosen = config(yaml, "").route(Some("large-model")).unwrap();

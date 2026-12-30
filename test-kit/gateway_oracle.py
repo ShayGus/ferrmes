@@ -1740,7 +1740,7 @@ OF_OTHER_PARTS = {
 def settled(value, times, names):
     """Replaces what is different in each run. The names of chats and messages keep their order of appearance."""
     if isinstance(value, dict):
-        # ferrmes does not save thoughts yet, so it does not say either that a new message has none.
+        # The saved answers leave out that a message has no thoughts. `agent/answers.json` has it.
         return {name: settled(value[name], times, names) for name in sorted(value)
                 if name not in OF_OTHER_PARTS and not (name == "reasoning" and value[name] is None)}
     if isinstance(value, list):

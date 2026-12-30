@@ -23,6 +23,8 @@ use super::{
     toolsets::PLATFORM,
 };
 use crate::gateway::{
+    reasoning::Thoughts,
+    saved,
     session::{Session, TakesQuestions},
     turn::Round,
 };
@@ -193,6 +195,11 @@ impl ChatAgent {
         };
         self.agent.redactor.redact(text, options)
     }
+
+    /// The same for the thoughts of the model. As in Hermes, the setting for phone numbers does not count there.
+    pub(in crate::gateway) fn hide_keys_in(&self, thoughts: &mut Thoughts) {
+        thoughts.hide_keys(|text| self.agent.redactor.redact(text, Options::default()));
+    }
 }
 
 impl ToolTurn {
@@ -206,6 +213,7 @@ impl ToolTurn {
         let round = ToolRound {
             answer: AssistantMessage {
                 finish_reason: Some(round.reason),
+                reasoning: saved::reasoning(&round.thoughts),
                 ..AssistantMessage::new(round.text)
             },
             tool_calls: round.calls,

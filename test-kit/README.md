@@ -267,6 +267,15 @@ The `outages` part takes about 8 minutes, because Hermes waits up to one minute 
 
 When a full gateway replaces one with `--sessions-only`, it can exit with 75 while the old gateway still holds the lock. The script allows up to eight attempts for this case and saves only a run in which the new gateway stays.
 
+`thoughts_oracle.py` asks the real agent of Hermes what the chat keeps of the thoughts of a model, what each server gets back of them, and what follows when a server refuses a field for them. It sends no request. The cases and the answers are in `tests/gateway/hermes/thoughts.json`, and the tests in `src/gateway/reasoning.rs` and `src/gateway/llm.rs` read them. Write a new case without `expected`, then run this from the root of the repository. It takes less than a minute:
+
+```sh
+export HERMES_HOME=$(mktemp -d)
+FILE=tests/gateway/hermes/thoughts.json
+test-kit/venv/bin/python test-kit/thoughts_oracle.py test-kit/hermes "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
 ## Answers for the disk reserve and startup watchdog
 
 Run `test-kit/venv/bin/python test-kit/disk_watchdog_oracle.py test-kit/hermes` from the root of the repository. Compare its output with `tests/gateway/hermes/disk-watchdog.json`. It runs only in temporary homes, caps the pages in a test database to provoke `SQLITE_FULL`, and substitutes an operating system write refusal for a full filesystem. The watchdog record omits live times and process IDs. The Rust tests compare the recorded return values, notices and files without Python. The Linux CLI test uses `cc` to build a write-refusal shim for the tested child process only.
@@ -489,6 +498,7 @@ A case has these fields. `files` and `config` are the files and the settings at 
 | `slash` | Sends a command such as `/yolo` |
 | `interrupt` | Stops the turn |
 | `leave`, `come_back` | Closes the connection, and opens a new one |
+| `edit` | Changes a text in `config.yaml` |
 | `restart` | Stops the gateway with this signal and starts it again |
 | `resume`, `result`, `call` | Asks for the state of the chat, for the result of the turn, or anything else, and puts the answer into the answers |
 

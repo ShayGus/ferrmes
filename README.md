@@ -58,7 +58,7 @@ These things are not ported:
 - Hooks in `config.yaml`. The gateway does not run them. A `pre_tool_call` hook that stops a tool in Hermes stops nothing here. With `--accept-hooks`, the gateway refuses a chat that has hooks. Without it, the chat starts and the hooks do not run.
 - Most of what a plugin can add. The gateway [loads plugins](#the-loader-for-plugins), but nothing calls their hooks yet, and they cannot add tools or commands.
 - Chats from before the gateway of Hermes, and going back to Hermes with a chat that ferrmes made. Migration is one-way: ferrmes opens compatible local chats from Hermes v1.0.8, and does not save Hermes settings for Hermes to continue chats that ferrmes created. The messages are in `state.db`.
-- Some parts of a saved chat: its title, the thoughts of the model, and the numbers for each model. A message that waits while the gateway stops is lost. ferrmes cannot make a chat shorter. A chat that Hermes made shorter goes on, but not if Hermes went on in a new chat.
+- Some parts of a saved chat: its title and the numbers for each model. A message that waits while the gateway stops is lost. ferrmes cannot make a chat shorter. A chat that Hermes made shorter goes on, but not if Hermes went on in a new chat.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Backup providers (`hermes fallback add`). Some texts of ferrmes name this command, because they are those of Hermes.
@@ -443,6 +443,7 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `agent.max_turns` | How many requests to the model one question may need. Without it, there is no limit |
 | `agent.system_prompt`, `agent.environment_hint`, `agent.coding_context`, `agent.personalities` | Parts of the system text, see [cli-config.yaml.example](https://github.com/NousResearch/hermes-agent/blob/v1.0.8/cli-config.yaml.example) of Hermes |
 | `agent.reasoning_effort`, `agent.reasoning_overrides` | How much the model thinks before it answers |
+| `model.reasoning_echo` | `true` sends a field for the thoughts with each older answer, for a server that needs it. Default: `false` |
 | `context_file_max_chars`, `context_file_read_timeout` | How much of `SOUL.md` and `AGENTS.md` the model gets, and how long the gateway waits for them |
 | `platform_toolsets`, `agent.disabled_toolsets` | The groups of tools that a chat has |
 | `approvals`, `command_allowlist` | [The permissions](#the-tools-and-their-permissions) |
@@ -518,7 +519,9 @@ The gateway reads a requested pause from the `Retry-After` header first, then fr
 
 A server can say when a rate limit ends without asking for a pause. The gateway keeps its own retry schedule. If the turn fails because of the limit, the gateway shows a future reset time in local time and returns the known reset time in `failure_resets_at` as seconds since the Unix epoch, even if it has passed. [The reset rules](src/gateway/limits.rs) cover fields such as `resets_at`, `reset_at` and `resets_in_seconds`, the headers `x-ratelimit-reset`, `x-ratelimit-reset-requests`, `x-ratelimit-reset-tokens` and selected `anthropic-ratelimit-` headers, and phrases such as `try again in 5 minutes`.
 
-The gateway removes thoughts between `<think>` and `</think>` or [nine other pairs of tags](src/gateway/thoughts.rs) from the final answer and chat history. During streaming, it hides a block that starts a line even when a tag arrives in pieces. Mid-sentence, it hides a complete pair, but clients can see the opening tag and text if the closing tag arrives later.
+The gateway removes thoughts between `<think>` and `</think>` or [nine other pairs of tags](src/gateway/thoughts.rs) from the final answer and from the text in the chat history. During streaming, it hides a block that starts a line even when a tag arrives in pieces. Mid-sentence, it hides a complete pair, but clients can see the opening tag and text if the closing tag arrives later.
+
+The chat keeps the thoughts beside the answer, without the keys in them. A later request sends them back, but each server gets only the fields that it reads. [The list of servers](src/gateway/reasoning.rs) is the one of Hermes. When a server refuses such a field, the chat asks again without it, and does not send it to this server and model again.
 
 Each continuation's token cap follows Hermes's `boosted_output_cap` rule, using the preceding request's cap or 4096 when it had none. Rate-limit and empty-answer retries carry no cap.
 

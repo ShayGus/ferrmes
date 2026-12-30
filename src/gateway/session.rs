@@ -18,8 +18,8 @@ use ferrmes_prompt::SESSION_EPOCH_KEY;
 use ferrmes_storage::{NextPart, Notices, Store, StoreError, TurnQuestion, TurnUsage};
 use ferrmes_tools::LoggedRow;
 use ferrmes_types::{
-    BatchMessage, MessageId, MessageUid, ModelConfig, Route as SavedRoute, Session as SavedSession,
-    SessionId as SavedId, Timestamp,
+    BatchMessage, Json, JsonObject, MessageId, MessageUid, ModelConfig, Route as SavedRoute,
+    Session as SavedSession, SessionId as SavedId, Timestamp,
 };
 use serde::Serialize;
 use serde_json::{
@@ -49,13 +49,15 @@ use super::{
     },
     network,
     outbox::Outbox,
+    reasoning::{Carriers, Refusals, Thoughts},
     recovery::{Health, Notice, Sent, Step},
     rpc::{Answer, Refusal},
     saved::{self, LastResult, Past},
     storage::{Storage, StorageError},
     text::WireText,
-    tool_calls,
-    turn::{Added, GATEWAY_RESTARTS, GATEWAY_STOPS, Kept, Life, Places, Stop, Turn, TurnEnd},
+    turn::{
+        Added, GATEWAY_RESTARTS, GATEWAY_STOPS, Joins, Kept, Life, Places, Stop, Turn, TurnEnd,
+    },
     usage::{self, ChatUsage, TokenUsage},
     wire::{
         self, CallBegins, Event, EventParams, EventSource, ExecutionHandle, Line, Now, OfWholeTurn,
@@ -208,6 +210,8 @@ struct Refused {
     needs_thoughts: bool,
     /// The server does not say the number of tokens.
     counts_no_tokens: bool,
+    /// The fields for older thoughts. `None` before the first look into the file.
+    fields: Option<Refusals>,
 }
 
 struct Watcher {
@@ -318,8 +322,6 @@ struct Running {
     question_uid: MessageUid,
     /// The last row before the question, or zero.
     last_row: i64,
-    /// The chat ended with a message of the person, so the model gets the question as a part of it.
-    is_in_older_question: bool,
     /// The chat before the question.
     history: Vec<Message>,
     unanswered: Option<LastResult>,
@@ -346,6 +348,12 @@ impl Refused {
         let of_settings = route.map(|route| &route.thinking);
         let usual = self.thinking.as_ref().or(of_settings);
         usual.cloned().unwrap_or(Thinking::Unsaid)
+    }
+
+    /// How a request sends the thoughts of older answers.
+    fn carriers_for(&self, route: &Route) -> Carriers {
+        let refused = self.fields.as_ref().map(|fields| fields.of(route));
+        Carriers::of(route).without(refused.unwrap_or_default())
     }
 }
 
@@ -903,10 +911,6 @@ impl Session {
         let kept = state.kept.take_if(|_| problem.is_none());
         let kept = kept.filter(|kept| kept.len() > history.len());
         let history = kept.unwrap_or(history);
-        // A summary is not an unanswered question. The next question still gets its own receipt.
-        let is_in_older_question = history
-            .last()
-            .is_some_and(|last| last.role == Role::User && !last.is_summary);
         let mut turn = Turn::new(history.clone(), asked, mem::take(&mut state.health));
         if state.needs_break {
             turn.set_needs_break();
@@ -948,7 +952,6 @@ impl Session {
             question: None,
             question_uid: MessageUid::random(),
             last_row: past.last_row,
-            is_in_older_question,
             history,
             unanswered: past.unanswered,
             notes: Notes::default(),
@@ -1171,6 +1174,7 @@ impl Session {
     /// Gets the start of all requests of this turn, and saves what the file does not have of it.
     async fn prepare(&self) -> Result<&Route, String> {
         let route = self.about.route.as_ref().map_err(String::clone)?;
+        self.read_refusals().await;
         let Some(agent) = &self.about.agent else {
             return Ok(route);
         };
@@ -1234,6 +1238,29 @@ impl Session {
         }
         self.save_head(agent, id, head.to_save).await;
         Ok(route)
+    }
+
+    /// Reads which fields for older thoughts the servers refused, before the first request of a part of the chat.
+    async fn read_refusals(&self) {
+        if self.state().refused.fields.is_some() {
+            return;
+        }
+        let part = self.part();
+        let read = self.storage.read(move |reader| reader.session(&part));
+        let refusals = match read.await {
+            Ok(Some(chat)) => match &chat.model_config {
+                ModelConfig::Known(config) => config
+                    .get(Refusals::NAME)
+                    .map(|saved| Refusals::from_json(&saved::to_value(saved))),
+                ModelConfig::Damaged => None,
+            },
+            Ok(None) => None,
+            Err(problem) => {
+                tracing::debug!("the refused fields for thoughts were not read: {problem}");
+                return;
+            }
+        };
+        self.state().refused.fields = Some(refusals.unwrap_or_default());
     }
 
     /// The start of the requests as the file has it. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
@@ -1318,6 +1345,12 @@ impl Session {
             let body = to_body(&question, route)?;
             let size = body.len();
             let answered = llm.answer(route, body, on_part).await;
+            if self
+                .leaves_fields_out(&answered, &mut question, route)
+                .await
+            {
+                continue;
+            }
             if self.changes_thinking(&answered, &mut question, &mut refusals, route) {
                 continue;
             }
@@ -1330,6 +1363,48 @@ impl Session {
             self.save_anchor(&answered, route).await;
             return self.add_answer(answered, &Sent { route, at, size });
         }
+    }
+
+    /// Whether the model server refused a field with the thoughts of an older answer. Then this request and the later ones
+    /// of the chat do not have it. The line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    ///
+    /// Hermes: `_recover_rejected_content` in `agent/turn_recovery.py`.
+    async fn leaves_fields_out(
+        &self,
+        answered: &Result<Answered, LlmError>,
+        question: &mut Question,
+        route: &Route,
+    ) -> bool {
+        let Err(problem) = answered else {
+            return false;
+        };
+        let Some(problem) = problem.problem_with_request() else {
+            return false;
+        };
+        let (new, all) = {
+            let refusals = &mut self.state().refused.fields;
+            let refusals = refusals.get_or_insert_default();
+            let Some(new) = refusals.add(problem, &question.messages, question.carriers, route)
+            else {
+                return false;
+            };
+            (new, refusals.to_json())
+        };
+        question.carriers = question.carriers.without(new);
+        let part = self.part();
+        let save = move |store: &mut Store| {
+            let change = JsonObject::from_iter([(Refusals::NAME.into(), Json::from(all))]);
+            store.change_model_config(&part, &change)
+        };
+        if let Err(problem) = self.storage.write(save).await {
+            tracing::debug!("the refused fields for thoughts were not saved: {problem}");
+        }
+        self.tell(&format!(
+            "⚠️  {} rejected replayed {} — retrying without it for this model.",
+            route.model,
+            new.names()
+        ));
+        true
     }
 
     /// Whether the model server refused what the request says about thoughts. Then the request says what this server
@@ -1398,6 +1473,12 @@ impl Session {
         let answered = loop {
             let body = to_body(&question, route)?;
             let answered = llm.whole_answer(route, body, on_text).await;
+            if self
+                .leaves_fields_out(&answered, &mut question, route)
+                .await
+            {
+                continue;
+            }
             if !self.changes_thinking(&answered, &mut question, &mut refusals, route) {
                 break answered;
             }
@@ -1424,11 +1505,13 @@ impl Session {
         let is_off_once = state.running.as_mut()?.turn.wants_no_thoughts();
         let route = self.about.route.as_ref().ok();
         let thinking = state.refused.thinking_for(route, is_off_once);
+        let carriers = route.map(|route| state.refused.carriers_for(route));
+        let carriers = carriers.unwrap_or_default();
         let running = state.running.as_mut()?;
         let now = Instant::now();
         running.heard = tokio::time::Instant::now();
         let calls = running.turn.calls();
-        let (messages, max_tokens) = running.turn.ask(now);
+        let (messages, max_tokens) = running.turn.ask(now, carriers);
         let (system, tools) = (running.system.clone(), Arc::clone(&running.tools));
         let (place, iteration) = (running.admission, running.turn.calls());
         if iteration > calls {
@@ -1447,10 +1530,11 @@ impl Session {
         self.show_notices();
         Some(Question {
             system,
-            messages: tool_calls::repair(messages),
+            messages,
             tools,
             max_tokens,
             thinking,
+            carriers,
             form: AnswerForm::Stream { with_usage },
         })
     }
@@ -1595,7 +1679,7 @@ impl Session {
 
     /// Saves how the turn ended, and tells the watchers.
     async fn end_turn(&self, stop: Stop) {
-        let (mut end, history, is_in_older_question, stop_notice) = {
+        let (mut end, history, joins, stop_notice) = {
             let mut state = self.state();
             let Some(mut running) = state.running.take() else {
                 return;
@@ -1609,14 +1693,14 @@ impl Session {
             state.health = health;
             state.needs_break = running.turn.needs_break();
             let history = running.turn.history();
-            let is_in_older_question = running.is_in_older_question;
+            let joins = running.turn.joins();
             // A turn that waited for the next try has another end in Hermes, without this notice.
             let stop_notice = running
                 .stop_notice
                 .filter(|_| end.outcome == Outcome::Interrupted && end.exit_reason.is_some());
             // The turn runs until its end is in the file.
             state.running = Some(running);
-            (end, history, is_in_older_question, stop_notice)
+            (end, history, joins, stop_notice)
         };
         let mut saved = if end.has_run() {
             self.save_end(&mut end).await
@@ -1629,8 +1713,15 @@ impl Session {
             self.save_route().await;
         }
         self.does_nothing().await;
-        if is_in_older_question {
-            saved.turn = None;
+        match joins {
+            Joins::Nothing => {}
+            // Only a turn that leaves all messages before it as they were is complete in Hermes.
+            Joins::Older => {
+                if let Some(turn) = &mut saved.turn {
+                    turn.complete = false;
+                }
+            }
+            Joins::Question => saved.turn = None,
         }
         let Some(settlement) = self.settlement(stop_notice) else {
             return;
@@ -1653,7 +1744,7 @@ impl Session {
             history,
             (storage_warning, warning),
             settled.ok(),
-            is_in_older_question,
+            joins == Joins::Question,
         );
         let Some(place) = place else {
             return;
@@ -1796,19 +1887,23 @@ impl Session {
         let Some(agent) = &self.about.agent else {
             return;
         };
-        let texts = added.iter_mut().filter(|added| added.is_text_of_model());
-        let (messages, texts): (Vec<_>, Vec<_>) = texts
+        let said = added.iter_mut().filter(|added| added.is_text_of_model());
+        let (messages, said): (Vec<_>, Vec<_>) = said
             .map(|added| {
-                let text = added.message.content.to_string();
-                (&mut added.message, text)
+                let message = &mut added.message;
+                let thoughts = message.thoughts.as_deref().cloned();
+                let said = (message.content.to_string(), thoughts.unwrap_or_default());
+                (message, said)
             })
             .unzip();
-        if texts.is_empty() {
+        if said.is_empty() {
             return;
         }
-        for (message, text) in messages.into_iter().zip(without_keys(agent, texts).await) {
+        let said = without_keys(agent, said).await;
+        for (message, (text, thoughts)) in messages.into_iter().zip(said) {
             message.content = text.into();
             message.stored = Arc::clone(&message.content);
+            message.thoughts = message.thoughts.is_some().then(|| thoughts.into());
         }
     }
 
@@ -1905,7 +2000,7 @@ impl Session {
         let text = text_for_model.as_ref().unwrap_or(text).readable().trim();
         let asked = text.to_owned() + &end.after_question;
         chat.push(Message::new(Role::User, &asked));
-        chat.extend(end.added.iter().map(Added::in_next_turn));
+        chat.extend(end.added.iter().map(Added::in_later_requests));
         state.kept = Some(chat);
     }
 
@@ -2137,6 +2232,7 @@ impl Session {
                 turn,
                 submission_id: &submission_id,
             }),
+            reasoning: ended.end.last_thoughts(),
             usage: (ended.end.has_run()).then(|| StatusBar::from(&self.usage(&state))),
         };
         // The JSON is ready before the state changes, but a client asks for the result as soon as it sees the last
@@ -2446,12 +2542,22 @@ fn saved_turn(end: &TurnEnd, question: MessageId) -> SavedTurn {
     }
 }
 
-/// The texts as the chat keeps them. If that fails, they are lost, because one of them can have a key.
-async fn without_keys(agent: &Arc<ChatAgent>, texts: Vec<String>) -> Vec<String> {
-    let (agent, number) = (Arc::clone(agent), texts.len());
-    let clean = move || texts.iter().map(|text| agent.without_keys(text)).collect();
+/// The texts of the model and its thoughts as the chat keeps them. If that fails, they are lost, because one of them can
+/// have a key.
+async fn without_keys(
+    agent: &Arc<ChatAgent>,
+    said: Vec<(String, Thoughts)>,
+) -> Vec<(String, Thoughts)> {
+    let (agent, number) = (Arc::clone(agent), said.len());
+    let clean = move || {
+        let clean = said.into_iter().map(|(text, mut thoughts)| {
+            agent.hide_keys_in(&mut thoughts);
+            (agent.without_keys(&text), thoughts)
+        });
+        clean.collect()
+    };
     let clean = spawn_blocking(clean).await;
-    clean.unwrap_or_else(|_| vec![String::new(); number])
+    clean.unwrap_or_else(|_| vec![Default::default(); number])
 }
 
 fn to_body(question: &Question, route: &Route) -> ControlFlow<Stop, Vec<u8>> {

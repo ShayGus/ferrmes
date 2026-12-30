@@ -3,6 +3,7 @@
 //! Hermes: `agent/turn_final_response.py` and `agent/turn_finalizer.py`.
 
 use std::{
+    mem,
     ops::ControlFlow,
     path::{Path, PathBuf},
     time::Instant,
@@ -11,7 +12,7 @@ use std::{
 use ferrmes_storage::profile_option;
 use ferrmes_tools::{
     ExitFacts, FinalAnswerRules, FinalAnswerSettings, NO_TURN_LIMIT, Next, SUMMARY_REQUEST,
-    TurnAnswer, exit_explanation, explained_answer,
+    ThoughtsOnly, TurnAnswer, exit_explanation, explained_answer,
 };
 use serde_json::Value;
 
@@ -22,6 +23,7 @@ use super::{
 use crate::gateway::{
     config::Route,
     llm::{Answered, Message, Role},
+    reasoning::{Carriers, Thoughts},
     recovery::{EmptyAnswer, Step},
     repetition,
     thoughts::{self, without_thoughts},
@@ -97,7 +99,12 @@ impl Turn {
     }
 
     /// Starts the last request of a turn that used all others. It counts as none of them.
-    pub(in crate::gateway) fn ask_for_summary(&mut self, now: Instant) -> Vec<Message> {
+    pub(in crate::gateway) fn ask_for_summary(
+        &mut self,
+        now: Instant,
+        carriers: Carriers,
+    ) -> Vec<Message> {
+        self.carriers = carriers;
         self.hint = None;
         self.shown.clear();
         self.asked_at = Some(now);
@@ -117,21 +124,31 @@ impl Turn {
     /// Without calls, the rules say whether the text of a complete answer ends the turn.
     pub(super) fn add_complete_answer(
         &mut self,
-        answer: Answered,
+        mut answer: Answered,
         route: &Route,
         now: Instant,
     ) -> ControlFlow<Stop, Step> {
         self.log_answer(&answer, route, now);
         self.usage += answer.usage.unwrap_or_default();
         self.counted += u64::from(answer.usage.is_some());
-        let visible = without_thoughts(&answer.text).trim().to_owned();
+        let has_thoughts = !answer.thoughts.is_empty();
+        let needs_text = !answer.calls.is_empty() && self.carriers.needs_text;
+        let thoughts = mem::take(&mut answer.thoughts).into_thoughts(&answer.text, needs_text);
+        let mut visible = without_thoughts(&answer.text).trim().to_owned();
         if !answer.calls.is_empty() {
             self.round = Some(Round {
                 text: visible,
                 calls: answer.calls,
                 reason: answer.reason,
+                thoughts,
             });
             return self.go_on_with(Step::RunTools);
+        }
+        let promoted = self.promoted(&answer, &thoughts, route);
+        let is_promoted = promoted.is_some();
+        if let Some(promoted) = promoted {
+            without_thoughts(&promoted).trim().clone_into(&mut visible);
+            answer.text = promoted;
         }
         if visible.is_empty()
             && let Some(seen) = self.recovered()
@@ -145,17 +162,21 @@ impl Turn {
         let (rows, question) = self.rows();
         let of_rules = TurnAnswer {
             text: &visible,
-            is_promoted: false,
+            is_promoted,
             has_inline_thoughts: thoughts::has_mark(&answer.text),
             finish_reason: reason,
             is_part: !self.parts.is_empty(),
         };
         match self.rules.answers.after_answer(of_rules, &rows, question) {
-            Next::Answer => self.take_answer(&answer.text, &visible, reason),
+            Next::Answer => {
+                let text = if is_promoted { String::new() } else { visible };
+                self.take_answer(&answer.text, text, reason, thoughts, is_promoted)
+            }
             Next::Empty => {
-                // The text only repeats the summary of the chat, so its thoughts do not count either.
-                let is_repeat = !visible.is_empty();
-                self.after_no_text(&answer, reason, is_repeat, route)
+                // A text that is not empty only repeats the summary of the chat, so the marks in it do not count.
+                let has_marks = visible.is_empty() && thoughts::has_mark(&answer.text);
+                let has_thoughts = has_thoughts || has_marks;
+                self.after_no_text(&answer, reason, has_thoughts, thoughts, route)
             }
             Next::AskAgain { hint, note } => {
                 self.recovery.say_later(note.to_owned());
@@ -164,10 +185,16 @@ impl Turn {
             }
             Next::GoOn { nudge } => {
                 self.recovery.end_empty_answers();
-                let text = Added::new(Role::Assistant, &visible, Some("incomplete"));
-                self.added.push(text);
+                let text = if is_promoted { "" } else { &visible };
+                let row = Added::new(Role::Assistant, text, Some("incomplete"));
+                self.added.push(Added {
+                    for_model: is_promoted.then(|| answer.text.into()),
+                    ..row.with_thoughts(thoughts)
+                });
                 self.added.push(Added::new(Role::User, nudge, None));
-                self.recovery.show_whole(visible);
+                if !is_promoted {
+                    self.recovery.show_whole(visible);
+                }
                 self.go_on_with(Step::Ask)
             }
             Next::End(end) => {
@@ -177,6 +204,30 @@ impl Turn {
                 ControlFlow::Break(Stop::Ended(end))
             }
         }
+    }
+
+    /// The whole answer, if it came only among the thoughts.
+    fn promoted(&self, answer: &Answered, thoughts: &Thoughts, route: &Route) -> Option<String> {
+        if !answer.text.trim().is_empty() {
+            return None;
+        }
+        let messages = self.counted_messages();
+        let is_round = |message: &&Message| message.of_tools.contains_key("tool_calls");
+        let thoughts = ThoughtsOnly {
+            thoughts: thoughts.text.as_deref()?,
+            finish_reason: match &*answer.reason {
+                "" => "stop",
+                reason => reason,
+            },
+            details: &thoughts.details,
+            model: &route.model,
+            provider: &route.provider,
+            base_url: &route.base_url,
+            configured: None,
+            api_calls: usize::try_from(self.calls).unwrap_or(usize::MAX),
+            tool_turns: messages.iter().filter(is_round).count(),
+        };
+        thoughts.promoted().map(str::to_owned)
     }
 
     fn go_on_with(&mut self, step: Step) -> ControlFlow<Stop, Step> {
@@ -209,8 +260,15 @@ impl Turn {
         (rows.collect(), self.asked.len().saturating_sub(before + 1))
     }
 
-    /// `text` is the last part of the answer, and `visible` is this part without thoughts.
-    fn take_answer(&mut self, text: &str, visible: &str, reason: &str) -> ControlFlow<Stop, Step> {
+    /// `text` is the last part of the answer, and `last` is its text for the chat.
+    fn take_answer(
+        &mut self,
+        text: &str,
+        last: String,
+        reason: &str,
+        thoughts: Thoughts,
+        is_promoted: bool,
+    ) -> ControlFlow<Stop, Step> {
         self.recovery.end_empty_answers();
         self.parts.push(Part {
             text: text.to_owned(),
@@ -223,8 +281,10 @@ impl Turn {
         }
         let Some(dropped) = self.rules.answers.dropped_call(reason) else {
             return ControlFlow::Break(Stop::Answered {
-                last: visible.to_owned(),
+                last,
                 reason: reason.to_owned(),
+                thoughts,
+                is_promoted,
             });
         };
         self.recovery.show(dropped.line);
@@ -235,7 +295,7 @@ impl Turn {
         }
         let answer = Added {
             finish_reason: Some(reason.to_owned().into()),
-            ..Added::new(Role::Assistant, visible, None)
+            ..Added::new(Role::Assistant, &last, None).with_thoughts(thoughts)
         };
         for message in [answer, Added::new(Role::User, dropped.nudge, None)] {
             self.added.push(Added {
@@ -250,19 +310,19 @@ impl Turn {
         &mut self,
         answer: &Answered,
         reason: &str,
-        is_repeat: bool,
+        has_thoughts: bool,
+        thoughts: Thoughts,
         route: &Route,
     ) -> ControlFlow<Stop, Step> {
         let tokens = answer.usage.filter(|usage| usage.prompt_tokens > 0);
-        let has_thoughts = answer.has_thoughts || thoughts::has_mark(&answer.text);
         let answer = EmptyAnswer {
             reason: reason.to_owned(),
-            has_thoughts: has_thoughts && !is_repeat,
+            has_thoughts,
             has_tokens: tokens
                 .map(|usage| usage.completion_tokens > 0 || usage.reasoning_tokens > 0),
         };
         let Some((step, reminds)) = self.recovery.after_empty_answer(answer, route) else {
-            return ControlFlow::Break(Stop::Empty);
+            return ControlFlow::Break(Stop::Empty(reason.to_owned(), thoughts));
         };
         self.hint = reminds.then_some(ANSWER_NOW);
         self.go_on_with(step)

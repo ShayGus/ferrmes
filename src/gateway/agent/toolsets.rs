@@ -39,7 +39,7 @@ impl Toolsets {
         registry: &ToolRegistry,
     ) -> Self {
         let (settings, facts) = (config.to_json(), ToolsetFacts::default());
-        let fewer = Some(CodingContextMode::from_config(Some(config))).filter(|_| for_code);
+        let fewer = for_code.then(|| CodingContextMode::from_config(Some(config)));
         let fewer = fewer.and_then(|mode| {
             let servers = enabled_mcp_server_names(&settings, &facts);
             mode.focus_toolsets(&Vec::from_iter(servers))

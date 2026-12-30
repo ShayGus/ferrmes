@@ -10,7 +10,6 @@ use super::{Session, to_body};
 use crate::gateway::{
     config::Route,
     llm::{AnswerForm, LlmClient, Question},
-    tool_calls,
     turn::{Stop, Turn},
 };
 
@@ -56,14 +55,16 @@ impl Session {
         self.change_text(Turn::end_filter);
         let mut state = self.state();
         let thinking = state.refused.thinking_for(Some(route), false);
+        let carriers = state.refused.carriers_for(route);
         let running = state.running.as_mut()?;
         running.heard = tokio::time::Instant::now();
         Some(Question {
             system: running.system.clone(),
-            messages: tool_calls::repair(running.turn.ask_for_summary(Instant::now())),
+            messages: running.turn.ask_for_summary(Instant::now(), carriers),
             tools: Arc::clone(&running.tools),
             max_tokens: None,
             thinking,
+            carriers,
             form: AnswerForm::Whole,
         })
     }

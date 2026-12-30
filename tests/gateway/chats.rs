@@ -216,7 +216,7 @@ impl Names {
             Value::Object(values) => {
                 let mut values: Vec<_> = values.into_iter().collect();
                 values.sort_by(|(one, _), (other, _)| one.cmp(other));
-                // ferrmes does not save thoughts yet, so it does not say either that a new message has none.
+                // The saved answers leave out that a message has no thoughts. `agent/answers.json` has it.
                 values.retain(|(name, value)| {
                     let is_no_thought = name == "reasoning" && value.is_null();
                     !OF_OTHER_PARTS.contains(&name.as_str()) && !is_no_thought

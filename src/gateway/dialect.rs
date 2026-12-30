@@ -433,8 +433,6 @@ pub(super) struct Dialect {
     pub(super) keeps_signatures: bool,
     /// The ids of the calls must have nine letters and digits.
     pub(super) has_short_ids: bool,
-    /// Each answer must come back with a text for its thoughts.
-    pub(super) needs_thoughts: bool,
     /// Without a limit, the server refuses a small question or answers with nothing.
     pub(super) wants_limit: bool,
     always_thinks: bool,
@@ -458,22 +456,6 @@ impl Dialect {
             "generativelanguage.googleapis.com",
             "aiplatform.googleapis.com",
         ];
-        const WITH_THOUGHTS: [&str; 6] = [
-            "api.kimi.com",
-            "moonshot.ai",
-            "moonshot.cn",
-            "api.deepseek.com",
-            "api.xiaomimimo.com",
-            "xiaomimimo.com",
-        ];
-        /// These servers refuse each field that they do not know.
-        const STRICT: [&str; 5] = [
-            "mistral.ai",
-            "groq.com",
-            "cerebras.ai",
-            "sambanova.ai",
-            "hunyuan.cloud.tencent.com",
-        ];
 
         let model = model.to_lowercase();
         let has = |words: &[&str]| words.iter().any(|word| model.contains(word));
@@ -483,9 +465,6 @@ impl Dialect {
             has_developer: has(&["gpt-5", "codex"]),
             keeps_signatures: has(&["gemini", "gemma"]) || is_at(&GEMINI),
             has_short_ids: has(&MISTRAL) || is_at(&["mistral.ai"]),
-            needs_thoughts: (has(&["deepseek", "mimo", "stealth/missingno"])
-                || is_at(&WITH_THOUGHTS))
-                && !is_at(&STRICT),
             wants_limit: is_at(&["openrouter.ai", "integrate.api.nvidia.com"]),
             always_thinks: ["minimax-m4", "minimax-m3.1-flash"].contains(&last_name),
             knows_only_default: is_at(&["api.groq.com"]),
@@ -522,7 +501,7 @@ impl Dialect {
     }
 }
 
-fn is_host(url: &Url, host: &str) -> bool {
+pub(super) fn is_host(url: &Url, host: &str) -> bool {
     let name = url.host_str().unwrap_or_default().trim_end_matches('.');
     let before = name.strip_suffix(host);
     before.is_some_and(|before| before.is_empty() || before.ends_with('.'))

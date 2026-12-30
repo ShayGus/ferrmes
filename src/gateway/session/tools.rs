@@ -57,7 +57,9 @@ impl Session {
             return ControlFlow::Break(self.interrupted());
         };
         if let Some(agent) = &self.about.agent {
-            round.text = without_keys(agent, vec![round.text]).await.concat();
+            let said = (round.text, round.thoughts);
+            let said = without_keys(agent, vec![said]).await;
+            (round.text, round.thoughts) = said.into_iter().next().unwrap_or_default();
         }
         let text = round.text.clone();
         let verdict = self.run_round(tools, round, before, cancel).await;

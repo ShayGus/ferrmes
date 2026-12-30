@@ -1,6 +1,6 @@
 //! Sends a chat to a model server in the "chat completions" form and reads the answer as it comes.
 
-use std::{error::Error, io, sync::Arc, time::Duration};
+use std::{borrow::Cow, error::Error, io, mem, sync::Arc, time::Duration};
 
 use ferrmes_tools::IncomingToolCall;
 use futures_util::StreamExt;
@@ -21,9 +21,9 @@ use super::{
     dialect::{self, Dialect, Thinking},
     limits::{self, Limit, Words},
     network::Network,
+    reasoning::{self, Carriers, Received, Shape, Thoughts},
     repetition::Watch,
     text::{self, read_json},
-    thoughts,
     tool_calls::{self, CallPart, Calls},
     usage::TokenUsage,
 };
@@ -65,23 +65,23 @@ pub(super) struct Message {
     pub(super) is_summary: bool,
     /// The text in the file, before a saved request to the model replaces it.
     pub(super) stored: Arc<str>,
+    /// What the model thought before this answer. `None` for a message that is not from the model.
+    pub(super) thoughts: Option<Arc<Thoughts>>,
 }
 
 impl Serialize for Message {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut fields = serializer.serialize_map(None)?;
-        fields.serialize_entry("role", &self.role)?;
-        let content = (!self.is_null).then_some(&*self.content);
-        if !self.text_is_last {
-            fields.serialize_entry("content", &content)?;
-        }
-        for (name, value) in &self.of_tools {
-            fields.serialize_entry(name, value)?;
-        }
-        if self.text_is_last {
-            fields.serialize_entry("content", &content)?;
-        }
-        fields.end()
+        self.write(serializer, Shape::default())
+    }
+}
+
+/// A message with its thoughts, as one server gets it.
+pub(super) struct ForServer<'a>(pub(super) &'a Message, pub(super) Carriers);
+
+impl Serialize for ForServer<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let Self(message, carriers) = self;
+        message.write(serializer, carriers.shape(message))
     }
 }
 
@@ -95,7 +95,26 @@ impl Message {
             of_tools: Map::new(),
             is_summary: false,
             stored: content.into(),
+            thoughts: None,
         }
+    }
+
+    fn write<S: Serializer>(&self, serializer: S, thoughts: Shape<'_>) -> Result<S::Ok, S::Error> {
+        let mut fields = serializer.serialize_map(None)?;
+        fields.serialize_entry("role", &self.role)?;
+        let content = (!self.is_null).then_some(&*self.content);
+        if !self.text_is_last {
+            fields.serialize_entry("content", &content)?;
+        }
+        thoughts.write(&mut fields)?;
+        for (name, value) in &self.of_tools {
+            fields.serialize_entry(name, value)?;
+        }
+        if self.text_is_last {
+            fields.serialize_entry("content", &content)?;
+        }
+        thoughts.write_end(&mut fields)?;
+        fields.end()
     }
 
     /// A question. A request that stands alone keeps `api`. Joining it with the question before it uses `stored`.
@@ -130,6 +149,8 @@ pub(super) struct Question {
     /// The longest answer. Without it, the model server uses its own limit.
     pub(super) max_tokens: Option<u32>,
     pub(super) thinking: Thinking,
+    /// The fields for the thoughts of older answers.
+    pub(super) carriers: Carriers,
     pub(super) form: AnswerForm,
 }
 
@@ -153,6 +174,7 @@ impl Question {
                 system: self.system.as_deref(),
                 chat: &self.messages,
                 dialect,
+                carriers: self.carriers,
             },
             model: &route.model,
             tools: &self.tools,
@@ -192,6 +214,7 @@ struct Messages<'a> {
     system: Option<&'a str>,
     chat: &'a [Message],
     dialect: Dialect,
+    carriers: Carriers,
 }
 
 impl Serialize for Messages<'_> {
@@ -210,7 +233,7 @@ impl Serialize for Messages<'_> {
         for message in self.chat {
             let mut message = message.clone();
             tool_calls::write_for(&mut message, self.dialect);
-            list.serialize_element(&message)?;
+            list.serialize_element(&ForServer(&message, self.carriers))?;
         }
         list.end()
     }
@@ -241,7 +264,7 @@ pub(super) struct Answered {
     pub(super) reason: String,
     /// Not each model server sends it.
     pub(super) usage: Option<TokenUsage>,
-    pub(super) has_thoughts: bool,
+    pub(super) thoughts: Received,
     pub(super) calls: Vec<IncomingToolCall>,
     /// The tools of the calls that did not arrive as a whole. Then there are no `calls`.
     pub(super) lost_calls: Vec<String>,
@@ -299,8 +322,10 @@ pub(super) enum LlmError {
         largest_request: Option<usize>,
         /// The server does not know the option that asks for the number of tokens.
         rejects_usage: bool,
-        /// All that the server says, if it does not take what the request says about thoughts.
-        refused_thinking: Option<Box<str>>,
+        /// The server does not take what the request says about thoughts.
+        refuses_thinking: bool,
+        /// All that the server says.
+        text: Box<str>,
     },
     /// The server did not begin an answer.
     #[error("{reason}")]
@@ -576,8 +601,19 @@ impl LlmError {
     pub(super) fn refused_thinking(&self) -> Option<&str> {
         match self {
             Self::Refused {
-                refused_thinking, ..
-            } => refused_thinking.as_deref(),
+                refuses_thinking: true,
+                text,
+                ..
+            } => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The problem of the server with the request, if it can be a field that the server does not know.
+    pub(super) fn problem_with_request(&self) -> Option<&str> {
+        match self {
+            Self::Refused { status, text, .. } if status.is_client_error() => Some(text),
+            Self::Reported(text) => Some(text),
             _ => None,
         }
     }
@@ -677,21 +713,35 @@ struct Arrived {
     refusal: String,
     reason: String,
     usage: Option<TokenUsage>,
+    thoughts: Received,
     calls: Calls,
 }
 
 impl Arrived {
+    fn add_thoughts(&mut self, said: &mut Said) {
+        if let Cow::Owned(text) = self.thoughts.add_text(&said.thoughts) {
+            said.thoughts = text;
+        }
+        for detail in mem::take(&mut said.details) {
+            self.thoughts.add_detail(detail);
+        }
+        if said.signature.is_some() {
+            self.thoughts.signature = said.signature.take();
+        }
+    }
+
     /// The answer when no more chunks come.
-    fn end(self, saw_thoughts: bool) -> Result<Answered, LlmError> {
+    fn end(self) -> Result<Answered, LlmError> {
         let Self {
             text,
             refusal,
             reason,
             usage,
+            mut thoughts,
             calls,
         } = self;
-        // Hermes takes a text between marks as thoughts here, but not in a whole answer.
-        let has_thoughts = saw_thoughts || thoughts::has_pair(&text);
+        thoughts.end(&text);
+        let has_thoughts = thoughts.content.is_some();
         let is_broken = reason.is_empty();
         if is_broken && text.is_empty() && refusal.is_empty() && !has_thoughts && calls.is_empty() {
             return Err(LlmError::Empty);
@@ -723,12 +773,16 @@ impl Arrived {
         } else {
             Ending::from_reason(&reason)
         };
+        if ending == Ending::BrokenOff {
+            // As in Hermes, only the text of the thoughts stays.
+            thoughts.details.clear();
+        }
         Ok(Answered {
             text,
             ending,
             reason,
             usage,
-            has_thoughts,
+            thoughts,
             calls: calls.calls,
             lost_calls,
         }
@@ -792,7 +846,10 @@ impl LlmClient {
                 return Err(reported(route, &read_json(problem.get())));
             }
             let choice = chunk.choices.into_iter().next();
-            let new = choice.map(|choice| (choice.delta.read_part(), choice.finish_reason));
+            let mut new = choice.map(|choice| (choice.delta.read_part(), choice.finish_reason));
+            if let Some((said, _)) = &mut new {
+                arrived.add_thoughts(said);
+            }
             if let Some(what) = new
                 .as_ref()
                 .and_then(|(said, _)| watches.find_repeats(said))
@@ -810,7 +867,7 @@ impl LlmClient {
                     ending: Ending::RepeatedItself,
                     reason: arrived.reason,
                     usage: arrived.usage,
-                    has_thoughts: watches.saw_thoughts(),
+                    thoughts: Received::default(),
                     calls: Vec::new(),
                     lost_calls: Vec::new(),
                 });
@@ -838,7 +895,7 @@ impl LlmClient {
             }
             arrived.usage = chunk.usage.or(arrived.usage);
         }
-        arrived.end(watches.saw_thoughts())
+        arrived.end()
     }
 
     /// Sends a question that wants the whole answer at once. `on_text` gets its text, but as in Hermes not a text
@@ -863,12 +920,12 @@ impl LlmClient {
         let reason = usual_reason(&choice.finish_reason.unwrap_or_default());
         let content = choice.message.content.as_deref();
         let is_plain = content.is_some_and(|content| content.get().starts_with('"'));
-        let said = choice.message.read("\n");
+        let (said, thoughts) = choice.message.read_whole();
         let answered = Answered {
             ending: Ending::from_reason(&reason),
             reason,
             usage: answer.usage,
-            has_thoughts: said.has_thoughts(),
+            thoughts,
             text: said.text,
             calls: tool_calls::of_whole_answer(said.calls),
             lost_calls: Vec::new(),
@@ -1011,8 +1068,8 @@ async fn refusal(route: &Route, response: Response) -> LlmError {
         limit: Limit::read(status, &head, &json, &words),
         largest_request: limits::largest_request(&words.error),
         rejects_usage: matches!(code, 400 | 422) && rejects_usage(&words.all),
-        refused_thinking: (matches!(code, 400 | 422) && dialect::refuses_thinking(&words.all))
-            .then(|| words.all.as_str().into()),
+        refuses_thinking: matches!(code, 400 | 422) && dialect::refuses_thinking(&words.all),
+        text: words.all.into(),
     }
 }
 
@@ -1064,7 +1121,8 @@ fn reported(route: &Route, problem: &Value) -> LlmError {
         ),
         largest_request: limits::largest_request(&words.error),
         rejects_usage: false,
-        refused_thinking: None,
+        refuses_thinking: false,
+        text: words.all.into(),
     }
 }
 
@@ -1121,9 +1179,9 @@ struct Delta {
     /// Google marks the thoughts of its models here. They come in `content`.
     extra_content: Value,
     /// The thoughts of the model. Servers have three names for them.
-    reasoning_content: Value,
-    reasoning: Value,
-    reasoning_details: Value,
+    reasoning_content: Option<Box<RawValue>>,
+    reasoning: Option<Box<RawValue>>,
+    reasoning_details: Option<Box<RawValue>>,
     /// The reason of a model that does not want to answer.
     #[serde(deserialize_with = "readable_or_null")]
     refusal: String,
@@ -1145,10 +1203,14 @@ struct WholeChoice {
 }
 
 /// What a model says in one part of an answer, or in the whole one.
+#[derive(Default)]
 struct Said {
     text: String,
     thoughts: String,
+    details: Vec<Value>,
+    /// The texts in `details`.
     detailed_thoughts: String,
+    signature: Option<String>,
     refusal: String,
     calls: Vec<CallPart>,
 }
@@ -1165,38 +1227,58 @@ impl Delta {
         let extra = &self.extra_content;
         let google = Some(&extra["google"]).filter(|google| google.is_object());
         let is_thought = google.unwrap_or(extra)["thought"] == true;
-        let mut said = self.read("");
+        let names = [&self.reasoning_content, &self.reasoning].into_iter();
+        let thoughts = names
+            .flatten()
+            .map(|text| text::flatten(text, ""))
+            .find(|text| !text.is_empty());
+        let signature = reasoning::signature_in(extra).map(str::to_owned);
+        let details = self.details();
+        let mut said = Said {
+            thoughts: thoughts.unwrap_or_default(),
+            detailed_thoughts: details.iter().filter_map(reasoning::text_in).collect(),
+            details,
+            signature,
+            ..self.read("")
+        };
         if is_thought {
-            said.thoughts += &std::mem::take(&mut said.text);
+            said.thoughts += &mem::take(&mut said.text);
         }
         said
     }
 
-    /// Reads all of it. A text can come in blocks, with `between` between them.
+    /// Reads an answer that came at once.
+    fn read_whole(self) -> (Said, Received) {
+        let flat =
+            |text: &Option<Box<RawValue>>| text.as_deref().map(|text| text::flatten(text, ""));
+        let content = self.content.as_deref();
+        let thoughts = Received {
+            text: flat(&self.reasoning).filter(|text| !text.is_empty()),
+            content: flat(&self.reasoning_content),
+            details: self.details(),
+            signature: reasoning::signature_in(&self.extra_content).map(str::to_owned),
+            blocks: content.and_then(|content| reasoning::blocks_in(&read_json(content.get()))),
+        };
+        (self.read("\n"), thoughts)
+    }
+
+    fn details(&self) -> Vec<Value> {
+        let details = self.reasoning_details.as_deref();
+        match details.map(|details| read_json(details.get())) {
+            Some(Value::Array(details)) => details.into_iter().filter(Value::is_object).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Reads what is not a thought. A text can come in blocks, with `between` between them.
     fn read(self, between: &str) -> Said {
         let content = self.content.as_deref();
         Said {
             text: content.map_or_else(String::new, |content| text::flatten(content, between)),
-            thoughts: self.thoughts().to_owned(),
-            detailed_thoughts: self.detailed_thoughts().collect(),
             refusal: self.refusal,
             calls: self.tool_calls,
+            ..Said::default()
         }
-    }
-
-    fn thoughts(&self) -> &str {
-        let thoughts = [&self.reasoning_content, &self.reasoning];
-        let mut thoughts = thoughts.into_iter().filter_map(Value::as_str);
-        thoughts.find(|text| !text.is_empty()).unwrap_or_default()
-    }
-
-    fn detailed_thoughts(&self) -> impl Iterator<Item = &str> {
-        let details = self.reasoning_details.as_array().into_iter().flatten();
-        details.filter_map(|detail| match detail["type"].as_str()? {
-            "reasoning.text" => detail["text"].as_str(),
-            "reasoning.summary" => detail["summary"].as_str(),
-            _ => None,
-        })
     }
 }
 
@@ -1214,10 +1296,6 @@ impl Watches {
             thoughts: Watch::new(),
             detailed_thoughts: Watch::new(),
         }
-    }
-
-    fn saw_thoughts(&self) -> bool {
-        !(self.thoughts.is_empty() && self.detailed_thoughts.is_empty())
     }
 
     /// The name of the text that repeats itself now.
@@ -1305,5 +1383,37 @@ mod tests {
         ));
         assert!(!rejects_usage(r#"{"error": "stream_options is too long"}"#));
         assert!(!rejects_usage(r#"{"error": "unknown model"}"#));
+    }
+    /// The task: the chat keeps the thoughts of an answer that comes at once, as in Hermes (`test-kit/thoughts_oracle.py`).
+    #[test]
+    fn the_thoughts_of_a_whole_answer_stay_as_in_hermes() {
+        let saved = include_str!("../../tests/gateway/hermes/thoughts.json");
+        let saved: Value = serde_json::from_str(saved).unwrap();
+        let redactor = ferrmes_redact::Redactor::new(true);
+        for case in saved["answers"].as_array().unwrap() {
+            let message: Delta = serde_json::from_str(&case["message"].to_string()).unwrap();
+            let (said, thoughts) = message.read_whole();
+            let mut thoughts = thoughts.into_thoughts(&said.text, false);
+            thoughts.hide_keys(|text| redactor.redact(text, ferrmes_redact::Options::default()));
+            let mut found = Map::new();
+            let texts = [
+                ("reasoning", thoughts.text),
+                ("reasoning_content", thoughts.content),
+            ];
+            found.extend(
+                texts
+                    .into_iter()
+                    .filter_map(|(name, text)| Some((name.to_owned(), text?.into()))),
+            );
+            if !thoughts.details.is_empty() {
+                found.insert("reasoning_details".to_owned(), thoughts.details.into());
+            }
+            assert_eq!(
+                Value::Object(found),
+                case["expected"],
+                "{}",
+                case["message"]
+            );
+        }
     }
 }

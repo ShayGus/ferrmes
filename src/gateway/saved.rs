@@ -10,7 +10,7 @@ use ferrmes_tools::{
 };
 use ferrmes_types::{
     BatchMessage, CallUids, Content, Effect, Json, JsonObject, Message as Body, MessageDetails,
-    MessageId, MessageLinks, NewMessage, OtherMessage, PlatformMessageId, ProviderJson,
+    MessageId, MessageLinks, NewMessage, OtherMessage, PlatformMessageId, ProviderJson, Reasoning,
     Role as StoredRole, StoredMessage, Timestamp, ToolCall, ToolCallId, ToolCallUid,
 };
 use serde::Serialize;
@@ -20,6 +20,7 @@ use uuid::Uuid;
 use super::{
     ids::{AdmissionId, SessionId, SubmissionId},
     llm::{Message, Role},
+    reasoning::{Items, Thoughts},
     text::read_json,
     turn::{Added, Life},
 };
@@ -84,13 +85,16 @@ pub(super) fn answer(added: &Added) -> BatchMessage {
         Role::Assistant => StoredRole::Assistant,
         Role::Tool => StoredRole::Tool,
     };
+    let thoughts = added.message.thoughts.as_deref();
     let body = OtherMessage {
+        reasoning: thoughts.map_or_default(reasoning),
         finish_reason: added.finish_reason.as_deref().map(str::to_owned),
         ..OtherMessage::new(role, &*added.message.content)
     };
     let details = MessageDetails {
         api_content: added
             .for_model
+            .as_deref()
             .map(str::to_owned)
             .or_else(|| again(&added.message.content)),
         display_kind: added.display_kind.map(str::to_owned),
@@ -101,6 +105,50 @@ pub(super) fn answer(added: &Added) -> BatchMessage {
         ..MessageDetails::default()
     };
     new_message(body, details)
+}
+
+/// The thoughts as the file has them.
+pub(super) fn reasoning(thoughts: &Thoughts) -> Reasoning {
+    let details = Some(&thoughts.details).filter(|details| !details.is_empty());
+    Reasoning {
+        text: thoughts.text.clone(),
+        content: thoughts.content.clone(),
+        details: details.map(|details| ProviderJson::Value(Value::from(details.clone()).into())),
+        ..Reasoning::default()
+    }
+}
+
+/// The thoughts in a row of the file.
+fn thoughts_in(saved: &Reasoning) -> Thoughts {
+    let value = |name: &str, json: &Option<ProviderJson>| of_provider(name, json.as_ref());
+    let details = value("reasoning_details", &saved.details);
+    let items = value("codex_reasoning_items", &saved.codex_reasoning_items);
+    let messages = value("codex_message_items", &saved.codex_message_items);
+    Thoughts {
+        text: saved.text.clone().filter(|text| !text.is_empty()),
+        content: saved.content.clone(),
+        details: match details {
+            Some(Value::Array(details)) => details,
+            _ => Vec::new(),
+        },
+        items: Items::new(items.as_ref(), messages.as_ref()),
+    }
+}
+
+/// What a row of the file has from a provider. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+fn of_provider(name: &str, saved: Option<&ProviderJson>) -> Option<Value> {
+    let value = match saved? {
+        ProviderJson::Text(text) if text.is_empty() => return None,
+        ProviderJson::Text(text) => Json::parse(text).map_or_else(
+            |_| {
+                tracing::warn!(target: "hermes_state", "Failed to deserialize {name}, falling back to None");
+                Value::Null
+            },
+            |json| to_value(&json),
+        ),
+        ProviderJson::Value(json) => to_value(json),
+    };
+    Some(value).filter(|value| !value.is_null())
 }
 
 fn new_message(body: OtherMessage, details: MessageDetails) -> BatchMessage {
@@ -196,6 +244,10 @@ fn message_for_model(body: &Body, details: &MessageDetails) -> Option<Message> {
         }
         Body::System(_) | Body::Other(_) => return None,
     };
+    let thoughts = match body {
+        Body::Assistant(message) => Some(thoughts_in(&message.reasoning)),
+        _ => None,
+    };
     let stored = text_of(content);
     let api = details
         .api_content
@@ -212,6 +264,9 @@ fn message_for_model(body: &Body, details: &MessageDetails) -> Option<Message> {
         of_tools,
         is_summary: details.compressed_summary,
         stored: stored.into(),
+        thoughts: thoughts
+            .filter(|thoughts| *thoughts != Thoughts::default())
+            .map(Into::into),
         ..Message::new(role, &shown)
     })
 }
@@ -299,23 +354,12 @@ pub(super) fn shown(shown: &ShownMessage) -> serde_json::Result<ShownRow> {
             "reasoning_content",
             reasoning.content.clone().map(Value::from),
         );
-        for (name, json) in [
+        for (name, saved) in [
             ("reasoning_details", &reasoning.details),
             ("codex_reasoning_items", &reasoning.codex_reasoning_items),
             ("codex_message_items", &reasoning.codex_message_items),
         ] {
-            let value = json.as_ref().and_then(|json| match json {
-                ProviderJson::Text(text) if text.is_empty() => None,
-                ProviderJson::Text(text) => Json::parse(text).map_or_else(
-                    |_| {
-                        tracing::warn!(target: "hermes_state", "Failed to deserialize {name}, falling back to None");
-                        None
-                    },
-                    |json| Some(to_value(&json)),
-                ),
-                ProviderJson::Value(json) => Some(to_value(json)),
-            });
-            fields.set_some(name, value.filter(|value| !value.is_null()));
+            fields.set_some(name, of_provider(name, saved.as_ref()));
         }
     }
     if shown.is_archived {
@@ -342,6 +386,10 @@ pub(super) fn in_result(added: &[Added], now: Timestamp) -> Vec<Value> {
                 fields.set("content", text_of(&message.content));
                 fields.set_calls(&message.tool_calls);
                 fields.set_text("finish_reason", message.finish_reason.as_deref());
+                // Hermes says of each answer of the model whether it has thoughts, but not of a text of its own.
+                if !message.tool_calls.is_empty() || added.message.thoughts.is_some() {
+                    fields.set_thoughts(added, &message.reasoning);
+                }
             }
             Body::Tool(message) => {
                 fields.set("content", text_of(&message.content));
@@ -411,6 +459,23 @@ impl Fields {
             let calls = calls.iter().map(|call| to_value(call.as_json()));
             self.set("tool_calls", Value::from_iter(calls));
         }
+    }
+
+    /// The live message of Hermes has `reasoning` also for an answer of the model without thoughts.
+    fn set_thoughts(&mut self, added: &Added, thoughts: &Reasoning) {
+        self.set("reasoning", thoughts.text.clone());
+        self.set_some(
+            "reasoning_content",
+            thoughts.content.clone().map(Value::from),
+        );
+        let details = of_provider("reasoning_details", thoughts.details.as_ref());
+        self.set_some("reasoning_details", details);
+        let signature = added
+            .message
+            .thoughts
+            .as_deref()
+            .and_then(Thoughts::signature);
+        self.set_some("extra_content", signature.cloned());
     }
 
     fn set_answered_call(

@@ -291,12 +291,6 @@ pub(super) fn write_for(message: &mut Message, dialect: Dialect) {
             *id = dialect::short_id(&of_call);
         }
     }
-    if dialect.needs_thoughts && message.role == Role::Assistant {
-        // An empty text is not enough for DeepSeek.
-        message
-            .of_tools
-            .insert("reasoning_content".to_owned(), " ".into());
-    }
 }
 
 fn calls_of(message: &Message) -> &[Value] {
@@ -445,6 +439,10 @@ fn call_for(mut call: Value, dialect: Dialect) -> Value {
     if let Value::Object(fields) = &mut call {
         fields.shift_remove("call_id");
         fields.shift_remove("response_item_id");
+        if let Some(Value::Object(function)) = fields.get_mut("function") {
+            // `_strip_function_signature` of Hermes: only the servers of a plugin take it back.
+            function.shift_remove("thought_signature");
+        }
         let signs = |extra: &Value| {
             let direct = &extra["thought_signature"];
             let signature = if direct.is_null() {

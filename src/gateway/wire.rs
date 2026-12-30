@@ -307,6 +307,9 @@ pub(super) struct TurnComplete<'a> {
     pub(super) unsaved: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) persisted_turn: Option<SavedTurnEvent<'a>>,
+    /// The last thoughts of the model in the turn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) reasoning: Option<&'a str>,
     /// A turn that did not begin has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) usage: Option<StatusBar<'a>>,

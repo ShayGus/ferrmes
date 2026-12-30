@@ -27,6 +27,7 @@ mod plugins;
 mod privacy;
 mod profiles;
 mod python_gate;
+mod reasoning;
 mod recovery;
 mod repetition;
 mod rpc;
