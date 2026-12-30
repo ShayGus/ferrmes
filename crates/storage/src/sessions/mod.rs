@@ -9,6 +9,7 @@ pub(crate) mod orphans;
 mod permissions;
 mod profile;
 mod read;
+pub(crate) mod routing;
 pub(crate) mod turns;
 
 use ferrmes_types::{Json, NewSession, Session, SessionId, SessionLineageKind, Timestamp};
