@@ -49,9 +49,9 @@ use crate::{
     persistence::{ChatLog, tool_result_row},
     registry::{ToolRegistry, answer_of_handler},
     results::{
-        BudgetConfig, TurnToolResult, detect_tool_failure, enforce_turn_budget,
-        extract_persisted_path, hide_known_secrets, redact_tool_args_for_display,
-        spill_tool_output,
+        BudgetConfig, FILE_MUTATING_TOOL_NAMES, TurnToolResult, detect_tool_failure,
+        enforce_turn_budget, extract_persisted_path, hide_known_secrets,
+        redact_tool_args_for_display, spill_tool_output,
     },
     traits::{ToolHandler, ToolOutput},
 };
@@ -678,6 +678,7 @@ impl Batch<'_> {
         let length = shown_text(&ended.output).chars().count();
         if !ended.blocked {
             ended.output = self.observe(&call, ended.output, ended.is_error);
+            self.note_edit(&call, &ended).await;
         }
         let (name, duration) = (&call.name, ended.duration.as_secs_f64());
         if ended.is_error {
@@ -705,6 +706,20 @@ impl Batch<'_> {
             stall_guards,
         );
         output
+    }
+
+    /// Remembers a file that a call did not change, for the note at the end of the turn.
+    async fn note_edit(&self, call: &Call, ended: &Ended) {
+        let Value::Object(args) = &call.args else {
+            return;
+        };
+        if !FILE_MUTATING_TOOL_NAMES.contains(&&*call.name) {
+            return;
+        }
+        let (edits, folder) = (self.ctx.failed_edits.clone(), self.ctx.cwd.get());
+        let (tool, args) = (call.name.clone(), args.clone());
+        let (output, is_error) = (ended.output.text_summary(), ended.is_error);
+        blocking(move || edits.note(&tool, &args, &output, is_error, &folder)).await;
     }
 
     /// Saves the result of a call. If that works, the surfaces learn about it.

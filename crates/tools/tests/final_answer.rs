@@ -6,13 +6,13 @@
 mod hermes;
 mod logged;
 
-use std::{error::Error, time::Duration};
+use std::{error::Error, fs, path::Path, time::Duration};
 
 use ferrmes_tools::{
-    ExecutedToolResult, ExitFacts, FinalAnswerRules, FinalAnswerSettings, Next, SUMMARY_REQUEST,
-    ThoughtsOnly, ToolOutput, TurnAnswer, exit_explanation, exit_reason_failure, explained_answer,
-    failed_turn_notice, limit_exit_reason, limit_notices, limit_summary, resolve_turn_limit,
-    tools_may_have_run, without_limit_summary,
+    ExecutedToolResult, ExitFacts, FailedEdits, FinalAnswerRules, FinalAnswerSettings, Next,
+    SUMMARY_REQUEST, ThoughtsOnly, ToolOutput, TurnAnswer, exit_explanation, exit_reason_failure,
+    explained_answer, failed_turn_notice, limit_exit_reason, limit_notices, limit_summary,
+    resolve_turn_limit, tools_may_have_run, without_limit_summary,
 };
 use ferrmes_types::Effect;
 use ferrmes_yaml::safe_load;
@@ -377,5 +377,29 @@ fn a_turn_at_its_limit_ends_with_a_summary() -> Outcome {
             "rows": [user(&SUMMARY_REQUEST.into()), {"role": "assistant", "content": answer}],
             "log": log,
         }))
+    })
+}
+
+fn write_all(folder: &Path, files: &Value) -> Outcome {
+    for (name, text) in files.as_object().into_iter().flatten() {
+        fs::write(folder.join(name), text.as_str().unwrap_or_default())?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_person_reads_which_edits_failed() -> Outcome {
+    matches_hermes(CASES, "failed_edits", |case| {
+        let folder = tempfile::tempdir()?;
+        let folder = folder.path();
+        let edits = FailedEdits::default();
+        write_all(folder, &case["files"])?;
+        for call in list(case, "calls") {
+            let args = call["args"].as_object().ok_or("no arguments")?;
+            let (tool, result) = (text(call, "tool")?, text(call, "result")?);
+            edits.note(tool, args, result, says_so(&call["failed"]), folder);
+            write_all(folder, &call["then"])?;
+        }
+        Ok(edits.footer().into())
     })
 }

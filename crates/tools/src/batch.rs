@@ -168,7 +168,10 @@ pub struct DefaultBatchPlanPolicy;
 
 impl BatchPlanPolicy for DefaultBatchPlanPolicy {}
 
-fn extract_file_mutation_targets(tool_name: &str, args: &Map<String, Value>) -> Vec<String> {
+pub(crate) fn extract_file_mutation_targets(
+    tool_name: &str,
+    args: &Map<String, Value>,
+) -> Vec<String> {
     if !PATH_SCOPED_WRITERS.contains(&tool_name) {
         return Vec::new();
     }

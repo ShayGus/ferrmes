@@ -20,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     approval::{ApprovalGate, DenyAllApprovalGate},
     events::{NoopEventSink, ToolEventSink},
+    failed_edits::FailedEdits,
     json_fmt::json_to_value,
     spillover::Archives,
     traits::ToolOutputLimits,
@@ -299,6 +300,7 @@ pub struct ToolContext {
     pub archives: Archives,
     /// Without it, no output of an untrusted source is reported as a risk.
     pub threat_scan: Option<ThreatScan>,
+    pub failed_edits: FailedEdits,
     pub interrupt: Interrupt,
     pub yields: YieldRequests,
     /// The arguments of this call as the model wrote them. The ones that a handler gets have no half of a surrogate pair, no
@@ -344,6 +346,7 @@ impl ToolContext {
             redactor: Arc::new(Redactor::new(true)),
             secrets: Arc::new(KnownSecrets::new()),
             threat_scan: None,
+            failed_edits: FailedEdits::default(),
             interrupt: Interrupt::new(),
             yields: YieldRequests::default(),
             exact_args: None,

@@ -328,6 +328,9 @@ impl Group<'_, '_> {
         if has_answer && !is_held && !ended.blocked {
             ended.output = self.batch.observe(&call, ended.output, ended.is_error);
         }
+        if has_answer && !ended.blocked {
+            self.batch.note_edit(&call, &ended).await;
+        }
         if has_answer && ended.is_error {
             let shown: String = ended.output.text_summary().chars().take(200).collect();
             log_error(&call.name, ended.duration.as_secs_f64(), &shown);

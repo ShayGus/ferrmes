@@ -191,6 +191,9 @@ pub struct LoggedRow {
     pub row: BatchMessage,
     /// What the store gave to the row. `None` if `state.db` does not have it.
     pub saved: Option<Appended>,
+    /// A result that no tool wrote, because the call was wrong. In Hermes, the later requests of the same turn name the
+    /// call before the text of such a result, and all other requests name it after the text.
+    pub is_of_wrong_call: bool,
 }
 
 /// Saves the rows of one turn at the end of a chat.
@@ -237,12 +240,21 @@ impl ChatLog {
         mem::take(&mut self.rows)
     }
 
-    /// Saves these rows: all of them, or none. An unsaved chat gives an empty list.
+    /// Saves the rows of an answer with calls: all of them, or none. Results among them are of calls that were wrong. An
+    /// unsaved chat gives an empty list.
     ///
     /// # Errors
     ///
     /// See [`Store::append_batch`]. After an error, no tool may start: a later program would not know about it.
     pub async fn append(&mut self, rows: Vec<NewMessage>) -> Result<Vec<Appended>, StoreError> {
+        self.add(rows, true).await
+    }
+
+    async fn add(
+        &mut self,
+        rows: Vec<NewMessage>,
+        is_of_check: bool,
+    ) -> Result<Vec<Appended>, StoreError> {
         let mut rows: Vec<_> = rows.into_iter().map(BatchMessage::from).collect();
         let mut open_calls = self.open_calls.clone();
         for row in &mut rows {
@@ -259,10 +271,13 @@ impl ChatLog {
         }
         let mut of_rows = saved.as_ref().ok().into_iter().flatten().flatten().cloned();
         for row in rows {
-            if let Some(id) = result_id(&row) {
+            let id = result_id(&row);
+            let is_of_wrong_call = is_of_check && id.is_some();
+            if let Some(id) = id {
                 self.results.insert(id, self.rows.len());
             }
             self.rows.push(LoggedRow {
+                is_of_wrong_call,
                 row,
                 saved: of_rows.next(),
             });
@@ -283,7 +298,7 @@ impl ChatLog {
         effect: Option<Effect>,
     ) -> Result<(), StoreError> {
         let row = tool_result_row(tool_call_id, tool_name, output, effect);
-        self.append(vec![row]).await.map(|_| ())
+        self.add(vec![row], false).await.map(|_| ())
     }
 
     /// Changes the content of saved results at their place (`sync_rewritten_tool_rows`). The full text stays in the

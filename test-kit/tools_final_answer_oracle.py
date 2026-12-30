@@ -30,6 +30,9 @@ reads, and the lines of the log.
 The other lists ask one function about one text or value. In "limit_ends", "answers" are what the model says to the last
 request: a text, an object with "text" and "calls" (true), or an object with "error".
 
+"failed_edits" has the calls of a turn that change files, in a folder with the "files" of the case. "failed" says that a
+call did not work, and "then" are files that something else writes after the call. The answer is the note for the person.
+
 The cases are the ones of the tests of Hermes (MIT, see HERMES-LICENSE) and some more.
 """
 
@@ -334,6 +337,26 @@ def limit_end(case):
     }
 
 
+def failed_edits(case):
+    def write(files):
+        for name, text in files.items():
+            Path(name).write_text(text)
+
+    agent = new_agent()
+    agent._turn_failed_file_mutations = {}
+    before = os.getcwd()
+    with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, TERMINAL_CWD=folder):
+        os.chdir(folder)
+        write(case.get("files", {}))
+        for call in case["calls"]:
+            agent._record_file_mutation_result(
+                call["tool"], call["args"], call["result"], call.get("failed", False))
+            write(call.get("then", {}))
+        text = turn_finalizer._append_file_mutation_footer(agent, "", logging.getLogger("oracle"))
+        os.chdir(before)
+    return text.removeprefix("\n\n") or None
+
+
 ANSWERS = {
     "turns": turn,
     "settings": settings,
@@ -352,6 +375,7 @@ ANSWERS = {
     "unsaved_rounds": unsaved_round,
     "limits": limit,
     "limit_ends": limit_end,
+    "failed_edits": failed_edits,
 }
 
 

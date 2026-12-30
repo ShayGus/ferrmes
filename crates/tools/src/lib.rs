@@ -16,6 +16,7 @@ pub mod context;
 pub mod display;
 pub mod events;
 pub mod executor;
+pub mod failed_edits;
 pub mod final_answer;
 pub mod guardrails;
 pub mod json_fmt;
@@ -67,6 +68,7 @@ pub use executor::{
     ToolRound, ToolRoundEnd, ToolRoundVerdict, batch_deadline, deadline_with_floor,
     declared_deadline_floor, extend_tool_timeout,
 };
+pub use failed_edits::FailedEdits;
 pub use final_answer::{
     DroppedCall, ExitFacts, ExitFailure, FinalAnswerRules, FinalAnswerSettings, NO_TURN_LIMIT,
     Next, SUMMARY_REQUEST, ThoughtsOnly, TurnAnswer, TurnEnd, exit_explanation,
