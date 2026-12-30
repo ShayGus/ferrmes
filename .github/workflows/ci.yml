@@ -53,6 +53,30 @@ jobs:
       - name: Run tests including library doctests
         run: cargo test --workspace --locked
 
+  # A relay picks the runner of one job only.
+  relay-build:
+    uses: relayrunner/actions/.github/workflows/relay.yml@v1
+
+  # `check` also builds the tests, and they turn on the feature `test-kit`. Code that only this feature uses stops the build of
+  # the programs, and `check` does not see it. This job runs next to `check`, so it adds no time there.
+  build:
+    needs: relay-build
+    if: ${{ !cancelled() }}
+    runs-on: ${{ needs.relay-build.outputs.runner || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: '0.13.5'
+      - name: Get Python
+        run: crates/python-sys/python.sh --version
+      - name: Build the programs without the tests
+        run: cargo build --workspace --locked
+
   # The storage asks macOS in its own way for the locks of a file and for the programs that have it open. The larger
   # macOS runners cost money also in a public repository. This standard one does not.
   storage-on-macos:
