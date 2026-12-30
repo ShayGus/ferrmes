@@ -2,6 +2,8 @@
 //!
 //! Ported from Hermes Agent v1.0.8 `approval/smart.py` (MIT, see `test-kit/HERMES-LICENSE`).
 
+use std::time::Instant;
+
 use ferrmes_redact::python::is_space;
 use tracing::{debug, warn};
 
@@ -239,7 +241,7 @@ pub fn parse_smart_verdict(raw: &str) -> SmartVerdict {
         "APPROVE" => SmartVerdict::Approve,
         "DENY" => SmartVerdict::Deny,
         "" => {
-            warn!("Smart approvals: guardian returned an empty answer, escalating");
+            warn!(target: "approval.gate", "Smart approvals: guardian returned an empty answer, escalating");
             SmartVerdict::Escalate
         }
         _ => SmartVerdict::Escalate,
@@ -255,13 +257,19 @@ pub fn smart_approve(
     smart_policy: &str,
 ) -> SmartVerdict {
     let request = build_smart_review_request(command, description, smart_policy);
-    match reviewer.review(&request) {
+    debug!(target: "approval.gate", "Smart approvals: assessing risk for command");
+    let start = Instant::now();
+    let answer = reviewer.review(&request);
+    let seconds = start.elapsed().as_secs_f64();
+    match answer {
         Ok(raw) => {
-            debug!("Smart approvals: guardian call completed");
+            debug!(target: "approval.gate", "Smart approvals: LLM call completed in {seconds:.1}s");
             parse_smart_verdict(&raw)
         }
         Err(err) => {
-            warn!(error = %err, "Smart approvals: LLM call failed, escalating");
+            warn!(target: "approval.gate",
+                "Smart approvals: LLM call failed after {seconds:.1}s ({err}), escalating"
+            );
             SmartVerdict::Escalate
         }
     }

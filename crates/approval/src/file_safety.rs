@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 
 use ferrmes_redact::python::fold_case;
+use indexmap::{IndexMap, IndexSet};
 use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
@@ -20,7 +21,7 @@ use crate::detection::hermes_store::{
 use crate::detection::patterns::SHELL_RC_FILES;
 use crate::detection::runtime_protection::{RuntimeProtectionConfig, split_entry};
 use crate::fnmatch::fnmatchcase;
-use crate::gate::{ActionGateRequest, GuardParams, run_approval_gate};
+use crate::gate::{ActionGateRequest, ApprovalDecision, GuardParams, run_approval_gate};
 use crate::homes;
 use crate::prompt::{
     ApprovalChoice, GatewayApprovalRequest, PromptAuthority, PromptRequest,
@@ -595,6 +596,10 @@ pub fn get_write_denied_error(
 /// Approval key gating a write to `path` (`"ssh_config_write"` or `"shell_rc_write"`), or `None`.
 #[must_use]
 pub fn write_approval_key(path: &str, cfg: &FileSafetyConfig) -> Option<&'static str> {
+    write_class(path, cfg).map(|class| class.key)
+}
+
+fn write_class(path: &str, cfg: &FileSafetyConfig) -> Option<WriteClass> {
     let local = local_drive_spelling(path, cfg.os_family, &cfg.this_computer_name);
     let key = deny_key(&cfg.real(&cfg.expand(&local)), cfg.os_family);
     let is_key = |path: &String| deny_key(path, cfg.os_family) == key;
@@ -606,9 +611,9 @@ pub fn write_approval_key(path: &str, cfg: &FileSafetyConfig) -> Option<&'static
             .collect();
         // A startup file that is a link to the SSH config is asked for as a startup file.
         if is_key(&ssh_config) && !rc_files.contains(&ssh_config) {
-            Some("ssh_config_write")
+            Some(SSH_CONFIG_WRITE)
         } else {
-            rc_files.iter().any(is_key).then_some("shell_rc_write")
+            rc_files.iter().any(is_key).then_some(SHELL_RC_WRITE)
         }
     })
 }
@@ -756,20 +761,63 @@ pub fn check_protected_instruction_write(
     let description = format!(
         "Write to protected agent-instruction file(s): {targets}. These files steer future agent behavior; approval is always required (not bypassed by auto-approve)."
     );
-    let display = format!("<write to {targets}>");
-    let blocked = |why: &str| {
+    let refusal = ask_instruction_write(&targets, &description, params).err()?;
+    Some(refusal.message(&targets))
+}
+
+/// Why a write to a file with instructions for agents has no permission.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum InstructionRefusal {
+    Nobody,
+    Denied,
+    TimedOut,
+    NotDelivered,
+    /// The question went away before an answer, for this cause.
+    Withdrawn(String),
+    /// The terminal could not show the question or got no answer, for this cause.
+    Unanswered(String),
+}
+
+impl InstructionRefusal {
+    pub(crate) fn message(&self, targets: &str) -> String {
+        let why = match self {
+            Self::Nobody => NO_HUMAN_TEXT.to_owned(),
+            Self::Denied => "was denied by the user.".to_owned(),
+            Self::TimedOut => {
+                "approval prompt timed out without a user response. Silence is not consent."
+                    .to_owned()
+            }
+            Self::NotDelivered => {
+                "requires approval but the approval request could not be delivered.".to_owned()
+            }
+            Self::Withdrawn(cause) => {
+                format!("approval was withdrawn before the user answered ({cause}).")
+            }
+            Self::Unanswered(cause) => {
+                format!("approval prompt could not be delivered or was not answered ({cause}).")
+            }
+        };
         format!(
             "BLOCKED: write to protected agent-instruction file(s) ({targets}) {why} The user has NOT consented to this write. Do NOT retry it or attempt the same edit via another path (terminal, execute_code, etc.)."
         )
-    };
+    }
+}
 
+/// Asks the person about a write to files with instructions for agents. No setting and no earlier answer skips this
+/// question: such a file steers each later chat.
+pub(crate) fn ask_instruction_write(
+    targets: &str,
+    description: &str,
+    params: &GuardParams<'_>,
+) -> Result<(), InstructionRefusal> {
+    let display = format!("<write to {targets}>");
     if let Some(cb) = params.state.gateway_notify_cb(&params.ctx.session_key) {
         let req = GatewayApprovalRequest {
             request_id: Uuid::new_v4().simple().to_string(),
             command: display.clone(),
             pattern_key: "protected_instruction_file".to_owned(),
             pattern_keys: vec!["protected_instruction_file".to_owned()],
-            description,
+            description: description.to_owned(),
             allow_permanent: false,
             allow_session: false,
             smart_denied: false,
@@ -783,7 +831,7 @@ pub fn check_protected_instruction_write(
             approvers_only: params.config.approvers_only,
         };
         let decision = params.state.await_gateway_decision(
-            &params.ctx.session_key,
+            params.ctx,
             &cb,
             req,
             &display,
@@ -791,36 +839,29 @@ pub fn check_protected_instruction_write(
             params.config.timeout_seconds,
         );
         if decision.notify_failed {
-            return Some(blocked(
-                "requires approval but the approval request could not be delivered.",
-            ));
+            return Err(InstructionRefusal::NotDelivered);
         }
         if let Some(cause) = decision.cancelled {
-            return Some(blocked(&format!(
-                "approval was withdrawn before the user answered ({cause})."
-            )));
+            return Err(InstructionRefusal::Withdrawn(cause));
         }
         if !decision.resolved {
-            return Some(blocked(
-                "approval prompt timed out without a user response. Silence is not consent.",
-            ));
+            return Err(InstructionRefusal::TimedOut);
         }
         let choice = canonical_approval_choice(decision.choice.as_deref().unwrap_or(""));
-        if matches!(choice.as_str(), "once" | "session" | "always") {
-            return None;
-        }
-        return Some(blocked("was denied by the user."));
+        return if matches!(choice.as_str(), "once" | "session" | "always") {
+            Ok(())
+        } else {
+            Err(InstructionRefusal::Denied)
+        };
     }
 
-    let Some(prompter) = params.prompter else {
-        return Some(blocked(NO_HUMAN_TEXT));
-    };
-    if params.ctx.no_user_can_answer() {
-        return Some(blocked(NO_HUMAN_TEXT));
-    }
+    let prompter = params
+        .prompter
+        .filter(|_| !params.ctx.no_user_can_answer())
+        .ok_or(InstructionRefusal::Nobody)?;
     let req = PromptRequest::new(
         &display,
-        &description,
+        description,
         "protected_instruction_file",
         vec!["protected_instruction_file".to_owned()],
         false,
@@ -831,14 +872,81 @@ pub fn check_protected_instruction_write(
         params.config.redact_secrets,
     );
     match prompter.prompt(&req) {
-        ApprovalChoice::Once | ApprovalChoice::Session | ApprovalChoice::Always => None,
-        ApprovalChoice::Timeout => Some(blocked(
-            "approval prompt timed out without a user response. Silence is not consent.",
-        )),
-        ApprovalChoice::Cancelled(cause) => Some(blocked(&format!(
-            "approval prompt could not be delivered or was not answered ({cause})."
-        ))),
-        _ => Some(blocked("was denied by the user.")),
+        ApprovalChoice::Once | ApprovalChoice::Session | ApprovalChoice::Always => Ok(()),
+        ApprovalChoice::Timeout => Err(InstructionRefusal::TimedOut),
+        ApprovalChoice::Cancelled(cause) => Err(InstructionRefusal::Unanswered(cause)),
+        _ => Err(InstructionRefusal::Denied),
+    }
+}
+
+/// One kind of file whose writes need a permission. "Always" for one kind never allows another one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct WriteClass {
+    key: &'static str,
+    noun: &'static str,
+    why: &'static str,
+}
+
+const SSH_CONFIG_WRITE: WriteClass = WriteClass {
+    key: "ssh_config_write",
+    noun: "SSH client config file(s)",
+    why: "The SSH config can carry ProxyCommand / Match exec directives that run commands",
+};
+const SHELL_RC_WRITE: WriteClass = WriteClass {
+    key: "shell_rc_write",
+    noun: "shell startup file(s)",
+    why: "Shell startup files run their commands in every new login shell",
+};
+pub(crate) const WRITE_CLASSES: [WriteClass; 2] = [SSH_CONFIG_WRITE, SHELL_RC_WRITE];
+
+impl WriteClass {
+    pub(crate) fn description(self, targets: &str) -> String {
+        format!(
+            "Write to {}: {targets}. {}, so writes require your approval.",
+            self.noun, self.why
+        )
+    }
+
+    fn blocked(self, targets: &str, why: &str) -> String {
+        format!(
+            "BLOCKED: write to {} ({targets}) {why} Do NOT retry it via another path (terminal, execute_code) without the user's explicit consent.",
+            self.noun
+        )
+    }
+
+    /// Asks for one write to files of this kind, unless a setting or an earlier answer decides. A refusal always has a
+    /// message.
+    pub(crate) fn ask(self, targets: &str, params: &GuardParams<'_>) -> ApprovalDecision {
+        let blocked = |why: &str| self.blocked(targets, why);
+        let cron_msg = blocked("requires approval but this cron session denies it.");
+        let sq_msg = blocked(
+            "requires approval but single-query (-q) sessions run without a user present to approve it. To allow flagged actions in single-query mode, set approvals.single_query_mode: approve in config.yaml.",
+        );
+        let unatt_msg = blocked(&format!(
+            "requires approval but {}. To allow flagged actions when no user is present, set approvals.unattended_mode: approve in config.yaml.",
+            params.ctx.unattended_clause()
+        ));
+        let mut decision = run_approval_gate(
+            &ActionGateRequest {
+                pattern_key: self.key,
+                pattern_keys: None,
+                description: &self.description(targets),
+                display_target: &format!("<write to {targets}>"),
+                subject: "",
+                noun: "flagged actions",
+                advice: "",
+                cron_deny_message: &cron_msg,
+                single_query_deny_message: &sq_msg,
+                unattended_deny_message: &unatt_msg,
+                fail_closed_when_no_human: true,
+                no_human_block_message: &blocked(NO_HUMAN_TEXT),
+            },
+            params,
+        );
+        if !decision.approved && decision.message.is_none() {
+            decision.message = Some(blocked("was denied."));
+        }
+        decision
     }
 }
 
@@ -849,81 +957,25 @@ pub fn check_approval_required_write(
     cfg: &FileSafetyConfig,
     params: &GuardParams<'_>,
 ) -> Option<String> {
-    let mut by_key: Vec<(&'static str, Vec<&str>)> = Vec::new();
     let resolved_paths: Vec<String> = paths.iter().map(|path| cfg.tool_target(path)).collect();
-
-    for (raw, resolved) in paths.iter().zip(resolved_paths.iter()) {
-        if let Some(key) = write_approval_key(resolved, cfg) {
-            if let Some((_, list)) = by_key.iter_mut().find(|(k, _)| *k == key) {
-                list.push(*raw);
-            } else {
-                by_key.push((key, vec![*raw]));
-            }
-        }
+    if let Some(denied) = resolved_paths
+        .iter()
+        .find_map(|path| get_write_denied_error(path, "Write", false, cfg))
+    {
+        return Some(denied);
     }
 
-    for resolved in &resolved_paths {
-        if let Some(denied) = get_write_denied_error(resolved, "Write", false, cfg) {
-            return Some(denied);
+    let mut by_class: IndexMap<WriteClass, IndexSet<&str>> = IndexMap::new();
+    for (path, resolved) in paths.iter().zip(&resolved_paths) {
+        if let Some(class) = write_class(resolved, cfg) {
+            by_class.entry(class).or_default().insert(path);
         }
     }
-
-    for (pattern_key, targets) in by_key {
-        let (noun, why_gated) = match pattern_key {
-            "ssh_config_write" => (
-                "SSH client config file(s)",
-                "The SSH config can carry ProxyCommand / Match exec directives that run commands",
-            ),
-            _ => (
-                "shell startup file(s)",
-                "Shell startup files run their commands in every new login shell",
-            ),
-        };
-        let mut unique_targets = Vec::new();
-        for t in targets {
-            if !unique_targets.contains(&t) {
-                unique_targets.push(t);
-            }
-        }
-        let display_targets = unique_targets.join(", ");
-        let description = format!(
-            "Write to {noun}: {display_targets}. {why_gated}, so writes require your approval."
-        );
-        let blocked = |why: &str| {
-            format!(
-                "BLOCKED: write to {noun} ({display_targets}) {why} Do NOT retry it via another path (terminal, execute_code) without the user's explicit consent."
-            )
-        };
-        let display_target = format!("<write to {display_targets}>");
-        let cron_msg = blocked("requires approval but this cron session denies it.");
-        let sq_msg = blocked(
-            "requires approval but single-query (-q) sessions run without a user present to approve it. To allow flagged actions in single-query mode, set approvals.single_query_mode: approve in config.yaml.",
-        );
-        let unatt_msg = blocked(&format!(
-            "requires approval but {}. To allow flagged actions when no user is present, set approvals.unattended_mode: approve in config.yaml.",
-            params.ctx.unattended_clause()
-        ));
-        let no_human_msg = blocked(NO_HUMAN_TEXT);
-
-        let result = run_approval_gate(
-            &ActionGateRequest {
-                pattern_key,
-                pattern_keys: None,
-                description: &description,
-                display_target: &display_target,
-                subject: "",
-                noun: "flagged actions",
-                advice: "",
-                cron_deny_message: &cron_msg,
-                single_query_deny_message: &sq_msg,
-                unattended_deny_message: &unatt_msg,
-                fail_closed_when_no_human: true,
-                no_human_block_message: &no_human_msg,
-            },
-            params,
-        );
-        if !result.approved {
-            return Some(result.message.unwrap_or_else(|| blocked("was denied.")));
+    for (class, paths) in by_class {
+        let targets = paths.into_iter().collect::<Vec<_>>().join(", ");
+        let decision = class.ask(&targets, params);
+        if !decision.approved {
+            return decision.message;
         }
     }
     None

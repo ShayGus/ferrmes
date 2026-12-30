@@ -5,6 +5,7 @@
 //! (MIT, see `test-kit/HERMES-LICENSE`).
 
 pub mod approval_actor;
+pub mod commands;
 pub mod config;
 pub mod detection;
 pub mod file_safety;
@@ -12,12 +13,14 @@ pub mod floors;
 pub mod fnmatch;
 pub mod gate;
 mod homes;
+pub mod pending;
 pub mod prompt;
 pub mod provenance;
 mod python_path;
 mod re;
 pub mod smart;
 pub mod threat_patterns;
+pub mod tool_gate;
 pub mod write_approval;
 pub mod yolo;
 
@@ -61,9 +64,12 @@ pub use floors::{
 };
 pub use gate::{
     ActionGateRequest, AllowlistSaver, ApprovalDecision, ApprovalState, GatewayNotifyCb,
-    GuardParams, check_all_command_guards, check_dangerous_command,
+    GuardParams, SettleObserver, check_all_command_guards, check_dangerous_command,
     check_preconfirmed_command_guards, request_tool_approval, run_approval_gate,
     should_skip_container_guards, user_summary,
+};
+pub use pending::{
+    PendingPrompts, PromptAnswer, PromptRefusal, PromptUpdate, reconcile_prompts_at_boot,
 };
 pub use prompt::{
     ApprovalChoice, ApprovalPrompter, CONSENT_ANSWERS, GatewayApprovalRequest, GatewayDecision,
@@ -80,6 +86,7 @@ pub use threat_patterns::{
     MAX_SCAN_CHARS, ThreatScope, first_threat_message, is_invisible_threat_char,
     mask_negated_forget, scan_for_threats,
 };
+pub use tool_gate::{ConfigReader, ToolGate, ToolGateParts};
 pub use write_approval::{
     CONFIG_KEY as WRITE_APPROVAL_CONFIG_KEY, GateDecision, PendingWriteRecord, WriteApprovalError,
     WriteGateContext, WriteOrigin, WriteSubsystem, discard_pending, evaluate_gate,

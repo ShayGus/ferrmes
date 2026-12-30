@@ -3,9 +3,10 @@
 //! Ported from Hermes Agent v1.0.8 `approval/context.py` (MIT, see `test-kit/HERMES-LICENSE`).
 
 use std::path::Path;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use ferrmes_redact::python::is_space;
+use ferrmes_tools::{Interrupt, approval::HumanWaitClock};
 use ferrmes_yaml::{Yaml, safe_load};
 use tracing::warn;
 
@@ -450,7 +451,7 @@ impl UnattendedTurnOrigin {
     }
 }
 
-/// Execution context for one approval decision (pure value, no hidden thread-locals required).
+/// Execution context for one approval decision (no hidden thread-locals required).
 #[derive(Clone, Debug)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -479,6 +480,10 @@ pub struct ApprovalContext {
     /// `profile_routed()`: a helper agent runs as another profile. Its session grants are apart too.
     pub is_profile_routed: bool,
     pub unattended_turn_yolo: bool,
+    /// The stop of the turn. It ends the wait for a person, and the action does not run.
+    pub interrupt: Interrupt,
+    /// Runs while a person has an open question, so that the deadline of a tool does not count this time.
+    pub human_wait: Arc<HumanWaitClock>,
 }
 
 impl Default for ApprovalContext {
@@ -503,6 +508,8 @@ impl Default for ApprovalContext {
             room_approval_mode: None,
             is_profile_routed: false,
             unattended_turn_yolo: false,
+            interrupt: Interrupt::new(),
+            human_wait: Arc::default(),
         }
     }
 }

@@ -380,6 +380,25 @@ CASES=$ROOT/crates/approval/tests/fixtures/hermes_v1_0_8_oracle.json
   mv "$CASES".new "$CASES"
 ```
 
+## Answers for questions to a person in Rust
+
+`approval_gate_oracle.py` asks Hermes what happens between a tool and the person who may allow it, for `crates/approval`. The cases and the answers of Hermes are in `crates/approval/tests/hermes`. The Rust tests need no Hermes. The script explains the fields of its cases at its top.
+
+| File | What it asks |
+| --- | --- |
+| `turns.json` | Calls of the real tools `terminal`, `write_file` and `patch`: the questions, what the model reads, the lines in the log, and the files that are left. The commands really run, each chat in a new folder, for Hermes and for Rust |
+| `chats.json` | The open questions of a chat as a client sees and answers them, their record in the database, and the commands `/approve`, `/deny`, `/yolo` and `/approvals` |
+| `people.json` | Who may use these commands in a chat with several people |
+| `reviewer.json` | The requests to the model of `approvals.mode: smart`, and what its answers mean. A small server on this computer stands in for the model |
+
+To add a case, write it without `expected`. Then run the script from the root of the repository, with the environment from the [first section](#make-the-test-environment-one-time). Each file takes less than a minute:
+
+```sh
+FILE=crates/approval/tests/hermes/turns.json
+test-kit/venv/bin/python -B test-kit/approval_gate_oracle.py test-kit/hermes answers "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
 ## Answers for the tools for files in Rust
 
 `file_tools_oracle.py` runs the tools `read_file`, `write_file`, `patch` and `search_files` of Hermes for `crates/file-tools`. The cases are in `crates/file-tools/tests/hermes`, in one file for each part, with the answers of Hermes and the files that it left. The Rust tests need no Hermes. The script explains the fields of a case at its top.

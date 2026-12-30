@@ -8,6 +8,8 @@ use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use ferrmes_tools::ApprovalScope;
+use ferrmes_types::str_repr;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -50,6 +52,12 @@ const FORK_DENIED_SUFFIX: &str = "), but a background task cannot ask the user. 
 const NO_REVIEWER_BYPASS: &str = "approvals are bypassed (--yolo, /yolo or approvals.mode: off)";
 const NO_REVIEWER_PRESENT: &str = "no human is present to review it";
 const NO_REVIEWER_PRECONFIRMED: &str = "Hermes pre-confirmed it without a human reviewing it";
+
+const TURN_ENDED: &str = "the turn ended before the prompt was answered";
+
+/// Told once how the wait for one request ended: `resolved`, `session_closed`, `timeout`, `interrupted` or
+/// `notify_failed`.
+pub type SettleObserver = Box<dyn FnOnce(&str) + Send>;
 
 /// Callback invoked by the gateway queue to deliver a prompt to a chat/surface.
 pub type GatewayNotifyCb = Arc<dyn Fn(GatewayApprovalRequest) -> Result<(), String> + Send + Sync>;
@@ -102,6 +110,9 @@ pub struct ApprovalDecision {
     pub allow_session: Option<bool>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pre_approved: Vec<PreApprovalEntry>,
+    /// What the person said yes to. Hermes tells only its log, so this is no key of its result.
+    #[serde(skip)]
+    pub user_choice: Option<ApprovalScope>,
 }
 
 #[expect(
@@ -226,6 +237,25 @@ struct GatewayEntryState {
     expired: bool,
     card_deny_only: bool,
     text_deny_only: bool,
+    observers: Vec<SettleObserver>,
+}
+
+/// How a wait for the answer to a request ended (the state of `_poll_event`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WaitEnd {
+    Set,
+    Interrupted,
+    Timeout,
+}
+
+impl WaitEnd {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Set => "set",
+            Self::Interrupted => "interrupted",
+            Self::Timeout => "timeout",
+        }
+    }
 }
 
 struct GatewayEntry {
@@ -250,6 +280,7 @@ impl GatewayEntry {
                 expired: false,
                 card_deny_only: true,
                 text_deny_only: false,
+                observers: Vec::new(),
             }),
             condvar: Condvar::new(),
         }
@@ -267,6 +298,38 @@ impl GatewayEntry {
         state.settled = true;
         self.condvar.notify_all();
     }
+
+    /// Waits for an answer, for the end of the time or for the stop of the turn, whichever comes first (`_poll_event`).
+    /// The stop comes before an answer that is there at the same time: the person said last that nothing may run.
+    fn wait(&self, ctx: &ApprovalContext, timeout_s: u64) -> WaitEnd {
+        let _window = ctx.human_wait.window();
+        let deadline = Instant::now() + Duration::from_secs(timeout_s);
+        let mut state = self.state();
+        loop {
+            if ctx.interrupt.is_stopped() {
+                return WaitEnd::Interrupted;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return WaitEnd::Timeout;
+            }
+            if !state.settled {
+                // A stop from another thread wakes this wait only through `ApprovalState::wake_waits`.
+                let slice = left.min(Duration::from_secs(1));
+                let woken = self.condvar.wait_timeout(state, slice);
+                state = woken.unwrap_or_else(PoisonError::into_inner).0;
+            }
+            if state.settled {
+                return WaitEnd::Set;
+            }
+        }
+    }
+}
+
+/// `_cancel_cause` for a stop: why the turn ended, in the fixed words of whoever stopped it.
+fn stop_cause(ctx: &ApprovalContext) -> String {
+    let reason = ctx.interrupt.reason().filter(|reason| !reason.is_empty());
+    reason.unwrap_or_else(|| "turn interrupted".to_owned())
 }
 
 /// The commands that one profile always allows.
@@ -666,9 +729,9 @@ impl ApprovalState {
         if count < thresh_usize {
             return String::new();
         }
-        warn!(
-            session_key,
-            count, threshold, "Smart-approval circuit breaker tripped"
+        warn!(target: "approval.gate",
+            "Smart-approval circuit breaker tripped for session {session_key}: {count} consecutive denials \
+             (threshold {threshold})"
         );
         format!(
             " CIRCUIT BREAKER: {count} consecutive commands were blocked by the security reviewer. STOP attempting variations of this operation. Report the blocked operation to the user and either ask them to run it manually or use /approve."
@@ -868,63 +931,92 @@ impl ApprovalState {
         state.gateway_queues.values().map(Vec::len).sum()
     }
 
-    /// Blocking gateway approval round-trip with identical-request coalescing.
-    pub fn await_gateway_decision(
+    /// Wakes the waits of a chat, so that each of them looks at the stop of its turn at once.
+    pub(crate) fn wake_waits(&self, session_key: &str) {
+        let state = self.inner();
+        for entry in state.gateway_queues.get(session_key).into_iter().flatten() {
+            // A wait holds this lock from its look at the stop until it sleeps. Without the lock, the call could come in
+            // between and be lost.
+            let _between_looks = entry.state();
+            entry.condvar.notify_all();
+        }
+    }
+
+    /// Tells `observer` once how the wait for this request ends. False if nobody waits for it now, and then the
+    /// observer never runs.
+    pub fn observe_gateway_settle(
         &self,
         session_key: &str,
+        request_id: &str,
+        observer: SettleObserver,
+    ) -> bool {
+        let state = self.inner();
+        let Some(entry) = state.pending(session_key, request_id) else {
+            return false;
+        };
+        entry.state().observers.push(observer);
+        true
+    }
+
+    /// Puts a question into the queue of its chat. The same question can be open there already, and then it comes back as
+    /// the error: the search and the entry are one step, so that two equal questions never both ask the person.
+    fn enqueue(
+        &self,
+        session_key: &str,
+        request: &GatewayApprovalRequest,
+        digest: &str,
+        authority: &PromptAuthority,
+    ) -> Result<Arc<GatewayEntry>, Arc<GatewayEntry>> {
+        let mut state = self.inner();
+        let queue = state
+            .gateway_queues
+            .entry(session_key.to_owned())
+            .or_default();
+        let leader = queue.iter().find(|entry| {
+            entry.identity == digest
+                && entry.data.pattern_keys == request.pattern_keys
+                && same_answerers(&entry.authority, authority)
+        });
+        if let Some(leader) = leader {
+            return Err(Arc::clone(leader));
+        }
+        let entry = GatewayEntry::new(request.clone(), digest.to_owned(), authority.clone());
+        let entry = Arc::new(entry);
+        queue.push(Arc::clone(&entry));
+        Ok(entry)
+    }
+
+    /// Blocking gateway approval round-trip with identical-request coalescing. It ends at once when the turn of `ctx`
+    /// stops, and then the action does not run.
+    pub fn await_gateway_decision(
+        &self,
+        ctx: &ApprovalContext,
         notify_cb: &GatewayNotifyCb,
         mut request: GatewayApprovalRequest,
         identity_text: &str,
         authority: &PromptAuthority,
         timeout_s: u64,
     ) -> GatewayDecision {
+        let session_key = ctx.session_key.as_str();
         if request.request_id.is_empty() {
             request.request_id = Uuid::new_v4().simple().to_string();
         }
         request.timeout_s = timeout_s;
         let digest = identity_digest(identity_text);
-        let keys = request.pattern_keys.clone();
 
         let entry = loop {
-            let leader = {
-                let mut state = self.inner();
-                let existing = state
-                    .gateway_queues
-                    .get(session_key)
-                    .and_then(|q| {
-                        q.iter().find(|e| {
-                            e.identity == digest
-                                && e.data.pattern_keys == keys
-                                && same_answerers(&e.authority, authority)
-                        })
-                    })
-                    .cloned();
-                if let Some(l) = existing {
-                    Some(l)
-                } else {
-                    let created = Arc::new(GatewayEntry::new(
-                        request.clone(),
-                        digest.clone(),
-                        authority.clone(),
-                    ));
-                    state
-                        .gateway_queues
-                        .entry(session_key.to_owned())
-                        .or_default()
-                        .push(Arc::clone(&created));
-                    break created;
+            match self.enqueue(session_key, &request, &digest, authority) {
+                Ok(entry) => break entry,
+                Err(leader) => {
+                    if let Some(adopted) = wait_on_coalesced_leader(&leader, ctx) {
+                        return adopted;
+                    }
                 }
-            };
-
-            if let Some(leader_entry) = leader
-                && let Some(adopted) = wait_on_coalesced_leader(&leader_entry)
-            {
-                return adopted;
             }
         };
 
         if let Err(err) = notify_cb(entry.data.clone()) {
-            warn!(session_key, error = %err, "Gateway approval notify failed");
+            warn!(target: "approval.gate", "Gateway approval notify failed: {err}");
             self.drop_gateway_entry(session_key, &entry, DropMode::NotifyFailed);
             return GatewayDecision {
                 resolved: false,
@@ -935,41 +1027,47 @@ impl ApprovalState {
                 coalesced: false,
             };
         }
-        info!(
-            request_id = %entry.data.request_id,
-            session_key,
-            "Approval prompt handed to gateway notifier"
+        let request_id = &entry.data.request_id;
+        let surface = if ctx.platform == "cli" {
+            "cli"
+        } else {
+            "gateway"
+        };
+        info!(target: "approval.gate",
+            "Approval prompt handed to gateway notifier (request_id={request_id}, session={session_key}, \
+             surface={surface})"
         );
 
-        let deadline = Instant::now() + Duration::from_secs(timeout_s);
-        let timed_out = {
-            let mut es = entry.state();
-            while !es.settled {
-                let now = Instant::now();
-                if now >= deadline {
-                    break;
-                }
-                let wait_dur = (deadline - now).min(Duration::from_secs(1));
-                let (next_es, _) = entry
-                    .condvar
-                    .wait_timeout(es, wait_dur)
-                    .unwrap_or_else(PoisonError::into_inner);
-                es = next_es;
-            }
-            !es.settled
+        let end = entry.wait(ctx, timeout_s);
+        if end == WaitEnd::Interrupted {
+            info!(target: "approval.gate",
+                "Approval wait interrupted — returning deny for session {session_key}"
+            );
+            // The others who wait for the same answer learn the cause, not a refusal that nobody gave.
+            entry.settle(|state| state.cancelled = Some(stop_cause(ctx)));
+        }
+        let mode = match end {
+            WaitEnd::Set => DropMode::Settled,
+            WaitEnd::Interrupted => DropMode::Interrupted,
+            WaitEnd::Timeout => DropMode::Timeout,
         };
-
-        let drop_mode = if timed_out {
-            DropMode::Timeout
-        } else {
-            DropMode::Settled
-        };
-        let (choice, reason, cancelled) = self.drop_gateway_entry(session_key, &entry, drop_mode);
-        let resolved = !timed_out || choice.is_some();
+        let (mut choice, reason, cancelled) = self.drop_gateway_entry(session_key, &entry, mode);
         // A request that was withdrawn after the time was over still counts as one without an answer in time.
-        let cancelled = (!timed_out && choice.is_none()).then(|| {
-            cancelled.unwrap_or_else(|| "the turn ended before the prompt was answered".to_owned())
-        });
+        let cancelled = match end {
+            WaitEnd::Interrupted => cancelled,
+            WaitEnd::Set if choice.is_none() => cancelled.or_else(|| Some(TURN_ENDED.to_owned())),
+            _ => None,
+        };
+        if end == WaitEnd::Interrupted {
+            choice = Some("deny".to_owned());
+        }
+        let resolved = end != WaitEnd::Timeout || choice.is_some();
+        info!(target: "approval.gate",
+            "Approval wait ended (state={}, resolved={}, choice={}, request_id={request_id}, session={session_key})",
+            end.as_str(),
+            if resolved { "True" } else { "False" },
+            choice.as_deref().unwrap_or("None"),
+        );
         GatewayDecision {
             resolved,
             choice,
@@ -1006,66 +1104,70 @@ impl ApprovalState {
                     es.settled = true;
                     entry.condvar.notify_all();
                 }
-                DropMode::Settled => {}
+                DropMode::Settled | DropMode::Interrupted => {}
             }
         }
-        (es.result.clone(), es.reason.clone(), es.cancelled.clone())
+        let outcome = (es.result.clone(), es.reason.clone(), es.cancelled.clone());
+        let observers = std::mem::take(&mut es.observers);
+        // An observer may ask this state about the chat, so no lock may stay.
+        drop(es);
+        drop(state);
+        let how = match (mode, &outcome.0) {
+            (DropMode::Settled | DropMode::Timeout, Some(_)) => "resolved",
+            (DropMode::Settled, None) => "session_closed",
+            (DropMode::Timeout, None) => "timeout",
+            (DropMode::Interrupted, _) => "interrupted",
+            (DropMode::NotifyFailed, _) => "notify_failed",
+        };
+        for observer in observers {
+            observer(how);
+        }
+        outcome
     }
 }
 
 #[derive(Clone, Copy)]
 enum DropMode {
     Settled,
+    Interrupted,
     Timeout,
     NotifyFailed,
 }
 
-fn wait_on_coalesced_leader(leader: &Arc<GatewayEntry>) -> Option<GatewayDecision> {
-    let deadline = Instant::now() + Duration::from_secs(leader.data.timeout_s);
-    let mut es = leader.state();
-    while !es.settled {
-        let now = Instant::now();
-        if now >= deadline {
-            return Some(GatewayDecision {
-                resolved: false,
-                choice: None,
-                reason: None,
-                cancelled: None,
-                notify_failed: false,
-                coalesced: true,
-            });
+/// Takes the answer to a question that is already open, in place of the same question again. Nothing if the answer was
+/// for one time only: it covers the first action, and this one needs its own question.
+fn wait_on_coalesced_leader(
+    leader: &Arc<GatewayEntry>,
+    ctx: &ApprovalContext,
+) -> Option<GatewayDecision> {
+    let mut end = leader.wait(ctx, leader.data.timeout_s);
+    let answer = leader.state();
+    let withdrawn = || {
+        let cause = answer.cancelled.clone();
+        cause.unwrap_or_else(|| TURN_ENDED.to_owned())
+    };
+    if end == WaitEnd::Set && answer.result.is_none() && answer.expired {
+        end = WaitEnd::Timeout;
+    }
+    let (resolved, choice, cancelled) = match end {
+        // Only this wait ends. The one before it has its own stop.
+        WaitEnd::Interrupted => {
+            info!(target: "approval.gate",
+                "Coalesced approval wait interrupted — returning deny for session {}", ctx.session_key
+            );
+            (true, Some("deny".to_owned()), Some(stop_cause(ctx)))
         }
-        let wait_dur = (deadline - now).min(Duration::from_secs(1));
-        let (next_es, _) = leader
-            .condvar
-            .wait_timeout(es, wait_dur)
-            .unwrap_or_else(PoisonError::into_inner);
-        es = next_es;
-    }
-    if es.result.is_none() && es.expired {
-        return Some(GatewayDecision {
-            resolved: false,
-            choice: None,
-            reason: None,
-            cancelled: None,
-            notify_failed: false,
-            coalesced: true,
-        });
-    }
-    if es.result.as_deref() == Some("once") {
-        // Single-use consent covers only the leader's execution; followers re-prompt.
-        return None;
-    }
-    let resolved = es.result.is_some();
-    let cancelled = (!resolved).then(|| {
-        es.cancelled
-            .clone()
-            .unwrap_or_else(|| "the turn ended before the prompt was answered".to_owned())
-    });
+        WaitEnd::Timeout => (false, None, None),
+        WaitEnd::Set => match answer.result.clone() {
+            Some(choice) if choice == "once" => return None,
+            Some(choice) => (true, Some(choice), None),
+            None => (false, None, Some(withdrawn())),
+        },
+    };
     Some(GatewayDecision {
         resolved,
-        choice: es.result.clone(),
-        reason: es.reason.clone(),
+        choice,
+        reason: answer.reason.clone(),
         cancelled,
         notify_failed: false,
         coalesced: true,
@@ -1182,12 +1284,16 @@ pub fn should_skip_container_guards(env_type: &str, has_host_access: bool) -> bo
     matches!(env_type, "modal" | "daytona" | "vercel_sandbox")
 }
 
-fn deny_rules_for(config: &ApprovalConfig) -> DenyRules<'_> {
+pub(crate) fn deny_rules_for(config: &ApprovalConfig) -> DenyRules<'_> {
     if config.deny_unverifiable {
         DenyRules::Unverifiable
     } else {
         DenyRules::Patterns(&config.deny)
     }
+}
+
+fn start_of(text: &str, count: usize) -> String {
+    text.chars().take(count).collect()
 }
 
 fn user_deny_block(
@@ -1196,7 +1302,7 @@ fn user_deny_block(
     env: &DetectionEnv,
 ) -> Option<ApprovalDecision> {
     let pattern = match_user_deny_rule(command, deny_rules_for(config), env)?;
-    warn!(pattern, "User deny rule blocked command");
+    warn!(target: "approval.gate", "User deny rule {} blocked command: {}", str_repr(pattern.as_str()), start_of(command, 200));
     Some(ApprovalDecision::from_floor_block(user_deny_block_result(
         &pattern,
     )))
@@ -1212,7 +1318,7 @@ fn floor_block(
     let (is_hardline, hardline_desc) = detect_hardline_command(command, env);
     if is_hardline {
         let desc = hardline_desc.as_deref().unwrap_or("hardline command");
-        warn!(desc, "Hardline block");
+        warn!(target: "approval.gate", "Hardline block: {desc} (command: {})", start_of(command, 200));
         return Some(ApprovalDecision::from_floor_block(hardline_block_result(
             desc,
             command,
@@ -1220,7 +1326,7 @@ fn floor_block(
         )));
     }
     if let Some(runtime_target) = env.runtime_protection.command_deletes_runtime(command) {
-        warn!(runtime_target, "Runtime self-delete block");
+        warn!(target: "approval.gate", "Runtime self-delete block: {runtime_target} (command: {})", start_of(command, 200));
         let desc = format!("recursive/any delete of {runtime_target}");
         return Some(ApprovalDecision::from_floor_block(hardline_block_result(
             &desc,
@@ -1232,7 +1338,7 @@ fn floor_block(
         let (is_sudo, sudo_desc) = check_sudo_stdin_guard(command, env);
         if is_sudo {
             let desc = sudo_desc.unwrap_or("sudo password guessing via stdin");
-            warn!(desc, "Sudo stdin guard block");
+            warn!(target: "approval.gate", "Sudo stdin guard block: {desc} (command: {})", start_of(command, 200));
             return Some(ApprovalDecision::from_floor_block(sudo_stdin_block_result(
                 desc,
             )));
@@ -1477,7 +1583,9 @@ fn ask_human(
     smart: bool,
 ) -> ApprovalDecision {
     if let Some(ref fork) = params.ctx.detached_fork_origin {
-        warn!(fork, pattern_key, "approval denied in detached fork");
+        warn!(target: "approval.gate",
+            "approval: {} denied in detached fork {fork} (pattern: {pattern_key})", flavor.noun()
+        );
         let msg = format!("{FORK_DENIED_PREFIX}{description}{FORK_DENIED_SUFFIX}");
         return ApprovalDecision::denied(
             msg,
@@ -1504,7 +1612,9 @@ fn ask_human(
         match verdict {
             SmartVerdict::Approve => {
                 params.state.reset_denials(&params.ctx.session_key);
-                debug!(description, "Smart approval: auto-approved");
+                debug!(target: "approval.gate",
+                    "Smart approval: auto-approved '{}' ({description})", start_of(command, 60)
+                );
                 return ApprovalDecision {
                     approved: true,
                     smart_approved: true,
@@ -1545,9 +1655,10 @@ fn ask_human(
     let grant = |raw_choice: &str| -> ApprovalDecision {
         let canonical = canonical_approval_choice(raw_choice);
         if !CONSENT_ANSWERS.contains(&canonical.as_str()) {
-            warn!(
-                choice = canonical,
-                pattern_key, "refusing unrecognized approval answer"
+            warn!(target: "approval.gate",
+                "approval: refusing unrecognized approval answer {} (pattern_key={pattern_key}, session={}); \
+                 only always/once/session count as consent",
+                str_repr(canonical.as_str()), params.ctx.session_key
             );
             return ApprovalDecision::denied(
                 UNRECOGNIZED_ANSWER.to_owned(),
@@ -1564,16 +1675,25 @@ fn ask_human(
                 .state
                 .persist_choice(params.ctx, &canonical, pattern_keys);
         }
+        let user_choice = Some(match canonical.as_str() {
+            "session" if !one_shot => ApprovalScope::Session,
+            "always" if !one_shot => ApprovalScope::Always,
+            _ => ApprovalScope::Once,
+        });
         if flavor.user_approved_flag() {
             params.state.reset_denials(&params.ctx.session_key);
             ApprovalDecision {
                 approved: true,
                 user_approved: true,
                 description: Some(description.to_owned()),
+                user_choice,
                 ..ApprovalDecision::default()
             }
         } else {
-            ApprovalDecision::approved()
+            ApprovalDecision {
+                user_choice,
+                ..ApprovalDecision::approved()
+            }
         }
     };
 
@@ -1622,7 +1742,7 @@ fn ask_human(
                 approvers_only: params.config.approvers_only,
             };
             let decision = params.state.await_gateway_decision(
-                &params.ctx.session_key,
+                params.ctx,
                 &cb,
                 req,
                 command,

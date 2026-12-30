@@ -379,7 +379,7 @@ fn a_card_takes_the_answer_only_of_who_may_give_it() {
         let waiter = scope.spawn(|| {
             let shown: GatewayNotifyCb = Arc::new(|_| Ok(()));
             state.await_gateway_decision(
-                "group-chat",
+                &ApprovalContext::gateway("group-chat", "telegram"),
                 &shown,
                 request,
                 "rm -rf build",

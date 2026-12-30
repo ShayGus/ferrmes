@@ -3,7 +3,7 @@
 //! Ported from Hermes Agent v1.0.8 `gateway/approval_actor.py` and `gateway/slash_access.py`
 //! (MIT, see `test-kit/HERMES-LICENSE`).
 
-use std::{collections::BTreeSet, fmt, sync::Arc};
+use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use ferrmes_redact::python::is_space;
 use ferrmes_yaml::Yaml;
@@ -141,6 +141,15 @@ pub enum AnswerPolicy<'a> {
     Chat(&'a SlashAccessPolicy),
 }
 
+impl AnswerPolicy<'_> {
+    fn for_chat_type(&self, chat_type: &str) -> Cow<'_, SlashAccessPolicy> {
+        match self {
+            Self::Extra(extra) => Cow::Owned(SlashAccessPolicy::for_chat_type(extra, chat_type)),
+            Self::Chat(policy) => Cow::Borrowed(policy),
+        }
+    }
+}
+
 /// The person in a chat who answers a request.
 #[derive(Clone, Copy, Debug)]
 pub struct Answerer<'a> {
@@ -153,34 +162,72 @@ pub struct Answerer<'a> {
 /// Whether this person may give the answer `choice` to the request with this authority.
 #[must_use]
 pub fn may_answer(authority: &PromptAuthority, answerer: &Answerer<'_>, choice: &str) -> bool {
-    let actor = answerer.actor_id.trim_matches(is_space);
-    let from_extra;
-    let policy = match answerer.policy {
-        AnswerPolicy::Extra(extra) => {
-            from_extra = SlashAccessPolicy::for_chat_type(extra, &authority.chat_type);
-            &from_extra
+    refusal(authority, answerer, choice).is_none()
+}
+
+/// Which rule keeps a person from answering a request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum AnswerRefusal {
+    /// Only an admin or a person on the list may answer.
+    NotListed,
+    /// The chat lets only admins run the command that gives this answer.
+    AdminOnly(&'static str),
+    /// Only the person with this name asked for the action.
+    NotRequester(String),
+}
+
+impl AnswerRefusal {
+    pub(crate) fn text(&self) -> String {
+        match self {
+            Self::NotListed => {
+                "Only an admin or a listed approver can answer this approval.".to_owned()
+            }
+            Self::AdminOnly(command) => format!("⛔ /{command} is admin-only here."),
+            Self::NotRequester(name) => format!("Only {name} can answer this approval."),
         }
-        AnswerPolicy::Chat(policy) => policy,
-    };
+    }
+}
+
+/// `_refusal`: nothing if this person may answer.
+pub(crate) fn refusal(
+    authority: &PromptAuthority,
+    answerer: &Answerer<'_>,
+    choice: &str,
+) -> Option<AnswerRefusal> {
+    let actor = answerer.actor_id.trim_matches(is_space);
+    let policy = answerer.policy.for_chat_type(&authority.chat_type);
     let is_listed = |id: &str| authority.approvers.iter().any(|approver| approver == id);
     let is_approver =
         !actor.is_empty() && (is_listed(actor) || policy.admin_user_ids.contains(actor));
     if authority.approvers_only {
         // The person who asked is not an approver here, and `*` names nobody. Everyone who was let in may still refuse.
-        return if choice == "deny" && answerer.admitted {
+        let may_answer = if choice == "deny" && answerer.admitted {
             !actor.is_empty()
         } else {
             is_approver && !is_listed("*")
         };
+        return (!may_answer).then_some(AnswerRefusal::NotListed);
     }
     if is_listed("*") {
         let command = if choice == "deny" { "deny" } else { "approve" };
         if policy.enabled && !policy.can_run(actor, command) {
-            return false;
+            return Some(AnswerRefusal::AdminOnly(command));
         }
         if answerer.admitted {
-            return true;
+            return None;
         }
     }
-    is_approver || (!actor.is_empty() && actor == authority.requester_id)
+    if is_approver || (!actor.is_empty() && actor == authority.requester_id) {
+        return None;
+    }
+    let names = [&authority.requester_name, &authority.requester_id];
+    let name = names.into_iter().find(|name| !name.is_empty());
+    Some(name.map_or(AnswerRefusal::NotListed, |name| {
+        AnswerRefusal::NotRequester(name.clone())
+    }))
+}
+
+/// Whether this person may change the settings of the whole chat or profile. A setting that names no admin limits nobody.
+pub(crate) fn is_admin(person: &Answerer<'_>) -> bool {
+    person.policy.for_chat_type("").is_admin(person.actor_id)
 }
