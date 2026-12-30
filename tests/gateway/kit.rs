@@ -96,8 +96,18 @@ struct Script {
     replies: Arc<Mutex<VecDeque<Reply>>>,
     requests: Arc<Mutex<Vec<Value>>>,
     go_on: Arc<Notify>,
-    /// The server has an error for each request that wants no stream.
-    has_only_streams: bool,
+    /// The replies to requests that want no stream, if they have their own. After the last one, the server has an error.
+    whole: Option<Arc<Mutex<VecDeque<Reply>>>>,
+}
+
+impl Script {
+    fn next_reply(&self, wants_stream: bool) -> Option<Reply> {
+        if let Some(whole) = self.whole.as_ref().filter(|_| !wants_stream) {
+            return whole.lock().unwrap().pop_front();
+        }
+        let reply = self.replies.lock().unwrap().pop_front();
+        Some(reply.expect("the model gets more requests than the test wants"))
+    }
 }
 
 /// A model server that gives the replies of a script and keeps all requests.
@@ -108,23 +118,29 @@ pub struct Model {
 
 impl Model {
     pub async fn start(replies: impl IntoIterator<Item = Reply>) -> Self {
-        Self::start_with(replies, false).await
+        Self::start_with(replies, None).await
     }
 
     /// Starts a server that gives its replies only to requests that want a stream, as the one in
-    /// `test-kit/gateway_oracle.py`.
-    pub async fn start_for_streams(replies: impl IntoIterator<Item = Reply>) -> Self {
-        Self::start_with(replies, true).await
+    /// `test-kit/gateway_oracle.py`. The other requests get those in `whole`.
+    pub async fn start_for_streams(
+        replies: impl IntoIterator<Item = Reply>,
+        whole: impl IntoIterator<Item = Reply>,
+    ) -> Self {
+        Self::start_with(replies, Some(whole.into_iter().collect())).await
     }
 
-    async fn start_with(replies: impl IntoIterator<Item = Reply>, has_only_streams: bool) -> Self {
+    async fn start_with(
+        replies: impl IntoIterator<Item = Reply>,
+        whole: Option<VecDeque<Reply>>,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
         let script = Script {
             replies: Arc::new(Mutex::new(replies.into_iter().collect())),
             requests: Arc::default(),
             go_on: Arc::default(),
-            has_only_streams,
+            whole: whole.map(|whole| Arc::new(Mutex::new(whole))),
         };
         let router = Router::new()
             .route("/v1/chat/completions", post(answer))
@@ -174,16 +190,13 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
         requests.push(request);
         requests.len()
     };
-    if script.has_only_streams && !wants_stream {
+    let Some(reply) = script.next_reply(wants_stream) else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-    }
-    let reply = script.replies.lock().unwrap().pop_front();
+    };
     let delta = |delta: &Value| chunk(json!({"choices": [{"index": 0, "delta": delta}]}));
     let part = |text: &str| delta(&json!({"content": text}));
     let mut status = StatusCode::OK;
-    let (parts, end): (Vec<String>, _) = match reply
-        .expect("the model gets more requests than the test wants")
-    {
+    let (parts, end): (Vec<String>, _) = match reply {
         Reply::Raw(other, body, end) => {
             status = other;
             (vec![body], end)
@@ -259,7 +272,12 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
     } else {
         Body::from_stream(parts)
     };
-    (status, [(header::CONTENT_TYPE, "text/event-stream")], body).into_response()
+    let kind = if wants_stream {
+        "text/event-stream"
+    } else {
+        "application/json"
+    };
+    (status, [(header::CONTENT_TYPE, kind)], body).into_response()
 }
 
 /// The answer to request `number`, as a whole.

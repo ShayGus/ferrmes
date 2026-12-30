@@ -1212,7 +1212,7 @@ impl Session {
         if let Some(limit) = self.is_out_of_requests().filter(|_| is_request) {
             return ControlFlow::Break(self.sum_up(limit, llm, route).await);
         }
-        match now {
+        let next = match now {
             Step::Ask | Step::RunTools if self.gets_no_stream() => {
                 self.ask_for_the_whole_answer(llm, route).await
             }
@@ -1230,7 +1230,9 @@ impl Session {
                     turn.network_is(is_reachable, &address, place, route, Instant::now())
                 })
             }
-        }
+        };
+        self.save_usage(route).await;
+        next
     }
 
     /// Changes the running turn. `None` if no turn runs.
@@ -1430,9 +1432,7 @@ impl Session {
                 continue;
             }
             self.save_anchor(&answered, route).await;
-            let next = self.add_answer(answered, &Sent { route, at, size });
-            self.save_usage(route).await;
-            return next;
+            return self.add_answer(answered, &Sent { route, at, size });
         }
     }
 

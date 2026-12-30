@@ -1135,9 +1135,12 @@ async fn the_log_has_the_lines_of_hermes() {
 
 /// The model server of a case.
 pub async fn model_of(case: &Value) -> Model {
+    let status_of = |reply: &Value| {
+        let status = u16::try_from(reply["status"].as_u64().unwrap_or(200)).unwrap();
+        StatusCode::from_u16(status).unwrap()
+    };
     let mut replies = Vec::new();
     for reply in case["replies"].as_array().unwrap() {
-        let status = u16::try_from(reply["status"].as_u64().unwrap_or(200)).unwrap();
         let end = if reply["breaks"] == true {
             End::Reset
         } else if reply["holds"] == true {
@@ -1147,19 +1150,24 @@ pub async fn model_of(case: &Value) -> Model {
         };
         let times = usize::try_from(reply["times"].as_u64().unwrap_or(1)).unwrap();
         replies.extend(vec![
-            (status, as_str(&reply["body"]).to_owned(), end);
+            (
+                status_of(reply),
+                as_str(&reply["body"]).to_owned(),
+                end
+            );
             times
         ]);
     }
     // The server gives the last one again and again.
     let last = replies.last().unwrap().clone();
     let replies = replies.into_iter().chain(vec![last; 10]);
-    Model::start_for_streams(
-        replies.map(|(status, body, end)| {
-            Reply::Raw(StatusCode::from_u16(status).unwrap(), body, end)
-        }),
-    )
-    .await
+    let whole = case.get("whole").and_then(Value::as_array);
+    let whole = whole.into_iter().flatten().map(|reply| {
+        let body = as_str(&reply["body"]).to_owned();
+        Reply::Raw(status_of(reply), body, End::Closed)
+    });
+    let replies = replies.map(|(status, body, end)| Reply::Raw(status, body, end));
+    Model::start_for_streams(replies, whole).await
 }
 
 /// Returns what the log has, and whether the last write of the state took two seconds.
