@@ -136,7 +136,7 @@ impl Agent {
 /// Hermes's per-home scratch folder (`<home>/cache/scratch`), created best-effort.
 pub(super) fn scratch_dir(home: &Path) -> PathBuf {
     let dir = home.join("cache").join("scratch");
-    let _ = std::fs::create_dir_all(&dir);
+    drop(std::fs::create_dir_all(&dir));
     dir
 }
 

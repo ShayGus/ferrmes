@@ -193,6 +193,26 @@ async fn summary_request_at_round_limit_omits_reasoning_field() {
     }
 }
 
+async fn submit_and_wait(client: &mut Client, params: Value) {
+    let _ = client.call("prompt.submit", params).await;
+    loop {
+        if client.event().await["type"] == "message.complete" {
+            break;
+        }
+    }
+}
+
+fn last_user_message(model: &Model) -> String {
+    model.requests().last().unwrap()["messages"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()["content"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
 /// A saved chat from `tui` or `gui` (which Hermes maps to platform `desktop`) keeps its platform after a
 /// gateway restart and does not inject a "different interface: cli" surface-switch note; sending an explicit
 /// `surface: "cli"` on a `tui`/`desktop` chat injects the Hermes surface-switch note.
@@ -228,18 +248,11 @@ async fn tui_and_gui_chats_keep_their_platform_after_restart() {
             )
             .await;
         let chat = as_str(&made["result"]["session_id"]).to_owned();
-        let _ = client
-            .call(
-                "prompt.submit",
-                json!({"session_id": chat, "input_id": "1", "text": "One?"}),
-            )
-            .await;
-        loop {
-            let event = client.event().await;
-            if event["type"] == "message.complete" {
-                break;
-            }
-        }
+        submit_and_wait(
+            &mut client,
+            json!({"session_id": chat, "input_id": "1", "text": "One?"}),
+        )
+        .await;
         gateway.send_signal(Signal::INT);
         gateway.wait().await;
         // Rewrite the saved session row and deduplicated system prompt as Hermes v1.0.8 writes them:
@@ -263,53 +276,24 @@ async fn tui_and_gui_chats_keep_their_platform_after_restart() {
         let _ = client
             .call("session.resume", json!({"session_id": chat}))
             .await;
-        let _ = client
-            .call(
-                "prompt.submit",
-                json!({"session_id": chat, "input_id": "2", "text": "Two?"}),
-            )
-            .await;
-        loop {
-            let event = client.event().await;
-            if event["type"] == "message.complete" {
-                break;
-            }
-        }
-        let requests = model.requests();
-        let second_user = requests.last().unwrap()["messages"]
-            .as_array()
-            .unwrap()
-            .last()
-            .unwrap()["content"]
-            .as_str()
-            .unwrap()
-            .to_owned();
+        submit_and_wait(
+            &mut client,
+            json!({"session_id": chat, "input_id": "2", "text": "Two?"}),
+        )
+        .await;
+        let second_user = last_user_message(&model);
         assert_eq!(
             second_user, "Two?",
             "{created_source}->{platform}: unexpected surface-switch note: {second_user}"
         );
-        let _ = client
-            .call(
-                "prompt.submit",
-                json!({"session_id": chat, "input_id": "3", "text": "Three?", "surface": "cli"}),
-            )
-            .await;
-        loop {
-            let event = client.event().await;
-            if event["type"] == "message.complete" {
-                break;
-            }
-        }
+        submit_and_wait(
+            &mut client,
+            json!({"session_id": chat, "input_id": "3", "text": "Three?", "surface": "cli"}),
+        )
+        .await;
         gateway.send_signal(Signal::INT);
         gateway.wait().await;
-        let requests = model.requests();
-        let third_user = requests.last().unwrap()["messages"]
-            .as_array()
-            .unwrap()
-            .last()
-            .unwrap()["content"]
-            .as_str()
-            .unwrap();
+        let third_user = last_user_message(&model);
         assert!(
             third_user.contains("different interface: cli"),
             "{created_source}->{platform}: expected cli surface-switch note, got: {third_user}"

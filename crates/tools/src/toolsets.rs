@@ -1765,6 +1765,7 @@ impl ToolsetsRefusal {
     }
 
     /// The truncated reason text without the outer JSON-RPC wrapper.
+    #[must_use]
     pub fn detail(&self) -> &str {
         &self.detail
     }

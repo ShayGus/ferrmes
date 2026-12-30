@@ -200,7 +200,10 @@ fn scan_plugin_dirs(root: &Path, depth: u8, out: &mut BTreeSet<String>) {
                 continue;
             };
             found_manifest = true;
-            let parsed = if file_name.ends_with(".json") {
+            let parsed = if Path::new(file_name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+            {
                 serde_json::from_str::<Value>(&text).ok()
             } else {
                 ferrmes_yaml::safe_load(&text).ok().map(|y| y.to_json())

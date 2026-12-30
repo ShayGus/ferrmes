@@ -207,7 +207,7 @@ impl Session {
         let sender = self.state().questions.sudo_requests.remove(request_id);
         match sender {
             Some(tx) => {
-                let _ = tx.send(value);
+                drop(tx.send(value));
                 true
             }
             None => false,
