@@ -1,23 +1,17 @@
 //! Tests for approval modes (manual/smart/off), YOLO, smart comment stripping, denial breaker,
-//! display redaction (including lone surrogates), file safety, write approval, and threat patterns.
+//! display redaction (including lone surrogates), and threat patterns.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use ferrmes_approval::{
     ApprovalChoice, ApprovalConfig, ApprovalContext, ApprovalMode, ApprovalPrompter, ApprovalState,
-    BinaryApprovalMode, DetectionEnv, FileSafetyConfig, GuardParams, OSASCRIPT_RISKY_DESCRIPTION,
-    OsFamily, PreApprovalEntry, PreApprovalScope, PromptRequest, SmartReviewRequest, SmartReviewer,
-    ThreatScope, UnattendedTurnOrigin, WriteGateContext, WriteOrigin, WriteSubsystem,
-    apply_launch_yolo, check_all_command_guards, check_approval_required_write,
-    check_protected_instruction_write, check_sensitive_path, discard_pending, evaluate_gate,
-    first_threat_message, format_approval_window, get_pending, get_read_block_error,
-    get_write_denied_error, is_write_approval_required, is_write_denied, list_pending,
-    mask_negated_forget, normalize_approval_mode_str, normalize_enabled_str, pending_count,
-    pending_path, preapproval_note, protected_instruction_reason, redact_approval_display,
-    restore_gateway_yolo, restore_session_yolo, scan_for_threats, skill_gist, stage_write,
-    strip_shell_comments, toggle_session_yolo, transfer_session_yolo, with_session_yolo,
-    write_approval_key,
+    BinaryApprovalMode, DetectionEnv, GuardParams, OSASCRIPT_RISKY_DESCRIPTION, PreApprovalEntry,
+    PreApprovalScope, PromptRequest, SmartReviewRequest, SmartReviewer, ThreatScope,
+    UnattendedTurnOrigin, apply_launch_yolo, check_all_command_guards, first_threat_message,
+    format_approval_window, mask_negated_forget, normalize_approval_mode_str, preapproval_note,
+    redact_approval_display, restore_gateway_yolo, restore_session_yolo, scan_for_threats,
+    strip_shell_comments, toggle_session_yolo, with_session_yolo,
 };
 
 struct FixedReviewer {
@@ -288,15 +282,10 @@ fn yolo_lifecycle_and_hardline_floor_precedence() {
     let mc = with_session_yolo(&state, None, "s1").unwrap();
     assert_eq!(mc.get("yolo_mode"), Some(&serde_json::Value::Bool(true)));
 
-    // Transfer on compression rotation moves live bypass.
-    transfer_session_yolo(&state, "s1", "s2");
-    assert!(!state.is_session_yolo_enabled("s1"));
-    assert!(state.is_session_yolo_enabled("s2"));
-
     // Restore in fresh state & launch seeding once per boundary.
     let fresh = ApprovalState::new(false);
-    assert!(restore_session_yolo(&fresh, "s2", true));
-    assert!(!restore_session_yolo(&fresh, "s2", true));
+    assert!(restore_session_yolo(&fresh, "s1", true));
+    assert!(!restore_session_yolo(&fresh, "s1", true));
     apply_launch_yolo(&fresh, "gw1");
     assert!(fresh.is_session_yolo_enabled("gw1"));
     fresh.disable_session_yolo("gw1");
@@ -307,7 +296,7 @@ fn yolo_lifecycle_and_hardline_floor_precedence() {
 
     // YOLO bypasses dangerous patterns (`rm -rf build`) but NEVER hardline (`rm -rf /`).
     let config = ApprovalConfig::default();
-    let ctx = ApprovalContext::interactive_cli("s2");
+    let ctx = ApprovalContext::interactive_cli("s1");
     let env = DetectionEnv::default();
     let params = GuardParams {
         state: &state,
@@ -402,264 +391,6 @@ fn unattended_turn_blocks_remote_vcs_writes() {
     );
     // Feature branch push stays allowed.
     assert!(check_all_command_guards("git push origin feat/ok", "local", false, &params).approved);
-}
-
-#[test]
-#[expect(clippy::too_many_lines, reason = "end-to-end file safety matrix")]
-fn file_safety_guards_sensitive_writes_protected_instructions_and_reads() {
-    use ferrmes_approval::detection::runtime_protection::RuntimeProtectionConfig;
-
-    let tmp = tempfile::tempdir().unwrap();
-    let home = tmp.path().join("home");
-    let hermes_home = home.join(".hermes");
-    let repo = tmp.path().join("repo");
-    std::fs::create_dir_all(home.join(".ssh")).unwrap();
-    std::fs::create_dir_all(&hermes_home).unwrap();
-    std::fs::create_dir_all(&repo).unwrap();
-
-    let cfg = FileSafetyConfig {
-        guard_homes: vec![home.clone()],
-        hermes_home: hermes_home.clone(),
-        hermes_root: hermes_home.clone(),
-        profile_homes: Vec::new(),
-        safe_write_roots: Vec::new(),
-        cwd: repo.clone(),
-        os_family: OsFamily::Linux,
-        protected_instruction_files: true,
-        protected_instruction_extra_patterns: vec!["*.rules".to_owned()],
-        runtime_protection: RuntimeProtectionConfig::default(),
-        this_computer_name: String::new(),
-        tool_home: None,
-    };
-
-    // Hard-denied credential & NT-namespace & pseudo-fs writes.
-    assert!(is_write_denied(
-        &home.join(".ssh/authorized_keys").to_string_lossy(),
-        &cfg
-    ));
-    assert!(is_write_denied(
-        &home.join(".netrc").to_string_lossy(),
-        &cfg
-    ));
-    assert!(is_write_denied(
-        &hermes_home.join(".env").to_string_lossy(),
-        &cfg
-    ));
-    assert!(is_write_denied(r"\??\UNC\evil.test\share\x", &cfg));
-    assert!(is_write_denied("/proc/self/mem", &cfg));
-    assert!(!is_write_denied("/dev/shm/scratch", &cfg));
-    assert!(get_write_denied_error("/etc/sudoers", "Write", false, &cfg).is_some());
-
-    // ~/.ssh/config and ~/.bashrc are approval-gated, NOT hard-denied.
-    let ssh_cfg_path = home.join(".ssh/config").to_string_lossy().into_owned();
-    let bashrc_path = home.join(".bashrc").to_string_lossy().into_owned();
-    assert!(!is_write_denied(&ssh_cfg_path, &cfg));
-    assert!(is_write_approval_required(&ssh_cfg_path, &cfg));
-    assert_eq!(
-        write_approval_key(&ssh_cfg_path, &cfg),
-        Some("ssh_config_write")
-    );
-    assert_eq!(
-        write_approval_key(&bashrc_path, &cfg),
-        Some("shell_rc_write")
-    );
-
-    // check_sensitive_path blocks /etc and ~/.hermes/config.yaml.
-    assert!(check_sensitive_path("/etc/hosts", &cfg).is_some());
-    assert!(
-        check_sensitive_path(&hermes_home.join("config.yaml").to_string_lossy(), &cfg).is_some()
-    );
-    assert!(check_sensitive_path(&repo.join("src/main.rs").to_string_lossy(), &cfg).is_none());
-
-    // Protected instruction files (incl. APFS long-s fold `AGENTſ.md` and project `.hermes/`).
-    assert!(
-        protected_instruction_reason(&repo.join("AGENTS.md").to_string_lossy(), &cfg).is_some()
-    );
-    assert!(
-        protected_instruction_reason(&repo.join("AGENT\u{017f}.md").to_string_lossy(), &cfg)
-            .is_some()
-    );
-    assert!(
-        protected_instruction_reason(&repo.join(".hermes/config.yaml").to_string_lossy(), &cfg)
-            .is_some()
-    );
-    assert!(
-        protected_instruction_reason(&repo.join("custom.rules").to_string_lossy(), &cfg).is_some()
-    );
-    // Direct files inside the active ~/.hermes are exempt from the `.hermes` dir rule, but SOUL.md is STILL protected!
-    assert!(
-        protected_instruction_reason(&hermes_home.join("SOUL.md").to_string_lossy(), &cfg)
-            .is_some()
-    );
-    assert!(
-        protected_instruction_reason(&hermes_home.join("MEMORY.md").to_string_lossy(), &cfg)
-            .is_none()
-    );
-
-    // Protected instruction gate NEVER bypasses under YOLO and fails closed with no human.
-    let yolo_state = ApprovalState::new(true);
-    let acfg = ApprovalConfig {
-        mode: ApprovalMode::Off,
-        ..ApprovalConfig::default()
-    };
-    let ctx = ApprovalContext::interactive_cli("p1");
-    let env = DetectionEnv::default();
-    let no_human_params = GuardParams {
-        state: &yolo_state,
-        config: &acfg,
-        ctx: &ctx,
-        env: &env,
-        prompter: None,
-        smart_reviewer: None,
-        blocked_scripts_hermes_home: None,
-    };
-    let agents_path = repo.join("AGENTS.md").to_string_lossy().into_owned();
-    assert!(check_protected_instruction_write(&[&agents_path], &cfg, &no_human_params).is_some());
-
-    // With prompter approving once -> succeeds, but offers no session/always scope.
-    let cap = Arc::new(Mutex::new(Vec::new()));
-    let yes_prompter = FixedPrompter {
-        choice: ApprovalChoice::Once,
-        captured: Arc::clone(&cap),
-    };
-    let yes_params = GuardParams {
-        prompter: Some(&yes_prompter),
-        ..no_human_params
-    };
-    assert!(check_protected_instruction_write(&[&agents_path], &cfg, &yes_params).is_none());
-    assert!(!cap.lock().unwrap()[0].allow_session && !cap.lock().unwrap()[0].allow_permanent);
-
-    // Approval-required write (~/.ssh/config) honors routine gate (distinct key from shell_rc_write).
-    let normal_state = ApprovalState::new(false);
-    let manual_cfg = ApprovalConfig {
-        mode: ApprovalMode::Manual,
-        ..ApprovalConfig::default()
-    };
-    let cap2 = Arc::new(Mutex::new(Vec::new()));
-    let session_prompter = FixedPrompter {
-        choice: ApprovalChoice::Session,
-        captured: Arc::clone(&cap2),
-    };
-    let p2 = GuardParams {
-        state: &normal_state,
-        config: &manual_cfg,
-        ctx: &ctx,
-        env: &env,
-        prompter: Some(&session_prompter),
-        smart_reviewer: None,
-        blocked_scripts_hermes_home: None,
-    };
-    assert!(check_approval_required_write(&[&ssh_cfg_path], &cfg, &p2).is_none());
-    assert!(normal_state.is_approved("p1", "ssh_config_write"));
-    assert!(!normal_state.is_approved("p1", "shell_rc_write"));
-
-    // Read blocks: .env, /dev/zero, /proc/self/environ, auth.json, vault, skills/.hub.
-    assert!(get_read_block_error(&repo.join(".env").to_string_lossy(), &cfg).is_some());
-    assert!(get_read_block_error(&repo.join(".env.example").to_string_lossy(), &cfg).is_none());
-    assert!(get_read_block_error("/dev/zero", &cfg).is_some());
-    assert!(get_read_block_error("/proc/self/environ", &cfg).is_some());
-    assert!(get_read_block_error(&hermes_home.join("auth.json").to_string_lossy(), &cfg).is_some());
-    assert!(
-        get_read_block_error(&hermes_home.join("vault/vault.key").to_string_lossy(), &cfg)
-            .is_some()
-    );
-    assert!(
-        get_read_block_error(&hermes_home.join("skills/.hub/x").to_string_lossy(), &cfg).is_some()
-    );
-}
-
-#[test]
-fn write_approval_staging_and_inline_memory_gate() {
-    let tmp = tempfile::tempdir().unwrap();
-    let home = tmp.path().join(".hermes");
-
-    assert!(normalize_enabled_str("on"));
-    assert!(normalize_enabled_str("approve"));
-    assert!(!normalize_enabled_str("off"));
-    assert!(!normalize_enabled_str("garbage"));
-
-    // Path traversal id rejected.
-    assert!(pending_path(&home, WriteSubsystem::Memory, "../evil").is_err());
-    assert!(pending_path(&home, WriteSubsystem::Memory, "ABCDEF12").is_err());
-    assert!(pending_path(&home, WriteSubsystem::Memory, "0123abcd").is_ok());
-
-    // Stage, list, get, discard.
-    let rec = stage_write(
-        &home,
-        WriteSubsystem::Memory,
-        serde_json::json!({"action": "add", "target": "user", "content": "likes rust"}),
-        "likes rust",
-        WriteOrigin::Foreground,
-    );
-    assert_eq!(pending_count(&home, WriteSubsystem::Memory), 1);
-    assert_eq!(
-        get_pending(&home, WriteSubsystem::Memory, &rec.id)
-            .unwrap()
-            .id,
-        rec.id
-    );
-    assert_eq!(list_pending(&home, WriteSubsystem::Memory).len(), 1);
-    assert!(discard_pending(&home, WriteSubsystem::Memory, &rec.id));
-    assert_eq!(pending_count(&home, WriteSubsystem::Memory), 0);
-
-    // Gate evaluation: off -> allow; skills -> stage; background -> stage; foreground memory -> inline prompt.
-    let mut gctx = WriteGateContext {
-        enabled: false,
-        origin: WriteOrigin::Foreground,
-        is_kanban_task: false,
-        is_cron_session: false,
-        platform: String::new(),
-        no_user_can_answer: false,
-        hermes_home: home.clone(),
-        timeout_seconds: 300,
-        redact_secrets: true,
-    };
-    assert!(evaluate_gate(WriteSubsystem::Memory, &gctx, "s", "d", None).allow);
-
-    gctx.enabled = true;
-    let sk_stage = evaluate_gate(WriteSubsystem::Skills, &gctx, "", "", None);
-    assert!(sk_stage.stage && sk_stage.message.contains("/skills pending"));
-
-    // Headless cron names pending dir instead of slash command.
-    gctx.is_cron_session = true;
-    let cron_stage = evaluate_gate(WriteSubsystem::Skills, &gctx, "", "", None);
-    assert!(cron_stage.stage && cron_stage.message.contains("pending records live in"));
-    gctx.is_cron_session = false;
-
-    // Foreground memory with prompter denying -> blocked.
-    let deny_p = FixedPrompter {
-        choice: ApprovalChoice::Deny,
-        captured: Arc::new(Mutex::new(Vec::new())),
-    };
-    let denied = evaluate_gate(
-        WriteSubsystem::Memory,
-        &gctx,
-        "save fact",
-        "fact detail",
-        Some(&deny_p),
-    );
-    assert!(denied.blocked);
-    assert_eq!(
-        denied.message,
-        "Memory write denied by user. The change was not saved."
-    );
-
-    // Skill gist.
-    assert_eq!(
-        skill_gist(
-            "create",
-            "deploy",
-            "---\ndescription: Deploy helper\n---\nbody",
-            "",
-            "",
-            ""
-        ),
-        "create 'deploy' — Deploy helper (39 chars)"
-    );
-    assert_eq!(
-        skill_gist("patch", "deploy", "", "SKILL.md", "a\nb", "c"),
-        "patch 'deploy' SKILL.md (+1/-2 lines)"
-    );
 }
 
 #[test]

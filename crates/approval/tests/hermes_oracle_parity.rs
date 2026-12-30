@@ -8,16 +8,12 @@ use std::path::PathBuf;
 use ferrmes_approval::detection::home_fold::HomeFoldContext;
 use ferrmes_approval::detection::runtime_protection::RuntimeProtectionConfig;
 use ferrmes_approval::{
-    AnswerPolicy, Answerer, ApprovalConfig, ApprovalTransport, DenyRules, DetectionEnv,
-    FileSafetyConfig, OsFamily, PromptAuthority, SlashAccessPolicy, ThreatScope,
-    approval_key_aliases, check_sudo_stdin_guard, detect_content_rule_keys,
-    detect_dangerous_command, detect_hardline_command, detect_remote_writes,
-    frontmatter_description, get_read_block_error, get_write_denied_error,
-    hardline_scan_incomplete, has_allowlist_shell_operator, is_blocked_device_path,
-    is_credential_name, is_project_env_basename, is_pseudo_filesystem_write_path,
-    is_write_approval_required, is_write_denied, match_user_deny_rule,
-    matching_permanent_allowlist_entry, may_answer, scan_for_threats, strip_shell_comments,
-    write_approval_key,
+    AnswerPolicy, Answerer, ApprovalConfig, ApprovalTransport, DenyRules, DetectionEnv, OsFamily,
+    PromptAuthority, SlashAccessPolicy, ThreatScope, approval_key_aliases, check_sudo_stdin_guard,
+    detect_content_rule_keys, detect_dangerous_command, detect_hardline_command,
+    detect_remote_writes, hardline_scan_incomplete, has_allowlist_shell_operator,
+    match_user_deny_rule, matching_permanent_allowlist_entry, may_answer, scan_for_threats,
+    strip_shell_comments,
 };
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
@@ -108,35 +104,11 @@ struct StripCommentsCase {
 }
 
 #[derive(Deserialize)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "deserializes independent boolean fields of Hermes file_safety oracle fixture"
-)]
-struct FileSafetyCase {
-    path: String,
-    write_denied: bool,
-    write_denied_error: Option<String>,
-    write_approval_required: bool,
-    write_approval_key: Option<String>,
-    read_block_error: Option<String>,
-    is_credential_name: bool,
-    is_project_env_basename: bool,
-    is_blocked_device: bool,
-    is_pseudo_fs: bool,
-}
-
-#[derive(Deserialize)]
 struct ThreatCase {
     text: String,
     #[serde(default)]
     scope: Option<String>,
     finding: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct SkillDescriptionCase {
-    content: String,
-    description: String,
 }
 
 #[derive(Deserialize)]
@@ -186,9 +158,7 @@ struct OracleFixture {
     allowlist_shell_op: Vec<AllowlistOpCase>,
     allowlist: Vec<AllowlistCase>,
     strip_comments: Vec<StripCommentsCase>,
-    file_safety: Vec<FileSafetyCase>,
     threats: Vec<ThreatCase>,
-    skill_description: Vec<SkillDescriptionCase>,
     aliases: Vec<AliasCase>,
     answerer: Vec<AnswererCase>,
     config: Vec<ConfigCase>,
@@ -217,25 +187,6 @@ fn oracle_env(meta: &OracleMeta) -> DetectionEnv {
         host_interpreter_name: String::new(),
         sudo_password_configured: false,
         os_family: OsFamily::Linux,
-    }
-}
-
-fn oracle_file_safety(meta: &OracleMeta) -> FileSafetyConfig {
-    let home = PathBuf::from(&meta.home);
-    let hermes_home = PathBuf::from(&meta.hermes_home);
-    FileSafetyConfig {
-        guard_homes: vec![home],
-        hermes_home: hermes_home.clone(),
-        hermes_root: hermes_home,
-        profile_homes: Vec::new(),
-        safe_write_roots: Vec::new(),
-        cwd: PathBuf::from("/"),
-        os_family: OsFamily::Linux,
-        protected_instruction_files: true,
-        protected_instruction_extra_patterns: Vec::new(),
-        runtime_protection: RuntimeProtectionConfig::default(),
-        this_computer_name: "test-host".to_owned(),
-        tool_home: None,
     }
 }
 
@@ -392,73 +343,12 @@ fn hermes_v1_0_8_oracle_content_sudo_remote_floors_smart_threats_parity() {
     );
 }
 
-#[test]
-fn hermes_v1_0_8_oracle_file_safety_parity() {
-    let fixture = load_fixture();
-    let cfg = oracle_file_safety(&fixture.meta);
-    let mut diffs = Vec::new();
-    for case in &fixture.file_safety {
-        let basename = std::path::Path::new(&case.path)
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or("");
-        let wd = is_write_denied(&case.path, &cfg);
-        let wde = get_write_denied_error(&case.path, "Write", false, &cfg);
-        let war = is_write_approval_required(&case.path, &cfg);
-        let wak = write_approval_key(&case.path, &cfg);
-        let rbe = get_read_block_error(&case.path, &cfg);
-        let cred = is_credential_name(basename);
-        let penv = is_project_env_basename(basename);
-        let bdev = is_blocked_device_path(&case.path);
-        let pfs = is_pseudo_filesystem_write_path(&case.path, OsFamily::Linux);
-
-        if wd != case.write_denied
-            || wde != case.write_denied_error
-            || war != case.write_approval_required
-            || wak != case.write_approval_key.as_deref()
-            || rbe != case.read_block_error
-            || cred != case.is_credential_name
-            || penv != case.is_project_env_basename
-            || bdev != case.is_blocked_device
-            || pfs != case.is_pseudo_fs
-        {
-            diffs.push(format!(
-                "path={:?}:\n  rust:   wd={wd} wde={wde:?} war={war} wak={wak:?} rbe={rbe:?} cred={cred} penv={penv} bdev={bdev} pfs={pfs}\n  hermes: wd={} wde={:?} war={} wak={:?} rbe={:?} cred={} penv={} bdev={} pfs={}",
-                case.path,
-                case.write_denied,
-                case.write_denied_error,
-                case.write_approval_required,
-                case.write_approval_key,
-                case.read_block_error,
-                case.is_credential_name,
-                case.is_project_env_basename,
-                case.is_blocked_device,
-                case.is_pseudo_fs,
-            ));
-        }
-    }
-    assert!(
-        diffs.is_empty(),
-        "file_safety parity mismatches ({}):\n{}",
-        diffs.len(),
-        diffs.join("\n")
-    );
-}
-
 /// The answers that a saved "always" gives to a key of an older version.
 #[test]
 fn hermes_v1_0_8_oracle_approval_key_aliases_parity() {
     for case in load_fixture().aliases {
         let got: BTreeSet<String> = approval_key_aliases(&case.key).into_iter().collect();
         assert_eq!(got, BTreeSet::from_iter(case.aliases), "{}", case.key);
-    }
-}
-
-#[test]
-fn hermes_v1_0_8_oracle_skill_description_parity() {
-    for case in load_fixture().skill_description {
-        let got = frontmatter_description(&case.content);
-        assert_eq!(got, case.description, "{:?}", case.content);
     }
 }
 

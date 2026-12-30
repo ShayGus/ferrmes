@@ -69,19 +69,6 @@ pub fn restore_gateway_yolo(
     state.restore_gateway_yolo(session_key, persisted, launch);
 }
 
-/// Move the live bypass when the conversation continues under a new id (compression rotation, `/branch`).
-pub fn transfer_session_yolo(state: &ApprovalState, old_key: &str, new_key: &str) {
-    if old_key.is_empty()
-        || new_key.is_empty()
-        || old_key == new_key
-        || !state.is_session_yolo_enabled(old_key)
-    {
-        return;
-    }
-    state.enable_session_yolo(new_key);
-    state.disable_session_yolo(old_key);
-}
-
 /// Carry a live bypass into a new session row's `model_config` JSON object.
 #[must_use]
 pub fn with_session_yolo(

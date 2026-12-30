@@ -73,30 +73,6 @@ pub fn parse_canonical_choice(raw: &str) -> ApprovalChoice {
     }
 }
 
-/// Parse interactive CLI stdin input according to Hermes `prompt.py`.
-#[must_use]
-pub fn parse_cli_choice(input: &str, allow_permanent: bool, once_only: bool) -> ApprovalChoice {
-    let trimmed = input.trim_matches(is_space).to_lowercase();
-    if once_only {
-        return match trimmed.as_str() {
-            "o" | "once" => ApprovalChoice::Once,
-            _ => ApprovalChoice::Deny,
-        };
-    }
-    match trimmed.as_str() {
-        "o" | "once" => ApprovalChoice::Once,
-        "s" | "session" => ApprovalChoice::Session,
-        "a" | "always" => {
-            if allow_permanent {
-                ApprovalChoice::Always
-            } else {
-                ApprovalChoice::Session
-            }
-        }
-        _ => ApprovalChoice::Deny,
-    }
-}
-
 /// Redact a command or description for user-visible approval prompts (`redact_approval_display`). `text` is one of
 /// [`ferrmes_types::python_text`], and half of a surrogate pair is visible in the answer.
 #[must_use]
@@ -163,46 +139,6 @@ where
 {
     fn prompt(&self, request: &PromptRequest) -> ApprovalChoice {
         self(request)
-    }
-}
-
-/// Render the plain-text CLI prompt matching Hermes `locales/en.yaml`.
-#[must_use]
-pub fn format_cli_prompt(request: &PromptRequest) -> (String, &'static str) {
-    let once_only = request.smart_denied || !request.allow_session;
-    let (menu, input_prompt) = if once_only {
-        ("      [o]nce  |  [d]eny", "      Choice [o/D]: ")
-    } else if request.allow_permanent {
-        (
-            "      [o]nce  |  [s]ession  |  [a]lways  |  [d]eny",
-            "      Choice [o/s/a/D]: ",
-        )
-    } else {
-        (
-            "      [o]nce  |  [s]ession  |  [d]eny",
-            "      Choice [o/s/D]: ",
-        )
-    };
-    let header = request
-        .title
-        .clone()
-        .unwrap_or_else(|| format!("⚠️  DANGEROUS COMMAND: {}", request.display_description));
-    let body = format!(
-        "\n  {header}\n      {}\n\n{menu}\n",
-        request.display_command
-    );
-    (body, input_prompt)
-}
-
-/// Confirmation line printed after a CLI approval answer (matches `locales/en.yaml`).
-#[must_use]
-pub const fn cli_choice_confirmation(choice: &ApprovalChoice) -> &'static str {
-    match choice {
-        ApprovalChoice::Once => "      ✓ Allowed once",
-        ApprovalChoice::Session => "      ✓ Allowed for this session",
-        ApprovalChoice::Always => "      ✓ Added to permanent allowlist",
-        ApprovalChoice::Cancelled(_) => "      ✗ Cancelled",
-        _ => "      ✗ Denied",
     }
 }
 

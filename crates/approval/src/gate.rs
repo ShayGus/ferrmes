@@ -16,7 +16,6 @@ use sha2::{Digest, Sha256};
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
-use crate::approval_actor::{Answerer, may_answer};
 use crate::config::{
     ApprovalConfig, ApprovalContext, ApprovalMode, BinaryApprovalMode, format_approval_window,
 };
@@ -51,7 +50,6 @@ const FORK_DENIED_SUFFIX: &str = "), but a background task cannot ask the user. 
 
 const NO_REVIEWER_BYPASS: &str = "approvals are bypassed (--yolo, /yolo or approvals.mode: off)";
 const NO_REVIEWER_PRESENT: &str = "no human is present to review it";
-const NO_REVIEWER_PRECONFIRMED: &str = "Hermes pre-confirmed it without a human reviewing it";
 
 const TURN_ENDED: &str = "the turn ended before the prompt was answered";
 
@@ -225,17 +223,12 @@ impl SessionGrantKey {
     }
 }
 
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "mirrors Hermes _ApprovalEntry settlement and restriction flags"
-)]
 struct GatewayEntryState {
     settled: bool,
     result: Option<String>,
     reason: Option<String>,
     cancelled: Option<String>,
     expired: bool,
-    card_deny_only: bool,
     text_deny_only: bool,
     observers: Vec<SettleObserver>,
 }
@@ -278,7 +271,6 @@ impl GatewayEntry {
                 reason: None,
                 cancelled: None,
                 expired: false,
-                card_deny_only: true,
                 text_deny_only: false,
                 observers: Vec::new(),
             }),
@@ -799,24 +791,10 @@ impl ApprovalState {
         self.inner().answer(session_key, which, &choice, reason)
     }
 
-    /// Mark whether a pending card request is restricted to Deny-only (starts `true` on creation).
-    pub fn restrict_gateway_approval_card_to_deny(
-        &self,
-        session_key: &str,
-        request_id: &str,
-        restricted: bool,
-    ) {
-        if let Some(entry) = self.inner().pending(session_key, request_id) {
-            entry.state().card_deny_only = restricted;
-        }
-    }
-
-    /// Mark a pending request as Deny-only for both cards and typed text `/approve`.
+    /// Mark a pending request as Deny-only for typed text `/approve`.
     pub fn restrict_gateway_approval_text_to_deny(&self, session_key: &str, request_id: &str) {
         if let Some(entry) = self.inner().pending(session_key, request_id) {
-            let mut state = entry.state();
-            state.card_deny_only = true;
-            state.text_deny_only = true;
+            entry.state().text_deny_only = true;
         }
     }
 
@@ -841,34 +819,6 @@ impl ApprovalState {
             .iter()
             .map(|id| state.answer(session_key, Which::Request(id), &choice, None));
         Some(answers.sum())
-    }
-
-    /// Resolve a native button card tap (requires matching `request_id`; honors `card_deny_only`).
-    ///
-    /// `answerer` is the person who tapped. A host surface, such as the CLI or the TUI, has none and answers as the host.
-    #[must_use]
-    pub fn resolve_gateway_approval_card(
-        &self,
-        session_key: &str,
-        choice: &str,
-        request_id: Option<&str>,
-        answerer: Option<&Answerer<'_>>,
-    ) -> usize {
-        let Some(id) = request_id.filter(|id| !id.is_empty()) else {
-            return 0;
-        };
-        let mut state = self.inner();
-        let Some(entry) = state.pending(session_key, id) else {
-            return 0;
-        };
-        // The word of the card counts here as it came. Only the answer that is kept takes the normal form.
-        let is_allowed = (choice == "deny" || !entry.state().card_deny_only)
-            && answerer.is_none_or(|person| may_answer(&entry.authority, person, choice));
-        if !is_allowed {
-            return 0;
-        }
-        let choice = canonical_approval_choice(choice);
-        state.answer(session_key, Which::Request(id), &choice, None)
     }
 
     #[must_use]
@@ -907,15 +857,6 @@ impl ApprovalState {
             .get(session_key)
             .and_then(|q| q.first())
             .map(|e| e.data.clone())
-    }
-
-    #[must_use]
-    pub fn ack_gateway_approval(&self, session_key: &str, request_id: &str) -> bool {
-        let state = self.inner();
-        state
-            .gateway_queues
-            .get(session_key)
-            .is_some_and(|q| q.iter().any(|e| e.data.request_id == request_id))
     }
 
     #[must_use]
@@ -1955,31 +1896,6 @@ fn ask_human(
 
 // ---- Public guard entry points ----
 
-/// Guards for a command its caller already confirmed (`terminal(force=True)`):
-/// unconditional floors and scan-incomplete refusal still apply.
-#[must_use]
-pub fn check_preconfirmed_command_guards(
-    command: &str,
-    env_type: &str,
-    has_host_access: bool,
-    params: &GuardParams<'_>,
-) -> ApprovalDecision {
-    if let Some(floor) = floor_verdict(
-        command,
-        env_type,
-        has_host_access,
-        params.config,
-        params.env,
-        params.blocked_scripts_hermes_home,
-    ) {
-        return floor;
-    }
-    if hardline_scan_incomplete(command, params.env) {
-        return scan_incomplete_block(NO_REVIEWER_PRECONFIRMED);
-    }
-    ApprovalDecision::approved()
-}
-
 /// Full pre-execution security guard for terminal commands.
 #[must_use]
 #[expect(
@@ -2111,17 +2027,6 @@ pub fn check_all_command_guards(
         is_ask,
         use_smart,
     )
-}
-
-/// Alias matching Hermes `check_dangerous_command` (same floors, modes, and grants).
-#[must_use]
-pub fn check_dangerous_command(
-    command: &str,
-    env_type: &str,
-    has_host_access: bool,
-    params: &GuardParams<'_>,
-) -> ApprovalDecision {
-    check_all_command_guards(command, env_type, has_host_access, params)
 }
 
 /// Options for [`run_approval_gate`] (shared by sensitive file writes and arbitrary tool approvals).

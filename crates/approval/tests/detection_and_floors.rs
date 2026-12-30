@@ -16,10 +16,10 @@ use ferrmes_approval::{
     GIT_PUSH_DEFAULT_BRANCH_DESCRIPTION, GuardParams, INVISIBLE_UNICODE_DESCRIPTION,
     OSASCRIPT_OPAQUE_DESCRIPTION, OSASCRIPT_RISKY_DESCRIPTION, OsFamily, PARSER_LIMIT_DESCRIPTION,
     POLICY_UNVERIFIED_DESCRIPTION, SCAN_INCOMPLETE_DESCRIPTION, SUDO_STDIN_DESCRIPTION,
-    check_all_command_guards, check_dangerous_command, check_preconfirmed_command_guards,
-    check_sudo_stdin_guard, command_matches_permanent_allowlist, detect_content_rule_keys,
-    detect_dangerous_command, detect_hardline_command, detect_remote_writes,
-    hardline_scan_incomplete, has_allowlist_shell_operator, match_user_deny_rule,
+    check_all_command_guards, check_sudo_stdin_guard, command_matches_permanent_allowlist,
+    detect_content_rule_keys, detect_dangerous_command, detect_hardline_command,
+    detect_remote_writes, hardline_scan_incomplete, has_allowlist_shell_operator,
+    match_user_deny_rule,
 };
 
 #[test]
@@ -471,7 +471,7 @@ fn user_deny_rules_follow_executable_identity_and_fail_closed() {
         smart_reviewer: None,
         blocked_scripts_hermes_home: None,
     };
-    let docker_res = check_dangerous_command("sudo -n id -u", "docker", false, &docker_params);
+    let docker_res = check_all_command_guards("sudo -n id -u", "docker", false, &docker_params);
     assert!(!docker_res.approved && docker_res.user_deny);
 }
 
@@ -707,7 +707,7 @@ fn content_rules_osascript_prompt_expansion_and_runtime_protection() {
     let (is_p, pk_p, _) = detect_dangerous_command("echo ${a@P}", &env);
     assert!(is_p);
     assert_eq!(pk_p.as_deref(), Some(SCAN_INCOMPLETE_DESCRIPTION));
-    // Preconfirmed force=True cannot bypass scan-incomplete.
+    // Bypass (YOLO + approvals.mode: off) cannot bypass scan-incomplete.
     let state = ApprovalState::new(true);
     let config = ApprovalConfig {
         mode: ApprovalMode::Off,
@@ -723,7 +723,7 @@ fn content_rules_osascript_prompt_expansion_and_runtime_protection() {
         smart_reviewer: None,
         blocked_scripts_hermes_home: None,
     };
-    let pre = check_preconfirmed_command_guards("echo ${a@P}", "local", false, &params);
+    let pre = check_all_command_guards("echo ${a@P}", "local", false, &params);
     assert!(!pre.approved);
     assert!(
         pre.message

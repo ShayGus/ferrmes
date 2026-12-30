@@ -1,14 +1,14 @@
-//! Permissions, dangerous-command detection, approval gates, and sensitive file write guards.
+//! Permissions, dangerous-command detection, and approval gates.
 //!
-//! Ported from Hermes Agent v1.0.8 `approval/`, `approval/detection/`, `tools/write_approval.py`,
-//! `agent/file_safety.py`, `agent/runtime_self_protection.py`, and `tools/builtin/files/guards.py`
+//! Ported from Hermes Agent v1.0.8 `approval/`, `approval/detection/`,
+//! `agent/runtime_self_protection.py`, and `tools/builtin/files/guards.py`
 //! (MIT, see `test-kit/HERMES-LICENSE`).
 
 pub mod approval_actor;
 pub mod commands;
 pub mod config;
 pub mod detection;
-pub mod file_safety;
+mod file_safety;
 pub mod floors;
 pub mod fnmatch;
 pub mod gate;
@@ -21,7 +21,6 @@ mod re;
 pub mod smart;
 pub mod threat_patterns;
 pub mod tool_gate;
-pub mod write_approval;
 pub mod yolo;
 
 pub use approval_actor::{AnswerPolicy, Answerer, SamePrincipal, SlashAccessPolicy, may_answer};
@@ -46,16 +45,6 @@ pub use detection::{
     detect_hardline_command, detect_remote_writes, hardline_scan_incomplete,
     normalize_command_for_detection,
 };
-pub use file_safety::{
-    CREDENTIAL_NAME_GLOBS, FileSafetyConfig, GOOGLE_WORKSPACE_CREDENTIAL_FILES,
-    HOME_CREDENTIAL_DIRS, HOME_CREDENTIAL_FILES, PROTECTED_INSTRUCTION_BASENAMES, WriteDenialKind,
-    check_approval_required_write, check_protected_instruction_write, check_sensitive_path,
-    classify_write_denial, deny_key, deny_path_under, get_nt_namespace_error, get_read_block_error,
-    get_write_denied_error, is_blocked_device_path, is_credential_name, is_nt_namespace_path,
-    is_project_env_basename, is_pseudo_filesystem_write_path, is_write_approval_required,
-    is_write_denied, local_drive_spelling, name_key, protected_instruction_reason,
-    unicode_casefold, write_approval_key,
-};
 pub use floors::{
     DenyRules, FloorBlock, POLICY_UNVERIFIED_DESCRIPTION, command_matches_permanent_allowlist,
     hardline_block_result, has_allowlist_shell_operator, match_user_deny_rule,
@@ -64,18 +53,16 @@ pub use floors::{
 };
 pub use gate::{
     ActionGateRequest, AllowlistSaver, ApprovalDecision, ApprovalState, GatewayNotifyCb,
-    GuardParams, SettleObserver, check_all_command_guards, check_dangerous_command,
-    check_preconfirmed_command_guards, request_tool_approval, run_approval_gate,
-    should_skip_container_guards, user_summary,
+    GuardParams, SettleObserver, check_all_command_guards, request_tool_approval,
+    run_approval_gate, should_skip_container_guards, user_summary,
 };
 pub use pending::{
     PendingPrompts, PromptAnswer, PromptRefusal, PromptUpdate, reconcile_prompts_at_boot,
 };
 pub use prompt::{
     ApprovalChoice, ApprovalPrompter, CONSENT_ANSWERS, GatewayApprovalRequest, GatewayDecision,
-    PromptAuthority, PromptRequest, canonical_approval_choice, cli_choice_confirmation,
-    format_cli_prompt, identity_digest, parse_canonical_choice, parse_cli_choice,
-    redact_approval_display, same_answerers,
+    PromptAuthority, PromptRequest, canonical_approval_choice, identity_digest,
+    parse_canonical_choice, redact_approval_display, same_answerers,
 };
 pub use provenance::{PreApprovalEntry, PreApprovalScope, preapproval_note};
 pub use smart::{
@@ -87,14 +74,7 @@ pub use threat_patterns::{
     mask_negated_forget, scan_for_threats,
 };
 pub use tool_gate::{ConfigReader, ToolGate, ToolGateParts};
-pub use write_approval::{
-    CONFIG_KEY as WRITE_APPROVAL_CONFIG_KEY, GateDecision, PendingWriteRecord, WriteApprovalError,
-    WriteGateContext, WriteOrigin, WriteSubsystem, discard_pending, evaluate_gate,
-    frontmatter_description, get_pending, list_pending, normalize_enabled_str,
-    normalize_enabled_yaml, pending_count, pending_dir, pending_path, skill_gist, stage_write,
-    write_approval_enabled,
-};
 pub use yolo::{
     apply_launch_yolo, restore_gateway_yolo, restore_session_yolo, toggle_session_yolo,
-    transfer_session_yolo, with_session_yolo,
+    with_session_yolo,
 };

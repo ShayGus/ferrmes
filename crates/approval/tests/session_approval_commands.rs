@@ -1,14 +1,13 @@
 //! Port of Hermes v1.0.8 `tests/gateway/test_session_approval_commands.py` plus gateway queue,
-//! coalescing, card-deny-only, and text-deny-only semantics.
+//! coalescing, and text-deny-only semantics.
 
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use ferrmes_approval::{
-    AnswerPolicy, Answerer, ApprovalConfig, ApprovalContext, ApprovalMode, ApprovalState,
-    DetectionEnv, GatewayApprovalRequest, GatewayNotifyCb, GuardParams, PromptAuthority,
-    SlashAccessPolicy, canonical_approval_choice, check_all_command_guards,
+    ApprovalConfig, ApprovalContext, ApprovalMode, ApprovalState, DetectionEnv,
+    GatewayApprovalRequest, GuardParams, canonical_approval_choice, check_all_command_guards,
 };
 
 fn wait_until(cond: impl Fn() -> bool, label: &str) {
@@ -66,7 +65,6 @@ fn typed_approve_deny_and_request_id_resolve_same_waiter_and_late_replies_are_no
             "approved_dir pending",
         );
         let snap = state.get_pending_gateway_approval("local-sess").unwrap();
-        assert!(state.ack_gateway_approval("local-sess", &snap.request_id));
         // Typed `/approve` uses alias "approve" -> canonical "once".
         assert_eq!(
             state.resolve_gateway_approval("local-sess", "approve", false, None, None),
@@ -178,19 +176,19 @@ fn typed_approve_deny_and_request_id_resolve_same_waiter_and_late_replies_are_no
 }
 
 #[test]
-fn card_deny_only_and_text_deny_only_restrictions_enforced() {
+fn text_deny_only_restriction_enforced() {
     let state = Arc::new(ApprovalState::new(false));
     let config = Arc::new(ApprovalConfig {
         mode: ApprovalMode::Manual,
         timeout_seconds: 10,
         ..ApprovalConfig::default()
     });
-    state.register_gateway_notify("card-sess", Arc::new(|_| Ok(())));
+    state.register_gateway_notify("text-sess", Arc::new(|_| Ok(())));
 
     let s = Arc::clone(&state);
     let c = Arc::clone(&config);
     let h = thread::spawn(move || {
-        let ctx = ApprovalContext::gateway("card-sess", "telegram");
+        let ctx = ApprovalContext::gateway("text-sess", "telegram");
         let env = DetectionEnv::default();
         let params = GuardParams {
             state: &s,
@@ -204,34 +202,22 @@ fn card_deny_only_and_text_deny_only_restrictions_enforced() {
         check_all_command_guards("rm -rf build_out", "local", false, &params)
     });
 
-    wait_until(|| state.has_blocking_approval("card-sess"), "card pending");
-    let snap = state.get_pending_gateway_approval("card-sess").unwrap();
+    wait_until(|| state.has_blocking_approval("text-sess"), "text pending");
+    let snap = state.get_pending_gateway_approval("text-sess").unwrap();
 
-    // Entry is born card_deny_only = true: card approve tap must be rejected (0).
+    // Restrict text: text approval returns None.
+    state.restrict_gateway_approval_text_to_deny("text-sess", &snap.request_id);
     assert_eq!(
-        state.resolve_gateway_approval_card("card-sess", "once", Some(&snap.request_id), None),
-        0
-    );
-    // Missing request_id resolves nothing.
-    assert_eq!(
-        state.resolve_gateway_approval_card("card-sess", "deny", None, None),
-        0
-    );
-
-    // Restrict text too: text approval returns None.
-    state.restrict_gateway_approval_text_to_deny("card-sess", &snap.request_id);
-    assert_eq!(
-        state.approve_gateway_text_requests("card-sess", "once", &[&snap.request_id]),
+        state.approve_gateway_text_requests("text-sess", "once", &[&snap.request_id]),
         None
     );
 
-    // Lift card restriction -> card approve now succeeds.
-    state.restrict_gateway_approval_card_to_deny("card-sess", &snap.request_id, false);
+    // Deny settles the pending waiter.
     assert_eq!(
-        state.resolve_gateway_approval_card("card-sess", "once", Some(&snap.request_id), None),
+        state.resolve_gateway_approval("text-sess", "deny", false, None, Some(&snap.request_id)),
         1
     );
-    assert!(h.join().unwrap().approved);
+    assert!(!h.join().unwrap().approved);
 }
 
 #[test]
@@ -342,61 +328,6 @@ fn canonical_approval_choice_maps_aliases_narrowly_and_refuses_unknown() {
     let res = h.join().unwrap();
     assert!(!res.approved);
     assert_eq!(res.outcome.as_deref(), Some("unrecognized_answer"));
-}
-
-/// Hermes v1.0.8, `resolve_gateway_approval_card` and `may_answer`: the tap of a person counts only with the authority
-/// of the request. A surface of the host has no person.
-#[test]
-fn a_card_takes_the_answer_only_of_who_may_give_it() {
-    let nobody_special = SlashAccessPolicy::default();
-    let person = |actor_id| Answerer {
-        actor_id,
-        policy: AnswerPolicy::Chat(&nobody_special),
-        admitted: true,
-    };
-    let state = ApprovalState::new(false);
-    let request = GatewayApprovalRequest {
-        request_id: "request-1".to_owned(),
-        command: "rm -rf build".to_owned(),
-        pattern_key: "recursive delete".to_owned(),
-        pattern_keys: vec!["recursive delete".to_owned()],
-        description: "recursive delete".to_owned(),
-        allow_permanent: true,
-        allow_session: true,
-        smart_denied: false,
-        timeout_s: 10,
-    };
-    let authority = PromptAuthority {
-        requester_id: "alice".to_owned(),
-        chat_type: "group".to_owned(),
-        approvers: vec!["bob".to_owned()],
-        ..PromptAuthority::default()
-    };
-    let tap = |choice, answerer: Option<&Answerer<'_>>| {
-        state.resolve_gateway_approval_card("group-chat", choice, Some("request-1"), answerer)
-    };
-    thread::scope(|scope| {
-        let waiter = scope.spawn(|| {
-            let shown: GatewayNotifyCb = Arc::new(|_| Ok(()));
-            state.await_gateway_decision(
-                &ApprovalContext::gateway("group-chat", "telegram"),
-                &shown,
-                request,
-                "rm -rf build",
-                &authority,
-                10,
-            )
-        });
-        wait_until(|| state.has_blocking_approval("group-chat"), "card pending");
-        // Only the plain word `deny` passes a card that may only refuse, before it takes its normal form.
-        assert_eq!(tap(" DENY ", None), 0);
-        state.restrict_gateway_approval_card_to_deny("group-chat", "request-1", false);
-        assert_eq!(tap("once", Some(&person("mallory"))), 0);
-        assert_eq!(tap("once", Some(&person(""))), 0);
-        assert_eq!(tap("once", Some(&person("bob"))), 1);
-        let decision = waiter.join().unwrap();
-        assert_eq!(decision.choice.as_deref(), Some("once"));
-    });
 }
 
 /// Hermes v1.0.8, `_permanent_approved_by_home`: an "always" counts only in the profile where a person gave it.
