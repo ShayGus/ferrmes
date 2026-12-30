@@ -45,9 +45,7 @@
    "stdout": [
     "No sessions found."
    ],
-   "stderr": [
-    "dependency lock still held after <duration>; continuing without it (<home>/installs/8c0b56398bd2cfb0/locks/install.lock)"
-   ]
+   "stderr": []
   }
  ],
  "llm_requests": [
