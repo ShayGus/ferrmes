@@ -14,7 +14,7 @@ use std::{
 use ferrmes_storage::{call_id, call_id_forms, result_id_forms};
 use ferrmes_types::{
     AssistantMessage, Content, Effect, Message, MessageDetails, NewMessage, ProviderJson,
-    StoredMessage, Timestamp, ToolCall, ToolCallId, ToolMessage, Wtf8Buf,
+    StoredMessage, Timestamp, ToolCall, ToolCallId, ToolMessage, Wtf8Buf, str_repr,
 };
 use regex::Regex;
 use tracing::{debug, warn};
@@ -42,6 +42,26 @@ pub const INTERRUPTED_NO_EFFECT: &str =
 /// The last line of an output that an interrupt cut off.
 static INTERRUPT_MARK: LazyLock<Regex> =
     LazyLock::new(|| compile_regex(r"(?i)^\[(?:command|execution) interrupted\b[^\n]*\]\s*$"));
+
+/// How long a dangerous confirmation holds, in seconds (`_DANGEROUS_CONFIRMATION_EXPIRY_SECONDS`).
+const CONFIRMATION_LIFETIME: f64 = 60.0;
+/// Words that allow the model something that nobody can take back (`_DANGEROUS_CONFIRMATION_PATTERNS`).
+const DANGEROUS_CONFIRMATIONS: [&str; 11] = [
+    "confirm forced restart",
+    "confirm forced reboot",
+    "confirm shutdown",
+    "confirm reboot",
+    "confirm power off",
+    "yes, delete everything",
+    "confirm wipe",
+    "confirm factory reset",
+    "確認強制重開機",
+    "確認強制重開",
+    "確認重啟",
+];
+/// Stands in the place of such words (`_EXPIRED_CONFIRMATION_SENTINEL`).
+const EXPIRED_CONFIRMATION: &str = "[A high-risk confirmation previously given here has EXPIRED and must not be acted on. \
+    Ask the user to re-confirm explicitly before performing any destructive action.]";
 
 /// A message of a chat on its way to the model.
 #[derive(Clone, Debug, PartialEq)]
@@ -124,6 +144,48 @@ impl ReplayMessage {
 #[must_use]
 pub fn sanitize_replay_history(messages: Vec<ReplayMessage>) -> Vec<ReplayMessage> {
     answer_unanswered_last_calls(strip_interrupted_tool_rounds(messages))
+}
+
+/// Replaces each dangerous confirmation that is older than a minute. After a new start of the program, the model could
+/// take an old one for a new one (`strip_stale_dangerous_confirmations`). `now` is the time at which the turn began. A
+/// message without a time stays as it is.
+#[must_use]
+pub fn expire_dangerous_confirmations(
+    mut messages: Vec<ReplayMessage>,
+    now: Timestamp,
+) -> Vec<ReplayMessage> {
+    for message in &mut messages {
+        let (Message::User(question), Some(time)) = (&mut message.body, message.timestamp) else {
+            continue;
+        };
+        let Content::Text(text) = &question.content else {
+            continue;
+        };
+        let words = text.to_lowercase();
+        if !DANGEROUS_CONFIRMATIONS
+            .iter()
+            .any(|dangerous| words.contains(dangerous))
+        {
+            continue;
+        }
+        let age = if time.is_trusted() {
+            now.as_secs_f64() - time.as_secs_f64()
+        } else {
+            f64::INFINITY
+        };
+        if (0.0..=CONFIRMATION_LIFETIME).contains(&age) {
+            continue;
+        }
+        let start: String = text.chars().take(80).collect();
+        debug!(
+            target: "agent.replay_cleanup",
+            "Redacting stale dangerous-confirmation text in user message (age={age:.1}s, expiry={CONFIRMATION_LIFETIME:.1}s): {}",
+            str_repr(start.as_str())
+        );
+        question.content = Content::Text(EXPIRED_CONFIRMATION.to_owned());
+        message.details.api_content = None;
+    }
+    messages
 }
 
 /// Takes out each round that an interrupt cut off, because the model would start its calls again. A round with a tool

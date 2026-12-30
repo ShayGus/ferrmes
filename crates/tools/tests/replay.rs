@@ -6,12 +6,13 @@
 use std::error::Error;
 
 use ferrmes_tools::replay::{
-    ReplayMessage, ReplaySource, answer_unanswered_last_calls, is_interrupted_tool_result,
-    note_unanswered_calls, sanitize_replay_history, strip_interrupted_tool_rounds,
+    ReplayMessage, ReplaySource, answer_unanswered_last_calls, expire_dangerous_confirmations,
+    is_interrupted_tool_result, note_unanswered_calls, sanitize_replay_history,
+    strip_interrupted_tool_rounds,
 };
 use ferrmes_types::{
-    AssistantMessage, Content, Json, Message, NewMessage, ProviderJson, Reasoning, ToolCall,
-    ToolCallId, ToolMessage, UserMessage,
+    AssistantMessage, Content, Json, Message, NewMessage, ProviderJson, Reasoning, Timestamp,
+    ToolCall, ToolCallId, ToolMessage, UserMessage,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Map, Value, json};
@@ -156,6 +157,31 @@ fn the_last_calls_without_a_result_go_away_or_get_notes() -> Outcome {
 #[test]
 fn an_older_chat_gets_both_repairs() -> Outcome {
     repaired("sanitize_replay_history", sanitize_replay_history)
+}
+
+/// Hermes: `strip_stale_dangerous_confirmations`.
+#[test]
+fn a_dangerous_confirmation_holds_for_one_minute() -> Outcome {
+    let time = |value: &Value| value.as_f64().map(Timestamp::from_secs_f64);
+    matches_hermes(REPLAY, "strip_stale_dangerous_confirmations", |case| {
+        let messages = list(case, "messages").iter().map(|row| {
+            let mut message = message(row)?;
+            message.timestamp = time(&row["timestamp"]);
+            message.details.api_content = row["api_content"].as_str().map(str::to_owned);
+            Ok(message)
+        });
+        let messages = messages.collect::<Result<_, Box<dyn Error>>>()?;
+        let now = time(&case["now"]).ok_or("no time")?;
+        let messages = expire_dangerous_confirmations(messages, now);
+        let shown = messages.iter().map(|message| {
+            let mut row = shown(message)?;
+            if let Some(text) = &message.details.api_content {
+                row["api_content"] = json!(text);
+            }
+            Ok(row)
+        });
+        shown.collect()
+    })
 }
 
 /// Hermes: `project_partial_batches`.

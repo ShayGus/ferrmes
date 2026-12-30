@@ -417,6 +417,9 @@ ANSWERS = {
     "strip_interrupted_tool_tails": repaired(replay_cleanup.strip_interrupted_tool_tails),
     "strip_dangling_tool_call_tail": repaired(replay_cleanup.strip_dangling_tool_call_tail),
     "sanitize_replay_history": repaired(replay_cleanup.sanitize_replay_history),
+    "strip_stale_dangerous_confirmations": lambda case: [
+        {key: message[key] for key in ("role", "content", "api_content") if key in message}
+        for message in replay_cleanup.strip_stale_dangerous_confirmations(case["messages"], now=case["now"])],
     "project_partial_batches": repaired(lambda messages: recovery.project_partial_batches(messages)[0]),
     "close_interrupted_tool_sequence": closed,
     "answered_calls": saved_chat,
