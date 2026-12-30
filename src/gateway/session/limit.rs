@@ -55,7 +55,7 @@ impl Session {
         self.change_text(Turn::end_filter);
         let mut state = self.state();
         let thinking = state.refused.thinking_for(Some(route), false);
-        let carriers = state.refused.carriers_for(route);
+        let carriers = state.refused.carriers_for(route).for_summary();
         let running = state.running.as_mut()?;
         running.heard = tokio::time::Instant::now();
         Some(Question {

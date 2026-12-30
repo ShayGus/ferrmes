@@ -10,11 +10,12 @@ use ferrmes_prompt::{
 use ferrmes_yaml::Yaml;
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
 
-use super::{Agent, toolsets::PLATFORM};
+use super::Agent;
 
 /// The facts about one chat that its system text depends on.
 pub(super) struct Facts<'a> {
     pub(super) settings: &'a Yaml,
+    pub(super) platform: &'a str,
     pub(super) model: &'a str,
     pub(super) provider: &'a str,
     /// The part of the chat that has its messages now, and its first part.
@@ -80,7 +81,7 @@ impl Agent {
         input.environment = Some(environment);
         facts.model.clone_into(&mut input.model);
         facts.provider.clone_into(&mut input.provider);
-        PLATFORM.clone_into(&mut input.platform);
+        facts.platform.clone_into(&mut input.platform);
         facts.part.clone_into(&mut input.session_id);
         input.lineage_root_session_id = Some(facts.first_part.to_owned());
         input.session_start = started_at(facts.started_at, now.time_zone());

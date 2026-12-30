@@ -427,6 +427,12 @@ impl Carriers {
         }
     }
 
+    /// For the last summary request at the round limit, Hermes strips `"reasoning"` while keeping
+    /// `"reasoning_content"` (`_SUMMARY_FOREIGN_MESSAGE_KEYS` in `agent/chat_completion_helpers.py`).
+    pub(super) fn for_summary(self) -> Self {
+        self.without(Fields::new(true, false, false))
+    }
+
     /// What the request says about the thoughts of a message.
     pub(super) fn shape(self, message: &Message) -> Shape<'_> {
         if message.role != Role::Assistant {

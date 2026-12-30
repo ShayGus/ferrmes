@@ -57,6 +57,7 @@ impl ForContext<'_> {
         let tools = agent.ready().tools.clone();
         let input = agent.agent.prompt_input(prompt::Facts {
             settings: &agent.settings,
+            platform: &agent.platform,
             model,
             provider: &route.provider,
             part: self.part.id.as_str(),

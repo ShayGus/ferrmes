@@ -25,7 +25,6 @@ use super::{
     name_of,
     permissions::{self, Asker, Rules},
     reviewer::Reviewer,
-    toolsets::PLATFORM,
 };
 use crate::gateway::{
     reasoning::Thoughts,
@@ -99,7 +98,7 @@ impl ChatAgent {
             conversation_id: Some(self.chat.to_string()),
             ..CallIds::default()
         };
-        PLATFORM.clone_into(&mut context.platform);
+        self.platform.clone_into(&mut context.platform);
         context.model = ActiveModel {
             provider: turn.provider,
             name: turn.model,
@@ -138,7 +137,7 @@ impl ChatAgent {
         let events = Arc::new(ToolEvents::new(session, context.clone(), files));
         context.events = Arc::clone(&events) as _;
         let guardrails = at_the_start.get("tool_loop_guardrails");
-        let guardrails = ToolCallGuardrailConfig::from_json(guardrails, Some(PLATFORM));
+        let guardrails = ToolCallGuardrailConfig::from_json(guardrails, Some(&self.platform));
         ToolTurn {
             executor: ToolExecutor::with_config(
                 Arc::clone(&self.agent.registry),

@@ -39,6 +39,7 @@ use self::{
     commands::Turns,
     launch::Followed,
     prompt::{Facts, is_on},
+    toolsets::PLATFORM,
 };
 pub(super) use self::{
     context::ForContext,
@@ -165,6 +166,8 @@ pub(super) struct ChatAgent {
     agent: Arc<Agent>,
     /// The first part of the chat.
     chat: SavedId,
+    /// The platform of the chat (`"cli"`, `"tui"`, `"gui"`, etc.).
+    platform: String,
     cwd: Option<PathBuf>,
     /// Where the tools work. A command can change it.
     folder: WorkingDir,
@@ -289,9 +292,14 @@ impl ChatAgent {
         };
         let followed = launch.follow(&settings, is_one_shot, registry);
         let own = || std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+        let platform = match source {
+            "" | "local" | "oneshot" => PLATFORM.to_owned(),
+            other => other.to_owned(),
+        };
         Ok(Self {
             agent,
             chat,
+            platform,
             folder: WorkingDir::new(cwd.clone().unwrap_or_else(own)),
             cwd,
             is_one_shot,
@@ -343,6 +351,12 @@ impl ChatAgent {
         &self.agent.approvals
     }
 
+    /// Clears per-turn file tool memory (read tracking, failed patches, repeat searches) at the end of a turn,
+    /// matching Hermes `cleanup_task_resources` -> `clear_file_ops_cache`.
+    pub(in crate::gateway) fn forget_turn_files(&self, part: &SavedId) {
+        self.agent.files.forget_task(part.as_str());
+    }
+
     /// Whether the file has to give the start of the requests for this part.
     pub(super) fn needs_saved_head(&self, part: &SavedId) -> bool {
         self.ready().part.as_ref() != Some(part)
@@ -364,6 +378,7 @@ impl ChatAgent {
         }
         let input = self.agent.prompt_input(Facts {
             settings: &self.settings,
+            platform: &self.platform,
             model: before.model,
             provider: before.provider,
             part: before.part.as_str(),

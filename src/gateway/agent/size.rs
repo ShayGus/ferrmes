@@ -42,6 +42,7 @@ pub(crate) fn prompt_size(home: &Path, platform: &str) -> Result<PromptSizeBreak
     let tools = get_tool_definitions(&agent.registry, toolsets.request(), &context, None);
     let mut prompt = agent.prompt_input(Facts {
         settings: &settings,
+        platform,
         model: &model.name,
         provider: "",
         part: "",
@@ -52,7 +53,6 @@ pub(crate) fn prompt_size(home: &Path, platform: &str) -> Result<PromptSizeBreak
         is_one_shot: false,
         tools: names(&tools).map(str::to_owned).collect(),
     });
-    platform.clone_into(&mut prompt.platform);
     prompt.plugin_platform_hints = plugin_platform_hints(&prompt.valid_tool_names);
     prompt.telegram_rich_messages = has_telegram_rich_messages(&settings);
     prompt.desktop_terminal = is_truthy_env(agent.variable("HERMES_DESKTOP_TERMINAL").as_deref());

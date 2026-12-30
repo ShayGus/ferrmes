@@ -1470,7 +1470,7 @@ impl Session {
         if let Err(problem) = self.storage.write(save).await {
             tracing::debug!("the refused fields for thoughts were not saved: {problem}");
         }
-        self.tell(&format!(
+        self.print(&format!(
             "⚠️  {} rejected replayed {} — retrying without it for this model.",
             route.model,
             new.names()
@@ -1514,7 +1514,7 @@ impl Session {
             }
         };
         if let Some(line) = line {
-            self.tell(&line);
+            self.print(&line);
         }
         true
     }
@@ -1783,6 +1783,9 @@ impl Session {
             self.save_route().await;
         }
         self.does_nothing().await;
+        if let Some(agent) = &self.about.agent {
+            agent.forget_turn_files(&self.part());
+        }
         match joins {
             Joins::Nothing => {}
             // Only a turn that leaves all messages before it as they were is complete in Hermes.

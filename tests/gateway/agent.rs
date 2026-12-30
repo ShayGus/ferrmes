@@ -97,6 +97,240 @@ async fn a_chat_with_tools_goes_on_after_a_restart_as_in_hermes() {
     compare(|name| name.contains("restart")).await;
 }
 
+/// File tools forget per-turn state at `end_turn`, so a `write_file` in turn 2 on a file only read in turn 1
+/// is refused just like Hermes v1.0.8 (`clear_file_ops_cache` in `agent/turn_finalizer.py`).
+#[tokio::test]
+async fn file_tools_forget_task_at_end_of_turn() {
+    let case = json!({
+        "name": "file tools forget task at end of turn",
+        "files": {"work/a.txt": "one\n"},
+        "replies": [
+            {"text": null, "calls": [["read_file", "{\"path\": \"a.txt\"}"]]},
+            {"text": "read it"},
+            {"text": null, "calls": [["write_file", "{\"path\": \"a.txt\", \"content\": \"two\\n\"}"]]},
+            {"text": "tried to write"},
+        ],
+        "do": [
+            {"ask": "Read"},
+            {"until_done": true},
+            {"result": true},
+            {"ask": "Write"},
+            {"until_done": true},
+            {"result": true},
+        ],
+    });
+    let found = play(&case).await;
+    assert_eq!(
+        found["files"]["a.txt"], "one\n",
+        "a.txt must not be overwritten"
+    );
+    let turn2_messages = found["answers"][1]["result"]["messages"]
+        .as_array()
+        .unwrap();
+    let write_result = turn2_messages
+        .iter()
+        .find(|m| m.get("role").and_then(Value::as_str) == Some("tool"))
+        .and_then(|m| m.get("content"))
+        .and_then(Value::as_str)
+        .unwrap();
+    assert!(
+        write_result.contains("Refusing to overwrite a.txt"),
+        "expected Hermes overwrite refusal, got: {write_result}"
+    );
+}
+
+/// The summary request at `max_turns` strips `"reasoning"` while keeping `"reasoning_content"`
+/// (`_SUMMARY_FOREIGN_MESSAGE_KEYS` in `agent/chat_completion_helpers.py`).
+#[tokio::test]
+async fn summary_request_at_round_limit_omits_reasoning_field() {
+    let case = json!({
+        "name": "summary request omits reasoning",
+        "config": {"agent": {"max_turns": 2}},
+        "replies": [
+            {
+                "deltas": [
+                    {"reasoning_content": "A."},
+                    {"tool_calls": [{"index": 0, "id": "c0", "type": "function", "function": {"name": "terminal", "arguments": "{\"command\": \"echo 1\"}"}}]}
+                ],
+                "end": "tool_calls"
+            },
+            {
+                "deltas": [
+                    {"reasoning_content": "B."},
+                    {"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "terminal", "arguments": "{\"command\": \"echo 2\"}"}}]}
+                ],
+                "end": "tool_calls"
+            },
+            {"text": "Summary."},
+        ],
+        "do": [
+            {"ask": "Go"},
+            {"until_done": true},
+            {"result": true},
+        ],
+    });
+    let found = play(&case).await;
+    let requests = found["requests"].as_array().unwrap();
+    let summary_req = requests.last().unwrap();
+    let messages = summary_req["messages"].as_array().unwrap();
+    let assistants: Vec<_> = messages
+        .iter()
+        .filter(|m| m.get("role").and_then(Value::as_str) == Some("assistant"))
+        .collect();
+    assert!(
+        !assistants.is_empty(),
+        "expected assistant messages in summary request: {summary_req}"
+    );
+    for msg in assistants {
+        assert!(
+            msg.get("reasoning").is_none(),
+            "summary request must omit 'reasoning': {msg}"
+        );
+        assert!(
+            msg.get("reasoning_content").is_some(),
+            "summary request must keep 'reasoning_content': {msg}"
+        );
+    }
+}
+
+/// A saved chat from `tui` or `gui` keeps its platform after a gateway restart and does not inject a
+/// "different interface: cli" surface-switch note.
+#[tokio::test]
+async fn tui_and_gui_chats_keep_their_platform_after_restart() {
+    for platform in ["tui", "gui"] {
+        let case = json!({
+            "name": format!("{platform} restart"),
+            "replies": [{"text": "first"}, {"text": "second"}],
+        });
+        let folder = tempfile::Builder::new()
+            .prefix("chat-")
+            .rand_bytes(8)
+            .tempdir_in("/tmp")
+            .unwrap();
+        let places = Places::prepare(&case, &folder.path().canonicalize().unwrap());
+        let replies = case["replies"].as_array().unwrap().iter();
+        let model = Model::start(replies.map(|reply| places.reply(reply))).await;
+        model.go_on();
+        let config = config_of(&case, &model);
+        std::fs::write(places.home.join("config.yaml"), with_spaces(&config)).unwrap();
+        let mut gateway = Gateway::of(
+            folder,
+            places.home.clone(),
+            places.command().spawn().unwrap(),
+        );
+        gateway.wait_for_the_start().await;
+        let mut client = gateway.connect().await;
+        let made = client
+            .call(
+                "session.create",
+                json!({"request_id": "1", "source": "cli", "cwd": places.work}),
+            )
+            .await;
+        let chat = as_str(&made["result"]["session_id"]).to_owned();
+        let _ = client
+            .call(
+                "prompt.submit",
+                json!({"session_id": chat, "input_id": "1", "text": "One?"}),
+            )
+            .await;
+        loop {
+            let event = client.event().await;
+            if event["type"] == "message.complete" {
+                break;
+            }
+        }
+        gateway.send_signal(Signal::INT);
+        gateway.wait().await;
+        // Rewrite the saved session row and deduplicated system prompt as if Hermes created it on `tui` or `gui`.
+        {
+            let db = Connection::open(places.home.join("state.db")).unwrap();
+            db.execute(
+                "UPDATE sessions SET created_source = ?1 WHERE id = ?2",
+                [platform, &chat],
+            )
+            .unwrap();
+            db.execute(
+                "UPDATE system_prompts SET prompt = REPLACE(prompt, 'Platform: cli', 'Platform: ' || ?1)",
+                [platform],
+            )
+            .unwrap();
+        }
+        gateway.process = places.command().spawn().unwrap();
+        gateway.wait_for_the_start().await;
+        let mut client = gateway.connect().await;
+        let _ = client
+            .call("session.resume", json!({"session_id": chat}))
+            .await;
+        let _ = client
+            .call(
+                "prompt.submit",
+                json!({"session_id": chat, "input_id": "2", "text": "Two?"}),
+            )
+            .await;
+        loop {
+            let event = client.event().await;
+            if event["type"] == "message.complete" {
+                break;
+            }
+        }
+        gateway.send_signal(Signal::INT);
+        gateway.wait().await;
+        let requests = model.requests();
+        let last_messages = requests.last().unwrap()["messages"].as_array().unwrap();
+        let second_user = last_messages.last().unwrap()["content"].as_str().unwrap();
+        assert_eq!(
+            second_user, "Two?",
+            "{platform}: unexpected surface-switch note: {second_user}"
+        );
+    }
+}
+
+/// Refusing replayed reasoning emits `agent.print` without `status.update` (`_vlines` in `agent/turn_recovery.py`).
+#[tokio::test]
+async fn refused_reasoning_emits_agent_print_without_status_update() {
+    let case = json!({
+        "name": "refused reasoning emits agent.print only",
+        "replies": [
+            {
+                "deltas": [
+                    {"reasoning_content": "Think."},
+                    {"tool_calls": [{"index": 0, "id": "c0", "type": "function", "function": {"name": "terminal", "arguments": "{\"command\": \"echo 1\"}"}}]}
+                ],
+                "end": "tool_calls"
+            },
+            {"status": 400, "message": "messages.2.reasoning: Extra inputs are not permitted", "headers": {}},
+            {"text": "Recovered."},
+        ],
+        "do": [
+            {"ask": "Go"},
+            {"until_done": true},
+            {"result": true},
+        ],
+    });
+    let found = play(&case).await;
+    let events = found["events"].as_array().unwrap();
+    let has_print = events.iter().any(|e| {
+        e[0] == "agent.print"
+            && e[1]["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("rejected replayed"))
+    });
+    let has_status = events.iter().any(|e| {
+        e[0] == "status.update"
+            && e[1]["text"]
+                .as_str()
+                .is_some_and(|t| t.contains("rejected replayed"))
+    });
+    assert!(
+        has_print,
+        "expected agent.print for rejected replayed reasoning"
+    );
+    assert!(
+        !has_status,
+        "must not emit status.update for rejected replayed reasoning"
+    );
+}
+
 async fn compare(is_wanted: impl Fn(&str) -> bool) {
     let read = |text| -> Vec<Value> { serde_json::from_str(text).unwrap() };
     let cases = read(include_str!("agent/cases.json"));
@@ -246,6 +480,12 @@ impl Places {
     }
 
     fn reply(&self, reply: &Value) -> Reply {
+        if let Some(status) = reply["status"].as_u64() {
+            let status = reqwest::StatusCode::from_u16(u16::try_from(status).unwrap()).unwrap();
+            let message = reply["message"].as_str().unwrap_or("error");
+            let body = json!({"error": {"message": message}}).to_string();
+            return Reply::Raw(status, body, End::With(None));
+        }
         if let Some(deltas) = reply["deltas"].as_array() {
             let end = match &reply["end"] {
                 Value::Null => None,
