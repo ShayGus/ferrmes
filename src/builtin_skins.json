@@ -172,7 +172,7 @@
       "goodbye": "Goodbye! ❖",
       "response_label": " ❖ ferrmes ",
       "prompt_symbol": "❯",
-      "help_header": "❖ Available Commands"
+      "help_header": "(^_^)? Available Commands"
     },
     "tool_prefix": "┊"
   },
@@ -264,7 +264,7 @@
       "goodbye": "Goodbye! ❖",
       "response_label": " ❖ ferrmes ",
       "prompt_symbol": "❯",
-      "help_header": "❖ Available Commands"
+      "help_header": "(^_^)? Available Commands"
     },
     "tool_prefix": "┊"
   },

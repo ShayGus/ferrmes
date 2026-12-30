@@ -471,18 +471,23 @@ def _brand_replacements():
     path = Path(__file__).resolve().parent.parent / "brand_decisions.json"
     data = json.loads(path.read_text("utf-8"))
     assert data["decision"] == "ferrmes-mma.48"
-    # Only apply CLI wrapper replacements; plugin-library Python output stays Hermes until ported.
+    by_key = {pair[0]: pair for pair in data["replacements"]}
+    # Only apply approved CLI wrapper and ferrmes install.py / catalog user-facing pairs;
+    # log lines and copied plugin-library texts stay untouched.
     cli_keys = (
         "usage: hermes [-h]",
         "usage: hermes plugins",
         "hermes: error:",
-        "hermes plugins: ",
-        "native Hermes plugins",
-        "curated Hermes plugin catalog",
+        "hermes plugins install: error:",
+        "custom (unreviewed) source — not from the Hermes catalog.",
+        "It may not be a valid Hermes plugin.",
+        "(Hermes sends the requests; the plugin is not handed the token)",
+        "(Hermes stores and refreshes the token; the plugin never receives it)",
+        "was removed from the Hermes plugin catalog and is blocked from installation:",
     )
-    pairs = [pair for pair in data["replacements"] if pair[0] in cli_keys]
-    pairs.append(["hermes plugins install: error:", "ferrmes plugins install: error:"])
-    return pairs
+    missing = [key for key in cli_keys if key not in by_key]
+    assert not missing, f"brand_decisions.json is missing required plugin_install_oracle keys: {missing}"
+    return [by_key[key] for key in cli_keys]
 
 
 def _apply_brand_to_steps(saved):
@@ -500,7 +505,7 @@ def _apply_brand_to_steps(saved):
             return [walk_steps(item) for item in node]
         if isinstance(node, dict):
             return {
-                k: (apply_str(v) if k in ("stdout", "stderr") and isinstance(v, str) else v)
+                k: (apply_str(v) if k in ("stdout", "stderr", "terminal") and isinstance(v, str) else v)
                 for k, v in node.items()
             }
         return node

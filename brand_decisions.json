@@ -640,6 +640,34 @@
     [
       "in-place edit of Hermes config/env",
       "in-place edit of ferrmes config/env"
+    ],
+    [
+      "hermes plugins install: error:",
+      "ferrmes plugins install: error:"
+    ],
+    [
+      "custom (unreviewed) source — not from the Hermes catalog.",
+      "custom (unreviewed) source — not from the ferrmes catalog."
+    ],
+    [
+      "It may not be a valid Hermes plugin.",
+      "It may not be a valid ferrmes plugin."
+    ],
+    [
+      "(Hermes sends the requests; the plugin is not handed the token)",
+      "(ferrmes sends the requests; the plugin is not handed the token)"
+    ],
+    [
+      "(Hermes stores and refreshes the token; the plugin never receives it)",
+      "(ferrmes stores and refreshes the token; the plugin never receives it)"
+    ],
+    [
+      "Hermes storage is unavailable:",
+      "ferrmes storage is unavailable:"
+    ],
+    [
+      "was removed from the Hermes plugin catalog and is blocked from installation:",
+      "was removed from the ferrmes plugin catalog and is blocked from installation:"
     ]
   ]
 }

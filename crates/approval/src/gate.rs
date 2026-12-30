@@ -1251,6 +1251,11 @@ fn user_deny_block(
     )))
 }
 
+fn runtime_delete_log_target(target: &str) -> String {
+    // Replace only the fixed phrase once so paths/versions containing "ferrmes" stay intact.
+    target.replacen("this ferrmes ", "this Hermes ", 1)
+}
+
 fn floor_block(
     command: &str,
     sudo_guard: bool,
@@ -1269,7 +1274,7 @@ fn floor_block(
         )));
     }
     if let Some(runtime_target) = env.runtime_protection.command_deletes_runtime(command) {
-        let log_target = runtime_target.replace("ferrmes", "Hermes");
+        let log_target = runtime_delete_log_target(&runtime_target);
         warn!(target: "approval.gate", "Runtime self-delete block: {log_target} (command: {})", start_of(command, 200));
         let desc = format!("recursive/any delete of {runtime_target}");
         return Some(ApprovalDecision::from_floor_block(hardline_block_result(
@@ -1580,7 +1585,7 @@ fn ask_human(
             SmartVerdict::Approve => {
                 params.state.reset_denials(&params.ctx.session_key);
                 debug!(target: "approval.gate",
-                    "Smart approval: auto-approved '{}' ({description})", start_of(command, 60)
+                    "Smart approval: auto-approved '{}' ({pattern_key})", start_of(command, 60)
                 );
                 return ApprovalDecision {
                     approved: true,
@@ -2373,7 +2378,8 @@ mod tests {
             runtime_protection: crate::detection::runtime_protection::RuntimeProtectionConfig {
                 executable: "/opt/ferrmes-venv/bin/python".to_owned(),
                 prefix: "/opt/ferrmes-venv".to_owned(),
-                base_executable: "/usr/bin/python3".to_owned(),
+                base_executable:
+                    "/opt/ferrmes-base/uv/python/cpython-3.14.9-linux-x86_64/bin/python3".to_owned(),
                 cwd: "/tmp".to_owned(),
                 ..crate::detection::runtime_protection::RuntimeProtectionConfig::default()
             },
@@ -2381,7 +2387,7 @@ mod tests {
         };
         let decision = tracing::subscriber::with_default(subscriber, || {
             floor_block(
-                "rm -rf /opt/ferrmes-venv",
+                "rm -rf /opt/ferrmes-base/uv/python/cpython-3.14.9-linux-x86_64",
                 false,
                 &ApprovalConfig::default(),
                 &env,
@@ -2397,9 +2403,99 @@ mod tests {
         let logged = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
         assert!(
             logged.contains(
-                "Runtime self-delete block: the Python interpreter this Hermes runtime is running from"
+                "Runtime self-delete block: the base interpreter this Hermes venv depends on"
             ),
             "log line must preserve Hermes parity (ferrmes-3fk): {logged}"
+        );
+        assert!(
+            logged.contains("/opt/ferrmes-base/"),
+            "log line must NOT rewrite 'ferrmes' inside paths: {logged}"
+        );
+        assert_eq!(
+            runtime_delete_log_target(
+                "the uv-managed Python install this ferrmes venv depends on (cpython-3.14.9-ferrmes)"
+            ),
+            "the uv-managed Python install this Hermes venv depends on (cpython-3.14.9-ferrmes)"
+        );
+    }
+
+    #[test]
+    fn smart_approval_debug_log_uses_hermes_pattern_key() {
+        use std::sync::{Arc, Mutex};
+        use tracing_subscriber::fmt::MakeWriter;
+
+        #[derive(Clone, Default)]
+        struct Buf(Arc<Mutex<Vec<u8>>>);
+        impl std::io::Write for Buf {
+            fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(data);
+                Ok(data.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        impl<'a> MakeWriter<'a> for Buf {
+            type Writer = Self;
+            fn make_writer(&'a self) -> Self::Writer {
+                self.clone()
+            }
+        }
+
+        struct ApproveAll;
+        impl SmartReviewer for ApproveAll {
+            fn review(&self, _: &crate::smart::SmartReviewRequest) -> Result<String, String> {
+                Ok("APPROVE".to_owned())
+            }
+        }
+
+        let captured = Buf::default();
+        let subscriber = tracing_subscriber::fmt()
+            .without_time()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::DEBUG)
+            .with_writer(captured.clone())
+            .finish();
+        let state = ApprovalState::new(false);
+        let config = ApprovalConfig {
+            mode: ApprovalMode::Smart,
+            ..ApprovalConfig::default()
+        };
+        let env = DetectionEnv::default();
+        let ctx = ApprovalContext::default();
+        let reviewer = ApproveAll;
+        let params = GuardParams {
+            state: &state,
+            config: &config,
+            ctx: &ctx,
+            env: &env,
+            prompter: None,
+            smart_reviewer: Some(&reviewer),
+            blocked_scripts_hermes_home: None,
+        };
+        let decision = tracing::subscriber::with_default(subscriber, || {
+            ask_human(
+                GateFlavor::Command,
+                &params,
+                "rm ~/.hermes/state.db",
+                "delete/move/wipe ferrmes home or session store",
+                "delete/move/wipe Hermes home or session store",
+                &[],
+                false,
+                false,
+                false,
+                true,
+            )
+        });
+        assert!(decision.approved && decision.smart_approved);
+        assert_eq!(
+            decision.description.as_deref(),
+            Some("delete/move/wipe ferrmes home or session store")
+        );
+        let logged = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
+        assert!(
+            logged.contains("(delete/move/wipe Hermes home or session store)"),
+            "debug log must preserve Hermes pattern_key (ferrmes-3fk): {logged}"
         );
     }
 }

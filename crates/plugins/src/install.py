@@ -74,7 +74,7 @@ def install(identifier, force, enable, ref, allow_removed, no_deps, yes_deps):
     if looks_like_catalog_name(identifier):
         _fail(console, "[red]Error:[/red] Installing by catalog name is not available in ferrmes yet. "
                        "Use a Git URL or owner/repo.")
-    console.print("[yellow]Warning:[/yellow] custom (unreviewed) source — not from the Hermes catalog.")
+    console.print("[yellow]Warning:[/yellow] custom (unreviewed) source — not from the ferrmes catalog.")
     if allow_removed:
         console.print(
             "[bold red]WARNING:[/bold red] [red]--allow-removed set — skipping the catalog kill-list check. "
@@ -103,7 +103,7 @@ def install(identifier, force, enable, ref, allow_removed, no_deps, yes_deps):
     if not _looks_like_plugin_dir(target):
         console.print(
             f"[yellow]Warning:[/yellow] {name} doesn't contain plugin.yaml, "
-            f"plugin.json, or __init__.py. It may not be a valid Hermes plugin.")
+            f"plugin.json, or __init__.py. It may not be a valid ferrmes plugin.")
     _prompt_env(manifest, console)
 
     active_after = target.resolve() in enabled_plugin_dirs()
@@ -310,11 +310,11 @@ def _prompt_env(manifest, console):
 def _sign_in_notice(manifest):
     """Hermes: requires_auth_notice in hermes_cli/plugin_provider_requests.py, oauth_notice in hermes_cli/plugin_oauth.py."""
     providers = declared_auth_providers(manifest)
-    parts = [f"Uses your sign-in for: {', '.join(providers)} (Hermes sends the requests; "
+    parts = [f"Uses your sign-in for: {', '.join(providers)} (ferrmes sends the requests; "
              "the plugin is not handed the token)"] if providers else []
     name = str(manifest.get("name") or "<plugin>")
     parts += [f"Signs in to {c.id} at {_idp_hosts(c)} for {', '.join(c.hosts)} with `hermes auth add {name}:{c.id}` "
-              "(Hermes stores and refreshes the token; the plugin never receives it)"
+              "(ferrmes stores and refreshes the token; the plugin never receives it)"
               for c in parse_oauth_clients(manifest)[0]]
     return "; ".join(parts)
 

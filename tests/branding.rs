@@ -223,7 +223,7 @@ fn resolve_skin_honors_explicit_user_skin_builtin_skins_and_rejects_traversal() 
             "#7eb8f6",
             "ferrmes",
             "┊",
-            "❖ Available Commands",
+            "(^_^)? Available Commands",
             false,
         ),
         (
@@ -239,7 +239,7 @@ fn resolve_skin_honors_explicit_user_skin_builtin_skins_and_rejects_traversal() 
             "#5C3D11",
             "ferrmes",
             "┊",
-            "❖ Available Commands",
+            "(^_^)? Available Commands",
             false,
         ),
         (
@@ -436,7 +436,7 @@ fn storage_notices_have_zero_brand_leaks() {
 }
 
 #[test]
-fn approval_descriptions_runtime_protection_and_file_refusals_have_zero_brand_leaks() {
+fn approval_descriptions_and_plugin_install_texts_have_zero_brand_leaks() {
     let env = DetectionEnv::default();
     for (cmd, expected_key) in [
         (
@@ -466,6 +466,28 @@ fn approval_descriptions_runtime_protection_and_file_refusals_have_zero_brand_le
         let desc = desc.expect("description");
         assert_no_brand_leak(&format!("approval desc for {cmd}"), &desc);
     }
+
+    let install_py = include_str!("../crates/plugins/src/install.py");
+    for expected in [
+        "custom (unreviewed) source — not from the ferrmes catalog.",
+        "It may not be a valid ferrmes plugin.",
+        "(ferrmes sends the requests;",
+        "(ferrmes stores and refreshes the token;",
+    ] {
+        assert!(
+            install_py.contains(expected),
+            "install.py missing branded notice: {expected}"
+        );
+    }
+    assert!(
+        include_str!("../crates/plugins/src/hooks.py").contains("ferrmes storage is unavailable:"),
+        "hooks.py missing branded storage notice"
+    );
+    assert!(
+        include_str!("../crates/plugin-library/own/hermes_cli/plugins_cmd_catalog.py")
+            .contains("was removed from the ferrmes plugin catalog and is blocked from "),
+        "plugins_cmd_catalog.py missing branded removal notice"
+    );
 }
 
 fn collect_non_log_strings(v: &Value, out: &mut Vec<String>) {
