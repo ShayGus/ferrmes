@@ -1,0 +1,743 @@
+{
+  "hermes_version": "1.0.8",
+  "hermes_commit": "a6a705983d77be85fa50121eb5f7768f4f6c321d",
+  "streaming_config": [
+    {
+      "name": "default_empty",
+      "yaml": "",
+      "enabled": false,
+      "transport": "auto",
+      "edit_interval": 0.8,
+      "buffer_threshold": 24,
+      "cursor": " ▉",
+      "fresh_final_after_seconds": 0.0,
+      "globally_enabled": false,
+      "enabled_for_none": false,
+      "enabled_for_true": false,
+      "enabled_for_false": false
+    },
+    {
+      "name": "enabled_true_default_transport",
+      "yaml": "enabled: true\n",
+      "enabled": true,
+      "transport": "auto",
+      "edit_interval": 0.8,
+      "buffer_threshold": 24,
+      "cursor": " ▉",
+      "fresh_final_after_seconds": 0.0,
+      "globally_enabled": true,
+      "enabled_for_none": true,
+      "enabled_for_true": true,
+      "enabled_for_false": false
+    },
+    {
+      "name": "mode_draft_implies_enabled",
+      "yaml": "mode: draft\n",
+      "enabled": true,
+      "transport": "draft",
+      "edit_interval": 0.8,
+      "buffer_threshold": 24,
+      "cursor": " ▉",
+      "fresh_final_after_seconds": 0.0,
+      "globally_enabled": true,
+      "enabled_for_none": true,
+      "enabled_for_true": true,
+      "enabled_for_false": false
+    },
+    {
+      "name": "mode_off_yaml_bool",
+      "yaml": "mode: off\n",
+      "enabled": false,
+      "transport": "off",
+      "edit_interval": 0.8,
+      "buffer_threshold": 24,
+      "cursor": " ▉",
+      "fresh_final_after_seconds": 0.0,
+      "globally_enabled": false,
+      "enabled_for_none": false,
+      "enabled_for_true": false,
+      "enabled_for_false": false
+    },
+    {
+      "name": "mode_on_yaml_bool",
+      "yaml": "mode: on\n",
+      "enabled": true,
+      "transport": "auto",
+      "edit_interval": 0.8,
+      "buffer_threshold": 24,
+      "cursor": " ▉",
+      "fresh_final_after_seconds": 0.0,
+      "globally_enabled": true,
+      "enabled_for_none": true,
+      "enabled_for_true": true,
+      "enabled_for_false": false
+    },
+    {
+      "name": "transport_draft_without_enabled",
+      "yaml": "transport: draft\n",
+      "enabled": false,
+      "transport": "draft",
+      "edit_interval": 0.8,
+      "buffer_threshold": 24,
+      "cursor": " ▉",
+      "fresh_final_after_seconds": 0.0,
+      "globally_enabled": false,
+      "enabled_for_none": false,
+      "enabled_for_true": false,
+      "enabled_for_false": false
+    },
+    {
+      "name": "enabled_true_transport_off",
+      "yaml": "enabled: true\ntransport: off\n",
+      "enabled": true,
+      "transport": "off",
+      "edit_interval": 0.8,
+      "buffer_threshold": 24,
+      "cursor": " ▉",
+      "fresh_final_after_seconds": 0.0,
+      "globally_enabled": false,
+      "enabled_for_none": false,
+      "enabled_for_true": false,
+      "enabled_for_false": false
+    },
+    {
+      "name": "explicit_enabled_false_overrides_mode",
+      "yaml": "enabled: false\nmode: draft\n",
+      "enabled": false,
+      "transport": "draft",
+      "edit_interval": 0.8,
+      "buffer_threshold": 24,
+      "cursor": " ▉",
+      "fresh_final_after_seconds": 0.0,
+      "globally_enabled": false,
+      "enabled_for_none": false,
+      "enabled_for_true": false,
+      "enabled_for_false": false
+    },
+    {
+      "name": "custom_tuning",
+      "yaml": "enabled: true\ntransport: edit\nedit_interval: 1.5\nbuffer_threshold: 48\ncursor: ' |'\nfresh_final_after_seconds: 12.5\n",
+      "enabled": true,
+      "transport": "edit",
+      "edit_interval": 1.5,
+      "buffer_threshold": 48,
+      "cursor": " |",
+      "fresh_final_after_seconds": 12.5,
+      "globally_enabled": true,
+      "enabled_for_none": true,
+      "enabled_for_true": true,
+      "enabled_for_false": false
+    },
+    {
+      "name": "invalid_numbers_fallback",
+      "yaml": "enabled: true\nedit_interval: bad\nbuffer_threshold: nope\nfresh_final_after_seconds: nan_str\n",
+      "enabled": true,
+      "transport": "auto",
+      "edit_interval": 0.8,
+      "buffer_threshold": 24,
+      "cursor": " ▉",
+      "fresh_final_after_seconds": 0.0,
+      "globally_enabled": true,
+      "enabled_for_none": true,
+      "enabled_for_true": true,
+      "enabled_for_false": false
+    }
+  ],
+  "fences": {
+    "ensure_closed": [
+      {
+        "input": "",
+        "expected": ""
+      },
+      {
+        "input": "plain text",
+        "expected": "plain text"
+      },
+      {
+        "input": "```python\nprint(1)",
+        "expected": "```python\nprint(1)\n```"
+      },
+      {
+        "input": "```python\nprint(1)\n\n",
+        "expected": "```python\nprint(1)\n```"
+      },
+      {
+        "input": "```python\nprint(1)\n```",
+        "expected": "```python\nprint(1)\n```"
+      },
+      {
+        "input": "use `code",
+        "expected": "use `code`"
+      },
+      {
+        "input": "```js\nconst s = `hi`;\n```\nand `open",
+        "expected": "```js\nconst s = `hi`;\n```\nand `open`"
+      },
+      {
+        "input": "```py\nx = `1",
+        "expected": "```py\nx = `1\n```"
+      }
+    ],
+    "open_span": [
+      {
+        "text": "hello world",
+        "upto": 5,
+        "expected": null
+      },
+      {
+        "text": "```python\nx = 1\n",
+        "upto": 14,
+        "expected": [
+          0,
+          9
+        ]
+      },
+      {
+        "text": "```python\nx = 1\n",
+        "upto": 6,
+        "expected": [
+          0,
+          9
+        ]
+      },
+      {
+        "text": "```py\nx\n```\nafter",
+        "upto": 15,
+        "expected": null
+      }
+    ],
+    "escape": [
+      {
+        "input": "no fence",
+        "expected": "no fence"
+      },
+      {
+        "input": "before ```py\ncode\n``` after",
+        "expected": "before \\`\\`\\`py\ncode\n\\`\\`\\` after"
+      }
+    ],
+    "split_fence_aware": [
+      {
+        "text": "```python\nline1\nline2\nline3\nline4\n```",
+        "limit": 26,
+        "expected": [
+          "```python\n```",
+          "```python\nline1\nline2\n```",
+          "```python\nline3\nline4\n```",
+          "```python\n```"
+        ]
+      },
+      {
+        "text": "alpha\nbeta\ngamma\ndelta",
+        "limit": 12,
+        "expected": [
+          "alpha\nbeta",
+          "gamma\ndelta"
+        ]
+      }
+    ]
+  },
+  "think": [
+    {
+      "name": "basic",
+      "deltas": [
+        "<think>secret</think>visible"
+      ],
+      "expected": "visible"
+    },
+    {
+      "name": "uppercase",
+      "deltas": [
+        "<THINK>secret</THINK>visible"
+      ],
+      "expected": "visible"
+    },
+    {
+      "name": "cjk_tag",
+      "deltas": [
+        "<思考>秘密</思考>回答"
+      ],
+      "expected": "回答"
+    },
+    {
+      "name": "minimax_tag",
+      "deltas": [
+        "<mm:think>internal</mm:think>final"
+      ],
+      "expected": "final"
+    },
+    {
+      "name": "split_across_deltas",
+      "deltas": [
+        "<th",
+        "ink>hidden",
+        "</th",
+        "ink>shown"
+      ],
+      "expected": "shown"
+    },
+    {
+      "name": "inline_mention_kept",
+      "deltas": [
+        "Use <think> tags carefully."
+      ],
+      "expected": "Use <think> tags carefully."
+    },
+    {
+      "name": "newline_indented_think",
+      "deltas": [
+        "Hello\n  <think>secret</think>World"
+      ],
+      "expected": "Hello\n  World"
+    },
+    {
+      "name": "orphan_close",
+      "deltas": [
+        "</think>   Clean answer"
+      ],
+      "expected": "Clean answer"
+    },
+    {
+      "name": "unterminated_discarded",
+      "deltas": [
+        "Hi\n<think>never closed"
+      ],
+      "expected": "Hi\n"
+    },
+    {
+      "name": "partial_non_tag_flushed",
+      "deltas": [
+        "Hello <th"
+      ],
+      "expected": "Hello <th"
+    }
+  ],
+  "silence": {
+    "cases": [
+      {
+        "input": "",
+        "intentional": false,
+        "partial": false,
+        "ends_partial": false,
+        "strip_trailing": ""
+      },
+      {
+        "input": "NO_REPLY",
+        "intentional": true,
+        "partial": true,
+        "ends_partial": false,
+        "strip_trailing": "NO_REPLY"
+      },
+      {
+        "input": "NO REPLY",
+        "intentional": true,
+        "partial": true,
+        "ends_partial": false,
+        "strip_trailing": "NO REPLY"
+      },
+      {
+        "input": "[SILENT]",
+        "intentional": true,
+        "partial": true,
+        "ends_partial": false,
+        "strip_trailing": "[SILENT]"
+      },
+      {
+        "input": "[ SILENT ]",
+        "intentional": true,
+        "partial": true,
+        "ends_partial": false,
+        "strip_trailing": "[ SILENT ]"
+      },
+      {
+        "input": "[​SILENT]",
+        "intentional": true,
+        "partial": true,
+        "ends_partial": false,
+        "strip_trailing": "[​SILENT]"
+      },
+      {
+        "input": "*NO_REPLY*",
+        "intentional": true,
+        "partial": true,
+        "ends_partial": false,
+        "strip_trailing": "*NO_REPLY*"
+      },
+      {
+        "input": "[静默]",
+        "intentional": true,
+        "partial": true,
+        "ends_partial": false,
+        "strip_trailing": "[静默]"
+      },
+      {
+        "input": "Prose mentioning NO_REPLY.",
+        "intentional": false,
+        "partial": false,
+        "ends_partial": false,
+        "strip_trailing": "Prose mentioning NO_REPLY."
+      },
+      {
+        "input": "NO",
+        "intentional": false,
+        "partial": true,
+        "ends_partial": false,
+        "strip_trailing": "NO"
+      },
+      {
+        "input": "NO_",
+        "intentional": false,
+        "partial": true,
+        "ends_partial": false,
+        "strip_trailing": "NO_"
+      },
+      {
+        "input": "[SIL",
+        "intentional": false,
+        "partial": true,
+        "ends_partial": false,
+        "strip_trailing": "[SIL"
+      },
+      {
+        "input": "NO problem",
+        "intentional": false,
+        "partial": false,
+        "ends_partial": false,
+        "strip_trailing": "NO problem"
+      },
+      {
+        "input": "Answer\n\nNO_REPLY",
+        "intentional": false,
+        "partial": false,
+        "ends_partial": true,
+        "strip_trailing": "Answer"
+      },
+      {
+        "input": "Answer\n\nNO",
+        "intentional": false,
+        "partial": false,
+        "ends_partial": true,
+        "strip_trailing": "Answer\n\nNO"
+      },
+      {
+        "input": "Answer with NO_REPLY inline",
+        "intentional": false,
+        "partial": false,
+        "ends_partial": false,
+        "strip_trailing": "Answer with NO_REPLY inline"
+      }
+    ]
+  },
+  "images_and_pending": {
+    "extract_images": [
+      {
+        "input": "No images here.",
+        "images": [],
+        "cleaned": "No images here."
+      },
+      {
+        "input": "Look: ![chart](https://example.com/chart.png)\nDone.",
+        "images": [
+          [
+            "https://example.com/chart.png",
+            "chart"
+          ]
+        ],
+        "cleaned": "Look: \nDone."
+      },
+      {
+        "input": "Skip doc: ![doc](https://example.com/readme.txt)",
+        "images": [],
+        "cleaned": "Skip doc: ![doc](https://example.com/readme.txt)"
+      },
+      {
+        "input": "Fal: ![gen](https://fal.media/files/abc123)",
+        "images": [
+          [
+            "https://fal.media/files/abc123",
+            "gen"
+          ]
+        ],
+        "cleaned": "Fal:"
+      },
+      {
+        "input": "HTML: <img src=\"https://example.com/pic.jpg\"/> and <img src='https://example.com/b.webp'></img>",
+        "images": [
+          [
+            "https://example.com/pic.jpg",
+            ""
+          ],
+          [
+            "https://example.com/b.webp",
+            ""
+          ]
+        ],
+        "cleaned": "HTML: and"
+      },
+      {
+        "input": "One\n\n![a](https://example.com/a.gif)\n\n\n\nTwo",
+        "images": [
+          [
+            "https://example.com/a.gif",
+            "a"
+          ]
+        ],
+        "cleaned": "One\n\nTwo"
+      }
+    ],
+    "strip_image_display": [
+      {
+        "input": "No images here.",
+        "expected": "No images here."
+      },
+      {
+        "input": "Look: ![chart](https://example.com/chart.png)\nDone.",
+        "expected": "Look: Done."
+      },
+      {
+        "input": "Skip doc: ![doc](https://example.com/readme.txt)",
+        "expected": "Skip doc: ![doc](https://example.com/readme.txt)"
+      },
+      {
+        "input": "Fal: ![gen](https://fal.media/files/abc123)",
+        "expected": "Fal: "
+      },
+      {
+        "input": "HTML: <img src=\"https://example.com/pic.jpg\"/> and <img src='https://example.com/b.webp'></img>",
+        "expected": "HTML: and "
+      },
+      {
+        "input": "One\n\n![a](https://example.com/a.gif)\n\n\n\nTwo",
+        "expected": "One\n\n\n\nTwo"
+      }
+    ],
+    "pending_directive": [
+      {
+        "input": "Normal sentence.",
+        "expected": false
+      },
+      {
+        "input": "MEDIA:",
+        "expected": true
+      },
+      {
+        "input": "MEDIA:/tmp/a",
+        "expected": true
+      },
+      {
+        "input": "hello MED",
+        "expected": true
+      },
+      {
+        "input": "social media: Twitter",
+        "expected": false
+      },
+      {
+        "input": "[[audio_as",
+        "expected": true
+      },
+      {
+        "input": "[[as_doc",
+        "expected": true
+      },
+      {
+        "input": "[[unknown",
+        "expected": false
+      },
+      {
+        "input": "Hello world!",
+        "expected": false
+      },
+      {
+        "input": "chart:!",
+        "expected": true
+      },
+      {
+        "input": "![alt](https://example.com/pic",
+        "expected": true
+      },
+      {
+        "input": "<img src=\"https://example.com",
+        "expected": true
+      },
+      {
+        "input": "</im",
+        "expected": true
+      }
+    ]
+  },
+  "extract_media": [
+    {
+      "name": "basic_png",
+      "input": "Here is the chart.\nMEDIA:/tmp/chart.png",
+      "items": [
+        [
+          "/tmp/chart.png",
+          false
+        ]
+      ],
+      "cleaned": "Here is the chart.",
+      "display_stripped": "Here is the chart."
+    },
+    {
+      "name": "quoted_spaces",
+      "input": "MEDIA:\"/tmp/my report.pdf\"\nDone.",
+      "items": [
+        [
+          "/tmp/my report.pdf",
+          false
+        ]
+      ],
+      "cleaned": "Done.",
+      "display_stripped": "\nDone."
+    },
+    {
+      "name": "backtick_path",
+      "input": "MEDIA:`/tmp/data.csv`",
+      "items": [
+        [
+          "/tmp/data.csv",
+          false
+        ]
+      ],
+      "cleaned": "",
+      "display_stripped": ""
+    },
+    {
+      "name": "voice_audio_only",
+      "input": "[[audio_as_voice]]\nMEDIA:/tmp/clip.ogg\nMEDIA:/tmp/pic.png",
+      "items": [
+        [
+          "/tmp/clip.ogg",
+          true
+        ],
+        [
+          "/tmp/pic.png",
+          false
+        ]
+      ],
+      "cleaned": "",
+      "display_stripped": ""
+    },
+    {
+      "name": "as_document_flag",
+      "input": "[[as_document]]\nMEDIA:/tmp/highres.png\nCaption",
+      "items": [
+        [
+          "/tmp/highres.png",
+          false
+        ]
+      ],
+      "cleaned": "Caption",
+      "display_stripped": "\n\nCaption"
+    },
+    {
+      "name": "glued_tags",
+      "input": "MEDIA:/tmp/a.pngMEDIA:/tmp/b.jpg",
+      "items": [
+        [
+          "/tmp/a.png",
+          false
+        ],
+        [
+          "/tmp/b.jpg",
+          false
+        ]
+      ],
+      "cleaned": "",
+      "display_stripped": ""
+    },
+    {
+      "name": "sentence_period_and_tar_gz",
+      "input": "See MEDIA:/tmp/data.csv. Also MEDIA:/tmp/archive.tar.gz.",
+      "items": [
+        [
+          "/tmp/data.csv",
+          false
+        ],
+        [
+          "/tmp/archive.tar.gz",
+          false
+        ]
+      ],
+      "cleaned": "See  Also",
+      "display_stripped": "See  Also"
+    },
+    {
+      "name": "cjk_terminator",
+      "input": "已生成 MEDIA:/tmp/早报.pdf（782.6 KB）",
+      "items": [
+        [
+          "/tmp/早报.pdf",
+          false
+        ]
+      ],
+      "cleaned": "已生成 （782.6 KB）",
+      "display_stripped": "已生成 （782.6 KB）"
+    },
+    {
+      "name": "dedup",
+      "input": "MEDIA:/tmp/dup.png\nAgain MEDIA:/tmp/dup.png",
+      "items": [
+        [
+          "/tmp/dup.png",
+          false
+        ]
+      ],
+      "cleaned": "Again",
+      "display_stripped": "\nAgain"
+    },
+    {
+      "name": "fenced_code_ignored",
+      "input": "```txt\nMEDIA:/tmp/example.png\n```\nReal MEDIA:/tmp/real.png",
+      "items": [
+        [
+          "/tmp/real.png",
+          false
+        ]
+      ],
+      "cleaned": "```txt\nMEDIA:/tmp/example.png\n```\nReal",
+      "display_stripped": "```txt\nMEDIA:/tmp/example.png\n```\nReal"
+    },
+    {
+      "name": "inline_code_nonexistent_ignored",
+      "input": "Use `MEDIA:/tmp/nonexistent_example_999.png` syntax.",
+      "items": [],
+      "cleaned": "Use `MEDIA:/tmp/nonexistent_example_999.png` syntax.",
+      "display_stripped": "Use `MEDIA:/tmp/nonexistent_example_999.png` syntax."
+    },
+    {
+      "name": "blockquote_ignored",
+      "input": "> MEDIA:/tmp/quoted.png\nActual text",
+      "items": [],
+      "cleaned": "> MEDIA:/tmp/quoted.png\nActual text",
+      "display_stripped": "> MEDIA:/tmp/quoted.png\nActual text"
+    },
+    {
+      "name": "json_string_ignored",
+      "input": "{\"result\": \"MEDIA:/tmp/stale.png\"}",
+      "items": [],
+      "cleaned": "{\"result\": \"MEDIA:/tmp/stale.png\"}",
+      "display_stripped": "{\"result\": \"MEDIA:/tmp/stale.png\"}"
+    },
+    {
+      "name": "terminal_eos_glued",
+      "input": "MEDIA:/tmp/end.png<|eos|>",
+      "items": [
+        [
+          "/tmp/end.png",
+          false
+        ]
+      ],
+      "cleaned": "",
+      "display_stripped": ""
+    },
+    {
+      "name": "unknown_ext_nonexistent_kept",
+      "input": "MEDIA:/tmp/no_such_file_xyz.py",
+      "items": [],
+      "cleaned": "MEDIA:/tmp/no_such_file_xyz.py",
+      "display_stripped": "MEDIA:/tmp/no_such_file_xyz.py"
+    }
+  ]
+}

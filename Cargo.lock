@@ -1144,6 +1144,7 @@ dependencies = [
  "chrono",
  "clap",
  "dotenvy",
+ "fancy-regex",
  "fastrand",
  "ferrmes-approval",
  "ferrmes-channels",
@@ -1187,6 +1188,7 @@ dependencies = [
  "tracing",
  "tracing-appender",
  "tracing-subscriber",
+ "unicode-general-category",
  "uuid",
 ]
 
