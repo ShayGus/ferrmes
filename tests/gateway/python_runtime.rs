@@ -612,10 +612,9 @@ async fn hooks_file_reports_the_hermes_storage_or_discovery_failure() {
                 .any(|line| line == expected["diagnostic"].as_str().unwrap()),
             "{stderr}"
         );
-        assert!(
-            stderr.contains(expected["context"].as_str().unwrap()),
-            "{stderr}"
-        );
+        let expected_context =
+            super::brand_oracle::apply_str(expected["context"].as_str().unwrap());
+        assert!(stderr.contains(&expected_context), "{stderr}");
         assert!(!stderr.contains("concurrent/futures/_base.py"), "{stderr}");
         assert!(!home.join("gateway.pid").exists());
         assert_eq!(

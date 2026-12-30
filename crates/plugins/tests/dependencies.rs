@@ -78,6 +78,10 @@ fn admits_one_offline_union_and_restarts_on_the_selected_generation() {
     pretty_assertions::assert_eq!(actual, expected);
 }
 
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
+}
+
 /// The answers for one group of `hermes/dependency_cases.py`, and those of Hermes. A group has its own test, so that the
 /// groups run at the same time.
 fn cases(group: &str) -> (Value, Value) {
@@ -88,7 +92,12 @@ fn cases(group: &str) -> (Value, Value) {
         saved = saved.replace(hermes, ferrmes);
     }
     let mut saved: Value = serde_json::from_str(&saved).unwrap();
-    (run(&script, group), saved[group].take())
+    let expected = if group == "installation" {
+        brand_oracle::apply_json(saved[group].take())
+    } else {
+        saved[group].take()
+    };
+    (run(&script, group), expected)
 }
 
 /// What Hermes tells its user to do with `hermes pm`, and what a user of ferrmes can do: ferrmes does not have that
