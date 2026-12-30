@@ -121,10 +121,10 @@
   {"name": "servers that count the calls in their own way",
    "files": {"work/a.txt": "one\n", "work/b.txt": "two\n"},
    "replies": [
-     {"deltas": [{"tool_calls": [{"index": 0, "function": {"name": "read_file", "arguments": "{\"path\": \"a.txt\"}"}, "id": "call_a", "type": "function"}]}, {"tool_calls": [{"index": 0, "function": {"name": "read_file", "arguments": "{\"path\": \"b.txt\"}"}, "id": "call_b", "type": "function"}]}], "end": "tool_calls"},
+     {"deltas": [{"tool_calls": [{"index": 0, "function": {"name": "terminal", "arguments": "{\"command\": \"cat a.txt\"}"}, "id": "call_a", "type": "function"}]}, {"tool_calls": [{"index": 0, "function": {"name": "terminal", "arguments": "{\"command\": \"cat b.txt\"}"}, "id": "call_b", "type": "function"}]}], "end": "tool_calls"},
      {"deltas": [{"tool_calls": [{"index": 0, "function": {"name": "terminal", "arguments": ""}, "id": "part_1", "type": "function"}]}, {"tool_calls": [{"index": 0, "function": {"name": "terminal", "arguments": "{\"command\": "}, "id": "part_2", "type": "function"}]}, {"tool_calls": [{"index": 0, "function": {"arguments": "\"echo {1}\""}, "id": "part_3", "type": "function"}]}, {"tool_calls": [{"index": 0, "function": {"name": "terminal", "arguments": "}"}, "id": "part_4", "type": "function"}]}], "end": "tool_calls"},
      {"deltas": [{"tool_calls": [{"function": {"name": "terminal", "arguments": "{\"command\": "}, "id": 7, "type": "function"}]}, {"tool_calls": [{"function": {"name": "terminal", "arguments": "\"echo 2\"}"}, "id": 7, "type": "function"}]}], "end": "tool_calls"},
-     {"deltas": [{"tool_calls": [{"index": 0, "function": {"name": "read_file", "arguments": "{\"path\": \"a.txt\"}"}, "extra_content": {"google": {"thought_signature": "abc"}}, "id": "call_0", "type": "function"}]}, {"tool_calls": [{"index": 1, "function": {"name": "read_file", "arguments": "{\"path\": \"b.txt\"}"}, "id": "call_0", "type": "function"}]}], "end": "tool_calls"},
+     {"deltas": [{"tool_calls": [{"index": 0, "function": {"name": "terminal", "arguments": "{\"command\": \"cat a.txt\"}"}, "extra_content": {"google": {"thought_signature": "abc"}}, "id": "call_0", "type": "function"}]}, {"tool_calls": [{"index": 1, "function": {"name": "terminal", "arguments": "{\"command\": \"cat b.txt\"}"}, "id": "call_0", "type": "function"}]}], "end": "tool_calls"},
      {"deltas": [{"tool_calls": [{"index": 0, "function": {"name": "terminal", "arguments": "{\"command\": \"echo 3\",}"}, "id": "call_0", "type": "function"}]}, {"tool_calls": [{"index": 1, "function": {"name": "terminal", "arguments": "{\"command\": \"echo 4\"}"}, "id": "", "type": "function"}]}], "end": "tool_calls"},
      {"text": "All read."},
      {"text": "Yes."}],
@@ -196,5 +196,12 @@
      {"text": "Hello."},
      {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf a\"}"]]},
      {"text": "It is gone."}],
-   "do": [{"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": "1"}]}, {"ask": "Hello"}, {"until_done": true}, {"restart": "INT"}, {"call": ["session.context_breakdown", {"session_id": "CHAT"}]}, {"call": ["config.get", {"session_id": "CHAT", "key": "yolo"}]}, {"ask": "Remove a"}, {"until_done": true}, {"call": ["session.context_breakdown", {"session_id": "CHAT"}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo"}]}, {"restart": "INT"}, {"call": ["config.get", {"session_id": "CHAT", "key": "yolo"}]}, {"call": ["session.context_breakdown", {"session_id": "CHAT"}]}]}
+   "do": [{"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": "1"}]}, {"ask": "Hello"}, {"until_done": true}, {"restart": "INT"}, {"call": ["session.context_breakdown", {"session_id": "CHAT"}]}, {"call": ["config.get", {"session_id": "CHAT", "key": "yolo"}]}, {"ask": "Remove a"}, {"until_done": true}, {"call": ["session.context_breakdown", {"session_id": "CHAT"}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo"}]}, {"restart": "INT"}, {"call": ["config.get", {"session_id": "CHAT", "key": "yolo"}]}, {"call": ["session.context_breakdown", {"session_id": "CHAT"}]}]},
+  {"name": "a wrong name after a right one, and a restart",
+   "files": {"work/a.txt": "one\n"},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"cat a.txt\"}"], ["read_page", "{\"url\": \"a\"}"]]},
+     {"text": "One word."},
+     {"text": "One."}],
+   "do": [{"ask": "Read"}, {"until_done": true}, {"result": true}, {"restart": "INT"}, {"ask": "How many?"}, {"until_done": true}]}
 ]

@@ -238,6 +238,39 @@ pub(super) fn repair(mut messages: Vec<Message>) -> Vec<Message> {
     drop_repeated_ids(pair(messages))
 }
 
+/// Puts the results after each answer into the order of its calls. They stay as they are if one of them does not belong to
+/// exactly one call.
+///
+/// `state.db` has the results of calls beside each other in the order in which they ended. A server keeps the part of a
+/// chat that it already read, so a later program must give the model the order of the first request again.
+///
+/// Hermes: `order_tool_results_by_call` in `session_rules/tool_result_order.py`.
+pub(super) fn order_results<T>(chat: &mut [T], message_of: impl Fn(&T) -> &Message) {
+    let mut rest = chat;
+    while let Some((answer, after)) = rest.split_first_mut() {
+        let is_result = |one: &T| message_of(one).role == Role::Tool;
+        let count = after.iter().take_while(|one| is_result(one)).count();
+        let (results, next) = after.split_at_mut(count);
+        rest = next;
+        if results.len() < 2 {
+            continue;
+        }
+        let calls: Vec<_> = calls_of(message_of(answer)).iter().map(forms).collect();
+        let place_of = |result: &T| {
+            let answered = answered_forms(message_of(result));
+            let mut calls = calls.iter();
+            let place = calls.position(|forms| !forms.is_disjoint(&answered))?;
+            calls
+                .all(|forms| forms.is_disjoint(&answered))
+                .then_some(place)
+        };
+        let places: Option<HashSet<_>> = results.iter().map(place_of).collect();
+        if places.is_some_and(|places| places.len() == results.len()) {
+            results.sort_by_cached_key(place_of);
+        }
+    }
+}
+
 /// Gives the message the form that the server takes. The same message always gets the same bytes, because servers keep
 /// the part of a chat that they already read.
 pub(super) fn write_for(message: &mut Message, dialect: Dialect) {
@@ -440,4 +473,49 @@ fn call_for(mut call: Value, dialect: Dialect) -> Value {
         .into();
     }
     call
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::from_value;
+
+    fn message(role: Role, of_tools: Value) -> Message {
+        Message {
+            of_tools: from_value(of_tools).unwrap(),
+            ..Message::new(role, "")
+        }
+    }
+
+    /// The order of results by the id of their call. The cases are those of Hermes for `order_tool_results_by_call`, in
+    /// `tests/agent/test_parallel_tool_incremental_persistence.py` (MIT, see `test-kit/HERMES-LICENSE`).
+    #[test]
+    fn results_get_the_order_of_their_calls() {
+        let ordered = |calls: &[Value], results: &[&str]| {
+            let mut chat = vec![message(Role::Assistant, json!({"tool_calls": calls}))];
+            // A result without an id stands for a message of the user.
+            chat.extend(results.iter().map(|id| match *id {
+                "" => Message::new(Role::User, "steer"),
+                id => message(Role::Tool, json!({"tool_call_id": id})),
+            }));
+            order_results(&mut chat, |message| message);
+            let ids = chat[1..].iter().map(|one| match one.role {
+                Role::Tool => one.of_tools["tool_call_id"].as_str().unwrap().to_owned(),
+                _ => String::new(),
+            });
+            ids.collect::<Vec<_>>()
+        };
+        let [a, b, c] = ["a", "b", "c"].map(|id| json!({"id": id}));
+        let pair = [a.clone(), b.clone()];
+        assert_eq!(ordered(&[a, b, c], &["c", "a", "b"]), ["a", "b", "c"]);
+        assert_eq!(
+            ordered(&pair, &["b|item-b", "a|item-a"]),
+            ["a|item-a", "b|item-b"]
+        );
+        for stays in [&["b", "zzz"][..], &["b", "b", "a"], &["b"], &["b", "", "a"]] {
+            assert_eq!(ordered(&pair, stays), stays);
+        }
+        let shared = pair.map(|call| json!({"id": call["id"], "response_item_id": "x"}));
+        assert_eq!(ordered(&shared, &["b", "x"]), ["b", "x"]);
+    }
 }

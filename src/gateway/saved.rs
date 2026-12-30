@@ -347,7 +347,9 @@ pub(super) fn in_result(added: &[Added], now: Timestamp) -> Vec<Value> {
                 fields.set("content", text_of(&message.content));
                 let effect = message.effect.as_ref();
                 let name = message.tool_name.as_deref();
-                fields.set_answered_call(message.call_id.as_ref(), name, effect);
+                // Hermes writes this field only for a tool that ran.
+                let of_tool = name.filter(|_| !added.message.text_is_last);
+                fields.set_answered_call(message.call_id.as_ref(), of_tool, effect);
                 fields.set_text("name", name);
             }
             _ => fields.set("content", &*added.message.content),

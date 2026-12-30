@@ -91,9 +91,14 @@ impl Batch<'_> {
         };
         let stop = group.run(workers).await;
         group.finish(stop).await;
-        let slots = group.slots;
-        self.results
-            .extend(slots.into_iter().filter_map(Slot::into_result));
+        let slots = group.slots.into_iter();
+        let results: Vec<_> = slots.filter_map(Slot::into_result).collect();
+        let ids: Vec<_> = results
+            .iter()
+            .map(|result| result.tool_call_id.as_str())
+            .collect();
+        self.log.order_last_results(&ids);
+        self.results.extend(results);
     }
 }
 

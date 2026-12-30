@@ -35,6 +35,7 @@ use super::{
     recovery::{self, Health, Notice, Recovery, Sent, Step},
     repetition,
     thoughts::{self, Filter, without_thoughts},
+    tool_calls,
     usage::TokenUsage,
     wire::Outcome,
 };
@@ -475,6 +476,7 @@ impl Turn {
         for message in history {
             merge_saved(&mut older, message, false);
         }
+        tool_calls::order_results(&mut older, |message| message);
         let history = older.len();
         merge_saved(&mut older, question, true);
         let asked = older.clone();
@@ -576,6 +578,7 @@ impl Turn {
         self.shows_face = true;
         self.sent.start_request();
         self.last_limit = self.limit;
+        tool_calls::order_results(&mut self.rounds, |added| &added.message);
         (self.messages(), self.limit)
     }
 

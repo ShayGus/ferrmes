@@ -301,6 +301,22 @@ impl ChatLog {
         self.add(vec![row], false).await.map(|_| ())
     }
 
+    /// Puts the last results into the order of these calls. Calls that run beside each other save their results in the
+    /// order in which they end, and `state.db` keeps that order. The model reads the order of the calls.
+    pub(crate) fn order_last_results(&mut self, call_ids: &[&str]) {
+        let ids = call_ids.iter().map(|id| normalize_tool_call_id(id));
+        let places: HashMap<_, _> = ids.enumerate().map(|(place, id)| (id, place)).collect();
+        let place_of = |row: &LoggedRow| places.get(&*result_id(&row.row)?).copied();
+        let before = self.rows.iter().rposition(|row| place_of(row).is_none());
+        let first = before.map_or(0, |before| before + 1);
+        self.rows[first..].sort_by_key(place_of);
+        for (place, row) in self.rows.iter().enumerate().skip(first) {
+            if let Some(id) = result_id(&row.row) {
+                self.results.insert(id, place);
+            }
+        }
+    }
+
     /// Changes the content of saved results at their place (`sync_rewritten_tool_rows`). The full text stays in the
     /// archive of the chat, where a search finds it.
     ///

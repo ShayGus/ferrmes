@@ -29,7 +29,7 @@ use ferrmes_tools::{
     ToolLifecycleEvent, ToolOutput, ToolRegistration, ToolRegistry, ToolRound, ToolRoundEnd,
     ToolRoundVerdict, ToolValidationState, handle_function_call, tool_calls_row,
 };
-use ferrmes_types::{AssistantMessage, NewSession, SessionId, Source, UserMessage};
+use ferrmes_types::{AssistantMessage, Message, NewSession, SessionId, Source, UserMessage};
 use logged::logged;
 use pretty_assertions::assert_eq;
 use rusqlite::{Connection, OpenFlags};
@@ -451,9 +451,10 @@ fn archives(home: &Path) -> Outcome<BTreeMap<String, usize>> {
     Ok(found)
 }
 
-/// What a case did, with the fields of `observed` in the script.
+/// What a case did, with the fields of `observed` in the script. `order` is the one that the model reads. `state.db` has the
+/// order in which the calls ended.
 fn observed(
-    chat: &Chat,
+    chat: &mut Chat,
     work: &Work,
     results: &[(String, Value)],
     first: usize,
@@ -467,7 +468,13 @@ fn observed(
         .iter()
         .filter(|(id, content)| row_of(id).as_ref() != Some(content));
     let other: Map<_, _> = other.cloned().collect();
-    let order: Vec<_> = results.iter().map(|(id, _)| id).collect();
+    let rows = chat.log.take_rows();
+    let of_model = rows.iter().filter_map(|row| match &row.row.message.body {
+        Message::Tool(result) => Some(result.call_id.as_ref()?.as_wtf8().to_string_lossy()),
+        _ => None,
+    });
+    let order: Vec<_> = of_model.collect();
+    assert!(order.iter().eq(results.iter().map(|(id, _)| id)));
     let mut ran = locked(&work.ran).clone();
     ran.sort_unstable();
     let events = chat.surface.events();
@@ -503,7 +510,7 @@ async fn run_batch(case: &Value) -> Outcome<Value> {
     }
     let outcome = chat.run(&incoming(&case["tool_calls"])?).await?;
     assert!(outcome.save_error.is_none());
-    Ok(observed(&chat, &work, &contents(&outcome.results), 2)?.into())
+    Ok(observed(&mut chat, &work, &contents(&outcome.results), 2)?.into())
 }
 
 async fn run_rounds(case: &Value) -> Outcome<Value> {
@@ -561,7 +568,7 @@ async fn run_rounds(case: &Value) -> Outcome<Value> {
     }
     let mut found = Map::new();
     found.insert("ends".to_owned(), ends.into());
-    found.extend(observed(&chat, &work, &results, 1)?);
+    found.extend(observed(&mut chat, &work, &results, 1)?);
     Ok(found.into())
 }
 
