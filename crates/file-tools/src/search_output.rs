@@ -537,3 +537,100 @@ pub(crate) fn listed_files(finished: &Finished, order: Order) -> Result<ListedFi
         is_only_permissions,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Expected pagination numbers taken from the Hermes v1.0.8 recording of
+    /// `pages with grep` (at `a4279e33`) over three files:
+    /// `three.py` (2 hits), `two.py` (3 hits), `one.py` (1 hit).
+    #[test]
+    fn files_only_and_count_pages_match_hermes_when_limit_cuts() {
+        let files_out = Finished {
+            output: format!(
+                "{FILE_MARK}$T/work/three.py\n{FILE_MARK}$T/work/two.py\n{FILE_MARK}$T/work/one.py\n"
+            ),
+            code: 0,
+        };
+        let files_cases = [
+            (
+                2,
+                0,
+                3_u64,
+                vec!["$T/work/three.py", "$T/work/two.py"],
+                true,
+            ),
+            (1, 1, 3, vec!["$T/work/two.py"], true),
+            (2, 2, 3, vec!["$T/work/one.py"], false),
+            (1, 3, 3, vec![], false),
+            (
+                5,
+                0,
+                3,
+                vec!["$T/work/three.py", "$T/work/two.py", "$T/work/one.py"],
+                false,
+            ),
+        ];
+        for (limit, offset, total, expected_files, truncated) in files_cases {
+            let res = content_results(&files_out, Show::Files, Page { offset, limit }, false, None);
+            assert_eq!(res.total, total, "files_only total for ({limit}, {offset})");
+            assert_eq!(
+                res.files, expected_files,
+                "files_only files for ({limit}, {offset})"
+            );
+            assert_eq!(
+                res.truncated, truncated,
+                "files_only truncated for ({limit}, {offset})"
+            );
+        }
+
+        let counts_out = Finished {
+            output: "$T/work/three.py:2\n$T/work/two.py:3\n$T/work/one.py:1\n".to_owned(),
+            code: 0,
+        };
+        let counts_cases = [
+            (
+                2,
+                0,
+                5_u64,
+                vec![("$T/work/three.py", 2_u64), ("$T/work/two.py", 3)],
+                true,
+            ),
+            (1, 1, 5, vec![("$T/work/two.py", 3)], true),
+            (2, 2, 6, vec![("$T/work/one.py", 1)], false),
+            (1, 3, 6, vec![], false),
+            (
+                5,
+                0,
+                6,
+                vec![
+                    ("$T/work/three.py", 2),
+                    ("$T/work/two.py", 3),
+                    ("$T/work/one.py", 1),
+                ],
+                false,
+            ),
+        ];
+        for (limit, offset, total, expected_counts, truncated) in counts_cases {
+            let res = content_results(
+                &counts_out,
+                Show::Counts,
+                Page { offset, limit },
+                false,
+                None,
+            );
+            let actual: Vec<(&str, u64)> =
+                res.counts.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+            assert_eq!(res.total, total, "count total for ({limit}, {offset})");
+            assert_eq!(
+                actual, expected_counts,
+                "count rows for ({limit}, {offset})"
+            );
+            assert_eq!(
+                res.truncated, truncated,
+                "count truncated for ({limit}, {offset})"
+            );
+        }
+    }
+}

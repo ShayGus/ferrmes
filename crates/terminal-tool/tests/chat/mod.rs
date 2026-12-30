@@ -183,6 +183,7 @@ pub fn shown_everywhere(text: &str) -> Result<String, regex::Error> {
         (r"\bpid \d+", "pid <pid>"),
         (r"\bsession=[0-9a-f]{12}\b", "session=<id>"),
         (r"(/cache/terminal-output/)out-[\w-]+\.log", "${1}<file>"),
+        (r"(/usr/bin/bash: line )\d+(:)", "${1}<line>${2}"),
         (
             r"\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?\+00:00",
             "<time>",

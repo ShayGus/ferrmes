@@ -41,7 +41,7 @@ A call can have half of a surrogate pair (`\\ud83d`). The error of Python for it
 and the script has the path of `<root>` and the numbers of three open files. So `<root>` always has 18 characters, and the
 numbers have two digits, as in a Hermes with a gateway.
 
-The answer of a call is the text that the model gets. `<root>`, `<id>`, `<pid>`, `<file>` and `<time>` stand for what is new
+The answer of a call is the text that the model gets. `<root>`, `<id>`, `<pid>`, `<file>`, `<line>` and `<time>` stand for what is new
 in each run, and a traceback has only its first and its last line. Give each command with a long output its own chat: Hermes
 names the file for the whole output after the second, and a second file with the same name in one chat gets lost.
 
@@ -344,6 +344,7 @@ def shown(answer, root):
     answer = re.sub(r"\bpid \d+", "pid <pid>", answer)
     answer = re.sub(r"\bsession=[0-9a-f]{12}\b", "session=<id>", answer)
     answer = re.sub(r"\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?\+00:00", "<time>", answer)
+    answer = re.sub(r"(/usr/bin/bash: line )\d+(:)", r"\1<line>\2", answer)
     return re.sub(r"(/cache/terminal-output/)out-[\w-]+\.log", r"\1<file>", answer)
 
 
