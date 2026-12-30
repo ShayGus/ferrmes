@@ -34,7 +34,8 @@ More fields of a call are "pause", the seconds before it, "stop_after", the seco
 "stop_at_question" for a stop while the check for a permission waits, "verdict", what that check says (else: allowed),
 "session", the platform and the `session_key` of its turn, and "id", the id of the session.
 
-`<long>` in a call stands for a word of 140,000 letters, which the system does not take as one argument.
+`<long>` in a call stands for a word of 140,000 letters, which the system does not take as one argument. `<SYNTH_API_KEY>`
+stands for a synthetic key-shaped string built from parts at run time so no file in the repository holds one.
 
 A call can have half of a surrogate pair (`\\ud83d`). The error of Python for it has a place in the script around the command,
 and the script has the path of `<root>` and the numbers of three open files. So `<root>` always has 18 characters, and the
@@ -309,7 +310,13 @@ def session_answers(session, programs):
     """The answers of one chat, from a Python process of its own."""
     with tempfile.TemporaryDirectory(prefix="chat-", dir="/tmp") as folder:
         root = Path(folder).resolve()
-        session = json.loads(json.dumps(session).replace("<root>", str(root)).replace("<long>", "x" * 140_000))
+        synth_key = "-".join(("sk", "proj", "Ab3dEf6hIj9kLm2nOp5q" * 2))
+        session = json.loads(
+            json.dumps(session)
+            .replace("<root>", str(root))
+            .replace("<long>", "x" * 140_000)
+            .replace("<SYNTH_API_KEY>", synth_key)
+        )
         prepare(root, session, programs)
         run = subprocess.run(
             [sys.executable, __file__, str(Path(HERMES).resolve()), "session"], input=json.dumps(session), text=True,
