@@ -17,6 +17,16 @@ static READER: Pattern = Pattern::new(concat!(
     r"|ionice(?:\s+-[cn]\s*\d+)*)\s+)*",
     r"(?:[A-Za-z0-9_./-]+/)?(?:python(?:3(?:\.\d+)*)?|osascript|cat)(?:\s|\z)",
 ));
+/// Strict variant (`mask_code_consumers=False`): only `cat`, never `python` or `osascript`.
+static STRICT_READER: Pattern = Pattern::new(concat!(
+    r"(?i)^\s*(?:[A-Z_][A-Z0-9_]*=\S+\s+)*(?:env\s+)?",
+    r"(?:(?:[A-Za-z0-9_./-]+/)?(?:",
+    r"timeout(?:\s+(?:-[sk]\s*[\w.]+|--(?:signal|kill-after)=[\w.]+|--?[a-z][-a-z]*))*",
+    r"\s+\d+(?:\.\d+)?[smhd]?",
+    r"|nice(?:\s+-n\s*-?\d+|\s+-\d+)?|nohup|stdbuf(?:\s+-[ioe]\s*[0-9LKMG]+)*",
+    r"|ionice(?:\s+-[cn]\s*\d+)*)\s+)*",
+    r"(?:[A-Za-z0-9_./-]+/)?cat(?:\s|\z)",
+));
 /// Programs that show or count a text and never run it.
 static FILTER: Pattern =
     Pattern::new(r"^\s*(?:grep|egrep|fgrep|head|tail|uniq|wc|cut|tr|column|jq|cat)(?:\s|\z)");
@@ -41,15 +51,24 @@ struct Unit {
     operators: Vec<(usize, usize, bool)>,
 }
 
-/// Replaces each harmless body by empty lines.
+/// Replaces each harmless body by empty lines (`mask_code_consumers=True`).
 pub(crate) fn hide_harmless_bodies(command: &str) -> String {
+    hide_bodies(command, true)
+}
+
+/// Replaces only data-consumer (`cat`) heredoc bodies by empty lines (`mask_code_consumers=False`).
+pub(crate) fn hide_harmless_bodies_strict(command: &str) -> String {
+    hide_bodies(command, false)
+}
+
+fn hide_bodies(command: &str, mask_code_consumers: bool) -> String {
     if !command.contains("<<") {
         return command.to_owned();
     }
     let letters: Vec<char> = command.chars().collect();
     let mut text = String::with_capacity(command.len());
     let mut done = 0;
-    for body in harmless_bodies(&letters) {
+    for body in harmless_bodies(&letters, mask_code_consumers) {
         text.extend(&letters[done..body.start]);
         text.extend(
             letters[body.clone()]
@@ -62,8 +81,52 @@ pub(crate) fn hide_harmless_bodies(command: &str) -> String {
     text
 }
 
+/// Yields `(unit_line, body_text)` for each terminated heredoc in `command` (`iter_heredoc_bodies`).
+pub(crate) fn iter_heredoc_bodies(command: &str) -> Vec<(String, String)> {
+    if !command.contains("<<") {
+        return Vec::new();
+    }
+    let letters: Vec<char> = command.chars().collect();
+    let Some(last_opener) = (0..letters.len())
+        .rev()
+        .find(|at| starts_with(&letters, *at, "<<"))
+    else {
+        return Vec::new();
+    };
+    let mut results = Vec::new();
+    let mut start = 0;
+    while start <= last_opener {
+        let unit = read_unit(&letters, start);
+        if unit.has_unknown {
+            break;
+        }
+        if unit.openers.is_empty() {
+            if unit.end >= letters.len() {
+                break;
+            }
+            start = unit.end + 1;
+            continue;
+        }
+        if unit.end >= letters.len() {
+            break;
+        }
+        let unit_text: String = letters[start..unit.end].iter().collect();
+        let mut cursor = unit.end + 1;
+        for opener in &unit.openers {
+            let Some((body_end_pos, next_cursor)) = body_span(&letters, cursor, opener) else {
+                return results;
+            };
+            let body_text: String = letters[cursor..body_end_pos].iter().collect();
+            results.push((unit_text.clone(), body_text));
+            cursor = next_cursor;
+        }
+        start = cursor;
+    }
+    results
+}
+
 /// The bodies with their closing lines. Nothing when one `<<` is unclear, because then no part is sure.
-fn harmless_bodies(command: &[char]) -> Vec<Range<usize>> {
+fn harmless_bodies(command: &[char], mask_code_consumers: bool) -> Vec<Range<usize>> {
     let Some(last_opener) = (0..command.len())
         .rev()
         .find(|at| starts_with(command, *at, "<<"))
@@ -90,7 +153,7 @@ fn harmless_bodies(command: &[char]) -> Vec<Range<usize>> {
         let mut cursor = unit.end + 1;
         let mut found = Vec::new();
         for opener in &unit.openers {
-            let Some(end) = body_end(command, cursor, opener) else {
+            let Some((_, end)) = body_span(command, cursor, opener) else {
                 return Vec::new();
             };
             found.push(cursor..end);
@@ -99,7 +162,7 @@ fn harmless_bodies(command: &[char]) -> Vec<Range<usize>> {
         let shown = hide_quotes(&command[start..unit.end]);
         let is_plain = unit.openers.iter().all(|opener| opener.is_quoted)
             && !RUNS_CODE.iter().any(|sign| shown.contains(sign));
-        if is_plain && goes_to_reader(command, start, &unit) {
+        if is_plain && goes_to_reader(command, start, &unit, mask_code_consumers) {
             bodies.extend(found);
         }
         start = cursor;
@@ -311,7 +374,7 @@ fn operator(command: &[char], at: usize) -> Option<(usize, bool)> {
 }
 
 /// Whether a program from the list gets the first body, and only filters come after it.
-fn goes_to_reader(command: &[char], start: usize, unit: &Unit) -> bool {
+fn goes_to_reader(command: &[char], start: usize, unit: &Unit, mask_code_consumers: bool) -> bool {
     let Some(first) = unit.openers.first().map(|opener| opener.at) else {
         return false;
     };
@@ -332,17 +395,23 @@ fn goes_to_reader(command: &[char], start: usize, unit: &Unit) -> bool {
         .map(|(at, ..)| *at)
         .chain([unit.end])
         .collect::<Vec<_>>();
+    let reader = if mask_code_consumers {
+        &READER
+    } else {
+        &STRICT_READER
+    };
     after.iter().all(|(.., is_pipe)| *is_pipe)
-        && READER.is_match(&hide_quotes(&command[owner..ends[0]]))
+        && reader.is_match(&hide_quotes(&command[owner..ends[0]]))
         && after.iter().zip(&ends[1..]).all(|((at, length, _), end)| {
             FILTER.is_match(&hide_quotes(&command[at + length..*end]))
         })
 }
 
-/// The position after the closing line of a body.
-fn body_end(command: &[char], start: usize, opener: &Opener) -> Option<usize> {
+/// Returns `(start_of_closing_line, position_after_closing_line)` for a heredoc body.
+fn body_span(command: &[char], start: usize, opener: &Opener) -> Option<(usize, usize)> {
     let mut cursor = start;
     loop {
+        let line_start = cursor;
         let rest = command.get(cursor..).unwrap_or_default();
         let length = rest.iter().position(|letter| *letter == '\n');
         let mut line = &rest[..length.unwrap_or(rest.len())];
@@ -354,7 +423,7 @@ fn body_end(command: &[char], start: usize, opener: &Opener) -> Option<usize> {
         }
         cursor += length.map_or(rest.len(), |length| length + 1);
         if line == opener.word {
-            return Some(cursor);
+            return Some((line_start, cursor));
         }
         length?;
     }

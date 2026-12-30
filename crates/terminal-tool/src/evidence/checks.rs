@@ -1,11 +1,12 @@
 //! Which check of the project a command ran.
 
-use std::path::{Component, Path};
+use std::ffi::OsStr;
+use std::path::{Component, Path, PathBuf};
 
 use crate::home::temporary_folder;
 use crate::host::Host;
 use crate::paths::{real, tidy};
-use crate::text::{Pattern, Quotes};
+use crate::text::{Pattern, Quotes, python_strip};
 
 use super::Run;
 use super::project::Project;
@@ -314,6 +315,26 @@ fn is_own_script(words: &[String], project: &Project, host: &Host) -> bool {
             .is_some_and(is_script)
 }
 
+/// Hermes's scratch folder when no temporary-directory variable is explicitly set, else `temporary_folder`.
+fn scratch_folder(host: &Host) -> PathBuf {
+    let has_explicit_temp = ["TMPDIR", "TEMP", "TMP"].into_iter().any(|name| {
+        host.env
+            .get(OsStr::new(name))
+            .is_some_and(|v| !v.is_empty())
+    });
+    if has_explicit_temp {
+        return temporary_folder(&host.env);
+    }
+    let home = host
+        .variable("HERMES_HOME")
+        .filter(|value| !python_strip(value).is_empty())
+        .map_or_else(
+            || host.hermes_home.clone(),
+            |value| host.expand_all(python_strip(&value)),
+        );
+    tidy(&home).join("cache/scratch")
+}
+
 /// Whether the path is a script with one of the [`OWN_SCRIPTS`] names in the temporary folder and outside of the project.
 fn is_temporary_script(word: &str, project: &Project, host: &Host) -> bool {
     let path = tidy(&host.expand_user(word));
@@ -325,5 +346,63 @@ fn is_temporary_script(word: &str, project: &Project, host: &Host) -> bool {
         return false;
     }
     let path = real(&path);
-    path.starts_with(real(&temporary_folder(&host.env))) && !path.starts_with(&project.root)
+    path.starts_with(real(&scratch_folder(host))) && !path.starts_with(&project.root)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error;
+    use std::fs;
+
+    use ferrmes_yaml::Yaml;
+
+    use super::*;
+    use crate::host::EnvMap;
+
+    #[test]
+    fn scratch_folder_used_when_tmpdir_unset() -> Result<(), Box<dyn Error>> {
+        let root = tempfile::tempdir()?;
+        let base = root.path().canonicalize()?;
+        let hermes_home = base.join("hermes-home");
+        let scratch = hermes_home.join("cache/scratch");
+        let repo = base.join("repo");
+        fs::create_dir_all(&scratch)?;
+        fs::create_dir_all(&repo)?;
+        fs::write(repo.join("package.json"), "{}")?;
+
+        let host = Host::new(EnvMap::new(), hermes_home, Yaml::Null);
+        let project = Project {
+            root: repo.clone(),
+            checks: Vec::new(),
+        };
+        let cwd = repo.to_string_lossy().into_owned();
+
+        let in_tmp = Run {
+            command: "python3 /tmp/hermes-verify-a.py",
+            cwd: &cwd,
+            code: 0,
+            pipeline: None,
+        };
+        assert_eq!(classify(&in_tmp, &project, &host), None);
+
+        let scratch_script = scratch.join("hermes-verify-a.py");
+        let cmd = format!("python3 {}", scratch_script.display());
+        let in_scratch = Run {
+            command: &cmd,
+            cwd: &cwd,
+            code: 0,
+            pipeline: None,
+        };
+        let check = classify(&in_scratch, &project, &host);
+        assert_eq!(
+            check,
+            Some(Check {
+                command: "ad-hoc verification script".to_owned(),
+                kind: "ad_hoc",
+                is_targeted: true,
+                has_passed: true,
+            })
+        );
+        Ok(())
+    }
 }

@@ -91,6 +91,79 @@ pub(crate) fn split_words(text: &str, quotes: Quotes) -> Result<Vec<String>, Spl
     }
 }
 
+/// `shlex.shlex(text, posix=True, punctuation_chars=punctuation)` with `whitespace_split=True`.
+pub(crate) fn shlex_tokens(
+    text: &str,
+    punctuation: &str,
+    comments: bool,
+) -> Result<Vec<String>, SplitError> {
+    let mut tokens = Vec::new();
+    let mut word: Option<String> = None;
+    let mut punct = String::new();
+    let mut chars = text.chars().peekable();
+    let flush_punct = |tokens: &mut Vec<String>, punct: &mut String| {
+        if !punct.is_empty() {
+            tokens.push(std::mem::take(punct));
+        }
+    };
+    while let Some(ch) = chars.next() {
+        if is_gap(ch) {
+            flush_punct(&mut tokens, &mut punct);
+            tokens.extend(word.take());
+            continue;
+        }
+        if comments && ch == '#' && word.is_none() && punct.is_empty() {
+            for next in chars.by_ref() {
+                if next == '\n' {
+                    break;
+                }
+            }
+            continue;
+        }
+        if punctuation.contains(ch) {
+            tokens.extend(word.take());
+            punct.push(ch);
+            continue;
+        }
+        flush_punct(&mut tokens, &mut punct);
+        match ch {
+            '\\' => {
+                let escaped = chars.next().ok_or(SplitError::LoneEscape)?;
+                word.get_or_insert_default().push(escaped);
+            }
+            '\'' => {
+                let target = word.get_or_insert_default();
+                loop {
+                    match chars.next().ok_or(SplitError::OpenQuote)? {
+                        '\'' => break,
+                        inside => target.push(inside),
+                    }
+                }
+            }
+            '"' => {
+                let target = word.get_or_insert_default();
+                loop {
+                    match chars.next().ok_or(SplitError::OpenQuote)? {
+                        '"' => break,
+                        '\\' => {
+                            let escaped = chars.next().ok_or(SplitError::LoneEscape)?;
+                            if !matches!(escaped, '"' | '\\') {
+                                target.push('\\');
+                            }
+                            target.push(escaped);
+                        }
+                        inside => target.push(inside),
+                    }
+                }
+            }
+            plain => word.get_or_insert_default().push(plain),
+        }
+    }
+    flush_punct(&mut tokens, &mut punct);
+    tokens.extend(word);
+    Ok(tokens)
+}
+
 fn is_gap(letter: char) -> bool {
     matches!(letter, ' ' | '\t' | '\r' | '\n')
 }

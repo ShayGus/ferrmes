@@ -33,12 +33,14 @@ use crate::guidance::{
 };
 use crate::home::apply_scratch;
 use crate::host::{CommandRules, Host};
+use crate::lifecycle_guard;
 use crate::loggers;
 use crate::programs::{Launch, Programs, grace_of};
 use crate::request::{Background, Notice, Request, is_true, schema};
 use crate::settings::bridge;
 use crate::shell::{CallFacts, Order, Shell, TimeLimit};
 use crate::shells::{Lease, Shells};
+use crate::skill_lock;
 use crate::sudo::{self, SudoPrompt, SudoUser, TypedPasswords};
 
 const DEFAULT_MAX_FOREGROUND: i64 = 600;
@@ -503,6 +505,16 @@ impl TerminalTool {
         let chat_cwd = chat_folder(ctx, &host);
         let limit = requested.as_ref().unwrap_or(&settings.limit);
         let shell = open_shell(&lease, &facts, &chat_cwd, &settings, limit);
+        let pre_guard_cwd = resolve_guard_cwd(
+            &host,
+            &chat_cwd,
+            request.workdir.as_ref().and_then(Value::as_str),
+        );
+        if let Some(error) =
+            lifecycle_guard::gateway_lifecycle_block(&host, &command, &pre_guard_cwd)
+        {
+            return Err(refused(failure(error, 1, Some("error"))));
+        }
         let cwd = match &request.workdir {
             None => chat_cwd,
             Some(workdir) => {
@@ -527,6 +539,18 @@ impl TerminalTool {
                 }
             }
         };
+        if let Some(reason) = skill_lock::command_refusal(&host, &command, &pre_guard_cwd) {
+            tracing::warn!(
+                target: loggers::TOOL,
+                "Blocked write to a locked skill (command: {})",
+                shown(ctx, &command)
+            );
+            return Err(refused(failure(
+                format!("Blocked: {reason}"),
+                1,
+                Some("blocked"),
+            )));
+        }
         Ok(Job {
             limit: requested.unwrap_or_else(|| settings.limit.clone()),
             has_workdir: request.workdir.is_some(),
@@ -754,6 +778,22 @@ fn chat_folder(ctx: &ToolContext, host: &Host) -> String {
     let folder = ctx.cwd.get();
     let folder = host.expand_user(&folder.to_string_lossy());
     folder.to_string_lossy().into_owned()
+}
+
+/// Resolves the working directory used by pre-execution guards (`_resolve_command_cwd`).
+fn resolve_guard_cwd(host: &Host, default_cwd: &str, workdir: Option<&str>) -> String {
+    let Some(workdir) = workdir.filter(|w| !w.is_empty()) else {
+        return default_cwd.to_owned();
+    };
+    let expanded = host.expand_user(workdir);
+    if expanded.is_absolute() {
+        expanded.to_string_lossy().into_owned()
+    } else {
+        PathBuf::from(default_cwd)
+            .join(expanded)
+            .to_string_lossy()
+            .into_owned()
+    }
 }
 
 fn open_shell<'a>(
@@ -1089,5 +1129,61 @@ mod tests {
             tool.open_shell(&ToolContext::new(PathBuf::from("/"), PathBuf::from("/"))),
             Err("ferrmes has no terminal backend 'docker' yet".to_owned())
         );
+    }
+
+    #[tokio::test]
+    async fn pre_exec_guards_block_before_approval_even_with_allow_all()
+    -> Result<(), Box<dyn Error>> {
+        let folder = tempfile::tempdir()?;
+        let home = folder.path().canonicalize()?;
+        let skill_dir = home.join("skills/ops/locked-skill");
+        fs::create_dir_all(&skill_dir)?;
+        fs::write(skill_dir.join("SKILL.md"), "---\nname: locked-skill\n---\n")?;
+        fs::write(
+            home.join("skills/.usage.json"),
+            r#"{"locked-skill": {"locked": true}}"#,
+        )?;
+        fs::write(
+            home.join("gateway.pid"),
+            format!(r#"{{"pid": {}}}"#, std::process::id()),
+        )?;
+
+        let mut env = crate::host::EnvMap::new();
+        env.insert("HOME".into(), home.as_os_str().to_owned());
+        env.insert("HERMES_HOME".into(), home.as_os_str().to_owned());
+        env.insert("PATH".into(), "/usr/bin:/bin".into());
+        env.insert("_HERMES_GATEWAY".into(), "1".into());
+        env.insert("INVOCATION_ID".into(), "test-unit".into());
+        let host = Host::new(env, home.clone(), Yaml::Null);
+        let tool = TerminalTool::new(move |_| host.clone());
+        let handler = Handler(Arc::new(tool));
+        let mut context = ToolContext::new(home.clone(), home.clone());
+        context.approval = Arc::new(AllowAllApprovalGate);
+
+        let gw_out = handler
+            .answer(json!({"command": "hermes gateway restart"}), &context)
+            .await?;
+        let gw_json: Value = serde_json::from_str(gw_out.as_text().unwrap_or_default())?;
+        assert_eq!(gw_json["status"], "error");
+        assert_eq!(gw_json["exit_code"], 1);
+        assert!(
+            gw_json["error"]
+                .as_str()
+                .is_some_and(|e| e.contains("Blocked:"))
+        );
+
+        let lock_cmd = format!("echo x > {}/SKILL.md", skill_dir.display());
+        let lock_out = handler
+            .answer(json!({"command": lock_cmd}), &context)
+            .await?;
+        let lock_json: Value = serde_json::from_str(lock_out.as_text().unwrap_or_default())?;
+        assert_eq!(lock_json["status"], "blocked");
+        assert_eq!(lock_json["exit_code"], 1);
+        assert!(
+            lock_json["error"]
+                .as_str()
+                .is_some_and(|e| e.contains("locked"))
+        );
+        Ok(())
     }
 }
