@@ -3,43 +3,19 @@
 //! Ported from `tools/skill_lock.py`, `tools/skill_usage.py`, and `agent/skill_utils.py` of
 //! Hermes Agent v1.0.8 (MIT, see `test-kit/HERMES-LICENSE`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use ferrmes_yaml::Yaml;
+use ferrmes_tools::skill_lock::{
+    AncestorScope, RECORD_REFUSAL, SkillLockState, UNLOCK_REFUSAL, skill_refusal,
+    unreadable_record_refusal,
+};
 use regex::Regex;
-use serde_json::Value;
 
 use crate::host::Host;
 use crate::paths::{normal, real, tidy};
 use crate::text::{Pattern, python_strip, shlex_tokens};
-
-const RECORD_REFUSAL: &str = "skills/.usage.json holds the user's skill locks, so the agent \
-    cannot change it while any skill is locked.";
-const UNLOCK_REFUSAL: &str = "Only the user can unlock a skill. Ask them to run \
-    `hermes curator unlock <skill>` themselves or use the lock switch in Desktop.";
-
-const EXCLUDED_SKILL_DIRS: &[&str] = &[
-    ".git",
-    ".github",
-    ".hub",
-    ".archive",
-    ".curator_backups",
-    ".locks",
-    ".hermes-dist",
-    ".venv",
-    "venv",
-    "node_modules",
-    "site-packages",
-    "__pycache__",
-    ".tox",
-    ".nox",
-    ".pytest_cache",
-    ".mypy_cache",
-    ".ruff_cache",
-];
-const SKILL_SUPPORT_DIRS: &[&str] = &["references", "templates", "assets", "scripts"];
 
 /// Verbs whose every path operand is written (or removed/renamed).
 const WRITES_EVERY_OPERAND: &[&str] = &[
@@ -100,22 +76,14 @@ enum Ancestor {
     Any,
 }
 
-fn skill_refusal(name: &str) -> String {
-    format!(
-        "Skill '{name}' is locked by the user, so the agent cannot change it: skill_manage, \
-         write_file, patch and terminal all refuse. Don't retry or work around it (no copying it \
-         under another name); tell the user what you would change. They can unlock it with \
-         `hermes curator unlock {name}` or the lock switch in Desktop."
-    )
-}
-
-fn unreadable_record_refusal(detail: &str) -> String {
-    format!(
-        "skills/.usage.json holds the user's skill locks but cannot be read right now ({detail}), \
-         so the agent cannot tell which skills are locked and refuses to change any of them. \
-         Don't retry or work around it (no copying a skill under another name); tell the user \
-         their lock record is damaged — repairing or deleting that file restores the guards."
-    )
+impl From<Ancestor> for AncestorScope {
+    fn from(value: Ancestor) -> Self {
+        match value {
+            Ancestor::None => Self::None,
+            Ancestor::Skills => Self::SkillsRoot,
+            Ancestor::Any => Self::Any,
+        }
+    }
 }
 
 fn hermes_home(host: &Host) -> PathBuf {
@@ -131,212 +99,16 @@ fn skills_dir(host: &Host) -> PathBuf {
     tidy(&hermes_home(host)).join("skills")
 }
 
-fn usage_file(host: &Host) -> PathBuf {
-    skills_dir(host).join(".usage.json")
-}
-
-fn all_skills_dirs(host: &Host) -> Vec<PathBuf> {
-    let mut dirs = vec![skills_dir(host)];
-    let Some(skills_cfg) = host.config.get("skills") else {
-        return dirs;
-    };
-    let anchor = |raw: &str| {
-        let expanded = host.expand_all(raw);
-        if expanded.is_absolute() {
-            expanded
-        } else {
-            hermes_home(host).join(expanded)
-        }
-    };
-    if let Some(Yaml::Text(create_dir)) = skills_cfg.get("create_dir") {
-        let trimmed = python_strip(create_dir);
-        if !trimmed.is_empty() {
-            dirs.push(anchor(trimmed));
-        }
-    }
-    if let Some(Yaml::List(external)) = skills_cfg.get("external_dirs") {
-        for item in external {
-            if let Yaml::Text(entry) = item {
-                let trimmed = python_strip(entry);
-                if !trimmed.is_empty() {
-                    dirs.push(anchor(trimmed));
-                }
-            }
-        }
-    }
-    dirs
-}
-
-fn is_excluded_skill_path(path: &Path) -> bool {
-    let components: Vec<String> = path
-        .components()
-        .filter_map(|c| match c {
-            Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
-            _ => None,
-        })
-        .collect();
-    if components
-        .iter()
-        .any(|part| EXCLUDED_SKILL_DIRS.contains(&part.as_str()))
-    {
-        return true;
-    }
-    let mut prefix = PathBuf::new();
-    let mut parts_iter = path.components().peekable();
-    while let Some(comp) = parts_iter.next() {
-        let is_last = parts_iter.peek().is_none();
-        if !is_last
-            && let Component::Normal(name) = comp
-            && SKILL_SUPPORT_DIRS.contains(&name.to_string_lossy().as_ref())
-            && prefix.join("SKILL.md").exists()
-        {
-            return true;
-        }
-        prefix.push(comp.as_os_str());
-    }
-    false
-}
-
-fn collect_skill_mds(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Ok(file_type) = entry.file_type() else {
-            continue;
-        };
-        if file_type.is_dir() {
-            if let Some(name) = path.file_name().and_then(|n| n.to_str())
-                && EXCLUDED_SKILL_DIRS.contains(&name)
-            {
-                continue;
-            }
-            collect_skill_mds(&path, out);
-        } else if file_type.is_file() && path.file_name().is_some_and(|n| n == "SKILL.md") {
-            out.push(path);
-        }
-    }
-}
-
-fn skill_dirs(host: &Host, names: Option<&BTreeSet<String>>) -> Vec<(String, PathBuf)> {
-    if names.is_some_and(BTreeSet::is_empty) {
-        return Vec::new();
-    }
-    let mut found: BTreeMap<String, PathBuf> = BTreeMap::new();
-    for base in all_skills_dirs(host) {
-        if !base.is_dir() {
-            continue;
-        }
-        let mut skill_mds = Vec::new();
-        collect_skill_mds(&base, &mut skill_mds);
-        for skill_md in skill_mds {
-            let Some(parent) = skill_md.parent() else {
-                continue;
-            };
-            let Some(name) = parent.file_name().map(|n| n.to_string_lossy().into_owned()) else {
-                continue;
-            };
-            if let Some(filter) = names
-                && !filter.contains(&name)
-            {
-                continue;
-            }
-            if found.contains_key(&name) || is_excluded_skill_path(&skill_md) {
-                continue;
-            }
-            found.insert(name, real(parent));
-        }
-    }
-    found.into_iter().collect()
-}
-
-fn json_type_name(value: &Value) -> &'static str {
-    match value {
-        Value::Null => "NoneType",
-        Value::Bool(_) => "bool",
-        Value::Number(n) if n.is_f64() => "float",
-        Value::Number(_) => "int",
-        Value::String(_) => "str",
-        Value::Array(_) => "list",
-        Value::Object(_) => "dict",
-    }
-}
-
-fn json_is_truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(a) => !a.is_empty(),
-        Value::Object(m) => !m.is_empty(),
-    }
-}
-
-fn load_locked_names_strict(host: &Host) -> Result<BTreeSet<String>, String> {
-    let path = usage_file(host);
-    match fs::symlink_metadata(&path) {
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeSet::new()),
-        Err(err) => return Err(err.to_string()),
-        Ok(_) => {}
-    }
-    let raw = fs::read_to_string(&path).map_err(|err| err.to_string())?;
-    let trimmed = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
-    let parsed: Value = serde_json::from_str(trimmed).map_err(|err| err.to_string())?;
-    let Value::Object(map) = parsed else {
-        return Err(format!(
-            "{} holds a JSON {}, not an object",
-            path.display(),
-            json_type_name(&parsed)
-        ));
-    };
-    let mut locked = BTreeSet::new();
-    for (name, rec) in map {
-        if let Value::Object(fields) = rec
-            && fields.get("locked").is_some_and(json_is_truthy)
-        {
-            locked.insert(name);
-        }
-    }
-    Ok(locked)
-}
-
-fn inside(path: &Path, root: &Path) -> bool {
-    path == root || path.starts_with(root)
-}
-
 struct GuardContext<'a> {
     host: &'a Host,
+    state: &'a SkillLockState,
     locked: &'a [(String, PathBuf)],
-    record: &'a Path,
-    skills_roots: &'a [PathBuf],
     skills_root: &'a Path,
 }
 
 impl GuardContext<'_> {
     fn hit(&self, path: &Path, ancestor: Ancestor) -> Option<String> {
-        let resolved = real(path);
-        let is_fs_root = resolved == Path::new("/");
-        if resolved == self.record
-            || (ancestor == Ancestor::Any && !is_fs_root && inside(self.record, &resolved))
-        {
-            return Some(RECORD_REFUSAL.to_owned());
-        }
-        for (name, root) in self.locked {
-            if inside(&resolved, root) {
-                return Some(skill_refusal(name));
-            }
-            if ancestor != Ancestor::None
-                && !is_fs_root
-                && inside(root, &resolved)
-                && (ancestor == Ancestor::Any
-                    || self.skills_roots.iter().any(|r| inside(&resolved, r)))
-            {
-                return Some(skill_refusal(name));
-            }
-        }
-        None
+        self.state.hit(path, ancestor.into())
     }
 }
 
@@ -803,7 +575,7 @@ fn check_find(verb: &str, args: &[String], scope: &Scope<'_>) -> Option<String> 
         .locked
         .first()
         .map_or_else(
-            || scope.ctx.record.to_path_buf(),
+            || scope.ctx.state.record_path.clone(),
             |(_, root)| root.join("SKILL.md"),
         )
         .to_string_lossy()
@@ -1047,21 +819,16 @@ fn command_refusal_inner(
 /// `skills/.usage.json`, or runs `hermes curator unlock`. Returns `None` when nothing is locked.
 /// An unreadable/corrupt `.usage.json` fails closed over every skill in the profile.
 pub(crate) fn command_refusal(host: &Host, command: &str, cwd: &str) -> Option<String> {
-    let (locked, unreadable) = match load_locked_names_strict(host) {
-        Ok(names) => (skill_dirs(host, Some(&names)), None),
-        Err(detail) => (skill_dirs(host, None), Some(detail)),
-    };
-    if unreadable.is_none() && locked.is_empty() {
+    let home = tidy(&hermes_home(host));
+    let state = SkillLockState::load_with_yaml(&home, &host.config);
+    if !state.is_active() {
         return None;
     }
-    let record = real(&usage_file(host));
     let skills_root = real(&skills_dir(host));
-    let skills_roots: Vec<PathBuf> = all_skills_dirs(host).iter().map(|d| real(d)).collect();
     let ctx = GuardContext {
         host,
-        locked: &locked,
-        record: &record,
-        skills_roots: &skills_roots,
+        state: &state,
+        locked: &state.locked_skills,
         skills_root: &skills_root,
     };
     let effective_cwd = if cwd.is_empty() {
@@ -1071,8 +838,8 @@ pub(crate) fn command_refusal(host: &Host, command: &str, cwd: &str) -> Option<S
         cwd.to_owned()
     };
     let reason = command_refusal_inner(command, &effective_cwd, &ctx, 0)?;
-    match unreadable {
-        Some(detail) => Some(unreadable_record_refusal(&detail)),
+    match &state.unreadable {
+        Some(detail) => Some(unreadable_record_refusal(detail)),
         None => Some(reason),
     }
 }

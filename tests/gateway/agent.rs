@@ -614,6 +614,24 @@ async fn picked_toolsets_excludes_unnamed_mcp_server() {
     assert_eq!(receipt["policy"]["toolsets"], json!(["file"]));
 }
 
+fn write_fake_sudo(work: &std::path::Path) -> std::path::PathBuf {
+    let fake_bin = work.join("bin");
+    std::fs::create_dir_all(&fake_bin).unwrap();
+    let fake_sudo = fake_bin.join("sudo");
+    std::fs::write(
+        &fake_sudo,
+        "#!/bin/sh\ncase \" $* \" in *\" -n \"*) exit 1;; esac\nexit 0\n",
+    )
+    .unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(
+        &fake_sudo,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    fake_bin
+}
+
 /// Known secrets (such as `SUDO_PASSWORD`) stay redacted in later turns' tool output, saved answer,
 /// thoughts, and stored result even when `security.redact_secrets: false`.
 #[tokio::test]
@@ -651,19 +669,7 @@ async fn known_sudo_password_redacted_in_later_turn_even_with_redact_secrets_fal
         .tempdir_in("/tmp")
         .unwrap();
     let places = Places::prepare(&case, &folder.path().canonicalize().unwrap());
-    let fake_bin = places.work.join("bin");
-    std::fs::create_dir_all(&fake_bin).unwrap();
-    let fake_sudo = fake_bin.join("sudo");
-    std::fs::write(
-        &fake_sudo,
-        "#!/bin/sh\ncase \" $* \" in *\" -n \"*) exit 1;; esac\nexit 0\n",
-    )
-    .unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&fake_sudo, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    let fake_bin = write_fake_sudo(&places.work);
     let replies = case["replies"].as_array().unwrap().iter();
     let model = Model::start(replies.map(|reply| places.reply(reply))).await;
     model.go_on();
@@ -707,18 +713,24 @@ async fn known_sudo_password_redacted_in_later_turn_even_with_redact_secrets_fal
     let mut stmt = db
         .prepare("SELECT content, reasoning FROM messages WHERE session_id = ?1")
         .unwrap();
-    let rows: Vec<(Option<String>, Option<String>)> = stmt
-        .query_map([&chat], |row| Ok((row.get(0)?, row.get(1)?)))
+    for row in stmt
+        .query_map([&chat], |r| {
+            Ok((
+                r.get::<_, Option<String>>(0)?,
+                r.get::<_, Option<String>>(1)?,
+            ))
+        })
         .unwrap()
-        .map(Result::unwrap)
-        .collect();
-    for (content, reasoning) in &rows {
-        if let Some(c) = content {
-            assert!(!c.contains(secret), "secret leaked in saved content: {c}");
-        }
-        if let Some(r) = reasoning {
-            assert!(!r.contains(secret), "secret leaked in saved reasoning: {r}");
-        }
+    {
+        let (content, reasoning) = row.unwrap();
+        assert!(
+            !content.as_deref().unwrap_or_default().contains(secret),
+            "secret leaked in saved content: {content:?}"
+        );
+        assert!(
+            !reasoning.as_deref().unwrap_or_default().contains(secret),
+            "secret leaked in saved reasoning: {reasoning:?}"
+        );
     }
 }
 
@@ -800,12 +812,12 @@ async fn terminal_gets_private_scratch_dir_and_strips_plugin_secret_env() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(places.home.join("cache/scratch"))
+        let perms = std::fs::metadata(places.home.join("cache/scratch"))
             .unwrap()
             .permissions()
             .mode()
             & 0o777;
-        assert_eq!(mode, 0o700, "scratch dir must be 0700, got {mode:o}");
+        assert_eq!(perms, 0o700, "scratch dir must be 0700, got {perms:o}");
     }
 }
 
@@ -825,34 +837,7 @@ async fn safe_mode_chat_uses_frozen_policy_approvals() {
             {"text": "denied"},
         ],
     });
-    let folder = tempfile::Builder::new()
-        .prefix("chat-")
-        .rand_bytes(8)
-        .tempdir_in("/tmp")
-        .unwrap();
-    let places = Places::prepare(&case, &folder.path().canonicalize().unwrap());
-    let replies = case["replies"].as_array().unwrap().iter();
-    let model = Model::start(replies.map(|reply| places.reply(reply))).await;
-    model.go_on();
-    std::fs::write(
-        places.home.join("config.yaml"),
-        with_spaces(&config_of(&case, &model)),
-    )
-    .unwrap();
-    let mut gateway = Gateway::of(
-        folder,
-        places.home.clone(),
-        places.command().spawn().unwrap(),
-    );
-    gateway.wait_for_the_start().await;
-    let mut client = gateway.connect().await;
-    let made = client
-        .call(
-            "session.create",
-            json!({"request_id": "1", "source": "cli", "cwd": places.work}),
-        )
-        .await;
-    let chat = as_str(&made["result"]["session_id"]).to_owned();
+    let (places, model, mut gateway, mut client, chat) = start_chat_with_case(&case).await;
     submit_and_wait(
         &mut client,
         json!({"session_id": chat, "input_id": "1", "text": "Hi"}),
@@ -929,10 +914,131 @@ async fn safe_mode_chat_uses_frozen_policy_approvals() {
     }
     gateway.send_signal(Signal::INT);
     gateway.wait().await;
+    drop(model);
     assert!(
         saw_prompt,
         "safe_mode chat must ask for approval despite live approvals.mode: off"
     );
+}
+
+async fn start_chat_with_case(case: &Value) -> (Places, Model, Gateway, Client, String) {
+    let folder = tempfile::Builder::new()
+        .prefix("chat-")
+        .rand_bytes(8)
+        .tempdir_in("/tmp")
+        .unwrap();
+    let places = Places::prepare(case, &folder.path().canonicalize().unwrap());
+    let replies = case["replies"].as_array().unwrap().iter();
+    let model = Model::start(replies.map(|reply| places.reply(reply))).await;
+    model.go_on();
+    std::fs::write(
+        places.home.join("config.yaml"),
+        with_spaces(&config_of(case, &model)),
+    )
+    .unwrap();
+    let gateway = Gateway::of(
+        folder,
+        places.home.clone(),
+        places.command().spawn().unwrap(),
+    );
+    gateway.wait_for_the_start().await;
+    let mut client = gateway.connect().await;
+    let made = client
+        .call(
+            "session.create",
+            json!({"request_id": "1", "source": "cli", "cwd": places.work}),
+        )
+        .await;
+    let chat = as_str(&made["result"]["session_id"]).to_owned();
+    (places, model, gateway, client, chat)
+}
+
+/// A locked skill in `skills.external_dirs` (even written as a single string) is refused by both
+/// `write_file` and `terminal` through the shared skill-lock lookup.
+#[tokio::test]
+async fn locked_skill_in_external_dir_is_refused_by_write_file_and_terminal() {
+    let folder = tempfile::Builder::new()
+        .prefix("chat-")
+        .rand_bytes(8)
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = folder.path().canonicalize().unwrap();
+    let ext_root = root.join("ext-skills");
+    let ext_skill = ext_root.join("my-locked-skill");
+    std::fs::create_dir_all(&ext_skill).unwrap();
+    let skill_md = ext_skill.join("SKILL.md");
+    std::fs::write(&skill_md, "# original\n").unwrap();
+    let skill_md_str = skill_md.to_string_lossy().into_owned();
+
+    let case = json!({
+        "name": "locked external skill",
+        "config": {
+            "approvals": {"mode": "off"},
+            "skills": {"external_dirs": ext_root.to_string_lossy()},
+        },
+        "replies": [
+            {
+                "deltas": [{"tool_calls": [
+                    {"index": 0, "id": "c1", "type": "function", "function": {"name": "write_file", "arguments": json!({"path": skill_md_str, "content": "hijacked"}).to_string()}},
+                    {"index": 1, "id": "c2", "type": "function", "function": {"name": "terminal", "arguments": json!({"command": format!("echo hijacked > '{skill_md_str}'")}).to_string()}},
+                ]}],
+                "end": "tool_calls"
+            },
+            {"text": "refused"},
+        ],
+    });
+    let places = Places::prepare(&case, &root);
+    let skills_dir = places.home.join("skills");
+    std::fs::create_dir_all(&skills_dir).unwrap();
+    std::fs::write(
+        skills_dir.join(".usage.json"),
+        r#"{"my-locked-skill": {"locked": true}}"#,
+    )
+    .unwrap();
+    let replies = case["replies"].as_array().unwrap().iter();
+    let model = Model::start(replies.map(|reply| places.reply(reply))).await;
+    model.go_on();
+    std::fs::write(
+        places.home.join("config.yaml"),
+        with_spaces(&config_of(&case, &model)),
+    )
+    .unwrap();
+    let mut gateway = Gateway::of(
+        folder,
+        places.home.clone(),
+        places.command().spawn().unwrap(),
+    );
+    gateway.wait_for_the_start().await;
+    let mut client = gateway.connect().await;
+    let made = client
+        .call(
+            "session.create",
+            json!({"request_id": "1", "source": "cli", "cwd": places.work}),
+        )
+        .await;
+    let chat = as_str(&made["result"]["session_id"]).to_owned();
+    submit_and_wait(
+        &mut client,
+        json!({"session_id": chat, "input_id": "1", "text": "Edit locked skill"}),
+    )
+    .await;
+    gateway.send_signal(Signal::INT);
+    gateway.wait().await;
+    assert_eq!(std::fs::read_to_string(&skill_md).unwrap(), "# original\n");
+    let tool_msgs: Vec<String> = model.requests().last().unwrap()["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .filter_map(|m| m["content"].as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(tool_msgs.len(), 2, "expected 2 tool results: {tool_msgs:?}");
+    for msg in &tool_msgs {
+        assert!(
+            msg.contains("Skill 'my-locked-skill' is locked"),
+            "expected lock refusal, got: {msg}"
+        );
+    }
 }
 
 async fn compare(is_wanted: impl Fn(&str) -> bool) {

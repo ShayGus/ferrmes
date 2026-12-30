@@ -86,9 +86,11 @@ impl Agent {
         let (of_files, of_variables) = (home.to_owned(), home.to_owned());
         let of_calls = turns.clone();
         let files = FileTools::new(move |call| {
-            let settings = live_settings().all(&of_files).to_json();
-            let mut settings = FileToolSettings::from_config(&settings);
+            let raw_settings = live_settings().all(&of_files).to_json();
+            let mut settings = FileToolSettings::from_config(&raw_settings);
             settings.opened_folders.extend(of_calls.folder(call));
+            settings.skill_folders =
+                ferrmes_tools::skill_lock::extra_skill_dirs_from_config(&of_files, &raw_settings);
             settings
         });
         let [of_shell, of_open_shell, of_script] = [(); 3].map(|()| Arc::clone(&terminal));

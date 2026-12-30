@@ -504,7 +504,7 @@ mod tests {
         };
         cancel2.cancel();
         let answer2 = worker2.join().unwrap();
-        assert!(answer2.is_empty());
+        assert_eq!(answer2, "");
         let frames2 = outbox1.take().await;
         let has_interrupted = frames2.iter().any(|f| {
             let v: Value = serde_json::from_str(&f.text).unwrap_or(Value::Null);
