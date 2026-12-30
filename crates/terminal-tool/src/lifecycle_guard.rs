@@ -1,15 +1,22 @@
 //! Supervised gateway lifecycle guard for the terminal tool.
 //!
-//! Ported from `cron/lifecycle_guard.py`, `tools/terminal_tool_guards.py::gateway_lifecycle_block`,
+//! Ported from `cron/lifecycle_guard.py`, `cron/script_reader.py`,
+//! `tools/terminal_tool_guards.py::gateway_lifecycle_block`,
 //! `gateway/systemd_scope.py::_is_supervised_gateway_process`, and `gateway/restart.py` of
 //! Hermes Agent v1.0.8 (MIT, see `test-kit/HERMES-LICENSE`).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{self, File};
+use std::ffi::OsStr;
+use std::fs;
 use std::io::Read;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::FileTypeExt;
 use std::path::{Component, Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use serde_json::Value;
 
 use crate::heredoc::{hide_harmless_bodies, hide_harmless_bodies_strict, iter_heredoc_bodies};
@@ -24,6 +31,21 @@ const MAX_LIFECYCLE_SCAN_LINES: usize = 16_384;
 const MAX_LIFECYCLE_SCAN_LINE_BYTES: usize = 64 * 1024;
 const MAX_LIFECYCLE_SCAN_PATHS: usize = 1024;
 const MAX_PREFIX_PEELS: usize = 8;
+const BINARY_SNIFF_BYTES: usize = 4096;
+const WORKER_TIMEOUT: Duration = Duration::from_secs(5);
+const BINARY_MAGICS: &[&[u8]] = &[
+    b"\x7fELF",          // ELF: Linux/BSD executables and shared objects
+    b"\xfe\xed\xfa\xce", // Mach-O 32-bit
+    b"\xfe\xed\xfa\xcf", // Mach-O 64-bit
+    b"\xce\xfa\xed\xfe", // Mach-O 32-bit, byte-swapped
+    b"\xcf\xfa\xed\xfe", // Mach-O 64-bit, byte-swapped
+    b"\xca\xfe\xba\xbe", // Mach-O universal ("fat") binary
+    b"MZ",               // PE/COFF: Windows .exe/.dll
+    b"!<arch>",          // static archive (.a)
+    b"\x1f\x8b",         // gzip
+    b"PK\x03\x04",       // zip (also .jar/.whl/.egg)
+];
+const BINARY_MAGICS_MAX_LEN: usize = 7;
 
 const HOST_INTERPRETER_KILL_REJECTION: &str = "Blocked: this command kills every process whose \
     image/name matches the Python interpreter, which is the process hosting this gateway (and \
@@ -324,7 +346,17 @@ fn killer_value_options(name: &str) -> &'static [&'static str] {
     }
 }
 
-fn is_interpreter_image(value: &str, substring: bool) -> bool {
+fn host_interpreter_name() -> &'static str {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(|| {
+        std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.file_name().map(|n| n.to_string_lossy().to_lowercase()))
+            .unwrap_or_default()
+    })
+}
+
+fn is_interpreter_image_for(value: &str, substring: bool, host_name: &str) -> bool {
     let lower = value.trim().trim_matches(['"', '\'']).to_lowercase();
     let name = lower.strip_suffix(".exe").unwrap_or(&lower);
     if name.is_empty() {
@@ -332,15 +364,22 @@ fn is_interpreter_image(value: &str, substring: bool) -> bool {
     }
     if name.ends_with('*') {
         let prefix = name.trim_end_matches('*');
-        return "python".starts_with(prefix);
+        return "python".starts_with(prefix)
+            || (!host_name.is_empty() && host_name.starts_with(prefix));
     }
-    if INTERPRETER_IMAGE_RE.is_match(name) {
+    let host_stem = host_name.strip_suffix(".exe").unwrap_or(host_name);
+    if INTERPRETER_IMAGE_RE.is_match(name) || (!host_stem.is_empty() && name == host_stem) {
         return true;
     }
     substring && name.len() >= 2 && "python".starts_with(name)
 }
 
-fn pattern_reaches_host_interpreter(pattern: &str, full_cmdline: bool, exact: bool) -> bool {
+fn pattern_reaches_host_interpreter(
+    pattern: &str,
+    full_cmdline: bool,
+    exact: bool,
+    host_name: &str,
+) -> bool {
     let core = pattern
         .trim()
         .trim_matches(['"', '\''])
@@ -354,14 +393,14 @@ fn pattern_reaches_host_interpreter(pattern: &str, full_cmdline: bool, exact: bo
     } else {
         (core.to_owned(), String::new())
     };
-    if !is_interpreter_image(&head, !exact)
+    if !is_interpreter_image_for(&head, !exact, host_name)
         && let Some(m) = ERE_TAIL.get().and_then(|re| re.find(&head))
     {
         let tail = head[m.start()..].to_owned();
         head.truncate(m.start());
         rest = format!("{tail} {rest}");
     }
-    if !is_interpreter_image(&head, !exact) {
+    if !is_interpreter_image_for(&head, !exact, host_name) {
         return full_cmdline && GATEWAY_CMDLINE_TOKEN_RE.is_match(core);
     }
     rest.trim().is_empty()
@@ -369,7 +408,7 @@ fn pattern_reaches_host_interpreter(pattern: &str, full_cmdline: bool, exact: bo
         || rest.to_lowercase().contains("hermes")
 }
 
-fn killer_targets_host_interpreter(name: &str, args: &[String]) -> bool {
+fn killer_targets_host_interpreter(name: &str, args: &[String], host_name: &str) -> bool {
     if matches!(name, "pkill" | "pgrep" | "killall" | "pidof") {
         let has_re_or_exact = args
             .iter()
@@ -397,20 +436,20 @@ fn killer_targets_host_interpreter(name: &str, args: &[String]) -> bool {
         }
         return operands
             .into_iter()
-            .any(|op| pattern_reaches_host_interpreter(op, full_cmdline, exact));
+            .any(|op| pattern_reaches_host_interpreter(op, full_cmdline, exact, host_name));
     }
     if name == "taskkill" {
         for pair in args.windows(2) {
             let option = pair[0].to_lowercase();
             let option = option.trim_start_matches(['/', '-']);
             let value = &pair[1];
-            if option == "im" && is_interpreter_image(value, false) {
+            if option == "im" && is_interpreter_image_for(value, false, host_name) {
                 return true;
             }
             if option == "fi"
                 && let Some(caps) = TASKKILL_FI_RE.get().and_then(|re| re.captures(value))
                 && let Some(img) = caps.get(1)
-                && is_interpreter_image(img.as_str(), false)
+                && is_interpreter_image_for(img.as_str(), false, host_name)
             {
                 return true;
             }
@@ -439,10 +478,10 @@ fn killer_targets_host_interpreter(name: &str, args: &[String]) -> bool {
     values
         .into_iter()
         .flat_map(|v| v.split(','))
-        .any(|part| is_interpreter_image(part, false))
+        .any(|part| is_interpreter_image_for(part, false, host_name))
 }
 
-fn segment_names_host_interpreter(tokens: &[String], killers: &[&str]) -> bool {
+fn segment_names_host_interpreter(tokens: &[String], killers: &[&str], host_name: &str) -> bool {
     let mut candidates = Vec::new();
     if let Some(idx) = executed_command_index(tokens) {
         candidates.push(idx);
@@ -457,14 +496,16 @@ fn segment_names_host_interpreter(tokens: &[String], killers: &[&str]) -> bool {
     for pos in candidates {
         let exe = executable_name(&tokens[pos]).to_lowercase();
         let exe = exe.strip_suffix(".exe").unwrap_or(&exe);
-        if killers.contains(&exe) && killer_targets_host_interpreter(exe, &tokens[pos + 1..]) {
+        if killers.contains(&exe)
+            && killer_targets_host_interpreter(exe, &tokens[pos + 1..], host_name)
+        {
             return true;
         }
     }
     false
 }
 
-pub(crate) fn contains_host_interpreter_kill(text: &str) -> bool {
+fn contains_host_interpreter_kill_for(text: &str, host_name: &str) -> bool {
     let normalized = SHELL_LINE_CONTINUATION.replace_all(text, " ");
     let kill_verb_present = KILL_VERB_RE.is_match(&normalized);
     for segment in iter_command_segments(&normalized) {
@@ -479,10 +520,12 @@ pub(crate) fn contains_host_interpreter_kill(text: &str) -> bool {
             ]
         };
         for tokens in &variants {
-            if segment_names_host_interpreter(tokens, NAME_KILLERS) {
+            if segment_names_host_interpreter(tokens, NAME_KILLERS, host_name) {
                 return true;
             }
-            if kill_verb_present && segment_names_host_interpreter(tokens, NAME_ENUMERATORS) {
+            if kill_verb_present
+                && segment_names_host_interpreter(tokens, NAME_ENUMERATORS, host_name)
+            {
                 return true;
             }
         }
@@ -490,14 +533,11 @@ pub(crate) fn contains_host_interpreter_kill(text: &str) -> bool {
     false
 }
 
-// --- direct string scans ----------------------------------------------------------------------
-
-fn is_hermes_boundary_before(text: &str, byte_idx: usize) -> bool {
-    let Some(prev) = text[..byte_idx].chars().next_back() else {
-        return true;
-    };
-    !(prev == '/' || prev == '.' || prev == '-' || prev == '_' || prev.is_alphanumeric())
+pub(crate) fn contains_host_interpreter_kill(text: &str) -> bool {
+    contains_host_interpreter_kill_for(text, host_interpreter_name())
 }
+
+// --- direct string scans ----------------------------------------------------------------------
 
 /// Matches `hermes [flags] (-p|--profile[=]) <name> [flags] gateway (restart|stop)`.
 fn profile_flag_lifecycle_target(text: &str) -> Option<String> {
@@ -506,9 +546,6 @@ fn profile_flag_lifecycle_target(text: &str) -> Option<String> {
     while let Some(rel) = lower[search_from..].find("hermes") {
         let pos = search_from + rel;
         search_from = pos + 6;
-        if !is_hermes_boundary_before(text, pos) {
-            continue;
-        }
         let after = &text[pos + 6..];
         let Some(first_ch) = after.chars().next() else {
             continue;
@@ -516,25 +553,22 @@ fn profile_flag_lifecycle_target(text: &str) -> Option<String> {
         if !first_ch.is_whitespace() {
             continue;
         }
-        let line = after.split('\n').next().unwrap_or(after);
-        let words: Vec<&str> = line.split_whitespace().collect();
-        if let Some(profile) = match_profile_flag_words(&words) {
+        if let Some(profile) = match_profile_flag_words(after.split_whitespace()) {
             return Some(profile);
         }
     }
     None
 }
 
-fn match_profile_flag_words(words: &[&str]) -> Option<String> {
-    let mut idx = 0;
+fn match_profile_flag_words<'a>(words: impl Iterator<Item = &'a str>) -> Option<String> {
+    let mut iter = words.peekable();
     let mut profile: Option<String> = None;
-    while idx < words.len() {
-        let w = words[idx];
+    while let Some(w) = iter.next() {
         let wl = w.to_lowercase();
         if wl == "gateway" {
-            if let Some(sub) = words.get(idx + 1) {
+            if let Some(sub) = iter.next() {
                 let sub_l = sub.to_lowercase();
-                if matches!(sub_l.as_str(), "restart" | "stop") {
+                if sub_l.starts_with("restart") || sub_l.starts_with("stop") {
                     return profile;
                 }
             }
@@ -549,22 +583,19 @@ fn match_profile_flag_words(words: &[&str]) -> Option<String> {
             }
             let orig_val = &w["--profile=".len()..];
             profile = Some(orig_val.to_owned());
-            idx += 1;
             continue;
         }
         if matches!(wl.as_str(), "-p" | "--profile") {
-            let val = words.get(idx + 1)?;
-            profile = Some((*val).to_owned());
-            idx += 2;
+            let val = iter.next()?;
+            profile = Some(val.to_owned());
             continue;
         }
         // Generic flag: consumes next token only if next is not a flag and not `gateway`.
-        idx += 1;
-        if let Some(next) = words.get(idx)
+        if let Some(&next) = iter.peek()
             && !next.starts_with('-')
             && next.to_lowercase() != "gateway"
         {
-            idx += 1;
+            let _ = iter.next();
         }
     }
     None
@@ -947,10 +978,15 @@ fn direct_lifecycle_scan(host: &Host, command: &str) -> bool {
 
 // --- literal gateway PID kill check -----------------------------------------------------------
 
+fn sigusr2_number_str() -> &'static str {
+    static NUM: OnceLock<String> = OnceLock::new();
+    NUM.get_or_init(|| (nix::sys::signal::Signal::SIGUSR2 as i32).to_string())
+}
+
 fn is_nonlethal_signal(spec: &str) -> bool {
     let upper = spec.to_uppercase();
     let stripped = upper.strip_prefix("SIG").unwrap_or(&upper);
-    matches!(stripped, "0" | "USR2" | "12")
+    matches!(stripped, "0" | "USR2") || stripped == sigusr2_number_str()
 }
 
 fn is_nonlethal_signal_option(arg: &str) -> bool {
@@ -1469,9 +1505,193 @@ enum ScriptRead {
     Text(String),
     Skip,
     Unsafe(String),
+    ReaderFailed(String),
 }
 
-fn read_local_script(path: &Path, max_bytes: usize) -> ScriptRead {
+fn has_binary_magic(data: &[u8]) -> bool {
+    if data.starts_with(b"#!") {
+        return false;
+    }
+    BINARY_MAGICS.iter().any(|magic| data.starts_with(magic))
+}
+
+fn is_live_gateway_sqlite(host: &Host, path: &Path) -> bool {
+    let db_path = real(&hermes_home(host).join("state.db"));
+    if !db_path.exists() {
+        return false;
+    }
+    let resolved = real(path);
+    if resolved == db_path {
+        return true;
+    }
+    let resolved_bytes = resolved.as_os_str().as_bytes();
+    for suffix in ["-wal", "-shm"] {
+        if let Some(main) = resolved_bytes.strip_suffix(suffix.as_bytes())
+            && Path::new(OsStr::from_bytes(main)) == db_path
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn size_refusal(path: &Path) -> String {
+    format!(
+        "`{}` is larger than the scan can read (1 MiB per script, less when the command's scan \
+         budget is nearly spent)",
+        path.display()
+    )
+}
+
+fn timeout_refusal(path: &Path, timeout: Duration) -> String {
+    let secs = timeout.as_secs_f64();
+    format!(
+        "`{}` could not be read within the {secs} s scan time limit",
+        path.display()
+    )
+}
+
+fn head_program() -> &'static str {
+    if Path::new("/usr/bin/head").is_file() {
+        "/usr/bin/head"
+    } else {
+        "head"
+    }
+}
+
+fn kill_and_reap(child: &mut Child) {
+    drop(child.kill());
+    drop(child.wait());
+}
+
+fn wait_for_exit(child: &mut Child, deadline: Instant) -> Option<std::process::ExitStatus> {
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Some(status),
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    kill_and_reap(child);
+                    return None;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(_) => {
+                kill_and_reap(child);
+                return None;
+            }
+        }
+    }
+}
+
+fn read_child_stdout(
+    child: &mut Child,
+    path: &Path,
+    meta_len: u64,
+    limit: usize,
+    timeout: Duration,
+) -> ScriptRead {
+    let Some(mut stdout) = child.stdout.take() else {
+        kill_and_reap(child);
+        return ScriptRead::ReaderFailed(format!(
+            "`{}` could not be checked: the guard's reader process failed",
+            path.display()
+        ));
+    };
+
+    let deadline = Instant::now() + timeout;
+    let mut buf = Vec::new();
+    let mut chunk = [0_u8; 4096];
+    let mut size_checked = false;
+
+    loop {
+        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            kill_and_reap(child);
+            return ScriptRead::ReaderFailed(timeout_refusal(path, timeout));
+        };
+        let Ok(ts) = Timespec::try_from(remaining) else {
+            kill_and_reap(child);
+            return ScriptRead::ReaderFailed(timeout_refusal(path, timeout));
+        };
+        match poll(&mut [PollFd::new(&stdout, PollFlags::IN)], Some(&ts)) {
+            Ok(0) => {
+                kill_and_reap(child);
+                return ScriptRead::ReaderFailed(timeout_refusal(path, timeout));
+            }
+            Ok(_) => {}
+            Err(rustix::io::Errno::INTR) => continue,
+            Err(_) => {
+                kill_and_reap(child);
+                return ScriptRead::ReaderFailed(format!(
+                    "`{}` could not be checked: the guard's reader process failed",
+                    path.display()
+                ));
+            }
+        }
+        let to_read = if buf.len() < BINARY_SNIFF_BYTES {
+            (BINARY_SNIFF_BYTES - buf.len()).min(chunk.len())
+        } else {
+            limit
+                .saturating_add(1)
+                .saturating_sub(buf.len())
+                .min(chunk.len())
+        };
+        if to_read == 0 {
+            break;
+        }
+        match stdout.read(&mut chunk[..to_read]) {
+            Ok(0) => break,
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if has_binary_magic(&buf) {
+                    kill_and_reap(child);
+                    return ScriptRead::Skip;
+                }
+                if !size_checked && buf.len() >= BINARY_MAGICS_MAX_LEN {
+                    size_checked = true;
+                    if usize::try_from(meta_len).is_ok_and(|len| len > limit) {
+                        kill_and_reap(child);
+                        return ScriptRead::Unsafe(size_refusal(path));
+                    }
+                }
+                if buf.len() > limit {
+                    kill_and_reap(child);
+                    return ScriptRead::Unsafe(size_refusal(path));
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => {
+                kill_and_reap(child);
+                return ScriptRead::Skip;
+            }
+        }
+    }
+
+    drop(stdout);
+    let Some(status) = wait_for_exit(child, deadline) else {
+        return ScriptRead::ReaderFailed(timeout_refusal(path, timeout));
+    };
+    if has_binary_magic(&buf) {
+        return ScriptRead::Skip;
+    }
+    if buf.is_empty() && !status.success() {
+        return ScriptRead::Skip;
+    }
+    if buf.len() > limit || usize::try_from(meta_len).is_ok_and(|len| len > limit) {
+        return ScriptRead::Unsafe(size_refusal(path));
+    }
+    // Strip NUL bytes after the size check: bash runs text scripts straight past NUL bytes.
+    buf.retain(|&b| b != 0);
+    ScriptRead::Text(String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// Reads a candidate script in a separate child process so closing its descriptor never drops
+/// POSIX `fcntl` locks held by the gateway process (ported from `cron/script_reader.py`).
+fn read_local_script_isolated(
+    host: &Host,
+    path: &Path,
+    max_bytes: usize,
+    timeout: Duration,
+) -> ScriptRead {
     if on_cloud_path(path) {
         return ScriptRead::Unsafe(format!(
             "`{}` lives on a cloud-synced path (iCloud Drive / ~/Library/CloudStorage) that the \
@@ -1479,17 +1699,14 @@ fn read_local_script(path: &Path, max_bytes: usize) -> ScriptRead {
             path.display()
         ));
     }
-    let meta = match fs::metadata(path) {
-        Ok(m) => m,
-        Err(err)
-            if matches!(
-                err.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
-            ) =>
-        {
-            return ScriptRead::Skip;
-        }
-        Err(_) => return ScriptRead::Skip,
+    if is_live_gateway_sqlite(host, path) {
+        return ScriptRead::Unsafe(format!(
+            "`{}` is a SQLite database open in this gateway process",
+            path.display()
+        ));
+    }
+    let Ok(meta) = fs::metadata(path) else {
+        return ScriptRead::Skip;
     };
     let ft = meta.file_type();
     if ft.is_dir() {
@@ -1507,32 +1724,27 @@ fn read_local_script(path: &Path, max_bytes: usize) -> ScriptRead {
         ));
     }
     let limit = max_bytes.min(MAX_REFERENCED_SCRIPT_BYTES);
-    if usize::try_from(meta.len()).is_ok_and(|len| len > limit) {
-        return ScriptRead::Unsafe(format!(
-            "`{}` is larger than the scan can read (1 MiB per script, less when the command's scan \
-             budget is nearly spent)",
+    let take_limit = limit.saturating_add(1).max(BINARY_SNIFF_BYTES);
+    let Ok(mut child) = Command::new(head_program())
+        .arg("-c")
+        .arg(take_limit.to_string())
+        .arg("--")
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return ScriptRead::ReaderFailed(format!(
+            "`{}` could not be checked: the guard's reader process failed to start",
             path.display()
         ));
-    }
-    let Ok(file) = File::open(path) else {
-        return ScriptRead::Skip;
     };
-    let mut buf = Vec::new();
-    let take_limit = u64::try_from(limit.saturating_add(1)).unwrap_or(u64::MAX);
-    if file.take(take_limit).read_to_end(&mut buf).is_err() {
-        return ScriptRead::Skip;
-    }
-    if buf.len() > limit {
-        return ScriptRead::Unsafe(format!(
-            "`{}` is larger than the scan can read (1 MiB per script, less when the command's scan \
-             budget is nearly spent)",
-            path.display()
-        ));
-    }
-    if buf.contains(&0) {
-        return ScriptRead::Skip;
-    }
-    ScriptRead::Text(String::from_utf8_lossy(&buf).into_owned())
+    read_child_stdout(&mut child, path, meta.len(), limit, timeout)
+}
+
+fn read_local_script(host: &Host, path: &Path, max_bytes: usize) -> ScriptRead {
+    read_local_script_isolated(host, path, max_bytes, WORKER_TIMEOUT)
 }
 
 fn claim_visit<K: Ord>(visited: &mut BTreeMap<K, u8>, key: K, need: u8) -> bool {
@@ -1770,7 +1982,7 @@ impl WalkState<'_> {
             }
             return None;
         }
-        match read_local_script(script_path, self.budget.bytes_remaining) {
+        match read_local_script(self.host, script_path, self.budget.bytes_remaining) {
             ScriptRead::Text(text) => {
                 if text.is_empty() {
                     return None;
@@ -1785,6 +1997,10 @@ impl WalkState<'_> {
                 if candidate_executed {
                     self.budget.refusal = Some(reason);
                 }
+                None
+            }
+            ScriptRead::ReaderFailed(reason) => {
+                self.budget.refusal = Some(reason);
                 None
             }
         }
@@ -1828,7 +2044,9 @@ impl WalkState<'_> {
     }
 }
 
-pub(crate) fn scan_gateway_lifecycle(
+/// Scans `command` (and any local scripts it references) for gateway lifecycle actions.
+#[must_use]
+pub fn scan_gateway_lifecycle(
     host: &Host,
     command: &str,
     cwd: &str,
@@ -1860,7 +2078,8 @@ pub(crate) fn scan_gateway_lifecycle(
 }
 
 /// Refusal error message for `terminal` when running inside a supervised gateway, or `None`.
-pub(crate) fn gateway_lifecycle_block(host: &Host, command: &str, cwd: &str) -> Option<String> {
+#[must_use]
+pub fn gateway_lifecycle_block(host: &Host, command: &str, cwd: &str) -> Option<String> {
     if !is_supervised_gateway_process(host) {
         return None;
     }
@@ -2005,6 +2224,261 @@ mod tests {
         let host = Host::new(EnvMap::new(), home.clone(), Yaml::Null);
         let cwd = home.to_string_lossy();
         assert!(gateway_lifecycle_block(&host, "hermes gateway restart", &cwd).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn skips_small_and_large_compiled_binaries_before_size_check() -> Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let home = dir.path().canonicalize()?;
+        let host = supervised_host(&home, Some("default"))?;
+        let cwd = home.to_string_lossy();
+
+        // Large (>1 MiB) ELF binary (like /usr/bin/git or .venv/bin/python) must be skipped.
+        let large_elf = home.join("large_elf");
+        let mut large_bytes = b"\x7fELF".to_vec();
+        large_bytes.resize(MAX_REFERENCED_SCRIPT_BYTES + 4096, 0x90);
+        fs::write(&large_elf, &large_bytes)?;
+        assert!(
+            gateway_lifecycle_block(&host, &format!("{} status", large_elf.display()), &cwd)
+                .is_none(),
+            "large ELF binary should be allowed"
+        );
+
+        // Small ELF binary must also be skipped, even if its payload contains lifecycle text.
+        let small_elf = home.join("small_elf");
+        fs::write(
+            &small_elf,
+            b"\x7fELF\x02\x01\x01\x00hermes gateway restart\n",
+        )?;
+        assert!(
+            gateway_lifecycle_block(&host, &format!("{} --version", small_elf.display()), &cwd)
+                .is_none(),
+            "small ELF binary should be allowed"
+        );
+
+        // Other compiled/archive magics (Mach-O, PE, ar, gzip, zip) are skipped too.
+        for (name, magic) in [
+            ("macho64", b"\xcf\xfa\xed\xfe".as_slice()),
+            ("pe_exe", b"MZ\x90\x00".as_slice()),
+            ("archive", b"!<arch>\n".as_slice()),
+            ("gzip", b"\x1f\x8b\x08\x00".as_slice()),
+            ("zip", b"PK\x03\x04".as_slice()),
+        ] {
+            let bin = home.join(name);
+            let mut bytes = magic.to_vec();
+            bytes.resize(MAX_REFERENCED_SCRIPT_BYTES + 64, 0x41);
+            fs::write(&bin, &bytes)?;
+            assert!(
+                gateway_lifecycle_block(&host, &bin.display().to_string(), &cwd).is_none(),
+                "{name} binary should be allowed"
+            );
+        }
+
+        // Plain text script over 1 MiB is still refused for size.
+        let big_text = home.join("big_script.sh");
+        fs::write(&big_text, vec![b'x'; MAX_REFERENCED_SCRIPT_BYTES + 1])?;
+        let refusal = gateway_lifecycle_block(&host, &format!("bash {}", big_text.display()), &cwd);
+        assert!(
+            refusal
+                .as_deref()
+                .is_some_and(|msg| msg.contains("larger than the scan can read")),
+            "oversized text script should be refused for size, got {refusal:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn blocks_profile_flag_separators_path_prefix_nul_script_and_own_name()
+    -> Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let home = dir.path().canonicalize()?;
+        let host = supervised_host(&home, Some("zeus"))?;
+        let cwd = home.to_string_lossy();
+
+        for cmd in [
+            "hermes -p zeus gateway restart; echo done",
+            "hermes -p zeus gateway restart&",
+            "(hermes -p zeus gateway restart)",
+            "hermes -p zeus gateway restart|cat",
+            "/usr/local/bin/hermes -p zeus gateway restart",
+            "/usr/local/bin/hermes --profile=zeus gateway stop; true",
+        ] {
+            assert!(
+                gateway_lifecycle_block(&host, cmd, &cwd).is_some(),
+                "expected blocked: {cmd}"
+            );
+        }
+        assert!(
+            gateway_lifecycle_block(
+                &host,
+                "/usr/local/bin/hermes -p venus gateway restart",
+                &cwd
+            )
+            .is_none(),
+            "sibling profile with path prefix must stay allowed"
+        );
+
+        // NUL byte inside a text script must be stripped, not skipped.
+        let nul_script = home.join("nul.sh");
+        fs::write(
+            &nul_script,
+            b"#!/bin/sh\necho ok\x00\nhermes gateway restart\n",
+        )?;
+        let (blocked, refusal) =
+            scan_gateway_lifecycle(&host, &format!("bash {}", nul_script.display()), &cwd, None);
+        assert!(blocked && refusal.is_none());
+
+        // Killing the program's own executable name is blocked.
+        for cmd in [
+            "pkill hermes",
+            "killall hermes",
+            "pkill -9 hermes",
+            "pkill herm*",
+        ] {
+            assert!(
+                contains_host_interpreter_kill_for(cmd, "hermes"),
+                "expected host-name kill blocked: {cmd}"
+            );
+        }
+        assert!(!contains_host_interpreter_kill_for(
+            "killall node",
+            "hermes"
+        ));
+        assert!(!contains_host_interpreter_kill_for(
+            "pkill hermes",
+            "python3"
+        ));
+
+        // SIGUSR2 numeric check uses the platform signal number (12 on Linux, 31 on macOS).
+        let sigusr2 = (nix::sys::signal::Signal::SIGUSR2 as i32).to_string();
+        assert!(is_nonlethal_signal("0"));
+        assert!(is_nonlethal_signal("USR2"));
+        assert!(is_nonlethal_signal(&sigusr2));
+        assert!(!is_nonlethal_signal("9"));
+        assert!(!is_nonlethal_signal("15"));
+        #[cfg(target_os = "macos")]
+        assert!(
+            !is_nonlethal_signal("12"),
+            "signal 12 is SIGSYS on macOS, not SIGUSR2"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn refuses_live_gateway_sqlite_db_and_sidecars_without_opening() -> Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let home = dir.path().canonicalize()?;
+        let host = supervised_host(&home, Some("default"))?;
+        let cwd = home.to_string_lossy();
+
+        let db = home.join("state.db");
+        let conn = rusqlite::Connection::open(&db)?;
+        conn.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE sample (v INT);")?;
+
+        for suffix in ["", "-wal", "-shm"] {
+            let target = PathBuf::from(format!("{}{suffix}", db.display()));
+            if !target.exists() {
+                fs::write(&target, b"sidecar")?;
+            }
+            let (blocked, refusal) =
+                scan_gateway_lifecycle(&host, &format!("bash {}", target.display()), &cwd, None);
+            assert!(
+                blocked
+                    && refusal.as_deref().is_some_and(
+                        |r| r.contains("is a SQLite database open in this gateway process")
+                    ),
+                "expected live SQLite refusal for {}, got ({blocked}, {refusal:?})",
+                target.display()
+            );
+        }
+        drop(conn);
+        Ok(())
+    }
+
+    #[test]
+    fn isolated_child_read_preserves_parent_sqlite_fcntl_lock() -> Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let home = dir.path().canonicalize()?;
+        let host = supervised_host(&home, Some("default"))?;
+
+        // Open a separate SQLite database (not <home>/state.db) with BEGIN EXCLUSIVE so the
+        // parent process holds a POSIX fcntl lock on it, then scan it via read_local_script.
+        let db = home.join("locked.db");
+        let conn = rusqlite::Connection::open(&db)?;
+        conn.execute_batch("CREATE TABLE sample (v INT); BEGIN EXCLUSIVE;")?;
+
+        match read_local_script(&host, &db, MAX_REFERENCED_SCRIPT_BYTES) {
+            ScriptRead::Text(text) => {
+                assert!(
+                    text.starts_with("SQLite format 3"),
+                    "expected SQLite header text from child reader"
+                );
+            }
+            other => {
+                let kind = match other {
+                    ScriptRead::Skip => "Skip",
+                    ScriptRead::Unsafe(r) => return Err(format!("unexpected Unsafe: {r}").into()),
+                    ScriptRead::ReaderFailed(r) => {
+                        return Err(format!("unexpected ReaderFailed: {r}").into());
+                    }
+                    ScriptRead::Text(_) => unreachable!(),
+                };
+                return Err(format!("expected Text, got {kind}").into());
+            }
+        }
+
+        // Verify from a separate child process that the parent's EXCLUSIVE fcntl lock is still held.
+        // If the parent had opened & closed `db` in-process, POSIX would have dropped the lock and
+        // `sqlite3` / a child `flock` / `BEGIN IMMEDIATE` would succeed.
+        let status = Command::new("python3")
+            .arg("-c")
+            .arg(concat!(
+                "import sqlite3, sys\n",
+                "with sqlite3.connect(sys.argv[1], timeout=0) as c:\n",
+                "    try:\n",
+                "        c.execute('BEGIN IMMEDIATE')\n",
+                "    except sqlite3.OperationalError as e:\n",
+                "        sys.exit(0 if e.sqlite_errorcode == sqlite3.SQLITE_BUSY else 2)\n",
+                "    sys.exit(3)\n",
+            ))
+            .arg(&db)
+            .status()?;
+        assert!(
+            status.success(),
+            "parent's SQLite POSIX lock was dropped by script reader (probe exit: {status})"
+        );
+
+        drop(conn);
+        Ok(())
+    }
+
+    #[test]
+    fn stalled_child_reader_times_out_and_fails_closed() -> Result<(), Box<dyn Error>> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("slow.sh");
+        fs::write(&path, "echo ok\n")?;
+
+        let mut child = Command::new("sleep")
+            .arg("30")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+
+        let started = Instant::now();
+        let result = read_child_stdout(
+            &mut child,
+            &path,
+            8,
+            MAX_REFERENCED_SCRIPT_BYTES,
+            Duration::from_millis(200),
+        );
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert!(
+            matches!(result, ScriptRead::ReaderFailed(ref msg) if msg.contains("scan time limit")),
+            "expected timeout refusal"
+        );
         Ok(())
     }
 }

@@ -1,0 +1,1613 @@
+{
+  "scan_cases": [
+    {
+      "command": "taskkill /F /IM python.exe",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "taskkill /F /IM python.exe 2>/dev/null | head -2; echo done",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "taskkill /F /FI \"IMAGENAME eq python.exe\"",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "taskkill.exe /T /IM pythonw.exe",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "task\"kill\" /I\"M\" \"python.exe\" /F",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "subprocess.run([\"taskkill\", \"/IM\", \"python.exe\", \"/F\"])",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Name python -Force",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -ProcessName python3.12",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "Get-Process python | Stop-Process -Force",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "pkill python",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "pkill -9 python3",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "pkill -f python",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "pkill -f \"python -m hermes_cli.main\"",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "pkill -f hermes_cli",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "killall -9 python3.12",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "sudo pkill -9 python3",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "pgrep python | xargs kill -9",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "kill $(pidof python3)",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes.exe gateway restart",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes.cmd gateway stop",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "\"C:\\Program Files\\hermes.exe\" gateway restart",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "taskkill /F /IM hermes-gateway.exe",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Name hermes-gateway -Force",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "taskkill /F /IM agent-browser.exe /T",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "taskkill /F /IM notepad.exe",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "Stop-Process -Name chrome",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "killall node",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "taskkill /F /PID 46544",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "kill -9 46544",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "Stop-Process -Id 46544",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "pkill -u alice chrome",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "pkill -t pts/1 vim",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "pkill -f 'python mt_add_paused.py --go'",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "pkill -f 'hermes-polis/run.sh'",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "pkill -f my_hermes_bot.py",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "pgrep python",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes.exe gateway start",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "my-hermes.exe gateway restart",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "python -m pytest tests/ -k kill",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "skill python",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "launchctl submit -l ai.hermes.gateway-hard-restart-no-photon-notice -- /bin/sh ~/.hermes/scripts/hard_restart_gateway_no_photon_notice.sh",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl submit -l hermes-gateway-restart-helper -- /bin/sh helper.sh",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl bootstrap gui/501 ~/Library/LaunchAgents/ai.hermes.gateway.restart-once.plist",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl bootout gui/501/ai.hermes.gateway",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl submit \\\n  -l ai.hermes.gateway-hard-restart-no-photon-notice \\\n  -- /bin/sh ~/.hermes/scripts/hard_restart_gateway_no_photon_notice.sh",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl kickstart -k gui/501/ai.hermes.gateway",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl unload ~/Library/LaunchAgents/ai.hermes.gateway.plist",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl load ~/Library/LaunchAgents/ai.hermes.gateway.plist",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl stop ai.hermes.gateway",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl restart ai.hermes.gateway",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl remove ai.hermes.gateway",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl disable gui/501/ai.hermes.gateway",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl bootout gui/501/com.example.unrelated",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "launchctl remove ai.hermes.update-checker",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "launchctl disable gui/501/com.apple.WindowServer",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "launchctl print system/com.apple.WindowServer",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "uid=$(id -u); for item in 'ai.hermes.gateway-apollo:/a.plist' 'ai.hermes.gateway-cronus:/c.plist' 'ai.hermes.gateway-plutus:/p.plist' 'ai.hermes.gateway:/Users/botuser/Library/LaunchAgents/ai.hermes.gateway.plist'; do label=${item%%:*}; plist=${item#*:}; launchctl bootout \"gui/$uid/$label\"; launchctl bootstrap \"gui/$uid\" \"$plist\"; done",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "this restarts the payment gateway\nunrelated hermes note on the next line",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "launchctl kick\"start\" -k gui/501/ai.hermes.gateway",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl kick'start' -k gui/501/ai.hermes.gateway",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl kick\\start -k gui/501/ai.hermes.gateway",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl \"kickstart\" -k gui/501/ai.hermes.gateway",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl boot\"out\" gui/501/ai.hermes.gateway",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl dis\\able gui/501/ai.hermes.gateway",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl bootout gui/501/ai.hermes.\"gateway\"",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "systemctl re\"start\" hermes-gateway",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes gateway re\"start\"",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "sh -c 'launchctl kick\"start\" -k gui/501/ai.hermes.gateway'",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "echo \"restart the payment gateway\"",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "launchctl kick\"start\" -k gui/501/ai.hermes.update-checker",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "systemctl re\"start\" hermes-meta.service",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "Summarize how the API gateway handles a restart after rate limiting",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "restart the server application",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes cron list",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes update",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes config set model claude",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "echo 'just a normal cron job'",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "run the backup script",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "gateway is running fine",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes gateway start",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes gateway start --all",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "launchctl unload ai.hermes.update-checker.plist",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "launchctl restart ai.hermes.daemon",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "systemctl restart hermes-meta.service",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "systemctl restart hermes-cron-helper",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "Summarize the API gateway logs and report any restart events from last night",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "Check if the payment gateway needs a restart after the deploy",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "Monitor the gateway and tell me if a restart is recommended",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "research how the OpenAI API gateway handles restart after rate limiting",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "compare AWS API Gateway vs Cloudflare on restart latency",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "echo after the hermes gateway restarted cleanly",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "the hermes gateway stopped responding, please investigate",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes skill view gateway-notes && echo hermes gateway docs",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "cat '/docs/hermes gateway restart-notes.md'",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "less /home/user/notes/hermes gateway restart runbook.txt",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes gateway restart",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes gateway restart; echo done",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes gateway stop && echo stopped",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "true;hermes gateway restart",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "true && hermes gateway stop",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "echo $(hermes gateway restart)",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "echo `hermes gateway restart`",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "FILES=(\n  \"/tmp/notes about procedures.txt\"\n)\necho \"${FILES[@]}\"",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "echo \"unbalanced\nhermes gateway restart",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "import subprocess\nsubprocess.run([\"launchctl\", \"bootout\", \"gui/501/ai.hermes.gateway\"])",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "subprocess.run([\"hermes\", \"gateway\", \"restart\"])",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "os.system(\"launchctl kickstart -k gui/501/ai.hermes.gateway\")",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "print(\"checking gateway restart docs\")",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "data = [\"hermes\", \"notes\"]  # unrelated list",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "cat > /tmp/runbook.md <<'EOF'\nIf the box is wedged, a human can run: hermes gateway restart\nEOF",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "bash <<EOF\nhermes gateway restart\nEOF",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "cat > /tmp/x <<EOF\nhermes gateway restart\nEOF",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "launchctl submit -l com.example.backup -- /bin/sh backup.sh",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "grep 'hermes gateway restart' README.md",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "rg 'systemctl restart hermes-gateway' docs/",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "grep 'hermes gateway restart' README.md | sh",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes -p zeus gateway stop",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes -p zeus gateway restart",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes --profile zeus gateway restart",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes --profile zeus gateway stop",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes --profile=zeus gateway restart",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes -v -p zeus gateway restart",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes -p zeus -v gateway restart",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes --debug --profile zeus gateway stop",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes -p 'zeus' gateway restart",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes --profile \"zeus\" gateway stop",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes -p zeus gateway restart; echo done",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes -p zeus gateway restart&",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "(hermes -p zeus gateway restart)",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "hermes -p zeus gateway restart|cat",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "/usr/local/bin/hermes -p zeus gateway restart",
+      "profile": "zeus",
+      "expected": true
+    },
+    {
+      "command": "/usr/local/bin/hermes -p venus gateway restart",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes -p venus gateway stop",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes -p venus gateway restart",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes --profile venus gateway restart",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes --profile=venus gateway stop",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes -p venus -v gateway restart",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes -p zeus gateway start",
+      "profile": "zeus",
+      "expected": false
+    },
+    {
+      "command": "hermes -p zeus gateway start --all",
+      "profile": "zeus",
+      "expected": false
+    }
+  ],
+  "pid_cases": [
+    {
+      "command": "kill 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill -9 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill -TERM 42 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill -s KILL 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill -- 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "/bin/kill -9 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "sudo kill -9 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "nohup kill 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "env -u X kill 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "taskkill /F /PID 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "taskkill.exe /PID 424242 /T",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -Force",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "bash -c 'kill -9 424242'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "su -c 'kill 424242'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "true && kill 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "if true; then kill 424242; fi",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "for x in a; do kill 424242; done",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "time kill 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill +424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill -9 -424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill -- -424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill -s TERM -424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill -SIGKILL -424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process 424242 -Force",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Force 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id:424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 1, 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process 1 , 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "taskkill /PID:424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "taskkill /F /pid:424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "eval kill 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "eval 'kill -9 424242'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "echo `kill 424242`",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "x=\"$(kill 424242)\"",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "powershell -c 'Stop-Process -Id 424242'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "pwsh.exe -Command \"Stop-Process 424242\"",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "cmd /c taskkill /PID 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "cmd.exe /C \"taskkill /F /PID 424242\"",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": ">/dev/null kill -9 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "2>/dev/null kill 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "> /dev/null kill 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill -9 -0 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill -USR1 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill 00424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill 524242 -424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill 524242 -- 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill 524242 -s 0 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill 524242 -n 0 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill 524242 -l 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill 2>/dev/null 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill <<< -0 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill <> -0 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill <<< -l 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill <<- -0 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "<<< x kill 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "powershell -c 'Stop-Process -ErrorAction Stop -Id 424242'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -ea SilentlyContinue 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "spps -Id 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "spps 424242 -Force",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "pwsh -c 'spps 424242'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill 524242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill -9 524242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "taskkill /F /PID 524242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "echo kill 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "grep 'kill 424242' input.txt",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill -l 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill -0 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill -s 0 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill -s 424242 524242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "taskkill /S remotehost /PID 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill -424242 524242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill +524242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill -9 -524242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill -- -524242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill 524242 -524242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill 2>/dev/null -s 0 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill > /dev/null -0 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill <<<x -0 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "Stop-Process 524242 -Force",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "Stop-Process -Id:524242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "Stop-Process -Id 1, 524242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "Stop-Process -Name 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "Stop-Process -Name:424242 -Force",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "taskkill /PID:524242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "eval echo 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "echo `date` 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "powershell -c 'Get-Process -Id 424242'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "cmd /c echo 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "sleep 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": ">kill 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "grep -F '$(bash /dev/null)' notes.txt",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill -USR2 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill -SIGUSR2 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill -s USR2 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill --signal=usr2 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "kill -sUSR2 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "Stop-Process -Id 424242 -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "Stop-Process -Id 424242 -wi",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "Stop-Process -Id 424242 -WhatIf:$true",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "stop-process -id 424242 -WHATIF",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "Stop-Process -Id 424242 -Force -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "Stop-Process -WhatIf -Id 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "Stop-Process -Name hermes -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "spps -Id 424242 -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": false
+    },
+    {
+      "command": "Stop-Process -Id 424242 -WhatIf:$false",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "powershell -c 'Stop-Process -Id 424242 -WhatIf:$false'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242; Get-Process -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 | Out-Null -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -WhatIf; Stop-Process -Id 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "powershell -c 'Stop-Process -Id 424242\nGet-Item x -WhatIf'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 <# -WhatIf #>",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -wi:$false",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill 424242 -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "kill -Id 424242 -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "taskkill /PID 424242 -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "& { Stop-Process -Id 424242 } -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "& { param() Stop-Process -Id 424242 } -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "{ Stop-Process -Id 424242 } -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "if ($true) { Stop-Process -Id 424242 } -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "powershell -c '& { Stop-Process -Id 424242 } -WhatIf'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "pwsh -Command \"& { Stop-Process -Id 424242 -Force } -WhatIf\"",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "powershell -c 'Stop-Process -Id 424242 -WhatIf'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "pwsh -Command Stop-Process -Id 424242 -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -WhatIf\rStop-Process -Id 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "powershell -c \"Stop-Process -Id 424242 -WhatIf\rStop-Process -Id 424242\"",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -WhatIf\u2028Stop-Process -Id 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -WhatIf\u2029Stop-Process -Id 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -WhatIf\u0085Stop-Process -Id 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -WhatIf\u000bStop-Process -Id 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -WhatIf\fStop-Process -Id 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -ErrorVariable '-WhatIf'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -ErrorVariable '-WhatIf'\r",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -ErrorVariable '-WhatIf:$true'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -OutVariable \"-WhatIf\"",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -ev '-wi'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -ov '-WhatIf'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -Force -WarningVariable '-wi'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -InformationVariable '-WhatIf'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -PipelineVariable '-WhatIf'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "powershell -c \"Stop-Process -Id 424242 -ErrorVariable '-WhatIf'\"",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 '-WhatIf'",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -ErrorVariable -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -ErrorAction -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -ea -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -OutVariable -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Name -WhatIf -Id 424242",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -WhatIf:$true -WhatIf:$false",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -WhatIf -WhatIf:$false",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -WhatIf -Confirm:$false",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -ErrorVariable: -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -ev: -wi",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    },
+    {
+      "command": "Stop-Process -Id 424242 -OutVariable: -WhatIf",
+      "profile": "zeus",
+      "gateway_pid": 424242,
+      "expected": true
+    }
+  ]
+}
