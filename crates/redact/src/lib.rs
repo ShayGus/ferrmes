@@ -31,6 +31,8 @@ pub use prefix::AddError;
 pub use shown::Shown;
 pub use stream::StreamRedactor;
 
+use ferrmes_types::Wtf8;
+
 use mask::Hide;
 use pattern::{Flags, Pattern, Result, anywhere};
 use prefix::{Added, Prefixes};
@@ -161,29 +163,37 @@ impl Redactor {
     }
 
     /// The form of a command or a question for the person who has to answer: without keys, and with a name for each
-    /// sign that has no picture. `always` is the one of [`Options`].
+    /// sign that has no picture. In a command, half of a surrogate pair has one too. `always` is the one of [`Options`].
     #[must_use]
-    pub fn redact_shown(&self, text: &str, shown: Shown, always: bool) -> String {
-        if text.is_empty() {
+    pub fn redact_shown(
+        &self,
+        text: &(impl AsRef<Wtf8> + ?Sized),
+        shown: Shown,
+        always: bool,
+    ) -> String {
+        let python = text.as_ref();
+        if python.is_empty() {
             return String::new();
         }
         let options = Options {
             always,
             ..Options::default()
         };
-        let mut surrogates = fields::Surrogates::new(text);
+        let text = python.to_string_lossy();
+        let mut surrogates = fields::Surrogates::new(&text);
+        let is_command = shown == Shown::Command;
+        let text = match python.as_str() {
+            Err(_) if is_command => surrogates.hold(python),
+            _ => text.clone().into_owned(),
+        };
         let redacted = if self.is_on || options.always {
-            self.search(
-                text.to_owned(),
-                options,
-                (shown == Shown::Command).then_some(&mut surrogates),
-            )
-            .unwrap_or_else(|_| {
-                surrogates.clear();
-                UNAVAILABLE.to_owned()
-            })
+            self.search(text, options, is_command.then_some(&mut surrogates))
+                .unwrap_or_else(|_| {
+                    surrogates.clear();
+                    UNAVAILABLE.to_owned()
+                })
         } else {
-            text.to_owned()
+            text
         };
         shown::show(&redacted, shown, &surrogates).unwrap_or_else(|_| UNAVAILABLE.to_owned())
     }

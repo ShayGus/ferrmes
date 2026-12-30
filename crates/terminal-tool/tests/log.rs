@@ -84,7 +84,7 @@ impl<S: Subscriber> Layer<S> for Lines {
 async fn the_log_has_the_lines_of_hermes() -> Result<(), Box<dyn Error>> {
     let lines = Lines::default();
     tracing::subscriber::set_global_default(tracing_subscriber::registry().with(lines.clone()))?;
-    let file: Value = serde_json::from_str(LOG)?;
+    let file = chat::read(LOG)?;
     for session in file["sessions"].as_array().ok_or("no chats")? {
         let chat = Chat::open(session, &file["programs"])?;
         let root = chat.path("").canonicalize()?.to_string_lossy().into_owned();

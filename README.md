@@ -84,6 +84,7 @@ Each call of a tool goes through the rules of Hermes v1.0.8 before it runs. Most
 - Without an answer in `approvals.timeout` seconds, the call does not run. The same is true when nobody can answer, as with `hermes -z`, unless `approvals.single_query_mode` is `approve`.
 - `/yolo` turns the questions off for one chat, also after a restart. The commands in `approvals.deny` and those that are never allowed do not run even then.
 - When `config.yaml` has a mistake, the gateway uses the last good settings. Without any, and when the file can have rules in `approvals.deny`, no command runs.
+- A command with half of a surrogate pair (a broken Unicode character) does not run, and the model gets the error of Python. A question about such a command shows the half as `\ud83d`. The log files do not have a line with it: an error on stderr takes its place.
 
 Each call and its result are in `state.db`. Long results go into a file, and the model gets the start of it and the path. ferrmes takes keys out of the results, as `security.redact_secrets` says. The result of a whole turn, which `prompt.receipt` returns, has no keys either: not in the answer, the calls or the results. The live events show the text as the model wrote it.
 

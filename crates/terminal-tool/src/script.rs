@@ -274,10 +274,9 @@ pub(crate) struct CommandScript<'a> {
     pub(crate) falls_back: bool,
 }
 
-/// The script of one command: load the snapshot, change the folder, run, save the exports, print the marks.
-pub(crate) fn command_script(script: &CommandScript<'_>) -> String {
-    let escaped = script.command.replace('\'', "'\\''");
-    let reads_pipe_status = can_read_pipe_status(script.command);
+/// The script of a command up to the command itself: load the snapshot, and change the folder. bash counts the line in its
+/// messages from the start of this script, and Python the place of a character that it cannot write.
+pub(crate) fn before_command(script: &CommandScript<'_>) -> String {
     let mut lines: Vec<String> = Vec::new();
     let mut restore: Vec<String> = Vec::new();
     // The values of these names come from the environment of this call, so the snapshot must not replace them.
@@ -302,19 +301,6 @@ pub(crate) fn command_script(script: &CommandScript<'_>) -> String {
         ));
     }
     lines.append(&mut restore);
-    let run = if reads_pipe_status {
-        // The status list must be read inside the same `eval`. The left side of `&&` keeps `set -e` and `trap ERR` quiet.
-        format!(
-            "eval '{escaped}\n\n__hermes_rc=$? __hermes_ps=(\"${{PIPESTATUS[@]}}\"); (exit $__hermes_rc) && :'"
-        )
-    } else {
-        format!("eval '{escaped}'")
-    };
-    let closed_inputs = if script.has_snapshot {
-        format!(" {SNAPSHOT_IN}>&- {SECRETS_IN}<&-")
-    } else {
-        String::new()
-    };
     let fallback_marker = script
         .falls_back
         .then_some(script.markers.cwd_fallback.as_str());
@@ -324,7 +310,29 @@ pub(crate) fn command_script(script: &CommandScript<'_>) -> String {
     );
     lines.push("export GIT_PAGER=\"${GIT_PAGER:-cat}\" PAGER=\"${PAGER:-cat}\"".to_owned());
     lines.push(change_dir(&quote_cd_target(script.cwd), fallback_marker));
-    lines.push(format!("{run} {SECRETS_OUT}>&-{closed_inputs}"));
+    lines.push("eval '".to_owned());
+    lines.join("\n")
+}
+
+/// The script of one command: what comes before it, then run it, save the exports and print the marks.
+pub(crate) fn command_script(script: &CommandScript<'_>) -> String {
+    let escaped = script.command.replace('\'', "'\\''");
+    let reads_pipe_status = can_read_pipe_status(script.command);
+    let status = if reads_pipe_status {
+        // The status list must be read inside the same `eval`. The left side of `&&` keeps `set -e` and `trap ERR` quiet.
+        "\n\n__hermes_rc=$? __hermes_ps=(\"${PIPESTATUS[@]}\"); (exit $__hermes_rc) && :"
+    } else {
+        ""
+    };
+    let closed_inputs = if script.has_snapshot {
+        format!(" {SNAPSHOT_IN}>&- {SECRETS_IN}<&-")
+    } else {
+        String::new()
+    };
+    let start = before_command(script);
+    let mut lines = vec![format!(
+        "{start}{escaped}{status}' {SECRETS_OUT}>&-{closed_inputs}"
+    )];
     lines.push("__hermes_ec=$?".to_owned());
     lines.push("umask 077".to_owned());
     if script.has_snapshot && script.keeps_exports {

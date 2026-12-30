@@ -7,6 +7,7 @@ use std::sync::{Mutex, PoisonError};
 
 use chrono::{DateTime, Days, SubsecRound as _, Timelike as _, Utc};
 use ferrmes_storage::{DatabaseSettings, StoreError, open_small};
+use ferrmes_types::python_text;
 use rusqlite::{Connection, Transaction, params};
 
 use crate::host::Host;
@@ -88,6 +89,10 @@ pub(super) fn insert(host: &Host, event: &Event<'_>) -> Result<(), StoreError> {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
     let conn = open(host)?;
     let change = conn.unchecked_transaction()?;
+    // The database takes no text with half of a surrogate pair.
+    if let Some(error) = python_text::strict_encode_error(event.run.command) {
+        return Err(rusqlite::Error::ToSqlConversionFailure(error.into()).into());
+    }
     change.execute(
         "INSERT INTO verification_events(created_at, session_id, cwd, root, command, canonical_command, kind, scope, \
          status, exit_code, output_summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -96,7 +101,7 @@ pub(super) fn insert(host: &Host, event: &Event<'_>) -> Result<(), StoreError> {
             event.session,
             event.cwd,
             event.root,
-            event.run.command,
+            python_text::shown(event.run.command),
             event.check.command,
             event.check.kind,
             event.check.scope(),

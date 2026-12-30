@@ -175,8 +175,13 @@ impl Task<'_> {
     /// error before that.
     fn fault_of(&self, arguments: &Arguments, for_names: bool) -> Option<String> {
         let other = |name: &str| arguments.get(name).filter(|value| !value.is_string());
-        // The arguments of a program, in their order. Python encodes all of them before it looks for a zero byte.
+        // The arguments of ripgrep, in their order. Python encodes all of them before it looks for a zero byte. Without
+        // ripgrep they are a part of a command for the shell, which has its own check.
+        let has_ripgrep = self.find_ripgrep().is_some();
         let bad_texts = |texts: &[Option<String>]| {
+            if !has_ripgrep {
+                return None;
+            }
             let texts_of = |fault: fn(&str) -> Option<String>| {
                 texts.iter().flatten().find_map(|text| fault(text))
             };
@@ -193,7 +198,7 @@ impl Task<'_> {
                 .or_else(|| bad_texts(&[text("pattern").map(|name| glob_of_name(&name))]));
         }
         let pattern = pattern.map(|pattern| match pattern {
-            _ if self.find_ripgrep().is_none() => no_attribute(pattern, "startswith"),
+            _ if !has_ripgrep => no_attribute(pattern, "startswith"),
             Value::Array(_) | Value::Object(_) => no_string(pattern),
             _ => no_container(pattern),
         });
@@ -248,7 +253,7 @@ impl Task<'_> {
         if let Some(fault) = fault.filter(|_| self.has_a_root(path)) {
             return Err(fault);
         }
-        let mut results = self.search(*search, path);
+        let mut results = self.search(*search, path)?;
         let omitted = self.leave_out_secrets(&mut results);
         for found in &mut results.matches {
             found.content = self.hide_keys_in(&found.content, &self.resolve(&escaped(&found.path)));

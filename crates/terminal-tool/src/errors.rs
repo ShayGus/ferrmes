@@ -1,10 +1,13 @@
 //! Errors in the words of Python. The model reads them in an answer.
 
 use std::error::Error;
+use std::ffi::OsString;
 use std::fmt;
 use std::io;
+use std::os::unix::ffi::OsStringExt as _;
 use std::path::Path;
 
+use ferrmes_types::python_text::{encode, encode_error};
 use ferrmes_types::str_repr;
 
 /// An exception that no kind of [`io::Error`] stands for.
@@ -42,6 +45,15 @@ pub(crate) fn type_error(text: &str) -> io::Error {
 
 pub(crate) fn value_error(text: &str) -> io::Error {
     exception("ValueError", text)
+}
+
+/// The text of a script as an argument of a program. The error is the one of Python for half of a surrogate pair: only
+/// the halves that stand for a byte have a form that a program can get.
+pub(crate) fn to_argument(text: &str) -> io::Result<OsString> {
+    match encode_error(text) {
+        Some(error) => Err(exception("UnicodeEncodeError", error)),
+        None => Ok(OsString::from_vec(encode(text))),
+    }
 }
 
 /// Python shows only the key.

@@ -19,13 +19,13 @@ use std::{
 };
 
 use ferrmes_approval::ApprovalState;
-use ferrmes_file_tools::{FileToolSettings, FileTools};
+use ferrmes_file_tools::{ChatShell, FileToolSettings, FileTools};
 use ferrmes_prompt::{
     EnvironmentProbeCache, SessionPromptCache, StoredSessionPrompt, SubdirectoryHints,
     ensure_default_soul_md,
 };
 use ferrmes_redact::Redactor;
-use ferrmes_terminal_tool::TerminalTool;
+use ferrmes_terminal_tool::{OpenShell, TerminalTool};
 use ferrmes_tools::{
     FinalAnswerRules, FinalAnswerSettings, FolderRules, RegistryError, SchemaContext, ToolRegistry,
     WorkingDir, get_tool_definitions,
@@ -88,11 +88,17 @@ impl Agent {
             settings.opened_folders.extend(of_calls.folder(call));
             settings
         });
-        let (of_shell, of_open_shell) = (Arc::clone(&terminal), Arc::clone(&terminal));
+        let [of_shell, of_open_shell, of_script] = [(); 3].map(|()| Arc::clone(&terminal));
         let files = files
             .with_variables(move |name| live_settings().variables(&of_variables).value(name))
             .with_child_environment(move |call| of_shell.environment(call))
-            .with_shell(move |call| of_open_shell.open_shell(call))
+            .with_shell(move |call| {
+                let OpenShell { name, limit } = of_open_shell.open_shell(call)?;
+                Ok(ChatShell { name, limit })
+            })
+            .with_script_before_command(move |call, folder| {
+                of_script.script_before_command(call, folder)
+            })
             .with_check(terminal.check());
         files.register(&registry)?;
         registry.register(terminal.registration(), false)?;

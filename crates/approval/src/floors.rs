@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ferrmes_redact::python::is_space;
+use ferrmes_types::python_text::to_python;
 use uuid::Uuid;
 
 use crate::detection::DetectionEnv;
@@ -162,7 +163,13 @@ pub fn save_blocked_payload(command: &str, hermes_home: &Path) -> Option<String>
          # parser limit and was blocked from direct execution. The approval\n\
          # guard has not read it: review all of it before running it yourself.\n",
     );
-    body.push_str(command);
+    // Python writes a question mark for half of a surrogate pair.
+    let points = to_python(command);
+    body.extend(
+        points
+            .code_points()
+            .map(|point| point.to_char().unwrap_or('?')),
+    );
     if !command.ends_with('\n') {
         body.push('\n');
     }

@@ -3,11 +3,11 @@
 use std::collections::HashMap;
 
 use ferrmes_tools::ToolContext;
-use ferrmes_tools::json_fmt::json_to_value;
+use ferrmes_tools::json_fmt::json_to_python_value;
 use ferrmes_types::{Json, float_repr};
 use serde_json::{Map, Value};
 
-use crate::python::{self, number_of_digits, of_python, repr_of, strip};
+use crate::python::{self, number_of_digits, repr_of, strip};
 
 /// The arguments of a call. Each text in them is one of [`crate::python::decode`].
 pub(crate) struct Arguments {
@@ -27,7 +27,7 @@ impl Arguments {
                 let written = ctx.exact_arg(&name, &value).cloned();
                 let json = written.unwrap_or_else(|| value.into());
                 let value = in_place_of(&json).map_or_else(
-                    || value_of(&json),
+                    || json_to_python_value(&json),
                     |other| {
                         exact.insert(name.clone(), json.clone());
                         other
@@ -125,15 +125,4 @@ fn in_place_of(json: &Json) -> Option<Value> {
     }
     let is_whole = text.starts_with(|ch: char| ch == '-' || ch.is_ascii_digit());
     (is_whole && text.parse::<i64>().is_err() && text.parse::<u64>().is_err()).then(|| 1.into())
-}
-
-/// The value with its texts in the form of this crate.
-fn value_of(json: &Json) -> Value {
-    if let Some(text) = json.to_text() {
-        return Value::String(of_python(&text));
-    }
-    json.to_items().map_or_else(
-        || json_to_value(json),
-        |items| items.iter().map(value_of).collect(),
-    )
 }

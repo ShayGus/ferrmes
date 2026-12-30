@@ -13,7 +13,7 @@ use rustix::process::{Pid, Signal, kill_process_group};
 
 use crate::{
     posix::{is_absolute, join, os},
-    python::{encode, is_blank, os_error, shown, strip},
+    python::{encode, encode_error, is_blank, os_error, shown, strip},
     search_output::{is_permission_message, left_out_message},
     task::Task,
 };
@@ -80,6 +80,11 @@ impl Rows {
             mark: "",
         }
     }
+}
+
+/// `shlex.quote` of Hermes for its own commands.
+pub(crate) fn quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r#"'"'"'"#))
 }
 
 impl Task<'_> {
@@ -157,6 +162,43 @@ impl Task<'_> {
             code: cut.map_or_else(|| exit_code(status), |cut| cut.tell(&mut output, limit)),
             output,
         })
+    }
+
+    /// A command of Hermes for its shell. One sentence of the shell is shorter than its parts in Rust, and has the same exit
+    /// codes.
+    ///
+    /// # Errors
+    ///
+    /// The error that Python raises for a command that no program can get as an argument. The argument is the whole script
+    /// around the command.
+    pub(crate) fn run_in_shell(
+        &self,
+        command: &str,
+        folder: &str,
+        limit: Duration,
+    ) -> Result<Finished, String> {
+        if encode_error(command).is_some() {
+            let script = self.before_command(folder) + &command.replace('\'', "'\\''");
+            if let Some(error) = encode_error(&script) {
+                return Err(error);
+            }
+        }
+        if command.contains('\0') {
+            return Err("embedded null byte".to_owned());
+        }
+        if folder == self.shell_folder()
+            && let Some(output) = self.shell_failure()
+        {
+            return Ok(Finished { output, code: 126 });
+        }
+        Ok(self
+            .find_program("bash")
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+            .and_then(|bash| self.run(&bash, &["-c", command], folder, None, limit))
+            .unwrap_or_else(|error| Finished {
+                output: error.to_string(),
+                code: 127,
+            }))
     }
 
     /// Runs ripgrep. Its messages come before its lines, in the same text.

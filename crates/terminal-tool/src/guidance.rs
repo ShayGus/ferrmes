@@ -3,7 +3,7 @@
 //! The rules and the texts are copied from `tools/terminal_tool_guards.py` of Hermes Agent v1.0.8 (MIT, see
 //! `test-kit/HERMES-LICENSE`).
 
-use ferrmes_types::str_repr;
+use ferrmes_types::python_text::repr;
 use regex::Regex;
 
 use crate::heredoc::hide_harmless_bodies;
@@ -120,7 +120,7 @@ const SERVER_ADVICE: &str = "This foreground command appears to start a long-liv
 /// Why the tool refuses the name of a folder. A name has letters, digits and a few signs only.
 pub(crate) fn workdir_refusal(workdir: &str) -> Option<String> {
     let found = NOT_IN_FOLDER.get().and_then(|sign| sign.find(workdir))?;
-    Some(refusal_of_sign(&str_repr(found.as_str())))
+    Some(refusal_of_sign(&repr(found.as_str())))
 }
 
 /// `shown` is the sign in the words of Python.

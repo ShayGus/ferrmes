@@ -11,7 +11,9 @@ person, `$T/home`. This program writes what Hermes did to "expected": "answers" 
 only the start, the end and the SHA-256), or the error that the tool raised, and "files" has each file that is new,
 changed or gone (null) at the end. To add a case, write it without "expected". Its JSON is that of Python: a text can have
 half of a surrogate pair, such as `\\ud800`, and a number can be `NaN` or very large. An error of Python that says where such
-a half stands in a path counts from the end of the folder: `$T+5`.
+a half stands in a path counts from the end of the folder: `$T+5`. In a search without ripgrep it counts from the start of
+the script around the command. That script has the folder of the chat too, so give such a search no other path below `$T`.
+It also has the numbers of three open files, which have two digits here, as in a Hermes with a gateway.
 
     "files"      the files of the case by their path, relative to `$T/work`. Each one is one second newer than the one
                  before it. A file is its text, or an object with
@@ -27,7 +29,11 @@ a half stands in a path counts from the end of the folder: `$T+5`.
     "ripgrep"    false if the computer has none
     "any_order"  a search runs on many threads, so the order of the lines in its answers is by chance
     "steps"      what happens, in this order:
-                 "tool", "args"    a call. "task" is the chat, if it is not the usual one.
+                 "tool", "args"    a call. "task" is the chat, if it is not the usual one. After "stop" seconds, the
+                                   person stops it.
+                 "feed", "texts"   from now on, another program waits a second before it writes each of these texts into
+                                   this pipe. It opens the pipe again for each one. With "first", it opens the pipe at
+                                   once and the next step comes a second later.
                  "describe"        no call: the answer is what a model reads about this tool
                  "write", "text"   another program writes this file, and sets its time to "at" seconds after the last one
                  "remove"          another program deletes this file
@@ -49,8 +55,9 @@ import shutil
 import stat
 import sys
 import tempfile
+import threading
 from pathlib import Path
-from time import tzset
+from time import sleep, tzset
 
 START = 1_767_225_600  # 2026-01-01
 LONGEST_TEXT = 4000
@@ -73,6 +80,15 @@ def write(path: Path, file, time: int) -> None:
         os.utime(path, (time, time))
     if "mode" in file:
         path.chmod(int(file["mode"], 8))
+
+
+def feed(pipe: Path, step: dict) -> None:
+    for number, text in enumerate(step["texts"]):
+        sleep(0 if number == 0 and step.get("first") else 1)
+        try:
+            pipe.write_text(text)
+        except BrokenPipeError:
+            return
 
 
 def tree(root: Path) -> dict:
@@ -166,6 +182,8 @@ def run(case: dict, root: str) -> dict:
     tzset()
     os.umask(0o022)
     os.chdir(work)
+    for _ in range(10):
+        os.open(os.devnull, os.O_RDONLY)
 
     time = START
     for path, file in case.get("files", {}).items():
@@ -175,7 +193,7 @@ def run(case: dict, root: str) -> dict:
     from approval import gate
     from approval.prompt import Unanswered
     from hermes_cli import config
-    from tools import terminal_tool
+    from tools import context, terminal_tool
     from tools.builtin.files import tool as file_tool  # brings the tools into the registry
     from tools.builtin.files import search, state, tracking
     from tools.registry import registry
@@ -202,13 +220,20 @@ def run(case: dict, root: str) -> dict:
     answers = []
     for step in case["steps"]:
         if "tool" in step:
+            stop = threading.Timer(step.get("stop", 0), context.set_interrupt, (True, threading.get_ident()))
+            if "stop" in step:
+                stop.start()
             try:
                 answer = registry.get_entry(step["tool"]).handler(step["args"], task_id=step.get("task"))
                 answers.append(short(clean(answer, root)))
             except Exception as error:
                 answers.append({"raised": clean(f"{type(error).__name__}: {error}", root)})
+            context.set_interrupt(False)
         elif "describe" in step:
             answers.extend(registry.get_definitions({step["describe"]}))
+        elif "feed" in step:
+            threading.Thread(target=feed, args=(work / step["feed"], step), daemon=True).start()
+            sleep(1 if step.get("first") else 0)
         elif "write" in step:
             time += step.get("at", 1)
             write(work / step["write"], step, time)

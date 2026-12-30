@@ -17,6 +17,7 @@ use ferrmes_tools::approval::{
     ApprovalDecision, ApprovalGate, ApprovalKind, ApprovalRequest, DenyAllApprovalGate,
 };
 use ferrmes_tools::traits::BoxFuture;
+use ferrmes_types::python_text;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
@@ -38,8 +39,9 @@ async fn differences(session: Value, programs: Value) -> Result<Vec<String>, Str
         let calls = session["calls"].as_array().ok_or("no calls")?;
         for (call, expected) in calls.iter().zip(expected) {
             let actual = chat.answer(call).await?;
-            if Some(actual.as_str()) != expected.as_str() {
-                let expected = expected.as_str().unwrap_or_default();
+            // A chat of Hermes puts U+FFFD in place of half of a surrogate pair, and the tool of ferrmes does it itself.
+            let expected = python_text::shown(expected.as_str().ok_or("no text")?);
+            if actual != expected {
                 found.push(format!(
                     "{name} {call}\n  Hermes:  {expected}\n  ferrmes: {actual}"
                 ));
@@ -57,7 +59,7 @@ async fn differences(session: Value, programs: Value) -> Result<Vec<String>, Str
 
 #[tokio::test(flavor = "multi_thread")]
 async fn chats_get_the_answers_of_hermes() -> Outcome {
-    let file: Value = serde_json::from_str(SESSIONS)?;
+    let file = chat::read(SESSIONS)?;
     // As many at once as `terminal_oracle.py` runs. All at once delay the shells of the other tests in this process by
     // seconds, up to the limit of `eventually`.
     let places = Arc::new(Semaphore::new(16));

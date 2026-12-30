@@ -6,6 +6,7 @@
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use ferrmes_approval::{SmartReviewRequest, SmartReviewer};
+use ferrmes_types::python_text;
 use ferrmes_yaml::Yaml;
 use serde_json::{Map, Value, json};
 use tokio::{runtime::Handle, time::sleep};
@@ -61,7 +62,8 @@ impl Reviewer {
         let mut pause = Duration::from_secs(1);
         let mut left = retries;
         loop {
-            let problem = match self.llm.ask_aside(&route, to_bytes(&body), limit).await {
+            let bytes = to_bytes(&body)?;
+            let problem = match self.llm.ask_aside(&route, bytes, limit).await {
                 Ok(answer) => return verdict(&answer),
                 Err(problem) => problem,
             };
@@ -199,8 +201,13 @@ fn verdict(answer: &Value) -> Result<String, String> {
     Ok(message["content"].as_str().unwrap_or_default().to_owned())
 }
 
-fn to_bytes(body: &Map<String, Value>) -> Vec<u8> {
-    serde_json::to_vec(body).unwrap_or_default()
+/// The error is the one of Python for a command with half of a surrogate pair: no request goes out.
+fn to_bytes(body: &Map<String, Value>) -> Result<Vec<u8>, String> {
+    let text = serde_json::to_string(body).unwrap_or_default();
+    match python_text::strict_encode_error(&text) {
+        Some(error) => Err(format!("UnicodeEncodeError: {error}")),
+        None => Ok(python_text::encode(&text)),
+    }
 }
 
 /// `float(value)` of Python for a setting.
@@ -215,9 +222,11 @@ fn seconds(value: &Yaml) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, time::Instant};
+    use std::{fs, sync::Mutex, time::Instant};
 
     use ferrmes_approval::smart_approve;
+    use ferrmes_tools::json_fmt::json_to_python_value;
+    use ferrmes_types::Json;
     use tokio::{
         io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
         net::TcpListener,
@@ -285,7 +294,9 @@ mod tests {
         let (command, reason) = (text(&case["command"]), text(&case["description"]));
         let policy = text(&config["approvals"]["smart_policy"]);
         let server = tokio::spawn(serve(listener, case["replies"].as_array().unwrap().clone()));
-        let verdict = spawn_blocking(move || smart_approve(&reviewer, &command, &reason, &policy));
+        let reviewer = Arc::new(Listener(reviewer, Mutex::default()));
+        let asks = Arc::clone(&reviewer);
+        let verdict = spawn_blocking(move || smart_approve(&*asks, &command, &reason, &policy));
         let expected = &case["expected"];
         assert_eq!(
             verdict.await.unwrap().as_str(),
@@ -299,6 +310,23 @@ mod tests {
             let (waited, pause) = (times[1] - times[0], pause.as_f64().unwrap());
             assert!(waited.as_secs_f64() >= pause, "{name}: {waited:?}");
         }
+        if let Some(log) = expected["log"].as_array() {
+            let error = reviewer.1.lock().unwrap().take().unwrap();
+            assert_eq!(log.len(), 1, "{name}");
+            let line = log[0].as_str().unwrap();
+            assert!(line.contains(&format!("s ({error}), ")), "{name}: {error}");
+        }
+    }
+
+    /// Keeps the error for the log.
+    struct Listener(Reviewer, Mutex<Option<String>>);
+
+    impl SmartReviewer for Listener {
+        fn review(&self, request: &SmartReviewRequest) -> Result<String, String> {
+            let answer = self.0.review(request);
+            *self.1.lock().unwrap() = answer.as_ref().err().cloned();
+            answer
+        }
     }
 
     /// Intent: `approvals.mode: smart` asks the model server as Hermes v1.0.8 does: the same requests, the same pauses
@@ -306,7 +334,7 @@ mod tests {
     #[tokio::test]
     async fn the_model_server_gets_the_requests_of_hermes() {
         let saved = include_str!("../../../crates/approval/tests/hermes/reviewer.json");
-        let saved: Value = serde_json::from_str(saved).unwrap();
+        let saved = json_to_python_value(&Json::parse(saved).unwrap());
         let mut plays = JoinSet::new();
         for case in saved["cases"].as_array().unwrap() {
             plays.spawn(play(case.clone()));

@@ -16,9 +16,10 @@ use ferrmes_tools::approval::{
     ApprovalDecision, ApprovalGate, ApprovalRequest, ApprovalScope, ApprovalSource, Denial,
     EarlierApproval, HumanWaitClock,
 };
-use ferrmes_tools::json_fmt::python_json;
+use ferrmes_tools::json_fmt::{json_to_python_value, json_to_value, python_json};
 use ferrmes_tools::traits::BoxFuture;
 use ferrmes_tools::{Interrupt, ToolContext, ToolRegistration, WorkingDir};
+use ferrmes_types::{Json, python_text};
 use ferrmes_yaml::{Yaml, safe_load};
 use regex::Regex;
 use rusqlite::{Connection, types::ValueRef};
@@ -29,6 +30,7 @@ pub type Failure = Box<dyn Error + Send + Sync>;
 
 pub struct Chat {
     root: TempDir,
+    terminal: Arc<TerminalTool>,
     pub tool: ToolRegistration,
     pub programs: Arc<Programs>,
     pub context: ToolContext,
@@ -144,6 +146,18 @@ fn write(path: &Path, text: &str) -> std::io::Result<()> {
     fs::set_permissions(path, fs::Permissions::from_mode(mode))
 }
 
+/// A file of the oracle. A text with half of a surrogate pair has the form of [`python_text`].
+pub fn read(file: &str) -> Result<Value, Box<dyn Error>> {
+    let synth_key = ["sk", "proj", &"Ab3dEf6hIj9kLm2nOp5q".repeat(2)].join("-");
+    let text = file.replace("<SYNTH_API_KEY>", &synth_key);
+    Ok(json_to_python_value(&Json::parse(&text)?))
+}
+
+/// The arguments of a call as the model wrote them.
+fn as_written(args: &str) -> Result<Json, Box<dyn Error>> {
+    Ok(Json::parse(&python_text::with_backslashes(args))?)
+}
+
 /// The JSON text with a value for each sign that the oracle describes.
 fn with_signs(value: &Value, root: &str) -> String {
     let text = value.to_string().replace("<root>", root);
@@ -182,7 +196,11 @@ pub fn shown_everywhere(text: &str) -> Result<String, regex::Error> {
 impl Chat {
     /// Makes the folder and the tool for a chat of `hermes/sessions.json`.
     pub fn open(session: &Value, programs: &Value) -> Result<Self, Box<dyn Error>> {
-        let root = tempfile::Builder::new().prefix("chat-").tempdir()?;
+        // The error for half of a surrogate pair counts the characters of this path too.
+        let root = tempfile::Builder::new()
+            .prefix("chat-")
+            .rand_bytes(8)
+            .tempdir_in("/tmp")?;
         let path = root.path().canonicalize()?;
         let shown = path.to_string_lossy().into_owned();
         let session: Value = serde_json::from_str(&with_signs(session, &shown))?;
@@ -271,6 +289,7 @@ impl Chat {
             first_folder: cwd,
             programs: tool.programs(),
             tool: tool.registration(),
+            terminal: tool,
             context,
             verdict,
         })
@@ -376,6 +395,10 @@ impl Chat {
         if let Some(answer) = self.look_at_programs(call).await? {
             return Ok(python_json(&answer));
         }
+        if call["limit_for_files"] == true {
+            let shell = self.terminal.open_shell(&self.context)?;
+            return Ok(python_json(&json!(shell.limit.as_secs_f64())));
+        }
         let shown = self.shown_root()?;
         if let Some(statement) = call["sql"].as_str() {
             let rows = python_json(&self.rows(statement)?);
@@ -383,8 +406,9 @@ impl Chat {
         }
         self.update_host(call)?;
         *locked(&self.verdict.answer) = call["verdict"].clone();
-        let args = serde_json::from_str(&with_signs(&call["args"], &shown))?;
+        let args = as_written(&with_signs(&call["args"], &shown))?;
         let mut context = self.context.clone();
+        context.exact_args = args.to_object().map(Arc::new);
         context.interrupt = Interrupt::new();
         let id = call["id"].as_str().unwrap_or("chat");
         context.call_ids.session_id = Some(id.to_owned());
@@ -402,7 +426,11 @@ impl Chat {
                 interrupt.stop(None);
             });
         }
-        let answer = self.tool.handler.execute(args, &context).await?;
+        let answer = self
+            .tool
+            .handler
+            .execute(json_to_value(&args), &context)
+            .await?;
         let answer = answer.as_text().ok_or("no text")?.replace(&shown, "<root>");
         let started = Regex::new(r#""session_id": "(proc_[0-9a-f]+)""#)?;
         let started = started.captures(&answer).map(|found| found[1].to_owned());

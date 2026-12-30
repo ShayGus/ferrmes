@@ -22,7 +22,7 @@ use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, waitid};
 use uuid::Uuid;
 
 use crate::child_env::{KeyRules, Place, command_env};
-use crate::errors::of_start;
+use crate::errors::{of_start, to_argument};
 use crate::home::temporary_folder;
 use crate::host::{EnvMap, Host};
 use crate::loggers;
@@ -133,6 +133,7 @@ struct Rolling {
 /// What a program gets at its start.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Launch<'a> {
+    /// In the form of [`ferrmes_types::python_text`].
     pub(crate) command: &'a str,
     pub(crate) cwd: &'a str,
     pub(crate) shell: &'a str,
@@ -196,11 +197,13 @@ impl Programs {
         };
         let cwd = nearest_usable(&requested, &temporary_folder(&host.env));
         let script = format!("set +m; {script}");
-        let command = |env: &EnvMap, before: &[&str], script: &str| {
+        let has_zero = script.contains('\0');
+        let script = to_argument(&script)?;
+        let command = |env: &EnvMap, before: &[&str], script: &OsStr| {
             let mut words = before.iter().map(OsStr::new).chain([
                 shell.as_os_str(),
                 OsStr::new("-lic"),
-                OsStr::new(script),
+                script,
             ]);
             let mut command = Command::new(words.next().unwrap_or_default());
             command.args(words).env_clear().envs(env).current_dir(&cwd);
@@ -211,8 +214,8 @@ impl Programs {
             for pager in ["GIT_PAGER", "PAGER"] {
                 env.entry(pager.into()).or_insert_with(|| "cat".into());
             }
-            let in_terminal = if script.contains('\0') {
-                command(&env, &TERMINAL_WITHOUT_PROGRAM, "")
+            let in_terminal = if has_zero {
+                command(&env, &TERMINAL_WITHOUT_PROGRAM, OsStr::new(""))
             } else {
                 command(&env, &TERMINAL_START, &script)
             };

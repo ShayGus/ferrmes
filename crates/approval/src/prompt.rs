@@ -4,6 +4,7 @@
 //! (MIT, see `test-kit/HERMES-LICENSE`).
 
 use ferrmes_redact::{Redactor, Shown, python::is_space};
+use ferrmes_types::python_text::to_python;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -96,10 +97,11 @@ pub fn parse_cli_choice(input: &str, allow_permanent: bool, once_only: bool) -> 
     }
 }
 
-/// Redact a command or description for user-visible approval prompts (`redact_approval_display`).
+/// Redact a command or description for user-visible approval prompts (`redact_approval_display`). `text` is one of
+/// [`ferrmes_types::python_text`], and half of a surrogate pair is visible in the answer.
 #[must_use]
 pub fn redact_approval_display(text: &str, redact_secrets: bool) -> String {
-    Redactor::new(redact_secrets).redact_shown(text, Shown::Command, false)
+    Redactor::new(redact_secrets).redact_shown(&*to_python(text), Shown::Command, false)
 }
 
 /// Redacted request payload presented to a CLI/TUI prompter.

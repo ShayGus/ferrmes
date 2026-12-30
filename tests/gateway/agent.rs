@@ -311,7 +311,7 @@ impl Places {
                 let path = entry.unwrap().path();
                 if path.is_dir() {
                     folders.push(path);
-                } else {
+                } else if path.is_file() {
                     let name = path.strip_prefix(&self.work).unwrap().to_str().unwrap();
                     let text = std::fs::read(&path).unwrap();
                     let text = String::from_utf8_lossy(&text).into_owned();

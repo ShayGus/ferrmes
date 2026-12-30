@@ -360,5 +360,52 @@
      {"text": "Still one."},
      {"text": null, "calls": [["terminal", "{\"command\": \"cat sub/x.txt\"}"]]},
      {"text": "One again."}],
-   "do": [{"ask": "What is in x?"}, {"until_done": true}, {"ask": "And now?"}, {"until_done": true}, {"restart": "INT"}, {"ask": "And now?"}, {"until_done": true}]}
+   "do": [{"ask": "What is in x?"}, {"until_done": true}, {"ask": "And now?"}, {"until_done": true}, {"restart": "INT"}, {"ask": "And now?"}, {"until_done": true}]},
+  {"name": "half of a surrogate pair in a command",
+   "files": {"work/a/x": "1", "work/a.txt": "one\n"},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"echo '\\ud83d' > made.txt\"}"]]},
+     {"text": null, "calls": [["terminal", "{\"command\": \"echo ok\", \"workdir\": \"\\ud83d\"}"]]},
+     {"text": "end"}],
+   "do": [{"ask": "go"}, {"until_done": true}, {"result": true}]},
+  {"name": "a question about a command with half of a surrogate pair",
+   "files": {"work/a/x": "1"},
+   "config": {"approvals": {"mode": "manual"}},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf a \\ud83d\"}"]]},
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf a \\udcff\"}"]]},
+     {"text": null, "calls": [["terminal", "{\"command\": \"echo \\ud83d; rm -rf /\"}"]]},
+     {"text": "It is still there."}],
+   "do": [{"ask": "Remove it"}, {"wait_for": "approval.request"}, {"respond": {"choice": "once"}}, {"wait_for": "approval.request"}, {"respond": {"choice": "deny"}}, {"until_done": true}, {"result": true}]},
+  {"name": "a model does not get a command with half of a surrogate pair",
+   "files": {"work/a/x": "1"},
+   "config": {"approvals": {"mode": "smart"}},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf a \\udcff\"}"]]},
+     {"text": "It is gone."}],
+   "do": [{"ask": "Remove it"}, {"wait_for": "approval.request"}, {"respond": {"choice": "once"}}, {"until_done": true}, {"result": true}]},
+  {"name": "a command with half of a surrogate pair that wants a terminal",
+   "config": {"timeouts": {"tools": {"sequential_call": 3}}},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"echo \\ud83d\", \"background\": true, \"pty\": true}"]]},
+     {"text": "It does not start."}],
+   "do": [{"ask": "Start it"}, {"until_done": true}, {"result": true}]},
+  {"name": "a patch waits for a named pipe until the limit of the shell",
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"mkfifo p\", \"timeout\": 3}"]]},
+     {"text": null, "calls": [["patch", "{\"path\": \"p\", \"old_string\": \"a\", \"new_string\": \"b\"}"]]},
+     {"text": null, "calls": [["terminal", "{\"command\": \"ls -A\"}"]]},
+     {"text": "It is a pipe."}],
+   "do": [{"ask": "Change it"}, {"until_done": true}, {"result": true}]},
+  {"name": "a stop while a patch waits for a named pipe",
+   "files": {"work/later.sh": "(sleep 3; touch waits) < /dev/null > /dev/null 2>&1 &\n", "work/writer.sh": "(sleep 5; echo a > p; sleep 1; echo a > p) < /dev/null > /dev/null 2>&1 &\n"},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"mkfifo p; sh later.sh\"}"]]},
+     {"text": null, "calls": [["patch", "{\"path\": \"p\", \"old_string\": \"a\", \"new_string\": \"b\"}"]]},
+     {"text": null, "calls": [["terminal", "{\"command\": \"sh writer.sh\"}"]]},
+     {"text": null, "calls": [["patch", "{\"path\": \"p\", \"old_string\": \"a\", \"new_string\": \"b\"}"]]},
+     {"text": null, "calls": [["terminal", "{\"command\": \"cat p\"}"]]},
+     {"text": "It is a file now."}],
+   "do": [{"ask": "Change it"}, {"wait_for_file": "waits"}, {"interrupt": true}, {"until_done": true}, {"result": true},
+     {"ask": "Try it again"}, {"until_done": true}, {"result": true}]}
 ]

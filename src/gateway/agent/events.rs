@@ -16,7 +16,9 @@ use ferrmes_tools::{
         DiffColors, EditFolders, EditSnapshot, bounded_args, bounded_result, build_tool_preview,
         inline_diff,
     },
+    results::detect_tool_failure,
 };
+use ferrmes_types::JsonObject;
 use serde_json::{Map, Value};
 use tokio::task::spawn_blocking;
 
@@ -39,13 +41,20 @@ pub(in crate::gateway) struct ToolEvents {
     running: Mutex<Running>,
 }
 
-/// The calls that run now, with their ids and the names of their tools.
+/// The calls that run now.
 #[derive(Default)]
 struct Running {
-    calls: Vec<(String, String)>,
+    calls: Vec<Call>,
     /// When the first of them began. Calls that overlap count together.
     since: Option<Instant>,
     is_group: bool,
+}
+
+struct Call {
+    id: String,
+    tool: String,
+    /// The arguments as the model wrote them.
+    exact_args: Option<Arc<JsonObject>>,
 }
 
 impl ToolEvents {
@@ -71,7 +80,7 @@ impl ToolEvents {
         const MOST_NAMES: usize = 3;
         let running = self.running();
         let seconds = running.since?.elapsed().as_secs();
-        let names: Vec<_> = running.calls.iter().map(|(_, name)| &**name).collect();
+        let names: Vec<_> = running.calls.iter().map(|call| &*call.tool).collect();
         Some(if running.is_group {
             let first = &names[..names.len().min(MOST_NAMES)];
             format!(
@@ -88,11 +97,21 @@ impl ToolEvents {
         self.edits.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    async fn begin(&self, id: String, name: String, args: Map<String, Value>) {
+    async fn begin(
+        &self,
+        id: String,
+        name: String,
+        args: Map<String, Value>,
+        exact_args: Option<Arc<JsonObject>>,
+    ) {
         self.session.does(|| format!("executing tool: {name}"));
         {
             let mut running = self.running();
-            running.calls.push((id.clone(), name.clone()));
+            running.calls.push(Call {
+                id: id.clone(),
+                tool: name.clone(),
+                exact_args: exact_args.clone(),
+            });
             running.since.get_or_insert_with(Instant::now);
             running.is_group |= running.calls.len() > 1;
         }
@@ -116,7 +135,7 @@ impl ToolEvents {
         if let Some(edit) = edit {
             self.edits().insert(id.clone(), edit);
         }
-        let context = self.in_few_words(&name, &args);
+        let context = self.in_few_words(&name, &args, exact_args);
         let args = bounded_args(&args);
         let event = start(&id, &name, &context, &args);
         self.session.tell_of_tool("tool.start", &event);
@@ -130,16 +149,21 @@ impl ToolEvents {
         (result, is_error): (ToolOutput, bool),
         seconds: f64,
     ) {
-        {
+        let exact_args = {
             let mut running = self.running();
-            running.calls.retain(|(running, _)| *running != id);
+            let place = running.calls.iter().position(|call| call.id == id);
+            let call = place.map(|place| running.calls.remove(place));
             if running.calls.is_empty() {
                 *running = Running::default();
             }
-        }
+            call.and_then(|call| call.exact_args)
+        };
         let failure = if is_error { " (error)" } else { "" };
         self.session
             .does(|| format!("tool completed: {name} ({seconds:.1}s){failure}"));
+        // Hermes judges the text for the client again. With a warning about a loop at its end, it is no JSON, so the failure of
+        // a command does not show there.
+        let is_error = detect_tool_failure(&name, &result).0;
         let edit = self.edits().remove(&id);
         let compare = move || {
             let text = result.as_text();
@@ -150,7 +174,7 @@ impl ToolEvents {
         let Ok((name, result, diff)) = spawn_blocking(compare).await else {
             return;
         };
-        let context = self.in_few_words(&name, &args);
+        let context = self.in_few_words(&name, &args, exact_args);
         let (args, result) = (bounded_args(&args), bounded_result(&result, is_error));
         let event = ToolEnd {
             call: start(&id, &name, &context, &args),
@@ -163,8 +187,17 @@ impl ToolEvents {
         self.session.tell_of_tool("tool.complete", &event);
     }
 
-    fn in_few_words(&self, name: &str, args: &Map<String, Value>) -> String {
-        build_tool_preview(name, args, LONGEST_PREVIEW, &self.context).unwrap_or_default()
+    fn in_few_words(
+        &self,
+        name: &str,
+        args: &Map<String, Value>,
+        exact_args: Option<Arc<JsonObject>>,
+    ) -> String {
+        let context = ToolContext {
+            exact_args,
+            ..self.context.clone()
+        };
+        build_tool_preview(name, args, LONGEST_PREVIEW, &context).unwrap_or_default()
     }
 }
 
@@ -199,8 +232,9 @@ impl ToolEventSink for ToolEvents {
                     tool_id,
                     name,
                     args,
+                    exact_args,
                     ..
-                } => self.begin(tool_id, name, to_map(args)).await,
+                } => self.begin(tool_id, name, to_map(args), exact_args).await,
                 ToolLifecycleEvent::Completed {
                     tool_id,
                     name,

@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 base16ct.workspace = true
+base64.workspace = true
 chrono.workspace = true
 fastrand = "2.5.0"
 ferrmes-plugin-library.workspace = true
@@ -33,6 +34,8 @@ unicode-normalization = "0.1.26"
 [dev-dependencies]
 ferrmes-program-folder = { path = "../program-folder" }
 ferrmes-python-sys = { path = "../python-sys" }
+ferrmes-terminal-tool = { path = "../terminal-tool" }
+ferrmes-yaml.workspace = true
 futures-util.workspace = true
 pretty_assertions.workspace = true
 tempfile.workspace = true

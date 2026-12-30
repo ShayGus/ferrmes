@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 
 use command_fds::{CommandFdExt as _, FdMapping};
 use ferrmes_redact::KnownSecrets;
+use ferrmes_types::python_text::escaped;
 use regex::Regex;
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
@@ -27,7 +28,7 @@ use uuid::Uuid;
 use crate::askpass::{self, CAPABILITY_PROBE};
 use crate::capture::{Capture, CaptureSettings, spill_path};
 use crate::child_env::{KeyRules, Place, command_env};
-use crate::errors::{of_start, runtime_error};
+use crate::errors::{of_start, runtime_error, to_argument};
 use crate::handoff::{Arrival, Handoff};
 use crate::home::{shell_folder, temporary_folder};
 use crate::host::Host;
@@ -35,8 +36,8 @@ use crate::loggers;
 use crate::paths::{absolute, can_run, entries, nearest_usable, normal};
 use crate::processes::Running;
 use crate::script::{
-    CommandScript, Dump, Markers, SECRETS_IN, SECRETS_OUT, SNAPSHOT_IN, command_script,
-    first_script, is_shell_name, split_marker,
+    CommandScript, Dump, Markers, SECRETS_IN, SECRETS_OUT, SNAPSHOT_IN, before_command,
+    command_script, first_script, is_shell_name, split_marker,
 };
 use crate::sudo;
 use crate::text::{python_strip, quote};
@@ -103,7 +104,11 @@ impl TimeLimit {
         })
     }
 
-    fn duration(&self) -> Duration {
+    pub(crate) fn duration(&self) -> Duration {
+        // A setting can be a negative number, and then the time is over at once.
+        if self.seconds < 0.0 {
+            return Duration::ZERO;
+        }
         Duration::try_from_secs_f64(self.seconds).unwrap_or(Duration::MAX)
     }
 }
@@ -133,6 +138,7 @@ pub(crate) struct Shell {
     markers: Markers,
     handoff: Handoff,
     keeps_exports: bool,
+    limit: TimeLimit,
     state: Mutex<State>,
     takes_askpass: OnceLock<bool>,
 }
@@ -163,6 +169,7 @@ impl fmt::Debug for CallFacts<'_> {
 /// One command of the model.
 #[derive(Debug)]
 pub(crate) struct Order<'a> {
+    /// In the form of [`ferrmes_types::python_text`].
     pub(crate) command: &'a str,
     pub(crate) cwd: &'a str,
     pub(crate) limit: &'a TimeLimit,
@@ -190,6 +197,7 @@ pub(crate) struct Outcome {
 
 /// A script and how its shell starts.
 struct Launch<'a> {
+    /// In the form of [`ferrmes_types::python_text`].
     script: String,
     is_login: bool,
     /// The dump of exports that the script makes. A probe makes none.
@@ -205,8 +213,14 @@ struct Spawned {
 }
 
 impl Shell {
-    /// Starts the shell of a chat. The profile of the user runs once, and later commands load what it exported.
-    pub(crate) fn open(facts: &CallFacts<'_>, cwd: &str, keeps_exports: bool) -> Self {
+    /// Starts the shell of a chat. The profile of the user runs once, and later commands load what it exported. `limit` is
+    /// the one of the command that needs the shell, and it stays the one for each command without a limit of its own.
+    pub(crate) fn open(
+        facts: &CallFacts<'_>,
+        cwd: &str,
+        keeps_exports: bool,
+        limit: &TimeLimit,
+    ) -> Self {
         let id = Uuid::new_v4().simple().to_string()[..12].to_owned();
         let folder = shell_folder(facts.host);
         let shell = Self {
@@ -215,6 +229,7 @@ impl Shell {
             id,
             handoff: Handoff::default(),
             keeps_exports,
+            limit: limit.clone(),
             state: Mutex::new(State {
                 cwd: first_cwd(facts.host, cwd),
                 start: Start::Login,
@@ -227,6 +242,36 @@ impl Shell {
 
     pub(crate) fn id(&self) -> &str {
         &self.id
+    }
+
+    pub(crate) fn limit(&self) -> &TimeLimit {
+        &self.limit
+    }
+
+    /// The script of a command in `cwd` up to the command itself.
+    pub(crate) fn before_command(&self, facts: &CallFacts<'_>, cwd: &str) -> io::Result<String> {
+        let excluded = facts.keys.excluded(&self.captured_names(facts.host));
+        let start = self.state().start;
+        let script = before_command(&CommandScript {
+            command: "",
+            cwd: &escaped(cwd),
+            markers: &self.markers,
+            dump: Dump {
+                snapshot: &self.snapshot,
+                excluded: &excluded,
+                secret_names: &BTreeSet::new(),
+                generation: "",
+            },
+            has_snapshot: start == Start::Snapshot,
+            keeps_exports: self.keeps_exports,
+            falls_back: false,
+        });
+        if start != Start::Login {
+            return Ok(script);
+        }
+        let env = command_env(facts.host, facts.keys, Place::Foreground)?;
+        let path = env.get(OsStr::new("PATH")).map(OsString::as_os_str);
+        Ok(login_script(facts.host, &script, path))
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -337,7 +382,7 @@ impl Shell {
         let start = self.state().start;
         let script = command_script(&CommandScript {
             command: &command,
-            cwd: &cwd,
+            cwd: &escaped(&cwd),
             markers: &self.markers,
             dump: Dump {
                 snapshot: &self.snapshot,
@@ -529,7 +574,7 @@ impl Shell {
         }
         command
             .arg("-c")
-            .arg(script)
+            .arg(to_argument(&script)?)
             .env_clear()
             .envs(&env)
             .current_dir(nearest_usable(

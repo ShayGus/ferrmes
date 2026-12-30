@@ -545,7 +545,7 @@ test-kit/venv/bin/python test-kit/approval_settings_oracle.py test-kit/hermes "$
 | --- | --- |
 | `texts.json` | Single functions: checks of a command, notes, scripts for bash, names of keys, long output, questions to a terminal, and which command checks a project |
 | `sessions.json` | Whole chats with the real tool. The commands really run, each chat in a new folder, for Hermes and for Rust. Some of them also read the database `verification_evidence.db` |
-| `log.json` | Chats whose lines in the log count too. One of them waits 14 seconds, as Hermes does before it tries a command again |
+| `log.json` | Chats whose lines in the log count too. Two of them wait 14 seconds, as Hermes does before it tries a command again |
 
 No chat uses the real `sudo` or a real password. A program in the folder of the chat stands in for it.
 

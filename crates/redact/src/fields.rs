@@ -2,7 +2,7 @@
 
 use std::{collections::HashSet, sync::LazyLock};
 
-use ferrmes_types::Json;
+use ferrmes_types::{CodePoint, Json, Wtf8};
 use serde_json::Value;
 
 use crate::{
@@ -174,7 +174,7 @@ fn redact_numbers(text: String) -> Result<String> {
     })
 }
 
-/// Maps lone UTF-16 surrogate code units decoded from JSON header strings to unused private-use
+/// Maps lone UTF-16 surrogate code units, of the text itself or decoded from JSON header strings, to unused private-use
 /// `char` placeholders while redaction runs. Later passes see the same single-code-point length
 /// and character class as Python `str`, and `shown::show` renders each back to `\ud800`..`\udfff`.
 pub(crate) struct Surrogates<'a> {
@@ -212,6 +212,19 @@ impl<'a> Surrogates<'a> {
             }
         }
         None
+    }
+
+    /// The text with a placeholder for each surrogate.
+    pub(crate) fn hold(&mut self, text: &Wtf8) -> String {
+        let hold = |point: CodePoint| {
+            let code = || u16::try_from(point.to_u32()).ok();
+            let placeholder = || self.placeholder(code()?);
+            point.to_char().or_else(placeholder)
+        };
+        text.code_points()
+            .map(hold)
+            .map(|held| held.unwrap_or(char::REPLACEMENT_CHARACTER))
+            .collect()
     }
 
     pub(crate) fn code_of(&self, ch: char) -> Option<u16> {
@@ -262,7 +275,7 @@ fn next_placeholder_code(current: u32) -> Option<u32> {
 }
 
 /// The value of a JSON string, from the text between its quotes. A wrong text stays as it is.
-pub(crate) fn json_value(text: &str, mut surrogates: Option<&mut Surrogates<'_>>) -> String {
+pub(crate) fn json_value(text: &str, surrogates: Option<&mut Surrogates<'_>>) -> String {
     let Some(wtf8) = Json::parse(&format!("\"{text}\""))
         .ok()
         .and_then(|value| value.to_text())
@@ -271,21 +284,10 @@ pub(crate) fn json_value(text: &str, mut surrogates: Option<&mut Surrogates<'_>>
     };
     match wtf8.into_string() {
         Ok(utf8) => utf8,
-        Err(wtf8) => {
-            let mut out = String::with_capacity(wtf8.len());
-            for cp in wtf8.code_points() {
-                if let Some(ch) = cp.to_char() {
-                    out.push(ch);
-                } else {
-                    let mapped = u16::try_from(cp.to_u32())
-                        .ok()
-                        .zip(surrogates.as_deref_mut())
-                        .and_then(|(code, table)| table.placeholder(code));
-                    out.push(mapped.unwrap_or('\u{FFFD}'));
-                }
-            }
-            out
-        }
+        Err(wtf8) => match surrogates {
+            Some(surrogates) => surrogates.hold(&wtf8),
+            None => wtf8.to_string_lossy().into_owned(),
+        },
     }
 }
 

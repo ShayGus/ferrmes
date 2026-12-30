@@ -20,7 +20,7 @@ use ferrmes_tools::approval::{
 use ferrmes_tools::json_fmt::python_json;
 use ferrmes_tools::registry::{CheckFn, ToolRegistration, tool_error, tool_result};
 use ferrmes_tools::traits::{BoxFuture, ToolError, ToolHandler, ToolOutput};
-use ferrmes_types::str_repr;
+use ferrmes_types::{python_text, str_repr};
 use ferrmes_yaml::Yaml;
 use serde_json::{Value, json};
 
@@ -50,6 +50,8 @@ const RETRY_WAITS: [Duration; 3] = [
     Duration::from_secs(8),
 ];
 const STOP_PAUSE: Duration = Duration::from_millis(100);
+/// The executor waits 3 seconds for the answer of a tool after a stop. This is longer.
+const AFTER_STOP: Duration = Duration::from_secs(4);
 /// How often the tool looks for shells that no command used for a while.
 const SWEEP_PAUSE: Duration = Duration::from_mins(1);
 /// The log shows this many signs of a command, a folder or the key of a chat.
@@ -85,6 +87,15 @@ impl fmt::Debug for TerminalTool {
     }
 }
 
+/// The shell of a chat, for a tool that is not the terminal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenShell {
+    /// A new shell has another name.
+    pub name: String,
+    /// How long a command may run whose tool gives it no limit. The first command of the shell decides it.
+    pub limit: Duration,
+}
+
 /// The settings of one call.
 struct Settings {
     backend: String,
@@ -98,6 +109,7 @@ struct Job {
     keys: KeyRules,
     settings: Settings,
     lease: Lease,
+    /// In the form of [`python_text`].
     command: String,
     cwd: String,
     /// Whether the model named the folder.
@@ -129,7 +141,8 @@ fn broken(ctx: &ToolContext, error: &io::Error) -> Refused {
     refused(fields)
 }
 
-/// The start of a text for the log, with the known secrets hidden. The log itself hides what looks like a key.
+/// The start of a text for the log, with the known secrets hidden. The log itself hides what looks like a key, and it
+/// takes no line with half of a surrogate pair.
 fn shown(ctx: &ToolContext, text: &str) -> String {
     let start: String = text.chars().take(SHOWN_SIGNS).collect();
     ctx.secrets.redact(&start)
@@ -148,14 +161,14 @@ fn type_name(value: &Value) -> &'static str {
     }
 }
 
-/// `repr(value)` of Python.
+/// `repr(value)` of Python, for a value whose texts are in the form of [`python_text`].
 fn repr(value: &Value) -> String {
     match value {
         Value::Null => "None".to_owned(),
         Value::Bool(true) => "True".to_owned(),
         Value::Bool(false) => "False".to_owned(),
         Value::Number(_) => python_json(value),
-        Value::String(text) => str_repr(text.as_str()),
+        Value::String(text) => python_text::repr(text),
         Value::Array(items) => {
             let items: Vec<String> = items.iter().map(repr).collect();
             format!("[{}]", items.join(", "))
@@ -163,7 +176,7 @@ fn repr(value: &Value) -> String {
         Value::Object(fields) => {
             let fields = fields.iter();
             let fields: Vec<String> = fields
-                .map(|(name, value)| format!("{}: {}", str_repr(name.as_str()), repr(value)))
+                .map(|(name, value)| format!("{}: {}", python_text::repr(name), repr(value)))
                 .collect();
             format!("{{{}}}", fields.join(", "))
         }
@@ -275,20 +288,38 @@ impl TerminalTool {
         Arc::clone(&self.programs)
     }
 
-    /// Opens the shell of this chat, or keeps it open, and gives its name. A new shell has another name. In Hermes each tool
-    /// for files does this, so the profile of the user counts as it was at the first of them.
+    /// Opens the shell of this chat, or keeps it open. In Hermes each tool for files does this, so the profile of the user
+    /// counts as it was at the first of them.
     ///
     /// # Errors
     ///
     /// The text of the error of Python for a setting of the terminal that is no number. Also another backend: the files of
     /// this computer are not the ones that the user means.
-    pub fn open_shell(&self, ctx: &ToolContext) -> Result<String, String> {
+    pub fn open_shell(&self, ctx: &ToolContext) -> Result<OpenShell, String> {
         let host = self.facts(Some(ctx));
         let settings = Settings::read(&host).map_err(|error| error.to_string())?;
         if settings.backend != "local" {
             return Err(missing_backend(&settings));
         }
-        Ok(self.in_shell(ctx, &host, &settings, |shell, _, _| shell.id().to_owned()))
+        Ok(
+            self.in_shell(ctx, &host, &settings, |shell, _, _| OpenShell {
+                name: shell.id().to_owned(),
+                limit: shell.limit().duration(),
+            }),
+        )
+    }
+
+    /// The script around a command in `cwd`, from its start up to the first letter of the command. `None` without a shell.
+    ///
+    /// Python counts from there to a character that it cannot write, and bash counts the line of its own messages. So a tool
+    /// that says what Hermes says needs this script.
+    #[must_use]
+    pub fn script_before_command(&self, ctx: &ToolContext, cwd: &str) -> Option<String> {
+        let host = self.facts(Some(ctx));
+        let settings = Settings::read(&host).ok()?;
+        self.in_shell(ctx, &host, &settings, |shell, facts, _| {
+            shell.before_command(facts, cwd).ok()
+        })
     }
 
     /// Whether the settings let commands run on this computer (`check_terminal_requirements`). In Hermes the tools for files
@@ -349,7 +380,7 @@ impl TerminalTool {
             is_stopped: &|| ctx.is_cancelled(),
         };
         let cwd = chat_folder(ctx, host);
-        let shell = open_shell(&lease, &facts, &cwd, settings.keeps_exports);
+        let shell = open_shell(&lease, &facts, &cwd, settings, &settings.limit);
         work(shell, &facts, &cwd)
     }
 
@@ -470,7 +501,8 @@ impl TerminalTool {
             is_stopped: &|| ctx.is_cancelled(),
         };
         let chat_cwd = chat_folder(ctx, &host);
-        let shell = open_shell(&lease, &facts, &chat_cwd, settings.keeps_exports);
+        let limit = requested.as_ref().unwrap_or(&settings.limit);
+        let shell = open_shell(&lease, &facts, &chat_cwd, &settings, limit);
         let cwd = match &request.workdir {
             None => chat_cwd,
             Some(workdir) => {
@@ -576,6 +608,11 @@ impl TerminalTool {
             shell: job.lease.key(),
             wants_terminal: wishes.wants_terminal && !lost_terminal,
         };
+        if launch.wants_terminal && python_text::encode_error(&job.command).is_some() {
+            // The library of Hermes for terminals makes the new process before Python looks at the command. That process
+            // does not end, and the call waits for it until its time is over.
+            wait_for_end_of_call(ctx);
+        }
         match self
             .programs
             .start(&job.host, &job.keys, &ctx.secrets, &launch)
@@ -602,7 +639,7 @@ impl TerminalTool {
             keys: &job.keys,
             is_stopped: &|| ctx.is_cancelled(),
         };
-        let shell = open_shell(&job.lease, &facts, &job.cwd, job.settings.keeps_exports);
+        let shell = open_shell(&job.lease, &facts, &job.cwd, &job.settings, &job.limit);
         let access = self.sudo_access(&job.host, ctx);
         let mut waits = RETRY_WAITS.iter().enumerate();
         let (cwd, outcome) = loop {
@@ -686,6 +723,14 @@ fn sleep_until_stop(wait: Duration, ctx: &ToolContext) {
     }
 }
 
+/// Waits until a stop or the end of the time for this call, and then until nobody waits for its answer any more.
+fn wait_for_end_of_call(ctx: &ToolContext) {
+    while !ctx.is_cancelled() {
+        thread::sleep(STOP_PAUSE);
+    }
+    thread::sleep(AFTER_STOP);
+}
+
 fn facts(host: &HostSource, ctx: Option<&ToolContext>) -> Host {
     let mut host = host(ctx);
     // Hermes names its temporary folder at its start, before it reads the settings.
@@ -715,7 +760,8 @@ fn open_shell<'a>(
     lease: &'a Lease,
     facts: &CallFacts<'_>,
     cwd: &str,
-    keeps_exports: bool,
+    settings: &Settings,
+    limit: &TimeLimit,
 ) -> &'a Shell {
     lease.shell(|| {
         let key: String = lease.key().chars().take(SHOWN_KEY).collect();
@@ -723,7 +769,7 @@ fn open_shell<'a>(
             target: loggers::TOOL,
             "Creating new local environment for task {key}..."
         );
-        let shell = Shell::open(facts, cwd, keeps_exports);
+        let shell = Shell::open(facts, cwd, settings.keeps_exports, limit);
         tracing::info!(target: loggers::TOOL, "local environment ready for task {key}");
         shell
     })
@@ -762,7 +808,7 @@ fn workdir_text(value: &Value) -> io::Result<Workdir<'_>> {
                 type_name(item)
             )));
         };
-        let length = item.chars().count();
+        let length = python_text::to_python(item).code_points().count();
         if length > 1 {
             return Err(type_error(&format!(
                 "ord() expected a character, but string of length {length} found"
@@ -850,7 +896,7 @@ impl Job {
                 let mut fields = failure("", NOT_RUN, Some("pending_approval"));
                 for (name, value) in [
                     ("approval_pending", json!(true)),
-                    ("command", self.command.as_str().into()),
+                    ("command", python_text::shown(&self.command).into()),
                     ("description", description.into()),
                     ("pattern_key", "".into()),
                     ("smart_denied", json!(false)),
@@ -924,7 +970,7 @@ struct CountedPrompt {
 impl SudoPrompt for CountedPrompt {
     fn password(&self, command: &str) -> Result<String, Box<dyn Error + Send + Sync>> {
         let _window = self.gate.human_wait().map(HumanWaitClock::window);
-        self.prompt.password(command)
+        self.prompt.password(&python_text::shown(command))
     }
 }
 
@@ -945,7 +991,7 @@ async fn on_thread<T: Send + 'static>(
 impl Handler {
     async fn answer(&self, args: Value, ctx: &ToolContext) -> Result<ToolOutput, ToolError> {
         let request = match Request::read(&args) {
-            Ok(request) => request,
+            Ok(request) => request.with_exact_texts(ctx),
             Err(error) => return Ok(ToolOutput::error(error)),
         };
         let (tool, context) = (Arc::clone(&self.0), ctx.clone());

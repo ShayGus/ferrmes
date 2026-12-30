@@ -25,8 +25,9 @@ use ferrmes_approval::{
 };
 use ferrmes_tools::{
     ApprovalDecision, ApprovalGate, ApprovalKind, ApprovalRequest, ApprovalSource, CallIds,
-    Interrupt,
+    Interrupt, json_fmt::json_to_python_value,
 };
+use ferrmes_types::Json;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
@@ -345,11 +346,11 @@ impl SmartReviewer for Model {
 #[test]
 fn the_guard_model_reads_and_decides_as_in_hermes() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/hermes/reviewer.json");
-    let file: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    let file = json_to_python_value(&Json::parse(&fs::read_to_string(path).unwrap()).unwrap());
     for case in file["cases"].as_array().unwrap() {
         let expected = &case["expected"];
-        let answered = case["replies"].as_array().unwrap().last().unwrap();
-        let message = answered["body"].pointer("/choices/0/message");
+        let answered = case["replies"].as_array().unwrap().last();
+        let message = answered.and_then(|reply| reply["body"].pointer("/choices/0/message"));
         let model = Model {
             answer: match message {
                 Some(message) => Ok(message["content"].as_str().unwrap_or_default().to_owned()),

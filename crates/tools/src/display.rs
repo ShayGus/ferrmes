@@ -115,8 +115,8 @@ pub fn build_tool_preview(
     }
     let args = redact_tool_args_for_display(tool_name, args, ctx);
     let preview = match tool_name {
-        "terminal" => shell_preview(args.get("command")?),
-        "execute_code" => shell_preview(args.get("code")?),
+        "terminal" => shell_preview("command", &args, ctx),
+        "execute_code" => shell_preview("code", &args, ctx),
         "read_file" => read_file_preview(&args),
         _ => primary_arg_preview(tool_name, &args),
     }?;
@@ -236,14 +236,15 @@ static COPIED_STREAM: LazyLock<Regex> = LazyLock::new(|| compile_regex(r"^\d*(?:
 static MARKER: LazyLock<Regex> =
     LazyLock::new(|| compile_regex(r"-{2,}|_exit=|(?:^|\s|=)\$[?{]|PIPESTATUS"));
 
-/// `_preview_shell`. The row stands below the question for an approval, so it shows hidden signs too.
-fn shell_preview(command: &Value) -> Option<String> {
+/// `_preview_shell`. The row stands below the question for an approval, so it shows hidden signs too, and half of a
+/// surrogate pair.
+fn shell_preview(name: &str, args: &Map<String, Value>, ctx: &ToolContext) -> Option<String> {
     /// It is off, because it only gives a name to each hidden sign.
     static SIGNS: LazyLock<Redactor> = LazyLock::new(|| Redactor::new(false));
-    if command.is_null() {
-        return None;
-    }
-    let shown = SIGNS.redact_shown(&python_str(command), Shown::Command, false);
+    let command = args.get(name).filter(|command| !command.is_null())?;
+    let exact = ctx.exact_arg(name, command).and_then(Json::to_text);
+    let exact = exact.unwrap_or_else(|| python_str(command).into());
+    let shown = SIGNS.redact_shown(&exact, Shown::Command, false);
     Some(summarize_shell_command(&shown))
 }
 

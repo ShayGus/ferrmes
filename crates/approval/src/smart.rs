@@ -48,7 +48,8 @@ impl SmartVerdict {
     }
 }
 
-/// Prepared prompt payload passed to a [`SmartReviewer`] implementation.
+/// Prepared prompt payload passed to a [`SmartReviewer`] implementation. The command in it is a text of
+/// [`ferrmes_types::python_text`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SmartReviewRequest {
     pub system_prompt: String,

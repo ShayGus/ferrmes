@@ -28,12 +28,17 @@ A call has "args", the arguments of the tool, or one of these:
     kill               stops this program in the background, as `process_manage` does. They count from 0
     poll               gives the exit code and the output of each program in the background
     sql                runs a statement in `verification_evidence.db`, and gives its rows
+    limit_for_files    the seconds that a tool for files gives one of its commands in the shell of the chat
 
 More fields of a call are "pause", the seconds before it, "stop_after", the seconds until the user stops it,
 "stop_at_question" for a stop while the check for a permission waits, "verdict", what that check says (else: allowed),
 "session", the platform and the `session_key` of its turn, and "id", the id of the session.
 
 `<long>` in a call stands for a word of 140,000 letters, which the system does not take as one argument.
+
+A call can have half of a surrogate pair (`\\ud83d`). The error of Python for it has a place in the script around the command,
+and the script has the path of `<root>` and the numbers of three open files. So `<root>` always has 18 characters, and the
+numbers have two digits, as in a Hermes with a gateway.
 
 The answer of a call is the text that the model gets. `<root>`, `<id>`, `<pid>`, `<file>` and `<time>` stand for what is new
 in each run, and a traceback has only its first and its last line. Give each command with a long output its own chat: Hermes
@@ -287,7 +292,7 @@ def session_env(root, env):
 
 
 def prepare(root, session, programs):
-    for name in ("home/.hermes", "work", "bin", *session.get("dirs", [])):
+    for name in ("home/.hermes", "work", "bin", "program", *session.get("dirs", [])):
         (root / name).mkdir(parents=True, exist_ok=True)
     files = {
         "home/.profile": f"export PATH={root}/bin:/usr/bin:/bin\n",
@@ -302,7 +307,7 @@ def prepare(root, session, programs):
 
 def session_answers(session, programs):
     """The answers of one chat, from a Python process of its own."""
-    with tempfile.TemporaryDirectory(prefix="chat-") as folder:
+    with tempfile.TemporaryDirectory(prefix="chat-", dir="/tmp") as folder:
         root = Path(folder).resolve()
         session = json.loads(json.dumps(session).replace("<root>", str(root)).replace("<long>", "x" * 140_000))
         prepare(root, session, programs)
@@ -326,8 +331,7 @@ def shown(answer, root):
         answer = as_json({**fields, "traceback": short_traceback(fields["traceback"])})
     elif "Traceback (most recent call last):" in answer:
         answer = short_traceback(answer)
-    # The folder with the program comes first in `PATH`. For Hermes it is the folder of its Python.
-    answer = answer.replace(str(Path(sys.executable).parent), "<root>/program").replace(str(root), "<root>")
+    answer = answer.replace(str(root), "<root>")
     answer = re.sub(r"\bproc_[0-9a-f]+\b", "<id>", answer)
     answer = re.sub(r'"pid": \d+', '"pid": <pid>', answer)
     answer = re.sub(r"\bpid \d+", "pid <pid>", answer)
@@ -359,6 +363,10 @@ def run_session(session):
     from tools import context, terminal_tool
 
     log = Lines()
+    # The folder with the program comes first in `PATH`.
+    local._HERMES_BIN_DIR = f"{os.getcwd()}/program"
+    for _ in range(10):
+        os.open(os.devnull, os.O_RDONLY)
     # Each program of Hermes does this at its start. The prune of old files is a process of its own, and not a part of this.
     with mock.patch.object(hermes_constants, "_prune_scratch_dir_once"):
         hermes_constants.export_scratch_tmp_env()
@@ -388,6 +396,9 @@ def run_session(session):
         if "sql" in call:
             with contextlib.closing(sqlite3.connect(Path(os.environ["HERMES_HOME"]) / "verification_evidence.db")) as ledger, ledger:
                 return as_json(ledger.execute(call["sql"]).fetchall())
+        if "limit_for_files" in call:
+            from tools.builtin.files import tool as files  # not possible in a chat without a home folder
+            return as_json(float(files._get_file_ops("chat").env.timeout))
         terminal_tool.set_sudo_password_callback(people.get(call.get("user")))
         session_context.reset_session_vars()
         session_context.declare_stateless_channel()
@@ -430,6 +441,11 @@ def as_json(value):
     return json.dumps(value, ensure_ascii=False)
 
 
+def with_halves(text):
+    """A file can have half of a surrogate pair only as `\\ud83d`."""
+    return re.sub("[\ud800-\udfff]", lambda half: f"\\u{ord(half[0]):04x}", text)
+
+
 def written(answered):
     """One line for each case."""
     parts = []
@@ -438,7 +454,7 @@ def written(answered):
             parts.append(f'"{name}": [\n' + ",\n".join(map(as_json, part)) + "\n]")
         else:
             parts.append(f'"{name}": {as_json(part)}')
-    return "{\n" + ",\n".join(parts) + "\n}\n"
+    return with_halves("{\n" + ",\n".join(parts) + "\n}\n")
 
 
 def answered(file):

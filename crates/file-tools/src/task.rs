@@ -1,18 +1,28 @@
 //! One call of a tool: its chat, its folder and the homes (`terminal_backends/workspace_paths.py`).
 
-use std::{cell::OnceCell, fs};
+use std::{cell::OnceCell, fs, time::Duration};
 
 use ferrmes_tools::ToolContext;
 use rustix::fs::{Access, access};
 
 use crate::{
-    file_tools::{ChildEnvironment, ShellSource},
+    file_tools::{ChildEnvironment, ScriptSource, ShellSource},
     places::{Places, Variable},
     posix::{PathError, is_absolute, is_inside, join, os, real, split_entry, text, try_real},
     python::{reason, repr},
     settings::FileToolSettings,
     state::State,
 };
+
+/// `terminal.timeout` without a setting.
+const USUAL_LIMIT: Duration = Duration::from_secs(180);
+
+/// The shell of the chat in one call.
+struct Shell {
+    /// Where a program starts.
+    folder: String,
+    limit: Duration,
+}
 
 pub(crate) struct Task<'c> {
     pub(crate) ctx: &'c ToolContext,
@@ -25,8 +35,10 @@ pub(crate) struct Task<'c> {
     pub(crate) folder: String,
     /// Opens the shell of the chat. Without it, the chat has none.
     pub(crate) shell_source: Option<&'c ShellSource>,
-    /// Where a program starts, or why the chat has no shell.
-    shell_folder: OnceCell<Result<String, String>>,
+    /// The shell, or why the chat has none.
+    shell: OnceCell<Result<Shell, String>>,
+    /// Gives what the shell runs before a command.
+    pub(crate) script_source: Option<&'c ScriptSource>,
     /// Gives the variables for a program that a tool runs. Without it, a short list of harmless ones.
     pub(crate) environment_source: Option<&'c ChildEnvironment>,
     /// The variables from there. The source runs a shell for them, so only a call that needs them asks for them.
@@ -54,7 +66,8 @@ impl<'c> Task<'c> {
             id,
             folder,
             shell_source: None,
-            shell_folder: OnceCell::new(),
+            shell: OnceCell::new(),
+            script_source: None,
             environment_source: None,
             environment: OnceCell::new(),
             ripgrep: None,
@@ -68,14 +81,34 @@ impl<'c> Task<'c> {
     ///
     /// The text for the model if the chat can have no shell.
     pub(crate) fn open_shell(&self) -> Result<&str, String> {
-        let folder = self.shell_folder.get_or_init(|| {
+        self.shell().map(|shell| shell.folder.as_str())
+    }
+
+    fn shell(&self) -> Result<&Shell, String> {
+        let shell = self.shell.get_or_init(|| {
+            let mut limit = USUAL_LIMIT;
             if let Some(open) = self.shell_source {
-                self.state.use_shell(&self.id, &open(self.ctx)?);
+                let shell = open(self.ctx)?;
+                self.state.use_shell(&self.id, &shell.name);
+                limit = shell.limit;
             }
             let first = || nearest_usable(&self.folder).to_owned();
-            Ok(self.state.shell_folder(&self.id, &self.folder, first))
+            let folder = self.state.shell_folder(&self.id, &self.folder, first);
+            Ok(Shell { folder, limit })
         });
-        folder.as_deref().map_err(Clone::clone)
+        shell.as_ref().map_err(Clone::clone)
+    }
+
+    /// How long a command may run that has no limit of its own.
+    pub(crate) fn shell_limit(&self) -> Duration {
+        self.shell().map_or(USUAL_LIMIT, |shell| shell.limit)
+    }
+
+    /// The script that Hermes puts around a command in `folder`, up to the command.
+    pub(crate) fn before_command(&self, folder: &str) -> String {
+        self.script_source
+            .and_then(|script| script(self.ctx, folder))
+            .unwrap_or_default()
     }
 
     pub(crate) fn shell_folder(&self) -> &str {
@@ -124,10 +157,12 @@ impl<'c> Task<'c> {
             Ok(_) => "Not a directory".to_owned(),
         };
         let bash = self.find_program("bash").unwrap_or("bash".to_owned());
-        // `cd` is on this line of the script that Hermes puts around each command.
+        let script = self.before_command(folder);
+        let is_change = |line: &str| line.starts_with("builtin cd -- ");
+        let line = script.split('\n').position(is_change).unwrap_or_default() + 1;
         Some(format!(
             "working directory {} does not exist on the active terminal backend (check terminal.cwd or the session cwd). \
-             {bash}: line 13: cd: {folder}: {why}",
+             {bash}: line {line}: cd: {folder}: {why}",
             repr(folder)
         ))
     }

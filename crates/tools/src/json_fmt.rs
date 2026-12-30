@@ -4,7 +4,7 @@
 
 use std::io::{self, Write};
 
-use ferrmes_types::{Json, JsonError, JsonObject, Wtf8};
+use ferrmes_types::{Json, JsonError, JsonObject, Wtf8, python_text};
 use serde::Serialize;
 use serde_json::{Map, Serializer, Value, ser::Formatter};
 
@@ -48,6 +48,37 @@ fn value_to_level(json: &Json, levels: usize) -> Value {
     }
     json.to_text()
         .map_or(Value::Null, |text| Value::String(lossy(&text)))
+}
+
+/// The value with each text and each name in the form of [`python_text`], which keeps half of a surrogate pair.
+#[must_use]
+pub fn json_to_python_value(json: &Json) -> Value {
+    python_value_to_level(json, DEEPEST_LEVEL)
+}
+
+fn python_value_to_level(json: &Json, levels: usize) -> Value {
+    if let Some(text) = json.to_text() {
+        return Value::String(python_text::of_python(&text));
+    }
+    let Some(levels) = levels.checked_sub(1) else {
+        return Value::Null;
+    };
+    if let Some(items) = json.to_items() {
+        let items = items.iter();
+        return items
+            .map(|item| python_value_to_level(item, levels))
+            .collect();
+    }
+    json.to_object().map_or_else(
+        || json_to_value(json),
+        |members| {
+            let members = members.iter().map(|(name, value)| {
+                let name = python_text::of_python(name);
+                (name, python_value_to_level(value, levels))
+            });
+            Value::Object(members.collect())
+        },
+    )
 }
 
 /// `_sanitize_surrogates`: U+FFFD in place of each half of a surrogate pair.
@@ -354,9 +385,12 @@ pub(crate) fn python_repr(value: &Value) -> String {
 /// Computes SHA-256 hex digest of a string (UTF-8 bytes), returning a lowercase 64-char hex string.
 #[must_use]
 pub fn sha256_hex(input: &str) -> String {
+    sha256_hex_of_bytes(input.as_bytes())
+}
+
+pub(crate) fn sha256_hex_of_bytes(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(input.as_bytes());
-    base16ct::lower::encode_string(&digest)
+    base16ct::lower::encode_string(&Sha256::digest(bytes))
 }
 
 /// Compiles a compile-time constant regex pattern.

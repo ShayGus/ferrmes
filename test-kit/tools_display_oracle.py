@@ -200,6 +200,8 @@ def main():
             lines = [json.dumps(answered(name, case), ensure_ascii=False) for case in cases]
             parts.append(f'"{name}": [\n' + ",\n".join(lines) + "\n]")
     text = "{\n" + ",\n".join(parts) + "\n}\n"
+    # A file can have half of a surrogate pair only as `\\ud83d`.
+    text = re.sub("[\ud800-\udfff]", lambda half: f"\\u{ord(half[0]):04x}", text)
     # The file is public.
     for folder in (str(Path.home()), tempfile.gettempdir()):
         assert folder not in text, f"an answer has the path {folder}"

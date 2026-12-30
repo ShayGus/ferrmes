@@ -3,8 +3,9 @@
 //! The names and fields are those of `tui_gateway/contracts/events.py` in Hermes Agent v1.0.8
 //! (MIT, see `test-kit/HERMES-LICENSE`).
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
+use ferrmes_types::JsonObject;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -32,6 +33,9 @@ pub enum ToolLifecycleEvent {
         /// Absent if the call has no arguments.
         #[serde(skip_serializing_if = "is_empty_object")]
         args: Value,
+        /// For the process only: [`ToolContext::exact_args`](crate::ToolContext::exact_args) of the call.
+        #[serde(skip)]
+        exact_args: Option<Arc<JsonObject>>,
         #[serde(flatten)]
         view: Box<StartedView>,
     },

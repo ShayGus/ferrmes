@@ -41,7 +41,7 @@ mod v4a;
 mod version;
 mod write_tool;
 
-pub use file_tools::FileTools;
+pub use file_tools::{ChatShell, FileTools};
 pub use settings::FileToolSettings;
 
 /// A pattern of this crate.

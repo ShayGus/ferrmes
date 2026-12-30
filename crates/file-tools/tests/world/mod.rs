@@ -10,22 +10,22 @@ use std::{
     },
     path::{Path, PathBuf},
     process::Command,
-    sync::{
-        Arc, LazyLock, Mutex,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::{Arc, LazyLock, Mutex},
+    thread,
     time::{Duration, SystemTime},
 };
 
 use base16ct::lower;
 use chrono::{Local, TimeZone};
-use ferrmes_file_tools::{FileToolSettings, FileTools};
+use ferrmes_file_tools::{ChatShell, FileToolSettings, FileTools};
 use ferrmes_program_folder::{Programs, make};
+use ferrmes_terminal_tool::{EnvMap, Host, OpenShell, TerminalTool};
 use ferrmes_tools::{
     ApprovalDecision, ApprovalGate, ApprovalRequest, ApprovalScope, ApprovalSource, BoxFuture,
-    Denial, ToolContext, ToolError, ToolOutput, ToolRegistry, json_fmt::json_to_value,
+    Denial, Interrupt, ToolContext, ToolError, ToolOutput, ToolRegistry, json_fmt::json_to_value,
 };
 use ferrmes_types::Json;
+use ferrmes_yaml::safe_load;
 use nix::{
     sys::stat::{Mode, umask},
     unistd::mkfifo,
@@ -150,13 +150,21 @@ pub(crate) struct World {
     root: PathBuf,
     registry: ToolRegistry,
     tools: FileTools,
-    /// The name of the shell of the chats.
-    shell: Arc<AtomicUsize>,
+    /// The shells of the chats. A new one stands for shells that were quiet for too long.
+    terminal: Arc<Mutex<Arc<TerminalTool>>>,
+    host: Host,
+    /// Not in the home of the case, where a search would find the files of a shell.
+    _of_shells: TempDir,
     ctx: ToolContext,
     before: Map<String, Value>,
     time: Mutex<u64>,
     /// The case can close folders, and then the drop of the folder leaves them.
     folder: TempDir,
+}
+
+fn terminal_of(host: &Host) -> Arc<TerminalTool> {
+    let host = host.clone();
+    Arc::new(TerminalTool::new(move |_| host.clone()))
 }
 
 impl World {
@@ -206,19 +214,19 @@ impl World {
             time += 1;
         }
 
-        let shell = Arc::new(AtomicUsize::new(0));
-        let name_of_shell = Arc::clone(&shell);
-        // The terminal of the program answers this. It has its own tests.
-        let fault = variables.get("TERMINAL_TIMEOUT").map(|value| {
-            format!(
-                "Invalid value for TERMINAL_TIMEOUT: '{value}' (expected integer). Check ~/.hermes/.env or environment \
-                 variables."
-            )
-        });
-        let open_shell = move |_: &ToolContext| match &fault {
-            Some(fault) => Err(fault.clone()),
-            None => Ok(name_of_shell.load(Ordering::Relaxed).to_string()),
-        };
+        let of_shells = TempDir::with_prefix("ferrmes-shells-").unwrap();
+        let mut env: EnvMap = variables
+            .iter()
+            .map(|(name, value)| (name.into(), value.into()))
+            .collect();
+        env.insert("TMPDIR".into(), of_shells.path().into());
+        let host = Host::new(
+            env,
+            hermes_home.clone(),
+            safe_load(&case["config"].to_string()).unwrap(),
+        );
+        let terminal = Arc::new(Mutex::new(terminal_of(&host)));
+        let [of_shell, of_script] = [(); 2].map(|()| Arc::clone(&terminal));
 
         let mut settings = FileToolSettings::from_config(&case["config"]);
         settings.opened_folders = vec![work.clone()];
@@ -227,7 +235,15 @@ impl World {
         }
         let mut tools = FileTools::new(move |_| settings.clone())
             .with_variables(move |name| variables.get(name).cloned())
-            .with_shell(open_shell);
+            .with_shell(move |ctx| {
+                let terminal = Arc::clone(&of_shell.lock().unwrap());
+                let OpenShell { name, limit } = terminal.open_shell(ctx)?;
+                Ok(ChatShell { name, limit })
+            })
+            .with_script_before_command(move |ctx, folder| {
+                let terminal = Arc::clone(&of_script.lock().unwrap());
+                terminal.script_before_command(ctx, folder)
+            });
         if case["ripgrep"] != json!(false) {
             tools = tools.with_ripgrep(&computer.ripgrep);
         }
@@ -244,7 +260,9 @@ impl World {
             root,
             registry,
             tools,
-            shell,
+            terminal,
+            host,
+            _of_shells: of_shells,
             ctx,
             before,
             time: time.into(),
@@ -255,6 +273,17 @@ impl World {
     /// The folder of the chat.
     pub(crate) fn work(&self) -> PathBuf {
         self.root.join("work")
+    }
+
+    /// The programs that run in a folder of this case. Only Linux tells it here.
+    fn programs(&self) -> Vec<String> {
+        let all = fs::read_dir("/proc").into_iter().flatten().flatten();
+        all.map(|program| program.path())
+            .filter(|program| {
+                fs::read_link(program.join("cwd")).is_ok_and(|cwd| cwd.starts_with(&self.root))
+            })
+            .map(|program| fs::read_to_string(program.join("comm")).unwrap_or_default())
+            .collect()
     }
 
     /// What a model reads about a tool.
@@ -273,6 +302,14 @@ impl World {
             let mut ctx = self.ctx.clone();
             ctx.call_ids.task_id = step["task"].as_str().map(str::to_owned);
             ctx.exact_args = exact.get("args").unwrap().to_object().map(Arc::new);
+            if let Some(pause) = step["stop"].as_u64() {
+                ctx.interrupt = Interrupt::new();
+                let turn = ctx.interrupt.clone();
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_secs(pause));
+                    turn.stop(None);
+                });
+            }
             let tool = self.registry.get_entry(tool).unwrap();
             let answer = match tool.handler.execute(step["args"].clone(), &ctx).await {
                 Ok(ToolOutput::Text(answer)) => Ok(self.clean(&answer)),
@@ -283,9 +320,29 @@ impl World {
                 }) => Err(self.clean(&format!("{error_type}: {message}"))),
                 Err(other) => panic!("{other}"),
             };
+            if step["stop"].is_u64() {
+                assert!(ctx.interrupt.is_stopped(), "the call ended before the stop");
+                assert_eq!(self.programs(), [""; 0], "still run after a stop");
+            }
             return Some(answer);
         }
-        if let Some(path) = step["write"].as_str() {
+        if let Some(pipe) = step["feed"].as_str() {
+            let (pipe, texts) = (work.join(pipe), step["texts"].clone());
+            let is_first = step["first"] == json!(true);
+            thread::spawn(move || {
+                for (number, part) in texts.as_array().unwrap().iter().enumerate() {
+                    if number > 0 || !is_first {
+                        thread::sleep(Duration::from_secs(1));
+                    }
+                    if fs::write(&pipe, text(part)).is_err() {
+                        break;
+                    }
+                }
+            });
+            if is_first {
+                thread::sleep(Duration::from_secs(1));
+            }
+        } else if let Some(path) = step["write"].as_str() {
             let mut time = self.time.lock().unwrap();
             *time += step["at"].as_u64().unwrap_or(1);
             write(&work.join(path), &step, *time);
@@ -304,7 +361,7 @@ impl World {
         } else if let Some(task) = step["forget"].as_str() {
             self.tools.forget_task(task);
         } else if step.get("new_shell").is_some() {
-            self.shell.fetch_add(1, Ordering::Relaxed);
+            *self.terminal.lock().unwrap() = terminal_of(&self.host);
         } else {
             panic!("unknown step {step}");
         }

@@ -33,6 +33,7 @@ pub const DEFAULT_APPROVAL_TIMEOUT: Duration = Duration::from_secs(300);
 pub enum ApprovalKind {
     /// A shell command that a detection rule marks as dangerous.
     DangerousCommand {
+        /// In the form of [`ferrmes_types::python_text`], because a command of a model can have half of a surrogate pair.
         command: String,
         workdir: Option<PathBuf>,
         pattern_keys: Vec<String>,

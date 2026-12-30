@@ -6,12 +6,14 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Write as _;
 
+use ferrmes_types::python_text;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
     json_fmt::{
-        canonical_json, json_loads, python_int, python_json, python_str, sha256_hex, strip,
+        canonical_json, json_loads, python_int, python_json, python_str, sha256_hex,
+        sha256_hex_of_bytes, strip,
     },
     results::{
         GUARDRAIL_REFUSAL_KEY, detect_tool_failure, file_mutation_result_landed, is_rate_limited,
@@ -306,13 +308,14 @@ pub struct ToolCallSignature {
 }
 
 impl ToolCallSignature {
-    /// Computes the signature for `(tool_name, args)`.
+    /// Computes the signature for `(tool_name, args)`. The texts of `args` have the form of [`python_text`]: two calls whose
+    /// arguments differ only in half of a surrogate pair are two different calls.
     #[must_use]
     pub fn from_call(tool_name: &str, args: &Value) -> Self {
         let canonical = canonical_tool_args(args);
         Self {
             tool_name: tool_name.to_owned(),
-            args_hash: sha256_hex(&canonical),
+            args_hash: sha256_hex_of_bytes(python_text::to_python(&canonical).as_bytes()),
         }
     }
 }
@@ -1080,7 +1083,7 @@ impl ToolCallGuardrailController {
     }
 
     fn build_result_reference_stub(&self, tool_name: &str, args: &Value) -> String {
-        let raw_preview = canonical_tool_args(args);
+        let raw_preview = python_text::shown(&canonical_tool_args(args));
         let args_preview = if raw_preview.chars().count() > RESULT_STUB_ARGS_PREVIEW_CHARS {
             let prefix: String = raw_preview
                 .chars()

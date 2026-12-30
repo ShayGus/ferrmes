@@ -5,6 +5,7 @@ use std::{
     os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     sync::Arc,
+    time::Duration,
 };
 
 use ferrmes_tools::{
@@ -25,8 +26,18 @@ type Settings = dyn Fn(Option<&ToolContext>) -> FileToolSettings + Send + Sync;
 type Variables = dyn Fn(&str) -> Option<String> + Send + Sync;
 pub(crate) type ChildEnvironment =
     dyn Fn(&ToolContext) -> Option<Vec<(String, String)>> + Send + Sync;
-pub(crate) type ShellSource = dyn Fn(&ToolContext) -> Result<String, String> + Send + Sync;
+pub(crate) type ShellSource = dyn Fn(&ToolContext) -> Result<ChatShell, String> + Send + Sync;
+pub(crate) type ScriptSource = dyn Fn(&ToolContext, &str) -> Option<String> + Send + Sync;
 type Run = fn(&Task<'_>, &Arguments) -> Result<String, ToolError>;
+
+/// The shell of a chat, as these tools need it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatShell {
+    /// A shell with another name is a new one: then the tools look for programs again.
+    pub name: String,
+    /// How long a read may wait that Hermes does with a command, such as the one of a named pipe.
+    pub limit: Duration,
+}
 
 /// The tools `read_file`, `write_file`, `patch` and `search_files`.
 ///
@@ -38,6 +49,7 @@ pub struct FileTools {
     variables: Arc<Variables>,
     child_environment: Option<Arc<ChildEnvironment>>,
     shell: Option<Arc<ShellSource>>,
+    script: Option<Arc<ScriptSource>>,
     check: Option<CheckFn>,
     ripgrep: Option<String>,
     state: Arc<State>,
@@ -56,6 +68,7 @@ impl FileTools {
             }),
             child_environment: None,
             shell: None,
+            script: None,
             check: None,
             ripgrep: None,
             state: Arc::default(),
@@ -83,14 +96,25 @@ impl FileTools {
         self
     }
 
-    /// Opens the shell of the chat before a tool works on a file, or keeps it open, and gives its name. The text of an error
-    /// is the answer of the tool. A shell with another name is a new one: then the tools look for programs again.
+    /// Opens the shell of the chat before a tool works on a file, or keeps it open. The text of an error is the answer of the
+    /// tool.
     #[must_use]
     pub fn with_shell(
         mut self,
-        open: impl Fn(&ToolContext) -> Result<String, String> + Send + Sync + 'static,
+        open: impl Fn(&ToolContext) -> Result<ChatShell, String> + Send + Sync + 'static,
     ) -> Self {
         self.shell = Some(Arc::new(open));
+        self
+    }
+
+    /// Gives the script that the shell of the chat puts around a command in a folder, from its start up to the command. In
+    /// Hermes these tools run commands in that shell, and an error can say where in the whole script it happened.
+    #[must_use]
+    pub fn with_script_before_command(
+        mut self,
+        script: impl Fn(&ToolContext, &str) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
+        self.script = Some(Arc::new(script));
         self
     }
 
@@ -146,6 +170,7 @@ impl FileTools {
             let mut task = Task::new(ctx, settings, &tools.state, &*tools.variables);
             task.environment_source = tools.child_environment.as_deref();
             task.shell_source = tools.shell.as_deref();
+            task.script_source = tools.script.as_deref();
             task.ripgrep.clone_from(&tools.ripgrep);
             let arguments = match arguments {
                 Value::Object(arguments) => arguments,

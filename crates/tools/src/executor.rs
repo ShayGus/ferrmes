@@ -45,7 +45,7 @@ use crate::{
     context::{ActiveModel, PictureSupport, ToolContext},
     events::{OutputRisk, RiskLevel, ToolLifecycleEvent},
     guardrails::{ToolCallGuardrailController, append_text, toolguard_synthetic_result},
-    json_fmt::{python_json, python_str},
+    json_fmt::{json_to_python_value, python_json, python_str},
     persistence::{ChatLog, tool_result_row},
     registry::{ToolRegistry, answer_of_handler},
     results::{
@@ -431,6 +431,14 @@ impl Call {
         (parsed, error)
     }
 
+    /// The arguments with their texts in the form of [`ferrmes_types::python_text`].
+    fn python_args(&self) -> Value {
+        self.exact_args.as_ref().map_or_else(
+            || self.args.clone(),
+            |exact| json_to_python_value(&Json::from(&**exact)),
+        )
+    }
+
     /// The context of this call, from the one of the turn.
     fn context(&self, turn: &ToolContext) -> ToolContext {
         ToolContext {
@@ -627,7 +635,7 @@ impl Batch<'_> {
         if let Some(body) = pruned_arguments_block(&call.name, &call.args) {
             return Some(ToolOutput::Text(python_json(&Value::Object(body))));
         }
-        let decision = self.guardrails.before_call(&call.name, &call.args);
+        let decision = self.guardrails.before_call(&call.name, &call.python_args());
         (!decision.allows_execution())
             .then(|| ToolOutput::Text(toolguard_synthetic_result(&decision)))
     }
@@ -638,6 +646,7 @@ impl Batch<'_> {
             tool_id: call.id.clone(),
             name: call.name.clone(),
             args: self.display_args(&call.name, &call.args),
+            exact_args: call.exact_args.clone(),
             view: Box::default(),
         };
         self.ctx.events.emit(event).await;
@@ -717,7 +726,7 @@ impl Batch<'_> {
         let stall_guards = self.executor.config.stall_guards_enabled;
         let (output, _, _) = self.guardrails.apply_observation(
             &call.name,
-            &call.args,
+            &call.python_args(),
             output,
             is_error,
             &call.id,

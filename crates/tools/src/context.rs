@@ -21,7 +21,7 @@ use crate::{
     approval::{ApprovalGate, DenyAllApprovalGate},
     events::{NoopEventSink, ToolEventSink},
     failed_edits::FailedEdits,
-    json_fmt::json_to_value,
+    json_fmt::{json_to_python_value, json_to_value},
     spillover::Archives,
     traits::ToolOutputLimits,
 };
@@ -379,6 +379,16 @@ impl ToolContext {
             .as_ref()?
             .get(name)
             .filter(|exact| json_to_value(exact) == *value)
+    }
+
+    /// The argument `name` as the model wrote it, with its texts in the form of [`ferrmes_types::python_text`]: they can
+    /// have half of a surrogate pair. `value` is the one that the handler got.
+    #[must_use]
+    pub fn python_arg(&self, name: &str, value: &Value) -> Value {
+        self.exact_arg(name, value).map_or_else(
+            || json_to_python_value(&value.clone().into()),
+            json_to_python_value,
+        )
     }
 
     /// True if cancellation / `/stop` has been requested for this tool call.

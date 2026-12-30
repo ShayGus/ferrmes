@@ -7,7 +7,7 @@ use ferrmes_tools::SEARCH_PRUNE_DIR_NAMES;
 use regex::Regex;
 
 use crate::{
-    commands::{Finished, Rows},
+    commands::{Finished, Rows, quote},
     operations::list_names,
     posix::{is_absolute, is_inside, join, name, normal, os, parent, real},
     python::{escaped, first_chars, is_space, length, lines, repr, strip},
@@ -58,11 +58,6 @@ pub(crate) struct Search<'a> {
     pub(crate) context: Option<&'a str>,
     /// As Python shows it, because it can be no text.
     pub(crate) order: &'a str,
-}
-
-/// `shlex.quote` of Hermes for its own commands.
-fn quote(text: &str) -> String {
-    format!("'{}'", text.replace('\'', r#"'"'"'"#))
 }
 
 /// `_pattern_has_regex_newline`: a line feed, or `\n` that is no backslash with an `n`.
@@ -140,25 +135,29 @@ impl Task<'_> {
     }
 
     /// `Searcher.search`
-    pub(crate) fn search(&self, search: Search<'_>, path: &str) -> Results {
+    ///
+    /// # Errors
+    ///
+    /// The error of Python for a text that no program can get.
+    pub(crate) fn search(&self, search: Search<'_>, path: &str) -> Result<Results, String> {
         let order = match search.order {
             "'discovery'" => Order::Discovery,
             "'modified'" => Order::Modified,
             other if search.for_names => {
-                return Results::failed(format!(
+                return Ok(Results::failed(format!(
                     "Invalid file search order {other}; expected 'discovery' or 'modified'."
-                ));
+                )));
             }
             _ => Order::Discovery,
         };
         let path = self.places.expand(path);
         match self.exists(&path) {
-            Err(error) => Results::failed(error),
+            Err(error) => Ok(Results::failed(error)),
             Ok(true) if search.for_names => self.search_names(search, Roots::One(&path), order),
             Ok(true) => self.search_content(search, &path),
-            Ok(false) => self
-                .search_many(search, &path, order)
-                .unwrap_or_else(|| self.path_not_found(&path)),
+            Ok(false) => Ok(self
+                .search_many(search, &path, order)?
+                .unwrap_or_else(|| self.path_not_found(&path))),
         }
     }
 
@@ -202,10 +201,15 @@ impl Task<'_> {
     }
 
     /// `_try_multi_path_search`: models often give many paths in one text. Nothing if this is no such text.
-    fn search_many(&self, search: Search<'_>, path: &str, order: Order) -> Option<Results> {
+    fn search_many(
+        &self,
+        search: Search<'_>,
+        path: &str,
+        order: Order,
+    ) -> Result<Option<Results>, String> {
         let parts = parts(path);
         if parts.len() < 2 {
-            return None;
+            return Ok(None);
         }
         let (mut existing, mut missing, mut unknown) = (Vec::new(), Vec::new(), Vec::new());
         for part in &parts {
@@ -217,18 +221,18 @@ impl Task<'_> {
             }
         }
         if existing.is_empty() {
-            return None;
+            return Ok(None);
         }
 
         let mut merged = Results::default();
         let mut children = Vec::new();
         if search.for_names {
-            merged = self.search_names(search, Roots::Many(&existing), order);
+            merged = self.search_names(search, Roots::Many(&existing), order)?;
         } else {
             for root in &existing {
-                let mut found = self.search_content(search, root);
+                let mut found = self.search_content(search, root)?;
                 if found.error.is_some() {
-                    return Some(found);
+                    return Ok(Some(found));
                 }
                 merged.matches.append(&mut found.matches);
                 merged.files.append(&mut found.files);
@@ -264,7 +268,7 @@ impl Task<'_> {
             note.push_str(&some(&unknown));
         }
         merged.warning = Some([warnings, vec![note]].concat().join(" "));
-        Some(merged)
+        Ok(Some(merged))
     }
 
     // --- Ripgrep ---------------------------------------------------------------------------------------------------------
@@ -286,39 +290,27 @@ impl Task<'_> {
         self.ripgrep.clone().or_else(|| self.find_program("rg"))
     }
 
-    /// A pipeline of Hermes, in its shell. One sentence of the shell is shorter than its parts in Rust, and has the same
-    /// exit codes.
-    fn shell(&self, command: &str, folder: &str, limit: Duration) -> Finished {
-        if folder == self.shell_folder()
-            && let Some(output) = self.shell_failure()
-        {
-            return Finished { output, code: 126 };
-        }
-        self.find_program("bash")
-            .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
-            .and_then(|bash| self.run(&bash, &["-c", command], folder, None, limit))
-            .unwrap_or_else(|error| Finished {
-                output: error.to_string(),
-                code: 127,
-            })
-    }
-
     // --- Names -----------------------------------------------------------------------------------------------------------
 
     /// `_search_files`
-    fn search_names(&self, search: Search<'_>, call: Roots<'_>, order: Order) -> Results {
+    fn search_names(
+        &self,
+        search: Search<'_>,
+        call: Roots<'_>,
+        order: Order,
+    ) -> Result<Results, String> {
         let roots = call.all();
         let pattern = search.pattern.rsplit('/').next().unwrap_or_default();
         let folders: Vec<String> = roots
             .iter()
             .map(|root| normal(&join(self.shell_folder(), root)))
             .collect();
-        let interrupted = || Results::failed(INTERRUPTED);
+        let interrupted = || Ok(Results::failed(INTERRUPTED));
         if let Some(program) = self.find_ripgrep() {
             if order == Order::Modified
                 && let Some(error) = self.cannot_order(&program)
             {
-                return Results::failed(error);
+                return Ok(Results::failed(error));
             }
             let Some(_lock) = self.state.lock_walk(&folders, &self.ctx.interrupt) else {
                 return interrupted();
@@ -326,16 +318,16 @@ impl Task<'_> {
             return self.names_with_ripgrep(&program, pattern, call, search.page, order);
         }
         if roots.iter().any(|root| self.is_broad(root)) {
-            return Results::failed(
+            return Ok(Results::failed(
                 "Broad local file search without ripgrep is disabled because find cannot keep this traversal safely bounded. \
                  Install ripgrep or search a narrower directory.",
-            );
+            ));
         }
         if !self.has_command("find") {
-            return Results::failed(
+            return Ok(Results::failed(
                 "File search requires 'rg' (ripgrep) or 'find'. Install ripgrep for best results: \
                  https://github.com/BurntSushi/ripgrep#installation",
-            );
+            ));
         }
 
         // A name that starts with a dash is no option.
@@ -376,11 +368,8 @@ impl Task<'_> {
         let Some(_lock) = self.state.lock_walk(&folders, &self.ctx.interrupt) else {
             return interrupted();
         };
-        find_results(
-            &self.shell(&command, self.shell_folder(), MINUTE),
-            search.page,
-            order,
-        )
+        let finished = self.run_in_shell(&command, self.shell_folder(), MINUTE)?;
+        Ok(find_results(&finished, search.page, order))
     }
 
     /// `_modified_rg_capability_error`: an older ripgrep has no exact order.
@@ -411,7 +400,7 @@ impl Task<'_> {
         roots: Roots<'_>,
         page: Page,
         order: Order,
-    ) -> Results {
+    ) -> Result<Results, String> {
         let glob = glob_of_name(pattern);
         let mut options = vec!["--files"];
         if order == Order::Modified {
@@ -428,11 +417,11 @@ impl Task<'_> {
         let finished = self.ripgrep(program, &options, &paths, rows);
         let mut listed = match listed_files(&finished, order) {
             Ok(listed) => listed,
-            Err(error) => return Results::failed(error),
+            Err(error) => return Ok(Results::failed(error)),
         };
         // Ripgrep lists no folders. A list that is not complete gets none, and one of many folders neither.
         if let (Roots::One(root), None) = (roots, listed.limit_reason) {
-            let (folders, reason) = self.folders_with_name(&glob, root, page.fetched());
+            let (folders, reason) = self.folders_with_name(&glob, root, page.fetched())?;
             if !folders.is_empty() {
                 let new: Vec<String> = folders
                     .into_iter()
@@ -450,13 +439,13 @@ impl Task<'_> {
         };
         if listed.is_only_permissions && listed.files.is_empty() {
             results.warn(crate::search_output::NOTHING_READABLE);
-            return results;
+            return Ok(results);
         }
         results.total = listed.files.len() as u64;
         results.truncated = listed.files.len() > page.end() || listed.limit_reason.is_some();
         results.files = page.of(listed.files);
         results.limit_reason = listed.limit_reason;
-        results
+        Ok(results)
     }
 
     /// `_search_directories_with_find`
@@ -465,9 +454,9 @@ impl Task<'_> {
         glob: &str,
         root: &str,
         most: usize,
-    ) -> (Vec<String>, Option<&'static str>) {
+    ) -> Result<(Vec<String>, Option<&'static str>), String> {
         if !is_absolute(root) && !self.is_folder_usable() || self.find_program("find").is_none() {
-            return (Vec::new(), None);
+            return Ok((Vec::new(), None));
         }
         let quoted = quote(root);
         let find = format!(
@@ -475,12 +464,13 @@ impl Task<'_> {
             without_hidden(std::slice::from_ref(&quoted)),
             quote(glob)
         );
-        let run =
-            |end: &str| self.shell(&format!("{find} {end}"), self.lookup_folder(), PROBE_LIMIT);
-        let mut finished = run("-printf '%T@ %p\\n' 2>/dev/null | sort -rn");
+        let run = |end: &str| {
+            self.run_in_shell(&format!("{find} {end}"), self.lookup_folder(), PROBE_LIMIT)
+        };
+        let mut finished = run("-printf '%T@ %p\\n' 2>/dev/null | sort -rn")?;
         if finished.code != 124 && strip(&finished.output).is_empty() {
             // The `find` of macOS has no `-printf`.
-            finished = run("-print 2>/dev/null");
+            finished = run("-print 2>/dev/null")?;
         }
         let (output, limit_reason) = without_timeout(&finished);
         let mut folders: Vec<String> = strip(output)
@@ -496,7 +486,7 @@ impl Task<'_> {
         }
         let mut folders = self.newest_first(folders);
         folders.truncate(most);
-        (folders, limit_reason)
+        Ok((folders, limit_reason))
     }
 
     /// `_root_under_hidden_dir`
@@ -576,17 +566,17 @@ impl Task<'_> {
     // --- Content ---------------------------------------------------------------------------------------------------------
 
     /// `_search_content`
-    fn search_content(&self, search: Search<'_>, root: &str) -> Results {
+    fn search_content(&self, search: Search<'_>, root: &str) -> Result<Results, String> {
         let program = self.find_ripgrep();
         let mut results = if let Some(program) = &program {
             self.content_with_ripgrep(program, search, root)
         } else if self.has_command("grep") {
-            self.content_with_grep(search, root)
+            self.content_with_grep(search, root)?
         } else {
-            return Results::failed(
+            return Ok(Results::failed(
                 "Content search requires ripgrep (rg) or grep. Install ripgrep: \
                  https://github.com/BurntSushi/ripgrep#installation",
-            );
+            ));
         };
         let Some(program) = program else {
             if results.total == 0 && spans_lines(search.pattern) && results.error.is_none() {
@@ -598,7 +588,7 @@ impl Task<'_> {
                         .to_owned(),
                 );
             }
-            return results;
+            return Ok(results);
         };
         if results.error.is_none()
             && results.total == 0
@@ -607,7 +597,7 @@ impl Task<'_> {
         {
             results.warn(&hint);
         }
-        results
+        Ok(results)
     }
 
     /// `_search_with_rg`
@@ -784,7 +774,7 @@ impl Task<'_> {
     }
 
     /// `_search_with_grep` and `_search_with_grep_pruned`
-    fn content_with_grep(&self, search: Search<'_>, root: &str) -> Results {
+    fn content_with_grep(&self, search: Search<'_>, root: &str) -> Result<Results, String> {
         let Search {
             page,
             show,
@@ -847,13 +837,14 @@ impl Task<'_> {
             "set -o pipefail; {command} | head -n {}{cut}{mark}",
             fetched(page, context.is_some())
         );
-        content_results(
-            &self.shell(&command, self.shell_folder(), MINUTE),
+        let finished = self.run_in_shell(&command, self.shell_folder(), MINUTE)?;
+        Ok(content_results(
+            &finished,
             show,
             page,
             context.is_some(),
             None,
-        )
+        ))
     }
 }
 

@@ -17,6 +17,7 @@ use std::{
 use chrono::Local;
 use ferrmes_plugins::LogLine;
 use ferrmes_redact::{Options, Redactor};
+use ferrmes_types::python_text;
 use serde::Deserialize;
 use tracing::{
     Event, Level, Subscriber,
@@ -46,6 +47,8 @@ const OF_THE_GATEWAY: [&str; 4] = [
     "plugins.platforms",
     "agent.memory_caller_scope",
 ];
+/// The loggers whose lines can have a command of the model. Their texts have the form of [`python_text`].
+const OF_COMMANDS: [&str; 3] = ["approval.", "terminal_backends.", "tools.terminal_tool"];
 /// The rights of a log file in the home of a package manager. Its group can read the files.
 const FOR_THE_GROUP: u32 = 0o660;
 const ALL_RIGHTS: u32 = 0o7777;
@@ -345,7 +348,27 @@ where
         let entry = keep_missing_names(&[text, details], entry, |text| {
             self.redactor.redact(text, Options::default())
         });
-        writeln!(writer, "{entry}")
+        if !OF_COMMANDS.iter().any(|name| logger.starts_with(name)) {
+            return writeln!(writer, "{entry}");
+        }
+        let entry = if self.names_chat {
+            line_for_a_file(&entry).inspect_err(|error| {
+                writeln!(io::stderr(), "--- Logging error ---\n{error}").ok();
+            })
+        } else {
+            // As on the stderr of Python.
+            Ok(python_text::with_backslashes(&entry))
+        };
+        writeln!(writer, "{}", entry.map_err(|_| fmt::Error)?)
+    }
+}
+
+/// `text` is one of [`python_text`]. A log file of Hermes does not take a line with half of a surrogate pair: its handler
+/// writes the error to stderr.
+fn line_for_a_file(text: &str) -> Result<String, String> {
+    match python_text::strict_encode_error(text) {
+        Some(error) => Err(format!("UnicodeEncodeError: {error}")),
+        None => Ok(python_text::shown(text)),
     }
 }
 
@@ -518,6 +541,7 @@ impl Write for LogFile {
 
 #[cfg(test)]
 mod tests {
+    use ferrmes_types::Wtf8Buf;
     use serde_json::{Value, json};
 
     use super::*;
@@ -602,6 +626,20 @@ mod tests {
             assert!(!log.said_so);
             assert_eq!(fs::read_to_string(&path).unwrap(), line);
         }
+    }
+
+    /// In Hermes a line with a command that has half of a surrogate pair is in no file. All other lines are.
+    #[test]
+    fn a_line_with_half_of_a_surrogate_pair_is_in_no_file() {
+        let half = Wtf8Buf::from_wide(&[0x61, 0x20, 0xD83D, 0x20, 0x62]);
+        let held = python_text::of_python(&half);
+        assert_eq!(
+            line_for_a_file(&held).unwrap_err(),
+            "UnicodeEncodeError: 'utf-8' codec can't encode character '\\ud83d' in position 2: surrogates not allowed"
+        );
+        let text = "a \u{10f83d} b";
+        let held = python_text::escaped(text);
+        assert_eq!(line_for_a_file(&held).unwrap(), text);
     }
 
     /// Intent: ferrmes-1ca.23, "The check names each missing name". Hermes hides each word with `fal_` as a key.

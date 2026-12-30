@@ -3,7 +3,7 @@
 
 mod hermes;
 
-use std::{error::Error, fs, os::unix::fs::symlink, path::Path, process::Command};
+use std::{error::Error, fs, os::unix::fs::symlink, path::Path, process::Command, sync::Arc};
 
 use ferrmes_tools::{
     context::ToolContext,
@@ -11,13 +11,16 @@ use ferrmes_tools::{
         DiffColors, EditFolders, EditSnapshot, bounded_args, bounded_result, build_tool_preview,
         inline_diff,
     },
+    json_fmt::{json_to_python_value, json_to_value},
     traits::ToolOutput,
 };
+use ferrmes_types::{Json, JsonObject, python_text};
 use hermes::{Outcome, list, matches_hermes, text};
 use regex::{Captures, Regex};
 use serde_json::{Map, Value, json};
 
-/// The cases with each repeated text in full, for `%{line %n|300}`.
+/// The cases with each repeated text in full, for `%{line %n|300}`. A text with half of a surrogate pair has the form of
+/// [`python_text`].
 fn cases() -> Result<String, Box<dyn Error>> {
     let repeat = Regex::new(r"%\{([^{|}]+)\|(\d+)\}")?;
     let in_full = |found: &Captures<'_>| -> String {
@@ -25,7 +28,7 @@ fn cases() -> Result<String, Box<dyn Error>> {
             .map(|number: usize| found[1].replace("%n", &number.to_string()))
             .collect()
     };
-    let cases = serde_json::from_str(include_str!("hermes/display.json"))?;
+    let cases = json_to_python_value(&Json::parse(include_str!("hermes/display.json"))?);
     let filled = each_text(&cases, &|text| {
         repeat.replace_all(text, in_full).into_owned()
     });
@@ -72,8 +75,12 @@ fn the_result_of_a_call_stays_below_the_limit() -> Outcome {
 }
 
 fn preview(tool_name: &str, args: &Value, max_len: usize) -> Result<Value, Box<dyn Error>> {
-    let ctx = ToolContext::new("/work".into(), "/home/hermes".into());
+    let ctx = context();
     Ok(build_tool_preview(tool_name, map(args)?, max_len, &ctx).into())
+}
+
+fn context() -> ToolContext {
+    ToolContext::new("/work".into(), "/home/hermes".into())
 }
 
 #[test]
@@ -87,7 +94,12 @@ fn a_call_has_a_short_text() -> Outcome {
 #[test]
 fn a_command_is_shown_without_what_prepares_it() -> Outcome {
     matches_hermes(&cases()?, "terminal_preview", |case| {
-        preview("terminal", &json!({"command": case["command"]}), 0)
+        let command = python_text::to_python(text(case, "command")?);
+        let args = JsonObject::from_iter([("command".into(), Json::from(&*command))]);
+        let given = json_to_value(&Json::from(&args));
+        let mut ctx = context();
+        ctx.exact_args = Some(Arc::new(args));
+        Ok(build_tool_preview("terminal", map(&given)?, 0, &ctx).into())
     })
 }
 

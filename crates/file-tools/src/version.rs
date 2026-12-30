@@ -45,6 +45,9 @@ pub(crate) struct Version {
 impl Version {
     /// Nothing if `path` is no file, or if the file changed at the same time.
     pub(crate) fn read(path: &str) -> Option<Self> {
+        if !fs::metadata(os(path)).ok()?.is_file() {
+            return None;
+        }
         let mut file = open_file(path).ok()??;
         let before = Fingerprint::of(&file.metadata().ok()?);
         let mut hash = Sha256::new();
@@ -70,15 +73,11 @@ impl Version {
 }
 
 /// Opens a file that has bytes on the disk. `None` for a folder, a pipe or a device: reading them can wait for ever, so
-/// the open does not wait either.
+/// the open does not wait either. A program that already waits for a reader of a pipe loses it again, as in Hermes.
 pub(crate) fn open_file(path: &str) -> io::Result<Option<File>> {
-    let path = os(path);
-    if !fs::metadata(&path)?.is_file() {
-        return Ok(None);
-    }
     let file = OpenOptions::new()
         .read(true)
         .custom_flags(OFlags::NONBLOCK.bits().cast_signed())
-        .open(&path)?;
+        .open(os(path))?;
     Ok(file.metadata()?.is_file().then_some(file))
 }

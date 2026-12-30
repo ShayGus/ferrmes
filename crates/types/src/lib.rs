@@ -17,6 +17,7 @@
 mod ids;
 mod json;
 mod message;
+pub mod python_text;
 mod repr;
 mod session;
 mod timestamp;

@@ -24,7 +24,11 @@ use ferrmes_approval::{
 };
 use ferrmes_file_tools::{FileToolSettings, FileTools};
 use ferrmes_terminal_tool::{CommandRules, EnvMap, Host, Programs, TerminalTool};
-use ferrmes_tools::{Interrupt, ToolContext, ToolRegistry};
+use ferrmes_tools::{
+    Interrupt, ToolContext, ToolRegistry,
+    json_fmt::{json_to_python_value, json_to_value},
+};
+use ferrmes_types::{Json, python_text};
 use ferrmes_yaml::safe_load;
 use pretty_assertions::assert_eq;
 use regex::Regex;
@@ -289,7 +293,9 @@ impl Chat {
             .tools
             .get_entry(call["tool"].as_str().unwrap())
             .unwrap();
-        let answer = tool.handler.execute(call["args"].clone(), &context).await;
+        let args = as_written(&call["args"]);
+        context.exact_args = args.to_object().map(Arc::new);
+        let answer = tool.handler.execute(json_to_value(&args), &context).await;
         self.state.unregister_gateway_notify(CHAT);
         let questions = std::mem::take(&mut *questions.lock().unwrap());
         let unused: [Value; 0] = [];
@@ -325,6 +331,12 @@ impl Chat {
     }
 }
 
+/// The arguments as the model wrote them. In `args`, a text with half of a surrogate pair has the form of
+/// [`python_text`].
+fn as_written(args: &Value) -> Json {
+    Json::parse(&python_text::with_backslashes(&args.to_string())).unwrap()
+}
+
 /// Writes each "always" of the person where the gate reads the settings, as the gateway does with `config.yaml`.
 fn save_always(state: &Arc<ApprovalState>, always: &Arc<Mutex<Vec<String>>>) {
     let (saved, state_of_chat): (_, Weak<ApprovalState>) =
@@ -345,6 +357,8 @@ fn shown(value: &Value, root: &str) -> Value {
     for (pattern, sign) in [
         (r"\brequest_id=[0-9a-f]{32}\b", "request_id=<id>"),
         (r"\bproc_[0-9a-f]+\b", "<id>"),
+        (r"\bblocked-\d+-[0-9a-f]{8}\b", "blocked-<id>"),
+        (r"in position \d+", "in position <number>"),
         (r#"(\\?"pid\\?": )\d+"#, "$1<pid>"),
         (r"after \d+\.\ds", "after <seconds>s"),
     ] {
@@ -393,7 +407,7 @@ async fn the_tools_ask_and_answer_as_in_hermes() {
     let log = tracing_subscriber::registry().with(lines.clone());
     tracing::subscriber::set_global_default(log).unwrap();
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/hermes/turns.json");
-    let file: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    let file = json_to_python_value(&Json::parse(&fs::read_to_string(path).unwrap()).unwrap());
     let only = std::env::var("FERRMES_CASE").unwrap_or_default();
     for case in file["cases"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();

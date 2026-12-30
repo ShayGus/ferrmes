@@ -1,8 +1,8 @@
 //! What Python does with a text in another way than Rust, and the text of a file that is not all UTF-8.
 
-use std::borrow::Cow;
-
-use ferrmes_types::{CodePoint, Wtf8, Wtf8Buf, str_repr};
+pub(crate) use ferrmes_types::python_text::{
+    decode, encode, encode_error, escaped, lone_half, repr, shown,
+};
 use unicode_general_category::{GeneralCategory, get_general_category};
 
 /// `int` takes no text with more digits.
@@ -174,11 +174,6 @@ fn ends_line(ch: char) -> bool {
     matches!(ch, '\n'..='\r' | '\u{1c}'..='\u{1e}' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
 
-/// `repr(text)` for a text of [`decode`].
-pub(crate) fn repr(text: &str) -> String {
-    str_repr(&to_python(text))
-}
-
 /// `text.isprintable()`
 pub(crate) fn is_printable(text: &str) -> bool {
     // `repr` writes an escape for each character that has no picture, and for the backslash and the quotes.
@@ -198,188 +193,6 @@ pub(crate) fn with_commas(number: impl TryInto<usize>) -> String {
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     base16ct::lower::encode_string(&Sha256::digest(bytes))
-}
-
-/// The first of the 2048 characters that stand for the halves of a surrogate pair.
-const FIRST_STAND_IN: u32 = 0x10_F800;
-const FIRST_HALF: u32 = 0xD800;
-
-/// The character for `half`, which is from U+D800 to U+DFFF.
-fn stand_in(half: u32) -> Option<char> {
-    char::from_u32(half.checked_sub(FIRST_HALF)? + FIRST_STAND_IN)
-}
-
-fn stood_for(ch: char) -> Option<u32> {
-    Some(u32::from(ch).checked_sub(FIRST_STAND_IN)? + FIRST_HALF)
-}
-
-/// `surrogateescape`: the half of a pair for a byte that is not UTF-8.
-fn half_of(byte: u8) -> u32 {
-    0xDC00 + u32::from(byte)
-}
-
-/// The byte for which `surrogateescape` takes this half, if it does.
-fn byte_of(half: u32) -> Option<u8> {
-    u8::try_from(half.checked_sub(0xDC00)?)
-        .ok()
-        .filter(|byte| !byte.is_ascii())
-}
-
-fn has_stand_in(text: &str) -> bool {
-    text.contains(|ch| stood_for(ch).is_some())
-}
-
-/// `bytes.decode("utf-8", "surrogateescape")`: each byte that is not UTF-8 becomes one character, and [`encode`] gives
-/// the same byte back.
-///
-/// Python takes half of a surrogate pair for it, which a `String` cannot hold. Here it is one of 2048 characters for
-/// private use. A file that has one of these gets four stand-ins for its four bytes, so no two files give one text.
-pub(crate) fn decode(bytes: &[u8]) -> String {
-    let mut text = String::with_capacity(bytes.len());
-    for chunk in bytes.utf8_chunks() {
-        push_escaped(&mut text, chunk.valid());
-        text.extend(
-            chunk
-                .invalid()
-                .iter()
-                .copied()
-                .map(half_of)
-                .filter_map(stand_in),
-        );
-    }
-    text
-}
-
-/// A text without halves in the form of [`decode`].
-pub(crate) fn escaped(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    push_escaped(&mut out, text);
-    out
-}
-
-/// A text of the model in the form of [`decode`]. It can have each half of a surrogate pair.
-pub(crate) fn of_python(text: &Wtf8) -> String {
-    if let Ok(text) = text.as_str() {
-        return escaped(text);
-    }
-    let mut out = String::with_capacity(text.len());
-    for point in text.code_points() {
-        match point.to_char() {
-            Some(ch) => push_escaped(&mut out, ch.encode_utf8(&mut [0; 4])),
-            None => out.extend(stand_in(point.to_u32())),
-        }
-    }
-    out
-}
-
-fn push_escaped(out: &mut String, text: &str) {
-    if !has_stand_in(text) {
-        out.push_str(text);
-        return;
-    }
-    for ch in text.chars() {
-        if stood_for(ch).is_some() {
-            let mut buffer = [0; 4];
-            let bytes = ch.encode_utf8(&mut buffer).bytes();
-            out.extend(bytes.map(half_of).filter_map(stand_in));
-        } else {
-            out.push(ch);
-        }
-    }
-}
-
-/// The text that Python has for a text of [`decode`].
-fn to_python(text: &str) -> Cow<'_, Wtf8> {
-    if !has_stand_in(text) {
-        return Cow::Borrowed(Wtf8::new(text));
-    }
-    let mut python = Wtf8Buf::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(ch) = rest.chars().next() {
-        let own = own_stand_in(rest);
-        let end = own.map_or_else(|| ch.len_utf8(), |_| forward(rest, 0, 4));
-        match (own, stood_for(ch).and_then(CodePoint::from_u32)) {
-            (Some(own), _) => python.push_char(own),
-            (None, Some(half)) => python.push(half),
-            (None, None) => python.push_char(ch),
-        }
-        rest = &rest[end..];
-    }
-    Cow::Owned(python)
-}
-
-/// The character at the start of `text` for which [`push_escaped`] wrote four stand-ins.
-fn own_stand_in(text: &str) -> Option<char> {
-    let mut bytes = [0; 4];
-    let mut found = text.chars().map(|ch| stood_for(ch).and_then(byte_of));
-    for byte in &mut bytes {
-        *byte = found.next()??;
-    }
-    let ch = std::str::from_utf8(&bytes).ok()?.chars().next()?;
-    stood_for(ch).map(|_| ch)
-}
-
-/// `text.encode("utf-8", "surrogateescape")` for a text of [`decode`]. Callers look for an [`encode_error`] first: here
-/// U+FFFD comes in place of a half that has no byte.
-pub(crate) fn encode(text: &str) -> Vec<u8> {
-    if !has_stand_in(text) {
-        return text.as_bytes().to_vec();
-    }
-    let mut bytes = Vec::with_capacity(text.len());
-    for ch in text.chars() {
-        let ch = match stood_for(ch).map(byte_of) {
-            None => ch,
-            Some(None) => char::REPLACEMENT_CHARACTER,
-            Some(Some(byte)) => {
-                bytes.push(byte);
-                continue;
-            }
-        };
-        bytes.extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes());
-    }
-    bytes
-}
-
-/// A half of a pair that [`encode`] has no byte for (`_LONE_SURROGATE_RE`).
-fn is_lone(ch: char) -> bool {
-    stood_for(ch).is_some_and(|half| byte_of(half).is_none())
-}
-
-/// `repr` of the first half of a surrogate pair that no file can hold.
-pub(crate) fn lone_half(text: &str) -> Option<String> {
-    text.chars()
-        .find(|ch| is_lone(*ch))
-        .map(|ch| repr(ch.encode_utf8(&mut [0; 4])))
-}
-
-/// The text of the `UnicodeEncodeError` of `text.encode("utf-8", "surrogateescape")`, if Python raises it.
-pub(crate) fn encode_error(text: &str) -> Option<String> {
-    if !text.contains(is_lone) {
-        return None;
-    }
-    let python = to_python(text);
-    let halves = || {
-        python
-            .code_points()
-            .map(|point| point.to_char().is_none().then_some(point.to_u32()))
-    };
-    let start = halves().position(|half| half.is_some_and(|half| byte_of(half).is_none()))?;
-    // Python counts all halves that follow, also the ones that have a byte.
-    let end = start + halves().skip(start).take_while(Option::is_some).count() - 1;
-    let what = if start == end {
-        let half = halves().nth(start)??;
-        format!("character '\\u{half:04x}' in position {start}")
-    } else {
-        format!("characters in position {start}-{end}")
-    };
-    Some(format!(
-        "'utf-8' codec can't encode {what}: surrogates not allowed"
-    ))
-}
-
-/// A text of [`decode`] as the chat has it: Hermes puts U+FFFD in place of each half of a pair (`_sanitize_surrogates`).
-pub(crate) fn shown(text: &str) -> String {
-    to_python(text).to_string_lossy().into_owned()
 }
 
 /// `os.strerror`

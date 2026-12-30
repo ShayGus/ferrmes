@@ -3,6 +3,7 @@
 //! The checks and their texts are the ones of `_handle_terminal` in `tools/terminal_tool.py` of Hermes Agent v1.0.8
 //! (MIT, see `test-kit/HERMES-LICENSE`).
 
+use ferrmes_tools::ToolContext;
 use serde_json::{Value, json};
 
 /// The schema that the model reads.
@@ -152,6 +153,18 @@ impl Request {
             workdir: get("workdir").filter(|value| is_true(Some(value))).cloned(),
             background,
         })
+    }
+
+    /// The same call with the command and the folder as the model wrote them, in the form of
+    /// [`ferrmes_types::python_text`].
+    pub(crate) fn with_exact_texts(self, ctx: &ToolContext) -> Self {
+        Self {
+            command: ctx.python_arg("command", &self.command),
+            workdir: self
+                .workdir
+                .map(|folder| ctx.python_arg("workdir", &folder)),
+            ..self
+        }
     }
 }
 

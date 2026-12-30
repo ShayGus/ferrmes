@@ -7,8 +7,11 @@ use std::{
     time::Duration,
 };
 
+use base16ct::lower;
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+
 use crate::{
-    commands::Finished,
+    commands::{Finished, quote},
     difflib,
     fuzzy::{
         self, Endings, NotReplaced,
@@ -18,7 +21,7 @@ use crate::{
     pages::{Page, numbered},
     posix::{self, extension, join, os, parent, real, split},
     python::{
-        decode, encode, length, lines_with_ends, lone_half, os_error, reason, sha256_hex,
+        decode, encode, length, lines_with_ends, lone_half, os_error, reason, sha256_hex, strip,
         with_commas,
     },
     results::{FailureKind, PatchResult, RawFile, ReadFailure, WriteRecord, Written},
@@ -33,6 +36,8 @@ const BYTE_ORDER_MARK: char = '\u{feff}';
 const PICTURES: [&str; 7] = [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico"];
 /// A file that ends in the middle of a character here is still a text.
 const SAMPLE: usize = 1000;
+
+type Decode = fn(&str) -> Option<Vec<u8>>;
 
 /// What is at a path.
 pub(crate) enum Found {
@@ -127,13 +132,48 @@ impl Task<'_> {
         })
     }
 
-    /// The bytes of a file, for a patch. The reason of an error is not in the answer of Hermes.
+    /// `_read_exact_bytes`: the bytes of a file, for a patch. The reason of an error is not in the answer of Hermes.
     fn read_bytes(&self, path: &str) -> Option<Vec<u8>> {
+        let Some(mut file) = open_file(&self.absolute(path)).ok()? else {
+            return self.read_with_shell(path);
+        };
         let mut bytes = Vec::new();
-        self.open(path)
-            .and_then(|mut file| file.read_to_end(&mut bytes))
-            .ok()?;
+        file.read_to_end(&mut bytes).ok()?;
         Some(bytes)
+    }
+
+    /// `_read_exact_shell`: what is no regular file. A named pipe has no bytes before another program writes some, and this
+    /// waits for them. Then it waits for the size, so only a second writer with as many bytes lets it go on. The limit of the
+    /// shell or a stop of the turn ends the wait.
+    fn read_with_shell(&self, path: &str) -> Option<Vec<u8>> {
+        const MARK: &str = "__HERMES_BYTES__";
+        let path = quote(path);
+        let encoders: [(&str, Decode); 2] = [
+            ("base64", |text| STANDARD.decode(text).ok()),
+            ("od -An -v -tx1", |text| lower::decode_vec(text).ok()),
+        ];
+        for (encoder, decode) in encoders {
+            let command = format!(
+                "{{ set +x; }} 2>/dev/null; echo {MARK}; {encoder} < {path}; __hb=$?; echo {MARK}; wc -c < {path}; \
+                 echo {MARK}; echo $__hb"
+            );
+            let read = self.run_in_shell(&command, self.shell_folder(), self.shell_limit());
+            let output = read.ok()?.output;
+            let parts: Vec<&str> = output.split(MARK).collect();
+            let [_, text, size, code] = parts[..] else {
+                return None;
+            };
+            match strip(code) {
+                "0" => {
+                    let text: String = text.split_whitespace().collect();
+                    return decode(&text).filter(|bytes| strip(size).parse() == Ok(bytes.len()));
+                }
+                // The computer has no such program.
+                "127" => {}
+                _ => return None,
+            }
+        }
+        None
     }
 
     pub(crate) fn open(&self, path: &str) -> io::Result<File> {

@@ -44,7 +44,10 @@ each tool got: the choice and the reason.
 
 `reviewer.json`: the requests to the model for `approvals.mode: smart`. "config" is a part of `config.yaml`, and "replies"
 is what the server sends: a status with a body, or "closes" for a connection that ends. An answer has the requests, the
-pauses between them in seconds, and the verdict.
+pauses between them in seconds, and the verdict. "shows_log" adds the lines in the log.
+
+A command can have half of a surrogate pair (`\\ud83d`). The error of Python for it has a place in the script around the
+command. That depends on the path of `<root>`, so the answers of `turns.json` do not have it.
 """
 
 import asyncio
@@ -80,6 +83,7 @@ def shown(value, signs):
         text = text.replace(name, sign)
     text = re.sub(r"\brequest_id=[0-9a-f]{32}\b", "request_id=<id>", text)
     text = re.sub(r"\bproc_[0-9a-f]+\b", "<id>", text)
+    text = re.sub(r"\bblocked-\d+-[0-9a-f]{8}\b", "blocked-<id>", text)
     text = re.sub(r'(\\?"pid\\?": )\d+', r"\1<pid>", text)
     return json.loads(text)
 
@@ -98,7 +102,8 @@ class Lines(logging.Handler):
 
     def take(self):
         lines, self.lines = self.lines, []
-        return lines
+        # The clock is another one in each run.
+        return [re.sub(r"after \d+\.\ds", "after <seconds>s", line) for line in lines]
 
 
 # --- turns.json ---
@@ -172,9 +177,8 @@ def turn(case, root):
         tool_context.set_interrupt(False)
         expected = len(call.get("person", []))
         assert len(questions) == expected and not guards, f"{questions} for {expected} people in {call}: {text}"
-        # The clock of the log is another one in each run.
-        lines = [re.sub(r"after \d+\.\ds", "after <seconds>s", line) for line in log.take()]
-        return {"answer": text, "questions": questions, "ends": ends, "log": lines}
+        text = re.sub(r"in position \d+", "in position <number>", text)
+        return {"answer": text, "questions": questions, "ends": ends, "log": log.take()}
 
     answers = [play(call) for call in case["calls"]]
     process_registry.kill_all()
@@ -414,11 +418,13 @@ def review(case, root):
         def __getattr__(self, name):
             return getattr(time, name)
 
+    log = Lines()
     with mock.patch.object(auxiliary_client, "time", Clock()):
         verdict = smart._smart_approve(case["command"], case["description"])
     server.shutdown()
     assert not replies, f"nobody asked for {replies}"
-    return {"requests": requests, "pauses": pauses, "verdict": verdict}
+    lines = {"log": log.take()} if case.get("shows_log") else {}
+    return {"requests": requests, "pauses": pauses, "verdict": verdict, **lines}
 
 
 # --- all files ---
@@ -457,6 +463,8 @@ def answers(file):
         found = list(threads.map(lambda case: answer(file.name, case), cases))
     lines = ",\n".join(
         json.dumps({**case, "expected": expected}, ensure_ascii=False) for case, expected in zip(cases, found))
+    # A file can have half of a surrogate pair only as `\\ud83d`.
+    lines = re.sub("[\ud800-\udfff]", lambda half: f"\\u{ord(half[0]):04x}", lines)
     return f'{{\n"_meta": {json.dumps(SOURCE)},\n"cases": [\n{lines}\n]\n}}\n'
 
 

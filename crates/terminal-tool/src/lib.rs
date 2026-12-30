@@ -34,4 +34,4 @@ mod hermes_texts;
 pub use host::{CloseFolder, CommandRules, EnvMap, Host};
 pub use programs::{Program, Programs, Stop};
 pub use sudo::{SudoPrompt, SudoUser};
-pub use terminal::TerminalTool;
+pub use terminal::{OpenShell, TerminalTool};

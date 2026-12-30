@@ -157,10 +157,10 @@ fn answer(case: &Value) -> Value {
         Call::Outgoing { outgoing: text } => outgoing.redact(&text).into(),
         Call::UntilStable { until_stable } => outgoing.redact_until_stable(&until_stable).into(),
         Call::Command { command } => redactor
-            .redact_shown(&command, Shown::Command, case.always)
+            .redact_shown(command.as_str(), Shown::Command, case.always)
             .into(),
         Call::Question { question } => redactor
-            .redact_shown(&question, Shown::Question, case.always)
+            .redact_shown(question.as_str(), Shown::Question, case.always)
             .into(),
         Call::Log {
             log,
