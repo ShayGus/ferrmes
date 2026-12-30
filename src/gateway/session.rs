@@ -2204,8 +2204,8 @@ impl Session {
         let home = &self.about.gateway.shown_home;
         if saved.has_the_answer() {
             format!(
-                "The disk holding {home} is full, so Hermes could not record how this turn ended. The reply is in \
-                 the session history; Hermes will record the rest once some disk space is free."
+                "The disk holding {home} is full, so ferrmes could not record how this turn ended. The reply is in \
+                 the session history; ferrmes will record the rest once some disk space is free."
             )
         } else {
             format!(

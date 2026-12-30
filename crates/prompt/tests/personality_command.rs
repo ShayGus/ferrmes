@@ -16,6 +16,10 @@ use ferrmes_yaml::{Yaml, safe_load};
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
+}
+
 #[test]
 fn the_answers_to_personality_are_those_of_hermes() {
     let file: Value =
@@ -36,7 +40,11 @@ fn the_answers_to_personality_are_those_of_hermes() {
 
         let lines = hermes["text"].as_array().unwrap();
         let lines: Vec<&str> = lines.iter().map(|line| line.as_str().unwrap()).collect();
-        assert_eq!(answer.text, lines.join("\n"), "{name}");
+        assert_eq!(
+            answer.text,
+            brand_oracle::apply_str(&lines.join("\n")),
+            "{name}"
+        );
         let is_changed = number_of(&path) != before;
         let text = is_changed.then(|| fs::read_to_string(&path).unwrap());
         let wanted = hermes["config"].as_str();

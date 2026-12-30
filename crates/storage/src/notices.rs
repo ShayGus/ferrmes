@@ -15,9 +15,6 @@ use crate::{
     options::profile_option,
 };
 
-/// Recovery guide URL (removed per `ferrmes-mma.48`; kept empty for API compatibility).
-pub const RECOVERY_GUIDE: &str = "";
-
 const CONSEQUENCE: &str = "Sessions will not be saved until this is fixed.";
 /// A network drive cannot have the write-ahead log of `SQLite`, and these are its errors.
 const NETWORK_DRIVE: [&str; 3] = ["locking protocol", "not authorized", "disk i/o error"];

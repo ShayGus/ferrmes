@@ -222,7 +222,7 @@ impl Running {
             Err(_) => {
                 println!("[Whatsapp] ⚠ WhatsApp not connected after 30s");
                 println!("[Whatsapp]   Bridge log: {}", name.display());
-                println!("[Whatsapp]   If session expired, re-pair: hermes whatsapp");
+                println!("[Whatsapp]   If session expired, re-pair: ferrmes whatsapp");
             }
         }
         println!("[Whatsapp] Bridge started on port {port}");

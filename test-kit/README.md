@@ -47,7 +47,7 @@ One file: `python3 run_files.py hermes venv-rust/bin/python out.json tests/gatew
 python3 sessions/sessions.py check $PWD/venv-rust/bin/hermes --golden sessions/golden_local_agent
 ```
 
-The system text in a recording names the kind of the computer and its Python tools. These recordings are from Linux in WSL, with `uv` and a `python3` that has no pip. On another kind of computer, record them again with Hermes: `sessions.py record $PWD/venv/bin/hermes -k NAMES --golden FOLDER`.
+The system text in a recording names the kind of the computer and its Python tools. These recordings are from Linux in WSL, with `uv` and a `python3` that has no pip. On another kind of computer, record them again with Hermes: `sessions.py record $PWD/venv/bin/hermes -k NAMES --golden FOLDER`. When `sessions.py check` runs against `ferrmes` or `venv-rust`, it normalizes only `requests[*].system_and_tools.system` lines with `../brand_decisions.json` (decision `ferrmes-mma.48`), leaving tool outputs, logs, saved recordings and plain Hermes runs untouched.
 
 ## What a gateway program must do
 
@@ -631,7 +631,7 @@ test-kit/venv/bin/python -I test-kit/sqlite_oracle.py > "$answers.new" &&
 
 `plugin_install_oracle.py` runs `plugins install` in Hermes and in ferrmes with invented plugins in local Git repositories. The 195 cases are in `crates/plugins/tests/hermes/install_cases.py`. They have questions at a terminal, a Git that is slow or refuses, two installations at once, Ctrl-C in the download, a gateway that answers, and programs that stop in the middle.
 
-An answer has the exit code, the whole output, and each file, link and permission in `plugins`, with `config.yaml`, `.env`, the lines of `agent.log` and `errors.log`, and an unfinished installation. The answers of Hermes are in `install-answers.json` beside the cases. `cargo test --test cli_plugin_install` compares ferrmes with them, and needs no Hermes and no network. A case names each text that differs, with its reason. One case has an answer of Hermes, but ferrmes refuses it for now: a name from the catalog. The installation of a plugin with packages is in [the next part](#answers-for-the-packages-of-a-plugin).
+An answer has the exit code, the whole output, and each file, link and permission in `plugins`, with `config.yaml`, `.env`, the lines of `agent.log` and `errors.log`, and an unfinished installation. The answers of Hermes are in `install-answers.json` beside the cases. `cargo test --test cli_plugin_install` compares ferrmes with them, and needs no Hermes and no network. `plugin_install_oracle.py` applies approved user-facing brand replacements from `brand_decisions.json` when comparing ferrmes output, while keeping `install-answers.json` and log lines unchanged. A case names each text that differs, with its reason. One case has an answer of Hermes, but ferrmes refuses it for now: a name from the catalog. The installation of a plugin with packages is in [the next part](#answers-for-the-packages-of-a-plugin).
 
 To record Hermes again, get its tools once. Only `prepare` uses the network. The tools stay in the folder of `HERMES_RUNTIME_DIR`.
 

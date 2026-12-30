@@ -623,7 +623,15 @@ fn compare(kind: &str, run: &impl AsyncFn(&Value) -> Outcome<Value>) -> Outcome 
         found["log"] = without_times(&lines)?.into();
         let expected = &case["expected"];
         for (part, expected) in expected.as_object().ok_or("no answer of Hermes")? {
-            let (found, expected) = (found[part].to_string(), expected.to_string());
+            let expected = if part == "log" {
+                expected.to_string().replace(
+                    "contain a Hermes context-compression artifact. Recover the exact content from its durabl",
+                    "contain a ferrmes context-compression artifact. Recover the exact content from its durab",
+                )
+            } else {
+                brand_oracle::apply_json(expected.clone()).to_string()
+            };
+            let found = found[part].to_string();
             if found != expected {
                 let about = text(&case["about"]);
                 wrong.push(format!(
@@ -634,6 +642,10 @@ fn compare(kind: &str, run: &impl AsyncFn(&Value) -> Outcome<Value>) -> Outcome 
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     Ok(())
+}
+
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
 }
 
 #[test]

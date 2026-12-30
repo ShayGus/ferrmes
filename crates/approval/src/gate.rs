@@ -1148,7 +1148,7 @@ fn active_unattended_contexts(
             contexts.push(UnattendedContext {
                 name: "single_query",
                 cfg_key: "single_query_mode",
-                clause: "this single-query run (-q) was started by a Hermes turn, not by a user present to approve it".to_owned(),
+                clause: "this single-query run (-q) was started by a ferrmes turn, not by a user present to approve it".to_owned(),
                 scope: "in single-query mode",
                 mode: config.single_query_mode,
                 person_asked: false,

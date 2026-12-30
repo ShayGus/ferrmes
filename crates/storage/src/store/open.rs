@@ -7,7 +7,7 @@ use tracing::{debug, error};
 
 use crate::{
     StoreError, StoreOptions,
-    error::{LOG_LOST, is_schema_damage, sqlite_message},
+    error::{LOG_LOST_LOG, is_schema_damage, sqlite_message},
     files::{
         folder, folder_of,
         header::NoDatabase,
@@ -116,13 +116,18 @@ fn move_invalid(path: &Path, held: Option<&FileLock>) -> Result<(), StoreError> 
         || "left in place (it could not be moved aside)".to_owned(),
         |new_path| format!("moved aside to {}", show_path(new_path)),
     );
-    let message = format!(
+    let target_shown = show_path(new_path.as_deref().unwrap_or(path));
+    let log_message = format!(
         "state.db was empty or damaged ({size} bytes) and has been {place}; Hermes started with a fresh, empty session \
-         database. To bring old sessions back, run `hermes sessions recover --source {} --inspect-only`, or restore a \
+         database. To bring old sessions back, run `hermes sessions recover --source {target_shown} --inspect-only`, or restore a \
          snapshot with `/snapshot list` then `/snapshot restore <id>` (terminal `hermes` chat only).",
-        show_path(new_path.as_deref().unwrap_or(path)),
     );
-    error!(target: LOG, "{message}");
+    let message = format!(
+        "state.db was empty or damaged ({size} bytes) and has been {place}; ferrmes started with a fresh, empty session \
+         database. To bring old sessions back, run `ferrmes sessions recover --source {target_shown} --inspect-only`, or restore a \
+         snapshot with `/snapshot list` then `/snapshot restore <id>` (terminal `hermes` chat only).",
+    );
+    error!(target: LOG, "{log_message}");
     last_open_error::set(message.clone());
     if new_path.is_none() && NoDatabase::at(path).is_some() {
         return Err(StoreError::NoDatabase(message));
@@ -157,7 +162,7 @@ impl Opened {
 
     fn try_once(path: &Path, options: &StoreOptions) -> Result<Self, StoreError> {
         if uses_deleted_log(path) {
-            error!(target: LOG, "{LOG_LOST}");
+            error!(target: LOG, "{LOG_LOST_LOG}");
             return Err(StoreError::LogLost);
         }
         make_private(path)?;

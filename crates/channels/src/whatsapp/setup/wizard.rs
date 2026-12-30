@@ -188,7 +188,7 @@ pub(super) fn instructions(mode: Mode) {
 
 pub(super) fn success(mode: Mode) {
     println!(
-        "✓ WhatsApp paired successfully!\n\n  Next steps:\n    1. Start the gateway:  hermes gateway"
+        "✓ WhatsApp paired successfully!\n\n  Next steps:\n    1. Start the gateway:  ferrmes gateway run"
     );
     if mode == Mode::Bot {
         println!(

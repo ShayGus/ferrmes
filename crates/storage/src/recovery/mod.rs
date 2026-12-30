@@ -459,7 +459,7 @@ mod tests {
             .unwrap_err()
             .to_string();
         for words in [
-            "Stop every Hermes process",
+            "Stop every ferrmes process",
             "CLI session",
             "fresh shell",
             "snapshot",

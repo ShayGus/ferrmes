@@ -9,7 +9,7 @@ use super::LOG;
 use crate::{Gateway, Platform};
 
 const THRESHOLD: usize = 5;
-const HINT: &str = "Re-pair from the dashboard or run `hermes whatsapp`.";
+const HINT: &str = "Re-pair from the dashboard or run `ferrmes whatsapp`.";
 
 #[derive(Default)]
 pub(super) struct Health {

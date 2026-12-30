@@ -195,7 +195,7 @@ fn take_turn(home: &Path) -> Result<File, StoreError> {
         let is_late = start.elapsed() >= WAIT_FOR_TURN;
         if is_late || !matches!(error, TryLockError::WouldBlock) {
             return Err(StoreError::Backup(
-                "another Hermes backup is already running".to_owned(),
+                "another ferrmes backup is already running".to_owned(),
             ));
         }
         thread::sleep(PAUSE);

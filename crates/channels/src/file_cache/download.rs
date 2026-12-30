@@ -19,7 +19,7 @@ use std::{path::PathBuf, time::Duration};
 use tokio::{task::spawn_blocking, time::sleep};
 use tracing::debug;
 
-const AGENT: &str = "Mozilla/5.0 (compatible; HermesAgent/1.0)";
+const AGENT: &str = "Mozilla/5.0 (compatible; ferrmes/1.0)";
 const REDIRECTS: u32 = 20;
 
 struct Failure {

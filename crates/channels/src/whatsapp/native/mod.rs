@@ -566,7 +566,7 @@ pub(super) fn exited() -> ConnectError {
 pub(super) fn passkey_required() -> ConnectError {
     fatal(
         "whatsapp_passkey_required",
-        "WhatsApp requires passkey verification. Run `hermes whatsapp --passkey-browser EXECUTABLE` in a local interactive terminal, then restart the gateway.",
+        "WhatsApp requires passkey verification. Run `ferrmes whatsapp --passkey-browser EXECUTABLE` in a local interactive terminal, then restart the gateway.",
         false,
     )
 }

@@ -151,7 +151,7 @@ impl std::error::Error for GatewayError {
 enum Problem {
     #[error(transparent)]
     Home(#[from] HomeError),
-    #[error("cannot finish checking the Hermes home")]
+    #[error("cannot finish checking the ferrmes home")]
     HomeTask(#[source] tokio::task::JoinError),
     #[error("cannot finish reading administrator watchdog settings")]
     WatchdogConfigTask(#[source] tokio::task::JoinError),

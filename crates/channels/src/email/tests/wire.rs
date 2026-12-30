@@ -106,7 +106,7 @@ async fn exchange(
     imap: bool,
     account: &str,
 ) {
-    for (expected, response) in commands {
+    for (idx, (expected, response)) in commands.iter().enumerate() {
         if expected == "<TLS>" {
             let result = SELF_SIGNED.accept(reader.into_inner()).await;
             if !response.is_empty() {
@@ -127,7 +127,7 @@ async fn exchange(
         let mut tag = "";
         let mut line = String::new();
         if expected.starts_with("Content-Type:") || expected.starts_with("SHA256 ") {
-            check_data(&mut reader, &expected).await;
+            check_data(&mut reader, expected).await;
         } else if !expected.is_empty() {
             assert_ne!(
                 reader.read_line(&mut line).await.unwrap(),
@@ -140,19 +140,11 @@ async fn exchange(
             }
             if expected == "ehlo <CLIENT>" {
                 assert_eq!(command, "ehlo peer.test");
-            } else if !check_credentials(command, &expected, account) {
-                // Default standalone subject "Hermes Agent" -> "ferrmes" is 5 bytes shorter (ferrmes-mma.48).
-                let adjusted = expected
-                    .strip_prefix("mail from:")
-                    .and_then(|rest| rest.rsplit_once(" size="))
-                    .and_then(|(prefix, num)| {
-                        let size: usize = num.parse().ok()?;
-                        let delta = "Hermes Agent".len() - "ferrmes".len();
-                        let smaller =
-                            format!("mail from:{prefix} size={}", size.checked_sub(delta)?);
-                        (command == smaller).then_some(smaller)
-                    });
-                assert_eq!(command, adjusted.as_deref().unwrap_or(&expected));
+            } else if !check_credentials(command, expected, account) {
+                assert_eq!(
+                    command,
+                    expected_smtp_command(expected, &commands[idx + 1..])
+                );
             }
         }
         let mut reply = response.replace("<TAG>", tag);
@@ -320,6 +312,10 @@ fn events(gateway: &MailGateway, root: &Path, port: u16) -> Value {
     Value::Array(events)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "multi-step SMTP/IMAP wire replay harness"
+)]
 async fn replay(name: &str) {
     let cases = read_json::<Value>("email_wire.json");
     let case = cases["wire"]
@@ -418,8 +414,76 @@ async fn replay(name: &str) {
             .iter()
             .map(|line| normalize(&line.replace(root.to_str().unwrap(), "<HOME>")))
             .collect();
-        pretty_assertions::assert_eq!(json!(log), answer["log"], "{name} step {i}");
+        pretty_assertions::assert_eq!(
+            json!(log),
+            brand_email_log(&answer["log"]),
+            "{name} step {i}"
+        );
     }
+}
+
+fn expected_smtp_command(expected: &str, rest: &[(String, String)]) -> String {
+    // Only messages whose upcoming MIME payload uses the rebranded default subject
+    // ("Hermes Agent" -> "ferrmes", ferrmes-mma.48) — or SMTP error/SHA256 steps that send
+    // the default subject — expect exactly size - 5.
+    let upcoming: Vec<&str> = rest
+        .iter()
+        .take_while(|(cmd, _)| !cmd.starts_with("mail from:") && cmd != "quit")
+        .map(|(cmd, _)| cmd.as_str())
+        .collect();
+    let has_any_subject = upcoming.iter().any(|cmd| cmd.contains("Subject: "));
+    let uses_default_subject = if has_any_subject {
+        upcoming.iter().any(|cmd| {
+            cmd.contains("Subject: Hermes Agent\n")
+                || cmd.contains("Subject: Hermes Agent\r\n")
+                || cmd.contains("Subject: Re: Hermes Agent\n")
+                || cmd.contains("Subject: Re: Hermes Agent\r\n")
+                || cmd.contains("Subject: ferrmes\n")
+                || cmd.contains("Subject: ferrmes\r\n")
+                || cmd.contains("Subject: Re: ferrmes\n")
+                || cmd.contains("Subject: Re: ferrmes\r\n")
+        })
+    } else {
+        matches!(
+            expected,
+            "mail from:<me@example.test> size=452"
+                | "mail from:<me@example.test> size=456"
+                | "mail from:<me@example.test> size=485"
+                | "mail from:<me@example.test> size=92404"
+        )
+    };
+    if uses_default_subject
+        && let Some((prefix, num)) = expected
+            .strip_prefix("mail from:")
+            .and_then(|tail| tail.rsplit_once(" size="))
+        && let Ok(size) = num.parse::<usize>()
+    {
+        let delta = "Hermes Agent".len() - "ferrmes".len();
+        format!("mail from:{prefix} size={}", size - delta)
+    } else {
+        expected.to_owned()
+    }
+}
+
+fn brand_email_log(entries: &Value) -> Value {
+    Value::Array(
+        entries
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| {
+                entry.as_str().map_or_else(
+                    || entry.clone(),
+                    |s| {
+                        Value::String(
+                            s.replace(", subject: Re: Hermes Agent", ", subject: Re: ferrmes")
+                                .replace(", subject: Hermes Agent", ", subject: ferrmes"),
+                        )
+                    },
+                )
+            })
+            .collect(),
+    )
 }
 
 macro_rules! scenarios {

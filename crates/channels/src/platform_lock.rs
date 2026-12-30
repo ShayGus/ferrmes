@@ -356,7 +356,7 @@ impl Resource {
         fatal(
             "lock_dir_unusable",
             format!(
-                "{} lock cannot be taken: the gateway lock directory {dir} is not usable by this user (likely created by an elevated Hermes). To repair, run: sudo chown -R \"$(id -un)\" \"{dir}\"; the gateway retries on its own.",
+                "{} lock cannot be taken: the gateway lock directory {dir} is not usable by this user (likely created by an elevated ferrmes). To repair, run: sudo chown -R \"$(id -un)\" \"{dir}\"; the gateway retries on its own.",
                 self.description
             ),
         )

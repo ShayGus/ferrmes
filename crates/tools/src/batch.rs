@@ -69,7 +69,7 @@ const UNTRUSTED_WRAP_MIN_CHARS: usize = 32;
 
 const ELISION_SCAN_MIN_CHARS: usize = 1_000;
 const ELISION_SCAN_MAX_CHARS: usize = 65_536;
-const UPSTREAM_ELISION_NOTICE: &str = "\n[hermes note: this result contains provider-side elision \
+const UPSTREAM_ELISION_NOTICE: &str = "\n[ferrmes note: this result contains provider-side elision \
     markers (e.g. \"...N more items\" / has_more:true). The data shown is INCOMPLETE — page/fetch \
     the remainder before treating any enumeration as complete.]";
 
@@ -502,7 +502,7 @@ pub fn pruned_arguments_block(tool_name: &str, args: &Value) -> Option<Map<Strin
     }
     let clean_prefix = COMPRESSION_MARKER_PREFIX.trim_matches(['⟪', ':']);
     let msg = format!(
-        "Tool was not executed because effect-capable arguments contain a Hermes \
+        "Tool was not executed because effect-capable arguments contain a ferrmes \
          context-compression artifact. Recover the exact content from its durable source or \
          re-read it, then issue a complete new call; do not retry these arguments. To remove a \
          marker that already landed in a file, match it by its {clean_prefix} prefix (e.g. a \

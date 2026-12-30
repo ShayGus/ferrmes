@@ -19,6 +19,12 @@ pub const RUNTIME_ENVIRONMENT_HEADING: &str = "# ferrmes runtime environment";
 /// Renderer-owned closing marker ending the runtime environment block.
 pub const RUNTIME_ENVIRONMENT_END: &str = "<!-- End ferrmes runtime environment -->";
 
+/// Legacy Hermes v1.0.8 runtime block opening delimiter, accepted when reading saved prompts.
+pub const LEGACY_RUNTIME_ENVIRONMENT_HEADING: &str = "# Hermes runtime environment";
+
+/// Legacy Hermes v1.0.8 runtime block closing marker, accepted when reading saved prompts.
+pub const LEGACY_RUNTIME_ENVIRONMENT_END: &str = "<!-- End Hermes runtime environment -->";
+
 /// WSL path translation hint (`agent/prompt_builder.py::WSL_ENVIRONMENT_HINT`).
 pub const WSL_ENVIRONMENT_HINT: &str = concat!(
     "You are running inside WSL (Windows Subsystem for Linux). The Windows host filesystem is mounted under /mnt/ — ",

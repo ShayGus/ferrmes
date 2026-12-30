@@ -50,13 +50,13 @@ const BINARY_MAGICS_MAX_LEN: usize = 7;
 const HOST_INTERPRETER_KILL_REJECTION: &str = "Blocked: this command kills every process whose \
     image/name matches the Python interpreter, which is the process hosting this gateway (and \
     this command). Stop only the process you own instead: process(action=\"kill\", \
-    session_id=\"proc_…\") for a background job Hermes started, or kill/taskkill by its explicit \
+    session_id=\"proc_…\") for a background job ferrmes started, or kill/taskkill by its explicit \
     PID.";
 
 const LAUNCHCTL_SUBMIT_REJECTION: &str = "Blocked: launchctl submit/bootstrap is restricted \
     inside a supervised gateway regardless of the job label, to prevent indirect gateway restart \
     loops. This guard does not inspect the job's KeepAlive settings or determine whether it is \
-    independent of Hermes. Perform authorized LaunchAgent maintenance from a separate shell \
+    independent of ferrmes. Perform authorized LaunchAgent maintenance from a separate shell \
     outside the gateway, not by switching launchctl verbs to bypass this rejection.";
 
 const DEFAULT_LIFECYCLE_REJECTION: &str = "Blocked: command or referenced script cannot restart, \

@@ -664,7 +664,7 @@ impl LlmError {
         let (is_timeout, was_connected) = (error.is_timeout(), !error.is_connect());
         Self::Unanswered {
             reason: if NO_NETWORK.iter().any(|words| causes.contains(words)) {
-                "Hermes can't reach the model provider. You may be offline. Check your internet connection and \
+                "ferrmes can't reach the model provider. You may be offline. Check your internet connection and \
                  try again."
             } else if is_timeout && was_connected {
                 Break::Silent.text()

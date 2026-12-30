@@ -9,7 +9,10 @@ use std::path::Path;
 
 use crate::{
     coding_context::persisted_workspace_block,
-    environment::{RUNTIME_ENVIRONMENT_END, RUNTIME_ENVIRONMENT_HEADING},
+    environment::{
+        LEGACY_RUNTIME_ENVIRONMENT_END, LEGACY_RUNTIME_ENVIRONMENT_HEADING,
+        RUNTIME_ENVIRONMENT_END, RUNTIME_ENVIRONMENT_HEADING,
+    },
     guidance::{PlatformHintContext, resolve_full_platform_hint},
     system_prompt::{PromptBuildInput, build_system_prompt},
 };
@@ -25,18 +28,27 @@ const SURFACE_NAME_END: &str = " — any earlier interface guidance";
 /// runtime boundary delimiters (`agent/surface_switch.py::split_runtime_boundary`).
 #[must_use]
 pub fn split_runtime_boundary(prompt: &str) -> (&str, &str, &str) {
-    if !prompt.ends_with(RUNTIME_ENVIRONMENT_END) {
-        return (prompt, "", "");
+    // Accept both ferrmes and legacy Hermes v1.0.8 runtime boundary delimiters on read so
+    // persisted Hermes sessions continue to detect model/provider/surface changes.
+    for (heading, end) in [
+        (RUNTIME_ENVIRONMENT_HEADING, RUNTIME_ENVIRONMENT_END),
+        (
+            LEGACY_RUNTIME_ENVIRONMENT_HEADING,
+            LEGACY_RUNTIME_ENVIRONMENT_END,
+        ),
+    ] {
+        if !prompt.ends_with(end) {
+            continue;
+        }
+        let marker = format!("\n\n{heading}\n\n");
+        if let Some(pos) = prompt.rfind(&marker) {
+            let identity = &prompt[..pos];
+            let runtime_marker = &prompt[pos..pos + marker.len()];
+            let runtime = &prompt[pos + marker.len()..];
+            return (identity, runtime_marker, runtime);
+        }
     }
-    let marker = format!("\n\n{RUNTIME_ENVIRONMENT_HEADING}\n\n");
-    if let Some(pos) = prompt.rfind(&marker) {
-        let identity = &prompt[..pos];
-        let runtime_marker = &prompt[pos..pos + marker.len()];
-        let runtime = &prompt[pos + marker.len()..];
-        (identity, runtime_marker, runtime)
-    } else {
-        (prompt, "", "")
-    }
+    (prompt, "", "")
 }
 
 /// Extract `Label: value` from the host lines of a persisted prompt (`Current working directory`),

@@ -18,25 +18,12 @@ use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
+}
+
 fn apply_brand_str(text: &str) -> String {
-    #[derive(serde::Deserialize)]
-    struct BrandDecisions {
-        decision: String,
-        replacements: Vec<[String; 2]>,
-    }
-    static DECISIONS: std::sync::LazyLock<BrandDecisions> = std::sync::LazyLock::new(|| {
-        let parsed: BrandDecisions =
-            serde_json::from_str(include_str!("../../../brand_decisions.json")).unwrap();
-        assert_eq!(parsed.decision, "ferrmes-mma.48");
-        parsed
-    });
-    let mut out = text.to_owned();
-    for [from, to] in &DECISIONS.replacements {
-        if out.contains(from.as_str()) {
-            out = out.replace(from.as_str(), to.as_str());
-        }
-    }
-    out
+    brand_oracle::apply_str(text)
 }
 
 #[test]

@@ -25,7 +25,7 @@ pub enum StoreError {
     )]
     NoProfileHome(PathBuf),
     /// Restore cannot prove that the canonical destination epoch will not be reused.
-    #[error("Cannot read the canonical runtime epoch at {}; refusing in-place restore. Use `ferrmes sessions recover --source <snapshot> --output <separate-path>` to salvage transcripts into a separate output.", crate::hermes_format::show_path(.path))]
+    #[error("Cannot read the canonical runtime epoch at {}; refusing in-place restore. Use `hermes sessions recover --source <snapshot> --output <separate-path>` to salvage transcripts into a separate output.", crate::hermes_format::show_path(.path))]
     RestoreEpoch { path: PathBuf, source: Box<Self> },
     #[error("restore_from needs a writable store admin for {}", crate::hermes_format::show_path(.0))]
     ReadOnlyRestore(PathBuf),
@@ -143,6 +143,15 @@ pub(crate) const LOG_LOST: &str = "FATAL: session storage stopped writing becaus
     process on this profile (Desktop app, gateway, dashboard, cron), run `ferrmes doctor` (it names the processes still \
     holding the log), then start ferrmes again. Do not delete the WAL yourself and do not run `ferrmes doctor --fix` \
     while they are running. Detail: the path names a different \
+    (or missing) generation than the one this process holds open; opening or writing through it would mint a second \
+    WAL (split-brain). database.journal_mode: delete is operator containment, not a new default.";
+/// Exact Hermes log line for `hermes_state` log parity (`ferrmes-3fk`).
+pub(crate) const LOG_LOST_LOG: &str = "FATAL: session storage stopped writing because another Hermes process still holds a \
+    deleted state.db-wal or state.db-shm inode (an old copy of the write-ahead log). Nothing is lost: quit every Hermes \
+    process on this profile (Desktop app, gateway, dashboard, cron), run `hermes doctor` (it names the processes still \
+    holding the log), then start Hermes again. Do not delete the WAL yourself and do not run `hermes doctor --fix` \
+    while they are running. Guide: \
+    https://hermes-agent.nousresearch.com/docs/user-guide/session-storage-recovery Detail: the path names a different \
     (or missing) generation than the one this process holds open; opening or writing through it would mint a second \
     WAL (split-brain). database.journal_mode: delete is operator containment, not a new default.";
 const DAMAGED: &str = "FATAL: state.db reported structural corruption (database disk image is malformed outside the FTS \

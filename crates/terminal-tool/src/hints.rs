@@ -299,7 +299,7 @@ fn failed_cd(output: &str) -> Option<String> {
     let line = end.rsplit('\n').next().unwrap_or(end);
     let found = FAILED_CD.get()?.captures(line)?;
     Some(format!(
-        "The command never ran: Hermes could not enter its working directory {} ({}) before running it, so a `cd` inside \
+        "The command never ran: ferrmes could not enter its working directory {} ({}) before running it, so a `cd` inside \
          the command cannot help. Pass `workdir` set to an accessible directory (on each call while this one stays \
          unusable).",
         &found[1], &found[2]

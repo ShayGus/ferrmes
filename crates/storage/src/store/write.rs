@@ -310,13 +310,13 @@ mod tests {
                 folder.path().join(crate::disk_space::RESERVE_NAME).exists(),
                 answer["store"]["reserve_exists"]
             );
-            let expected = crate::testing::apply_brand_str(
-                answer["reserve"]["released_notice"].as_str().unwrap(),
-            )
-            .replace(
-                "<home>",
-                &format!("~/{}", folder.path().file_name().unwrap().to_str().unwrap()),
-            );
+            let expected = answer["reserve"]["released_notice"]
+                .as_str()
+                .unwrap()
+                .replace(
+                    "<home>",
+                    &format!("~/{}", folder.path().file_name().unwrap().to_str().unwrap()),
+                );
             assert_eq!(
                 String::from_utf8_lossy(&output.stderr)
                     .matches(&expected)

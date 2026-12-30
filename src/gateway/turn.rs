@@ -2026,14 +2026,14 @@ fn explain_problem(problem: &LlmError, route: Option<&Route>, tries: u32) -> Str
         }
         Reason::PayloadTooLarge => {
             return format!(
-                "This conversation (including attachments) has grown too large to send to {model}, and Hermes \
+                "This conversation (including attachments) has grown too large to send to {model}, and ferrmes \
                  couldn't shrink it enough automatically. Start a new session with /new (your history is kept), \
                  or try /compress once more."
             );
         }
         Reason::ContextOverflow => {
             return format!(
-                "This conversation has grown too long for {model} to read, and Hermes couldn't shrink it enough \
+                "This conversation has grown too long for {model} to read, and ferrmes couldn't shrink it enough \
                  automatically. Start a new session with /new (your history is kept), or try /compress once more. \
                  Switching to a model with a bigger context window also works."
             );

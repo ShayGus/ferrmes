@@ -279,7 +279,7 @@ fn size(database: &Path) -> Result<u64, String> {
 
 fn hint(database: &Path) -> String {
     format!(
-        "Free disk space, then retry (or recover manually with `hermes sessions recover --source {} --inspect-only` \
+        "Free disk space, then retry (or recover manually with `ferrmes sessions recover --source {} --inspect-only` \
          first).",
         show_path(database)
     )

@@ -192,7 +192,7 @@ fn a_snapshot_does_not_run_beside_another_backup() {
     assert!(matches!(error, StoreError::Backup(_)), "{error:?}");
     assert_eq!(
         error.to_string(),
-        "another Hermes backup is already running"
+        "another ferrmes backup is already running"
     );
     assert!(!home.path().join("state-snapshots").exists());
     drop(turn);

@@ -43,7 +43,7 @@ pub const LEGACY_TOOL_ALIASES: [(&str, &str); 5] = [
 
 /// Exact copy for truncated tool-call arguments when `finish_reason == "length"`.
 pub const TRUNCATED_COPY: &str = "The model's reply was cut off before it finished (it hit its \
-    output length limit), so Hermes didn't run the incomplete action. Nothing was changed. Send \
+    output length limit), so ferrmes didn't run the incomplete action. Nothing was changed. Send \
     `continue`, ask for the work in smaller steps, or raise max_tokens for this model.";
 
 /// Exact copy for truncated tool-call arguments when `finish_reason != "length"`.

@@ -312,9 +312,9 @@ async fn interactive(home: PathBuf, browser: Option<PathBuf>) -> Result<(), Setu
     lease.release().await;
     if !enabled? {
         if fresh {
-            println!("⚠ Pairing may not have completed. Run 'hermes whatsapp' to try again.");
+            println!("⚠ Pairing may not have completed. Run 'ferrmes whatsapp' to try again.");
         } else {
-            println!("Pairing is incomplete. Run 'hermes whatsapp' again and choose to re-pair.");
+            println!("Pairing is incomplete. Run 'ferrmes whatsapp' again and choose to re-pair.");
         }
         return Ok(());
     }
@@ -322,7 +322,7 @@ async fn interactive(home: PathBuf, browser: Option<PathBuf>) -> Result<(), Setu
         wizard::success(mode);
     } else {
         println!(
-            "\n✓ WhatsApp is configured and paired!\n  Start the gateway with: hermes gateway"
+            "\n✓ WhatsApp is configured and paired!\n  Start the gateway with: ferrmes gateway run"
         );
     }
     Ok(())

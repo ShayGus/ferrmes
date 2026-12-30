@@ -371,10 +371,7 @@ mod tests {
                     .unwrap()
             });
             assert!(!restored);
-            assert_eq!(
-                captured,
-                crate::testing::apply_brand_json(logs[name].clone())
-            );
+            assert_eq!(captured, logs[name]);
         }
         let fixture = Connection::open(bad_epoch.with_file_name("seed.db")).unwrap();
         fixture

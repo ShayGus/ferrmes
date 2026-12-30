@@ -300,7 +300,7 @@ fn the_summary_beside_a_picture_is_marked_like_a_text() -> Outcome {
             text_summary: summary.to_owned(),
         };
         let wrapped = wrap_tool_result_output(text(case, "tool")?, output, case["source"].as_str());
-        let expected = filled(&case["expected"]["content"], &[])?;
+        let expected = hermes::brand_oracle::apply_json(filled(&case["expected"]["content"], &[])?);
         assert_eq!(wrapped.to_wire_value()["text_summary"], expected);
         summaries += 1;
     }

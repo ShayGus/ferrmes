@@ -23,41 +23,12 @@ use crate::{
     Platform, Proxies, Recipient, SendResult,
 };
 
-/// Applies exact approved `[hermes, ferrmes]` brand replacements from `brand_decisions.json`
-/// (Beads decision `ferrmes-mma.48`) to a saved Hermes oracle string without modifying the recording.
-pub(crate) fn apply_brand_str(text: &str) -> String {
-    #[derive(serde::Deserialize)]
-    struct BrandDecisions {
-        decision: String,
-        replacements: Vec<[String; 2]>,
-    }
-    static DECISIONS: std::sync::LazyLock<BrandDecisions> = std::sync::LazyLock::new(|| {
-        let parsed: BrandDecisions =
-            serde_json::from_str(include_str!("../../../brand_decisions.json")).unwrap();
-        assert_eq!(parsed.decision, "ferrmes-mma.48");
-        parsed
-    });
-    let mut out = text.to_owned();
-    for [from, to] in &DECISIONS.replacements {
-        if out.contains(from.as_str()) {
-            out = out.replace(from.as_str(), to.as_str());
-        }
-    }
-    out
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
 }
 
-/// Recursively applies [`apply_brand_str`] to all string leaves of a saved Hermes JSON value.
 pub(crate) fn apply_brand_json(value: Value) -> Value {
-    match value {
-        Value::String(s) => Value::String(apply_brand_str(&s)),
-        Value::Array(items) => Value::Array(items.into_iter().map(apply_brand_json).collect()),
-        Value::Object(map) => Value::Object(
-            map.into_iter()
-                .map(|(k, v)| (k, apply_brand_json(v)))
-                .collect(),
-        ),
-        other => other,
-    }
+    brand_oracle::apply_json(value)
 }
 
 /// Reads a file of `hermes/`. `test-kit/channel_oracle.py` says how the answers in it were made.

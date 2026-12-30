@@ -176,7 +176,7 @@ impl WebhookSettings {
                 matches!(s, "log" | "github_comment") || known_platform(s, runtime)
             })
         {
-            warn!(target:LOG,"[webhook] Dynamic route '{name}' skipped: unknown delivery target {}. Run \x60ferrmes webhook list\x60 for a repair command that keeps its settings.",repr(deliver));
+            warn!(target:LOG,"[webhook] Dynamic route '{name}' skipped: unknown delivery target {}. Run \x60hermes webhook list\x60 for a repair command that keeps its settings.",repr(deliver));
             return false;
         }
         if let Err(error) = validate_timers(name, route) {

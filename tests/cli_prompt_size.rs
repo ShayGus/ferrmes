@@ -128,12 +128,12 @@ impl Case {
         let stable_delta = soul_delta + help_delta + steer_delta + platform_delta;
         let volatile_delta: isize = 3;
         let total_delta = stable_delta + volatile_delta;
-        let stdout = adjust_prompt_size_stdout(
+        let stdout = brand_oracle::apply_str(&adjust_prompt_size_stdout(
             &self.answer.stdout,
             stable_delta,
             volatile_delta,
             total_delta,
-        );
+        ));
         Answer {
             code: self.answer.code,
             stdout,

@@ -66,6 +66,10 @@ pub(crate) fn decide(manifest: &Manifest, keys: &HashSet<String>, settings: &Set
 
     if names.iter().any(|name| RELAY.contains(name)) {
         let error = format!(
+            "removed — Relay lifecycle is owned by ferrmes core; configure a standard user or system Relay \
+             plugins.toml, or use {RELAY_SETTING} for an explicit user-file override"
+        );
+        let log_error = format!(
             "removed — Relay lifecycle is owned by Hermes core; configure a standard user or system Relay \
              plugins.toml, or use {RELAY_SETTING} for an explicit user-file override"
         );
@@ -73,7 +77,7 @@ pub(crate) fn decide(manifest: &Manifest, keys: &HashSet<String>, settings: &Set
             Some(&error),
             WARNING,
             "Refusing to load removed Hermes Relay plugin '",
-            &format!("'; {error}"),
+            &format!("'; {log_error}"),
         );
     }
     if is_in(&settings.disabled) {

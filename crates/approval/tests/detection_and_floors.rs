@@ -766,7 +766,7 @@ fn content_rules_osascript_prompt_expansion_and_runtime_protection() {
     );
 }
 
-const INTERPRETER: &str = "the Python interpreter this Hermes runtime is running from";
+const INTERPRETER: &str = "the Python interpreter this ferrmes runtime is running from";
 
 /// Hermes v1.0.8, `_normalize_path`: `os.path.expandvars` puts in each variable, not only `HOME`.
 #[test]

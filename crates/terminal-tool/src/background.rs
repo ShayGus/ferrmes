@@ -27,7 +27,7 @@ const POLLER_HINT: &str = "This looks like a homebrewed CI poller built from `gh
     If you must roll a custom loop with rich structured output, write each tick to a known file (`tee -a \
     $TMPDIR/ci.log`) and rely on `process_manage(action='log')` to read THAT file — do not rely on background-process \
     stdout capture for line-buffered shell loops.";
-const CONVERTED_NOTE: &str = "Ran in the background (the trailing & was converted to background=true; Hermes tracks the \
+const CONVERTED_NOTE: &str = "Ran in the background (the trailing & was converted to background=true; ferrmes tracks the \
     process). Do NOT re-run it. Use process_manage (poll/log/wait/kill, session_id above) to check it.";
 const NO_NOTICES_NOTE: &str = "notify_on_complete / watch_patterns are not available in this session — it cannot receive \
     an async completion after the turn ends (a one-shot runner such as `hermes -z`, a /bg background task, a cron job, \

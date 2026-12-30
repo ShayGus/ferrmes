@@ -8,12 +8,14 @@ use ferrmes::brand::{
     AGENT_NAME, ANSI_ACCENT_256, ANSI_ACCENT_TRUECOLOR, ANSI_PRIMARY_256, ANSI_PRIMARY_TRUECOLOR,
     BANNER_HERO, BANNER_LOGO, ColorMode, DOCTOR_BOX_LINES, EMBLEM, GATEWAY_BOX, GOODBYE,
     HELP_HEADER, PROMPT_SYMBOL, TAGLINE, TOOL_PREFIX, WELCOME, default_skin_json, resolve_skin,
+    resolve_skin_for,
 };
 use ferrmes_prompt::{
-    DEFAULT_SOUL_MD, PromptBuildInput, build_system_prompt, ensure_default_soul_md,
-    is_legacy_template_soul,
+    BUILTIN_PERSONALITIES, DEFAULT_SOUL_MD, PromptBuildInput, build_system_prompt,
+    ensure_default_soul_md, is_legacy_template_soul,
 };
 use ferrmes_storage::Notices;
+use ferrmes_yaml::safe_load;
 use jiff::{civil::date, tz::TimeZone};
 use serde_json::Value;
 
@@ -189,9 +191,47 @@ fn resolve_skin_honors_explicit_user_skin_and_rejects_traversal() {
     assert_eq!(custom["tool_prefix"], "|");
     assert_eq!(custom["customCSS"], "body { color: red; }");
 
+    // User skin without banner_logo/banner_hero inherits ferrmes art instead of Hermes defaults
+    assert_eq!(custom["banner_logo"], BANNER_LOGO);
+    assert_eq!(custom["banner_hero"], BANNER_HERO);
+
+    // Built-in skins keep their palettes while using ferrmes branding
+    for (skin_name, expected_title) in [
+        ("ares", "#C7A96B"),
+        ("mono", "#e6edf3"),
+        ("slate", "#7eb8f6"),
+        ("daylight", "#0F172A"),
+        ("warm-lightmode", "#5C3D11"),
+        ("poseidon", "#A9DFFF"),
+        ("sisyphus", "#F5F5F5"),
+        ("charizard", "#FFD39A"),
+    ] {
+        let cfg = safe_load(&format!("display:\n  skin: {skin_name}\n")).unwrap();
+        let resolved = resolve_skin_for(home, &cfg);
+        assert_eq!(resolved["name"], skin_name);
+        assert_eq!(resolved["colors"]["banner_title"], expected_title);
+        assert_eq!(resolved["banner_logo"], BANNER_LOGO);
+        assert_eq!(resolved["banner_hero"], BANNER_HERO);
+        assert_no_brand_leak(
+            &format!("builtin skin {skin_name}"),
+            &serde_json::to_string(&resolved).unwrap(),
+        );
+    }
+
+    // Unknown skin falls back to default Forged Rust skin
+    let unknown_cfg = safe_load("display:\n  skin: nonexistent-theme\n").unwrap();
+    assert_eq!(resolve_skin_for(home, &unknown_cfg), default_skin_json());
+
     // Path traversal falls back to default Forged Rust skin
     fs::write(home.join("config.yaml"), "display:\n  skin: ../escape\n").unwrap();
     assert_eq!(resolve_skin(home), default_skin_json());
+}
+
+#[test]
+fn builtin_personalities_have_zero_brand_leaks() {
+    for (name, text) in BUILTIN_PERSONALITIES {
+        assert_no_brand_leak(&format!("personality {name}"), text);
+    }
 }
 
 #[test]

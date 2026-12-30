@@ -1200,7 +1200,7 @@ pub fn build_context_files_prompt(
         if project_context_suppressed(cwd, &cwd_path, options) {
             tracing::warn!(
                 target: "agent.prompt_builder",
-                "skipping project-context discovery: working-directory resolution fell back to the ferrmes install tree ({}) — set terminal.cwd to your project directory",
+                "skipping project-context discovery: working-directory resolution fell back to the Hermes install tree ({}) — set terminal.cwd to your project directory",
                 cwd_path.display()
             );
         } else {

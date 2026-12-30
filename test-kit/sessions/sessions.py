@@ -231,26 +231,30 @@ def play(name, hermes, config=""):
             time.sleep(0.5)
 
 
-def _apply_brand_decisions(value):
+def _apply_brand_decisions_to_system_prompts(recording, binary_path):
+    """Apply approved ferrmes-mma.48 brand pairs only to system prompt lines when checking ferrmes."""
+    if Path(binary_path).name != "ferrmes" and "venv-rust" not in str(binary_path):
+        return recording
     path = Path(__file__).resolve().parent.parent.parent / "brand_decisions.json"
     data = json.loads(path.read_text("utf-8"))
     assert data["decision"] == "ferrmes-mma.48"
     replacements = data["replacements"]
 
-    def walk(node):
-        if isinstance(node, str):
-            out = node
-            for hermes, ferrmes in replacements:
-                if hermes in out:
-                    out = out.replace(hermes, ferrmes)
-            return out
-        if isinstance(node, list):
-            return [walk(item) for item in node]
-        if isinstance(node, dict):
-            return {k: walk(v) for k, v in node.items()}
-        return node
+    def rebrand_line(text):
+        out = text
+        for hermes, ferrmes in replacements:
+            if hermes in out:
+                out = out.replace(hermes, ferrmes)
+        return out
 
-    return walk(value)
+    for req in recording.get("requests", ()):
+        sat = req.get("system_and_tools")
+        if isinstance(sat, dict) and isinstance(sat.get("system"), list):
+            sat["system"] = [
+                [rebrand_line(line) for line in block] if isinstance(block, list) else block
+                for block in sat["system"]
+            ]
+    return recording
 
 
 def differences(a, b, limit=40):
@@ -284,7 +288,7 @@ def main():
             want = (
                 play(name, hermes, config)
                 if a.mode == "record"
-                else _apply_brand_decisions(json.loads(gold.read_text()))
+                else _apply_brand_decisions_to_system_prompts(json.loads(gold.read_text()), hermes)
             )
         except (subprocess.TimeoutExpired, OSError) as e:
             return name, [f"{type(e).__name__}: {e}"]

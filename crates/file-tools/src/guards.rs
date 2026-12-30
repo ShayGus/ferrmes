@@ -102,7 +102,7 @@ impl Task<'_> {
             || is_same_file(&candidates[0], &config)
         {
             return refuse(format!(
-                "Refusing to write to Hermes config file: {path}\nAgent cannot modify security-sensitive configuration \
+                "Refusing to write to ferrmes config file: {path}\nAgent cannot modify security-sensitive configuration \
                  with file tools. Change a setting with 'hermes config set <key> <value>' and read it back with 'hermes \
                  config get <key>'; 'hermes config path' prints where the file is."
             ));

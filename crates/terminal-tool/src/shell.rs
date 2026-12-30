@@ -57,7 +57,7 @@ const QUIET: Timespec = Timespec {
     tv_nsec: 100_000_000,
 };
 
-const NO_SHELL: &str = "No shell found. Hermes needs bash (Git for Windows on Windows). \
+const NO_SHELL: &str = "No shell found. ferrmes needs bash (Git for Windows on Windows). \
      Run `hermes pm install` or reinstall the bundle.";
 
 static EXPORTED_NAME: LazyLock<Option<Regex>> = LazyLock::new(|| {

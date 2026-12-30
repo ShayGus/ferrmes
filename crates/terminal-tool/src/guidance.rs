@@ -109,7 +109,7 @@ const VITE_LAUNCHERS: [&str; 10] = [
 ];
 
 const WRAPPER_ADVICE: &str = "Foreground command uses shell-level background wrappers (nohup/disown/setsid). \
-    Re-send WITHOUT the wrapper as terminal(command=\"<cmd>\", background=true, notify_on_complete=true) so Hermes \
+    Re-send WITHOUT the wrapper as terminal(command=\"<cmd>\", background=true, notify_on_complete=true) so ferrmes \
     tracks the process, then run readiness checks and tests in separate commands.";
 const SIGN_ADVICE: &str = "Foreground command uses '&' backgrounding. Re-send WITHOUT the '&' as \
     terminal(command=\"<cmd>\", background=true) — add notify_on_complete=true for bounded jobs — then run health \

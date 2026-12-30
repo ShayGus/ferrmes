@@ -1057,12 +1057,10 @@ async fn compare(is_wanted: impl Fn(&str) -> bool) {
                             if file.get("label").and_then(Value::as_str) == Some("SOUL.md")
                                 && file.get("chars").and_then(Value::as_u64) == Some(663)
                             {
-                                file["chars"] =
-                                    Value::from(ferrmes_prompt::DEFAULT_SOUL_MD.chars().count());
-                                file["est_tokens"] =
-                                    Value::from(ferrmes_prompt::estimate_tokens_rough(
-                                        ferrmes_prompt::DEFAULT_SOUL_MD,
-                                    ));
+                                // Independent character count (663 - 29 = 634) and token estimate (160)
+                                // for the ferrmes default SOUL.md (ferrmes-mma.48).
+                                file["chars"] = Value::from(634);
+                                file["est_tokens"] = Value::from(160);
                             }
                         }
                     }

@@ -169,9 +169,9 @@ pub(crate) enum HomeError {
         "ferrmes can use only the default profile today, not `{0}` (from --profile or `hermes profile use`)"
     )]
     NamedProfile(String),
-    #[error("cannot use the Hermes home {path}", path = .path.display())]
+    #[error("cannot use the ferrmes home {path}", path = .path.display())]
     Unusable { path: PathBuf, source: io::Error },
-    #[error("the path of the Hermes home {path} is not Unicode text", path = .0.display())]
+    #[error("the path of the ferrmes home {path} is not Unicode text", path = .0.display())]
     NotUnicode(PathBuf),
 }
 

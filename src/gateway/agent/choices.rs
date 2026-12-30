@@ -14,7 +14,7 @@ use crate::gateway::{disk, live_settings::is_ignored, plugins::live_settings, pr
 const LIST: &str = "command_allowlist";
 /// `_config_version` of Hermes v1.0.8.
 const CONFIG_VERSION: u32 = 60;
-const IGNORED: &str = "config.yaml is ignored in this run (--ignore-user-config, --safe-mode): start Hermes without it \
+const IGNORED: &str = "config.yaml is ignored in this run (--ignore-user-config, --safe-mode): start ferrmes without it \
     to change settings";
 
 /// Saves the word after `/approvals`. With a home that a package manager owns, nothing changes.

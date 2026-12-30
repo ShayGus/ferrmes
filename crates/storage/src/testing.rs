@@ -23,72 +23,22 @@ use crate::{
     repair,
 };
 
-/// Applies exact approved `[hermes, ferrmes]` brand replacements from `brand_decisions.json`
-/// (Beads decision `ferrmes-mma.48`) to a saved Hermes oracle string without modifying the recording.
+mod brand_oracle {
+    include!("../../../tests/common/mod.rs");
+}
+
 pub(crate) fn apply_brand_str(text: &str) -> String {
-    #[derive(serde::Deserialize)]
-    struct BrandDecisions {
-        decision: String,
-        replacements: Vec<[String; 2]>,
-    }
-    static DECISIONS: std::sync::LazyLock<BrandDecisions> = std::sync::LazyLock::new(|| {
-        let parsed: BrandDecisions =
-            serde_json::from_str(include_str!("../../../brand_decisions.json")).unwrap();
-        assert_eq!(parsed.decision, "ferrmes-mma.48");
-        parsed
-    });
-    let mut out = text.to_owned();
-    for [from, to] in &DECISIONS.replacements {
-        if out.contains(from.as_str()) {
-            out = out.replace(from.as_str(), to.as_str());
-        }
-    }
-    out
+    brand_oracle::apply_str(text)
 }
 
-/// Recursively applies [`apply_brand_str`] to all string leaves of a saved Hermes JSON value.
 pub(crate) fn apply_brand_json(value: Value) -> Value {
-    match value {
-        Value::String(s) => Value::String(apply_brand_str(&s)),
-        Value::Array(items) => Value::Array(items.into_iter().map(apply_brand_json).collect()),
-        Value::Object(map) => Value::Object(
-            map.into_iter()
-                .map(|(k, v)| (k, apply_brand_json(v)))
-                .collect(),
-        ),
-        other => other,
-    }
+    brand_oracle::apply_json(value)
 }
 
-/// Applies [`apply_brand_str`] only to `StoreError::LogLost` / `StoreError::Damaged` error lines
-/// inside `file_cases` answers while leaving `hermes_state` log lines untouched per `ferrmes-3fk`.
-pub(crate) fn apply_brand_file_case(mut value: Value) -> Value {
-    let apply_error_only = |s: &str| {
-        if s.contains("FATAL: session storage stopped writing")
-            || s.contains("FATAL: state.db reported structural corruption")
-            || s.contains("another Hermes process held the state.db write lock")
-        {
-            apply_brand_str(s)
-        } else {
-            s.to_owned()
-        }
-    };
-    if let Some(results) = value.get_mut("results").and_then(Value::as_array_mut) {
-        for item in results {
-            if let Some(text) = item.get("text").and_then(Value::as_str) {
-                let updated = apply_error_only(text);
-                item["text"] = Value::String(updated);
-            }
-        }
-    }
-    if let Some(logs) = value.get_mut("log").and_then(Value::as_array_mut) {
-        for entry in logs {
-            if let Some(text) = entry.as_str() {
-                *entry = Value::String(apply_error_only(text));
-            }
-        }
-    }
-    value
+/// Applies approved `ferrmes-mma.48` brand replacements to non-log fields of `file_cases` answers
+/// while leaving `log` lines untouched per `ferrmes-3fk`.
+pub(crate) fn apply_brand_file_case(value: Value) -> Value {
+    brand_oracle::apply_json(value)
 }
 
 /// The saved answers of Hermes for these cases, in the same order. They come from Linux, and those that are different on

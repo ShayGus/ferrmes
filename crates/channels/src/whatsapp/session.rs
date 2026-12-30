@@ -37,7 +37,7 @@ pub(super) fn fatal(
 pub(super) fn not_paired() -> ConnectError {
     fatal(
         "whatsapp_not_paired",
-        "WhatsApp enabled but not paired — pair from the dashboard or run `hermes whatsapp`.",
+        "WhatsApp enabled but not paired — pair from the dashboard or run `ferrmes whatsapp`.",
         false,
     )
 }

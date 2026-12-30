@@ -644,7 +644,7 @@ impl Loader {
         if is_full {
             return self.too_late(&format!(
                 "not loaded: {MOST_ABANDONED} abandoned plugin loader thread(s) are still running \
-                 (plugins.load_timeout_seconds); restart Hermes to retry"
+                 (plugins.load_timeout_seconds); restart ferrmes to retry"
             ));
         }
 

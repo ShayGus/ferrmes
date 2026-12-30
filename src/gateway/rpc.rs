@@ -720,7 +720,7 @@ impl Client {
             "gateway.ping" => Ok(to_raw_value(&json!({"ok": true}))?),
             "runtime.describe" => {
                 let NoParams {} = request.params(&[])?;
-                self.describe()
+                self.describe().await
             }
             "session.create" => self.create(request).await?.watch(&self.outbox).await,
             "session.resume" => {
@@ -922,8 +922,15 @@ impl Client {
         Ok(full.await?.map_or(id, |full| full.to_string().into()))
     }
 
-    fn describe(&self) -> Answer {
+    async fn describe(&self) -> Answer {
         let identity = &self.gateway.identity;
+        let home = identity.home.clone();
+        let skin = tokio::task::spawn_blocking(move || {
+            let effective = super::plugins::live_settings().all(&home);
+            crate::brand::resolve_skin_for(&home, &effective)
+        })
+        .await
+        .unwrap_or_else(|_| crate::brand::default_skin_json());
         Ok(to_raw_value(&json!({
             "instance_id": identity.instance_id,
             "profile_id": identity.profile_id,
@@ -933,7 +940,7 @@ impl Client {
                 "sources": [Source::Cli, Source::Oneshot],
                 "parameters": CREATE_PARAMETERS,
             },
-            "skin": crate::brand::resolve_skin(&identity.home),
+            "skin": skin,
         }))?)
     }
 

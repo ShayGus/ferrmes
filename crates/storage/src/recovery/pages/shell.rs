@@ -66,7 +66,7 @@ pub(super) fn find(watch: &Watch<'_>) -> Result<Result<PathBuf, NoShell>, Recove
                 show_path(&shell)
             );
             Ok(Err(NoShell::Unsafe(format!(
-                "reports version {version}, which has salvage against a Hermes database with the WAL-reset bug \
+                "reports version {version}, which has salvage against a ferrmes database with the WAL-reset bug \
                  (https://sqlite.org/wal.html#walresetbug, fixed in 3.51.3+ / backports 3.50.7 / 3.44.6; the vulnerable \
                  fresh-opener can unlink a live WAL/SHM pair and split the database into two generations, losing \
                  acknowledged writes — #100368). Install a fixed sqlite3 CLI (3.51.3+, e.g. `brew install sqlite` or the \
