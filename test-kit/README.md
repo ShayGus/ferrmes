@@ -276,6 +276,14 @@ test-kit/venv/bin/python test-kit/thoughts_oracle.py test-kit/hermes "$FILE" > "
   mv "$FILE".tmp "$FILE"
 ```
 
+`message_pairs_oracle.py` asks Hermes what a saved chat with calls without results, or results without calls, becomes before the model gets it. The cases and the answers are in `tests/gateway/hermes/message_pairs.json`, and a test in `src/gateway/turn.rs` reads them:
+
+```sh
+FILE=tests/gateway/hermes/message_pairs.json
+test-kit/venv/bin/python test-kit/message_pairs_oracle.py test-kit/hermes "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
 ## Answers for the disk reserve and startup watchdog
 
 Run `test-kit/venv/bin/python test-kit/disk_watchdog_oracle.py test-kit/hermes` from the root of the repository. Compare its output with `tests/gateway/hermes/disk-watchdog.json`. It runs only in temporary homes, caps the pages in a test database to provoke `SQLITE_FULL`, and substitutes an operating system write refusal for a full filesystem. The watchdog record omits live times and process IDs. The Rust tests compare the recorded return values, notices and files without Python. The Linux CLI test uses `cc` to build a write-refusal shim for the tested child process only.
@@ -477,7 +485,7 @@ test-kit/venv/bin/python test-kit/tools_final_answer_oracle.py test-kit/hermes "
 
 `agent_oracle.py` plays whole chats through a real gateway with a scripted model. It prints what the client, the model, `state.db` and the folder of the chat get. The cases are in `tests/gateway/agent/cases.json`, and the answers of Hermes in `answers.json` beside it. The Rust test in `tests/gateway/agent.rs` plays the same steps and compares everything.
 
-A case has these fields. `files` and `config` are the files and the settings at the start, and `create` has more parameters for the new chat. `shows_config` puts `config.yaml` into the answer.
+A case has these fields. `files` and `config` are the files and the settings at the start, and `create` has more parameters for the new chat. `shows_config` puts `config.yaml` into the answer. `shows_queue` puts the messages with the state of their turns into it, as `state.db` has them.
 
 `replies` has one answer of the model for each request:
 
@@ -499,7 +507,10 @@ A case has these fields. `files` and `config` are the files and the settings at 
 | `interrupt` | Stops the turn |
 | `leave`, `come_back` | Closes the connection, and opens a new one |
 | `edit` | Changes a text in `config.yaml` |
-| `restart` | Stops the gateway with this signal and starts it again |
+| `restart` | Stops the gateway with this signal and starts it again. `KILL` stands for a crash: the turn has no end in `state.db` |
+| `waiting` | Asks which turns wait, and remembers the one that a crash cut off |
+| `discard` | Discards this turn. The fields of the step replace those of the request |
+| `close` | Closes the chat with this reason, and waits until it is closed in `state.db` |
 | `resume`, `result`, `call` | Asks for the state of the chat, for the result of the turn, or anything else, and puts the answer into the answers |
 
 To add a case, write it into `cases.json`. Then ask Hermes for the answer to it. The last word is a part of its name, so the other cases do not run. Put what comes back into `answers.json`. Each case takes less than a minute:

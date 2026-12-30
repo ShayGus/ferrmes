@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use super::{
     ids::{AdmissionId, SessionId, SubmissionId},
-    llm::{Message, Role},
+    llm::{AnswerKind, Message, Role},
     reasoning::{Items, Thoughts},
     text::read_json,
     turn::{Added, Life},
@@ -244,10 +244,16 @@ fn message_for_model(body: &Body, details: &MessageDetails) -> Option<Message> {
         }
         Body::System(_) | Body::Other(_) => return None,
     };
-    let thoughts = match body {
-        Body::Assistant(message) => Some(thoughts_in(&message.reasoning)),
-        _ => None,
+    let (thoughts, reason) = match body {
+        Body::Assistant(message) => (
+            Some(thoughts_in(&message.reasoning)),
+            message.finish_reason.as_deref(),
+        ),
+        _ => (None, None),
     };
+    let items = thoughts
+        .as_ref()
+        .map_or(Items::None, |thoughts| thoughts.items);
     let stored = text_of(content);
     let api = details
         .api_content
@@ -264,6 +270,7 @@ fn message_for_model(body: &Body, details: &MessageDetails) -> Option<Message> {
         of_tools,
         is_summary: details.compressed_summary,
         stored: stored.into(),
+        kind: AnswerKind::of(reason, items),
         thoughts: thoughts
             .filter(|thoughts| *thoughts != Thoughts::default())
             .map(Into::into),

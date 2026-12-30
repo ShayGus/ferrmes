@@ -11,7 +11,10 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use tokio::{task::JoinHandle, time::Instant};
 
-use super::Session;
+use super::{
+    Session,
+    lost::{boundary, log_abandoned},
+};
 use crate::gateway::{
     config::Route,
     ids::{SessionId, random_hex},
@@ -22,6 +25,9 @@ use crate::gateway::{
 
 /// The shortest time between two stamps of an activity in the file, as in Hermes.
 const BETWEEN_STAMPS: Duration = Duration::from_secs(60);
+
+/// The reasons of a close that nobody asked for. Hermes: `ORPHAN_REASONS` in `gateway/session_viewer_close.py`.
+const ORPHAN_REASONS: [&str; 2] = ["ws_orphan_reap", "startup_orphan_reap"];
 
 /// When the file got the last stamp of an activity, and the task that wrote it.
 #[derive(Default)]
@@ -61,6 +67,11 @@ impl Close {
         });
         reason.unwrap_or_else(|| record.to_owned())
     }
+
+    /// Whether the clients went away without closing the chat.
+    pub(super) fn is_of_orphan(&self) -> bool {
+        ORPHAN_REASONS.contains(&&*self.reason)
+    }
 }
 
 /// Ends the chats that their last clients closed, and that the gateway before this one could not end. No client may be
@@ -80,15 +91,28 @@ pub(in crate::gateway) async fn finish_old_closes(storage: &Storage) {
     for (chat, record) in closes {
         let id = chat.clone();
         let end = async {
-            let found = storage.read(move |reader| reader.open_local(&id)).await?;
-            let LocalChat::Found { parts, .. } = found else {
+            let read = move |reader: &Reader| {
+                let lost = reader.lost_turns(Some(&id))?;
+                Ok((reader.open_local(&id)?, lost))
+            };
+            let (LocalChat::Found { parts, .. }, lost) = storage.read(read).await? else {
                 return Ok(());
             };
             let Some(newest) = parts.into_iter().next_back() else {
                 return Ok(());
             };
+            let reason = Close::reason_in(&record);
+            // Nobody closed the chat, so the lost turn waits for its person.
+            if !lost.is_empty() && ORPHAN_REASONS.contains(&&*reason) {
+                return Ok(());
+            }
             let work = move |store: &mut Store| {
-                store.end_session(&newest.id, &Close::reason_in(&record))?;
+                for turn in lost {
+                    let (admission, generation) = (&turn.admission, turn.generation);
+                    store.end_lost_turn(&chat, &newest.id, admission, generation, &boundary())?;
+                    log_abandoned(admission, chat.as_str());
+                }
+                store.end_session(&newest.id, &reason)?;
                 store.forget_close(&chat, &record)
             };
             storage.write(work).await
@@ -203,14 +227,15 @@ impl Session {
     }
 
     /// The last client closed the chat for this reason, maybe for the chat `next`. The chat ends now, or after its work.
+    /// Returns whether messages can go on now. The caller then runs [`Session::work`].
     ///
     /// Hermes: `close_viewer_session` in `gateway/session_viewer_close.py`.
-    pub(in crate::gateway) async fn close(&self, reason: &str, next: Option<&SessionId>) {
+    pub(in crate::gateway) async fn close(&self, reason: &str, next: Option<&SessionId>) -> bool {
         let close = Arc::new(Close::new(reason, next));
         {
             let mut state = self.state();
             if !state.watchers.is_empty() {
-                return;
+                return false;
             }
             state.close = Some(Arc::clone(&close));
         }
@@ -229,23 +254,35 @@ impl Session {
             pending.is_some_and(|pending| Arc::ptr_eq(pending, &close))
         };
         if is_closing {
-            self.finish_close().await;
+            self.finish_close().await
         } else {
             self.forget_close(&close).await;
+            false
         }
     }
 
-    /// Ends a chat that its last client closed, if it has no more work and nobody opened it again.
+    /// Ends a chat that its last client closed, if it has no more work and nobody opened it again. A lost turn holds it no
+    /// more: returns whether messages waited for that and can go on now.
     ///
     /// Hermes: `settle_viewer_close` in `gateway/session_viewer_close.py`.
-    pub(super) async fn finish_close(&self) {
+    pub(super) async fn finish_close(&self) -> bool {
+        let (pending, had_lost_turn) = {
+            let state = self.state();
+            (state.close.clone(), state.has_lost_turn())
+        };
+        let Some(pending) = pending else {
+            return false;
+        };
+        if !self.discard_for(&pending).await {
+            return false;
+        }
         let (close, part) = {
             let mut state = self.state();
             if state.has_worker || state.is_claimed || state.has_waiting_message() {
-                return;
+                return had_lost_turn && !state.has_worker;
             }
             let Some(close) = state.close.take() else {
-                return;
+                return false;
             };
             (close, state.part.id.clone())
         };
@@ -263,6 +300,7 @@ impl Session {
         if !self.state().watchers.is_empty() {
             self.open_again(part).await;
         }
+        false
     }
 
     /// A client opened the chat while it ended.

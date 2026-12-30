@@ -305,5 +305,41 @@
      {"text": "I print sk-proj-Synthetic0123456789abcdefABCDEF.", "calls": [["terminal", "{\"command\": \"echo sk-proj-Synthetic0123456789abcdefABCDEF; echo OPENAI_API_KEY=sk-Synthetic0123456789abcdef\"}"]]},
      {"text": null, "calls": [["read_file", "{\"path\": \"k.txt\"}"], ["search_files", "{\"pattern\": \"ghp_\"}"]]},
      {"text": "The key is ghp_Synthetic0123456789abcdefghijklmnopq."}],
-   "do": [{"ask": "go"}, {"until_done": true}, {"result": true}, {"resume": true}]}
+   "do": [{"ask": "go"}, {"until_done": true}, {"result": true}, {"resume": true}]},
+  {"name": "killed while a question is open, a restart, then a discard",
+   "config": {"approvals": {"mode": "manual"}}, "shows_queue": true,
+   "files": {"work/a/x": "1", "work/b/x": "1"},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf a\"}"], ["terminal", "{\"command\": \"echo 2\"}"]]},
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf b\"}"]]},
+     {"text": "end"}],
+   "do": [{"ask": "go"}, {"wait_for": "approval.request"}, {"restart": "KILL"}, {"waiting": true}, {"slash": "approve"}, {"discard": {}}, {"waiting": true}, {"resume": true}, {"ask": "more"}, {"wait_for": "approval.request"}, {"respond": {"choice": "once"}}, {"until_done": true}, {"result": true}, {"resume": true}]},
+  {"name": "killed while a command runs, a restart, and a new line waits for the discard",
+   "shows_queue": true,
+   "replies": [
+     {"text": "I look.", "calls": [["terminal", "{\"command\": \"touch started; sleep 30; touch ended\"}"], ["write_file", "{\"path\": \"n.txt\", \"content\": \"n\\n\"}"]]},
+     {"text": "end"}],
+   "do": [{"ask": "go"}, {"wait_for_file": "started"}, {"restart": "KILL"}, {"ask": "more"}, {"waiting": true}, {"discard": {}}, {"until_done": true}, {"result": true}, {"resume": true}]},
+  {"name": "killed two times, a restart after each, then a discard",
+   "shows_queue": true,
+   "files": {"work/a.txt": "one\n"},
+   "replies": [
+     {"text": null, "calls": [["read_file", "{\"path\": \"a.txt\"}"]]},
+     {"text": null, "calls": [["terminal", "{\"command\": \"touch started; sleep 30\"}"]]},
+     {"text": "end"}],
+   "do": [{"ask": "go"}, {"wait_for_file": "started"}, {"restart": "KILL"}, {"restart": "KILL"}, {"waiting": true}, {"discard": {}}, {"ask": "more"}, {"until_done": true}, {"result": true}]},
+  {"name": "killed while a question is open, a restart, and requests that do not fit or come two times",
+   "config": {"approvals": {"mode": "manual"}}, "shows_queue": true,
+   "files": {"work/a/x": "1"},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf a\"}"]]},
+     {"text": "end"}],
+   "do": [{"ask": "go"}, {"wait_for": "approval.request"}, {"restart": "KILL"}, {"discard": {"execution_generation": 2}}, {"discard": {"execution_generation": true}}, {"discard": {"admission_id": "other"}}, {"call": ["prompt.submit", {"session_id": "CHAT", "text": "go", "input_id": "0"}]}, {"call": ["prompt.submit", {"session_id": "CHAT", "text": "other", "input_id": "0"}]}, {"waiting": true}, {"discard": {}}, {"discard": {}}, {"discard": {"execution_generation": 2}}, {"call": ["prompt.submit", {"session_id": "CHAT", "text": "go", "input_id": "0"}]}, {"waiting": true}, {"ask": "more"}, {"until_done": true}, {"result": true}]},
+  {"name": "killed while a question is open, a restart, and the client closes the chat while a new line waits",
+   "config": {"approvals": {"mode": "manual"}}, "shows_queue": true,
+   "files": {"work/a/x": "1"},
+   "replies": [
+     {"text": "I remove it.", "calls": [["terminal", "{\"command\": \"rm -rf a\"}"]]},
+     {"text": "end"}],
+   "do": [{"ask": "go"}, {"wait_for": "approval.request"}, {"restart": "KILL"}, {"ask": "more"}, {"waiting": true}, {"close": "cli_close"}, {"resume": true}]}
 ]

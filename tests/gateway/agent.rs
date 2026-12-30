@@ -55,6 +55,18 @@ const OF_RESULT: [&str; 15] = [
     "total_tokens",
 ];
 /// The script has the same list.
+const OF_PENDING: [&str; 9] = [
+    "admission_id",
+    "authority_epoch",
+    "execution_generation",
+    "input_id",
+    "outcome",
+    "ref",
+    "sequence",
+    "status",
+    "text",
+];
+/// The script has the same list.
 const TIMES: [&str; 14] = [
     "timestamp",
     "created_at",
@@ -153,6 +165,7 @@ async fn play(case: &Value) -> Value {
         chat: String::new(),
         admission: Value::Null,
         prompt: Value::Null,
+        lost: Value::Null,
         events: Vec::new(),
         answers: Vec::new(),
     };
@@ -169,7 +182,7 @@ async fn play(case: &Value) -> Value {
         "events": player.events,
         "answers": player.answers,
         "requests": without_repeats(&model.requests()),
-        "rows": places.rows(),
+        "rows": places.rows(case.get("shows_queue").is_some()),
         "config": config,
         "files": places.files(),
     });
@@ -271,7 +284,7 @@ impl Places {
         command
     }
 
-    fn rows(&self) -> Value {
+    fn rows(&self, with_queue: bool) -> Value {
         let file = Connection::open(self.home.join("state.db")).unwrap();
         let chat =
             "SELECT message_count, tool_call_count, api_call_count, end_reason FROM sessions";
@@ -282,7 +295,11 @@ impl Places {
                 *value = format!("<{} bytes>", bytes.len()).into();
             }
         }
-        json!({"chat": rows(&file, chat)[0], "messages": messages})
+        let mut found = json!({"chat": rows(&file, chat)[0], "messages": messages});
+        if with_queue {
+            found["queue"] = rows(&file, "SELECT * FROM session_admissions ORDER BY seq").into();
+        }
+        found
     }
 
     /// The files in the folder of the chat.
@@ -315,6 +332,8 @@ struct Player<'a> {
     admission: Value,
     /// The last question of a tool.
     prompt: Value,
+    /// The last turn that a kill ended.
+    lost: Value,
     events: Vec<Value>,
     answers: Vec<Value>,
 }
@@ -363,6 +382,9 @@ impl Player<'_> {
                 json!({"outcome": receipt["outcome"], "result": receipt["result"]})
             }
             "resume" | "come_back" => self.look().await,
+            "waiting" => self.waiting().await,
+            "discard" => self.discard(value).await,
+            "close" => return self.close(value).await,
             "respond" => {
                 let mut request = json!({
                     "session_id": self.chat,
@@ -404,18 +426,56 @@ impl Player<'_> {
                 let next = self.gateway.connect().await;
                 return std::mem::replace(&mut self.client, next).close().await;
             }
-            "restart" => {
-                assert_eq!(value, "INT");
-                self.gateway.send_signal(Signal::INT);
-                self.gateway.wait().await;
-                self.gateway.process = self.places.command().spawn().unwrap();
-                self.gateway.wait_for_the_start().await;
-                self.client = self.gateway.connect().await;
-                self.look().await
-            }
+            "restart" => self.restart(as_str(value)).await,
             other => panic!("unknown step: {other}"),
         };
         self.answers.push(answer);
+    }
+
+    /// Discards the turn that a kill ended. `changes` replace fields of the request.
+    async fn discard(&mut self, changes: &Value) -> Value {
+        let now = self.waiting().await;
+        let pending = now["pending"].as_array().unwrap().iter();
+        for turn in pending.filter(|turn| turn["status"] == "unknown") {
+            self.lost = json!({
+                "session_id": self.chat,
+                "admission_id": turn["admission_id"],
+                "execution_generation": turn["execution_generation"],
+            });
+        }
+        let mut request = self.lost.clone();
+        let changes = changes.as_object().unwrap().clone();
+        request.as_object_mut().unwrap().extend(changes);
+        self.call("prompt.resolve_unknown", request).await
+    }
+
+    async fn close(&mut self, reason: &Value) {
+        let now = self.resume().await;
+        let request = json!({
+            "session_id": self.chat,
+            "subscription_id": now["subscription_id"],
+            "end_reason": reason,
+        });
+        self.call("session.detach", request).await;
+        soon(async {
+            while self.places.rows(false)["chat"]["end_reason"] != *reason {
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await;
+    }
+
+    async fn restart(&mut self, signal: &str) -> Value {
+        self.gateway.send_signal(match signal {
+            "INT" => Signal::INT,
+            "KILL" => Signal::KILL,
+            other => panic!("no signal of a case: {other}"),
+        });
+        self.gateway.wait().await;
+        self.gateway.process = self.places.command().spawn().unwrap();
+        self.gateway.wait_for_the_start().await;
+        self.client = self.gateway.connect().await;
+        self.look().await
     }
 
     /// Sends a request and returns its result, or an object with the error.
@@ -441,6 +501,19 @@ impl Player<'_> {
         let names = ["messages", "prompts", "running", "error"];
         let shown = names.map(|name| (name.to_owned(), now[name].clone()));
         Value::Object(Map::from_iter(shown))
+    }
+
+    /// What waits for its turn, and what a kill left.
+    async fn waiting(&mut self) -> Value {
+        let now = self.resume().await;
+        let pending = now["pending"].as_array().unwrap().iter();
+        let pending: Value = pending
+            .map(|one| {
+                let shown = OF_PENDING.map(|name| (name.to_owned(), one[name].clone()));
+                Value::Object(Map::from_iter(shown))
+            })
+            .collect();
+        json!({"execution_generation": now["execution_generation"], "pending": pending})
     }
 
     async fn wait_for(&mut self, kind: &str) {

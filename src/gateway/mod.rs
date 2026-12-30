@@ -58,7 +58,7 @@ use std::{
 };
 
 use ferrmes_approval::reconcile_prompts_at_boot;
-use ferrmes_storage::{LocalChat, Reader, Store, StoreOptions};
+use ferrmes_storage::{LocalChat, LostTurn, Reader, Store, StoreOptions};
 use ferrmes_types::{Session as SavedSession, Source, Timestamp};
 use serde_json::Value;
 use tokio::{
@@ -87,7 +87,7 @@ use config::{Config, ConfigError, Environment};
 use control::{ControlError, ControlSocket};
 use home::{HomeError, ProfileHome};
 use host::{Declined, Host, HostRole};
-use ids::{Epoch, InstanceId, ProfileId, SessionId, random_hex};
+use ids::{Epoch, Generation, InstanceId, ProfileId, Revision, SessionId, random_hex};
 use llm::LlmClient;
 use loop_guard::LoopGuard;
 use ownership::{Ownership, OwnershipError, RuntimeStatus, SessionStore};
@@ -568,6 +568,7 @@ async fn begin_epoch(
     voids
         .await
         .unwrap_or_else(|problem| session::warn_unsaved(&problem));
+    session::warn_about_lost_turns(storage, &home.id().to_string()).await;
     Ok((instance_id, epoch.into()))
 }
 
@@ -941,10 +942,13 @@ impl Gateway {
     async fn open_saved_session(&self, id: &SessionId) -> Result<Arc<Session>, Refusal> {
         let saved_id = id.to_string().try_into().map_err(|_| Refusal::NotFound)?;
         let is_open = self.session(id).is_ok();
-        let found = self
-            .storage
-            .read(move |reader| reader.open_local(&saved_id))
-            .await?;
+        let read = move |reader: &Reader| {
+            Ok((
+                reader.open_local(&saved_id)?,
+                reader.lost_turns(Some(&saved_id))?,
+            ))
+        };
+        let (found, lost) = self.storage.read(read).await?;
         let (parts, receipt, lineage) = match found {
             LocalChat::Gone => {
                 // Another program can remove a chat that is open here.
@@ -962,7 +966,7 @@ impl Gateway {
                 lineage,
             } => (parts, receipt, lineage),
         };
-        self.add_saved_session(parts, receipt, lineage).await
+        self.add_saved_session(parts, receipt, lineage, lost).await
     }
 
     /// Adds a chat that is in the file, with all its parts and the open record read in the same transaction.
@@ -971,6 +975,7 @@ impl Gateway {
         mut parts: Vec<SavedSession>,
         receipt: Option<String>,
         lineage: Option<&'static str>,
+        lost: Vec<LostTurn>,
     ) -> Result<Arc<Session>, Refusal> {
         let newest = parts.last().ok_or(Refusal::Unavailable)?;
         // Hermes goes on in another chat after this end; ferrmes does not open shortened chats yet.
@@ -1041,7 +1046,8 @@ impl Gateway {
             route,
             agent,
         };
-        Ok(self.add_session(about, session.generation, session.revision))
+        let turns = (session.generation.into(), session.revision.into());
+        Ok(self.add_session(about, turns, lost))
     }
 
     /// The tools of a chat. The error says why it cannot have the ones that the client wants.
@@ -1091,12 +1097,18 @@ impl Gateway {
     }
 
     /// Adds a chat, or returns the chat that has the same name.
-    fn add_session(&self, about: About, generation: i64, revision: i64) -> Arc<Session> {
+    fn add_session(
+        &self,
+        about: About,
+        turns: (Generation, Revision),
+        lost: Vec<LostTurn>,
+    ) -> Arc<Session> {
         let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
         let session = sessions.entry(about.id.clone()).or_insert_with(|| {
             Arc::new(Session::new(
                 about,
-                (generation.into(), revision.into()),
+                turns,
+                lost,
                 Arc::clone(&self.storage),
                 self.drain.clone(),
                 Arc::clone(&self.halt),
@@ -1200,7 +1212,13 @@ impl Gateway {
             tokio::select! {
                 () = self.used.notified() => {}
                 () = tokio::time::sleep(window) => {
-                    if self.connections.is_empty() && self.turns.is_empty() && !self.tickets.any_open() {
+                    // As in Hermes, a message that waits behind a lost turn holds the gateway. The lost turn does not.
+                    let has_queue = || self.sessions().iter().any(|session| session.has_queue());
+                    if self.connections.is_empty()
+                        && self.turns.is_empty()
+                        && !self.tickets.any_open()
+                        && !has_queue()
+                    {
                         return window;
                     }
                 }

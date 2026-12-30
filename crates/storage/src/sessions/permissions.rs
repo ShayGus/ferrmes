@@ -4,7 +4,7 @@
 use ferrmes_types::{Json, SessionId, Timestamp};
 use rusqlite::OptionalExtension;
 
-use super::local::WAIT;
+use super::{local::WAIT, turns::find_lost};
 use crate::{Reader, Store, StoreError, schema::meta};
 
 /// In `state_meta`, before the name of a chat: the questions that its turns asked a person.
@@ -12,7 +12,8 @@ const PROMPTS_PREFIX: &str = "gateway.prompts.v1.";
 
 impl Store {
     /// Counts this start of a gateway and returns the new number. The caller must own the profile. A consent that a
-    /// person gave to an earlier run never counts for this one.
+    /// person gave to an earlier run never counts for this one. A turn that an earlier run did not end is lost from now
+    /// on, see [`Reader::lost_turns`].
     ///
     /// # Errors
     ///
@@ -27,6 +28,7 @@ impl Store {
                      RETURNING epoch",
                 )?
                 .query_row([instance_id], |row| row.get(0))?;
+            find_lost(tx, epoch)?;
             Ok(epoch)
         })
     }

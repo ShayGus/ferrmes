@@ -69,6 +69,7 @@ pub use search::{MessageSearch, SearchContext, SearchHit, SearchOrder};
 pub use search_index::renewal::{FileSize, Renewal, RenewalStep, RenewalWatch, Unfinished};
 pub use sessions::local::{LocalChat, NewReceipt, NextPart, TurnUsage, iso_local, iso_local_in};
 pub use sessions::orphans::{Donor, Orphan};
+pub use sessions::turns::{LostTurn, TurnInput, TurnOutcome};
 pub use small::open_small;
 pub use store::{
     ClearedMarks, SmallValue, StorageProbe, Store,

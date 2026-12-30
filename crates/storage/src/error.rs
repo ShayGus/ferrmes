@@ -70,6 +70,12 @@ pub enum StoreError {
     Ledgered(String),
     #[error("another program works on the chat `{0}`")]
     InUse(SessionId),
+    /// The gateway ended in the middle of a turn of the chat, and nobody knows what this turn did.
+    #[error("unknown_execution")]
+    LostTurn,
+    /// Nobody has to say what happens with this turn, or it has another number.
+    #[error("stale_generation")]
+    NotLost,
     #[error("a whole number as content must fit into 64 bits with a sign")]
     ContentIntegerOutOfRange,
     #[error("an id or a provider text has half of a surrogate pair, and the file cannot keep it")]

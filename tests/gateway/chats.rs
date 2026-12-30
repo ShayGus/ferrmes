@@ -426,6 +426,8 @@ impl Player<'_> {
     fn open_the_file(&self) -> Connection {
         let file = Connection::open(self.prepared.home.join("state.db")).unwrap();
         file.busy_timeout(Duration::from_secs(20)).unwrap();
+        // As in the Python of `gateway_oracle.py`: a chat can go away while the row of its turn stays.
+        file.pragma_update(None, "foreign_keys", false).unwrap();
         file
     }
 

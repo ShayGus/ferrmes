@@ -518,6 +518,17 @@ struct ReceiptParams {
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+struct DiscardParams {
+    #[serde(deserialize_with = "name")]
+    session_id: SessionId,
+    #[serde(deserialize_with = "name")]
+    admission_id: AdmissionId,
+    #[serde(deserialize_with = "present")]
+    execution_generation: Option<TurnNumberAsSent>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 struct SubmitParams {
     session_id: SessionId,
     #[serde(deserialize_with = "present")]
@@ -575,8 +586,7 @@ impl Client {
             match self.submit(request).await {
                 Ok((session, receipt)) => {
                     self.answer(id, Ok(receipt));
-                    let llm = Arc::clone(&self.gateway.llm);
-                    self.gateway.turns.spawn(session.work(llm));
+                    self.work(session);
                 }
                 Err(refusal) => {
                     self.log(request, &refusal);
@@ -590,6 +600,11 @@ impl Client {
             }
             self.answer(id, answer);
         }
+    }
+
+    fn work(&self, session: Arc<Session>) {
+        let llm = Arc::clone(&self.gateway.llm);
+        self.gateway.turns.spawn(session.work(llm));
     }
 
     /// Writes a refusal to the log, with the levels of Hermes: a warning if it names the check that failed.
@@ -701,8 +716,10 @@ impl Client {
                 let session =
                     session.filter(|session| session.leave(&self.outbox, &subscription_id));
                 let detached = session.is_some();
-                if let Some((session, reason)) = session.zip(end_reason.as_str()) {
-                    session.close(reason, next.as_ref()).await;
+                if let Some((session, reason)) = session.zip(end_reason.as_str())
+                    && session.close(reason, next.as_ref()).await
+                {
+                    self.work(session);
                 }
                 Ok(to_raw_value(&json!({
                     "session_id": session_id, "subscription_id": subscription_id, "detached": detached,
@@ -730,6 +747,17 @@ impl Client {
                     .await?
                     .receipt_for_client(&params.admission_id, params.include_result == true)
                     .await
+            }
+            "prompt.resolve_unknown" => {
+                let names = ["session_id", "admission_id", "execution_generation"];
+                let params: DiscardParams = request.params(&names)?;
+                let session = self.gateway.open_session(&params.session_id).await?;
+                let generation = params.execution_generation;
+                let generation = generation.and_then(|TurnNumberAsSent(number)| number.as_i64());
+                let receipt = session.discard(&params.admission_id, generation.map(Into::into));
+                let receipt = receipt.await?;
+                self.work(session);
+                Ok(receipt)
             }
             method => {
                 // Parameters that are no object come first.
@@ -1029,7 +1057,8 @@ impl Client {
             return Err(Refusal::Unavailable);
         }
         about.request = session::Request::Known(request);
-        Ok(self.gateway.add_session(about, 0, 0))
+        let turns = Default::default();
+        Ok(self.gateway.add_session(about, turns, Vec::new()))
     }
 
     async fn submit(&self, request: &Request) -> Result<(Arc<Session>, Box<RawValue>), Refusal> {

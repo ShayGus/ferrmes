@@ -31,8 +31,8 @@ use super::{
     agent::Notes,
     config::Route,
     ids::random_hex,
-    llm::{Answered, Ending, ForServer, LlmError, Message, Reason, Role},
-    reasoning::{Carriers, Received, Thoughts},
+    llm::{AnswerKind, Answered, Ending, ForServer, LlmError, Message, Reason, Role},
+    reasoning::{Carriers, Items, Received, Thoughts},
     recovery::{self, Health, Notice, Recovery, Sent, Step},
     repetition,
     thoughts::{self, Filter, without_thoughts},
@@ -68,7 +68,7 @@ const LOST_CALLS: [&str; 2] = [
 ];
 /// Tells the person that the text comes a second time.
 const RECONNECTS: &str = "\n\n⚠ Connection dropped mid tool-call; reconnecting…\n\n";
-/// Ends the text of a failed turn that ran tools.
+/// Ends the text of a failed turn that ran tools, and stands for the end of a turn that was lost.
 const PARTLY_DONE: &str = "This turn did not complete. Some actions may already have run; verify their effects \
     before resending.";
 const NO_TEXT_BEFORE_LIMIT: &str = "⚠️ **No visible answer was produced.** The model hit its output-token \
@@ -205,6 +205,7 @@ impl Added {
         if let Some(text) = &self.for_model {
             message.content = text.as_ref().into();
         }
+        message.kind = AnswerKind::of(self.finish_reason.as_deref(), Items::None);
         message
     }
 
@@ -260,6 +261,11 @@ impl Added {
             display_kind: Some(FAILED_TURN),
             ..Self::new(Role::Assistant, text, None)
         }
+    }
+
+    /// Stands for the end of a turn that a person discarded, because the gateway ended in the middle of it.
+    pub(super) fn lost() -> Self {
+        Self::no_answer(PARTLY_DONE)
     }
 
     /// Stands for an answer that nobody should see again. The model gets a note in its place.
@@ -345,8 +351,8 @@ pub(super) struct Turn {
     /// The number of requests, without those that only repeat a failed request.
     calls: u64,
     usage: TokenUsage,
-    /// The number of answers whose tokens are known.
-    counted: u64,
+    /// The tokens of the last answer, until the file has them.
+    unsaved: Option<TokenUsage>,
 }
 
 /// A part of an answer that was cut.
@@ -472,8 +478,6 @@ pub(super) struct TurnEnd {
     pub(super) exit_reason: Option<Cow<'static, str>>,
     pub(super) calls: u64,
     pub(super) usage: TokenUsage,
-    /// The number of answers whose tokens are known.
-    pub(super) counted: u64,
     ran: Ran,
     /// Whether the turn ended in its usual way, and before its last request.
     pub(super) is_complete: bool,
@@ -490,11 +494,10 @@ enum Ran {
 
 impl Turn {
     pub(super) fn new(history: Vec<Message>, question: Message, health: Health) -> Self {
-        let mut older = joined(history);
-        tool_calls::order_results(&mut older, |message| message);
+        let mut older = repaired(history);
         older.retain(|message| !is_left_out(message));
         let history = older.len();
-        let mut asked = joined(older);
+        let mut asked = repaired(older);
         let is_open = |last: &Message| last.role == Role::User && !last.is_summary;
         let joins = if asked.last().is_some_and(is_open) {
             Joins::Question
@@ -535,7 +538,7 @@ impl Turn {
             failed_edits: None,
             calls: 0,
             usage: TokenUsage::default(),
-            counted: 0,
+            unsaved: None,
         }
     }
 
@@ -573,6 +576,11 @@ impl Turn {
     /// Whether the next request asks for an answer without thoughts. Only this one request does.
     pub(super) fn wants_no_thoughts(&mut self) -> bool {
         mem::take(&mut self.wants_no_thoughts)
+    }
+
+    /// The tokens of the last answer, if the server gave them and the file does not have them.
+    pub(super) fn take_unsaved_usage(&mut self) -> Option<TokenUsage> {
+        self.unsaved.take()
     }
 
     /// The elapsed time for the current answer part.
@@ -1150,20 +1158,17 @@ impl Turn {
             Stop::Incomplete(_) => "length",
             _ => "error",
         };
-        let end = TurnEnd {
-            counted: self.counted,
-            ..TurnEnd::failed(
-                &text,
-                reason,
-                mem::take(&mut self.after_question),
-                (self.calls, self.usage),
-                if rounds.iter().any(is_result) {
-                    Ran::Tools
-                } else {
-                    Ran::Model
-                },
-            )
-        };
+        let end = TurnEnd::failed(
+            &text,
+            reason,
+            mem::take(&mut self.after_question),
+            (self.calls, self.usage),
+            if rounds.iter().any(is_result) {
+                Ran::Tools
+            } else {
+                Ran::Model
+            },
+        );
         let mut end = match stop {
             Stop::Incomplete(why) => end.incomplete(&why, &text, messages),
             Stop::Refused(reason) => end.refused(&reason, route),
@@ -1377,11 +1382,25 @@ impl Turn {
     }
 }
 
-/// The messages of a chat after [`merge_saved`].
-fn joined(messages: Vec<Message>) -> Vec<Message> {
+/// A saved chat in which the sides take turns and each call has its result.
+///
+/// Hermes: the passes of `repair_message_sequence` in `session_rules/turns.py` after `project_partial_batches`. A pass can
+/// put two messages of one side after each other. For answers, only the next repair joins them.
+fn repaired(messages: Vec<Message>) -> Vec<Message> {
+    let mut chat = tool_calls::keep_pairs(joined(messages, Role::Assistant));
+    tool_calls::order_results(&mut chat, |message| message);
+    joined(chat, Role::User)
+}
+
+/// The messages of a chat after [`merge_saved`] for one side.
+fn joined(messages: Vec<Message>, side: Role) -> Vec<Message> {
     let mut chat = Vec::with_capacity(messages.len());
     for message in messages {
-        merge_saved(&mut chat, message, false);
+        if message.role == side {
+            merge_saved(&mut chat, message, false);
+        } else {
+            chat.push(message);
+        }
     }
     chat
 }
@@ -1405,7 +1424,11 @@ fn is_left_out(message: &Message) -> bool {
 fn merge_saved(chat: &mut Vec<Message>, message: Message, is_live: bool) {
     let last = chat.last_mut().filter(|last| last.role == message.role);
     match last {
-        Some(last) if last.role == Role::Assistant => merge_answer(last, message),
+        Some(last) if last.role == Role::Assistant => match (last.kind, message.kind) {
+            (AnswerKind::Interim, _) | (_, AnswerKind::Interim) => chat.push(message),
+            (AnswerKind::Candidate, _) => *last = message,
+            _ => merge_answer(last, message),
+        },
         Some(last) if last.role == Role::User && !last.is_summary => {
             let next = if is_live {
                 &message.content
@@ -1481,6 +1504,9 @@ fn join_texts(prev: &str, next: &str, between: &str) -> Arc<str> {
 fn can_join(last: &Message, message: &Message) -> bool {
     last.role == message.role
         && last.role != Role::Tool
+        && ![last, message]
+            .iter()
+            .any(|one| one.kind == AnswerKind::Interim)
         && last.of_tools.is_empty()
         && message.of_tools.is_empty()
 }
@@ -1627,7 +1653,6 @@ impl TurnEnd {
             exit_reason: None,
             calls,
             usage,
-            counted: 0,
             ran,
             is_complete: false,
         }
@@ -2163,7 +2188,45 @@ mod tests {
             ),
         ];
         for (saved, expected) in cases {
-            assert_eq!(json!(joined(saved.to_vec())), json!([expected]));
+            assert_eq!(
+                json!(joined(saved.to_vec(), Role::Assistant)),
+                json!([expected])
+            );
+        }
+    }
+
+    /// The task: after a crash the chat has a call without a result, and the model must not see one
+    /// (`test-kit/message_pairs_oracle.py`).
+    #[test]
+    fn saved_calls_and_results_come_in_pairs_as_in_hermes() {
+        let saved = include_str!("../../tests/gateway/hermes/message_pairs.json");
+        let saved: Value = serde_json::from_str(saved).unwrap();
+        let read = |list: &Value| -> Vec<Message> {
+            let messages = list.as_array().unwrap().iter().map(|one| {
+                let role = match one["role"].as_str().unwrap() {
+                    "user" => Role::User,
+                    "assistant" => Role::Assistant,
+                    _ => Role::Tool,
+                };
+                let of_tools = ["tool_calls", "tool_call_id"].into_iter();
+                let of_tools =
+                    of_tools.filter_map(|name| Some((name.into(), one.get(name)?.clone())));
+                let thoughts = one["reasoning_content"].as_str().map(|text| Thoughts {
+                    content: Some(text.to_owned()),
+                    ..Thoughts::default()
+                });
+                Message {
+                    of_tools: of_tools.collect(),
+                    thoughts: thoughts.map(Arc::new),
+                    kind: AnswerKind::of(one["finish_reason"].as_str(), Items::None),
+                    ..Message::new(role, one["content"].as_str().unwrap())
+                }
+            });
+            messages.collect()
+        };
+        for case in saved["cases"].as_array().unwrap() {
+            let found = repaired(read(&case["chat"]));
+            assert_eq!(found, read(&case["expected"]), "{}", case["name"]);
         }
     }
 

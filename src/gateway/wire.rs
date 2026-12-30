@@ -41,6 +41,8 @@ pub(super) enum Status {
     Queued,
     Started,
     Terminal,
+    /// The gateway ended in the middle of the turn.
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -62,8 +64,8 @@ pub(super) struct SessionRef<'a> {
 pub(super) struct Receipt<'a> {
     pub(super) admission_id: &'a AdmissionId,
     pub(super) r#ref: SessionRef<'a>,
-    /// The place of the message in the chat. The first message has 1.
-    pub(super) sequence: usize,
+    /// The place of the message in the chat.
+    pub(super) sequence: i64,
     pub(super) status: Status,
     pub(super) outcome: Option<Outcome>,
     pub(super) authority_epoch: Epoch,

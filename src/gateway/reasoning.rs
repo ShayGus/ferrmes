@@ -79,6 +79,17 @@ impl Items {
 }
 
 impl Thoughts {
+    /// Whether an answer without a text says something with these, for any server.
+    ///
+    /// Hermes: `_msg_has_payload` in `session_rules/turns.py`.
+    pub(super) fn has_payload(&self) -> bool {
+        let has_letters = |text: &String| !text.trim_matches(is_space).is_empty();
+        self.content.as_ref().is_some_and(has_letters)
+            || self.text.as_ref().is_some_and(|text| !text.is_empty())
+            || !self.details.is_empty()
+            || self.items != Items::None
+    }
+
     /// Hides the keys in all texts that no server checks. Those with a signature stay as they came.
     ///
     /// Hermes: `redact_reasoning_fields` in `agent/reasoning_summaries.py`.

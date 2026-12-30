@@ -21,7 +21,7 @@ use super::{
     dialect::{self, Dialect, Thinking},
     limits::{self, Limit, Words},
     network::Network,
-    reasoning::{self, Carriers, Received, Shape, Thoughts},
+    reasoning::{self, Carriers, Items, Received, Shape, Thoughts},
     repetition::Watch,
     text::{self, read_json},
     tool_calls::{self, CallPart, Calls},
@@ -67,6 +67,31 @@ pub(super) struct Message {
     pub(super) stored: Arc<str>,
     /// What the model thought before this answer. `None` for a message that is not from the model.
     pub(super) thoughts: Option<Arc<Thoughts>>,
+    pub(super) kind: AnswerKind,
+}
+
+/// What happens to an answer when the next message is an answer too.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum AnswerKind {
+    /// Both become one answer.
+    #[default]
+    Usual,
+    /// The model goes on from it, so it stays as it is, also with a call that has no result.
+    Interim,
+    /// The model wrote it before a check of its work. The next answer takes its place.
+    Candidate,
+}
+
+impl AnswerKind {
+    /// Hermes: `_is_codex_interim` and `_merge_consecutive_assistants` in `session_rules/turns.py`.
+    pub(super) fn of(finish_reason: Option<&str>, items: Items) -> Self {
+        match finish_reason {
+            _ if items != Items::None => Self::Interim,
+            Some("incomplete") => Self::Interim,
+            Some("verification_required" | "verify_hook_continue") => Self::Candidate,
+            _ => Self::Usual,
+        }
+    }
 }
 
 impl Serialize for Message {
@@ -96,6 +121,7 @@ impl Message {
             is_summary: false,
             stored: content.into(),
             thoughts: None,
+            kind: AnswerKind::Usual,
         }
     }
 

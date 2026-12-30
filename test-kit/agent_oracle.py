@@ -41,6 +41,8 @@ NOT_SHOWN = {"thinking.delta", "session.usage", "session.info", "reaction", "gat
 # The parts of the result of a turn that say what happened. The others say how the gateway of Hermes works.
 OF_RESULT = {"final_response", "completed", "failed", "partial", "interrupted", "error", "failure_reason", "api_calls",
              "history_offset", "messages", "persisted_turn", "turn_exit_reason", "input_tokens", "output_tokens", "total_tokens"}
+# What a client that shows the queue reads. The other fields are of parts that ferrmes does not have yet.
+OF_PENDING = ("admission_id", "authority_epoch", "execution_generation", "input_id", "outcome", "ref", "sequence", "status", "text")
 # What a message has from parts that ferrmes does not have yet.
 OF_OTHER_PARTS = {"_db_row_snapshot"}
 # These change with each run.
@@ -190,6 +192,19 @@ class Run:
             case "resume":
                 now = await self.call("session.resume", session_id=self.chat)
                 note({name: now.get(name) for name in ("messages", "prompts", "running", "error")})
+            case "waiting":
+                note(await self.waiting())
+            case "discard":
+                for turn in (await self.waiting())["pending"]:
+                    if turn["status"] == "unknown":
+                        self.lost = {name: turn[name] for name in ("admission_id", "execution_generation")}
+                note(await self.call("prompt.resolve_unknown", session_id=self.chat, **{**self.lost, **value}))
+            case "close":
+                now = await self.call("session.resume", session_id=self.chat)
+                await self.call("session.detach", session_id=self.chat, subscription_id=now["subscription_id"],
+                                end_reason=value)
+                while self.rows()["chat"].get("end_reason") != value:
+                    await asyncio.sleep(0.05)
             case "respond":
                 prompt = {"prompt_id": self.prompt["prompt_id"],
                           "execution_generation": self.prompt["execution_generation"], **value}
@@ -226,13 +241,19 @@ class Run:
             case _:
                 raise ValueError(kind)
 
+    async def waiting(self):
+        now = await self.call("session.resume", session_id=self.chat)
+        return {"execution_generation": now["execution_generation"],
+                "pending": [{name: one[name] for name in OF_PENDING} for one in now["pending"]]}
+
     def rows(self):
         with sqlite3.connect(f"file:{self.home / 'state.db'}?mode=ro", uri=True) as db:
             db.row_factory = sqlite3.Row
             def rows(query):
                 return [{name: row[name] for name in row.keys() if row[name] is not None} for row in db.execute(query)]
             chats = rows("SELECT message_count, tool_call_count, api_call_count, end_reason FROM sessions")
-            return {"chat": chats[0], "messages": rows("SELECT * FROM messages ORDER BY id")}
+            queue = {"queue": rows("SELECT * FROM session_admissions ORDER BY seq")} if self.case.get("shows_queue") else {}
+            return {"chat": chats[0], "messages": rows("SELECT * FROM messages ORDER BY id"), **queue}
 
     def clean(self, value, name=""):
         """Puts words in the place of what changes with each run."""

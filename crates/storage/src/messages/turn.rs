@@ -120,6 +120,31 @@ impl Store {
     }
 }
 
+/// The last message of a chat that the model gets.
+pub(crate) struct Tail {
+    pub(crate) id: i64,
+    pub(crate) role: String,
+    pub(crate) has_calls: bool,
+    display_kind: Option<String>,
+}
+
+pub(crate) fn tail_of(conn: &Connection, session: &SessionId) -> rusqlite::Result<Option<Tail>> {
+    conn.prepare_cached(
+        "SELECT id, role, COALESCE(tool_calls, '') NOT IN ('', '[]'), display_kind FROM messages
+         WHERE session_id = ? AND active = 1 AND role NOT IN ('session_meta', 'system')
+         ORDER BY id DESC LIMIT 1",
+    )?
+    .query_row([session.as_str()], |row| {
+        Ok(Tail {
+            id: row.get(0)?,
+            role: row.get(1)?,
+            has_calls: row.get(2)?,
+            display_kind: row.get(3)?,
+        })
+    })
+    .optional()
+}
+
 /// Says at the end of a turn why it stopped. The note takes the place of the one that the turn has already, or comes
 /// after the messages of the turn. `last_row` is the last row before the turn.
 pub(crate) fn add_stop_note(
@@ -128,28 +153,26 @@ pub(crate) fn add_stop_note(
     last_row: i64,
     note: &BatchMessage,
 ) -> Result<(), StoreError> {
-    let last_note = tx
-        .prepare_cached(
-            "SELECT id, role = 'assistant' AND display_kind IS ? AND id > ? FROM messages
-             WHERE session_id = ? AND active = 1 AND role NOT IN ('session_meta', 'system')
-             ORDER BY id DESC LIMIT 1",
-        )?
-        .query_row(
-            (
-                &note.message.details.display_kind,
-                last_row,
-                session.as_str(),
-            ),
-            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<bool>>(1)?)),
-        )
-        .optional()?;
-    if let Some((id, Some(true))) = last_note {
-        let cell = content_to_cell(Fields::from(&note.message.body).content)?;
-        tx.prepare_cached("UPDATE messages SET content = ?, display_metadata = NULL WHERE id = ?")?
-            .execute((cell, id))?;
-    } else {
-        append_group(tx, session, slice::from_ref(note))?;
-    }
+    let is_same = |tail: &Tail| {
+        tail.role == "assistant"
+            && tail.display_kind == note.message.details.display_kind
+            && tail.id > last_row
+    };
+    let Some(tail) = tail_of(tx, session)?.filter(is_same) else {
+        return add_note(tx, session, note);
+    };
+    let cell = content_to_cell(Fields::from(&note.message.body).content)?;
+    tx.prepare_cached("UPDATE messages SET content = ?, display_metadata = NULL WHERE id = ?")?
+        .execute((cell, tail.id))?;
+    Ok(())
+}
+
+pub(crate) fn add_note(
+    tx: &Transaction<'_>,
+    session: &SessionId,
+    note: &BatchMessage,
+) -> Result<(), StoreError> {
+    append_group(tx, session, slice::from_ref(note))?;
     Ok(())
 }
 

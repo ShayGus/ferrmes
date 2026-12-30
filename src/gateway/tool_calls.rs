@@ -5,10 +5,11 @@
 
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    mem,
+    iter, mem,
     sync::LazyLock,
 };
 
+use ferrmes_redact::python::is_space;
 use ferrmes_storage::{call_id_forms, result_id_forms};
 use ferrmes_tools::{
     IncomingToolCall, coalesce_tool_call_id,
@@ -22,7 +23,8 @@ use serde_json::{Map, Value, json};
 
 use super::{
     dialect::{self, Dialect},
-    llm::{Message, Role},
+    llm::{AnswerKind, Message, Role},
+    reasoning::Thoughts,
     repetition,
     text::pattern,
 };
@@ -236,6 +238,71 @@ pub(super) fn of_whole_answer(parts: Vec<CallPart>) -> Vec<IncomingToolCall> {
 pub(super) fn repair(mut messages: Vec<Message>) -> Vec<Message> {
     messages.iter_mut().for_each(correct_names);
     drop_repeated_ids(pair(messages))
+}
+
+/// Leaves out each result without a call and each call without a result directly after it, also if the result comes later.
+/// An answer that has nothing else goes too.
+///
+/// Hermes: `drop_stray_tool_results` and `prune_unanswered_tool_calls` in `session_rules/tool_result_order.py`.
+pub(super) fn keep_pairs(messages: Vec<Message>) -> Vec<Message> {
+    let mut chat = Vec::with_capacity(messages.len());
+    let mut messages = messages.into_iter().peekable();
+    let mut before = None;
+    loop {
+        let mut open = before.as_ref().map_or_default(own_forms);
+        let results = iter::from_fn(|| messages.next_if(|next| next.role == Role::Tool));
+        let results: Vec<_> = results
+            .filter(|result| takes_result(&mut open, result))
+            .collect();
+        if let Some(mut message) = before
+            && drop_unanswered(&mut message, &results)
+        {
+            chat.push(message);
+        }
+        chat.extend(results);
+        before = messages.next();
+        if before.is_none() {
+            return chat;
+        }
+    }
+}
+
+/// The forms of the id of each call. Only the first call with a form has it.
+fn own_forms(message: &Message) -> Vec<HashSet<Wtf8Buf>> {
+    let mut known = HashSet::new();
+    let calls = calls_of(message).iter().map(|call| {
+        let forms = forms(call).into_iter();
+        forms.filter(|form| known.insert(form.clone())).collect()
+    });
+    calls.collect()
+}
+
+/// Whether a result stays. It takes the first call that it can belong to out of `open`. One without an id always stays.
+fn takes_result(open: &mut Vec<HashSet<Wtf8Buf>>, result: &Message) -> bool {
+    let answered = answered_forms(result);
+    let call = open.iter().position(|forms| !forms.is_disjoint(&answered));
+    if let Some(call) = call {
+        open.remove(call);
+    }
+    call.is_some() || answered.is_empty()
+}
+
+/// Takes the calls without a result out of an answer. Returns whether the answer still says something.
+fn drop_unanswered(answer: &mut Message, results: &[Message]) -> bool {
+    let Some(Value::Array(calls)) = answer.of_tools.get_mut("tool_calls") else {
+        return true;
+    };
+    let count = calls.len();
+    if answer.kind != AnswerKind::Interim {
+        let answered: HashSet<_> = results.iter().flat_map(answered_forms).collect();
+        calls.retain(|call| !forms(call).is_disjoint(&answered));
+    }
+    if calls.len() == count || !calls.is_empty() {
+        return true;
+    }
+    answer.of_tools.remove("tool_calls");
+    let thoughts = answer.thoughts.as_deref();
+    !answer.stored.trim_matches(is_space).is_empty() || thoughts.is_some_and(Thoughts::has_payload)
 }
 
 /// Puts the results after each answer into the order of its calls. They stay as they are if one of them does not belong to

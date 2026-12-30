@@ -130,7 +130,7 @@ impl Turn {
     ) -> ControlFlow<Stop, Step> {
         self.log_answer(&answer, route, now);
         self.usage += answer.usage.unwrap_or_default();
-        self.counted += u64::from(answer.usage.is_some());
+        self.unsaved = answer.usage;
         let has_thoughts = !answer.thoughts.is_empty();
         let needs_text = !answer.calls.is_empty() && self.carriers.needs_text;
         let thoughts = mem::take(&mut answer.thoughts).into_thoughts(&answer.text, needs_text);

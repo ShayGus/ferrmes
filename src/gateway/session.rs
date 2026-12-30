@@ -2,7 +2,8 @@
 //!
 //! A chat runs one turn at a time. A turn takes the oldest waiting message, asks the model, and
 //! sends each step to all connections that watch the chat. The text of the chat is in `state.db`, and the session
-//! reads it from there each time. The waiting messages live only in memory.
+//! reads it from there each time. The waiting messages live only in memory. The file has each message that got its turn,
+//! so that the next gateway finds a turn that has no end.
 
 use std::{
     collections::BTreeSet,
@@ -15,7 +16,9 @@ use std::{
 use axum::extract::ws::Utf8Bytes;
 use chrono::Local;
 use ferrmes_prompt::SESSION_EPOCH_KEY;
-use ferrmes_storage::{NextPart, Notices, Store, StoreError, TurnQuestion, TurnUsage};
+use ferrmes_storage::{
+    LostTurn, NextPart, Notices, Store, StoreError, TurnOutcome, TurnQuestion, TurnUsage,
+};
 use ferrmes_tools::LoggedRow;
 use ferrmes_types::{
     BatchMessage, Json, JsonObject, MessageId, MessageUid, ModelConfig, Route as SavedRoute,
@@ -40,8 +43,8 @@ use super::{
     config::Route,
     dialect::Thinking,
     ids::{
-        AdmissionId, Generation, Revision, Sequence, SessionId, SubmissionId, SubscriptionId,
-        random_hex,
+        AdmissionId, Epoch, Generation, Revision, Sequence, SessionId, SubmissionId,
+        SubscriptionId, random_hex,
     },
     llm::{
         AnswerForm, Answered, Ending, LlmClient, LlmError, Message, Part as AnswerPart, Question,
@@ -69,11 +72,13 @@ use super::{
 
 mod commands;
 mod limit;
+mod lost;
 mod questions;
 mod row;
 mod tools;
 
 pub(super) use commands::YoloChange;
+pub(super) use lost::warn_about_lost_turns;
 pub(super) use questions::{TakesQuestions, warn_unsaved};
 pub(super) use row::finish_old_closes;
 
@@ -221,6 +226,8 @@ struct Watcher {
 
 struct Admission {
     id: AdmissionId,
+    /// The place of the message in the chat.
+    sequence: i64,
     message: NewMessage,
     progress: Progress,
 }
@@ -229,6 +236,10 @@ enum Progress {
     Queued,
     Started(Generation),
     Ended(Generation, Box<Ended>),
+    /// The gateway with this number ended in the middle of the turn.
+    Unknown(Generation, Epoch),
+    /// The same, and a person knows about it.
+    Discarded(Generation, Epoch),
 }
 
 /// What stays of a turn for the clients.
@@ -302,6 +313,7 @@ impl Halt {
 /// The end of a turn that the file does not have yet.
 struct Settlement {
     admission: AdmissionId,
+    outcome: TurnOutcome,
     /// Says that the gateway stopped the turn.
     stop_note: Option<Arc<(i64, BatchMessage)>>,
 }
@@ -370,14 +382,18 @@ impl Progress {
         match self {
             Self::Queued => Status::Queued,
             Self::Started(_) => Status::Started,
-            Self::Ended(..) => Status::Terminal,
+            Self::Ended(..) | Self::Discarded(..) => Status::Terminal,
+            Self::Unknown(..) => Status::Unknown,
         }
     }
 
     fn generation(&self) -> Option<Generation> {
         match self {
             Self::Queued => None,
-            Self::Started(generation) | Self::Ended(generation, _) => Some(*generation),
+            Self::Started(generation)
+            | Self::Ended(generation, _)
+            | Self::Unknown(generation, _)
+            | Self::Discarded(generation, _) => Some(*generation),
         }
     }
 }
@@ -394,9 +410,12 @@ impl State {
         admissions.any(|admission| matches!(admission.progress, Progress::Queued))
     }
 
-    /// Whether a turn runs, waits, or did not settle yet.
+    /// Whether a turn runs, waits, did not settle yet, or was lost.
     fn is_busy(&self) -> bool {
-        self.running.is_some() || self.is_claimed || self.has_waiting_message()
+        self.running.is_some()
+            || self.is_claimed
+            || self.has_waiting_message()
+            || self.has_lost_turn()
     }
 }
 
@@ -404,6 +423,7 @@ impl Session {
     pub(super) fn new(
         about: About,
         turns: (Generation, Revision),
+        lost: Vec<LostTurn>,
         storage: Arc<Storage>,
         drain: CancellationToken,
         halt: Arc<Halt>,
@@ -417,7 +437,7 @@ impl Session {
                 generation: turns.0,
                 revision: turns.1,
                 watchers: Vec::new(),
-                admissions: Vec::new(),
+                admissions: lost.into_iter().map(Admission::lost).collect(),
                 running: None,
                 has_worker: false,
                 questions: Questions::default(),
@@ -487,6 +507,11 @@ impl Session {
     /// Whether the end of the gateway has to wait for this chat, as `_drain_work_counts` of Hermes says.
     pub(super) fn has_claim(&self) -> bool {
         self.state().is_claimed
+    }
+
+    /// Whether a message waits for its turn, also behind a lost one.
+    pub(super) fn has_queue(&self) -> bool {
+        self.state().has_waiting_message()
     }
 
     /// The time since the running turn began, and the time since the model sent something or was asked.
@@ -738,8 +763,11 @@ impl Session {
             Some(_) => return Err(Refusal::AdmissionConflict),
             None => {
                 let id = AdmissionId::from(random_hex());
+                let last = state.admissions.last();
+                let sequence = last.map_or(0, |admission| admission.sequence) + 1;
                 state.admissions.push(Admission {
                     id,
+                    sequence,
                     message,
                     progress: Progress::Queued,
                 });
@@ -753,14 +781,23 @@ impl Session {
     ///
     /// Returns at once when another call already answers them.
     pub(super) async fn work(self: Arc<Self>, llm: Arc<LlmClient>) {
-        {
-            let mut state = self.state();
-            self.publish_queue(&mut state, None);
-            if state.has_worker {
+        loop {
+            {
+                let mut state = self.state();
+                self.publish_queue(&mut state, None);
+                if state.has_worker {
+                    return;
+                }
+                state.has_worker = true;
+            }
+            self.answer_all(&llm).await;
+            if !self.finish_close().await {
                 return;
             }
-            state.has_worker = true;
         }
+    }
+
+    async fn answer_all(self: &Arc<Self>, llm: &Arc<LlmClient>) {
         // The lines of the log about a turn have the name of the chat, see `logging`.
         let span = tracing::error_span!("turn", chat = %self.about.id);
         while let Some(started) = self.start_turn().instrument(span.clone()).await {
@@ -774,7 +811,7 @@ impl Session {
                                 log_the_interrupt();
                                 self.interrupted()
                             }
-                            Ok(route) => self.ask(&llm, route, &cancel).await,
+                            Ok(route) => self.ask(llm, route, &cancel).await,
                             Err(problem) => Stop::NoRoute(problem),
                         }
                     }
@@ -784,7 +821,6 @@ impl Session {
             };
             turn.instrument(span.clone()).await;
         }
-        self.finish_close().await;
     }
 
     /// The end of a turn that somebody stopped.
@@ -812,7 +848,9 @@ impl Session {
             authority_epoch: self.about.gateway.epoch,
             revision: state.revision,
             execution_generation: state.generation,
-            execution_state: if state.running.is_some() {
+            execution_state: if state.has_lost_turn() {
+                "unknown"
+            } else if state.running.is_some() {
                 "running"
             } else {
                 "idle"
@@ -899,7 +937,7 @@ impl Session {
     /// Starts the turn of the oldest waiting message. Returns the way to stop it.
     async fn start_turn(&self) -> Option<Result<CancellationToken, NoHistory>> {
         let place = self.take_message()?;
-        let Some(generation) = self.claim_turn().await else {
+        let Some(generation) = self.claim_turn(place).await else {
             let mut state = self.state();
             state.has_worker = false;
             state.is_claimed = false;
@@ -993,18 +1031,27 @@ impl Session {
 
     /// Writes the start of a turn into the file, and returns its number. Waits while the file does not take it, until
     /// the gateway stops. The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
-    async fn claim_turn(&self) -> Option<i64> {
+    async fn claim_turn(&self, place: usize) -> Option<i64> {
         let (chat, mut has_warned) = (&self.about.id, false);
+        let (input, before) = self.turn_input(place);
         let (mut last, mut last_of_full_disk) = (Duration::ZERO, Duration::ZERO);
         loop {
             let (id, part) = (self.about.saved_id.clone(), self.part());
-            let start = move |store: &mut Store| store.start_turn(&id, &part);
+            let input = input.clone();
+            let start = move |store: &mut Store| store.start_turn(&id, &part, &input, before);
             let problem = match self.storage.write(start).await {
                 Ok(generation) => return Some(generation),
                 Err(problem) => problem,
             };
             let Some(error) = problem.repr().filter(|_| problem.can_pass()) else {
-                tracing::warn!(target: "gateway.session_authority", parent: None, "Session {chat} paused: {problem}");
+                // Hermes names the check that refused.
+                let check = match problem {
+                    StorageError::Store(StoreError::LostTurn) => " at _claim_next:1554",
+                    _ => "",
+                };
+                tracing::warn!(
+                    target: "gateway.session_authority", parent: None, "Session {chat} paused: {problem}{check}"
+                );
                 return None;
             };
             if self.drain.is_cancelled() {
@@ -1383,7 +1430,9 @@ impl Session {
                 continue;
             }
             self.save_anchor(&answered, route).await;
-            return self.add_answer(answered, &Sent { route, at, size });
+            let next = self.add_answer(answered, &Sent { route, at, size });
+            self.save_usage(route).await;
+            return next;
         }
     }
 
@@ -1729,7 +1778,6 @@ impl Session {
         } else {
             Saved::default()
         };
-        self.save_usage(&end).await;
         if end.has_run() {
             self.save_runtime().await;
             self.save_route().await;
@@ -1745,7 +1793,7 @@ impl Session {
             }
             Joins::Question => saved.turn = None,
         }
-        let Some(settlement) = self.settlement(stop_notice) else {
+        let Some(settlement) = self.settlement(end.outcome, stop_notice) else {
             return;
         };
         let settled = self.settle(&settlement).await;
@@ -2026,17 +2074,18 @@ impl Session {
         state.kept = Some(chat);
     }
 
-    /// Writes what the turn used into the file. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
-    async fn save_usage(&self, end: &TurnEnd) {
-        let Some(route) = self.about.route.as_ref().ok().filter(|_| end.counted > 0) else {
+    /// Writes what the last answer used into the file, before its tools run. A gateway that stops in a tool then loses
+    /// none of the numbers. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    async fn save_usage(&self, route: &Route) {
+        let Some(used) = self.with_turn(Turn::take_unsaved_usage).flatten() else {
             return;
         };
-        let tokens = wire::Usage::from(end.usage);
+        let tokens = wire::Usage::from(used);
         let usage = TurnUsage {
             model: route.model.clone(),
             provider: route.provider.clone(),
             base_url: route.base_url.clone(),
-            calls: end.counted,
+            calls: 1,
             input: tokens.input_tokens,
             output: tokens.output_tokens,
             cache_read: tokens.cache_read_tokens,
@@ -2069,12 +2118,17 @@ impl Session {
         }
     }
 
-    fn settlement(&self, stop_notice: Option<&'static str>) -> Option<Settlement> {
+    fn settlement(
+        &self,
+        outcome: Outcome,
+        stop_notice: Option<&'static str>,
+    ) -> Option<Settlement> {
         let state = self.state();
         let running = state.running.as_ref()?;
         let note = |text| (running.last_row, saved::answer(&Added::no_answer(text)));
         Some(Settlement {
             admission: state.admissions[running.admission].id.clone(),
+            outcome: outcome.into(),
             stop_note: stop_notice.map(note).map(Arc::new),
         })
     }
@@ -2082,8 +2136,11 @@ impl Session {
     /// Writes the end of the turn into the file. Returns the number of turns that ended.
     async fn write_end(&self, settlement: &Settlement) -> Result<i64, StorageError> {
         let (id, part) = (self.about.saved_id.clone(), self.part());
+        let (admission, outcome) = (settlement.admission.to_string(), settlement.outcome);
         let note = settlement.stop_note.clone();
-        let work = move |store: &mut Store| store.end_turn(&id, &part, note.as_deref());
+        let work = move |store: &mut Store| {
+            store.end_turn(&id, &part, (&admission, outcome), note.as_deref())
+        };
         self.storage.write(work).await
     }
 
@@ -2331,24 +2388,28 @@ impl Session {
         Receipt {
             admission_id: &admission.id,
             r#ref: self.reference(),
-            sequence: place + 1,
+            sequence: admission.sequence,
             status: admission.progress.status(),
             outcome: match &admission.progress {
                 Progress::Ended(_, ended) => Some(ended.end.outcome),
-                Progress::Queued | Progress::Started(_) => None,
+                Progress::Discarded(..) => Some(Outcome::Interrupted),
+                Progress::Queued | Progress::Started(_) | Progress::Unknown(..) => None,
             },
-            authority_epoch: self.about.gateway.epoch,
+            authority_epoch: match admission.progress {
+                Progress::Unknown(_, epoch) | Progress::Discarded(_, epoch) => epoch,
+                _ => self.about.gateway.epoch,
+            },
             execution_generation: admission.progress.generation(),
         }
     }
 
-    /// The messages that wait or run.
+    /// The messages that wait or run, and those of the lost turns.
     fn pending<'a>(&'a self, state: &'a State) -> Vec<PendingMessage<'a>> {
         state
             .admissions
             .iter()
             .enumerate()
-            .filter(|(_, admission)| !matches!(admission.progress, Progress::Ended(..)))
+            .filter(|(_, admission)| admission.progress.status() != Status::Terminal)
             .map(|(place, admission)| PendingMessage {
                 receipt: self.receipt(state, place),
                 input_id: &admission.message.submission_id,
@@ -2644,6 +2705,7 @@ mod tests {
                 agent: None,
             },
             (Generation::default(), Revision::default()),
+            Vec::new(),
             Arc::new(storage),
             token,
             Arc::new(Halt::default()),

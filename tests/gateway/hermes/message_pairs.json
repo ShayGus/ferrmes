@@ -1,0 +1,406 @@
+{
+ "source": "NousResearch/hermes-agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE)",
+ "commit": "a6a705983d77be85fa50121eb5f7768f4f6c321d",
+ "cases": [
+  {
+   "name": "a later result does not count",
+   "chat": [
+    {
+     "role": "user",
+     "content": "do it"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": "second",
+     "tool_calls": [
+      {
+       "id": "b"
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "b",
+     "content": "out"
+    },
+    {
+     "role": "user",
+     "content": "meanwhile"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "a",
+     "content": "late"
+    }
+   ],
+   "expected": [
+    {
+     "role": "user",
+     "content": "do it"
+    },
+    {
+     "role": "assistant",
+     "content": "second",
+     "tool_calls": [
+      {
+       "id": "b"
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "b",
+     "content": "out"
+    },
+    {
+     "role": "user",
+     "content": "meanwhile"
+    }
+   ]
+  },
+  {
+   "name": "an answer with nothing else goes",
+   "chat": [
+    {
+     "role": "user",
+     "content": "do it"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "role": "assistant",
+     "content": ""
+    },
+    {
+     "role": "user",
+     "content": "redirected"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "a",
+     "content": "late"
+    }
+   ],
+   "expected": [
+    {
+     "role": "user",
+     "content": "do it\n\nredirected"
+    }
+   ]
+  },
+  {
+   "name": "thoughts are something else",
+   "chat": [
+    {
+     "role": "user",
+     "content": "do it"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "a"
+      }
+     ],
+     "reasoning_content": "I look."
+    },
+    {
+     "role": "user",
+     "content": "more"
+    }
+   ],
+   "expected": [
+    {
+     "role": "user",
+     "content": "do it"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "reasoning_content": "I look."
+    },
+    {
+     "role": "user",
+     "content": "more"
+    }
+   ]
+  },
+  {
+   "name": "results without a call",
+   "chat": [
+    {
+     "role": "tool",
+     "tool_call_id": "a",
+     "content": "early"
+    },
+    {
+     "role": "user",
+     "content": "hi"
+    },
+    {
+     "role": "assistant",
+     "content": "hello"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "b",
+     "content": "stray"
+    },
+    {
+     "role": "assistant",
+     "content": "again"
+    },
+    {
+     "role": "user",
+     "content": "real"
+    }
+   ],
+   "expected": [
+    {
+     "role": "user",
+     "content": "hi"
+    },
+    {
+     "role": "assistant",
+     "content": "hello"
+    },
+    {
+     "role": "assistant",
+     "content": "again"
+    },
+    {
+     "role": "user",
+     "content": "real"
+    }
+   ]
+  },
+  {
+   "name": "a call takes one result by any of its names",
+   "chat": [
+    {
+     "role": "user",
+     "content": "task"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "fc_1",
+       "call_id": "call_1"
+      },
+      {
+       "id": "fc_2",
+       "call_id": "call_2"
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "call_1",
+     "content": "r1"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "fc_1",
+     "content": "again"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "fc_2",
+     "content": "r2"
+    }
+   ],
+   "expected": [
+    {
+     "role": "user",
+     "content": "task"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "fc_1",
+       "call_id": "call_1"
+      },
+      {
+       "id": "fc_2",
+       "call_id": "call_2"
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "call_1",
+     "content": "r1"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "fc_2",
+     "content": "r2"
+    }
+   ]
+  },
+  {
+   "name": "two calls with one id",
+   "chat": [
+    {
+     "role": "user",
+     "content": "task"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "a"
+      },
+      {
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "a",
+     "content": "r1"
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "a",
+     "content": "r2"
+    }
+   ],
+   "expected": [
+    {
+     "role": "user",
+     "content": "task"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "a"
+      },
+      {
+       "id": "a"
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "tool_call_id": "a",
+     "content": "r1"
+    }
+   ]
+  },
+  {
+   "name": "an unfinished answer stays as it is",
+   "chat": [
+    {
+     "role": "user",
+     "content": "task"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "a"
+      }
+     ],
+     "finish_reason": "incomplete"
+    },
+    {
+     "role": "assistant",
+     "content": "Go on."
+    },
+    {
+     "role": "user",
+     "content": "more"
+    }
+   ],
+   "expected": [
+    {
+     "role": "user",
+     "content": "task"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "id": "a"
+      }
+     ],
+     "finish_reason": "incomplete"
+    },
+    {
+     "role": "assistant",
+     "content": "Go on."
+    },
+    {
+     "role": "user",
+     "content": "more"
+    }
+   ]
+  },
+  {
+   "name": "an answer before a check",
+   "chat": [
+    {
+     "role": "user",
+     "content": "task"
+    },
+    {
+     "role": "assistant",
+     "content": "Draft.",
+     "finish_reason": "verification_required"
+    },
+    {
+     "role": "assistant",
+     "content": "Final.",
+     "finish_reason": "stop"
+    },
+    {
+     "role": "user",
+     "content": "more"
+    }
+   ],
+   "expected": [
+    {
+     "role": "user",
+     "content": "task"
+    },
+    {
+     "role": "assistant",
+     "content": "Final.",
+     "finish_reason": "stop"
+    },
+    {
+     "role": "user",
+     "content": "more"
+    }
+   ]
+  }
+ ]
+}
