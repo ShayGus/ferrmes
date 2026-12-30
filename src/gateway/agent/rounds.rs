@@ -29,6 +29,7 @@ pub(in crate::gateway) struct ToolTurn {
     validation: ToolValidationState,
     guardrails: ToolCallGuardrailController,
     log: ChatLog,
+    events: Arc<ToolEvents>,
 }
 
 /// The turn that needs tools.
@@ -84,7 +85,8 @@ impl ChatAgent {
             scan_for_threats(text, ThreatScope::Context)
         }));
         let files = self.agent.files.clone();
-        context.events = Arc::new(ToolEvents::new(session, context.clone(), files));
+        let events = Arc::new(ToolEvents::new(session, context.clone(), files));
+        context.events = Arc::clone(&events) as _;
         let guardrails = at_the_start.get("tool_loop_guardrails");
         let guardrails = ToolCallGuardrailConfig::from_json(guardrails, Some(PLATFORM));
         ToolTurn {
@@ -98,6 +100,7 @@ impl ChatAgent {
             validation: ToolValidationState::default(),
             guardrails: ToolCallGuardrailController::new(guardrails),
             log: ChatLog::new(turn.file, turn.part),
+            events,
         }
     }
 
@@ -189,6 +192,10 @@ impl ToolTurn {
     /// Stops the tools that run.
     pub(in crate::gateway) fn interrupt(&self) -> Interrupt {
         self.context.interrupt.clone()
+    }
+
+    pub(in crate::gateway) fn events(&self) -> Arc<ToolEvents> {
+        Arc::clone(&self.events)
     }
 
     /// The new rows of the chat since the last call.

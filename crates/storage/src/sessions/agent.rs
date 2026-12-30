@@ -1,11 +1,13 @@
 //! What the agent of a chat keeps in the row of the chat: its system text, its tools and its settings, and how the chat
 //! ended.
 
+use std::time::Duration;
+
 use ferrmes_types::{Json, JsonObject, SessionId, Timestamp};
 use rusqlite::OptionalExtension;
 
 use super::{delete_unused_prompts, local::WAIT, save_prompt};
-use crate::{Reader, Store, StoreError};
+use crate::{Reader, Store, StoreError, schema::meta};
 
 /// The ends after which the next chat of the same place is a new one. Hermes counts them for each place.
 const NEW_STARTS: [&str; 6] = [
@@ -16,6 +18,11 @@ const NEW_STARTS: [&str; 6] = [
     "suspended",
     "resume_pending_expired",
 ];
+
+/// In `state_meta`, before the name of a chat: its last client closed it, and the chat did not end yet.
+const CLOSE_PREFIX: &str = "gateway.viewer_close.v1:";
+/// How long the stamp of an activity waits for another program. Nobody misses one.
+const WAIT_FOR_A_STAMP: Duration = Duration::from_millis(500);
 
 impl Store {
     /// Saves the system text of the newest `part` of a chat, in place of the one before.
@@ -91,6 +98,58 @@ impl Store {
         })
     }
 
+    /// Notes the model server that the last turn of this `part` of a chat used. The same one again changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn set_runtime(
+        &mut self,
+        part: &SessionId,
+        runtime: &JsonObject,
+        model: &str,
+    ) -> Result<(), StoreError> {
+        const NAME: &str = "gateway_runtime";
+        self.write_for(WAIT, |tx| {
+            let row = tx
+                .prepare_cached("SELECT model_config, model FROM sessions WHERE id = ?")?
+                .query_row([part.as_str()], |row| {
+                    Ok((
+                        row.get::<_, Option<String>>(0)?,
+                        row.get::<_, Option<String>>(1)?,
+                    ))
+                })
+                .optional()?;
+            let Some((config, old_model)) = row else {
+                return Ok(());
+            };
+            let mut config = config
+                .and_then(|text| Json::parse(&text).ok()?.to_object())
+                .unwrap_or_default();
+            let old = config.get(NAME).and_then(Json::to_object);
+            let is_known = old.is_some_and(|old| {
+                let mut parts = runtime.iter();
+                parts.all(|(name, value)| old.get(&name.to_string_lossy()) == Some(value))
+            });
+            if is_known && old_model.as_deref() == Some(model) {
+                return Ok(());
+            }
+            config.insert(NAME, Json::from(runtime));
+            tx.prepare_cached("UPDATE sessions SET model_config = ?, model = ? WHERE id = ?")?
+                .execute((Json::from(&config).as_str(), model, part.as_str()))?;
+            Ok(())
+        })
+    }
+
+    /// Opens this `part` of a chat again after its end.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn open_session_again(&mut self, part: &SessionId) -> Result<(), StoreError> {
+        self.write_for(WAIT, |tx| Ok(super::local::open_again(tx, part.as_str())?))
+    }
+
     /// Ends this `part` of a chat. The first end counts, so this changes nothing if it already ended.
     ///
     /// # Errors
@@ -110,9 +169,107 @@ impl Store {
             Ok(())
         })
     }
+
+    /// Notes that the last client closed the `chat`, before the chat ends. The next start of the gateway ends a chat that
+    /// still has this note.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn note_close(&mut self, chat: &SessionId, record: &str) -> Result<(), StoreError> {
+        let key = format!("{CLOSE_PREFIX}{chat}");
+        self.write_for(WAIT, |tx| Ok(meta::set(tx, &key, record)?))
+    }
+
+    /// Removes exactly this note of [`Store::note_close`]. A newer one stays.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn forget_close(&mut self, chat: &SessionId, record: &str) -> Result<(), StoreError> {
+        let key = format!("{CLOSE_PREFIX}{chat}");
+        self.write_for(WAIT, |tx| {
+            tx.prepare_cached("DELETE FROM state_meta WHERE key = ? AND value = ?")?
+                .execute([&*key, record])?;
+            Ok(())
+        })
+    }
+
+    /// Says what the agent of this `part` of a chat does now. An older stamp than the one in the file changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn stamp_activity(
+        &mut self,
+        part: &SessionId,
+        at: Timestamp,
+        what: &str,
+    ) -> Result<(), StoreError> {
+        let what = short_activity(what);
+        self.write_for(WAIT_FOR_A_STAMP, |tx| {
+            tx.prepare_cached(
+                "UPDATE sessions SET last_activity_at = ?1, last_activity_description = ?2,
+                     last_activity_provenance = 'unknown'
+                 WHERE id = ?3 AND (last_activity_at IS NULL OR last_activity_at < ?1)",
+            )?
+            .execute((at.as_secs_f64(), &what, part.as_str()))?;
+            Ok(())
+        })
+    }
+
+    /// Says that the agent does nothing now. The time of the last stamp stays.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn clear_activity(&mut self, part: &SessionId) -> Result<(), StoreError> {
+        self.write_for(WAIT_FOR_A_STAMP, |tx| {
+            tx.prepare_cached(
+                "UPDATE sessions SET last_activity_description = '', last_activity_provenance = 'unknown'
+                 WHERE id = ?1 AND (COALESCE(last_activity_description, '') != ''
+                     OR COALESCE(last_activity_provenance, '') NOT IN ('', 'unknown'))",
+            )?
+            .execute([part.as_str()])?;
+            Ok(())
+        })
+    }
+}
+
+/// Hermes: `bound_activity_description` in `agent/session_activity.py`.
+fn short_activity(what: &str) -> String {
+    const LONGEST: usize = 120;
+    let what = what.trim();
+    if what.chars().count() <= LONGEST {
+        return what.to_owned();
+    }
+    what.chars().take(LONGEST - 1).chain(['…']).collect()
 }
 
 impl Reader {
+    /// The chats that [`Store::note_close`] left open, with their notes.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn open_closes(&self) -> Result<Vec<(SessionId, String)>, StoreError> {
+        self.read(|conn| {
+            let mut query = conn.prepare_cached(
+                "SELECT substr(key, ?1), value FROM state_meta
+                 WHERE substr(key, 1, ?1 - 1) = ?2 AND value IS NOT NULL ORDER BY key",
+            )?;
+            let start = CLOSE_PREFIX.len() + 1;
+            let notes = query.query_map((start, CLOSE_PREFIX), |row| {
+                Ok((row.get::<_, String>(0)?, row.get(1)?))
+            })?;
+            let notes = notes.collect::<rusqlite::Result<Vec<_>>>()?;
+            let notes = notes.into_iter();
+            Ok(notes
+                .filter_map(|(chat, note)| Some((SessionId::new(chat).ok()?, note)))
+                .collect())
+        })
+    }
+
     /// The text of [`Store::set_tool_pin`].
     ///
     /// # Errors
@@ -210,5 +367,46 @@ mod tests {
         let chat = store.session(&id).unwrap().unwrap();
         assert_eq!(chat.end_reason.as_deref(), Some("cli_close"));
         assert!(chat.ended_at.is_some());
+    }
+
+    /// `_persist_close` and `forget_persisted_close` of Hermes: "never a newer close stored since".
+    #[test]
+    fn a_newer_close_of_a_chat_stays() {
+        let (_folder, mut store, id) = with_a_chat();
+        let older = r#"{"op": "0a", "reason": "cli_close"}"#;
+        let newer = r#"{"op": "0b", "reason": "tui_close"}"#;
+        store.note_close(&id, older).unwrap();
+        store.note_close(&id, newer).unwrap();
+        store.forget_close(&id, older).unwrap();
+        let closes = store.reader().unwrap().open_closes().unwrap();
+        assert_eq!(closes, [(id.clone(), newer.to_owned())]);
+        store.forget_close(&id, newer).unwrap();
+        assert_eq!(store.reader().unwrap().open_closes().unwrap(), []);
+    }
+
+    /// `touch_session_activity` and `clear_session_activity_labels` of Hermes: the time never goes back, and a chat that
+    /// does nothing keeps it.
+    #[test]
+    fn the_stamp_of_an_activity_keeps_the_newest_time() {
+        let (_folder, mut store, id) = with_a_chat();
+        let at = Timestamp::from_secs_f64;
+        let long = "x".repeat(121);
+        store.stamp_activity(&id, at(20.0), &long).unwrap();
+        store
+            .stamp_activity(&id, at(10.0), "starting new turn")
+            .unwrap();
+        let stamp = |store: &Store| -> (f64, String, String) {
+            let conn = rusqlite::Connection::open(store.path()).unwrap();
+            conn.query_row(
+                "SELECT last_activity_at, last_activity_description, last_activity_provenance FROM sessions",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap()
+        };
+        let short = "x".repeat(119) + "…";
+        assert_eq!(stamp(&store), (20.0, short, "unknown".to_owned()));
+        store.clear_activity(&id).unwrap();
+        assert_eq!(stamp(&store), (20.0, String::new(), "unknown".to_owned()));
     }
 }

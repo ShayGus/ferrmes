@@ -655,6 +655,7 @@ impl Gateway {
         if let Some(role) = &mut role {
             role.serve(self.home.name());
         }
+        session::finish_old_closes(&self.storage).await;
         let server = server::start(Arc::clone(&self), Arc::clone(&plugins), listener);
         crate::startup_watchdog::disarm();
         let (ready, is_ready) = oneshot::channel();

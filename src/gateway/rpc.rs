@@ -572,19 +572,26 @@ impl Client {
                 if params.session_id == SessionId::default()
                     || params.subscription_id == SubscriptionId::default()
                     || !params.has_good_reason()
-                    || params.new_chat()?.is_some_and(|new| !is_watching(&new))
                 {
+                    return Err(Refusal::InvalidValues);
+                }
+                let next = params.new_chat()?;
+                if next.as_ref().is_some_and(|new| !is_watching(new)) {
                     return Err(Refusal::InvalidValues);
                 }
                 let DetachParams {
                     session_id,
                     subscription_id,
+                    end_reason,
                     ..
                 } = params;
-                let detached = self
-                    .gateway
-                    .session(&session_id)
-                    .is_ok_and(|session| session.leave(&self.outbox, &subscription_id));
+                let session = self.gateway.session(&session_id).ok();
+                let session =
+                    session.filter(|session| session.leave(&self.outbox, &subscription_id));
+                let detached = session.is_some();
+                if let Some((session, reason)) = session.zip(end_reason.as_str()) {
+                    session.close(reason, next.as_ref()).await;
+                }
                 Ok(to_raw_value(&json!({
                     "session_id": session_id, "subscription_id": subscription_id, "detached": detached,
                 }))?)

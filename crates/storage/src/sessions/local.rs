@@ -727,7 +727,7 @@ fn retire_queued(tx: &Transaction<'_>, session: &str) -> rusqlite::Result<usize>
 }
 
 /// Lets a chat go on that ended, and takes it out of the archive. A chat that a person put there stays there.
-fn open_again(tx: &Transaction<'_>, part: &str) -> rusqlite::Result<()> {
+pub(super) fn open_again(tx: &Transaction<'_>, part: &str) -> rusqlite::Result<()> {
     retire_queued(tx, part)?;
     mark_later_chats(tx, part)?;
     tx.prepare_cached("UPDATE sessions SET ended_at = NULL, end_reason = NULL WHERE id = ?")?

@@ -256,6 +256,8 @@ pub(super) struct Round {
 pub(super) struct Turn {
     id: String,
     /// The chat for the model, up to the question of this turn.
+    /// The chat with the question, before parts of it join for the request.
+    asked: Vec<Message>,
     chat: Vec<Message>,
     /// The number of messages before the question.
     history: usize,
@@ -443,6 +445,7 @@ impl Turn {
         }
         let history = older.len();
         merge_saved(&mut older, question, true);
+        let asked = older.clone();
         let mut chat = Vec::new();
         // An empty part of an old answer is left out, and the messages around it become one.
         let is_empty_part = |message: &Message| {
@@ -455,6 +458,7 @@ impl Turn {
         }
         Self {
             id: random_hex(),
+            asked,
             chat,
             history,
             after_question: String::new(),
@@ -490,8 +494,10 @@ impl Turn {
 
     /// Adds a text for the model to the question.
     pub(super) fn add_note(&mut self, note: &str) {
-        if let Some(question) = self.chat.last_mut() {
-            question.append(&format!("\n\n{note}"));
+        for chat in [&mut self.asked, &mut self.chat] {
+            if let Some(question) = chat.last_mut() {
+                question.append(&format!("\n\n{note}"));
+            }
         }
     }
 
@@ -554,6 +560,17 @@ impl Turn {
         self.unseen.clear();
         self.last_limit = self.limit;
         (self.messages(), self.limit)
+    }
+
+    /// The messages of the chat up to now, before anything joins or changes them for the request.
+    pub(super) fn counted_messages(&self) -> Vec<Message> {
+        let mut chat = self.asked.clone();
+        if let Some(question) = chat.last_mut() {
+            question.append(&self.after_question);
+        }
+        let messages = self.rounds.iter().chain(&self.added);
+        chat.extend(messages.map(|added| added.message.clone()));
+        chat
     }
 
     /// The chat for the model.

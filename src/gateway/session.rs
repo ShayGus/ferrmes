@@ -31,6 +31,7 @@ use tokio::{sync::Notify, task::spawn_blocking};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 
+use self::row::{Activity, Close};
 use super::{
     Identity,
     agent::{Before, ChatAgent, ChatBefore, ForTurn, SavedHead, ToSave, ToolTurn},
@@ -61,6 +62,10 @@ use super::{
         TextEnd, TurnComplete, TurnResult, TurnStart, UsageUpdate, WholeText,
     },
 };
+
+mod row;
+
+pub(super) use row::finish_old_closes;
 
 /// How often a client that opens a chat reads it again because it changed on the way, as in Hermes.
 const READS: usize = 8;
@@ -182,6 +187,9 @@ struct State {
     thoughts: Thoughts,
     /// What the chat knows about its model server. During a turn, the turn has it.
     health: Health,
+    activity: Activity,
+    /// The last client closed the chat, and it did not end yet.
+    close: Option<Arc<Close>>,
 }
 
 /// What the requests of the chat say about thoughts, after the model server refused what the settings say.
@@ -362,6 +370,11 @@ impl State {
             .iter()
             .find(|watcher| watcher.outbox.is(outbox))
     }
+
+    fn has_waiting_message(&self) -> bool {
+        let mut admissions = self.admissions.iter();
+        admissions.any(|admission| matches!(admission.progress, Progress::Queued))
+    }
 }
 
 impl Session {
@@ -391,6 +404,8 @@ impl Session {
                 needs_break: false,
                 thoughts: Thoughts::default(),
                 health: Health::default(),
+                activity: Activity::default(),
+                close: None,
             }),
             about,
             storage,
@@ -493,10 +508,18 @@ impl Session {
                 .iter()
                 .map(saved::shown)
                 .collect::<serde_json::Result<Vec<_>>>()?;
-            let state = self.state();
-            // A client gets each change in this answer or in an event after it.
-            if state.durable == before {
-                return self.snapshot(state, outbox, messages, &saved);
+            let answer = {
+                let state = self.state();
+                // A client gets each change in this answer or in an event after it.
+                let is_new = state.durable == before;
+                is_new.then(|| self.snapshot(state, outbox, messages, &saved))
+            };
+            if let Some(answer) = answer {
+                let (answer, close) = answer?;
+                if let Some(close) = close {
+                    self.forget_close(&close).await;
+                }
+                return Ok(answer);
             }
         }
         Err(Refusal::Unavailable)
@@ -508,7 +531,7 @@ impl Session {
         outbox: &Outbox,
         messages: Vec<saved::ShownRow>,
         saved: &SavedSession,
-    ) -> Answer {
+    ) -> Result<(Box<RawValue>, Option<Arc<Close>>), Refusal> {
         let subscription = if let Some(watcher) = state.watcher(outbox) {
             watcher.subscription.clone()
         } else {
@@ -531,7 +554,7 @@ impl Session {
         } else {
             usage::saved(saved)
         };
-        Ok(to_raw_value(&Snapshot {
+        let answer = to_raw_value(&Snapshot {
             session_id: &self.about.id,
             stored_session_id: &self.about.id,
             subscription_id: subscription,
@@ -556,7 +579,8 @@ impl Session {
                 started_at: state.part.started_at,
                 usage,
             },
-        })?)
+        })?;
+        Ok((answer, state.close.take()))
     }
 
     /// Checks that a client which asks for this chat again asks for the same.
@@ -716,6 +740,7 @@ impl Session {
             };
             turn.instrument(span.clone()).await;
         }
+        self.finish_close().await;
     }
 
     /// The end of a turn that somebody stopped.
@@ -814,6 +839,7 @@ impl Session {
             state.is_claimed = false;
             return None;
         };
+        self.does(|| "starting new turn".to_owned());
         let id = self.part();
         let history = self.storage.read(move |reader| {
             let messages = reader.active_messages(&id)?;
@@ -1119,7 +1145,7 @@ impl Session {
         if let Some(agent) = &self.about.agent {
             round.text = without_keys(agent, vec![round.text]).await.concat();
         }
-        let interrupt = tools.interrupt();
+        let (interrupt, events) = (tools.interrupt(), tools.events());
         let on_saved = |answer: &NewRow| self.show_text_beside_calls(answer);
         let verdict = {
             let run = tools.run(round, before, &on_saved);
@@ -1139,6 +1165,9 @@ impl Session {
                         if let Some(running) = &mut self.state().running {
                             running.heard = tokio::time::Instant::now();
                         }
+                        if let Some(doing) = events.doing() {
+                            self.does(|| doing);
+                        }
                     }
                 }
             }
@@ -1155,7 +1184,13 @@ impl Session {
             .map_or("unknown", |error| StorageError::Store(error).cause());
         let next = match verdict.end {
             ToolRoundEnd::Continue => {
-                self.with_turn(Turn::end_round);
+                let calls = self.with_turn(|turn| {
+                    turn.end_round();
+                    turn.calls()
+                });
+                if let Some(calls) = calls {
+                    self.does(|| format!("tool results posted, continuing iteration #{calls}"));
+                }
                 Step::Ask
             }
             ToolRoundEnd::Retry => Step::Ask,
@@ -1419,6 +1454,7 @@ impl Session {
                 question.form = AnswerForm::Stream { with_usage: false };
                 continue;
             }
+            self.save_anchor(&answered, route).await;
             return self.add_answer(answered, &Sent { route, at, size });
         }
     }
@@ -1493,6 +1529,7 @@ impl Session {
                 break answered;
             }
         };
+        self.save_anchor(&answered, route).await;
         self.end_text(&answered);
         self.of_turn(|turn| turn.add_whole_answer(answered, route, Instant::now()))
     }
@@ -1533,6 +1570,7 @@ impl Session {
             }
         }
         drop(state);
+        self.does(|| format!("starting API call #{iteration}"));
         self.show_notices();
         Some(Question {
             system,
@@ -1545,6 +1583,7 @@ impl Session {
     }
 
     fn add_part(&self, part: AnswerPart<'_>) {
+        self.does(|| "receiving stream response".to_owned());
         self.change_text(|turn| match part {
             AnswerPart::Text(text) => turn.add_text(text),
             AnswerPart::Thoughts => {
@@ -1695,8 +1734,10 @@ impl Session {
         };
         self.save_usage(&end).await;
         if end.has_run {
+            self.save_runtime().await;
             self.save_route().await;
         }
+        self.does_nothing().await;
         if is_in_older_question {
             saved.turn = None;
         }
@@ -1861,6 +1902,7 @@ impl Session {
         }
         for (message, text) in messages.into_iter().zip(without_keys(agent, texts).await) {
             message.content = text.into();
+            message.stored = Arc::clone(&message.content);
         }
     }
 

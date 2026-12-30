@@ -6,6 +6,7 @@ use std::{
     collections::HashMap,
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Instant,
 };
 
 use ferrmes_file_tools::FileTools;
@@ -28,13 +29,23 @@ use crate::gateway::{
 const LONGEST_PREVIEW: usize = 80;
 
 /// Sends the events of the tools of one turn to the clients of its chat.
-pub(super) struct ToolEvents {
+pub(in crate::gateway) struct ToolEvents {
     session: Arc<Session>,
     /// The chat of the turn. Its own events go nowhere.
     context: ToolContext,
     files: FileTools,
     /// The files that the calls of now will change, by the ids of the calls.
     edits: Mutex<HashMap<String, EditSnapshot>>,
+    running: Mutex<Running>,
+}
+
+/// The calls that run now, with their ids and the names of their tools.
+#[derive(Default)]
+struct Running {
+    calls: Vec<(String, String)>,
+    /// When the first of them began. Calls that overlap count together.
+    since: Option<Instant>,
+    is_group: bool,
 }
 
 impl ToolEvents {
@@ -44,7 +55,33 @@ impl ToolEvents {
             context,
             files,
             edits: Mutex::default(),
+            running: Mutex::default(),
         }
+    }
+
+    fn running(&self) -> MutexGuard<'_, Running> {
+        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// What the tools do now, for a person who looks at the list of the chats. The texts are from Hermes (MIT, see
+    /// test-kit/HERMES-LICENSE).
+    ///
+    /// Hermes: the heartbeats in `agent/tool_executor.py`.
+    pub(in crate::gateway) fn doing(&self) -> Option<String> {
+        const MOST_NAMES: usize = 3;
+        let running = self.running();
+        let seconds = running.since?.elapsed().as_secs();
+        let names: Vec<_> = running.calls.iter().map(|(_, name)| &**name).collect();
+        Some(if running.is_group {
+            let first = &names[..names.len().min(MOST_NAMES)];
+            format!(
+                "concurrent tools running ({seconds}s, {} remaining: {})",
+                names.len(),
+                first.join(", ")
+            )
+        } else {
+            format!("sequential tool running ({seconds}s): {}", names.concat())
+        })
     }
 
     fn edits(&self) -> MutexGuard<'_, HashMap<String, EditSnapshot>> {
@@ -52,6 +89,13 @@ impl ToolEvents {
     }
 
     async fn begin(&self, id: String, name: String, args: Map<String, Value>) {
+        self.session.does(|| format!("executing tool: {name}"));
+        {
+            let mut running = self.running();
+            running.calls.push((id.clone(), name.clone()));
+            running.since.get_or_insert_with(Instant::now);
+            running.is_group |= running.calls.len() > 1;
+        }
         if !matches!(&*name, "read_file" | "search_files") {
             self.files.other_tool_ran(self.context.effective_task_id());
         }
@@ -86,6 +130,16 @@ impl ToolEvents {
         (result, is_error): (ToolOutput, bool),
         seconds: f64,
     ) {
+        {
+            let mut running = self.running();
+            running.calls.retain(|(running, _)| *running != id);
+            if running.calls.is_empty() {
+                *running = Running::default();
+            }
+        }
+        let failure = if is_error { " (error)" } else { "" };
+        self.session
+            .does(|| format!("tool completed: {name} ({seconds:.1}s){failure}"));
         let edit = self.edits().remove(&id);
         let compare = move || {
             let text = result.as_text();
