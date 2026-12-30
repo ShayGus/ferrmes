@@ -16,6 +16,9 @@ case, write it without one. Many cases follow the tests of Hermes (MIT, see HERM
                        the turn, for this reason) or with "unreachable" (no chat gets the question, for this reason)
         nobody         true if the chat has no way to ask
         guard          what the model for `approvals.mode: smart` says each time, or an object with "error"
+        approval       `security.approval` in `config.yaml` from this call on
+        yolo           true to turn the questions of the chat off from this call on, as `/yolo` does
+        finite         true for a call in a turn that no person sees, as `hermes chat -q` starts it
 
 An answer has the text for the model, each question, how each question ended, and the lines in the log. After the calls
 come the files of the chat (null: gone) and the list of the commands that are always allowed.
@@ -129,6 +132,12 @@ def turn(case, root):
     def play(call):
         people, guards = list(call.get("person", [])), list(call.get("guard", []))
         questions, ends = [], []
+        if "approval" in call:
+            settings = {**config.read_raw_config(), "security": {"approval": call["approval"]}}
+            config.get_config_path().write_text(json.dumps(settings))
+        if call.get("yolo"):
+            gate.enable_session_yolo(CHAT)
+        os.environ["HERMES_SINGLE_QUERY_SESSION"] = "1" if call.get("finite") else ""
 
         def ask(request):
             person = people.pop(0) if people else "nobody"

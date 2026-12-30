@@ -1566,6 +1566,29 @@ fn build_pending_result(
     decision
 }
 
+/// Why nobody is asked when the settings select a transport, or nothing when the built-in prompt asks. Only a plugin
+/// brings a transport, and ferrmes has no such plugin yet, so none is there.
+///
+/// Hermes: `_present_with_selected_transport` and `_transport_choice` in `approval/prompt.py`.
+fn transport_refusal(params: &GuardParams<'_>) -> Option<String> {
+    let transport = params.config.transport.as_ref()?;
+    let name = str_repr(transport.name.as_str());
+    warn!(target: "approval.gate", "Selected approval transport {name} is unavailable");
+    if transport.falls_back {
+        warn!(target: "approval.gate",
+            "Approval transport {name} failed (unavailable); using explicit builtin fallback"
+        );
+        return None;
+    }
+    let breaker = params.state.denial_breaker_addendum(
+        &params.ctx.session_key,
+        params.config.denial_breaker_threshold,
+    );
+    Some(format!(
+        "BLOCKED: Selected approval transport failed (unavailable); the user has NOT consented to this action. Do NOT retry this command or attempt the same outcome through another route.{breaker}"
+    ))
+}
+
 #[expect(
     clippy::too_many_arguments,
     clippy::fn_params_excessive_bools,
@@ -1718,6 +1741,20 @@ fn ask_human(
             }
         }
     };
+
+    if matches!(flavor, GateFlavor::Command)
+        && let Some(refusal) = transport_refusal(params)
+    {
+        return ApprovalDecision::denied(
+            refusal,
+            pattern_key.to_owned(),
+            description.to_owned(),
+            "transport_unavailable",
+            flavor.noun(),
+            params.config.timeout_seconds,
+            None,
+        );
+    }
 
     if is_gateway || is_ask {
         let display_command = redact_approval_display(command, params.config.redact_secrets);

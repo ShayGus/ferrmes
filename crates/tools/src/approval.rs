@@ -126,7 +126,10 @@ pub struct Denial {
     /// One sentence for the person. A surface shows it in place of `message`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_summary: Option<String>,
-    /// `denied`, `timeout`, `notify_failed`, `cancelled` or `blocked`. `None` if nobody was asked.
+    /// `denied`, `timeout`, `notify_failed`, `cancelled` or `blocked`. `None` if nobody was asked. A write to a file
+    /// with instructions for agents has `cancelled` only when something took the question back, and `unanswered` when
+    /// the terminal could not show it or got no answer. A command has `transport_unavailable` when the settings select
+    /// a way to ask that is not there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

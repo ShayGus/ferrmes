@@ -184,6 +184,39 @@ pub(crate) fn id_list(value: &Yaml) -> Vec<String> {
         .collect()
 }
 
+/// The way to ask about a command that `security.approval` in `config.yaml` names instead of the built-in one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApprovalTransport {
+    pub name: String,
+    /// `transport_fallback: builtin`: when this way fails, Hermes asks in the built-in one.
+    pub falls_back: bool,
+}
+
+/// The transport that the value of `security.approval` selects, or nothing for the built-in one. Each value counts as
+/// the name that its text gives, so a name that no plugin can have selects a transport that is not there.
+///
+/// Hermes: `_get_approval_transport_config` in `approval/context.py`.
+fn selected_transport(section: &Yaml) -> Option<ApprovalTransport> {
+    if is_falsy(section) {
+        return None;
+    }
+    if !matches!(section, Yaml::Map(_)) {
+        return Some(ApprovalTransport {
+            name: "config-error".to_owned(),
+            falls_back: false,
+        });
+    }
+    let word = |key: &str| {
+        let value = section.get(key).filter(|value| !is_falsy(value));
+        value.map(|value| normal(&value.to_text()))
+    };
+    let name = word("transport").filter(|name| !name.is_empty() && name != "builtin")?;
+    Some(ApprovalTransport {
+        name,
+        falls_back: word("transport_fallback").is_some_and(|fallback| fallback == "builtin"),
+    })
+}
+
 /// Parsed approval policy from `config.yaml`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ApprovalConfig {
@@ -201,6 +234,8 @@ pub struct ApprovalConfig {
     pub approvers_only: bool,
     pub command_allowlist: Vec<String>,
     pub redact_secrets: bool,
+    /// Nothing is the built-in way to ask.
+    pub transport: Option<ApprovalTransport>,
 }
 
 impl Default for ApprovalConfig {
@@ -219,6 +254,7 @@ impl Default for ApprovalConfig {
             approvers_only: false,
             command_allowlist: Vec::new(),
             redact_secrets: true,
+            transport: None,
         }
     }
 }
@@ -303,9 +339,15 @@ impl ApprovalConfig {
                     let redact = redact.to_text().to_lowercase();
                     cfg.redact_secrets = matches!(redact.as_str(), "1" | "true" | "yes" | "on");
                 }
+                cfg.transport = section.get("approval").and_then(selected_transport);
             }
             // Hermes cannot load a file with such a section.
-            Some(section) if !is_falsy(section) => return unreadable,
+            Some(section) if !is_falsy(section) => {
+                return Self {
+                    transport: selected_transport(section),
+                    ..unreadable
+                };
+            }
             _ => {}
         }
 

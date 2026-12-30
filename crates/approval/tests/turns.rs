@@ -176,7 +176,8 @@ impl Chat {
         let mut context = ToolContext::new(work, hermes_home);
         context.call_ids.session_id = Some("chat".to_owned());
         context.call_ids.task_id = Some("chat".to_owned());
-        "local".clone_into(&mut context.platform);
+        // As the gateway names it to the tools.
+        "cli".clone_into(&mut context.platform);
         let state = Arc::new(ApprovalState::new(false));
         let always = Arc::new(Mutex::new(Vec::new()));
         save_always(&state, &always);
@@ -195,7 +196,7 @@ impl Chat {
     }
 
     /// The gate for one turn.
-    fn gate(&self, interrupt: Interrupt) -> Arc<ToolGate> {
+    fn gate(&self, interrupt: Interrupt, is_finite: bool) -> Arc<ToolGate> {
         let (config, always) = (self.config.clone(), Arc::clone(&self.always));
         let read = move || {
             let mut config = config.clone();
@@ -208,6 +209,7 @@ impl Chat {
             config: Arc::new(read),
             ctx: ApprovalContext {
                 interrupt,
+                is_single_query: is_finite,
                 ..ApprovalContext::gateway(CHAT, "local")
             },
             env: DetectionEnv {
@@ -262,7 +264,13 @@ impl Chat {
         self.state.register_gateway_notify(CHAT, Arc::new(ask));
     }
 
-    async fn call(&self, call: &Value) -> Value {
+    async fn call(&mut self, call: &Value) -> Value {
+        if let Some(approval) = call.get("approval") {
+            self.config["security"]["approval"] = approval.clone();
+        }
+        if call["yolo"] == true {
+            self.state.enable_session_yolo(CHAT);
+        }
         let list = |name: &str| call[name].as_array().cloned().unwrap_or_default().into();
         let questions = Arc::new(Mutex::new(Questions {
             people: list("person"),
@@ -271,7 +279,7 @@ impl Chat {
         *self.guard.0.lock().unwrap() = list("guard");
         let mut context = self.context.clone();
         context.interrupt = Interrupt::new();
-        let gate = self.gate(context.interrupt.clone());
+        let gate = self.gate(context.interrupt.clone(), call["finite"] == true);
         self.host.lock().unwrap().rules = Some(Arc::new(Rules(Arc::clone(&gate))));
         context.approval = gate;
         if call["nobody"] != true {
@@ -392,7 +400,7 @@ async fn the_tools_ask_and_answer_as_in_hermes() {
         if !name.contains(&only) {
             continue;
         }
-        let chat = Chat::open(case);
+        let mut chat = Chat::open(case);
         let before = chat.files();
         let mut calls = Vec::new();
         for call in case["calls"].as_array().unwrap() {

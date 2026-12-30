@@ -331,9 +331,8 @@ fn instruction_answer(refusal: &InstructionRefusal, targets: &str) -> Decision {
         InstructionRefusal::Denied => (Some("denied"), None),
         InstructionRefusal::TimedOut => (Some("timeout"), None),
         InstructionRefusal::NotDelivered => (Some("notify_failed"), None),
-        InstructionRefusal::Withdrawn(cause) | InstructionRefusal::Unanswered(cause) => {
-            (Some("cancelled"), Some(cause.clone()))
-        }
+        InstructionRefusal::Withdrawn(cause) => (Some("cancelled"), Some(cause.clone())),
+        InstructionRefusal::Unanswered(cause) => (Some("unanswered"), Some(cause.clone())),
     };
     Decision::Deny(Box::new(Denial {
         outcome: outcome.map(str::to_owned),

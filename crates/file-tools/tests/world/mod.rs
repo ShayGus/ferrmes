@@ -118,6 +118,8 @@ pub(crate) fn text(value: &Value) -> &str {
 struct Person {
     answer: String,
     cause: Option<String>,
+    /// The question goes to a chat, not to a terminal.
+    in_chat: bool,
 }
 
 impl ApprovalGate for Person {
@@ -129,7 +131,8 @@ impl ApprovalGate for Person {
                     "no" => Some("denied"),
                     "late" => Some("timeout"),
                     "unreachable" => Some("notify_failed"),
-                    "gone" => Some("cancelled"),
+                    "gone" if self.in_chat => Some("cancelled"),
+                    "gone" => Some("unanswered"),
                     _ => None,
                 };
                 ApprovalDecision::Deny(Box::new(Denial {
@@ -234,10 +237,8 @@ impl World {
         ctx.approval = Arc::new(Person {
             answer: text(&case["person"]).to_owned(),
             cause: case["cause"].as_str().map(str::to_owned),
+            in_chat: !case["platform"].is_null(),
         });
-        if let Some(platform) = case["platform"].as_str() {
-            platform.clone_into(&mut ctx.platform);
-        }
         let before = tree(&root);
         Self {
             root,

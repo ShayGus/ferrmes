@@ -452,6 +452,7 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `tool_loop_guardrails`, `agent.stall_guards` | What stops a model that repeats itself |
 | `security.redact_secrets`, `security.redact_phone_numbers` | Whether the model and `state.db` get keys and phone numbers from the results of tools. The first one counts only after a new start of the gateway |
 | `security.protected_instruction_files`, `security.protected_instruction_extra_patterns` | Which files with rules for the model need a permission |
+| `security.approval.transport`, `security.approval.transport_fallback` | Another way to ask about a dangerous command. Only a plugin can bring one, and in ferrmes no plugin can yet. So with another name than `builtin`, a command that needs your answer does not run and nobody is asked, unless the fallback is `builtin`. Questions about files stay in the chat |
 | `logging.level` | What `agent.log` has: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. Default: `INFO` |
 | `logging.max_size_mb`, `logging.backup_count` | When `agent.log` is full, and how many full files stay. Default: 5 and 3 |
 

@@ -16,6 +16,7 @@ import logging
 import os
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 HERMES, CASES = sys.argv[1:]
@@ -122,10 +123,28 @@ def answerer(authority, actor, choice, admitted=True, extra=None, admins=None, a
     return {"may": approval_actor.may_answer(authority, actor, policy, extra, commands, admitted=admitted)}
 
 
-def config(text):
-    """Each file is in a home of its own, since Hermes answers a broken file with the last good one of its home. An
-    answer is null where Hermes stops with an error."""
+@contextmanager
+def home_with(text):
+    """Each file is in a home of its own, since Hermes answers a broken file with the last good one of its home."""
     before = os.environ["HERMES_HOME"]
+    with tempfile.TemporaryDirectory() as home:
+        Path(home, "config.yaml").write_text(text)
+        os.environ["HERMES_HOME"] = home
+        try:
+            yield home
+        finally:
+            os.environ["HERMES_HOME"] = before
+
+
+def transport(text):
+    """The way to ask about a command, and what Hermes does when it fails."""
+    with home_with(text):
+        name, fallback = context._get_approval_transport_config()
+    return {"transport": name, "fallback": fallback}
+
+
+def config(text):
+    """An answer is null where Hermes stops with an error."""
     settings = context._get_approval_config
     readers = {
         "mode": context._get_approval_mode,
@@ -140,13 +159,8 @@ def config(text):
         "command_allowlist": lambda: sorted(gate._read_permanent_allowlist()),
         "redact_secrets": lambda: redacts_secrets(home),
     }
-    with tempfile.TemporaryDirectory() as home:
-        Path(home, "config.yaml").write_text(text)
-        os.environ["HERMES_HOME"] = home
-        try:
-            return {name: or_nothing(read) for name, read in readers.items()}
-        finally:
-            os.environ["HERMES_HOME"] = before
+    with home_with(text) as home:
+        return {name: or_nothing(read) for name, read in readers.items()}
 
 
 def redacts_secrets(home):
@@ -181,6 +195,7 @@ GROUPS = {
     "aliases": aliases,
     "answerer": answerer,
     "config": config,
+    "transport": transport,
 }
 
 

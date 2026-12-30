@@ -300,13 +300,11 @@ impl Task<'_> {
                 }
                 Some("cancelled") => {
                     let cause = denial.reason.as_deref().unwrap_or("no answer");
-                    if self.ctx.platform == "cli" {
-                        format!(
-                            "approval prompt could not be delivered or was not answered ({cause})."
-                        )
-                    } else {
-                        format!("approval was withdrawn before the user answered ({cause}).")
-                    }
+                    format!("approval was withdrawn before the user answered ({cause}).")
+                }
+                Some("unanswered") => {
+                    let cause = denial.reason.as_deref().unwrap_or("no answer");
+                    format!("approval prompt could not be delivered or was not answered ({cause}).")
                 }
                 _ => NOBODY.to_owned(),
             },

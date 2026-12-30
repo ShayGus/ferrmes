@@ -26,11 +26,11 @@ pub mod yolo;
 
 pub use approval_actor::{AnswerPolicy, Answerer, SamePrincipal, SlashAccessPolicy, may_answer};
 pub use config::{
-    ApprovalConfig, ApprovalContext, ApprovalMode, BinaryApprovalMode, DEFAULT_APPROVAL_TIMEOUT_S,
-    DEFAULT_DENIAL_BREAKER_THRESHOLD, MAX_SAFE_TIMEOUT_S, UnattendedTurnOrigin,
-    format_approval_window, format_timeout_notice, normalize_approval_mode_str,
-    normalize_approval_mode_yaml, parse_binary_mode_str, parse_binary_mode_yaml,
-    raw_config_may_declare_deny,
+    ApprovalConfig, ApprovalContext, ApprovalMode, ApprovalTransport, BinaryApprovalMode,
+    DEFAULT_APPROVAL_TIMEOUT_S, DEFAULT_DENIAL_BREAKER_THRESHOLD, MAX_SAFE_TIMEOUT_S,
+    UnattendedTurnOrigin, format_approval_window, format_timeout_notice,
+    normalize_approval_mode_str, normalize_approval_mode_yaml, parse_binary_mode_str,
+    parse_binary_mode_yaml, raw_config_may_declare_deny,
 };
 pub use detection::{
     CONTENT_RULE_DESCRIPTIONS, CREDENTIAL_UPLOAD_DESCRIPTION, DEV_TCP_REDIRECT_DESCRIPTION,

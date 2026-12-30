@@ -8,10 +8,11 @@ use std::path::PathBuf;
 use ferrmes_approval::detection::home_fold::HomeFoldContext;
 use ferrmes_approval::detection::runtime_protection::RuntimeProtectionConfig;
 use ferrmes_approval::{
-    AnswerPolicy, Answerer, ApprovalConfig, DenyRules, DetectionEnv, FileSafetyConfig, OsFamily,
-    PromptAuthority, SlashAccessPolicy, ThreatScope, approval_key_aliases, check_sudo_stdin_guard,
-    detect_content_rule_keys, detect_dangerous_command, detect_hardline_command,
-    detect_remote_writes, frontmatter_description, get_read_block_error, get_write_denied_error,
+    AnswerPolicy, Answerer, ApprovalConfig, ApprovalTransport, DenyRules, DetectionEnv,
+    FileSafetyConfig, OsFamily, PromptAuthority, SlashAccessPolicy, ThreatScope,
+    approval_key_aliases, check_sudo_stdin_guard, detect_content_rule_keys,
+    detect_dangerous_command, detect_hardline_command, detect_remote_writes,
+    frontmatter_description, get_read_block_error, get_write_denied_error,
     hardline_scan_incomplete, has_allowlist_shell_operator, is_blocked_device_path,
     is_credential_name, is_project_env_basename, is_pseudo_filesystem_write_path,
     is_write_approval_required, is_write_denied, match_user_deny_rule,
@@ -167,6 +168,13 @@ struct ConfigCase {
 }
 
 #[derive(Deserialize)]
+struct TransportCase {
+    text: String,
+    transport: String,
+    fallback: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct OracleFixture {
     meta: OracleMeta,
     hardline: Vec<HardlineCase>,
@@ -184,6 +192,7 @@ struct OracleFixture {
     aliases: Vec<AliasCase>,
     answerer: Vec<AnswererCase>,
     config: Vec<ConfigCase>,
+    transport: Vec<TransportCase>,
 }
 
 fn load_fixture() -> OracleFixture {
@@ -512,5 +521,18 @@ fn hermes_v1_0_8_oracle_config_parity() {
                 assert_eq!(&got[name], expected, "{name} of {:?}", case.text);
             }
         }
+    }
+}
+
+#[test]
+fn hermes_v1_0_8_oracle_transport_parity() {
+    for case in load_fixture().transport {
+        let config = ApprovalConfig::from_yaml_text(&case.text, Clone::clone);
+        // The built-in way never fails, so its fallback says nothing.
+        let expected = (case.transport != "builtin").then(|| ApprovalTransport {
+            name: case.transport,
+            falls_back: case.fallback.is_some(),
+        });
+        assert_eq!(config.transport, expected, "{:?}", case.text);
     }
 }
