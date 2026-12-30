@@ -111,12 +111,6 @@ pub use schemas::{
     SchemaContext, ToolDefinitionsCache, apply_dynamic_schemas, get_tool_definitions,
 };
 pub use search_policy::SEARCH_PRUNE_DIR_NAMES;
-pub use skill_lock::{
-    AncestorScope, RECORD_REFUSAL, SkillLockState, UNLOCK_REFUSAL, discover_skill_dirs,
-    extra_skill_dirs_from_config, locked_skill_names_strict, skill_dirs_from_config,
-    skill_dirs_from_home, skill_dirs_from_yaml, skill_refusal, unreadable_record_refusal,
-    usage_file_path,
-};
 pub use spillover::Archives;
 pub use toolset_validation::{
     PLATFORMS, ToolsetFacts, is_known_platform_bundle, parse_platform_toolsets_value,

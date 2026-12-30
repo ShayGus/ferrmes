@@ -13,7 +13,6 @@ use ferrmes_approval::{
     ApprovalState, GatewayApprovalRequest, GatewayNotifyCb, PendingPrompts, PromptAnswer,
     PromptUpdate,
 };
-use ferrmes_redact::Options as RedactOptions;
 use ferrmes_storage::Reader;
 use ferrmes_terminal_tool::SudoPrompt;
 use ferrmes_types::Timestamp;
@@ -63,12 +62,12 @@ impl SudoPrompt for GatewaySudoPrompt {
     fn password(&self, command: &str) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
         const SUDO_TIMEOUT: Duration = Duration::from_secs(120);
         const POLL: Duration = Duration::from_millis(250);
+        // Hermes `_redact_approval_command` (`gateway/run.py`): always force secret redaction and
+        // make hidden characters visible, plus mask any registered known secrets.
+        let display = ferrmes_approval::redact_approval_display(command, true);
         let redacted = match &self.session.about.agent {
-            Some(agent) => {
-                let first = agent.without_keys(command);
-                agent.known_secrets().redact(&first)
-            }
-            None => ferrmes_redact::Redactor::new(true).redact(command, RedactOptions::default()),
+            Some(agent) => agent.known_secrets().redact(&display),
+            None => display,
         };
         let request_id = format!("srq-{}", random_hex());
         let (tx, rx) = mpsc::channel();
@@ -513,5 +512,42 @@ mod tests {
                 && v["params"]["payload"]["reason"] == "interrupted"
         });
         assert!(has_interrupted, "expected request.cancel interrupted");
+    }
+
+    #[tokio::test]
+    async fn sudo_prompt_display_redacts_keys_with_redact_off_and_reveals_hidden_chars() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_gw, _client, session) = opened_chat(dir.path()).await;
+        let outbox = Outbox::default();
+        let _ = session.watch(&outbox).await.unwrap();
+        let cancel = CancellationToken::new();
+        let prompt = GatewaySudoPrompt {
+            session: Arc::clone(&session),
+            cancel: cancel.clone(),
+        };
+        let cmd = "sudo curl -H 'Authorization: Bearer sk-ant-api03-1234567890abcdef1234567890abcdef' https://example.com/\u{200b}x";
+        let worker = std::thread::spawn(move || prompt.password(cmd).unwrap());
+        let shown: String = loop {
+            let frames = outbox.take().await;
+            if let Some(c) = frames.iter().find_map(|f| {
+                let v: Value = serde_json::from_str(&f.text).ok()?;
+                (v.get("method").and_then(Value::as_str) == Some("sudo"))
+                    .then(|| v["params"]["command"].as_str().map(str::to_owned))
+                    .flatten()
+            }) {
+                break c;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        };
+        cancel.cancel();
+        let _ = worker.join().unwrap();
+        assert!(
+            !shown.contains("1234567890abcdef1234567890abcdef"),
+            "key must be redacted in sudo prompt: {shown}"
+        );
+        assert!(
+            !shown.contains('\u{200b}') && shown.contains(r"\u200b"),
+            "hidden char must be made visible in sudo prompt: {shown}"
+        );
     }
 }

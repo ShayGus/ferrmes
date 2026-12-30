@@ -175,8 +175,30 @@ fn plugin_secret_env(home: &Path) -> BTreeSet<String> {
 
 fn is_skipped_plugin_dir(name: &str) -> bool {
     (name.starts_with("__") && name.ends_with("__"))
-        || matches!(name, ".claude-plugin" | ".codex-plugin" | ".cursor-plugin")
-        || name.starts_with('.')
+        || matches!(
+            name,
+            ".claude-plugin"
+                | ".codex-plugin"
+                | ".cursor-plugin"
+                | ".devin-plugin"
+                | ".kimi-plugin"
+        )
+        || name.starts_with(".install-")
+        || name.starts_with(".update-")
+}
+
+fn parse_manifest_file(path: &Path, is_json: bool) -> Option<serde_json::Map<String, Value>> {
+    let raw = fs::read_to_string(path).ok()?;
+    let text = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
+    let parsed = if is_json {
+        serde_json::from_str::<Value>(text).ok()?
+    } else {
+        ferrmes_yaml::safe_load(text).ok()?.to_json()
+    };
+    match parsed {
+        Value::Object(map) => Some(map),
+        _ => None,
+    }
 }
 
 fn scan_plugin_dirs(root: &Path, category: Option<&str>, out: &mut BTreeSet<String>) {
@@ -197,26 +219,31 @@ fn scan_plugin_dirs(root: &Path, category: Option<&str>, out: &mut BTreeSet<Stri
         let dir_name = dir
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-        let mut found_manifest = false;
-        for file_name in ["plugin.yaml", "plugin.yml", "plugin.json"] {
-            let path = dir.join(file_name);
-            let Ok(text) = fs::read_to_string(&path) else {
-                continue;
-            };
-            found_manifest = true;
-            let is_json = Path::new(file_name)
+        let present: Vec<&str> = ["plugin.yaml", "plugin.yml", "plugin.json"]
+            .into_iter()
+            .filter(|name| dir.join(name).is_file())
+            .collect();
+        if let Some(&first) = present.first() {
+            let is_json = Path::new(first)
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
-            let parsed = if is_json {
-                serde_json::from_str::<Value>(&text).ok()
-            } else {
-                ferrmes_yaml::safe_load(&text).ok().map(|y| y.to_json())
-            };
-            if let Some(Value::Object(map)) = parsed {
-                collect_manifest_secrets(category, &dir_name, is_json, &map, out);
+            if let Some(map) = parse_manifest_file(&dir.join(first), is_json) {
+                let extra_schema = if present == ["plugin.yml", "plugin.json"] {
+                    parse_manifest_file(&dir.join("plugin.json"), true)
+                        .and_then(|json_map| portable_config_schema(&json_map).cloned())
+                } else {
+                    None
+                };
+                collect_manifest_secrets(
+                    category,
+                    &dir_name,
+                    is_json,
+                    &map,
+                    extra_schema.as_ref(),
+                    out,
+                );
             }
-        }
-        if !found_manifest && category.is_none() {
+        } else if category.is_none() {
             scan_plugin_dirs(&dir, Some(&dir_name), out);
         }
     }
@@ -233,64 +260,83 @@ fn is_python_truthy(value: Option<&Value>) -> bool {
     }
 }
 
+fn portable_config_schema(
+    map: &serde_json::Map<String, Value>,
+) -> Option<&serde_json::Map<String, Value>> {
+    map.get("extensions")
+        .and_then(Value::as_object)
+        .and_then(|ext| ext.get("com.nousresearch.hermes"))
+        .and_then(Value::as_object)
+        .and_then(|h| h.get("config_schema"))
+        .or_else(|| map.get("config_schema"))
+        .and_then(Value::as_object)
+}
+
+fn collect_schema_secrets(
+    plugin_id: &str,
+    schema: &serde_json::Map<String, Value>,
+    out: &mut BTreeSet<String>,
+) {
+    for (key, spec) in schema {
+        let Value::Object(spec) = spec else {
+            continue;
+        };
+        let is_secret = spec.get("secret") == Some(&Value::Bool(true))
+            || spec
+                .get("type")
+                .and_then(Value::as_str)
+                .is_some_and(|t| t.eq_ignore_ascii_case("secret"));
+        if is_secret {
+            let declared = spec
+                .get("env")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let env_name = match declared {
+                Some(name) => name.to_uppercase(),
+                None => clean_env_name(&format!("{plugin_id}_{key}")),
+            };
+            if !env_name.is_empty() {
+                out.insert(env_name);
+            }
+        }
+    }
+}
+
 fn collect_manifest_secrets(
     category: Option<&str>,
     dir_name: &str,
     is_json: bool,
     map: &serde_json::Map<String, Value>,
+    editor_schema: Option<&serde_json::Map<String, Value>>,
     out: &mut BTreeSet<String>,
 ) {
+    // Hermes discovery reads `name:` (not `key:`), falling back to the folder name.
     let manifest_name = map
-        .get("key")
-        .or_else(|| map.get("name"))
+        .get("name")
         .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
         .unwrap_or(dir_name);
     let plugin_id = match category {
         Some(prefix) => format!("{prefix}/{dir_name}"),
         None => manifest_name.to_owned(),
     };
     let schema = if is_json {
-        map.get("extensions")
-            .and_then(Value::as_object)
-            .and_then(|ext| ext.get("com.nousresearch.hermes"))
-            .and_then(Value::as_object)
-            .and_then(|h| h.get("config_schema"))
-            .or_else(|| map.get("config_schema"))
-            .and_then(Value::as_object)
+        portable_config_schema(map)
     } else {
         map.get("config_schema").and_then(Value::as_object)
     };
     if let Some(schema) = schema {
-        for (key, spec) in schema {
-            let Value::Object(spec) = spec else {
-                continue;
-            };
-            let is_secret = spec.get("secret") == Some(&Value::Bool(true))
-                || spec
-                    .get("type")
-                    .and_then(Value::as_str)
-                    .is_some_and(|t| t.eq_ignore_ascii_case("secret"));
-            if is_secret {
-                let declared = spec
-                    .get("env")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty());
-                let env_name = match declared {
-                    Some(name) => name.to_uppercase(),
-                    None => clean_env_name(&format!("{plugin_id}_{key}")),
-                };
-                if !env_name.is_empty() {
-                    out.insert(env_name);
-                }
-            }
-        }
+        collect_schema_secrets(&plugin_id, schema, out);
+    }
+    if let Some(extra) = editor_schema {
+        collect_schema_secrets(&plugin_id, extra, out);
     }
     let is_platform = map
         .get("kind")
         .and_then(Value::as_str)
-        .is_some_and(|k| k == "platform");
+        .is_some_and(|k| k.trim().eq_ignore_ascii_case("platform"));
     if !is_platform && let Some(Value::Array(entries)) = map.get("requires_env") {
         for entry in entries {
             let Value::Object(meta) = entry else {
@@ -411,5 +457,117 @@ mod tests {
         assert!(names.contains("TRUTHY_STR_SECRET"), "got {names:?}");
         assert!(names.contains("TRUTHY_NUM_PASS"), "got {names:?}");
         assert!(!names.contains("FALSE_SECRET"), "got {names:?}");
+    }
+
+    #[test]
+    fn plugin_secret_env_dot_dir_ignores_key_bom_json_first_manifest_and_platform_kind() {
+        let dir = tempfile::tempdir().unwrap();
+        let plugins = dir.path().join("plugins");
+
+        // 1. Dot-prefixed plugin dir (not foreign harness / staging) must be scanned.
+        let dot = plugins.join(".dotplugin");
+        fs::create_dir_all(&dot).unwrap();
+        fs::write(
+            dot.join("plugin.yaml"),
+            "name: a\nconfig_schema:\n  api_key:\n    type: secret\n",
+        )
+        .unwrap();
+
+        // 2. `key:` in manifest must be ignored in favor of `name:`.
+        let keyed = plugins.join("keyed");
+        fs::create_dir_all(&keyed).unwrap();
+        fs::write(
+            keyed.join("plugin.yaml"),
+            "key: wrong_key\nname: mine\nconfig_schema:\n  api_key:\n    type: secret\n",
+        )
+        .unwrap();
+
+        // 3. UTF-8 BOM in plugin.json must still be parsed.
+        let bom = plugins.join("bom_json");
+        fs::create_dir_all(&bom).unwrap();
+        fs::write(
+            bom.join("plugin.json"),
+            "\u{feff}{\"name\":\"bom_json\",\"extensions\":{\"com.nousresearch.hermes\":{\"config_schema\":{\"tok\":{\"type\":\"secret\"}}}}}",
+        )
+        .unwrap();
+
+        // 4. First manifest wins (plugin.yaml over plugin.json), except plugin.yml + plugin.json merges editor schema.
+        let both_yaml = plugins.join("both_yaml");
+        fs::create_dir_all(&both_yaml).unwrap();
+        fs::write(
+            both_yaml.join("plugin.yaml"),
+            "name: both_yaml\nconfig_schema:\n  first:\n    type: secret\n",
+        )
+        .unwrap();
+        fs::write(
+            both_yaml.join("plugin.json"),
+            r#"{"name":"both_yaml","extensions":{"com.nousresearch.hermes":{"config_schema":{"ignored":{"type":"secret"}}}}}"#,
+        )
+        .unwrap();
+
+        let yml_and_json = plugins.join("yml_and_json");
+        fs::create_dir_all(&yml_and_json).unwrap();
+        fs::write(
+            yml_and_json.join("plugin.yml"),
+            "name: yml_and_json\nconfig_schema:\n  from_yml:\n    type: secret\n",
+        )
+        .unwrap();
+        fs::write(
+            yml_and_json.join("plugin.json"),
+            r#"{"name":"yml_and_json","extensions":{"com.nousresearch.hermes":{"config_schema":{"from_json":{"type":"secret"}}}}}"#,
+        )
+        .unwrap();
+
+        // 5. Trimmed and lower-cased `kind: " Platform "` skips requires_env.
+        let plat = plugins.join("plat_upper");
+        fs::create_dir_all(&plat).unwrap();
+        fs::write(
+            plat.join("plugin.yaml"),
+            "name: plat_upper\nkind: \" Platform \"\nrequires_env:\n  - name: PLAT_SKIP_SECRET\n    secret: true\n",
+        )
+        .unwrap();
+
+        // 6. Foreign harness and staging dirs are still skipped.
+        for skipped in [
+            ".devin-plugin",
+            ".kimi-plugin",
+            ".install-tmp",
+            ".update-tmp",
+        ] {
+            let d = plugins.join(skipped);
+            fs::create_dir_all(&d).unwrap();
+            fs::write(
+                d.join("plugin.yaml"),
+                "name: skipped\nconfig_schema:\n  bad:\n    type: secret\n",
+            )
+            .unwrap();
+        }
+
+        let names = plugin_secret_env(dir.path());
+        assert!(names.contains("A_API_KEY"), "dot plugin missing: {names:?}");
+        assert!(
+            names.contains("MINE_API_KEY") && !names.contains("WRONG_KEY_API_KEY"),
+            "key: must be ignored in favor of name:: {names:?}"
+        );
+        assert!(
+            names.contains("BOM_JSON_TOK"),
+            "BOM plugin.json missing: {names:?}"
+        );
+        assert!(
+            names.contains("BOTH_YAML_FIRST") && !names.contains("BOTH_YAML_IGNORED"),
+            "plugin.yaml must win over plugin.json: {names:?}"
+        );
+        assert!(
+            names.contains("YML_AND_JSON_FROM_YML") && names.contains("YML_AND_JSON_FROM_JSON"),
+            "plugin.yml + plugin.json must include editor schema: {names:?}"
+        );
+        assert!(
+            !names.contains("PLAT_SKIP_SECRET"),
+            "Platform kind must skip requires_env: {names:?}"
+        );
+        assert!(
+            !names.contains("SKIPPED_BAD"),
+            "foreign harness / staging dirs must be skipped: {names:?}"
+        );
     }
 }

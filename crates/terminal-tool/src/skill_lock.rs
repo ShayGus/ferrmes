@@ -69,23 +69,6 @@ static ASSIGNMENT_RE: Pattern = Pattern::new(r"(?s)^([A-Za-z_][A-Za-z0-9_]*)=(.*
 static RECURSIVE_COPY_FLAGS: Pattern =
     Pattern::new(r"^(?:-[A-Za-z]*[rRa][A-Za-z]*|--recursive|--archive)$");
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Ancestor {
-    None,
-    Skills,
-    Any,
-}
-
-impl From<Ancestor> for AncestorScope {
-    fn from(value: Ancestor) -> Self {
-        match value {
-            Ancestor::None => Self::None,
-            Ancestor::Skills => Self::SkillsRoot,
-            Ancestor::Any => Self::Any,
-        }
-    }
-}
-
 fn hermes_home(host: &Host) -> PathBuf {
     host.variable("HERMES_HOME")
         .filter(|value| !python_strip(value).is_empty())
@@ -107,8 +90,8 @@ struct GuardContext<'a> {
 }
 
 impl GuardContext<'_> {
-    fn hit(&self, path: &Path, ancestor: Ancestor) -> Option<String> {
-        self.state.hit(path, ancestor.into())
+    fn hit(&self, path: &Path, ancestor: AncestorScope) -> Option<String> {
+        self.state.hit(path, ancestor)
     }
 }
 
@@ -474,13 +457,13 @@ struct Scope<'a> {
 }
 
 impl Scope<'_> {
-    fn hit(&self, word: &str, ancestor: Ancestor) -> Option<String> {
+    fn hit(&self, word: &str, ancestor: AncestorScope) -> Option<String> {
         expand_word(word, self.cwd, self.env)
             .into_iter()
             .find_map(|path| self.ctx.hit(&path, ancestor))
     }
 
-    fn first_hit(&self, words: &[&str], ancestor: Ancestor) -> Option<String> {
+    fn first_hit(&self, words: &[&str], ancestor: AncestorScope) -> Option<String> {
         words.iter().find_map(|w| self.hit(w, ancestor))
     }
 }
@@ -500,9 +483,9 @@ fn check_unlock(verb: &str, args: &[String]) -> Option<String> {
 fn check_file_verbs(verb: &str, args: &[String], scope: &Scope<'_>) -> Option<String> {
     if WRITES_EVERY_OPERAND.contains(&verb) || verb == "tee" {
         let ancestor = if RECURSIVE.contains(&verb) {
-            Ancestor::Any
+            AncestorScope::Any
         } else {
-            Ancestor::None
+            AncestorScope::None
         };
         return scope.first_hit(&operands(args), ancestor);
     }
@@ -516,9 +499,9 @@ fn check_file_verbs(verb: &str, args: &[String], scope: &Scope<'_>) -> Option<St
     scope.hit(
         dest,
         if merges {
-            Ancestor::Skills
+            AncestorScope::SkillsRoot
         } else {
-            Ancestor::None
+            AncestorScope::None
         },
     )
 }
@@ -529,7 +512,7 @@ fn check_inplace(verb: &str, args: &[String], scope: &Scope<'_>) -> Option<Strin
             || (a.starts_with('-') && !a.starts_with("--") && a.contains('i'))
     });
     if INPLACE_EDITORS.contains(&verb) && inplace {
-        return scope.first_hit(&operands(args), Ancestor::None);
+        return scope.first_hit(&operands(args), AncestorScope::None);
     }
     None
 }
@@ -592,7 +575,7 @@ fn check_find(verb: &str, args: &[String], scope: &Scope<'_>) -> Option<String> 
         }
     }
     if writes {
-        scope.first_hit(&starts, Ancestor::Any)
+        scope.first_hit(&starts, AncestorScope::Any)
     } else {
         None
     }
@@ -620,7 +603,7 @@ fn check_git(verb: &str, args: &[String], scope: &Scope<'_>) -> Option<String> {
         }
     }
     if idx < args.len() && GIT_MUTATIONS.contains(&args[idx].as_str()) {
-        return scope.ctx.hit(&where_path, Ancestor::Any);
+        return scope.ctx.hit(&where_path, AncestorScope::Any);
     }
     None
 }
@@ -648,7 +631,7 @@ fn check_extract(verb: &str, args: &[String], scope: &Scope<'_>) -> Option<Strin
             a == "--extract" || (a.starts_with('-') && !a.starts_with("--") && a.contains('x'))
         });
     if extracting {
-        scope.ctx.hit(&dest, Ancestor::Skills)
+        scope.ctx.hit(&dest, AncestorScope::SkillsRoot)
     } else {
         None
     }
@@ -707,7 +690,7 @@ fn code_refusal(code: &str, ctx: &GuardContext<'_>, cwd: &str) -> Option<String>
         return None;
     }
     if !cwd.is_empty()
-        && let Some(reason) = ctx.hit(Path::new(cwd), Ancestor::None)
+        && let Some(reason) = ctx.hit(Path::new(cwd), AncestorScope::None)
     {
         return Some(reason);
     }
@@ -783,7 +766,7 @@ fn command_refusal_inner(
         for target in &seg.targets {
             if let Some(reason) = expand_word(target, &cwd, &env)
                 .into_iter()
-                .find_map(|path| ctx.hit(&path, Ancestor::None))
+                .find_map(|path| ctx.hit(&path, AncestorScope::None))
             {
                 return Some(reason);
             }
@@ -820,7 +803,7 @@ fn command_refusal_inner(
 /// An unreadable/corrupt `.usage.json` fails closed over every skill in the profile.
 pub(crate) fn command_refusal(host: &Host, command: &str, cwd: &str) -> Option<String> {
     let home = tidy(&hermes_home(host));
-    let state = SkillLockState::load_with_yaml(&home, &host.config);
+    let state = SkillLockState::load_with_yaml(&home, &host.config, &|name| host.variable(name));
     if !state.is_active() {
         return None;
     }

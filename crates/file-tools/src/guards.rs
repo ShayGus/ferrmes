@@ -2,7 +2,7 @@
 
 use std::{fs, path::PathBuf};
 
-use ferrmes_tools::{ApprovalDecision, ApprovalKind, ApprovalRequest, SkillLockState};
+use ferrmes_tools::{ApprovalDecision, ApprovalKind, ApprovalRequest, skill_lock::SkillLockState};
 use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
 

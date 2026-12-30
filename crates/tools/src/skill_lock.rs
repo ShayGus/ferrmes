@@ -4,6 +4,7 @@
 //! `agent/skill_utils.py` (MIT, see `test-kit/HERMES-LICENSE`).
 
 use std::{
+    ffi::OsString,
     fs,
     os::unix::ffi::OsStrExt,
     path::{Component, Path, PathBuf},
@@ -89,8 +90,6 @@ pub struct SkillLockState {
     pub locked_skills: Vec<(String, PathBuf)>,
     /// Resolved skill roots (`<hermes_home>/skills`, `skills.create_dir`, `skills.external_dirs`).
     pub skill_roots: Vec<PathBuf>,
-    /// Whether `.usage.json` contained at least one locked skill name.
-    pub has_locked_names: bool,
     /// Read/parse error when `.usage.json` exists but cannot be read or parsed.
     pub unreadable: Option<String>,
 }
@@ -110,24 +109,27 @@ impl SkillLockState {
         Self::load_with_roots(hermes_home, &roots)
     }
 
-    /// Loads skill-lock state using `skills.create_dir` and `skills.external_dirs` from `config`.
+    /// Loads skill-lock state using `skills.create_dir` and `skills.external_dirs` from `config`
+    /// and variable lookup `env` (for `<home>/.env` + process environment).
     #[must_use]
-    pub fn load_with_config(hermes_home: &Path, config: &Value) -> Self {
-        let roots = skill_dirs_from_config(hermes_home, config);
+    pub fn load_with_config(
+        hermes_home: &Path,
+        config: &Value,
+        env: &dyn Fn(&str) -> Option<String>,
+    ) -> Self {
+        let roots = skill_dirs_from_config(hermes_home, config, env);
         Self::load_with_roots(hermes_home, &roots)
     }
 
-    /// Loads skill-lock state using `skills.create_dir` and `skills.external_dirs` from a YAML config.
+    /// Loads skill-lock state using `skills.create_dir` and `skills.external_dirs` from a YAML
+    /// config and variable lookup `env`.
     #[must_use]
-    pub fn load_with_yaml(hermes_home: &Path, config: &ferrmes_yaml::Yaml) -> Self {
-        let roots = skill_dirs_from_yaml(hermes_home, config);
-        Self::load_with_roots(hermes_home, &roots)
-    }
-
-    /// Loads skill-lock state by reading `<hermes_home>/config.yaml` when present.
-    #[must_use]
-    pub fn load_from_home(hermes_home: &Path) -> Self {
-        let roots = skill_dirs_from_home(hermes_home);
+    pub fn load_with_yaml(
+        hermes_home: &Path,
+        config: &ferrmes_yaml::Yaml,
+        env: &dyn Fn(&str) -> Option<String>,
+    ) -> Self {
+        let roots = skill_dirs_from_yaml(hermes_home, config, env);
         Self::load_with_roots(hermes_home, &roots)
     }
 
@@ -140,14 +142,12 @@ impl SkillLockState {
                 record_path,
                 locked_skills: Vec::new(),
                 skill_roots,
-                has_locked_names: false,
                 unreadable: None,
             },
             Ok(names) => Self {
                 record_path,
                 locked_skills: discover_skill_dirs(roots, Some(&names)),
                 skill_roots,
-                has_locked_names: true,
                 unreadable: None,
             },
             // Fail closed: an unreadable lock record treats every skill in the profile as locked.
@@ -155,16 +155,15 @@ impl SkillLockState {
                 record_path,
                 locked_skills: discover_skill_dirs(roots, None),
                 skill_roots,
-                has_locked_names: false,
                 unreadable: Some(damage),
             },
         }
     }
 
-    /// True when any skill is locked or `.usage.json` is damaged.
+    /// True when any discovered locked skill exists or `.usage.json` is damaged.
     #[must_use]
     pub const fn is_active(&self) -> bool {
-        self.unreadable.is_some() || self.has_locked_names
+        self.unreadable.is_some() || !self.locked_skills.is_empty()
     }
 
     /// Checks a list of already-resolved paths (`path_refusal` in `tools/skill_lock.py`).
@@ -227,68 +226,27 @@ pub fn usage_file_path(hermes_home: &Path) -> PathBuf {
     hermes_home.join("skills").join(".usage.json")
 }
 
-/// Resolves `<hermes_home>/skills`, `skills.create_dir`, and `skills.external_dirs` from
-/// `<hermes_home>/config.yaml` (`get_all_skills_dirs` in `agent/skill_utils.py`).
-#[must_use]
-pub fn skill_dirs_from_home(hermes_home: &Path) -> Vec<PathBuf> {
-    let config_path = hermes_home.join("config.yaml");
-    let yaml = fs::read_to_string(&config_path)
-        .ok()
-        .and_then(|text| ferrmes_yaml::safe_load(&text).ok())
-        .unwrap_or(ferrmes_yaml::Yaml::Null);
-    skill_dirs_from_yaml(hermes_home, &yaml)
-}
-
 /// Resolves `<hermes_home>/skills`, `skills.create_dir`, and `skills.external_dirs` from a
 /// parsed `ferrmes_yaml::Yaml` config.
 #[must_use]
-pub fn skill_dirs_from_yaml(hermes_home: &Path, config: &ferrmes_yaml::Yaml) -> Vec<PathBuf> {
-    let json_cfg = yaml_skills_config(config);
-    skill_dirs_from_config(hermes_home, &json_cfg)
-}
-
-fn yaml_skills_config(config: &ferrmes_yaml::Yaml) -> Value {
-    use ferrmes_yaml::Yaml;
-    fn to_scalar(value: &Yaml) -> Option<Value> {
-        match value {
-            Yaml::Null => Some(Value::Null),
-            Yaml::Bool(b) => Some(Value::Bool(*b)),
-            Yaml::Integer(s) | Yaml::Text(s) => Some(Value::String(s.clone())),
-            Yaml::Float(f) => Some(Value::String(f.to_string())),
-            _ => None,
-        }
-    }
-    let Some(skills) = config.get("skills") else {
-        return Value::Null;
-    };
-    if !matches!(skills, Yaml::Map(_)) {
-        return Value::Null;
-    }
-    let mut map = serde_json::Map::new();
-    if let Some(Yaml::Text(create_dir)) = skills.get("create_dir") {
-        map.insert("create_dir".to_owned(), Value::String(create_dir.clone()));
-    }
-    if let Some(ext) = skills.get("external_dirs") {
-        match ext {
-            Yaml::Text(single) => {
-                map.insert("external_dirs".to_owned(), Value::String(single.clone()));
-            }
-            Yaml::List(items) => {
-                let converted: Vec<Value> = items.iter().filter_map(to_scalar).collect();
-                map.insert("external_dirs".to_owned(), Value::Array(converted));
-            }
-            _ => {}
-        }
-    }
-    serde_json::json!({ "skills": Value::Object(map) })
+pub fn skill_dirs_from_yaml(
+    hermes_home: &Path,
+    config: &ferrmes_yaml::Yaml,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Vec<PathBuf> {
+    skill_dirs_from_config(hermes_home, &config.to_json(), env)
 }
 
 /// Resolves `<hermes_home>/skills` followed by configured `skills.create_dir` and
 /// `skills.external_dirs` (`get_all_skills_dirs` in `agent/skill_utils.py`).
 #[must_use]
-pub fn skill_dirs_from_config(hermes_home: &Path, config: &Value) -> Vec<PathBuf> {
+pub fn skill_dirs_from_config(
+    hermes_home: &Path,
+    config: &Value,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Vec<PathBuf> {
     let mut dirs = vec![hermes_home.join("skills")];
-    for extra in extra_skill_dirs_from_config(hermes_home, config) {
+    for extra in extra_skill_dirs_from_config(hermes_home, config, env) {
         if !dirs.contains(&extra) {
             dirs.push(extra);
         }
@@ -300,11 +258,15 @@ pub fn skill_dirs_from_config(hermes_home: &Path, config: &Value) -> Vec<PathBuf
 /// skipping `<hermes_home>/skills` and duplicates). Accepts `skills.external_dirs` as either a
 /// single string or a list of strings, matching Hermes `_config_str_list`.
 #[must_use]
-pub fn extra_skill_dirs_from_config(hermes_home: &Path, config: &Value) -> Vec<PathBuf> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    extra_skill_dirs_with_env(hermes_home, config, home.as_deref(), &|name| {
-        std::env::var(name).ok()
-    })
+pub fn extra_skill_dirs_from_config(
+    hermes_home: &Path,
+    config: &Value,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Vec<PathBuf> {
+    let home = env("HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(PathBuf::from));
+    extra_skill_dirs_with_env(hermes_home, config, home.as_deref(), env)
 }
 
 fn extra_skill_dirs_with_env(
@@ -477,46 +439,46 @@ fn is_skill_support_path(path: &Path) -> bool {
     false
 }
 
-/// Resolves symlinks like Python `os.path.realpath`, even when the leaf does not exist yet.
+/// Resolves symlinks component by component like Python `os.path.realpath`, following dangling
+/// symlinks and collapsing `..` even across missing segments.
 #[must_use]
 pub fn realpath(path: &Path) -> PathBuf {
     if let Ok(canon) = fs::canonicalize(path) {
         return canon;
     }
-    let mut tail = Vec::new();
-    let mut cursor = path;
-    while let Some(parent) = cursor.parent() {
-        if let Some(name) = cursor.file_name() {
-            tail.push(name.to_os_string());
-        }
-        if let Ok(mut canon) = fs::canonicalize(parent) {
-            for part in tail.into_iter().rev() {
-                canon.push(part);
-            }
-            return normalize_lexical(&canon);
-        }
-        if parent == cursor {
-            break;
-        }
-        cursor = parent;
-    }
-    normalize_lexical(path)
-}
-
-fn normalize_lexical(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                if !out.pop() && !out.has_root() {
-                    out.push("..");
+    let mut waiting: Vec<OsString> = Vec::new();
+    let mut result = if path.is_absolute() {
+        PathBuf::from("/")
+    } else {
+        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"))
+    };
+    let push_parts = |waiting: &mut Vec<OsString>, target: &Path| {
+        let parts: Vec<OsString> = target
+            .components()
+            .map(|part| part.as_os_str().to_owned())
+            .collect();
+        waiting.extend(parts.into_iter().rev());
+    };
+    push_parts(&mut waiting, path);
+    // Match kernel / Python symlink loop limit (40); circular links stay in the path.
+    let mut links_left = 40;
+    while let Some(part) = waiting.pop() {
+        if part == *"/" {
+            result = PathBuf::from("/");
+        } else if part == *".." {
+            result.pop();
+        } else if part != *"." {
+            let next = result.join(&part);
+            match fs::read_link(&next) {
+                Ok(target) if links_left > 0 => {
+                    links_left -= 1;
+                    push_parts(&mut waiting, &target);
                 }
+                _ => result = next,
             }
-            other => out.push(other.as_os_str()),
         }
     }
-    out
+    result
 }
 
 fn is_inside(path: &Path, root: &Path) -> bool {
@@ -667,7 +629,8 @@ mod tests {
                 "external_dirs": ext_one.to_str().unwrap(),
             }
         });
-        let dirs = skill_dirs_from_config(&hermes_home, &single_cfg);
+        let dirs =
+            skill_dirs_from_config(&hermes_home, &single_cfg, &|name| std::env::var(name).ok());
         assert_eq!(
             dirs,
             vec![
@@ -691,7 +654,8 @@ mod tests {
                 ],
             }
         });
-        let dirs = skill_dirs_from_config(&hermes_home, &list_cfg);
+        let dirs =
+            skill_dirs_from_config(&hermes_home, &list_cfg, &|name| std::env::var(name).ok());
         assert_eq!(
             dirs,
             vec![
@@ -726,7 +690,9 @@ mod tests {
                 "external_dirs": ext_dir.to_str().unwrap(),
             }
         });
-        let state = SkillLockState::load_with_config(&hermes_home, &config);
+        let state = SkillLockState::load_with_config(&hermes_home, &config, &|name| {
+            std::env::var(name).ok()
+        });
         assert!(state.is_active());
         assert_eq!(
             state.hit(&created_skill.join("notes.md"), AncestorScope::None),
@@ -788,6 +754,90 @@ mod tests {
         assert!(
             refusal.contains("tell the user their lock record is damaged"),
             "unexpected json refusal: {refusal}"
+        );
+    }
+
+    #[test]
+    fn dangling_symlink_and_dotdot_into_locked_skill_are_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let hermes_home = dir.path().canonicalize().expect("canon");
+        let skill_dir = hermes_home.join("skills").join("locked-one");
+        fs::create_dir_all(&skill_dir).expect("mkdir");
+        fs::write(skill_dir.join("SKILL.md"), "# locked\n").expect("write skill");
+        fs::write(
+            hermes_home.join("skills").join(".usage.json"),
+            r#"{"locked-one": {"locked": true}}"#,
+        )
+        .expect("write usage");
+
+        let state = SkillLockState::load(&hermes_home, &[]);
+        // 1. Dangling symlink pointing to a not-yet-existing file inside the locked skill.
+        let link = hermes_home.join("out-link.md");
+        std::os::unix::fs::symlink(skill_dir.join("new.md"), &link).expect("symlink");
+        assert!(
+            state.hit(&link, AncestorScope::None).is_some(),
+            "dangling symlink into locked skill must be refused"
+        );
+        // 2. Non-existent parent followed by `..` into locked skill.
+        let dotdot = hermes_home
+            .join("nope")
+            .join("..")
+            .join("skills")
+            .join("locked-one")
+            .join("new.md");
+        assert!(
+            state.hit(&dotdot, AncestorScope::None).is_some(),
+            "nope/../skills/locked-one/new.md must be refused"
+        );
+    }
+
+    #[test]
+    fn missing_locked_skill_folder_is_not_active() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let hermes_home = dir.path().canonicalize().expect("canon");
+        let skills_dir = hermes_home.join("skills");
+        fs::create_dir_all(&skills_dir).expect("mkdir");
+        fs::write(
+            skills_dir.join(".usage.json"),
+            r#"{"deleted-skill": {"locked": true}}"#,
+        )
+        .expect("write usage");
+
+        let state = SkillLockState::load(&hermes_home, &[]);
+        assert!(
+            !state.is_active(),
+            "lock must not stay active when no locked skill folder exists"
+        );
+    }
+
+    #[test]
+    fn env_variable_in_external_dirs_is_expanded_from_home_env_lookup() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let hermes_home = dir.path().canonicalize().expect("canon");
+        let ext_root = hermes_home.join("from-dotenv");
+        let ext_skill = ext_root.join("dotenv-locked");
+        fs::create_dir_all(&ext_skill).expect("mkdir");
+        fs::write(ext_skill.join("SKILL.md"), "# dotenv\n").expect("write skill");
+        fs::create_dir_all(hermes_home.join("skills")).expect("mkdir skills");
+        fs::write(
+            hermes_home.join("skills").join(".usage.json"),
+            r#"{"dotenv-locked": {"locked": true}}"#,
+        )
+        .expect("write usage");
+
+        let config = serde_json::json!({
+            "skills": { "external_dirs": "$HOME_DOTENV_SKILLS_DIR" }
+        });
+        let ext_str = ext_root.to_string_lossy().into_owned();
+        let state = SkillLockState::load_with_config(&hermes_home, &config, &|name| {
+            (name == "HOME_DOTENV_SKILLS_DIR").then(|| ext_str.clone())
+        });
+        assert!(state.is_active());
+        assert!(
+            state
+                .hit(&ext_skill.join("SKILL.md"), AncestorScope::None)
+                .is_some(),
+            "locked skill in $HOME_DOTENV_SKILLS_DIR must be refused"
         );
     }
 }

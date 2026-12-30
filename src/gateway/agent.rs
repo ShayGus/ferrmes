@@ -89,8 +89,12 @@ impl Agent {
             let raw_settings = live_settings().all(&of_files).to_json();
             let mut settings = FileToolSettings::from_config(&raw_settings);
             settings.opened_folders.extend(of_calls.folder(call));
-            settings.skill_folders =
-                ferrmes_tools::skill_lock::extra_skill_dirs_from_config(&of_files, &raw_settings);
+            let vars = live_settings().variables(&of_files);
+            settings.skill_folders = ferrmes_tools::skill_lock::extra_skill_dirs_from_config(
+                &of_files,
+                &raw_settings,
+                &|name| vars.value(name),
+            );
             settings
         });
         let [of_shell, of_open_shell, of_script] = [(); 3].map(|()| Arc::clone(&terminal));
