@@ -784,6 +784,7 @@ fn a_revoke_ends_codes_that_it_cannot_read() {
     let pending = home.path().join("platforms/pairing/telegram-pending.json");
     fs::set_permissions(&pending, fs::Permissions::from_mode(0o000)).unwrap();
     assert!(store.revoke("telegram", "1").unwrap());
+    fs::set_permissions(&pending, fs::Permissions::from_mode(0o600)).unwrap();
     assert!(store.approve_code("telegram", &code).unwrap().is_none());
     TEST_CLOCK.set(None);
     assert!(!store.is_approved("telegram", "1"));
