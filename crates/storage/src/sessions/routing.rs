@@ -1053,6 +1053,11 @@ mod tests {
         no_text.entry_json.clear();
         let error = store.open_channel_session(&no_text).unwrap_err();
         assert!(matches!(error, StoreError::NotWritable(_)));
+        let matching = r#"{"session_id":"unused-chat","platform":"telegram"}"#;
+        let mut matching_route = open_for("unused-chat", "agent:main:telegram:dm:empty", matching);
+        matching_route.route_key.clear();
+        let error = store.open_channel_session(&matching_route).unwrap_err();
+        assert!(matches!(error, StoreError::NotWritable(_)));
         let conn = rusqlite::Connection::open(store.path()).unwrap();
         let extra: i64 = conn
             .query_row(
