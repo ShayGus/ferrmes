@@ -322,10 +322,6 @@ pub(super) fn no_space_for_repair(database: &Path) -> Option<String> {
     }
 }
 
-pub(super) fn no_space_for_repair_with_log(database: &Path) -> Option<(String, String)> {
-    no_space_for_repair(database).map(|reason| (reason.clone(), reason))
-}
-
 /// The problems of a backup and of a repair on a disk of another size.
 #[cfg(test)]
 pub(crate) fn space_problems(database: &Path, total: u64, free: u64) -> [Option<String>; 2] {
@@ -403,5 +399,30 @@ mod tests {
         assert!(
             no_space_for_backup(&database).is_some_and(|reason| reason.contains("forensic copy"))
         );
+    }
+
+    #[test]
+    fn no_space_for_backup_shows_ferrmes_and_logs_hermes_keeping_ferrmes_in_path() {
+        let home = tempfile::tempdir().unwrap();
+        let folder = home.path().join("ferrmes-profile");
+        fs::create_dir_all(&folder).unwrap();
+        let database = folder.join("state.db");
+        let space = Space::new(100_000_000, 1_000_000_000, 10_000_000);
+        let shown = space.problem_of_backup_for(&database, "ferrmes").unwrap();
+        let log = space.problem_of_backup_for(&database, "hermes").unwrap();
+        let expected_shown = format!(
+            "only 0.01GB free on {}; copying the damaged DB needs 0.10GB and must leave 0.27GB headroom. \
+             Free disk space, then retry (or recover manually with `ferrmes sessions recover --source {} --inspect-only` first).",
+            folder.display(),
+            database.display(),
+        );
+        let expected_log = format!(
+            "only 0.01GB free on {}; copying the damaged DB needs 0.10GB and must leave 0.27GB headroom. \
+             Free disk space, then retry (or recover manually with `hermes sessions recover --source {} --inspect-only` first).",
+            folder.display(),
+            database.display(),
+        );
+        assert_eq!(shown, expected_shown);
+        assert_eq!(log, expected_log);
     }
 }

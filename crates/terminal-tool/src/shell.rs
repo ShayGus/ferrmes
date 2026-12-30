@@ -987,3 +987,62 @@ impl Decoder {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+
+    struct LogBuf(Arc<Mutex<Vec<u8>>>);
+    impl io::Write for LogBuf {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn no_shell_shows_ferrmes_and_logs_hermes() {
+        assert_eq!(
+            NO_SHELL,
+            "No shell found. ferrmes needs bash (Git for Windows on Windows). \
+             Run `hermes pm install` or reinstall the bundle."
+        );
+        assert_eq!(
+            NO_SHELL_LOG,
+            "No shell found. Hermes needs bash (Git for Windows on Windows). \
+             Run `hermes pm install` or reinstall the bundle."
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let host = Host::new(
+            crate::host::EnvMap::default(),
+            dir.path().to_owned(),
+            ferrmes_yaml::Yaml::Null,
+        );
+        let keys = KeyRules::new(&host, &crate::child_env::Passthrough::default());
+        let is_stopped = || false;
+        let facts = CallFacts {
+            host: &host,
+            keys: &keys,
+            is_stopped: &is_stopped,
+        };
+        let shell = Shell::open(&facts, "", false, &PLAIN_SHELL_LIMIT.into());
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&bytes);
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || LogBuf(Arc::clone(&sink)))
+            .finish();
+        let _start = tracing::subscriber::with_default(subscriber, || {
+            shell.start_without_profile(&facts, NO_SHELL)
+        });
+        let logged = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
+        assert!(logged.contains(NO_SHELL_LOG), "{logged}");
+        assert!(!logged.contains("ferrmes needs bash"), "{logged}");
+    }
+}

@@ -235,7 +235,7 @@ impl Store {
                 Ok(Step::More) => {}
                 Err(error) if can_pass(&error) && failures + 1 < TRIES => {
                     failures += 1;
-                    warn!(target: LOG, "FTS optimize chunk failed (attempt {failures}, retrying): {error}");
+                    warn!(target: LOG, "FTS optimize chunk failed (attempt {failures}, retrying): {}", error.log_message());
                     thread::sleep(Duration::from_millis(250) * failures);
                     continue;
                 }

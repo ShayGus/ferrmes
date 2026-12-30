@@ -22,6 +22,14 @@ const IGNORED_LOG: &str = "config.yaml is ignored in this run (--ignore-user-con
 
 /// Saves the word after `/approvals`. With a home that a package manager owns, nothing changes.
 pub(in crate::gateway) fn save_mode(home: &Path, mode: ApprovalMode) -> Result<(), ModeNotSaved> {
+    save_mode_with_ignored(home, mode, is_ignored())
+}
+
+fn save_mode_with_ignored(
+    home: &Path,
+    mode: ApprovalMode,
+    ignored: bool,
+) -> Result<(), ModeNotSaved> {
     if is_managed(home) {
         return Ok(());
     }
@@ -32,7 +40,7 @@ pub(in crate::gateway) fn save_mode(home: &Path, mode: ApprovalMode) -> Result<(
             folder.join("config.yaml").display()
         )));
     }
-    if is_ignored() {
+    if ignored {
         return Err(ModeNotSaved::Failed(IGNORED.to_owned()));
     }
     let setting = Setting::Text(TextSetting {
@@ -54,7 +62,15 @@ pub(in crate::gateway) fn save_mode(home: &Path, mode: ApprovalMode) -> Result<(
 ///
 /// Hermes: `save_permanent_allowlist` in `approval/gate.py`.
 pub(super) fn save_always(state: &ApprovalState, home: &Path) -> Result<(), String> {
-    if is_ignored() {
+    save_always_with_ignored(state, home, is_ignored())
+}
+
+fn save_always_with_ignored(
+    state: &ApprovalState,
+    home: &Path,
+    ignored: bool,
+) -> Result<(), String> {
+    if ignored {
         return Err(IGNORED_LOG.to_owned());
     }
     let is_fixed = is_managed(home) || disk::owner_of_setting(LIST, None).is_some();
@@ -167,5 +183,25 @@ mod tests {
                 assert_eq!(config, expected, "{name}");
             }
         }
+    }
+
+    #[test]
+    fn ignored_config_shows_ferrmes_for_save_mode_and_logs_hermes_for_save_always() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path();
+        let mode_err = save_mode_with_ignored(home, ApprovalMode::Smart, true).unwrap_err();
+        assert_eq!(
+            mode_err,
+            ModeNotSaved::Failed(
+                "config.yaml is ignored in this run (--ignore-user-config, --safe-mode): start ferrmes without it to change settings"
+                    .to_owned()
+            )
+        );
+        let state = permissions::state(home);
+        let always_err = save_always_with_ignored(&state, home, true).unwrap_err();
+        assert_eq!(
+            always_err,
+            "config.yaml is ignored in this run (--ignore-user-config, --safe-mode): start Hermes without it to change settings"
+        );
     }
 }

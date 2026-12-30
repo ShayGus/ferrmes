@@ -83,20 +83,14 @@ impl Identity {
         ))
     }
 
-    async fn resolve(&self, settings: &RelaySettings) -> Result<String, (String, String)> {
+    async fn resolve(&self, settings: &RelaySettings) -> Result<String, String> {
         if self.url.is_empty() {
             let Some(provider) = &settings.identity else {
-                return Err((
-                    "ferrmes is not logged into the relay portal.".into(),
-                    "Hermes is not logged into Nous Portal.".into(),
-                ));
+                return Err("ferrmes is not logged into the relay portal.".into());
             };
-            return provider
-                .resolve_nous_access_token(&settings.home)
-                .await
-                .map_err(|e| (e.clone(), e));
+            return provider.resolve_nous_access_token(&settings.home).await;
         }
-        let body = self.request().map_err(|e| (e.clone(), e))?;
+        let body = self.request()?;
         let ambient = matches!(body, Body::Get);
         let reply = Request {
             url: &self.url,
@@ -105,27 +99,19 @@ impl Identity {
             api: Api::Identity,
         }
         .send(settings)
-        .await
-        .map_err(|e| (e.clone(), e))?;
+        .await?;
         if !reply.success() {
             let reason = reqwest::StatusCode::from_u16(reply.status)
                 .ok()
                 .and_then(|status| status.canonical_reason())
                 .unwrap_or_default();
-            let err = format!("HTTP Error {}: {reason}", reply.status);
-            return Err((err.clone(), err));
+            return Err(format!("HTTP Error {}: {reason}", reply.status));
         }
         if ambient {
-            return ambient_token(std::str::from_utf8(&reply.data).map_err(|e| {
-                let s = e.to_string();
-                (s.clone(), s)
-            })?)
-            .map_err(|e| (e.clone(), e));
+            return ambient_token(std::str::from_utf8(&reply.data).map_err(|e| e.to_string())?);
         }
-        token_in(&reply.json().map_err(|e| (e.clone(), e))?).ok_or_else(|| {
-            let msg = "IdP client_credentials response had no access_token".to_owned();
-            (msg.clone(), msg)
-        })
+        token_in(&reply.json()?)
+            .ok_or_else(|| "IdP client_credentials response had no access_token".to_owned())
     }
 }
 
@@ -219,27 +205,33 @@ impl RelaySettings {
             Err(message) => return self.failed(format!("GATEWAY_RELAY_URL {message}")),
         };
         let idp = Identity::new(self);
+        if idp.url.is_empty() && self.identity.is_none() {
+            let shown = redact(
+                "could not resolve identity token (ferrmes is not logged into the relay portal.)",
+                &[&idp.client_secret],
+            );
+            let log = redact(
+                "could not resolve identity token (Hermes is not logged into Nous Portal.)",
+                &[&idp.client_secret],
+            );
+            return self.failed_split(shown, &log);
+        }
         let token = match idp.resolve(self).await {
             Ok(token) => token,
-            Err((shown_err, log_err)) => {
-                let shown = redact(
-                    &format!("could not resolve identity token ({shown_err})"),
+            Err(error) => {
+                let message = redact(
+                    &format!("could not resolve identity token ({error})"),
                     &[&idp.client_secret],
                 );
-                let log = redact(
-                    &format!("could not resolve identity token ({log_err})"),
-                    &[&idp.client_secret],
-                );
-                return self.failed_split(shown, &log);
+                return self.failed(message);
             }
         };
         self.provision_all(&endpoint, &token).await
     }
 
     fn failed(&self, problem: String) -> RelayProvision {
-        warn!(target:LOG,"relay self-provision skipped: {problem}");
-        self.problem.send_replace(Some(problem));
-        RelayProvision::Failed
+        let log_problem = problem.clone();
+        self.failed_split(problem, &log_problem)
     }
 
     fn failed_split(&self, problem: String, log_problem: &str) -> RelayProvision {
@@ -404,5 +396,50 @@ impl RelaySettings {
             }
         }
         posted
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    use serde_json::json;
+
+    use crate::relay::RelaySettings;
+    use crate::testing::Log;
+
+    use super::RelayProvision;
+
+    #[tokio::test]
+    async fn missing_identity_shows_ferrmes_and_logs_hermes() {
+        let mut variables = HashMap::new();
+        variables.insert(
+            "GATEWAY_RELAY_URL".to_owned(),
+            "wss://relay.example.test/ws".to_owned(),
+        );
+        let settings = RelaySettings::read(
+            PathBuf::from("/tmp/ferrmes-relay-test"),
+            &json!({}),
+            move |key| variables.get(key).cloned(),
+        );
+        Log::start();
+        let outcome = settings.self_provision().await;
+        assert_eq!(outcome, RelayProvision::Failed);
+        assert_eq!(
+            settings.problem.borrow().as_deref(),
+            Some("could not resolve identity token (ferrmes is not logged into the relay portal.)")
+        );
+        let lines = Log::lines().join("\n");
+        assert!(
+            lines.contains(
+                "relay self-provision skipped: could not resolve identity token (Hermes is not logged into Nous Portal.)"
+            ),
+            "{lines}"
+        );
+        assert!(
+            !lines.contains("ferrmes is not logged into the relay portal."),
+            "{lines}"
+        );
     }
 }

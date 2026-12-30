@@ -195,7 +195,7 @@ pub(super) struct Batch {
     pub(super) chats: Vec<String>,
     is_done: bool,
     outcomes: HashMap<String, Counts>,
-    errors: HashMap<String, String>,
+    errors: HashMap<String, (String, String)>,
 }
 
 impl Batch {
@@ -216,10 +216,10 @@ impl Batch {
         stores: &[ProfileStore],
         names: [&str; 2],
         chat: &str,
-    ) -> Result<Counts, String> {
+    ) -> Result<Counts, (String, String)> {
         if !self.is_done {
             self.run(&stores[self.from], &stores[self.to], names)
-                .map_err(|error| error.in_python())?;
+                .map_err(|error| (error.in_python(), error.in_python_log()))?;
             self.is_done = true;
         }
         if let Some(error) = self.errors.get(chat) {
@@ -243,7 +243,8 @@ impl Batch {
                     self.outcomes.insert(id.clone(), missing());
                 }
                 Err(error @ StoreError::Ledgered(_)) => {
-                    self.errors.insert(id.clone(), error.in_python());
+                    self.errors
+                        .insert(id.clone(), (error.in_python(), error.in_python_log()));
                 }
                 Err(error) => return Err(error),
             }
@@ -258,13 +259,14 @@ impl Batch {
                 let error = format!(
                     "RuntimeError: its parent {parent} did not move; kept in the {from_name} store with it"
                 );
-                self.errors.insert(id.clone(), error);
+                self.errors.insert(id.clone(), (error.clone(), error));
                 continue;
             }
             let is_new = match to.import(chat, to_name) {
                 Ok(is_new) => is_new,
                 Err(error) => {
-                    self.errors.insert(id.clone(), error.in_python());
+                    self.errors
+                        .insert(id.clone(), (error.in_python(), error.in_python_log()));
                     continue;
                 }
             };
@@ -298,7 +300,8 @@ impl Batch {
                 Ok(true) => outcome.push(("moved", 1)),
                 Ok(false) => {}
                 Err(error) => {
-                    self.errors.insert(chat.id.clone(), error.in_python());
+                    self.errors
+                        .insert(chat.id.clone(), (error.in_python(), error.in_python_log()));
                 }
             }
         }

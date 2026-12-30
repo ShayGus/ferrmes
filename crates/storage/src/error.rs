@@ -6,7 +6,8 @@ use rustix::io::Errno;
 
 /// Why a storage operation failed. A batch can report an error after committing its write.
 ///
-/// The long texts about damage are from Hermes, and the log has the same ones.
+/// `Display` renders ferrmes-branded messages for user-facing surfaces, while [`Self::log_message`]
+/// returns the Hermes-verbatim text for log parity (`ferrmes-3fk`).
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
     #[error(
@@ -158,7 +159,7 @@ const DAMAGED: &str = "FATAL: state.db reported structural corruption (database 
     shadow tables) on a live handle; refusing further writes, automatic reopen, and the close-time WAL checkpoint on \
     this file. Stop the gateway, then run `ferrmes sessions recover --source <state.db> --inspect-only` or restore a \
     snapshot. Unwritten transcripts are diverted to sessions/<id>.jsonl (and the gateway pending_messages spool).";
-/// Exact Hermes log text for `StoreError::ReopenRefused` (`ferrmes-3fk`).
+/// Exact Hermes log text for [`StoreError::Damaged`] and [`StoreError::ReopenRefused`] (`ferrmes-3fk`).
 const DAMAGED_LOG: &str = "FATAL: state.db reported structural corruption (database disk image is malformed outside the FTS \
     shadow tables) on a live handle; refusing further writes, automatic reopen, and the close-time WAL checkpoint on \
     this file. Stop the gateway, then run `hermes sessions recover --source <state.db> --inspect-only` or restore a \
@@ -187,6 +188,11 @@ impl StoreError {
                 "state.db connection was closed while a {work} was still in flight (a session-teardown path called close() \
                  before this worker finished — #94736) and the automatic reopen failed: {}",
                 reason.log_message()
+            ),
+            Self::NotWritable(text) => text.replacen(
+                "ferrmes needs read-write access to open the database.",
+                "Hermes needs read-write access to open the database.",
+                1,
             ),
             other => other.to_string(),
         }
@@ -251,6 +257,11 @@ impl StoreError {
     /// The name of the exception and its text, as Hermes writes them.
     pub(crate) fn in_python(&self) -> String {
         format!("{}: {self}", self.name_in_python())
+    }
+
+    /// The name of the exception and its Hermes-verbatim log text (`ferrmes-3fk`).
+    pub(crate) fn in_python_log(&self) -> String {
+        format!("{}: {}", self.name_in_python(), self.log_message())
     }
 
     /// The name of the exception that Hermes raises here. Some texts for the user start with it.

@@ -61,7 +61,9 @@ impl Store {
                 |name| conn.query_row(&format!("PRAGMA {name}"), [], |row| row.get::<_, i64>(0));
             Ok(number("page_count")?.unsigned_abs() * number("page_size")?.unsigned_abs())
         });
-        size.inspect_err(|error| debug!(target: LOG, "Could not read logical DB size: {error}"))
-            .ok()
+        size.inspect_err(
+            |error| debug!(target: LOG, "Could not read logical DB size: {}", error.log_message()),
+        )
+        .ok()
     }
 }

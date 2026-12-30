@@ -149,8 +149,8 @@ struct Stopped {
 impl Stopped {
     /// Writes the reason into the log. Only damage counts as a try.
     fn new(verb: &str, reason: String, cause: Option<&rusqlite::Error>) -> Self {
-        error!(target: LOG, "state.db repair {verb}: {reason}");
-        Self::by(reason, cause)
+        let log_reason = reason.clone();
+        Self::new_split(verb, reason, &log_reason, cause)
     }
 
     /// Writes `log_reason` (Hermes parity per `ferrmes-3fk`) to the log while returning `reason`
@@ -295,8 +295,8 @@ fn repair_locked(
         );
         Stopped::new("skipped", reason, Some(&error))
     })?;
-    if let Some((shown, log)) = backup::no_space_for_repair_with_log(path) {
-        return Err(Stopped::new_split("aborted", shown, &log, None));
+    if let Some(reason) = backup::no_space_for_repair(path) {
+        return Err(Stopped::new("aborted", reason, None));
     }
     let result = repair_copy(path, &scratch, &mut guard, backup.as_deref());
     if result.is_ok() {

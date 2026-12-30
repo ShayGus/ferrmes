@@ -248,6 +248,25 @@ fn hermes_gateway_selectors_never_supply_the_action() {
     }
 }
 
+#[test]
+fn same_home_conflict_shows_ferrmes_and_logs_hermes() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("ferrmes-home");
+    fs::create_dir_all(&home).unwrap();
+    let profiles = LockProfiles::new(Some(&home), None, "");
+    let existing = json!({"pid": 9876, "hermes_home": home});
+    let (shown, log, own) = profiles.conflict_with_log(&existing, "Telegram bot");
+    assert!(own);
+    assert_eq!(
+        shown,
+        "Telegram bot is still held by another process of this ferrmes home (PID 9876), usually the previous gateway shutting down; retrying until it is released."
+    );
+    assert_eq!(
+        log,
+        "Telegram bot is still held by another process of this Hermes home (PID 9876), usually the previous gateway shutting down; retrying until it is released."
+    );
+}
+
 #[tokio::test]
 async fn hermes_scoped_process_reservations_require_live_owners() {
     let temp = tempfile::tempdir().unwrap();

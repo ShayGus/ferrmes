@@ -438,9 +438,10 @@ impl Recovery {
         tracing::warn!(
             target: "agent.conversation_loop",
             "API call failed (attempt {tries}/{all}{}) error_type={} provider={provider} model={model} \
-             summary={error}",
+             summary={}",
             if can_retry || error.reason().is_size() { "" } else { ", not retryable" },
-            error.reason().name()
+            error.reason().name(),
+            error.log_message(),
         );
         if !can_retry {
             return Err(error);
@@ -469,7 +470,8 @@ impl Recovery {
         tracing::warn!(
             target: "agent.conversation_loop",
             "Retrying API call in {seconds}s (attempt {tries}/{all}) provider={provider} model={model} \
-             error={error}"
+             error={}",
+            error.log_message(),
         );
         let end = error.limit().end;
         let end = end.filter(|_| error.reason() == Reason::RateLimit);
@@ -856,5 +858,54 @@ mod tests {
             assert!(matches!(last, Some(Notice::Line(line)) if line == expected));
             assert_eq!(recovery.part.network.waited, Duration::from_secs(seconds));
         }
+    }
+
+    #[test]
+    fn try_again_logs_hermes_offline_text_for_llm_error() {
+        use std::io;
+        use std::sync::{Arc, Mutex};
+
+        struct LogBuf(Arc<Mutex<Vec<u8>>>);
+        impl io::Write for LogBuf {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let (mut recovery, mut health) = (Recovery::new(|| 0.0), Health::default());
+        let route = Route::example();
+        let error = LlmError::Unanswered {
+            reason: LlmError::NO_NETWORK_USER,
+            was_connected: false,
+            is_timeout: false,
+        };
+        assert_eq!(
+            error.to_string(),
+            "ferrmes can't reach the model provider. You may be offline. Check your internet connection and try again."
+        );
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&bytes);
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || LogBuf(Arc::clone(&sink)))
+            .finish();
+        let _step = tracing::subscriber::with_default(subscriber, || {
+            recovery.try_again(error, &route, &mut health)
+        });
+        let logged = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
+        assert!(
+            logged.contains(
+                "summary=Hermes can't reach the model provider. You may be offline. Check your internet connection and try again."
+            ),
+            "{logged}"
+        );
+        assert!(
+            !logged.contains("ferrmes can't reach the model provider"),
+            "{logged}"
+        );
     }
 }

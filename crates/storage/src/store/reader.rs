@@ -164,7 +164,8 @@ impl Store {
                 super::release_on_full(&error, self.options.home.as_deref());
                 debug!(
                     target: LOG,
-                    "long-read handle for {shown} unavailable, reading the shared store: {error}",
+                    "long-read handle for {shown} unavailable, reading the shared store: {}",
+                    error.log_message(),
                 );
                 None
             }

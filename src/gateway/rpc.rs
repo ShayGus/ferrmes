@@ -657,7 +657,8 @@ impl Client {
             let chat = chat.map_or_else(|| "None".to_owned(), |chat| shorten(&chat));
             tracing::warn!(
                 target: "gateway.session_controls",
-                "{method} storage failure for profile={profile} session_id={chat}: {problem}"
+                "{method} storage failure for profile={profile} session_id={chat}: {}",
+                problem.log_message(),
             );
             return;
         }

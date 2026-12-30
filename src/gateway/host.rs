@@ -1167,4 +1167,90 @@ mod tests {
         assert!(!serves(pid));
         assert_eq!(questions.load(Ordering::Relaxed), 1);
     }
+
+    #[test]
+    fn refusal_messages_show_ferrmes_and_log_hermes() {
+        use std::sync::Mutex;
+
+        struct Buf(Arc<Mutex<Vec<u8>>>);
+        impl io::Write for Buf {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let owner = FirstGateway {
+            pid: 4242,
+            home: PathBuf::from("/tmp/ferrmes-home"),
+            profiles: None,
+        };
+        let (shown_wait, log_wait) = owner.does_not_answer_with_log("default");
+        let expected_wait_shown = format!(
+            "⏳ A gateway already owns this host and has not published its served set yet.\n   \
+             {}\n   \
+             Whether it will serve profile 'default' is unknown, so starting a second gateway\n   \
+             now could double-bind this profile's platforms. Nothing was started; this is a\n   \
+             transient state and a service supervisor will retry.\n   \
+             Take the host over (only from the home that launched it):  ferrmes gateway run --replace\n   \
+             Start anyway:  ferrmes gateway run --force",
+            owner.describe(),
+        );
+        let expected_wait_log = format!(
+            "⏳ A gateway already owns this host and has not published its served set yet.\n   \
+             {}\n   \
+             Whether it will serve profile 'default' is unknown, so starting a second gateway\n   \
+             now could double-bind this profile's platforms. Nothing was started; this is a\n   \
+             transient state and a service supervisor will retry.\n   \
+             Take the host over (only from the home that launched it):  hermes gateway run --replace\n   \
+             Start anyway:  hermes gateway run --force",
+            owner.describe(),
+        );
+        assert_eq!(shown_wait, expected_wait_shown);
+        assert_eq!(log_wait, expected_wait_log);
+
+        let (shown_refuse, log_refuse) = owner.will_not_serve_with_log("ops");
+        let expected_refuse_shown = format!(
+            "❌ A gateway already owns this host and will not serve profile 'ops'.\n   \
+             {}\n   \
+             Exactly one gateway per host serves every profile, so starting a second one\n   \
+             would double-bind this profile's platforms.\n   \
+             Fold this profile into it:   hermes gateway migrate --multiplex\n   \
+             Or start one anyway:         ferrmes gateway run --force\n   \
+             (--replace only replaces an owner that serves this profile, so it would not take this one over.)",
+            owner.describe(),
+        );
+        let expected_refuse_log = format!(
+            "❌ A gateway already owns this host and will not serve profile 'ops'.\n   \
+             {}\n   \
+             Exactly one gateway per host serves every profile, so starting a second one\n   \
+             would double-bind this profile's platforms.\n   \
+             Fold this profile into it:   hermes gateway migrate --multiplex\n   \
+             Or start one anyway:         hermes gateway run --force\n   \
+             (--replace only replaces an owner that serves this profile, so it would not take this one over.)",
+            owner.describe(),
+        );
+        assert_eq!(shown_refuse, expected_refuse_shown);
+        assert_eq!(log_refuse, expected_refuse_log);
+
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&bytes);
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || Buf(Arc::clone(&sink)))
+            .finish();
+        let decision = tracing::subscriber::with_default(subscriber, || {
+            Decision::refuse_split(shown_wait.clone(), &log_wait, 1)
+        });
+        let Decision::Decline(declined) = decision else {
+            panic!("expected Decision::Decline");
+        };
+        assert_eq!(declined.message, expected_wait_shown);
+        let logged = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
+        assert!(logged.contains(&expected_wait_log), "{logged}");
+        assert!(!logged.contains("ferrmes gateway run"), "{logged}");
+    }
 }

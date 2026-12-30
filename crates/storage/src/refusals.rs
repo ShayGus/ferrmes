@@ -52,7 +52,7 @@ pub(crate) fn repair(conn: &Connection) {
     if let Err(error) = go_on(conn, TIME_FOR_OLD_ROWS) {
         let reason = match error {
             StoreError::Json(error) => error.to_string(),
-            error => error.to_string(),
+            error => error.log_message(),
         };
         warn!(
             target: LOG,

@@ -988,8 +988,9 @@ impl Session {
             tracing::error!(
                 target: "gateway.session",
                 parent: None,
-                "Transcript read failed for session {}; refusing to treat the conversation as empty: {problem}",
-                self.about.id
+                "Transcript read failed for session {}; refusing to treat the conversation as empty: {}",
+                self.about.id,
+                problem.log_message(),
             );
         } else if let Ok(Route {
             provider, model, ..
@@ -1053,7 +1054,10 @@ impl Session {
                     _ => "",
                 };
                 tracing::warn!(
-                    target: "gateway.session_authority", parent: None, "Session {chat} paused: {problem}{check}"
+                    target: "gateway.session_authority",
+                    parent: None,
+                    "Session {chat} paused: {}{check}",
+                    problem.log_message(),
                 );
                 return None;
             };
@@ -1340,7 +1344,10 @@ impl Session {
             },
             Ok(None) => None,
             Err(problem) => {
-                tracing::debug!("the refused fields for thoughts were not read: {problem}");
+                tracing::debug!(
+                    "the refused fields for thoughts were not read: {}",
+                    problem.log_message()
+                );
                 return;
             }
         };
@@ -1360,7 +1367,8 @@ impl Session {
             Err(problem) => {
                 tracing::warn!(
                     target: "agent.conversation_loop",
-                    "Session DB get_session failed for {part}: {problem}. Falling back to a fresh system prompt."
+                    "Session DB get_session failed for {part}: {}. Falling back to a fresh system prompt.",
+                    problem.log_message(),
                 );
                 return SavedHead::default();
             }
@@ -1398,8 +1406,9 @@ impl Session {
             Ok(()) => agent.is_saved(&part),
             Err(problem) => tracing::warn!(
                 target: "agent.conversation_loop",
-                "Session DB update_system_prompt failed for session {part}: {problem}. Subsequent turns will rebuild the \
-                 system prompt and miss the prefix cache."
+                "Session DB update_system_prompt failed for session {part}: {}. Subsequent turns will rebuild the \
+                 system prompt and miss the prefix cache.",
+                problem.log_message(),
             ),
         }
     }
@@ -1481,7 +1490,10 @@ impl Session {
             store.change_model_config(&part, &change)
         };
         if let Err(problem) = self.storage.write(save).await {
-            tracing::debug!("the refused fields for thoughts were not saved: {problem}");
+            tracing::debug!(
+                "the refused fields for thoughts were not saved: {}",
+                problem.log_message()
+            );
         }
         self.print(&format!(
             "⚠️  {} rejected replayed {} — retrying without it for this model.",
@@ -1902,7 +1914,11 @@ impl Session {
             }
             // The next message is too large again, and then the gateway tries again.
             Err(problem) => {
-                tracing::error!(target: "gateway.run", "Auto-resetting session failed: {problem}");
+                tracing::error!(
+                    target: "gateway.run",
+                    "Auto-resetting session failed: {}",
+                    problem.log_message()
+                );
             }
         }
     }
@@ -2057,7 +2073,8 @@ impl Session {
                 tracing::debug!(
                     target: "gateway.session",
                     parent: None,
-                    "retain_refused_turn_for_display: failed: {problem}"
+                    "retain_refused_turn_for_display: failed: {}",
+                    problem.log_message(),
                 );
             }
         }
@@ -2115,7 +2132,8 @@ impl Session {
             tracing::warn!(
                 target: "hermes_state",
                 parent: None,
-                "async token accounting: apply failed (session={part}): {problem}"
+                "async token accounting: apply failed (session={part}): {}",
+                problem.log_message(),
             );
         }
     }
@@ -2129,7 +2147,8 @@ impl Session {
         if let Err(problem) = self.storage.write(work).await {
             tracing::debug!(
                 target: "gateway.session",
-                "Gateway session peer record failed for {key}: {problem}"
+                "Gateway session peer record failed for {key}: {}",
+                problem.log_message(),
             );
         }
     }
@@ -2175,7 +2194,8 @@ impl Session {
                     tracing::error!(
                         target: "gateway.session_settlement_recovery",
                         parent: None,
-                        "Settlement or publication of admission {admission} failed: {problem}"
+                        "Settlement or publication of admission {admission} failed: {}",
+                        problem.log_message(),
                     );
                 }
                 return Err(problem);
@@ -2237,7 +2257,8 @@ impl Session {
                 tracing::error!(
                     target: "gateway.session_settlement_recovery",
                     parent: None,
-                    "Settlement or publication of admission {admission} failed: {problem}"
+                    "Settlement or publication of admission {admission} failed: {}",
+                    problem.log_message(),
                 );
                 return false;
             };
@@ -2598,7 +2619,11 @@ const REFUSED_NOTE: &str =
     "This message was refused by the model's safety filter — try a different query.";
 
 fn log_unsaved(problem: &StorageError) {
-    tracing::warn!(target: "run_agent", "Session DB append_message failed: {problem}");
+    tracing::warn!(
+        target: "run_agent",
+        "Session DB append_message failed: {}",
+        problem.log_message()
+    );
 }
 
 /// The question with both texts, if the model got another text than the person wrote. As in Hermes, a turn that did not
@@ -2749,5 +2774,73 @@ mod tests {
         let pauses = [0.25, 0.5, 1.0, 2.0, 4.0, 5.0, 5.0];
         let found = pauses.map(|_| longer(&mut last, &PAUSES_AT_THE_START).as_secs_f64());
         assert_eq!(found, pauses);
+    }
+
+    #[test]
+    fn log_unsaved_logs_hermes_text_for_storage_error_and_preserves_ferrmes_paths() {
+        use std::io;
+        use std::sync::{Arc, Mutex};
+
+        struct LogBuf(Arc<Mutex<Vec<u8>>>);
+        impl io::Write for LogBuf {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let locked = StorageError::Store(StoreError::WriteLocked {
+            waited: Duration::from_secs(15),
+        });
+        assert_eq!(
+            locked.to_string(),
+            "database is locked (another ferrmes process held the state.db write lock for over 15s — likely a long \
+             maintenance operation such as VACUUM, a large WAL checkpoint, or an older pre-update process; the database \
+             itself is healthy)"
+        );
+        let not_writable = StorageError::Store(StoreError::NotWritable(
+            "state.db is not writable: file /tmp/ferrmes-profile/state.db is read-only for this user. \
+             ferrmes needs read-write access to open the database. Fix with: chmod u+rw '/tmp/ferrmes-profile/state.db' \
+             (files owned by another user may need sudo/chown)."
+                .to_owned(),
+        ));
+        assert!(
+            not_writable
+                .to_string()
+                .contains("ferrmes needs read-write access to open the database.")
+        );
+
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&bytes);
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || LogBuf(Arc::clone(&sink)))
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            log_unsaved(&locked);
+            log_unsaved(&not_writable);
+        });
+        let logged = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
+        assert!(
+            logged.contains(
+                "Session DB append_message failed: database is locked (another Hermes process held the state.db write lock for over 15s"
+            ),
+            "{logged}"
+        );
+        assert!(
+            logged.contains(
+                "Session DB append_message failed: state.db is not writable: file /tmp/ferrmes-profile/state.db is read-only for this user. \
+                 Hermes needs read-write access to open the database."
+            ),
+            "{logged}"
+        );
+        assert!(!logged.contains("another ferrmes process"), "{logged}");
+        assert!(
+            !logged.contains("ferrmes needs read-write access"),
+            "{logged}"
+        );
     }
 }

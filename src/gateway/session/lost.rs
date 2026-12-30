@@ -41,7 +41,9 @@ pub(in crate::gateway) async fn warn_about_lost_turns(storage: &Storage, home: &
         }
         // The turns stay lost, and each chat looks for its own when it opens.
         Err(problem) => tracing::warn!(
-            target: "gateway.session_unattended_unknown", "Lost turns not read: {problem}"
+            target: "gateway.session_unattended_unknown",
+            "Lost turns not read: {}",
+            problem.log_message(),
         ),
     }
 }

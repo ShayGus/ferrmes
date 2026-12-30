@@ -375,7 +375,7 @@ impl ChatLog {
                 false
             }
             Err(error) => {
-                warn!(target: "run_agent", "Tool-result rewrite not persisted: {error}");
+                warn!(target: "run_agent", "Tool-result rewrite not persisted: {}", error.log_message());
                 false
             }
         }

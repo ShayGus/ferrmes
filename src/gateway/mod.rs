@@ -527,7 +527,11 @@ async fn open_storage(
         opened_by: Some("open_storage"),
     };
     let storage = Storage::open(path.clone(), options).await.map_err(|source| {
-        tracing::warn!(target: "gateway.run", "SQLite session store not available: {source}");
+        tracing::warn!(
+            target: "gateway.run",
+            "SQLite session store not available: {}",
+            source.log_message()
+        );
         host::say(&format!(
             "[gateway] Warning: SQLite session store unavailable, falling back to JSONL: {source}"
         ));

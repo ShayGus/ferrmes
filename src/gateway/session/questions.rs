@@ -205,7 +205,11 @@ impl Session {
         let (yolo, launch_yolo) = match self.storage.read(yolo).await {
             Ok(saved) => (saved, self.is_yolo_from_start()),
             Err(problem) => {
-                tracing::warn!(target: "gateway.run", "Could not read /yolo of the chat: {problem}");
+                tracing::warn!(
+                    target: "gateway.run",
+                    "Could not read /yolo of the chat: {}",
+                    problem.log_message()
+                );
                 (None, false)
             }
         };
@@ -228,7 +232,8 @@ impl Session {
         let saved = saved.unwrap_or_else(|problem| {
             tracing::warn!(
                 target: "gateway.session_prompt_restore",
-                "prompt ledger unavailable; the answer is arbitrated in memory only: {problem}"
+                "prompt ledger unavailable; the answer is arbitrated in memory only: {}",
+                problem.log_message(),
             );
             None
         });
@@ -410,7 +415,8 @@ impl State {
 pub(in crate::gateway) fn warn_unsaved(problem: &StorageError) {
     tracing::warn!(
         target: "gateway.session_prompt_restore",
-        "prompt ledger write failed; the live prompt keeps its in-memory waiter: {problem}"
+        "prompt ledger write failed; the live prompt keeps its in-memory waiter: {}",
+        problem.log_message(),
     );
 }
 

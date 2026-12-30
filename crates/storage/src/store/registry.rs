@@ -278,11 +278,12 @@ fn note_problem(holder: &Holder, problem: &StoreError) {
     if matches!(problem, StoreError::LogNotSaved(_)) {
         error!(
             target: LOG,
-            "StoreHolder for {} did not settle at close: {problem}",
+            "StoreHolder for {} did not settle at close: {}",
             show_path(holder.path()),
+            problem.log_message(),
         );
     } else {
-        debug!(target: LOG, "Error closing shared StoreHolder\n{problem}");
+        debug!(target: LOG, "Error closing shared StoreHolder\n{}", problem.log_message());
     }
 }
 
