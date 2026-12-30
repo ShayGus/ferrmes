@@ -70,12 +70,16 @@ pub(in crate::gateway) fn config(home: &Path) -> ApprovalConfig {
 pub(super) fn gate(
     state: Arc<ApprovalState>,
     home: &Path,
+    frozen_approvals: Option<ApprovalConfig>,
     asker: Asker,
     interrupt: Interrupt,
     reviewer: Arc<dyn SmartReviewer>,
 ) -> Arc<ToolGate> {
     let of_config = home.to_owned();
-    let config: ConfigReader = Arc::new(move || self::config(&of_config));
+    let config: ConfigReader = match frozen_approvals {
+        Some(frozen) => Arc::new(move || frozen.clone()),
+        None => Arc::new(move || self::config(&of_config)),
+    };
     let env = detection(home, &asker.profile);
     Arc::new(ToolGate::new(ToolGateParts {
         state,
@@ -106,6 +110,7 @@ pub(super) const PLATFORM_OF_CHATS: &str = "local";
 /// process say, for example after `hermes -p`.
 fn detection(home: &Path, profile: &str) -> DetectionEnv {
     let mut env = DetectionEnv::from_process();
+    env.temp_dir = super::scratch_dir(home);
     let real = fs::canonicalize(home).unwrap_or_else(|_| home.to_owned());
     let homes = [home, &real].map(|home| home.to_string_lossy().into_owned());
     env.home_fold.hermes_homes = homes.into();

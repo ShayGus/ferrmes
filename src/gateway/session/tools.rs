@@ -2,6 +2,7 @@
 
 use std::{ops::ControlFlow, sync::Arc};
 
+use ferrmes_terminal_tool::SudoUser;
 use ferrmes_tools::{ToolRoundEnd, ToolRoundVerdict, tools_may_have_run};
 use ferrmes_types::{Message as SavedMessage, NewMessage as NewRow};
 use serde::Serialize;
@@ -216,6 +217,13 @@ impl Session {
                     route.clone(),
                     self.about.gateway.home.clone(),
                 ),
+                sudo_user: if options.is_finite == Some(true) {
+                    SudoUser::Absent
+                } else {
+                    SudoUser::Present(Arc::new(super::questions::GatewaySudoPrompt {
+                        session: Arc::clone(self),
+                    }))
+                },
             }
         };
         let session = Arc::clone(self);

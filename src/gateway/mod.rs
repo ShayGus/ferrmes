@@ -1794,7 +1794,7 @@ fn valid_client_env(value: Option<&Value>, rules: bool) -> bool {
     }
 }
 
-fn platform_of(source: &str) -> Option<&'static str> {
+pub(super) fn platform_of(source: &str) -> Option<&'static str> {
     match source {
         "cli" | "tool" | "oneshot" | "kanban" => Some("cli"),
         "tui" => Some("tui"),

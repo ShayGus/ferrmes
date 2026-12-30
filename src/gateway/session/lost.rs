@@ -77,6 +77,7 @@ impl NewMessage {
             is_unattended,
             is_from_hermes,
             takes_many_questions,
+            ref surface,
         } = self.options;
         let mut payload = JsonObject::from_iter([("text".into(), self.text.to_json())]);
         if let Some(is_finite) = is_finite {
@@ -100,6 +101,10 @@ impl NewMessage {
         if !of_client.is_empty() {
             payload.insert("cli_turn_v1", (&of_client).into());
         }
+        if let Some(surface) = surface {
+            let surface_v1 = JsonObject::from_iter([("surface".into(), surface.as_str().into())]);
+            payload.insert("surface_v1", (&surface_v1).into());
+        }
         (&payload).into()
     }
 
@@ -117,6 +122,11 @@ impl NewMessage {
                 is_unattended: payload.get("unattended").is_some_and(is_true),
                 is_from_hermes: payload.get("hermes_launched").is_some_and(is_true),
                 takes_many_questions: of_client("clarify_batch").is_some_and(is_true),
+                surface: payload
+                    .get("surface_v1")
+                    .and_then(|s| s.get("surface"))
+                    .and_then(|s| s.to_text())
+                    .map(|s| s.to_string_lossy().into_owned()),
             },
         }
     }

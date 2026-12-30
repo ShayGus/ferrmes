@@ -5,6 +5,7 @@
 
 use std::path::Path;
 
+use ferrmes_approval::ApprovalConfig;
 use ferrmes_tools::{ToolRegistry, resolve_turn_limit};
 use ferrmes_yaml::Yaml;
 use serde_json::{Map, Value, json};
@@ -17,6 +18,8 @@ pub(in crate::gateway) struct Launch {
     limit: Option<i64>,
     /// The person started the chat with `--yolo`.
     is_yolo: bool,
+    /// Frozen approval settings for chats begun with `--safe-mode`, `--ignore-user-config`, or by Kanban.
+    frozen_approvals: Option<ApprovalConfig>,
 }
 
 enum Tools {
@@ -45,30 +48,35 @@ impl Launch {
     /// is wrong with `wanted`.
     pub(super) fn new(
         settings: &Yaml,
+        platform: &str,
         wanted: Option<Value>,
         folder: Option<&Path>,
+        scratch: &Path,
         is_one_shot: bool,
         registry: &ToolRegistry,
     ) -> Result<Self, String> {
         let tools = match wanted {
             Some(wanted) => Tools::Picked {
-                toolsets: Toolsets::picked(settings, &wanted, is_one_shot, registry)?,
+                toolsets: Toolsets::picked(settings, platform, &wanted, is_one_shot, registry)?,
                 wanted,
             },
             None => Tools::OfSettings {
-                is_for_code: folder.is_some_and(|folder| toolsets::is_for_code(settings, folder)),
+                is_for_code: folder.is_some_and(|folder| {
+                    toolsets::is_for_code(settings, platform, folder, scratch)
+                }),
             },
         };
         Ok(Self {
             tools,
             limit: None,
             is_yolo: false,
+            frozen_approvals: None,
         })
     }
 
     /// `policy` is that part of the open record of a chat, from Hermes or from [`Self::to_policy`]. Its form was checked
     /// before.
-    pub(super) fn read(policy: &Value, is_one_shot: bool) -> Self {
+    pub(super) fn read(policy: &Value, platform: &str, source: &str, is_one_shot: bool) -> Self {
         let object = |name: &str| -> Map<String, Value> {
             let text = policy.get(name).and_then(Value::as_str);
             text.and_then(|text| serde_json::from_str(text).ok())
@@ -77,7 +85,13 @@ impl Launch {
         let is_set = |name: &str| policy.get(name) == Some(&Value::Bool(true));
         let (request, config) = (object("request_json"), Value::Object(object("config_json")));
         // Hermes does not read the settings again for these.
-        let has_no_settings = is_set("ignore_user_config");
+        let has_no_settings = is_set("ignore_user_config")
+            || request.get("ignore_user_config") == Some(&Value::Bool(true));
+        let is_safe_mode =
+            is_set("safe_mode") || request.get("safe_mode") == Some(&Value::Bool(true));
+        let is_kanban = source == "kanban"
+            || is_set("kanban_worker")
+            || request.get("source").and_then(Value::as_str) == Some("kanban");
         let has_editor = policy
             .get("editor_mcp_json")
             .is_some_and(|editor| !editor.is_null());
@@ -86,7 +100,12 @@ impl Launch {
             let names = policy.get("toolsets").and_then(Value::as_array);
             let names = names.into_iter().flatten().filter_map(Value::as_str);
             Tools::Picked {
-                toolsets: Toolsets::saved(names.map(str::to_owned).collect(), &config, is_one_shot),
+                toolsets: Toolsets::saved(
+                    names.map(str::to_owned).collect(),
+                    platform,
+                    &config,
+                    is_one_shot,
+                ),
                 wanted: wanted.unwrap_or_default(),
             }
         } else {
@@ -94,12 +113,21 @@ impl Launch {
                 is_for_code: is_set("coding_posture"),
             }
         };
+        let frozen_approvals = (has_no_settings || is_safe_mode || is_kanban).then(|| {
+            let yaml = ferrmes_yaml::safe_load(&config.to_string()).unwrap_or(Yaml::Null);
+            ApprovalConfig::from_yaml(&yaml)
+        });
         Self {
             tools,
             limit: (has_no_settings || request.contains_key("max_turns"))
                 .then(|| saved_limit(&config)),
             is_yolo: request.get("yolo") == Some(&Value::Bool(true)),
+            frozen_approvals,
         }
+    }
+
+    pub(super) fn frozen_approvals(&self) -> Option<&ApprovalConfig> {
+        self.frozen_approvals.as_ref()
     }
 
     /// The same for the open record of a new chat, with the names of Hermes, so that there is one form to read. It has
@@ -125,6 +153,7 @@ impl Launch {
     pub(super) fn follow(
         &self,
         settings: &Yaml,
+        platform: &str,
         is_one_shot: bool,
         registry: &ToolRegistry,
     ) -> Followed {
@@ -132,7 +161,7 @@ impl Launch {
             toolsets: match &self.tools {
                 Tools::Picked { toolsets, .. } => toolsets.clone(),
                 Tools::OfSettings { is_for_code } => {
-                    Toolsets::of_settings(settings, *is_for_code, is_one_shot, registry)
+                    Toolsets::of_settings(settings, platform, *is_for_code, is_one_shot, registry)
                 }
             },
             limit: self.limit.unwrap_or_else(|| limit_in(settings)),

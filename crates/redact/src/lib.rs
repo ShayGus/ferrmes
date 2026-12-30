@@ -93,6 +93,11 @@ impl Redactor {
         }
     }
 
+    #[must_use]
+    pub const fn is_enabled(&self) -> bool {
+        self.is_on
+    }
+
     /// Adds the patterns of a plugin, and gives the number of the new ones. `source` names the plugin in the log. A
     /// pattern that is wrong or already there is only a line of the log. An empty text stands for an entry of a plugin
     /// that is no text, such as `None`: Hermes writes the same line for both.

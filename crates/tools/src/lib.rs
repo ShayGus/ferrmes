@@ -56,7 +56,7 @@ pub use calls::{
 };
 pub use context::{
     ActiveModel, ApprovalMode, CallIds, FolderRules, Interrupt, PictureSupport, ThreatScan,
-    ToolContext, WorkingDir, YieldRequests,
+    ToolContext, WorkingDir,
 };
 pub use events::{
     ChannelEventSink, CompletedView, NoopEventSink, OutputRisk, RecordingEventSink, RiskLevel,

@@ -181,6 +181,7 @@ pub(super) struct Request {
     id: Option<Box<RawValue>>,
     method: String,
     params: Option<Box<RawValue>>,
+    result: Option<Box<RawValue>>,
     /// The client answers a question of the gateway, and asks for nothing.
     is_response: bool,
 }
@@ -213,6 +214,7 @@ impl Request {
                 Value::Array(_) | Value::Object(_) => return Err(Refusal::NotARequest),
             },
             params: parts.remove("params"),
+            result: parts.remove("result"),
             is_response,
         })
     }
@@ -546,6 +548,8 @@ struct SubmitParams {
     /// The text for the model, if it is not the text of the person.
     api_text: Option<WireText>,
     clarify_batch: bool,
+    /// Per-turn reply surface (`cli`, `tui`, `desktop`, `acp`, `hud`, `voice-live`).
+    surface: Option<String>,
 }
 
 /// The longest text for the model, in characters, as in Hermes.
@@ -567,9 +571,31 @@ impl Client {
     /// Sends the first event. The client then knows that the ticket was good.
     pub(super) fn greet(&self) {
         let ready = json!({"jsonrpc": "2.0", "method": "event", "params": {
-            "type": "gateway.ready", "payload": {"session_authority": true},
+            "type": "gateway.ready", "payload": {"session_authority": true, "reply_surface": true},
         }});
         self.outbox.answer(ready.to_string().into());
+    }
+
+    /// Delivers a viewer's JSON-RPC response frame (`srq-*`) to the session that sent the question.
+    pub(super) fn answer_question(&self, request: &Request) {
+        let Some(id) = request
+            .id
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<String>(raw.get()).ok())
+        else {
+            return;
+        };
+        let value = request
+            .result
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<Value>(raw.get()).ok())
+            .and_then(|res| res.get("value").and_then(Value::as_str).map(str::to_owned))
+            .unwrap_or_default();
+        for session in self.gateway.sessions() {
+            if session.is_watched_by(&self.outbox) && session.answer_sudo(&id, value.clone()) {
+                return;
+            }
+        }
     }
 
     /// The connection has ended, so the client watches no chat.
@@ -1086,6 +1112,18 @@ impl Client {
         {
             return Err(Refusal::InvalidValues);
         }
+        let surface = match params.surface {
+            Some(ref s)
+                if matches!(
+                    s.as_str(),
+                    "cli" | "tui" | "desktop" | "acp" | "hud" | "voice-live"
+                ) =>
+            {
+                Some(s.clone())
+            }
+            Some(_) => return Err(Refusal::InvalidValues),
+            None => None,
+        };
         let message = NewMessage {
             submission_id: submission_id.into(),
             text,
@@ -1095,6 +1133,7 @@ impl Client {
                 is_unattended: params.unattended,
                 is_from_hermes: params.hermes_launched,
                 takes_many_questions: params.clarify_batch,
+                surface,
             },
         };
         let receipt = session.submit(&self.outbox, message).await?;

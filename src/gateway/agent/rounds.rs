@@ -8,6 +8,7 @@ use std::{
 
 use ferrmes_approval::threat_patterns::{ThreatScope, scan_for_threats};
 use ferrmes_redact::{Options, Redactor};
+use ferrmes_terminal_tool::SudoUser;
 use ferrmes_tools::{
     ActiveModel, CallIds, ChatLog, ChatWriter, FailedEdits, InlineToolRegistry, Interrupt,
     LoggedRow, PictureSupport, ToolCallGuardrailConfig, ToolCallGuardrailController, ToolContext,
@@ -71,6 +72,7 @@ pub(in crate::gateway) struct ForTurn {
     pub(in crate::gateway) asker: Asker,
     pub(in crate::gateway) questions: TakesQuestions,
     pub(in crate::gateway) reviewer: Reviewer,
+    pub(in crate::gateway) sudo_user: SudoUser,
 }
 
 /// What a round needs to know about the chat before it.
@@ -108,6 +110,7 @@ impl ChatAgent {
         context.enabled_tools = names.map(str::to_owned).collect();
         context.output_limits = output_limits;
         context.redactor = Arc::clone(&self.agent.redactor);
+        context.secrets = Arc::clone(&self.agent.known_secrets);
         context.archives = context
             .archives
             .with_retention_days(retention_days(&settings));
@@ -119,6 +122,7 @@ impl ChatAgent {
         let gate = permissions::gate(
             Arc::clone(&self.agent.approvals),
             &self.agent.home,
+            self.launch.frozen_approvals().cloned(),
             turn.asker,
             context.interrupt.clone(),
             Arc::new(turn.reviewer),
@@ -130,6 +134,7 @@ impl ChatAgent {
                 variables: of_chat,
                 folder: self.cwd.clone(),
                 rules: Arc::new(Rules(Arc::clone(&gate))),
+                sudo_user: turn.sudo_user,
             },
         );
         context.approval = gate;
@@ -206,12 +211,25 @@ impl ChatAgent {
             keeps_phone_numbers: *phone_numbers == Value::Bool(false),
             ..Options::default()
         };
-        self.agent.redactor.redact(text, options)
+        let redacted = self.agent.redactor.redact(text, options);
+        if self.agent.redactor.is_enabled() {
+            self.agent.known_secrets.redact(&redacted)
+        } else {
+            redacted
+        }
     }
 
     /// The same for the thoughts of the model. As in Hermes, the setting for phone numbers does not count there.
     pub(in crate::gateway) fn hide_keys_in(&self, thoughts: &mut Thoughts) {
-        thoughts.hide_keys(|text| self.agent.redactor.redact(text, Options::default()));
+        let enabled = self.agent.redactor.is_enabled();
+        thoughts.hide_keys(|text| {
+            let redacted = self.agent.redactor.redact(text, Options::default());
+            if enabled {
+                self.agent.known_secrets.redact(&redacted)
+            } else {
+                redacted
+            }
+        });
     }
 
     /// The same for each text of a stored result. As in Hermes, the setting for phone numbers does not count there.

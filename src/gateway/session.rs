@@ -159,6 +159,8 @@ pub(super) struct MessageOptions {
     pub(super) is_unattended: bool,
     pub(super) is_from_hermes: bool,
     pub(super) takes_many_questions: bool,
+    /// Per-turn reply surface (`cli`, `tui`, `desktop`, `acp`, `hud`, `voice-live`), if sent.
+    pub(super) surface: Option<String>,
 }
 
 pub(super) struct Session {
@@ -1249,15 +1251,21 @@ impl Session {
         let Some(agent) = &self.about.agent else {
             return Ok(route);
         };
-        let (part, history, unanswered) = {
+        let (part, history, unanswered, reply_surface) = {
             let state = self.state();
             let Some(running) = &state.running else {
                 return Ok(route);
             };
+            let reply_surface = state.admissions[running.admission]
+                .message
+                .options
+                .surface
+                .clone();
             (
                 state.part.clone(),
                 running.history.clone(),
                 running.unanswered,
+                reply_surface,
             )
         };
         let saved = if agent.needs_saved_head(&part.id) {
@@ -1288,6 +1296,7 @@ impl Session {
                 has_history: !history.is_empty(),
                 unanswered,
                 saved,
+                reply_surface: reply_surface.as_deref(),
             });
             (head, places)
         };
@@ -1306,6 +1315,9 @@ impl Session {
                 running.turn.add_notes(&head.notes);
                 running.notes = head.notes;
             }
+        }
+        for warning in &head.warnings {
+            self.print(warning);
         }
         self.save_head(agent, id, head.to_save).await;
         Ok(route)

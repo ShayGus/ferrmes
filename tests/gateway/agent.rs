@@ -193,14 +193,15 @@ async fn summary_request_at_round_limit_omits_reasoning_field() {
     }
 }
 
-/// A saved chat from `tui` or `gui` keeps its platform after a gateway restart and does not inject a
-/// "different interface: cli" surface-switch note.
+/// A saved chat from `tui` or `gui` (which Hermes maps to platform `desktop`) keeps its platform after a
+/// gateway restart and does not inject a "different interface: cli" surface-switch note; sending an explicit
+/// `surface: "cli"` on a `tui`/`desktop` chat injects the Hermes surface-switch note.
 #[tokio::test]
 async fn tui_and_gui_chats_keep_their_platform_after_restart() {
-    for platform in ["tui", "gui"] {
+    for (created_source, platform) in [("tui", "tui"), ("gui", "desktop")] {
         let case = json!({
-            "name": format!("{platform} restart"),
-            "replies": [{"text": "first"}, {"text": "second"}],
+            "name": format!("{created_source} restart"),
+            "replies": [{"text": "first"}, {"text": "second"}, {"text": "third"}],
         });
         let folder = tempfile::Builder::new()
             .prefix("chat-")
@@ -241,12 +242,13 @@ async fn tui_and_gui_chats_keep_their_platform_after_restart() {
         }
         gateway.send_signal(Signal::INT);
         gateway.wait().await;
-        // Rewrite the saved session row and deduplicated system prompt as if Hermes created it on `tui` or `gui`.
+        // Rewrite the saved session row and deduplicated system prompt as Hermes v1.0.8 writes them:
+        // `created_source = "gui"` has `Platform: desktop` in `system_prompts`.
         {
             let db = Connection::open(places.home.join("state.db")).unwrap();
             db.execute(
                 "UPDATE sessions SET created_source = ?1 WHERE id = ?2",
-                [platform, &chat],
+                [created_source, &chat],
             )
             .unwrap();
             db.execute(
@@ -273,14 +275,44 @@ async fn tui_and_gui_chats_keep_their_platform_after_restart() {
                 break;
             }
         }
+        let requests = model.requests();
+        let second_user = requests.last().unwrap()["messages"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(
+            second_user, "Two?",
+            "{created_source}->{platform}: unexpected surface-switch note: {second_user}"
+        );
+        let _ = client
+            .call(
+                "prompt.submit",
+                json!({"session_id": chat, "input_id": "3", "text": "Three?", "surface": "cli"}),
+            )
+            .await;
+        loop {
+            let event = client.event().await;
+            if event["type"] == "message.complete" {
+                break;
+            }
+        }
         gateway.send_signal(Signal::INT);
         gateway.wait().await;
         let requests = model.requests();
-        let last_messages = requests.last().unwrap()["messages"].as_array().unwrap();
-        let second_user = last_messages.last().unwrap()["content"].as_str().unwrap();
-        assert_eq!(
-            second_user, "Two?",
-            "{platform}: unexpected surface-switch note: {second_user}"
+        let third_user = requests.last().unwrap()["messages"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()["content"]
+            .as_str()
+            .unwrap();
+        assert!(
+            third_user.contains("different interface: cli"),
+            "{created_source}->{platform}: expected cli surface-switch note, got: {third_user}"
         );
     }
 }

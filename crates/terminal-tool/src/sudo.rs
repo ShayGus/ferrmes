@@ -65,7 +65,7 @@ pub trait SudoPrompt: Send + Sync {
 /// Who can answer a question for the password.
 #[derive(Clone, Default)]
 pub enum SudoUser {
-    /// Nobody, as in a chat over a gateway.
+    /// Nobody is attached to answer a password prompt.
     #[default]
     Unreachable,
     /// Nobody, because the run answers one question or belongs to a helper agent. The answer then has a tip.

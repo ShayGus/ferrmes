@@ -1,7 +1,7 @@
 //! What the commands of a turn find around them: their variables, and the settings of their chat.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     env,
     ffi::{OsStr, OsString},
     fs,
@@ -9,9 +9,10 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use ferrmes_terminal_tool::{CommandRules, EnvMap, Host};
+use ferrmes_terminal_tool::{CommandRules, EnvMap, Host, SudoUser};
 use ferrmes_tools::ToolContext;
 use ferrmes_yaml::Yaml;
+use serde_json::Value;
 
 use super::permissions::{Asker, PLATFORM_OF_CHATS};
 use crate::gateway::{plugins::live_settings, privacy};
@@ -36,6 +37,8 @@ pub(super) struct OfTurn {
     /// The folder of the chat before each `cd`.
     pub(super) folder: Option<PathBuf>,
     pub(super) rules: Arc<dyn CommandRules>,
+    /// Who answers a masked `sudo` password prompt in this turn.
+    pub(super) sudo_user: SudoUser,
 }
 
 /// The turns that have tools now, by their ids.
@@ -83,6 +86,7 @@ impl Turns {
             .read(home)
             .map_or(Yaml::Null, |settings| (*settings).clone());
         host.secret_names = variables.names().map(str::to_owned).collect();
+        host.plugin_secrets = plugin_secret_env(home);
         host.is_container = privacy::is_container(|name| env::var(name).ok());
         let program = env::current_exe().ok();
         host.program_dir = program.and_then(|program| Some(program.parent()?.to_owned()));
@@ -94,6 +98,7 @@ impl Turns {
             host.config_of_start = turn.settings.clone();
             host.session_env.clone_from(&turn.variables);
             host.rules = Some(Arc::clone(&turn.rules));
+            host.sudo_user = turn.sudo_user.clone();
         }
         host
     }
@@ -155,6 +160,142 @@ fn add_own_variables(env: &mut EnvMap, home: &Path, settings: &Yaml) {
     if !is_known {
         env.insert("HERMES_HOME".into(), home.into());
     }
+    let scratch = super::scratch_dir(home);
+    for var in ["TMPDIR", "TEMP", "TMP"] {
+        env.entry(var.into())
+            .or_insert_with(|| scratch.clone().into());
+    }
+}
+
+/// Upper-folded secret env names declared by installed plugins in `<home>/plugins` (`config_schema`
+/// `type: secret` fields and non-platform `requires_env` secret/password entries).
+///
+/// Ported from Hermes v1.0.8 `terminal_backends/plugin_secret_env.py` (MIT, see `test-kit/HERMES-LICENSE`).
+fn plugin_secret_env(home: &Path) -> BTreeSet<String> {
+    let root = home.join("plugins");
+    let mut names = BTreeSet::new();
+    scan_plugin_dirs(&root, 0, &mut names);
+    names
+}
+
+fn scan_plugin_dirs(root: &Path, depth: u8, out: &mut BTreeSet<String>) {
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    let mut children: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .filter(|e| {
+            let name = e.file_name();
+            let s = name.to_string_lossy();
+            !s.starts_with('.') && !s.starts_with('_') && s != "__pycache__" && e.path().is_dir()
+        })
+        .map(|e| e.path())
+        .collect();
+    children.sort();
+    for dir in children {
+        let mut found_manifest = false;
+        for file_name in ["plugin.yaml", "plugin.yml", "plugin.json"] {
+            let path = dir.join(file_name);
+            let Ok(text) = fs::read_to_string(&path) else {
+                continue;
+            };
+            found_manifest = true;
+            let parsed = if file_name.ends_with(".json") {
+                serde_json::from_str::<Value>(&text).ok()
+            } else {
+                ferrmes_yaml::safe_load(&text).ok().map(|y| y.to_json())
+            };
+            if let Some(Value::Object(map)) = parsed {
+                collect_manifest_secrets(&dir, &map, out);
+            }
+        }
+        if !found_manifest && depth == 0 {
+            scan_plugin_dirs(&dir, 1, out);
+        }
+    }
+}
+
+fn collect_manifest_secrets(
+    dir: &Path,
+    map: &serde_json::Map<String, Value>,
+    out: &mut BTreeSet<String>,
+) {
+    let plugin_id = map
+        .get("key")
+        .or_else(|| map.get("name"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .map_or_else(
+            || {
+                dir.file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+            },
+            str::to_owned,
+        );
+    if let Some(Value::Object(schema)) = map.get("config_schema") {
+        for (key, spec) in schema {
+            let Value::Object(spec) = spec else {
+                continue;
+            };
+            let is_secret = spec.get("secret") == Some(&Value::Bool(true))
+                || spec
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .is_some_and(|t| t.eq_ignore_ascii_case("secret"));
+            if is_secret {
+                let declared = spec
+                    .get("env")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                let env_name = match declared {
+                    Some(name) => name.to_uppercase(),
+                    None => clean_env_name(&format!("{plugin_id}_{key}")),
+                };
+                if !env_name.is_empty() {
+                    out.insert(env_name);
+                }
+            }
+        }
+    }
+    let is_platform = map
+        .get("kind")
+        .and_then(Value::as_str)
+        .is_some_and(|k| k == "platform");
+    if !is_platform && let Some(Value::Array(entries)) = map.get("requires_env") {
+        for entry in entries {
+            let Value::Object(meta) = entry else {
+                continue;
+            };
+            let is_secret = meta.get("secret") == Some(&Value::Bool(true))
+                || meta.get("password") == Some(&Value::Bool(true));
+            if is_secret
+                && let Some(name) = meta
+                    .get("name")
+                    .or_else(|| meta.get("env"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+            {
+                out.insert(name.to_uppercase());
+            }
+        }
+    }
+}
+
+fn clean_env_name(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut prev_underscore = false;
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_uppercase());
+            prev_underscore = false;
+        } else if !prev_underscore && !out.is_empty() {
+            out.push('_');
+            prev_underscore = true;
+        }
+    }
+    out.trim_matches('_').to_owned()
 }
 
 /// The names of the chat for its commands. An empty one hides the variable of a chat around this gateway.

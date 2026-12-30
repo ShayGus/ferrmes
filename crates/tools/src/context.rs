@@ -5,10 +5,7 @@
 
 use std::{
     path::PathBuf,
-    sync::{
-        Arc, Mutex, PoisonError, RwLock,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Arc, Mutex, PoisonError, RwLock},
 };
 
 use ferrmes_redact::{KnownSecrets, Options as RedactOptions, Redactor};
@@ -217,38 +214,6 @@ impl Interrupt {
     }
 }
 
-/// Asks running tools to go on in the background, so that a new message of the user does not wait for them.
-///
-/// Each running call can take a request once. A call that starts later never sees it.
-#[derive(Clone, Debug, Default)]
-pub struct YieldRequests {
-    sent: Arc<AtomicU64>,
-    /// How many of them this call saw.
-    seen: Arc<AtomicU64>,
-}
-
-impl YieldRequests {
-    /// Asks each call that runs now (`request_yield`).
-    pub fn request(&self) {
-        self.sent.fetch_add(1, Ordering::SeqCst);
-    }
-
-    /// Takes the request for this call; true if there was one (`consume_yield`).
-    #[must_use]
-    pub fn take(&self) -> bool {
-        let sent = self.sent.load(Ordering::SeqCst);
-        self.seen.swap(sent, Ordering::SeqCst) != sent
-    }
-
-    pub(crate) fn for_call(&self) -> Self {
-        let sent = self.sent.load(Ordering::SeqCst);
-        Self {
-            sent: Arc::clone(&self.sent),
-            seen: Arc::new(AtomicU64::new(sent)),
-        }
-    }
-}
-
 /// The setting `approvals.mode`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -312,7 +277,6 @@ pub struct ToolContext {
     pub folder_rules: Option<FolderRules>,
     pub failed_edits: FailedEdits,
     pub interrupt: Interrupt,
-    pub yields: YieldRequests,
     /// The arguments of this call as the model wrote them. The ones that a handler gets have no half of a surrogate pair, no
     /// `NaN`, no infinity and no whole number above 64 bits, because `serde_json` cannot hold them.
     pub exact_args: Option<Arc<JsonObject>>,
@@ -359,7 +323,6 @@ impl ToolContext {
             folder_rules: None,
             failed_edits: FailedEdits::default(),
             interrupt: Interrupt::new(),
-            yields: YieldRequests::default(),
             exact_args: None,
         }
     }
@@ -370,7 +333,6 @@ impl ToolContext {
         Self {
             call_ids: self.call_ids.for_call(tool_call_id),
             interrupt: self.interrupt.for_call(),
-            yields: self.yields.for_call(),
             ..self.clone()
         }
     }

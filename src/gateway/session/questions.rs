@@ -2,20 +2,27 @@
 //!
 //! Hermes: `gateway/session_pending_controls.py` and `gateway/session_prompt_restore.py`.
 
-use std::{path::Path, sync::Arc};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{Arc, mpsc},
+    time::{Duration, Instant},
+};
 
 use ferrmes_approval::{
     ApprovalState, GatewayApprovalRequest, GatewayNotifyCb, PendingPrompts, PromptAnswer,
     PromptUpdate,
 };
+use ferrmes_redact::Options as RedactOptions;
 use ferrmes_storage::Reader;
+use ferrmes_terminal_tool::SudoPrompt;
 use ferrmes_types::Timestamp;
-use serde_json::{Value, value::to_raw_value};
+use serde_json::{Value, json, value::to_raw_value};
 use tokio::runtime::Handle;
 
 use super::{Session, State};
 use crate::gateway::{
-    ids::Generation,
+    ids::{Generation, random_hex},
     outbox::Outbox,
     rpc::{Answer, Refusal},
     storage::StorageError,
@@ -28,6 +35,79 @@ pub(super) struct Questions {
     open: Option<PendingPrompts>,
     /// The record that the file does not have yet.
     unsaved: Option<String>,
+    /// Pending server->client `sudo` password requests (`srq-*`) waiting on a viewer response.
+    sudo_requests: HashMap<String, mpsc::Sender<String>>,
+}
+
+/// Sends a masked `sudo` password request to connected viewers of this session (`gateway/session_sudo_prompt.py`).
+pub(super) struct GatewaySudoPrompt {
+    pub(super) session: Arc<Session>,
+}
+
+impl SudoPrompt for GatewaySudoPrompt {
+    fn password(&self, command: &str) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        const SUDO_TIMEOUT: Duration = Duration::from_secs(120);
+        const POLL: Duration = Duration::from_millis(250);
+        let redacted = match &self.session.about.agent {
+            Some(agent) => {
+                let first = agent.without_keys(command);
+                agent.known_secrets().redact(&first)
+            }
+            None => ferrmes_redact::Redactor::new(true).redact(command, RedactOptions::default()),
+        };
+        let request_id = format!("srq-{}", random_hex());
+        let (tx, rx) = mpsc::channel();
+        let sent = {
+            let mut state = self.session.state();
+            if state.watchers.is_empty() {
+                tracing::warn!(
+                    target: "gateway.session_sudo_prompt",
+                    "sudo prompt for session {} not sent: no viewer is attached",
+                    self.session.about.id
+                );
+                false
+            } else {
+                state.questions.sudo_requests.insert(request_id.clone(), tx);
+                let frame = json!({
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "method": "sudo",
+                    "params": {
+                        "session_id": self.session.about.id.to_string(),
+                        "command": redacted,
+                    }
+                });
+                self.session
+                    .send_to_watchers(&mut state, Ok(frame.to_string()))
+            }
+        };
+        if !sent {
+            self.session
+                .state()
+                .questions
+                .sudo_requests
+                .remove(&request_id);
+            return Ok(String::new());
+        }
+        let deadline = Instant::now() + SUDO_TIMEOUT;
+        let answer = loop {
+            match rx.recv_timeout(POLL) {
+                Ok(value) => break value,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break String::new(),
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if Instant::now() >= deadline || self.session.state().running.is_none() {
+                        break String::new();
+                    }
+                }
+            }
+        };
+        self.session
+            .state()
+            .questions
+            .sudo_requests
+            .remove(&request_id);
+        Ok(answer)
+    }
 }
 
 /// The tools of a turn can ask the clients of the chat for as long as this lives. Then nobody waits for an answer any
@@ -122,12 +202,30 @@ impl Session {
     }
 
     /// Shows a question of the turn `generation`. It runs on a thread that can wait for the file.
+    /// Settles a pending server->client `sudo` password prompt (`srq-*`) if this session owns it.
+    pub(in crate::gateway) fn answer_sudo(&self, request_id: &str, value: String) -> bool {
+        let sender = self.state().questions.sudo_requests.remove(request_id);
+        match sender {
+            Some(tx) => {
+                let _ = tx.send(value);
+                true
+            }
+            None => false,
+        }
+    }
+
     fn ask_person(
         self: &Arc<Self>,
         approvals: &ApprovalState,
         generation: Generation,
         request: &GatewayApprovalRequest,
     ) -> Result<(), String> {
+        let mut request = request.clone();
+        if let Some(agent) = &self.about.agent {
+            request.command = agent.known_secrets().redact(&request.command);
+            request.description = agent.known_secrets().redact(&request.description);
+        }
+        let request = &request;
         {
             let mut state = self.state();
             let runs = state.running_generation() == Some(generation.into());

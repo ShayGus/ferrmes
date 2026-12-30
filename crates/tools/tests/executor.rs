@@ -1369,33 +1369,6 @@ async fn events_have_the_fields_of_the_contract() -> Outcome {
     Ok(())
 }
 
-/// `request_yield` and `consume_yield` of Hermes: a running call takes a request once, and a later call never sees it.
-#[tokio::test]
-async fn a_request_to_go_on_in_the_background_is_for_running_calls() -> Outcome {
-    let work = tool(|_, ctx| async move {
-        match id_of(&ctx).as_str() {
-            "c1" => {
-                ctx.yields.request();
-                Ok("never looks".into())
-            }
-            id => {
-                let before = ctx.yields.take();
-                if id == "c2" {
-                    ctx.yields.request();
-                }
-                Ok(format!("{before} {} {}", ctx.yields.take(), ctx.yields.take()).into())
-            }
-        }
-    });
-    let mut chat = Chat::with_tools(&["terminal"], &work)?;
-    let outcome = chat.run(&calls("terminal", 3)).await?;
-    assert_eq!(
-        output_texts(&outcome),
-        ["never looks", "false true false", "false false false"]
-    );
-    Ok(())
-}
-
 /// The contract for tools: a tool gets the ids of its call as a hook of Hermes gets them (`hook_kwargs`), the key of
 /// Hermes for a chat without a task (`task_id or "default"`), and the folder that the call before it went to.
 #[tokio::test]

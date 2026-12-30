@@ -1569,11 +1569,17 @@ impl<'a> ToolsetResolver<'a> {
         })
     }
 
-    /// `_resolve_toolsets` of `gateway/session_policy.py` for a client that sent toolsets.
-    fn picked_toolsets(
+    /// `_resolve_toolsets` of `gateway/session_policy.py` for a client that sent toolsets on `platform`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ToolsetsRefusal`] when a toolset name is unknown, names a disabled MCP server,
+    /// requests `desktop_ui` off desktop, or requests tools unavailable on `platform`.
+    pub fn resolve_picked_toolsets(
         &self,
         picked: &[String],
-        source: CliSource,
+        platform: &str,
+        surface_label: &str,
     ) -> Result<BTreeSet<String>, ToolsetsRefusal> {
         let is_valid = saved_toolset_resolver(self.config, self.registry, self.facts);
         let configured = mcp_server_configs(self.config);
@@ -1601,10 +1607,9 @@ impl<'a> ToolsetResolver<'a> {
                 )));
             }
         }
-        if picked.iter().any(|name| name == "desktop_ui") {
+        if platform != "desktop" && picked.iter().any(|name| name == "desktop_ui") {
             return Err(ToolsetsRefusal::new(&format!(
-                "desktop_ui is only available on the Desktop, not on {}",
-                source.as_str()
+                "desktop_ui is only available on the Desktop, not on {surface_label}"
             )));
         }
 
@@ -1615,7 +1620,7 @@ impl<'a> ToolsetResolver<'a> {
                 .collect()
         };
         let requested = tools_of(&picked.iter().cloned().collect());
-        let mut enabled = self.toolsets_of(Some(picked.to_vec()), "cli", true);
+        let mut enabled = self.toolsets_of(Some(picked.to_vec()), platform, true);
         let unnamed = self.unnamed_extension_toolsets(picked, &enabled_servers);
         let dropped: Vec<String> = enabled.intersection(&unnamed).cloned().collect();
         enabled.retain(|name| !unnamed.contains(name));
@@ -1644,6 +1649,15 @@ impl<'a> ToolsetResolver<'a> {
                 missing.join(", ")
             )))
         }
+    }
+
+    /// `_resolve_toolsets` of `gateway/session_policy.py` for a client that sent toolsets.
+    fn picked_toolsets(
+        &self,
+        picked: &[String],
+        source: CliSource,
+    ) -> Result<BTreeSet<String>, ToolsetsRefusal> {
+        self.resolve_picked_toolsets(picked, "cli", source.as_str())
     }
 
     /// The server of `mcp-<server>`, unless one really has that name.
@@ -1748,5 +1762,10 @@ impl ToolsetsRefusal {
         Self {
             detail: words.join(" ").chars().take(Self::LONGEST_DETAIL).collect(),
         }
+    }
+
+    /// The truncated reason text without the outer JSON-RPC wrapper.
+    pub fn detail(&self) -> &str {
+        &self.detail
     }
 }

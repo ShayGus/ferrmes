@@ -24,7 +24,7 @@ use ferrmes_prompt::{
     EnvironmentProbeCache, SessionPromptCache, StoredSessionPrompt, SubdirectoryHints,
     ensure_default_soul_md,
 };
-use ferrmes_redact::Redactor;
+use ferrmes_redact::{KnownSecrets, Redactor};
 use ferrmes_terminal_tool::{OpenShell, TerminalTool};
 use ferrmes_tools::{
     FinalAnswerRules, FinalAnswerSettings, FolderRules, RegistryError, SchemaContext, ToolRegistry,
@@ -68,6 +68,8 @@ pub(super) struct Agent {
     probe: EnvironmentProbeCache,
     /// Takes the keys out of what the chats keep.
     redactor: Arc<Redactor>,
+    /// Shared across all turns of this profile so secrets such as `SUDO_PASSWORD` stay redacted in later turns.
+    known_secrets: Arc<KnownSecrets>,
     approvals: Arc<ApprovalState>,
     turns: Turns,
 }
@@ -110,6 +112,7 @@ impl Agent {
             files,
             probe: EnvironmentProbeCache::new(),
             redactor: Arc::new(Redactor::new(hides_keys(home))),
+            known_secrets: Arc::new(KnownSecrets::new()),
             approvals: permissions::state(home),
             turns,
         })
@@ -128,6 +131,13 @@ impl Agent {
     fn variable(&self, name: &str) -> Option<String> {
         live_settings().variables(&self.home).value(name)
     }
+}
+
+/// Hermes's per-home scratch folder (`<home>/cache/scratch`), created best-effort.
+pub(super) fn scratch_dir(home: &Path) -> PathBuf {
+    let dir = home.join("cache").join("scratch");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
 }
 
 /// Writes the default `SOUL.md`, so that the person has a file to change.
@@ -166,7 +176,7 @@ pub(super) struct ChatAgent {
     agent: Arc<Agent>,
     /// The first part of the chat.
     chat: SavedId,
-    /// The platform of the chat (`"cli"`, `"tui"`, `"gui"`, etc.).
+    /// The platform of the chat (`"cli"`, `"tui"`, `"desktop"`, `"acp"`, etc.), matching Hermes `policy.platform`.
     platform: String,
     cwd: Option<PathBuf>,
     /// Where the tools work. A command can change it.
@@ -218,6 +228,8 @@ pub(super) struct Before<'a> {
     pub(super) has_history: bool,
     pub(super) unanswered: Option<LastResult>,
     pub(super) saved: SavedHead,
+    /// Per-turn reply surface sent by an attached client on `prompt.submit`, if any.
+    pub(super) reply_surface: Option<&'a str>,
 }
 
 /// The start of the requests as the file has it.
@@ -239,6 +251,8 @@ pub(super) struct Head {
     pub(super) rules: TurnRules,
     /// The personality is not the one of the last turn. Hermes then counts the tokens of the chat from zero.
     pub(super) is_changed: bool,
+    /// Context-file truncation warnings to show in the chat (`system_prompt.py:880`).
+    pub(super) warnings: Vec<String>,
 }
 
 /// What the model reads around the question. The person does not see it.
@@ -280,22 +294,37 @@ impl ChatAgent {
         let settings = agent.settings();
         let is_one_shot = source == "oneshot";
         let registry = &agent.registry;
+        let platform = match &start {
+            Start::Saved(policy) => policy
+                .get("platform")
+                .and_then(Value::as_str)
+                .filter(|name| !name.trim().is_empty())
+                .map(str::to_owned),
+            Start::New { .. } => None,
+        }
+        .or_else(|| super::platform_of(source).map(str::to_owned))
+        .unwrap_or_else(|| PLATFORM.to_owned());
+        let scratch = scratch_dir(&agent.home);
         let launch = match start {
             Start::New {
                 wanted,
                 has_named_folder,
             } => {
                 let folder = cwd.as_deref().filter(|_| has_named_folder);
-                Launch::new(&settings, wanted, folder, is_one_shot, registry)?
+                Launch::new(
+                    &settings,
+                    &platform,
+                    wanted,
+                    folder,
+                    &scratch,
+                    is_one_shot,
+                    registry,
+                )?
             }
-            Start::Saved(policy) => Launch::read(&policy, is_one_shot),
+            Start::Saved(policy) => Launch::read(&policy, &platform, source, is_one_shot),
         };
-        let followed = launch.follow(&settings, is_one_shot, registry);
+        let followed = launch.follow(&settings, &platform, is_one_shot, registry);
         let own = || std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
-        let platform = match source {
-            "" | "local" | "oneshot" => PLATFORM.to_owned(),
-            other => other.to_owned(),
-        };
         Ok(Self {
             agent,
             chat,
@@ -317,8 +346,12 @@ impl ChatAgent {
     /// What the settings say for this chat now. It reads files. [`Self::take_settings`] makes it count.
     pub(super) fn new_settings(&self) -> Followed {
         let settings = self.agent.settings();
-        self.launch
-            .follow(&settings, self.is_one_shot, &self.agent.registry)
+        self.launch.follow(
+            &settings,
+            &self.platform,
+            self.is_one_shot,
+            &self.agent.registry,
+        )
     }
 
     /// Hermes: `refresh_resumed_policy` in `gateway/session_policy_refresh.py`.
@@ -351,6 +384,10 @@ impl ChatAgent {
         &self.agent.approvals
     }
 
+    pub(in crate::gateway) fn known_secrets(&self) -> &Arc<KnownSecrets> {
+        &self.agent.known_secrets
+    }
+
     /// Clears per-turn file tool memory (read tracking, failed patches, repeat searches) at the end of a turn,
     /// matching Hermes `cleanup_task_resources` -> `clear_file_ops_cache`.
     pub(in crate::gateway) fn forget_turn_files(&self, part: &SavedId) {
@@ -376,9 +413,10 @@ impl ChatAgent {
                 unsaved: ToSave { prompt: None, pin },
             };
         }
+        let effective_platform = before.reply_surface.unwrap_or(&self.platform);
         let input = self.agent.prompt_input(Facts {
             settings: &self.settings,
-            platform: &self.platform,
+            platform: effective_platform,
             model: before.model,
             provider: before.provider,
             part: before.part.as_str(),
@@ -429,6 +467,7 @@ impl ChatAgent {
             },
             rules: self.rules(!ready.tools.is_empty(), before.model, before.provider),
             is_changed,
+            warnings: prompt.warnings,
         }
     }
 
