@@ -84,6 +84,9 @@ pub struct PromptSizeBreakdown {
     pub sections: Vec<(String, usize, usize)>,
     pub skills_breakdown: Vec<SkillBreakdownEntry>,
     pub toolsets_breakdown: Vec<ToolsetBreakdownEntry>,
+    /// What the person must hear about files that did not fit. Hermes prints these lines and has no field for them.
+    #[serde(skip)]
+    pub warnings: Vec<String>,
 }
 
 /// Inputs to [`compute_prompt_breakdown`].
@@ -261,6 +264,7 @@ pub fn compute_prompt_breakdown(input: &PromptSizeInput) -> PromptSizeBreakdown 
         sections,
         skills_breakdown: compute_skills_breakdown(skills_index, &input.skill_md_paths),
         toolsets_breakdown: compute_toolsets_breakdown(&input.tools, &input.tool_to_toolset),
+        warnings: assembled.warnings,
     }
 }
 

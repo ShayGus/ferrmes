@@ -116,7 +116,7 @@ pub fn prompt_text(value: Option<&Yaml>) -> String {
     }
 }
 
-fn is_yaml_truthy(value: &Yaml) -> bool {
+pub(crate) fn is_yaml_truthy(value: &Yaml) -> bool {
     match value {
         Yaml::Null => false,
         Yaml::Bool(b) => *b,

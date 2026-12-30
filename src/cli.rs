@@ -3,6 +3,7 @@
 mod argparse;
 mod doctor;
 mod plugins;
+mod prompt_size;
 mod sessions;
 mod terminal;
 mod webhook;
@@ -57,6 +58,9 @@ enum Command {
     /// Check the session store
     #[command(name = "doctor", disable_help_flag = true)]
     Doctor(doctor::Options),
+    /// Show a byte breakdown of the system prompt + tool schemas
+    #[command(name = "prompt-size", disable_help_flag = true)]
+    PromptSize(prompt_size::Options),
     /// Install a plugin.
     #[command(disable_help_flag = true)]
     Plugins(plugins::Options),
@@ -143,6 +147,10 @@ impl Cli {
             Command::Sessions(options) => Ok(options.run(home).await),
             Command::Doctor(options) => Ok(options.run(home).await),
             Command::Plugins(options) => Ok(options.run(home).await),
+            Command::PromptSize(options) => match home.setup_path().await {
+                Ok(path) => Ok(options.run(path).await),
+                Err(error) => Err(error),
+            },
             Command::WhatsApp(options) => match home.setup_path().await {
                 Ok(path) => Ok(options.run(path).await),
                 Err(error) => Err(error),

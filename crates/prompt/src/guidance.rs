@@ -6,9 +6,13 @@
 use std::{
     collections::{HashMap, HashSet},
     hash::BuildHasher,
+    sync::LazyLock,
 };
 
 use ferrmes_yaml::Yaml;
+use serde::Deserialize;
+
+use crate::personality::is_yaml_truthy;
 
 /// Self-describing opening marker for mid-turn `/steer` messages (`session_rules/turns.py`).
 pub const STEER_MARKER_OPEN: &str = concat!(
@@ -554,6 +558,46 @@ pub fn resolve_platform_hint<S: BuildHasher>(
     } else {
         format!("{base}\n\n{append_text}").trim().to_owned()
     }
+}
+
+#[derive(Deserialize)]
+struct PluginHint {
+    hint: String,
+    /// More text for a chat that has the tool.
+    notes: HashMap<String, String>,
+}
+
+/// `test-kit/prompt_commands_oracle.py` records the file: Hermes keeps these texts in the plugins of its channels.
+static PLUGIN_HINTS: LazyLock<HashMap<String, PluginHint>> = LazyLock::new(|| {
+    #[expect(clippy::expect_used, reason = "a test reads the file")]
+    serde_json::from_str(include_str!("plugin_hints.json")).expect("the hints of the plugins")
+});
+
+/// The hint of each channel that is a plugin of Hermes, for a chat with these tools
+/// (`agent/system_prompt.py::_default_platform_hint`).
+#[must_use]
+pub fn plugin_platform_hints<S: BuildHasher>(
+    tools: &HashSet<String, S>,
+) -> HashMap<String, String> {
+    PLUGIN_HINTS
+        .iter()
+        .map(|(platform, PluginHint { hint, notes })| {
+            let notes = notes.iter().filter(|(tool, _)| tools.contains(*tool));
+            let texts = std::iter::once(hint.as_str()).chain(notes.map(|(_, note)| note.as_str()));
+            (platform.clone(), texts.collect::<Vec<_>>().join(" "))
+        })
+        .collect()
+}
+
+/// Whether a chat on Telegram may use its rich messages (`agent/system_prompt.py::_telegram_rich_messages_enabled`).
+#[must_use]
+pub fn has_telegram_rich_messages(config: &Yaml) -> bool {
+    let extra = |config: &Yaml| {
+        let extra = config.get("platforms")?.get("telegram")?.get("extra")?;
+        extra.get("rich_messages").cloned()
+    };
+    let value = extra(config).or_else(|| extra(config.get("gateway")?));
+    value.is_some_and(|value| is_yaml_truthy(&value))
 }
 
 /// Inputs for resolving the final platform hint (`agent/system_prompt.py::platform_hint`).

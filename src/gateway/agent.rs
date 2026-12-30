@@ -3,6 +3,7 @@
 mod events;
 mod prompt;
 mod rounds;
+mod size;
 mod toolsets;
 
 use std::{
@@ -24,6 +25,7 @@ use ferrmes_yaml::Yaml;
 use serde_json::{Value, json};
 
 pub(super) use self::rounds::{ChatBefore, ForTurn, ToolTurn};
+pub(crate) use self::size::prompt_size;
 use self::{
     prompt::{Facts, is_on},
     toolsets::Toolsets,

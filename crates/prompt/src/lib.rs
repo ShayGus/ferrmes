@@ -59,8 +59,9 @@ pub use guidance::{
     STEER_MARKER_OPEN, TASK_COMPLETION_GUIDANCE, TELEGRAM_RICH_MESSAGES_HINT,
     TOOL_USE_ENFORCEMENT_GUIDANCE, TOOL_USE_ENFORCEMENT_MODELS, TUI_EMBEDDED_PANE_CLARIFIER,
     build_memory_guidance, builtin_platform_hint, execution_guidance_text, format_steer_marker,
-    is_truthy_env, parse_platform_hint_overrides, resolve_full_platform_hint,
-    resolve_platform_hint, tool_guidance_block, uses_developer_role,
+    has_telegram_rich_messages, is_truthy_env, parse_platform_hint_overrides,
+    plugin_platform_hints, resolve_full_platform_hint, resolve_platform_hint, tool_guidance_block,
+    uses_developer_role,
 };
 pub use personality::{
     BUILTIN_PERSONALITIES, NEUTRAL_PERSONALITY_NAMES, PersistPersonalityError,

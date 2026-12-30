@@ -674,6 +674,7 @@ fn oracle_env_probe_prompt_size_and_surface_switch_match_hermes_v1_0_8() {
                 json_bytes: file_bytes,
             },
         ],
+        warnings: Vec::new(),
     };
     assert_eq!(
         render_breakdown(&breakdown),

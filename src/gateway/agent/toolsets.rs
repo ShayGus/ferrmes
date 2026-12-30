@@ -69,13 +69,21 @@ impl Toolsets {
                 ));
             }
         }
-        let disabled = settings
-            .pointer("/agent/disabled_toolsets")
-            .map_or_else(Vec::new, parse_config_string_list);
         Ok(Self {
             enabled: enabled.into_iter().collect(),
-            disabled: session_disabled_toolsets(&disabled, PLATFORM, is_one_shot),
+            disabled: disabled(&settings, PLATFORM, is_one_shot),
         })
+    }
+
+    /// The groups of a new chat on any platform, also on one whose chats ferrmes does not have.
+    pub(super) fn on(platform: &str, config: &Yaml, registry: &ToolRegistry) -> Self {
+        let (settings, facts) = (config.to_json(), ToolsetFacts::default());
+        let resolver = ToolsetResolver::new(&settings, registry, &facts);
+        let enabled = resolver.platform_toolsets(platform, true);
+        Self {
+            enabled: enabled.into_iter().collect(),
+            disabled: disabled(&settings, platform, false),
+        }
     }
 
     pub(super) fn request(&self) -> ToolsetRequest<'_> {
@@ -92,6 +100,12 @@ impl Toolsets {
     pub(super) fn allowed(&self, registry: &ToolRegistry) -> HashSet<String> {
         select_tool_names(self.request(), Some(registry), None)
     }
+}
+
+fn disabled(settings: &Value, platform: &str, is_one_shot: bool) -> Vec<String> {
+    let names = settings.pointer("/agent/disabled_toolsets");
+    let names = names.map_or_else(Vec::new, parse_config_string_list);
+    session_disabled_toolsets(&names, platform, is_one_shot)
 }
 
 /// The toolsets of a chat in a folder with code, if the person wants fewer tools there (`agent.coding_context: focus`).

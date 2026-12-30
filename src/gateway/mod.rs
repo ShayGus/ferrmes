@@ -70,6 +70,7 @@ use tracing::level_filters::LevelFilter;
 
 use crate::logging::Log;
 
+pub(crate) use agent::prompt_size;
 pub(crate) use command::{CommandHome, start_log};
 pub(crate) use home::{HomeSources, root_of};
 pub(crate) use host::Manner;
