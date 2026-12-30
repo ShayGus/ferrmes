@@ -298,5 +298,12 @@
      {"deltas": [{"reasoning_content": "Hm."}, {"content": " "}], "end": "length"},
      {"text": "Hi."},
      {"text": "Yes."}],
-   "do": [{"ask": "One?"}, {"until_done": true}, {"ask": "Two?"}, {"until_done": true}, {"result": true}, {"resume": true}]}
+   "do": [{"ask": "One?"}, {"until_done": true}, {"ask": "Two?"}, {"until_done": true}, {"result": true}, {"resume": true}]},
+  {"name": "keys in the output, in a file and in the answer",
+   "files": {"work/k.txt": "token: ghp_Synthetic0123456789abcdefghijklmnopq\npassword = synthetic-password-1\n"},
+   "replies": [
+     {"text": "I print sk-proj-Synthetic0123456789abcdefABCDEF.", "calls": [["terminal", "{\"command\": \"echo sk-proj-Synthetic0123456789abcdefABCDEF; echo OPENAI_API_KEY=sk-Synthetic0123456789abcdef\"}"]]},
+     {"text": null, "calls": [["read_file", "{\"path\": \"k.txt\"}"], ["search_files", "{\"pattern\": \"ghp_\"}"]]},
+     {"text": "The key is ghp_Synthetic0123456789abcdefghijklmnopq."}],
+   "do": [{"ask": "go"}, {"until_done": true}, {"result": true}, {"resume": true}]}
 ]

@@ -1,9 +1,13 @@
 //! The tools of one turn: their limits, what they know about the chat, and the rows that they make.
 
-use std::{collections::HashSet, sync::Arc, time::Duration};
+use std::{
+    collections::HashSet,
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 
 use ferrmes_approval::threat_patterns::{ThreatScope, scan_for_threats};
-use ferrmes_redact::Options;
+use ferrmes_redact::{Options, Redactor};
 use ferrmes_tools::{
     ActiveModel, CallIds, ChatLog, ChatWriter, FailedEdits, InlineToolRegistry, Interrupt,
     LoggedRow, PictureSupport, ToolCallGuardrailConfig, ToolCallGuardrailController, ToolContext,
@@ -11,6 +15,7 @@ use ferrmes_tools::{
     ToolValidationState, ValidationLine, budget_for_context_window, is_truthy_value,
 };
 use ferrmes_types::{AssistantMessage, NewMessage, SessionId as SavedId, str_repr};
+use regex::Regex;
 use serde_json::{Map, Value};
 
 use super::{
@@ -26,6 +31,7 @@ use crate::gateway::{
     reasoning::Thoughts,
     saved,
     session::{Session, TakesQuestions},
+    text::pattern,
     turn::Round,
 };
 
@@ -33,6 +39,12 @@ use crate::gateway::{
 const USUAL_LIMIT: f64 = 420.0;
 /// A longer limit counts as this one, in seconds. It is one year.
 const LONGEST_LIMIT: f64 = 31_536_000.0;
+
+/// A picture or another file inside a text. A part of its base64 can look like a key, and without that part the model
+/// server cannot read the file.
+static INLINE_MEDIA: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r"(?-i)\A(?:data:[\w.+-]+/[\w.+-]+;base64,[A-Za-z0-9+/=\s\x1c-\x1f]*)\z")
+});
 
 /// What the tools of one turn work with.
 pub(in crate::gateway) struct ToolTurn {
@@ -200,6 +212,24 @@ impl ChatAgent {
     pub(in crate::gateway) fn hide_keys_in(&self, thoughts: &mut Thoughts) {
         thoughts.hide_keys(|text| self.agent.redactor.redact(text, Options::default()));
     }
+
+    /// The same for each text of a stored result. As in Hermes, the setting for phone numbers does not count there.
+    pub(in crate::gateway) fn hide_keys_in_result(&self, result: &mut Value) {
+        hide_keys(&self.agent.redactor, result);
+    }
+}
+
+fn hide_keys(redactor: &Redactor, value: &mut Value) {
+    match value {
+        Value::String(text) if !INLINE_MEDIA.is_match(text) => {
+            *text = redactor.redact(text, Options::default());
+        }
+        Value::Array(items) => items.iter_mut().for_each(|item| hide_keys(redactor, item)),
+        Value::Object(fields) => fields
+            .values_mut()
+            .for_each(|field| hide_keys(redactor, field)),
+        _ => {}
+    }
 }
 
 impl ToolTurn {
@@ -321,5 +351,42 @@ fn repr(value: &Value) -> String {
     match value {
         Value::String(text) => str_repr(text.as_str()),
         value => value.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// `tests/gateway/test_session_results.py` of Hermes (MIT, see test-kit/HERMES-LICENSE). The base64 of the picture
+    /// has a part that looks like a key.
+    #[test]
+    fn a_picture_in_a_stored_result_stays_whole_beside_a_hidden_key() {
+        let picture = format!(
+            "data:image/jpeg;base64,/9j/4AAQ{}+VeyJNurQWERTYqwertyQWERTYgqvU+lNORnIwKkmG04U=",
+            "A".repeat(40)
+        );
+        let key = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XNy_IOH0d3NLQxpCw8Mk";
+        let mut result = json!({
+            "final_response": format!("token {key}"),
+            "error": format!("data:text/plain,{key}"),
+            "messages": [{"role": "tool", "content": [
+                {"type": "image_url", "image_url": {"url": picture}},
+                {"type": "text", "text": format!("token {key}")},
+            ]}],
+        });
+        hide_keys(&Redactor::new(true), &mut result);
+        let content = &result["messages"][0]["content"];
+        assert_eq!(content[0]["image_url"]["url"], picture);
+        for hidden in [
+            &result["final_response"],
+            &result["error"],
+            &content[1]["text"],
+        ] {
+            let hidden = hidden.as_str().unwrap();
+            assert!(!hidden.contains(key), "{hidden}");
+        }
     }
 }

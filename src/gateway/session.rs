@@ -839,6 +839,28 @@ impl Session {
         })?)
     }
 
+    /// The same for a client. As in Hermes (`gateway/session_results.py`), the stored result has no keys, but the events
+    /// of the turn show the text as the model wrote it.
+    pub(super) async fn receipt_for_client(
+        &self,
+        admission: &AdmissionId,
+        with_result: bool,
+    ) -> Answer {
+        let receipt = self.receipt_of(admission, with_result)?;
+        let Some(agent) = self.about.agent.clone().filter(|_| with_result) else {
+            return Ok(receipt);
+        };
+        let clean = move || {
+            let mut receipt: Value = serde_json::from_str(receipt.get())?;
+            if let Some(result) = receipt.get_mut("result") {
+                agent.hide_keys_in_result(result);
+            }
+            to_raw_value(&receipt)
+        };
+        let clean = spawn_blocking(clean).await;
+        Ok(clean.map_err(<serde_json::Error as serde::ser::Error>::custom)??)
+    }
+
     pub(super) fn stats(&self) -> Answer {
         Ok(to_raw_value(
             &self.state().usage.stats(self.about.route.as_ref().ok()),

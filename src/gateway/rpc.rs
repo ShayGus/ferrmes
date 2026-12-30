@@ -728,7 +728,8 @@ impl Client {
                 self.gateway
                     .open_session(&params.session_id)
                     .await?
-                    .receipt_of(&params.admission_id, params.include_result == true)
+                    .receipt_for_client(&params.admission_id, params.include_result == true)
+                    .await
             }
             method => {
                 // Parameters that are no object come first.
