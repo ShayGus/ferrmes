@@ -101,19 +101,21 @@ impl Paths {
             LazyLock::new(|| regex(r"^\*\*\*\s*(Update|Add|Delete)\s+File:\s*(.+)$"));
         static MOVE: LazyLock<Regex> =
             LazyLock::new(|| regex(r"^\*\*\*\s*Move\s+File:\s*(.+?)\s*->\s*(.+)$"));
-        let mut collected = Vec::new();
+        let mut files = Vec::new();
+        let mut moves = Vec::new();
         for raw_line in body.split('\n') {
             let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
             if let Some(found) = MOVE.captures(line) {
                 let [from, to] = found.extract().1;
-                collected.push((from, false));
-                collected.push((to, false));
+                moves.push((from, false));
+                moves.push((to, false));
             } else if let Some(found) = FILE.captures(line) {
                 let [kind, path] = found.extract().1;
-                collected.push((path, kind != "Delete"));
+                files.push((path, kind != "Delete"));
             }
         }
-        for (path, gets_text) in collected {
+        // Keep Hermes's order: Update/Add/Delete headers first, then Move headers.
+        for (path, gets_text) in files.into_iter().chain(moves) {
             let path = strip(path);
             if path.is_empty() {
                 continue;
