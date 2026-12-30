@@ -398,7 +398,7 @@ Each file takes less than a minute. Never search in a case above its own folder:
 
 ## Answers for the tool calls in Rust
 
-Four scripts ask Hermes what is right for `crates/tools`. The cases and the answers of Hermes are in `crates/tools/tests/hermes`, in one file for each part. The Rust tests need no Python. Each script explains the fields of its cases at its top.
+Five scripts ask Hermes what is right for `crates/tools`. The cases and the answers of Hermes are in `crates/tools/tests/hermes`, in one file for each part. The Rust tests need no Python. Each script explains the fields of its cases at its top.
 
 | Script | Files | What it asks |
 | --- | --- | --- |
@@ -406,6 +406,7 @@ Four scripts ask Hermes what is right for `crates/tools`. The cases and the answ
 | `tools_calls_oracle.py` | `calls_and_repair`, `results_and_limits`, `browser_input` | Repair of calls, long results, errors, and texts typed into a browser |
 | `tools_rounds_oracle.py` | `guardrails`, `batch_planning`, `replay`, `saved_chats` | Guards against loops, calls at the same time, and saved chats |
 | `tools_batch_oracle.py` | `tool_rounds` | The real agent with a real `state.db`. Only the work of the tools is made up |
+| `tools_final_answer_oracle.py` | `final_answer` | What ends a turn that has tools: answers that are none, texts about the end, and the limit of requests |
 
 To add a case, write it without `expected`. Then run the script of the file from the root of the repository, with the environment from the [first section](#make-the-test-environment-one-time):
 
@@ -421,6 +422,15 @@ test-kit/venv/bin/python test-kit/tools_rounds_oracle.py test-kit/hermes answers
 ```sh
 FILE=crates/tools/tests/hermes/tool_rounds.json
 test-kit/venv/bin/python test-kit/tools_batch_oracle.py test-kit/hermes "$(mktemp -d)" answers "$FILE" > "$FILE".tmp &&
+  mv "$FILE".tmp "$FILE"
+```
+
+`tools_final_answer_oracle.py` takes only the folder of Hermes and the file:
+
+```sh
+export HERMES_HOME=$(mktemp -d)
+FILE=crates/tools/tests/hermes/final_answer.json
+test-kit/venv/bin/python test-kit/tools_final_answer_oracle.py test-kit/hermes "$FILE" > "$FILE".tmp &&
   mv "$FILE".tmp "$FILE"
 ```
 

@@ -26,6 +26,7 @@ use tokio::{
 };
 use tracing::{error, info, warn};
 
+pub(crate) use round::is_bare_marker;
 pub use round::{ToolRound, ToolRoundEnd, ToolRoundVerdict};
 
 use crate::{

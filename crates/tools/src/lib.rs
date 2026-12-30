@@ -16,6 +16,7 @@ pub mod context;
 pub mod display;
 pub mod events;
 pub mod executor;
+pub mod final_answer;
 pub mod guardrails;
 pub mod json_fmt;
 pub mod persistence;
@@ -65,6 +66,12 @@ pub use executor::{
     BatchOutcome, ExecutedToolResult, InlineToolRegistry, ToolExecutor, ToolExecutorConfig,
     ToolRound, ToolRoundEnd, ToolRoundVerdict, batch_deadline, deadline_with_floor,
     declared_deadline_floor, extend_tool_timeout,
+};
+pub use final_answer::{
+    DroppedCall, ExitFacts, ExitFailure, FinalAnswerRules, FinalAnswerSettings, NO_TURN_LIMIT,
+    Next, SUMMARY_REQUEST, ThoughtsOnly, TurnAnswer, TurnEnd, exit_explanation,
+    exit_reason_failure, explained_answer, failed_turn_notice, limit_exit_reason, limit_notices,
+    limit_summary, resolve_turn_limit, tools_may_have_run, without_limit_summary,
 };
 pub use guardrails::{
     GuardrailAction, IdenticalCallObservation, LoopCapConfig, ToolCallGuardrailConfig,

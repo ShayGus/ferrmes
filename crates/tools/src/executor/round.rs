@@ -51,6 +51,9 @@ pub struct ToolRound<'a> {
 #[derive(Debug)]
 pub struct ToolRoundVerdict {
     pub end: ToolRoundEnd,
+    /// The answer has calls that can run. If not, the model only gets errors about them, and the round is none for
+    /// [`FinalAnswerRules::after_tool_round`](crate::FinalAnswerRules::after_tool_round).
+    pub passed_check: bool,
     /// The new row of the answer with its calls. `None` if the round added none.
     pub answer: Option<NewMessage>,
     /// The results after that row, in the order of the chat.
@@ -88,6 +91,7 @@ impl ToolRoundVerdict {
     fn new(end: ToolRoundEnd) -> Self {
         Self {
             end,
+            passed_check: false,
             answer: None,
             results: Vec::new(),
             save_error: None,
@@ -170,6 +174,7 @@ impl ToolExecutor {
         };
         drop_bare_marker(&mut answer);
         let mut verdict = save_answer(answer, &tool_calls, unknown, log).await;
+        verdict.passed_check = true;
         if verdict.save_error.is_some() {
             return verdict;
         }
@@ -269,6 +274,7 @@ async fn save_answer(
     }
     ToolRoundVerdict {
         end,
+        passed_check: false,
         answer: Some(answer),
         results,
         save_error,
@@ -293,7 +299,7 @@ fn drop_bare_marker(answer: &mut AssistantMessage) {
     }
 }
 
-fn is_bare_marker(text: &str) -> bool {
+pub(crate) fn is_bare_marker(text: &str) -> bool {
     let name = text
         .strip_prefix('[')
         .and_then(|text| text.strip_suffix(']'));

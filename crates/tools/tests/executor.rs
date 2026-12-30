@@ -1188,6 +1188,29 @@ async fn a_note_that_the_file_refuses_is_not_in_the_request() -> Outcome {
     Ok(())
 }
 
+/// Hermes notes the text beside the calls (`stage_tool_call_message`) only if a call of the answer can run.
+#[tokio::test]
+async fn a_round_of_errors_does_not_pass_the_check() -> Outcome {
+    let work = tool(|_, _| async { Ok("done".into()) });
+    let mut chat = Chat::with_tools(&["terminal"], &work)?;
+    let good = call("c1", "terminal", &json!({}));
+    let unknown = call("c2", "no_such_tool", &json!({}));
+    let not_json = IncomingToolCall {
+        arguments: r#"{"command": ls}"#.into(),
+        ..good.clone()
+    };
+    for (calls, passes) in [
+        (vec![good.clone()], true),
+        (vec![unknown.clone(), good], true),
+        (vec![unknown], false),
+        (vec![not_json], false),
+    ] {
+        let verdict = chat.round(calls.clone()).await;
+        assert_eq!(verdict.passed_check, passes, "{calls:?}");
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Tools of the chat loop, keys, and warnings about a source
 // ---------------------------------------------------------------------------
