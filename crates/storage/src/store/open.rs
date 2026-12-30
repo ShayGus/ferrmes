@@ -130,7 +130,10 @@ fn move_invalid(path: &Path, held: Option<&FileLock>) -> Result<(), StoreError> 
     error!(target: LOG, "{log_message}");
     last_open_error::set(message.clone());
     if new_path.is_none() && NoDatabase::at(path).is_some() {
-        return Err(StoreError::NoDatabase(message));
+        return Err(StoreError::NoDatabase {
+            shown: message,
+            log: log_message,
+        });
     }
     Ok(())
 }

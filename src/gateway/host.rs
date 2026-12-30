@@ -1170,19 +1170,6 @@ mod tests {
 
     #[test]
     fn refusal_messages_show_ferrmes_and_log_hermes() {
-        use std::sync::Mutex;
-
-        struct Buf(Arc<Mutex<Vec<u8>>>);
-        impl io::Write for Buf {
-            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-                self.0.lock().unwrap().extend_from_slice(bytes);
-                Ok(bytes.len())
-            }
-            fn flush(&mut self) -> io::Result<()> {
-                Ok(())
-            }
-        }
-
         let owner = FirstGateway {
             pid: 4242,
             home: PathBuf::from("/tmp/ferrmes-home"),
@@ -1236,20 +1223,13 @@ mod tests {
         assert_eq!(shown_refuse, expected_refuse_shown);
         assert_eq!(log_refuse, expected_refuse_log);
 
-        let bytes = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::clone(&bytes);
-        let subscriber = tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_writer(move || Buf(Arc::clone(&sink)))
-            .finish();
-        let decision = tracing::subscriber::with_default(subscriber, || {
+        let (decision, logged) = crate::gateway::capture_logs(|| {
             Decision::refuse_split(shown_wait.clone(), &log_wait, 1)
         });
         let Decision::Decline(declined) = decision else {
             panic!("expected Decision::Decline");
         };
         assert_eq!(declined.message, expected_wait_shown);
-        let logged = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
         assert!(logged.contains(&expected_wait_log), "{logged}");
         assert!(!logged.contains("ferrmes gateway run"), "{logged}");
     }

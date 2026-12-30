@@ -862,20 +862,6 @@ mod tests {
 
     #[test]
     fn try_again_logs_hermes_offline_text_for_llm_error() {
-        use std::io;
-        use std::sync::{Arc, Mutex};
-
-        struct LogBuf(Arc<Mutex<Vec<u8>>>);
-        impl io::Write for LogBuf {
-            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-                self.0.lock().unwrap().extend_from_slice(bytes);
-                Ok(bytes.len())
-            }
-            fn flush(&mut self) -> io::Result<()> {
-                Ok(())
-            }
-        }
-
         let (mut recovery, mut health) = (Recovery::new(|| 0.0), Health::default());
         let route = Route::example();
         let error = LlmError::Unanswered {
@@ -887,16 +873,8 @@ mod tests {
             error.to_string(),
             "ferrmes can't reach the model provider. You may be offline. Check your internet connection and try again."
         );
-        let bytes = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::clone(&bytes);
-        let subscriber = tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_writer(move || LogBuf(Arc::clone(&sink)))
-            .finish();
-        let _step = tracing::subscriber::with_default(subscriber, || {
-            recovery.try_again(error, &route, &mut health)
-        });
-        let logged = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
+        let (_step, logged) =
+            crate::gateway::capture_logs(|| recovery.try_again(error, &route, &mut health));
         assert!(
             logged.contains(
                 "summary=Hermes can't reach the model provider. You may be offline. Check your internet connection and try again."

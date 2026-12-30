@@ -40,7 +40,7 @@ impl Session {
             let answer = match llm.whole_answer(route, body, |_: &str| {}).await {
                 Ok(answer) => answer,
                 Err(problem) => {
-                    return Stop::OutOfRequests(without_limit_summary(limit, &problem));
+                    return Stop::OutOfRequests(summary_failure(limit, &problem));
                 }
             };
             let summary = limit_summary(&answer.text, !answer.calls.is_empty(), is_retry);
@@ -67,5 +67,35 @@ impl Session {
             carriers,
             form: AnswerForm::Whole,
         })
+    }
+}
+
+fn summary_failure(limit: i64, problem: &crate::gateway::llm::LlmError) -> String {
+    without_limit_summary(limit, &problem.log_message())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gateway::llm::LlmError;
+
+    #[test]
+    fn summary_failure_logs_hermes_offline_text() {
+        let error = LlmError::Unanswered {
+            reason: LlmError::NO_NETWORK_USER,
+            was_connected: false,
+            is_timeout: false,
+        };
+        let (_reply, logged) = crate::gateway::capture_logs(|| summary_failure(5, &error));
+        assert!(
+            logged.contains(
+                "Failed to get summary response: Hermes can't reach the model provider. You may be offline. Check your internet connection and try again."
+            ),
+            "{logged}"
+        );
+        assert!(
+            !logged.contains("ferrmes can't reach the model provider"),
+            "{logged}"
+        );
     }
 }

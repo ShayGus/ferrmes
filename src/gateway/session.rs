@@ -2778,20 +2778,6 @@ mod tests {
 
     #[test]
     fn log_unsaved_logs_hermes_text_for_storage_error_and_preserves_ferrmes_paths() {
-        use std::io;
-        use std::sync::{Arc, Mutex};
-
-        struct LogBuf(Arc<Mutex<Vec<u8>>>);
-        impl io::Write for LogBuf {
-            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-                self.0.lock().unwrap().extend_from_slice(bytes);
-                Ok(bytes.len())
-            }
-            fn flush(&mut self) -> io::Result<()> {
-                Ok(())
-            }
-        }
-
         let locked = StorageError::Store(StoreError::WriteLocked {
             waited: Duration::from_secs(15),
         });
@@ -2813,17 +2799,10 @@ mod tests {
                 .contains("ferrmes needs read-write access to open the database.")
         );
 
-        let bytes = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::clone(&bytes);
-        let subscriber = tracing_subscriber::fmt()
-            .with_ansi(false)
-            .with_writer(move || LogBuf(Arc::clone(&sink)))
-            .finish();
-        tracing::subscriber::with_default(subscriber, || {
+        let ((), logged) = crate::gateway::capture_logs(|| {
             log_unsaved(&locked);
             log_unsaved(&not_writable);
         });
-        let logged = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
         assert!(
             logged.contains(
                 "Session DB append_message failed: database is locked (another Hermes process held the state.db write lock for over 15s"

@@ -84,12 +84,6 @@ impl Identity {
     }
 
     async fn resolve(&self, settings: &RelaySettings) -> Result<String, String> {
-        if self.url.is_empty() {
-            let Some(provider) = &settings.identity else {
-                return Err("ferrmes is not logged into the relay portal.".into());
-            };
-            return provider.resolve_nous_access_token(&settings.home).await;
-        }
         let body = self.request()?;
         let ambient = matches!(body, Body::Get);
         let reply = Request {
@@ -205,18 +199,23 @@ impl RelaySettings {
             Err(message) => return self.failed(format!("GATEWAY_RELAY_URL {message}")),
         };
         let idp = Identity::new(self);
-        if idp.url.is_empty() && self.identity.is_none() {
-            let shown = redact(
-                "could not resolve identity token (ferrmes is not logged into the relay portal.)",
-                &[&idp.client_secret],
-            );
-            let log = redact(
-                "could not resolve identity token (Hermes is not logged into Nous Portal.)",
-                &[&idp.client_secret],
-            );
-            return self.failed_split(shown, &log);
-        }
-        let token = match idp.resolve(self).await {
+        let token_result = if idp.url.is_empty() {
+            let Some(provider) = &self.identity else {
+                let shown = redact(
+                    "could not resolve identity token (ferrmes is not logged into the relay portal.)",
+                    &[&idp.client_secret],
+                );
+                let log = redact(
+                    "could not resolve identity token (Hermes is not logged into Nous Portal.)",
+                    &[&idp.client_secret],
+                );
+                return self.failed_split(shown, &log);
+            };
+            provider.resolve_nous_access_token(&self.home).await
+        } else {
+            idp.resolve(self).await
+        };
+        let token = match token_result {
             Ok(token) => token,
             Err(error) => {
                 let message = redact(

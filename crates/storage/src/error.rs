@@ -34,8 +34,8 @@ pub enum StoreError {
     Backup(String),
     #[error("{0}")]
     NotWritable(String),
-    #[error("{0}")]
-    NoDatabase(String),
+    #[error("{shown}")]
+    NoDatabase { shown: String, log: String },
     #[error(
         "could not verify journal mode before applying configured journal_mode=delete (database is locked — possible \
          concurrent openers); refusing to downgrade a database this process does not exclusively own"
@@ -194,6 +194,7 @@ impl StoreError {
                 "Hermes needs read-write access to open the database.",
                 1,
             ),
+            Self::NoDatabase { log, .. } => log.clone(),
             other => other.to_string(),
         }
     }
@@ -282,7 +283,7 @@ impl StoreError {
             Self::WrongType(_) => "TypeError",
             Self::TooLarge => "OverflowError",
             Self::NoProfileHome(_) => "FileNotFoundError",
-            Self::NoDatabase(_) => "DatabaseError",
+            Self::NoDatabase { .. } => "DatabaseError",
             Self::Locked
             | Self::WriteLocked { .. }
             | Self::NotWritable(_)
@@ -508,5 +509,24 @@ mod tests {
             };
             assert_eq!(error.name_in_python(), class);
         }
+    }
+
+    #[test]
+    fn no_database_shows_ferrmes_and_logs_hermes_keeping_ferrmes_in_path() {
+        let shown = "state.db was empty or damaged (0 bytes) and has been left in place (it could not be moved aside); \
+             ferrmes started with a fresh, empty session database. To bring old sessions back, run `ferrmes sessions \
+             recover --source /tmp/ferrmes-profile/state.db --inspect-only`, or restore a snapshot with `/snapshot list` \
+             then `/snapshot restore <id>` (terminal `hermes` chat only).";
+        let log = "state.db was empty or damaged (0 bytes) and has been left in place (it could not be moved aside); \
+             Hermes started with a fresh, empty session database. To bring old sessions back, run `hermes sessions \
+             recover --source /tmp/ferrmes-profile/state.db --inspect-only`, or restore a snapshot with `/snapshot list` \
+             then `/snapshot restore <id>` (terminal `hermes` chat only).";
+        let error = StoreError::NoDatabase {
+            shown: shown.to_owned(),
+            log: log.to_owned(),
+        };
+        assert_eq!(error.to_string(), shown);
+        assert_eq!(error.log_message(), log);
+        assert_eq!(error.name_in_python(), "DatabaseError");
     }
 }

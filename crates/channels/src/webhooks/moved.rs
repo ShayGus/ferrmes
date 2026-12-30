@@ -75,7 +75,7 @@ impl Plugin {
         let disabled = listed("disabled");
         if (!present || !(enabled || disabled)) && installing(home, name, present).await {
             return format!(
-                "{intro}; another ferrmes process is installing plugins right now: retry in a minute, once it finishes"
+                "{intro}; another Hermes process is installing plugins right now: retry in a minute, once it finishes"
             );
         }
         if !present {
@@ -157,4 +157,20 @@ async fn hermes_legacy_plugin_identity_applies_to_both_lists() {
         .unwrap();
         assert!(plugin.hint(home, None).await.contains(expected));
     }
+}
+
+#[tokio::test]
+async fn installing_hint_keeps_hermes_log_text() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    fs::create_dir_all(home.join("cache")).await.unwrap();
+    fs::write(home.join("cache/default-plugins.lock"), "1\n")
+        .await
+        .unwrap();
+    let plugin = plugin("dingtalk").unwrap();
+    let hint = plugin.hint(home, None).await;
+    assert_eq!(
+        hint,
+        "DingTalk moved out of core into the 'dingtalk' plugin; another Hermes process is installing plugins right now: retry in a minute, once it finishes"
+    );
 }

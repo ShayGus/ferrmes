@@ -226,7 +226,7 @@ impl Session {
             .write(move |store| store.set_yolo(&route, &scope_in(&home), Some(is_on)));
         Handle::current()
             .block_on(saved)
-            .map_err(|problem| problem.to_string())
+            .map_err(|problem| problem.log_message())
     }
 
     /// `/yolo` for a program that has a switch of its own for it. It answers with the value that counts then.

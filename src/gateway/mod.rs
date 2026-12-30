@@ -1881,6 +1881,33 @@ fn unix_seconds() -> f64 {
 }
 
 #[cfg(test)]
+pub(in crate::gateway) fn capture_logs<T>(work: impl FnOnce() -> T) -> (T, String) {
+    use std::io;
+    use std::sync::{Arc, Mutex};
+
+    struct LogBuf(Arc<Mutex<Vec<u8>>>);
+    impl io::Write for LogBuf {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let bytes = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&bytes);
+    let subscriber = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || LogBuf(Arc::clone(&sink)))
+        .finish();
+    let result = tracing::subscriber::with_default(subscriber, work);
+    let logged = String::from_utf8(bytes.lock().unwrap().clone()).unwrap();
+    (result, logged)
+}
+
+#[cfg(test)]
 mod receipt_tests {
     use std::collections::BTreeMap;
 
