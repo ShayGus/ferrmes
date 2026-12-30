@@ -113,6 +113,7 @@ impl ChatAgent {
             OfTurn {
                 settings: self.settings.clone(),
                 variables: of_chat,
+                folder: self.cwd.clone(),
                 rules: Arc::new(Rules(Arc::clone(&gate))),
             },
         );

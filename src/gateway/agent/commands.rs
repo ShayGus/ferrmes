@@ -5,7 +5,7 @@ use std::{
     env,
     ffi::{OsStr, OsString},
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
@@ -25,11 +25,16 @@ const OWN_VARIABLES: [(&str, &str); 5] = [
     ("HERMES_AGENT", "true"),
 ];
 
+/// The gateway of Hermes adds these to its `PATH` in this order.
+const SYSTEM_FOLDERS: [&str; 4] = ["/bin", "/sbin", "/usr/bin", "/usr/sbin"];
+
 /// What the commands of one turn need to know about it.
 pub(super) struct OfTurn {
     /// The settings at the start of the chat.
     pub(super) settings: Yaml,
     pub(super) variables: BTreeMap<String, Option<String>>,
+    /// The folder of the chat before each `cd`.
+    pub(super) folder: Option<PathBuf>,
     pub(super) rules: Arc<dyn CommandRules>,
 }
 
@@ -56,6 +61,16 @@ impl Turns {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn of(&self, call: Option<&ToolContext>) -> Option<Arc<OfTurn>> {
+        let id = call?.call_ids.turn_id.as_ref()?;
+        self.known().get(id).cloned()
+    }
+
+    /// The folder that the person opened the chat of this call with.
+    pub(super) fn folder(&self, call: Option<&ToolContext>) -> Option<PathBuf> {
+        self.of(call)?.folder.clone()
+    }
+
     /// The facts for one command.
     pub(super) fn host(&self, home: &Path, call: Option<&ToolContext>) -> Host {
         let live = live_settings();
@@ -75,11 +90,7 @@ impl Turns {
         host.close_folder = Arc::new(move |folder| {
             privacy::close(&of_folder, folder, |name| env::var(name).ok());
         });
-        let turn = call.and_then(|call| {
-            let id = call.call_ids.turn_id.as_ref()?;
-            self.known().get(id).cloned()
-        });
-        if let Some(turn) = turn {
+        if let Some(turn) = self.of(call) {
             host.config_of_start = turn.settings.clone();
             host.session_env.clone_from(&turn.variables);
             host.rules = Some(Arc::clone(&turn.rules));
@@ -96,6 +107,26 @@ impl Drop for Known {
 
 fn add_own_variables(env: &mut EnvMap, home: &Path, settings: &Yaml) {
     env.shift_remove(OsStr::new("HERMES_SERVE_HEADLESS"));
+    let path = env.entry("PATH".into()).or_default();
+    let known: Vec<_> = env::split_paths(path).collect();
+    for folder in SYSTEM_FOLDERS {
+        if !known.iter().any(|known| known.as_os_str() == folder) {
+            path.push(":");
+            path.push(folder);
+        }
+    }
+    // The setting `terminal.cwd` goes before this value.
+    let text = |env: &EnvMap, name: &str| {
+        let text = env.get(OsStr::new(name));
+        text.map_or_else(String::new, |text| text.to_string_lossy().into_owned())
+    };
+    if ["", ".", "auto", "cwd"].contains(&text(env, "TERMINAL_CWD").as_str()) {
+        let folder = match text(env, "MESSAGING_CWD").trim() {
+            "" => env::home_dir().map(PathBuf::into_os_string),
+            folder => Some(folder.into()),
+        };
+        env.extend(folder.map(|folder| ("TERMINAL_CWD".into(), folder)));
+    }
     for (name, value) in OWN_VARIABLES {
         env.entry(name.into()).or_insert_with(|| value.into());
     }

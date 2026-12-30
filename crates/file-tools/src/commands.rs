@@ -83,21 +83,21 @@ impl Rows {
 }
 
 impl Task<'_> {
-    pub(crate) fn environment(&self) -> Vec<(String, String)> {
-        self.child_environment.clone().unwrap_or_else(|| {
-            VARIABLES
-                .iter()
-                .filter_map(|name| Some(((*name).to_owned(), (self.variable)(name)?)))
-                .collect()
+    pub(crate) fn environment(&self) -> &[(String, String)] {
+        self.environment.get_or_init(|| {
+            let of_shell = self.environment_source.and_then(|source| source(self.ctx));
+            of_shell.unwrap_or_else(|| {
+                VARIABLES
+                    .iter()
+                    .filter_map(|name| Some(((*name).to_owned(), (self.variable)(name)?)))
+                    .collect()
+            })
         })
     }
 
     /// `command -v`: the full path of a program.
     pub(crate) fn find_program(&self, name: &str) -> Option<String> {
-        let (_, path) = self
-            .environment()
-            .into_iter()
-            .find(|(name, _)| name == "PATH")?;
+        let (_, path) = self.environment().iter().find(|(name, _)| name == "PATH")?;
         path.split(':')
             .filter(|folder| is_absolute(folder))
             .map(|folder| join(folder, name))
@@ -114,7 +114,7 @@ impl Task<'_> {
             .args(arguments.iter().map(|argument| os(argument)))
             .current_dir(os(folder))
             .env_clear()
-            .envs(self.environment())
+            .envs(self.environment().iter().cloned())
             .stdin(Stdio::null())
             // So that a stop ends the children of the program too.
             .process_group(0);

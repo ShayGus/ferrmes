@@ -275,10 +275,46 @@ impl TerminalTool {
         Arc::clone(&self.programs)
     }
 
+    /// The variables that a command of this chat finds, with the ones that its shell got from the profile of the user and
+    /// from earlier commands. A program that another tool starts gets the same ones. `None` without a shell.
+    #[must_use]
+    pub fn environment(&self, ctx: &ToolContext) -> Option<Vec<(String, String)>> {
+        let host = self.facts(Some(ctx));
+        let settings = Settings::read(&host).ok()?;
+        self.start_sweeper();
+        let lease = self.shells.lease(&shell_key(&host));
+        let keys = KeyRules::new(&host, &self.passthrough);
+        let facts = CallFacts {
+            host: &host,
+            keys: &keys,
+            is_stopped: &|| ctx.is_cancelled(),
+        };
+        let cwd = chat_folder(ctx, &host);
+        let shell = open_shell(&lease, &facts, &cwd, settings.keeps_exports);
+        let order = Order {
+            command: "env -0",
+            cwd: &cwd,
+            limit: &settings.limit,
+            falls_back: true,
+            max_chars: usize::MAX / 8,
+            secrets: Arc::default(),
+            sudo: &self.sudo_access(&host, ctx),
+        };
+        let outcome = shell.run(&facts, &order).ok()?;
+        let variables = outcome.output.split('\0');
+        let variables = variables.filter_map(|variable| variable.split_once('='));
+        let variables: Vec<_> = variables
+            // The shell sets this one for each program.
+            .filter(|(name, _)| *name != "_")
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .collect();
+        (outcome.code == 0).then_some(variables)
+    }
+
     /// The tool for the registry.
     #[must_use]
-    pub fn registration(self) -> ToolRegistration {
-        let tool = Arc::new(self);
+    pub fn registration(self: &Arc<Self>) -> ToolRegistration {
+        let tool = Arc::clone(self);
         let (for_check, for_floor) = (Arc::clone(&tool), Arc::clone(&tool));
         let schema = schema(tool.max_foreground);
         let mut registration =

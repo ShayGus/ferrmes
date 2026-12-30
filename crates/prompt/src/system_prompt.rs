@@ -15,7 +15,8 @@ use jiff::{ZonedDateTime, civil::DateTime as CivilDateTime, tz::TimeZone};
 use crate::{
     coding_context::{CodingContextMode, CodingPromptParts, resolve_runtime_mode},
     context_files::{
-        ContextLoadOptions, TextReader, build_context_files_prompt, credential_store_dirs,
+        ContextFileSource, ContextLoadOptions, TextReader, build_context_files_prompt,
+        credential_store_dirs, list_context_file_sources,
     },
     environment::{EnvironmentHintsInput, build_environment_hints, frame_runtime_environment},
     guidance::{
@@ -223,6 +224,41 @@ impl PromptBuildInput {
             bot_mode_parts: Vec::new(),
             user_device_block: String::new(),
         }
+    }
+
+    /// The options for the files of the project, with the folders and the size of this chat.
+    fn resolved_context_options(&self) -> ContextLoadOptions {
+        let mut options = self.context_options.clone();
+        if options.context_length.is_none() {
+            options.context_length = self.context_length;
+        }
+        if options.home_override.is_none() {
+            options.home_override = Some(self.hermes_home.clone());
+        }
+        if options.user_home.is_none() {
+            options.user_home = self
+                .environment
+                .as_ref()
+                .map(|env| env.user_home.clone())
+                .filter(|path| !path.as_os_str().is_empty());
+        }
+        if options.hermes_credential_dirs.is_empty() {
+            options.hermes_credential_dirs =
+                credential_store_dirs(&self.hermes_home, &self.default_hermes_root);
+        }
+        options.allow_install_tree_fallback |= matches!(self.platform.as_str(), "cli" | "tui");
+        options
+    }
+
+    /// Every file of the project that the system text looked at, and `SOUL.md`
+    /// (`agent/context_file_sources.py::context_file_sources_for_agent`).
+    #[must_use]
+    pub fn context_file_sources(&self) -> Vec<ContextFileSource> {
+        if self.skip_context_files {
+            return Vec::new();
+        }
+        let options = self.resolved_context_options();
+        list_context_file_sources(self.context_cwd.as_deref(), &options, None)
     }
 }
 
@@ -576,24 +612,7 @@ pub fn build_system_prompt_with_reader(
     reader: Option<&Arc<dyn TextReader>>,
 ) -> AssembledPrompt {
     let mut warnings = Vec::new();
-    let mut ctx_opts = input.context_options.clone();
-    if ctx_opts.context_length.is_none() {
-        ctx_opts.context_length = input.context_length;
-    }
-    if ctx_opts.home_override.is_none() {
-        ctx_opts.home_override = Some(input.hermes_home.clone());
-    }
-    if ctx_opts.user_home.is_none() {
-        ctx_opts.user_home = input
-            .environment
-            .as_ref()
-            .map(|env| env.user_home.clone())
-            .filter(|path| !path.as_os_str().is_empty());
-    }
-    if ctx_opts.hermes_credential_dirs.is_empty() {
-        ctx_opts.hermes_credential_dirs =
-            credential_store_dirs(&input.hermes_home, &input.default_hermes_root);
-    }
+    let ctx_opts = input.resolved_context_options();
 
     let mut stable_parts: Vec<String> = Vec::new();
     let wants_soul = input.load_soul_identity || !input.skip_context_files;
@@ -640,8 +659,6 @@ pub fn build_system_prompt_with_reader(
     if !input.skip_context_files {
         let mut proj_opts = ctx_opts;
         proj_opts.skip_soul = soul_loaded;
-        proj_opts.allow_install_tree_fallback = proj_opts.allow_install_tree_fallback
-            || matches!(input.platform.as_str(), "cli" | "tui");
         let ctx_res = build_context_files_prompt(input.context_cwd.as_deref(), &proj_opts, reader);
         warnings.extend(ctx_res.warnings);
         if !ctx_res.prompt.is_empty() {

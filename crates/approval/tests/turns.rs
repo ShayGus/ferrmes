@@ -163,12 +163,12 @@ impl Chat {
         let host = Arc::new(Mutex::new(host));
         let source = Arc::clone(&host);
         let tools = ToolRegistry::new();
-        let terminal = TerminalTool::new(move |_| source.lock().unwrap().clone());
+        let terminal = Arc::new(TerminalTool::new(move |_| source.lock().unwrap().clone()));
         let programs = terminal.programs();
         tools.register(terminal.registration(), false).unwrap();
         let mut settings = FileToolSettings::from_config(&config);
         settings.opened_folders = vec![work.clone()];
-        FileTools::new(move || settings.clone())
+        FileTools::new(move |_| settings.clone())
             .with_variables(move |name| variables.get(name).cloned())
             .register(&tools)
             .unwrap();

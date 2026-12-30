@@ -2,7 +2,6 @@
 
 use ferrmes_prompt::{
     ContextChat, LiveContext, PromptCache, WindowSource, build_system_prompt, context_answer,
-    list_context_file_sources,
 };
 use ferrmes_tools::final_answer::is_local_endpoint;
 use ferrmes_types::StoredMessage;
@@ -58,8 +57,7 @@ impl ForContext<'_> {
                 .map(str::to_owned)
                 .collect(),
         });
-        let files =
-            list_context_file_sources(input.context_cwd.as_deref(), &input.context_options, None);
+        let files = input.context_file_sources();
         let live = LiveContext {
             prompt: &build_system_prompt(&input).tiers,
             tools: &tools,

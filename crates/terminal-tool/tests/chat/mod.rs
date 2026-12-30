@@ -261,7 +261,7 @@ impl Chat {
         let people = people.collect();
         let host = Arc::new(Mutex::new(host));
         let source = Arc::clone(&host);
-        let tool = TerminalTool::new(move |_| locked(&source).clone());
+        let tool = Arc::new(TerminalTool::new(move |_| locked(&source).clone()));
         Ok(Self {
             root,
             host,

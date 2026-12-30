@@ -38,7 +38,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 hmac = "0.13.0"
 hyper-util = { version = "0.1.22", default-features = false }
 indexmap = "2.15.0"
-jiff = { version = "1.1.1", default-features = false, features = ["std", "tzdb-zoneinfo"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 # From version 0.30, a lock on a part of a file and a look at an open file by its number need `unsafe` code.
 nix = { version = "0.29.0", default-features = false }
 openssl = "0.10.83"

@@ -203,7 +203,7 @@ impl World {
         if let Some(folders) = case["config"]["skills"]["external_dirs"].as_array() {
             settings.skill_folders = folders.iter().map(|folder| text(folder).into()).collect();
         }
-        let mut tools = FileTools::new(move || settings.clone())
+        let mut tools = FileTools::new(move |_| settings.clone())
             .with_variables(move |name| variables.get(name).cloned());
         if case["ripgrep"] != json!(false) {
             tools = tools.with_ripgrep(&computer.ripgrep);

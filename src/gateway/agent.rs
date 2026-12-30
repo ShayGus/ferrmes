@@ -12,13 +12,16 @@ mod size;
 mod toolsets;
 
 use std::{
+    env,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
 };
 
 use ferrmes_approval::ApprovalState;
 use ferrmes_file_tools::{FileToolSettings, FileTools};
-use ferrmes_prompt::{EnvironmentProbeCache, SessionPromptCache, StoredSessionPrompt};
+use ferrmes_prompt::{
+    EnvironmentProbeCache, SessionPromptCache, StoredSessionPrompt, ensure_default_soul_md,
+};
 use ferrmes_redact::Redactor;
 use ferrmes_terminal_tool::TerminalTool;
 use ferrmes_tools::{
@@ -41,7 +44,7 @@ pub(super) use self::{
     reviewer::Reviewer,
     rounds::{ChatBefore, ForTurn, ToolTurn},
 };
-use super::{plugins::live_settings, saved::LastResult, turn::TurnRules};
+use super::{plugins::live_settings, privacy, saved::LastResult, turn::TurnRules};
 
 /// Stands before a question that follows results without an answer. The text is from Hermes (MIT, see
 /// test-kit/HERMES-LICENSE).
@@ -67,18 +70,26 @@ pub(super) struct Agent {
 
 impl Agent {
     pub(super) fn new(home: &Path) -> Result<Self, RegistryError> {
+        prepare_soul(home);
         let root = super::home::named_profile(home).map_or(home, |(root, _)| root);
         let registry = Arc::new(ToolRegistry::new());
-        let (of_files, of_variables) = (home.to_owned(), home.to_owned());
-        let files = FileTools::new(move || {
-            FileToolSettings::from_config(&live_settings().all(&of_files).to_json())
-        });
-        let files =
-            files.with_variables(move |name| live_settings().variables(&of_variables).value(name));
-        files.register(&registry)?;
         let turns = Turns::default();
         let (of_commands, of_calls) = (home.to_owned(), turns.clone());
         let terminal = TerminalTool::new(move |call| of_calls.host(&of_commands, call));
+        let terminal = Arc::new(terminal);
+        let (of_files, of_variables) = (home.to_owned(), home.to_owned());
+        let of_calls = turns.clone();
+        let files = FileTools::new(move |call| {
+            let settings = live_settings().all(&of_files).to_json();
+            let mut settings = FileToolSettings::from_config(&settings);
+            settings.opened_folders.extend(of_calls.folder(call));
+            settings
+        });
+        let of_shell = Arc::clone(&terminal);
+        let files = files
+            .with_variables(move |name| live_settings().variables(&of_variables).value(name))
+            .with_child_environment(move |call| of_shell.environment(call));
+        files.register(&registry)?;
         registry.register(terminal.registration(), false)?;
         Ok(Self {
             home: home.to_owned(),
@@ -104,6 +115,19 @@ impl Agent {
 
     fn variable(&self, name: &str) -> Option<String> {
         live_settings().variables(&self.home).value(name)
+    }
+}
+
+/// Writes the default `SOUL.md`, so that the person has a file to change.
+fn prepare_soul(home: &Path) {
+    let variable = |name: &str| env::var(name).ok();
+    let is_ours = !privacy::is_managed(home, variable) && !privacy::is_shared(variable);
+    if let Err(problem) = ensure_default_soul_md(home, is_ours) {
+        let home = home.display();
+        tracing::warn!(
+            target: "hermes_cli.config",
+            "Cannot initialize Hermes home {home}: {problem}. Check storage availability and access permissions."
+        );
     }
 }
 

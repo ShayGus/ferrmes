@@ -1,11 +1,12 @@
 //! One call of a tool: its chat, its folder and the homes (`terminal_backends/workspace_paths.py`).
 
-use std::fs;
+use std::{cell::OnceCell, fs};
 
 use ferrmes_tools::ToolContext;
 use rustix::fs::{Access, access};
 
 use crate::{
+    file_tools::ChildEnvironment,
     places::{Places, Variable},
     posix::{PathError, is_absolute, is_inside, join, os, real, split_entry, text, try_real},
     python::{reason, repr},
@@ -25,8 +26,10 @@ pub(crate) struct Task<'c> {
     /// Where a program starts, and with it a search. It is another one than `folder` if that was not there when the chat
     /// began.
     pub(crate) shell_folder: String,
-    /// The variables for a program that a tool runs. Without it, a short list of harmless ones.
-    pub(crate) child_environment: Option<Vec<(String, String)>>,
+    /// Gives the variables for a program that a tool runs. Without it, a short list of harmless ones.
+    pub(crate) environment_source: Option<&'c ChildEnvironment>,
+    /// The variables from there. The source runs a shell for them, so only a call that needs them asks for them.
+    pub(crate) environment: OnceCell<Vec<(String, String)>>,
     /// The ripgrep of this program. Without it, the one on the `PATH`.
     pub(crate) ripgrep: Option<String>,
 }
@@ -51,7 +54,8 @@ impl<'c> Task<'c> {
             id,
             folder,
             shell_folder,
-            child_environment: None,
+            environment_source: None,
+            environment: OnceCell::new(),
             ripgrep: None,
         }
     }

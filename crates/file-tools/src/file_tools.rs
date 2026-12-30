@@ -21,9 +21,10 @@ use crate::{
 /// `max_result_size_chars` of each file tool.
 const MOST_RESULT_CHARS: f64 = 100_000.0;
 
-type Settings = dyn Fn() -> FileToolSettings + Send + Sync;
+type Settings = dyn Fn(Option<&ToolContext>) -> FileToolSettings + Send + Sync;
 type Variables = dyn Fn(&str) -> Option<String> + Send + Sync;
-type ChildEnvironment = dyn Fn(&ToolContext) -> Vec<(String, String)> + Send + Sync;
+pub(crate) type ChildEnvironment =
+    dyn Fn(&ToolContext) -> Option<Vec<(String, String)>> + Send + Sync;
 type Run = fn(&Task<'_>, &Arguments) -> Result<String, ToolError>;
 
 /// The tools `read_file`, `write_file`, `patch` and `search_files`.
@@ -40,9 +41,11 @@ pub struct FileTools {
 }
 
 impl FileTools {
-    /// `settings` gives the settings of the person for each call.
+    /// `settings` gives the settings of the person for each call. Without a call, a model reads about the tools.
     #[must_use]
-    pub fn new(settings: impl Fn() -> FileToolSettings + Send + Sync + 'static) -> Self {
+    pub fn new(
+        settings: impl Fn(Option<&ToolContext>) -> FileToolSettings + Send + Sync + 'static,
+    ) -> Self {
         Self {
             settings: Arc::new(settings),
             variables: Arc::new(|name| {
@@ -64,12 +67,12 @@ impl FileTools {
         self
     }
 
-    /// The environment for a program that a tool runs, such as a linter. Without it, such a program gets a short list of
-    /// harmless variables.
+    /// The environment for a program that a tool runs, such as ripgrep or a linter. Without it, such a program gets a short
+    /// list of harmless variables.
     #[must_use]
     pub fn with_child_environment(
         mut self,
-        environment: impl Fn(&ToolContext) -> Vec<(String, String)> + Send + Sync + 'static,
+        environment: impl Fn(&ToolContext) -> Option<Vec<(String, String)>> + Send + Sync + 'static,
     ) -> Self {
         self.child_environment = Some(Arc::new(environment));
         self
@@ -99,8 +102,9 @@ impl FileTools {
         let mut patch = self.tool("patch", "🔧", patch_tool::patch);
         patch.compat_args = names(&["mode", "patch", "cross_profile"]);
         let settings = Arc::clone(&self.settings);
-        patch.dynamic_schema_overrides =
-            Some(Arc::new(move || Ok(schemas::patch_overrides(&settings()))));
+        patch.dynamic_schema_overrides = Some(Arc::new(move || {
+            Ok(schemas::patch_overrides(&settings(None)))
+        }));
 
         let mut search = self.tool("search_files", "🔎", search_tool::search_files);
         search.self_checked_args = names(&["pattern"]);
@@ -115,11 +119,9 @@ impl FileTools {
     fn tool(&self, name: &str, emoji: &str, run: Run) -> ToolRegistration {
         let tools = self.clone();
         let handler = SyncToolHandler::new(move |arguments, ctx: &ToolContext| {
-            let mut task = Task::new(ctx, (tools.settings)(), &tools.state, &*tools.variables);
-            task.child_environment = tools
-                .child_environment
-                .as_ref()
-                .map(|environment| environment(ctx));
+            let settings = (tools.settings)(Some(ctx));
+            let mut task = Task::new(ctx, settings, &tools.state, &*tools.variables);
+            task.environment_source = tools.child_environment.as_deref();
             task.ripgrep.clone_from(&tools.ripgrep);
             let arguments = match arguments {
                 Value::Object(arguments) => arguments,

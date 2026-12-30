@@ -390,7 +390,7 @@ fn question_at_the_end_of_a_turn() -> Outcome {
 #[test]
 fn entry_in_the_registry() -> Outcome {
     let host = Host::new(EnvMap::new(), PathBuf::from("/nowhere"), Yaml::Null);
-    let entry = TerminalTool::new(move |_| host.clone()).registration();
+    let entry = Arc::new(TerminalTool::new(move |_| host.clone())).registration();
     let floor = entry.deadline_floor.as_ref().ok_or("no deadline")?;
     let compat_args: BTreeSet<_> = entry.compat_args.iter().collect();
     matches_hermes("registration", |case| {
