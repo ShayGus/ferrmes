@@ -5,8 +5,8 @@ use std::{collections::HashSet, sync::Arc, time::Duration};
 use ferrmes_approval::threat_patterns::{ThreatScope, scan_for_threats};
 use ferrmes_redact::Options;
 use ferrmes_tools::{
-    ActiveModel, CallIds, ChatLog, ChatWriter, InlineToolRegistry, Interrupt, LoggedRow,
-    PictureSupport, ToolCallGuardrailConfig, ToolCallGuardrailController, ToolContext,
+    ActiveModel, CallIds, ChatLog, ChatWriter, FailedEdits, InlineToolRegistry, Interrupt,
+    LoggedRow, PictureSupport, ToolCallGuardrailConfig, ToolCallGuardrailController, ToolContext,
     ToolExecutor, ToolExecutorConfig, ToolOutputLimits, ToolRound, ToolRoundVerdict,
     ToolValidationState, ValidationLine, budget_for_context_window, is_truthy_value,
 };
@@ -192,6 +192,10 @@ impl ToolTurn {
     /// Stops the tools that run.
     pub(in crate::gateway) fn interrupt(&self) -> Interrupt {
         self.context.interrupt.clone()
+    }
+
+    pub(in crate::gateway) fn failed_edits(&self) -> FailedEdits {
+        self.context.failed_edits.clone()
     }
 
     pub(in crate::gateway) fn events(&self) -> Arc<ToolEvents> {

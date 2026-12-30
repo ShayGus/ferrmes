@@ -46,6 +46,8 @@ pub(super) enum Notice {
     Print(String),
     /// A part of the answer.
     Text(String),
+    /// The model wrote this text as a whole, and the turn goes on after it.
+    Whole(String),
 }
 
 /// What the gateway does next for the same part of an answer.
@@ -260,7 +262,7 @@ impl Recovery {
     }
 
     /// The person sees the line if the turn fails.
-    fn say_later(&mut self, line: String) {
+    pub(super) fn say_later(&mut self, line: String) {
         self.trail.push(Notice::Line(line));
     }
 
@@ -276,6 +278,24 @@ impl Recovery {
     /// Adds a text of the gateway to the answer that the person sees.
     pub(super) fn add_text(&mut self, text: String) {
         self.notices.push_back(Notice::Text(text));
+    }
+
+    pub(super) fn show_whole(&mut self, text: String) {
+        self.notices.push_back(Notice::Whole(text));
+    }
+
+    /// The model gave a text, so what the turn tried before for an answer counts no more.
+    pub(super) fn end_empty_answers(&mut self) {
+        self.reminders = 0;
+        self.empty_answers.clear();
+        self.trail.clear();
+    }
+
+    /// The model ran tools. As in Hermes, its empty answers count on, unless one of them had only thoughts.
+    pub(super) fn after_tools(&mut self) {
+        if mem::take(&mut self.reminders) > 0 {
+            self.empty_answers.clear();
+        }
     }
 
     /// Whether the turn sends the same request again, although the person saw a text beside the call that broke.

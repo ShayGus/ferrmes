@@ -300,6 +300,7 @@ impl<'a> Run<'a> {
                 Notice::Now(text) => format!("thinking.delta: {text}"),
                 Notice::Print(text) => format!("agent.print: {text}"),
                 Notice::Text(text) => format!("message.delta: {text}"),
+                Notice::Whole(text) => format!("message.interim: {text}"),
             });
         }
     }

@@ -336,6 +336,14 @@ pub(crate) async fn run(
         .map_err(|problem| GatewayError { problem, home })
 }
 
+/// The settings, and the mistake if the file has one. Then there are no settings.
+async fn read_config(home: &ProfileHome) -> (Config, Option<ConfigError>) {
+    match Config::read(home.path()).await {
+        Ok(config) => (config, None),
+        Err(mistake) => (Config::without_files(), Some(mistake)),
+    }
+}
+
 async fn serve(
     sources: HomeSources,
     level_of_stderr: LevelFilter,
@@ -346,10 +354,7 @@ async fn serve(
     let home = tokio::task::spawn_blocking(move || ProfileHome::open(sources))
         .await
         .map_err(Problem::HomeTask)??;
-    let (config, mistake) = match Config::read(home.path()).await {
-        Ok(config) => (config, None),
-        Err(mistake) => (Config::without_files(), Some(mistake)),
-    };
+    let (config, mistake) = read_config(&home).await;
     let is_managed = privacy::is_managed(home.path(), |name| env::var(name).ok());
     plugins::live_settings().read_before_the_log(home.path());
     let mut log = Log::start(home.path(), is_managed, config.log(), level_of_stderr);

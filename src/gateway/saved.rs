@@ -15,7 +15,7 @@ use super::{
     ids::{AdmissionId, SessionId, SubmissionId},
     llm::{Message, Role},
     text::read_json,
-    turn::Added,
+    turn::{Added, Life},
 };
 
 /// The question of a turn.
@@ -63,7 +63,9 @@ fn owner(chat: &SessionId, admission: &AdmissionId) -> String {
 /// A message that the tools put into the chat, as the model gets it. `None` for a message that it does not get.
 pub(super) fn of_tools(row: LoggedRow) -> Option<Added> {
     let NewMessage { body, details, .. } = &row.row.message;
-    Some(Added::logged(message_for_model(body, details)?, row))
+    let mut message = message_for_model(body, details)?;
+    message.text_is_last = row.is_of_wrong_call;
+    Some(Added::logged(message, row))
 }
 
 /// A message that a turn added after its question.
@@ -77,7 +79,7 @@ pub(super) fn answer(added: &Added) -> BatchMessage {
         Role::Tool => StoredRole::Tool,
     };
     let body = OtherMessage {
-        finish_reason: added.finish_reason.map(str::to_owned),
+        finish_reason: added.finish_reason.as_deref().map(str::to_owned),
         ..OtherMessage::new(role, &*added.message.content)
     };
     let details = MessageDetails {
@@ -305,7 +307,7 @@ pub(super) fn in_result(added: &[Added], now: Timestamp) -> Vec<Value> {
         fields.set_text("api_content", for_model.filter(|_| !is_said_again));
         fields.set_text("display_kind", details.display_kind.as_deref());
         fields.set_metadata(&details.display_metadata);
-        if added.is_of_a_cut {
+        if added.life == Life::PartOfCut {
             let mark = match added.message.role {
                 Role::Assistant => "_length_continuation_fragment",
                 Role::User | Role::Tool => "_length_continuation_nudge",

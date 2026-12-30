@@ -18,7 +18,7 @@ use tokio::task::spawn_blocking;
 
 use crate::{
     hermes::{CONFIG, Case, as_str, cases, model_of},
-    kit::{A_MOMENT, Client, Gateway, Model, PATIENCE, soon},
+    kit::{A_MOMENT, Client, Gateway, Model, PATIENCE, chat_in, soon},
 };
 
 /// What a row or a message has from parts that ferrmes does not have yet. The script has the same list.
@@ -132,11 +132,10 @@ fn config_for(model: &Model) -> String {
     CONFIG.replace("http://127.0.0.1:9/v1", model.base_url())
 }
 
-/// The role and the text of each message of a request, and what it says about tools. Without those of the system.
+/// The role and the text of each message of a request, and what it says about tools.
 fn chat_of(request: &Value) -> Value {
-    let messages = request["messages"].as_array().unwrap().iter();
-    let messages = messages.filter(|message| message["role"] != "system");
-    messages
+    chat_in(request)
+        .iter()
         .map(|message| {
             let text = message["content"].as_str().map(|text| {
                 let length = text.chars().count();

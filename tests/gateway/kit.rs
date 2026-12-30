@@ -145,14 +145,20 @@ impl Model {
 
     /// The messages of the last request as pairs of role and text.
     pub fn last_chat(&self) -> Vec<(String, String)> {
-        let requests = self.requests();
-        let messages = requests.last().unwrap()["messages"].as_array().unwrap();
         let text = |value: &Value| value.as_str().unwrap().to_owned();
-        messages
+        let requests = self.requests();
+        chat_in(requests.last().unwrap())
             .iter()
             .map(|message| (text(&message["role"]), text(&message["content"])))
             .collect()
     }
+}
+
+/// The messages of a request without the system text. The scripts that save the answers of Hermes leave it out too.
+pub fn chat_in(request: &Value) -> Vec<Value> {
+    let messages = request["messages"].as_array().unwrap().iter();
+    let messages = messages.filter(|message| message["role"] != "system");
+    messages.cloned().collect()
 }
 
 async fn answer(State(script): State<Script>, request: Bytes) -> Response {

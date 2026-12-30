@@ -16,15 +16,19 @@ use ferrmes_prompt::{EnvironmentProbeCache, SessionPromptCache, StoredSessionPro
 use ferrmes_redact::Redactor;
 use ferrmes_terminal_tool::{EnvMap, Host, TerminalTool};
 use ferrmes_tools::{
-    RegistryError, SchemaContext, ToolContext, ToolRegistry, WorkingDir, get_tool_definitions,
+    FinalAnswerRules, FinalAnswerSettings, RegistryError, SchemaContext, ToolContext, ToolRegistry,
+    WorkingDir, get_tool_definitions, resolve_turn_limit,
 };
 use ferrmes_types::SessionId as SavedId;
 use ferrmes_yaml::Yaml;
 use serde_json::{Value, json};
 
 pub(super) use self::rounds::{ChatBefore, ForTurn, ToolTurn};
-use self::{prompt::Facts, toolsets::Toolsets};
-use super::plugins::live_settings;
+use self::{
+    prompt::{Facts, is_on},
+    toolsets::Toolsets,
+};
+use super::{plugins::live_settings, turn::TurnRules};
 
 /// What Hermes puts into its own environment when its gateway starts, so that each command finds it there.
 const OWN_VARIABLES: [(&str, &str); 5] = [
@@ -177,6 +181,7 @@ pub(super) struct Head {
     pub(super) to_save: ToSave,
     /// For the model, before the question: the person changed from one kind of program to another.
     pub(super) note: Option<String>,
+    pub(super) rules: TurnRules,
 }
 
 #[derive(Clone, Default)]
@@ -269,6 +274,34 @@ impl ChatAgent {
             tools: Arc::clone(&ready.tools),
             to_save: ready.unsaved.clone(),
             note: prompt.surface_switch_note,
+            rules: self.rules(!ready.tools.is_empty(), before.model, before.provider),
+        }
+    }
+
+    /// The rules for the end of a turn. As in Hermes, the limit of its requests and what a person reads under an answer
+    /// follow a change of the settings at once.
+    fn rules(&self, has_tools: bool, model: &str, provider: &str) -> TurnRules {
+        let settings = self.agent.settings();
+        let limit = settings
+            .get("agent")
+            .and_then(|agent| agent.get("max_turns"));
+        let limit = limit.or_else(|| settings.get("max_turns")).cloned();
+        let of_variable = || self.agent.variable("HERMES_MAX_ITERATIONS").map(Yaml::Text);
+        let display = settings.get("display");
+        let shows = |name: &str, variable: &str| match self.agent.variable(variable) {
+            Some(word) => !["0", "false", "no", "off"].contains(&&*word.trim().to_lowercase()),
+            None => is_on(display, name),
+        };
+        let at_the_start = self.settings.get("agent");
+        let answers = FinalAnswerSettings::new(at_the_start, has_tools, model, provider);
+        TurnRules {
+            answers: FinalAnswerRules::new(answers),
+            limit: resolve_turn_limit(limit.or_else(of_variable).as_ref()),
+            explains: shows(
+                "turn_completion_explainer",
+                "HERMES_TURN_COMPLETION_EXPLAINER",
+            ),
+            names_failed_edits: shows("file_mutation_verifier", "HERMES_FILE_MUTATION_VERIFIER"),
         }
     }
 

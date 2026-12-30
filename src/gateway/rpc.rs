@@ -666,36 +666,7 @@ impl Client {
         let params: CreateParams = request.params(&[])?;
         // A parameter that is `null` is not one that was left out.
         let mut request: Map<String, Value> = request.params(&[])?;
-        let check = |parameter, rule, is_good: bool| {
-            (is_good || !request.contains_key(parameter))
-                .then_some(())
-                .ok_or(Refusal::InvalidValue { parameter, rule })
-        };
-        let is_absolute = |path: &String| Path::new(path).is_absolute();
-        let has_model = params
-            .model
-            .as_ref()
-            .is_some_and(|model| !model.trim().is_empty());
-        check("model", "must be a non-empty string", has_model)?;
-        let has_folder = match params.cwd.as_ref().filter(|cwd| is_absolute(cwd)) {
-            Some(cwd) => tokio::fs::metadata(cwd).await.is_ok_and(|cwd| cwd.is_dir()),
-            None => false,
-        };
-        check(
-            "cwd",
-            "must be an absolute path to an existing directory",
-            has_folder,
-        )?;
-        let is_folder = |cwd: &String| cwd.is_empty() || is_absolute(cwd);
-        let has_folder = params.row_cwd.as_ref().is_some_and(is_folder);
-        check("row_cwd", "must be an absolute path when set", has_folder)?;
-        let is_name = |id: &String| (1..=LONGEST_REQUEST_ID).contains(&id.chars().count());
-        let has_name = params.request_id.as_ref().is_some_and(is_name);
-        check(
-            "request_id",
-            "must be a non-empty string of at most 256 characters",
-            has_name,
-        )?;
+        check_create(&params, &request).await?;
         let request_id = params.request_id.unwrap_or_else(random_hex);
         request.remove("request_id");
         request
@@ -876,6 +847,40 @@ impl Client {
         let receipt = session.submit(&self.outbox, message).await?;
         Ok((session, receipt))
     }
+}
+
+/// Whether each parameter of a new chat has a value that it can have.
+async fn check_create(params: &CreateParams, request: &Map<String, Value>) -> Result<(), Refusal> {
+    let check = |parameter, rule, is_good: bool| {
+        (is_good || !request.contains_key(parameter))
+            .then_some(())
+            .ok_or(Refusal::InvalidValue { parameter, rule })
+    };
+    let is_absolute = |path: &String| Path::new(path).is_absolute();
+    let has_model = params
+        .model
+        .as_ref()
+        .is_some_and(|model| !model.trim().is_empty());
+    check("model", "must be a non-empty string", has_model)?;
+    let has_folder = match params.cwd.as_ref().filter(|cwd| is_absolute(cwd)) {
+        Some(cwd) => tokio::fs::metadata(cwd).await.is_ok_and(|cwd| cwd.is_dir()),
+        None => false,
+    };
+    check(
+        "cwd",
+        "must be an absolute path to an existing directory",
+        has_folder,
+    )?;
+    let is_folder = |cwd: &String| cwd.is_empty() || is_absolute(cwd);
+    let has_folder = params.row_cwd.as_ref().is_some_and(is_folder);
+    check("row_cwd", "must be an absolute path when set", has_folder)?;
+    let is_name = |id: &String| (1..=LONGEST_REQUEST_ID).contains(&id.chars().count());
+    let has_name = params.request_id.as_ref().is_some_and(is_name);
+    check(
+        "request_id",
+        "must be a non-empty string of at most 256 characters",
+        has_name,
+    )
 }
 
 /// A chat that is not in the file yet.

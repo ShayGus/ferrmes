@@ -71,8 +71,7 @@ impl Toolsets {
         }
         let disabled = settings
             .pointer("/agent/disabled_toolsets")
-            .map(parse_config_string_list)
-            .unwrap_or_default();
+            .map_or_else(Vec::new, parse_config_string_list);
         Ok(Self {
             enabled: enabled.into_iter().collect(),
             disabled: session_disabled_toolsets(&disabled, PLATFORM, is_one_shot),

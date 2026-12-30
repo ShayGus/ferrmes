@@ -12,10 +12,10 @@ use tokio::{task::JoinHandle, time::Instant};
 
 use super::Session;
 use crate::gateway::{
-    storage::Storage,
     config::Route,
     ids::{SessionId, random_hex},
     llm::{Answered, Ending, LlmError, Message, Role},
+    storage::Storage,
     usage::TokenUsage,
 };
 
@@ -251,7 +251,7 @@ impl Session {
         let (id, reason) = (part.clone(), close.reason.clone());
         let end = move |store: &mut Store| store.end_session(&id, &reason);
         match self.storage.write(end).await {
-            Ok(_) => self.forget_close(&close).await,
+            Ok(()) => self.forget_close(&close).await,
             // The next start of the gateway ends the chat, because the note stays.
             Err(problem) => tracing::warn!(
                 target: "gateway.session_acp_lifecycle",

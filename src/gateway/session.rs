@@ -16,11 +16,10 @@ use axum::extract::ws::Utf8Bytes;
 use chrono::Local;
 use ferrmes_prompt::SESSION_EPOCH_KEY;
 use ferrmes_storage::{NextPart, Notices, Store, StoreError, TurnQuestion, TurnUsage};
-use ferrmes_tools::{LoggedRow, ToolRoundEnd};
+use ferrmes_tools::LoggedRow;
 use ferrmes_types::{
-    BatchMessage, Message as SavedMessage, MessageId, MessageUid, ModelConfig,
-    NewMessage as NewRow, Route as SavedRoute, Session as SavedSession, SessionId as SavedId,
-    Timestamp,
+    BatchMessage, MessageId, MessageUid, ModelConfig, Route as SavedRoute, Session as SavedSession,
+    SessionId as SavedId, Timestamp,
 };
 use serde::Serialize;
 use serde_json::{
@@ -34,7 +33,7 @@ use tracing::Instrument;
 use self::row::{Activity, Close};
 use super::{
     Identity,
-    agent::{Before, ChatAgent, ChatBefore, ForTurn, SavedHead, ToSave, ToolTurn},
+    agent::{Before, ChatAgent, SavedHead, ToSave, ToolTurn},
     config::Route,
     dialect::Thinking,
     ids::{
@@ -53,17 +52,19 @@ use super::{
     storage::{Storage, StorageError},
     text::WireText,
     tool_calls,
-    turn::{Added, GATEWAY_RESTARTS, GATEWAY_STOPS, Kept, Stop, Turn, TurnEnd},
+    turn::{Added, GATEWAY_RESTARTS, GATEWAY_STOPS, Kept, Life, Places, Stop, Turn, TurnEnd},
     usage::{self, ChatUsage, TokenUsage},
     wire::{
         self, CallBegins, Event, EventParams, EventSource, ExecutionHandle, Line, Now, Outcome,
         PendingMessage, Printed, QueueInfo, Receipt, ReceiptWithResult, SavedTurn, SavedTurnEvent,
         SessionRef, SessionUsage, Snapshot, SnapshotInfo, Status, StatusBar, StepStart, TextDelta,
-        TextEnd, TurnComplete, TurnResult, TurnStart, UsageUpdate, WholeText,
+        TurnComplete, TurnResult, TurnStart, UsageUpdate, WholeText,
     },
 };
 
+mod limit;
 mod row;
+mod tools;
 
 pub(super) use row::finish_old_closes;
 
@@ -180,11 +181,9 @@ struct State {
     /// The chat with the last turn, if the file did not take that turn. The next turn uses it, as in Hermes.
     kept: Option<Vec<Message>>,
     usage: ChatUsage,
-    /// The model server refused a request that asked for the number of tokens.
-    server_counts_no_tokens: bool,
     /// Tools ran since the last text for the clients.
     needs_break: bool,
-    thoughts: Thoughts,
+    refused: Refused,
     /// What the chat knows about its model server. During a turn, the turn has it.
     health: Health,
     activity: Activity,
@@ -192,12 +191,15 @@ struct State {
     close: Option<Arc<Close>>,
 }
 
-/// What the requests of the chat say about thoughts, after the model server refused what the settings say.
+/// What the model server refused in the requests of the chat.
 #[derive(Default)]
-struct Thoughts {
-    allowed: Option<Thinking>,
+struct Refused {
+    /// What the requests say about thoughts after the server refused what the settings say.
+    thinking: Option<Thinking>,
     /// The model cannot answer without thoughts.
-    are_needed: bool,
+    needs_thoughts: bool,
+    /// The server does not say the number of tokens.
+    counts_no_tokens: bool,
 }
 
 struct Watcher {
@@ -328,13 +330,13 @@ struct Running {
     heard: tokio::time::Instant,
 }
 
-impl Thoughts {
-    fn for_request(&self, route: Option<&Route>, is_off_once: bool) -> Thinking {
-        if is_off_once && !self.are_needed {
+impl Refused {
+    fn thinking_for(&self, route: Option<&Route>, is_off_once: bool) -> Thinking {
+        if is_off_once && !self.needs_thoughts {
             return Thinking::Off;
         }
         let of_settings = route.map(|route| &route.thinking);
-        let usual = self.allowed.as_ref().or(of_settings);
+        let usual = self.thinking.as_ref().or(of_settings);
         usual.cloned().unwrap_or(Thinking::Unsaid)
     }
 }
@@ -400,9 +402,8 @@ impl Session {
                 is_claimed: false,
                 kept: None,
                 usage: ChatUsage::default(),
-                server_counts_no_tokens: false,
                 needs_break: false,
-                thoughts: Thoughts::default(),
+                refused: Refused::default(),
                 health: Health::default(),
                 activity: Activity::default(),
                 close: None,
@@ -1047,18 +1048,37 @@ impl Session {
         Some(question)
     }
 
-    /// Asks the model until the answer is complete, and asks again after a problem that can pass.
     async fn ask(
         self: &Arc<Self>,
         llm: &LlmClient,
         route: &Route,
         cancel: &CancellationToken,
     ) -> Stop {
-        let mut now = Step::Ask;
         let mut tools = None;
+        let stop = self.ask_with(&mut tools, llm, route, cancel).await;
+        if let Some(tools) = tools {
+            let edits = tools.failed_edits();
+            let note = spawn_blocking(move || edits.footer()).await;
+            self.with_turn(|turn| turn.set_failed_edits(note.unwrap_or_default()));
+        }
+        stop
+    }
+
+    /// Asks the model until the answer is complete, and asks again after a problem that can pass.
+    async fn ask_with(
+        self: &Arc<Self>,
+        tools: &mut Option<ToolTurn>,
+        llm: &LlmClient,
+        route: &Route,
+        cancel: &CancellationToken,
+    ) -> Stop {
+        let mut now = Step::Ask;
         loop {
+            if matches!(now, Step::Ask | Step::AskForTheWholeAnswer) {
+                self.hide_new_keys().await;
+            }
             let next = if now == Step::RunTools {
-                self.run_tools(&mut tools, route, cancel).await
+                self.run_tools(tools, route, cancel).await
             } else {
                 tokio::select! {
                     biased;
@@ -1087,6 +1107,10 @@ impl Session {
 
     /// Does what the turn needs next from the model server.
     async fn step(&self, now: Step, llm: &LlmClient, route: &Route) -> ControlFlow<Stop, Step> {
+        let is_request = matches!(now, Step::Ask | Step::AskForTheWholeAnswer);
+        if let Some(limit) = self.is_out_of_requests().filter(|_| is_request) {
+            return ControlFlow::Break(self.sum_up(limit, llm, route).await);
+        }
         match now {
             Step::Ask | Step::RunTools if self.gets_no_stream() => {
                 self.ask_for_the_whole_answer(llm, route).await
@@ -1108,211 +1132,11 @@ impl Session {
         }
     }
 
-    /// Runs the tools that the model called. The calls are in the file before the first tool starts, and each result is
-    /// there before the model gets it.
-    ///
-    /// Hermes: `run_tool_round` in `agent/turn_tool_round.py`.
-    async fn run_tools(
-        self: &Arc<Self>,
-        tools: &mut Option<ToolTurn>,
-        route: &Route,
-        cancel: &CancellationToken,
-    ) -> ControlFlow<Stop, Step> {
-        if let Err(problem) = self.save_parts().await {
-            log_unsaved(&problem);
-            return ControlFlow::Break(Stop::Unsaved {
-                cause: problem.cause(),
-                response: String::new(),
-            });
-        }
-        let tools = match tools {
-            Some(tools) => tools,
-            None => match self.tools_for(route).await {
-                Ok(new) => tools.insert(new),
-                Err(problem) => return ControlFlow::Break(Stop::NoRoute(problem)),
-            },
-        };
-        let taken = self.with_turn(|turn| {
-            let before = ChatBefore {
-                call_ids: turn.call_ids(),
-                ends_with_result: turn.ends_with_result(),
-            };
-            Some((turn.take_round()?, before))
-        });
-        let Some((mut round, before)) = taken.flatten() else {
-            return ControlFlow::Break(self.interrupted());
-        };
-        if let Some(agent) = &self.about.agent {
-            round.text = without_keys(agent, vec![round.text]).await.concat();
-        }
-        let (interrupt, events) = (tools.interrupt(), tools.events());
-        let on_saved = |answer: &NewRow| self.show_text_beside_calls(answer);
-        let verdict = {
-            let run = tools.run(round, before, &on_saved);
-            tokio::pin!(run);
-            let mut is_told = false;
-            let mut signs = tokio::time::interval(SIGN_OF_LIFE);
-            loop {
-                tokio::select! {
-                    biased;
-                    () = cancel.cancelled(), if !is_told => {
-                        is_told = true;
-                        log_the_interrupt();
-                        interrupt.stop(Some(self.halt.reason()));
-                    }
-                    verdict = &mut run => break verdict,
-                    _ = signs.tick() => {
-                        if let Some(running) = &mut self.state().running {
-                            running.heard = tokio::time::Instant::now();
-                        }
-                        if let Some(doing) = events.doing() {
-                            self.does(|| doing);
-                        }
-                    }
-                }
-            }
-        };
-        let rows = tools.take_rows();
-        let lines = tools.take_lines();
-        self.with_turn(|turn| {
-            turn.add_round(rows.into_iter().filter_map(saved::of_tools).collect());
-            turn.say(lines);
-        });
-        self.show_notices();
-        let cause = verdict
-            .save_error
-            .map_or("unknown", |error| StorageError::Store(error).cause());
-        let next = match verdict.end {
-            ToolRoundEnd::Continue => {
-                let calls = self.with_turn(|turn| {
-                    turn.end_round();
-                    turn.calls()
-                });
-                if let Some(calls) = calls {
-                    self.does(|| format!("tool results posted, continuing iteration #{calls}"));
-                }
-                Step::Ask
-            }
-            ToolRoundEnd::Retry => Step::Ask,
-            ToolRoundEnd::GuardrailHalt {
-                decision,
-                final_response,
-            } => {
-                // The text is from Hermes (MIT, see test-kit/HERMES-LICENSE).
-                self.tell(&format!(
-                    "⚠️ Tool guardrail halted {}: {}",
-                    decision.tool_name, decision.code
-                ));
-                self.print(&format!("\n{final_response}\n"));
-                let text = final_response.clone();
-                self.change_text(|turn| Some(turn.count(text)));
-                self.close_text();
-                return ControlFlow::Break(Stop::Halted(final_response));
-            }
-            ToolRoundEnd::PartialExit {
-                final_response,
-                failure_reason,
-            } => {
-                return ControlFlow::Break(Stop::WrongCalls {
-                    response: final_response,
-                    reason: failure_reason,
-                });
-            }
-            ToolRoundEnd::NotSaved { .. } => {
-                return ControlFlow::Break(Stop::Unsaved {
-                    cause,
-                    response: String::new(),
-                });
-            }
-        };
-        if cancel.is_cancelled() {
-            return ControlFlow::Break(self.interrupted());
-        }
-        ControlFlow::Continue(next)
-    }
-
-    /// Prepares the tools for the running turn.
-    async fn tools_for(self: &Arc<Self>, route: &Route) -> Result<ToolTurn, String> {
-        let agent = self.about.agent.clone();
-        let agent = agent.ok_or("the chat has no tools")?;
-        let facts = {
-            let state = self.state();
-            let running = state.running.as_ref().ok_or("no turn runs")?;
-            ForTurn {
-                part: state.part.id.clone(),
-                turn: running.turn.id().to_owned(),
-                model: route.model.clone(),
-                provider: route.provider.clone(),
-                context_length: route.context_length,
-                tools: Arc::clone(&running.tools),
-                file: Arc::clone(&self.storage) as _,
-            }
-        };
-        let session = Arc::clone(self);
-        let tools = spawn_blocking(move || agent.tools_for(session, facts)).await;
-        tools.map_err(|problem| problem.to_string())
-    }
-
     /// Changes the running turn. `None` if no turn runs.
     fn with_turn<T>(&self, change: impl FnOnce(&mut Turn) -> T) -> Option<T> {
         let mut state = self.state();
         let running = state.running.as_mut()?;
         Some(change(&mut running.turn))
-    }
-
-    /// Shows the text that the model wrote beside its calls as a whole. The file has it now.
-    fn show_text_beside_calls(&self, answer: &NewRow) {
-        let SavedMessage::Assistant(answer) = &answer.body else {
-            return;
-        };
-        let text = saved::text_of(&answer.content);
-        let mut state = self.state();
-        let Some(mut running) = state.running.take() else {
-            return;
-        };
-        if let Some(already_streamed) = running.turn.interim(&text) {
-            let whole = WholeText {
-                text: &text,
-                already_streamed,
-                turn_id: running.turn.id(),
-                segment: running.turn.segment(),
-            };
-            let place = Some(running.admission);
-            self.publish(&mut state, place, "message.interim", &whole);
-            running.turn.end_segment();
-        }
-        state.running = Some(running);
-        drop(state);
-        self.close_text();
-    }
-
-    /// Tells the clients that no more text comes before the tools.
-    fn close_text(&self) {
-        let mut state = self.state();
-        let Some(running) = &mut state.running else {
-            return;
-        };
-        let place = Some(running.admission);
-        if running.turn.close_text() {
-            self.publish(&mut state, place, "message.delta", &TextEnd { text: () });
-        }
-    }
-
-    /// Sends an event about a tool of the running turn.
-    pub(super) fn tell_of_tool(&self, kind: &'static str, payload: &impl Serialize) {
-        let mut state = self.state();
-        let place = state.running.as_mut().map(|running| {
-            running.heard = tokio::time::Instant::now();
-            running.admission
-        });
-        self.publish(&mut state, place, kind, payload);
-    }
-
-    /// Prints a text for the person as it is.
-    pub(super) fn print(&self, text: &str) {
-        let mut state = self.state();
-        let place = state.running.as_ref().map(|running| running.admission);
-        self.publish(&mut state, place, "agent.print", &Printed { text });
     }
 
     /// Gets the start of all requests of this turn, and saves what the file does not have of it.
@@ -1334,11 +1158,19 @@ impl Session {
             SavedHead::default()
         };
         let id = part.id.clone();
+        let gateway = Arc::clone(&self.about.gateway);
         let (model, provider) = (route.model.clone(), route.provider.clone());
         let (context_length, agent_of_task) = (route.context_length, Arc::clone(agent));
         let head = move || {
             let questions = history.iter().filter(|message| message.role == Role::User);
-            agent_of_task.head(Before {
+            let Identity {
+                profile_name,
+                home,
+                shown_home,
+                ..
+            } = &*gateway;
+            let places = Places::of(profile_name, home, shown_home);
+            let head = agent_of_task.head(Before {
                 part: part.id,
                 started_at: part.started_at,
                 model: &model,
@@ -1347,13 +1179,15 @@ impl Session {
                 questions: questions.map(|message| &*message.content).collect(),
                 has_history: !history.is_empty(),
                 saved,
-            })
+            });
+            (head, places)
         };
         let head = tokio::task::spawn_blocking(head).await;
-        let head = head.map_err(|problem| problem.to_string())?;
+        let (head, places) = head.map_err(|problem| problem.to_string())?;
         if let Some(running) = &mut self.state().running {
             running.system = Some(head.system);
             running.tools = head.tools;
+            running.turn.set_rules(head.rules, places);
             if let Some(note) = &head.note {
                 running.turn.add_note(note);
             }
@@ -1450,7 +1284,7 @@ impl Session {
             }
             let knows_usage = question.form == AnswerForm::Stream { with_usage: true };
             if knows_usage && answered.as_ref().is_err_and(LlmError::rejects_usage) {
-                self.state().server_counts_no_tokens = true;
+                self.state().refused.counts_no_tokens = true;
                 question.form = AnswerForm::Stream { with_usage: false };
                 continue;
             }
@@ -1480,17 +1314,17 @@ impl Session {
         };
         *refusals += 1;
         let line = {
-            let thoughts = &mut self.state().thoughts;
-            let usual = thoughts.allowed.as_ref().unwrap_or(&route.thinking);
+            let refused = &mut self.state().refused;
+            let usual = refused.thinking.as_ref().unwrap_or(&route.thinking);
             if question.thinking == Thinking::Off && *usual != Thinking::Off {
                 question.thinking = usual.clone();
-                thoughts.are_needed = true;
+                refused.needs_thoughts = true;
                 *refusals = MOST_REFUSALS;
                 None
             } else {
                 let (next, line) = question.thinking.after_refusal(problem, &route.model);
                 question.thinking = next.clone();
-                thoughts.allowed = Some(next);
+                refused.thinking = Some(next);
                 line
             }
         };
@@ -1547,10 +1381,10 @@ impl Session {
     fn next_question(&self) -> Option<Question> {
         self.change_text(Turn::end_filter);
         let mut state = self.state();
-        let with_usage = !state.server_counts_no_tokens;
+        let with_usage = !state.refused.counts_no_tokens;
         let is_off_once = state.running.as_mut()?.turn.wants_no_thoughts();
         let route = self.about.route.as_ref().ok();
-        let thinking = state.thoughts.for_request(route, is_off_once);
+        let thinking = state.refused.thinking_for(route, is_off_once);
         let running = state.running.as_mut()?;
         let now = Instant::now();
         running.heard = tokio::time::Instant::now();
@@ -1683,7 +1517,22 @@ impl Session {
                     };
                     self.publish(state, place, "message.delta", &delta);
                 }
+                Notice::Whole(text) => self.publish_whole(state, running, &text),
             }
+        }
+    }
+
+    /// Sends a text of the model as a whole, if the clients need it.
+    fn publish_whole(&self, state: &mut State, running: &mut Running, text: &str) {
+        if let Some(already_streamed) = running.turn.interim(text) {
+            let whole = WholeText {
+                text,
+                already_streamed,
+                turn_id: running.turn.id(),
+                segment: running.turn.segment(),
+            };
+            self.publish(state, Some(running.admission), "message.interim", &whole);
+            running.turn.end_segment();
         }
     }
 
@@ -1727,13 +1576,13 @@ impl Session {
             state.running = Some(running);
             (end, history, is_in_older_question, stop_notice)
         };
-        let mut saved = if end.has_run {
+        let mut saved = if end.has_run() {
             self.save_end(&mut end).await
         } else {
             Saved::default()
         };
         self.save_usage(&end).await;
-        if end.has_run {
+        if end.has_run() {
             self.save_runtime().await;
             self.save_route().await;
         }
@@ -1822,9 +1671,8 @@ impl Session {
                 };
                 state.kept = None;
                 state.usage = ChatUsage::default();
-                state.server_counts_no_tokens = false;
                 state.needs_break = false;
-                state.thoughts = Thoughts::default();
+                state.refused = Refused::default();
             }
             // The next message is too large again, and then the gateway tries again.
             Err(problem) => {
@@ -1885,6 +1733,15 @@ impl Session {
         saved
     }
 
+    /// Takes the keys out of the texts of the running turn before the model gets them again.
+    async fn hide_new_keys(&self) {
+        let Some(mut added) = self.with_turn(|turn| mem::take(turn.unsaved().0)) else {
+            return;
+        };
+        self.hide_keys(&mut added).await;
+        self.with_turn(|turn| *turn.unsaved().0 = added);
+    }
+
     /// Takes the keys out of the texts of the model that the file does not have yet.
     async fn hide_keys(&self, added: &mut [Added]) {
         let Some(agent) = &self.about.agent else {
@@ -1915,7 +1772,7 @@ impl Session {
     ) -> Result<(), StorageError> {
         let new: Vec<_> = added
             .iter_mut()
-            .filter(|added| added.saved().is_none())
+            .filter(|added| added.saved().is_none() && added.life != Life::ThisTurn)
             .collect();
         let rows: Vec<_> = new.iter().map(|added| saved::answer(added)).collect();
         let text = self.text_of_question() + after_question;
@@ -1950,6 +1807,7 @@ impl Session {
             added.logged = Some(Box::new(LoggedRow {
                 row,
                 saved: Some(appended),
+                is_of_wrong_call: false,
             }));
         }
         Ok(())
@@ -2230,7 +2088,7 @@ impl Session {
                 turn,
                 submission_id: &submission_id,
             }),
-            usage: (ended.end.has_run).then(|| StatusBar::from(&self.usage(&state))),
+            usage: (ended.end.has_run()).then(|| StatusBar::from(&self.usage(&state))),
         };
         // The JSON is ready before the state changes, but a client asks for the result as soon as it sees the last
         // event, so the result comes first.
@@ -2265,7 +2123,7 @@ impl Session {
     fn log_end(&self, end: &TurnEnd, time: Duration) {
         let (chat, calls) = (&self.about.id, end.calls);
         let length = end.response.chars().count();
-        if let (Some(reason), Ok(route)) = (end.exit_reason, &self.about.route) {
+        if let (Some(reason), Ok(route)) = (&end.exit_reason, &self.about.route) {
             tracing::info!(
                 target: "agent.conversation_loop",
                 "Turn ended: reason={reason} model={} api_calls={calls} response_len={length} session={chat}",
@@ -2427,7 +2285,7 @@ impl Session {
 
     fn result(&self, ended: &Ended) -> serde_json::Result<Box<RawValue>> {
         let end = &ended.end;
-        if !end.has_run {
+        if !end.has_run() {
             return to_raw_value(&json!({
                 "final_response": "", "completed": false, "failed": true, "error": end.closing_text(),
                 "messages": [], "_messages_are_turn_suffix": true,
@@ -2436,7 +2294,7 @@ impl Session {
         let route = self.about.route.as_ref().ok();
         to_raw_value(&TurnResult {
             final_response: &end.response,
-            completed: end.outcome == Outcome::Completed,
+            completed: end.is_complete,
             failed: end.outcome == Outcome::Failed,
             partial: end.is_partial,
             interrupted: end.outcome == Outcome::Interrupted,
@@ -2444,7 +2302,7 @@ impl Session {
             failure_reason: end.failure_reason,
             failure_retryable: end.can_retry,
             failure_resets_at: end.resets_at,
-            turn_exit_reason: end.exit_reason,
+            turn_exit_reason: end.exit_reason.as_deref(),
             question: ended.question.as_ref(),
             messages: &ended.messages,
             has_only_the_turn: true,
@@ -2465,7 +2323,7 @@ impl Session {
 
 /// The tokens of the turn. A turn that did not begin has none.
 fn usage_of(ended: &Ended) -> serde_json::Result<Box<RawValue>> {
-    if ended.end.has_run {
+    if ended.end.has_run() {
         to_raw_value(&wire::Usage::from(ended.end.usage))
     } else {
         to_raw_value(&json!({}))
@@ -2500,7 +2358,7 @@ fn question_in_result(message: &NewMessage, end: &TurnEnd, joined: bool) -> Opti
     let text = message.text.readable();
     let for_model = message.text_for_model.as_ref().map(WireText::readable);
     let for_model = for_model.filter(|for_model| *for_model != text && is_whole)?;
-    let shown = end.exit_reason.map_or(for_model, |_| text);
+    let shown = end.exit_reason.as_ref().map_or(for_model, |_| text);
     Some(json!({"role": "user", "content": shown, "api_content": for_model}))
 }
 

@@ -16,7 +16,8 @@ use std::{os::unix::fs::PermissionsExt, time::Duration};
 
 use axum::http::StatusCode;
 use kit::{
-    A_MOMENT, Client, End, Gateway, Model, Reply, command, command_with_umask, output_of, soon,
+    A_MOMENT, Client, End, Gateway, Model, Reply, chat_in, command, command_with_umask, output_of,
+    soon,
 };
 use rustix::process::Signal;
 use serde_json::{Value, json};
@@ -156,6 +157,7 @@ async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
             "session.info",
             "message.start",
             "session.info",
+            "agent.step",
             // The line that says that the model works comes and goes.
             "thinking.delta",
             "thinking.delta",
@@ -170,12 +172,12 @@ async fn a_question_goes_to_the_model_and_the_answer_comes_back_in_parts() {
     assert_eq!(events[0].1["pending"][0]["status"], "queued");
     assert_eq!(events[2].1["pending"][0]["status"], "started");
     // The offsets count UTF-16 units, and the smiley has two.
-    let offsets: Vec<_> = events[5..8]
+    let offsets: Vec<_> = events[6..9]
         .iter()
         .map(|(_, part)| part["offset"].clone())
         .collect();
     assert_eq!(offsets, [0, 7, 10]);
-    assert_eq!(events[10].1["text"], "Grün 😀 is a color.");
+    assert_eq!(events[11].1["text"], "Grün 😀 is a color.");
     let done = client.event().await;
     assert_eq!(done["type"], "session.info");
     assert_eq!(done["payload"]["pending"], json!([]));
@@ -418,7 +420,7 @@ async fn an_answer_that_is_cut_goes_on_with_the_next_request() {
         assert_eq!(requests.len(), 2);
         assert_eq!(requests[0]["max_tokens"], Value::Null);
         assert_eq!(requests[1]["max_tokens"], 8192);
-        let messages = requests[1]["messages"].as_array().unwrap();
+        let messages = chat_in(&requests[1]);
         assert_eq!(
             messages[1],
             json!({"role": "assistant", "content": "Half of"})
@@ -477,7 +479,7 @@ async fn a_turn_after_a_full_context_has_the_partial_answer() {
     assert_eq!(requests.len(), 3);
     assert_eq!(requests[2]["max_tokens"], Value::Null);
     assert_eq!(
-        requests[2]["messages"],
+        Value::from(chat_in(&requests[2])),
         json!([
             {"role": "user", "content": asked},
             {"role": "assistant", "content": "Partial report."},
@@ -1091,11 +1093,12 @@ async fn a_request_that_is_not_ported_gets_a_clear_answer() {
         .await;
     assert_eq!(unknown["error"]["code"], -32601);
     assert_eq!(unknown["error"]["data"]["reason"], "unknown_method");
-    let tools = json!({"request_id": "b", "source": "cli", "toolsets": "web"});
-    let refused = client.call("session.create", tools).await;
+    let limit = json!({"request_id": "b", "source": "cli", "max_turns": 5});
+    let refused = client.call("session.create", limit).await;
     assert_eq!(refused["error"]["code"], 4001);
     assert_eq!(refused["error"]["message"], "invalid_params");
-    assert_eq!(refused["error"]["data"]["fields"], json!(["toolsets"]));
+    let fields = &refused["error"]["data"]["fields"];
+    assert_eq!(*fields, json!(["max_turns"]));
     let missing = client
         .call("session.resume", json!({"session_id": "local-0"}))
         .await;
@@ -1105,6 +1108,28 @@ async fn a_request_that_is_not_ported_gets_a_clear_answer() {
     let message = json!({"session_id": chat, "input_id": "a", "text": "Hello?"});
     let refused = other.call("prompt.submit", message).await;
     assert_eq!(refused["error"]["data"]["field"], "subscription");
+}
+
+/// The texts of `_resolve_toolsets` in `gateway/session_policy.py` of Hermes.
+#[tokio::test]
+async fn a_chat_gets_only_known_groups_of_tools() {
+    let model = Model::start([]).await;
+    let gateway = Gateway::start(&model).await;
+    let mut client = gateway.connect().await;
+    for (toolsets, why) in [
+        (json!("file"), "must be a list of toolset names, got str"),
+        (
+            json!(["file", "file_tools"]),
+            "unknown or invalid toolset name: 'file_tools'",
+        ),
+    ] {
+        let request = json!({"request_id": "a", "source": "cli", "toolsets": toolsets});
+        let refused = client.call("session.create", request).await["error"].take();
+        assert_eq!(refused["code"], 4001);
+        assert_eq!(refused["message"], "invalid_params");
+        assert_eq!(refused["data"]["field"], "toolsets");
+        assert_eq!(refused["data"]["detail"], why);
+    }
 }
 
 #[tokio::test]

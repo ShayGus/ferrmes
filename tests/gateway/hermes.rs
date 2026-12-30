@@ -20,8 +20,8 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::kit::{
-    A_MOMENT, Client, End, Gateway, LAST_LINE, Model, Reply, command_with_umask, end_of, output_of,
-    soon,
+    A_MOMENT, Client, End, Gateway, LAST_LINE, Model, Reply, chat_in, command_with_umask, end_of,
+    output_of, soon,
 };
 
 pub const CONFIG: &str = r#"
@@ -1466,7 +1466,7 @@ async fn ask_for_an_answer(case: &Value, expected: &Value) -> Value {
         "error": result["error"],
         "shown": pairs(&shown),
         "messages": pairs(&result["messages"]),
-        "requests": requests.iter().map(|request| pairs(&request["messages"])).collect::<Vec<_>>(),
+        "requests": requests.iter().map(|request| pairs(&chat_in(request).into())).collect::<Vec<_>>(),
     })
 }
 

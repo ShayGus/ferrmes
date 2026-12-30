@@ -134,10 +134,7 @@ fn for_model(settings: &Yaml, model: &str) -> Option<Thinking> {
         return None;
     }
     let names = names_of(model);
-    let exact = names
-        .iter()
-        .filter_map(|name| parse(settings.get(name)?))
-        .next();
+    let exact = names.iter().find_map(|name| parse(settings.get(name)?));
     exact.or_else(|| {
         let names: HashSet<_> = names.iter().map(String::as_str).collect();
         all.iter().find_map(|(name, setting)| {
