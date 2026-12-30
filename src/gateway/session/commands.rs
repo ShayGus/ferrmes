@@ -197,7 +197,9 @@ impl Session {
             Command::Approve => approve(&state, &route, &owner, args),
             Command::Deny => deny(&state, &route, &owner, args),
             Command::Yolo => {
-                let is_on = self.saved_yolo()? == Some(true);
+                let saved = self.saved_yolo()?;
+                state.restore_gateway_yolo(&route, saved, self.is_yolo_from_start());
+                let is_on = saved.unwrap_or_else(|| self.is_yolo_from_start());
                 yolo(&state, &route, &owner, is_on, |is_on| self.save_yolo(is_on))
             }
             Command::Approvals => approvals(

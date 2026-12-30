@@ -98,7 +98,7 @@ impl Hunk {
 /// The text about the operations that are not complete.
 pub(crate) fn parse(
     text: &str,
-    place: impl Fn(&str, bool) -> String,
+    place: impl Fn(&str, bool) -> Result<String, String>,
 ) -> Result<Vec<Operation>, String> {
     static BEGIN: LazyLock<Regex> = LazyLock::new(|| regex(r"^\*\*\*\s*Begin\s+Patch\s*$"));
     static END: LazyLock<Regex> = LazyLock::new(|| regex(r"^\*\*\*\s*End\s+Patch\s*$"));
@@ -126,12 +126,12 @@ pub(crate) fn parse(
     for line in &lines[start..end] {
         if let Some(found) = MOVE.captures(line) {
             operations.push(Operation::Move {
-                from: place(strip(&found[1]), true),
-                to: place(strip(&found[2]), true),
+                from: place(strip(&found[1]), true)?,
+                to: place(strip(&found[2]), true)?,
             });
         } else if let Some(found) = FILE.captures(line) {
             let kind = &found[1];
-            let path = place(strip(&found[2]), kind == "Delete");
+            let path = place(strip(&found[2]), kind == "Delete")?;
             operations.push(match kind {
                 "Update" => Operation::Update {
                     path,

@@ -457,7 +457,7 @@ Six scripts ask Hermes what is right for `crates/tools`. The cases and the answe
 | Script | Files | What it asks |
 | --- | --- | --- |
 | `tools_schema_oracle.py` | `arg_coercion`, `arg_validation`, `schema_sanitizer`, `tool_schemas`, `toolsets_and_validation` | Toolsets, tool schemas, and the check of arguments |
-| `tools_calls_oracle.py` | `calls_and_repair`, `results_and_limits`, `browser_input` | Repair of calls, long results, errors, and texts typed into a browser |
+| `tools_calls_oracle.py` | `calls_and_repair`, `results_and_limits` | Repair of calls, long results, and errors |
 | `tools_rounds_oracle.py` | `guardrails`, `batch_planning`, `replay`, `saved_chats` | Guards against loops, calls at the same time, and saved chats |
 | `tools_batch_oracle.py` | `tool_rounds` | The real agent with a real `state.db`. Only the work of the tools and the rules of folders are made up |
 | `tools_final_answer_oracle.py` | `final_answer` | What ends a turn that has tools: answers that are none, texts about the end, and the limit of requests |

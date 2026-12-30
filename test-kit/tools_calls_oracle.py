@@ -44,7 +44,6 @@ from agent import (
     turn_tool_round,
 )
 from agent.chat_completion_helpers import _assistant_tool_call_dict
-from agent.redact_browser_input import mask_typed_browser_text
 from agent.subagents import config as subagent_config
 from agent.subagents import spawn
 from agent.transports.video_read import VIDEO_READ_TOOL
@@ -495,9 +494,6 @@ ANSWERS = {
         "tool_error": lambda case: tool_registry.tool_error(text(case["message"]), **case["extra"]),
         "bound_error_text": lambda case: tool_registry._bound_error_text(text(case["text"])),
         "bound_json_error_result": lambda case: tool_registry._bound_json_error_result(text(case["result"])),
-    },
-    "browser_input.json": {
-        "mask_typed_browser_text": lambda case: mask_typed_browser_text(text(case["code"])),
     },
 }
 

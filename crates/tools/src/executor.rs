@@ -679,10 +679,10 @@ impl Batch<'_> {
             () = deadline.over(self.ctx), if !waits_for_user => false,
             () = self.ctx.interrupt.stopped(), if !waits_for_user => true,
         };
+        interrupt.abandon_call();
         if is_stopped && let Ok(ended) = timeout(STOP_GRACE, output_of(&mut worker, name)).await {
             return Ended::with_output(name, ended, started.elapsed());
         }
-        interrupt.abandon_call();
         let_go(worker);
         let text = if is_stopped {
             let why = self.ctx.interrupt.abandon_wording();
@@ -1021,5 +1021,27 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) 
             // Only the end of the runtime cancels this work, and that drops the caller too.
             Err(_) => std::future::pending().await,
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Interrupt;
+
+    #[test]
+    fn abandon_call_cancels_cleared_interrupt_token() {
+        let turn = Interrupt::new();
+        let call = turn.for_call();
+        turn.stop(Some("user stop"));
+        let cleared = call.cleared();
+        assert!(
+            !cleared.is_stopped(),
+            "cleared token starts uncancelled after earlier stop"
+        );
+        call.abandon_call();
+        assert!(
+            cleared.is_stopped(),
+            "abandon_call must cancel cleared child tokens so a stopped command does not keep running"
+        );
     }
 }

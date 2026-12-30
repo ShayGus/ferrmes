@@ -27,8 +27,6 @@ thiserror.workspace = true
 tracing.workspace = true
 # Matches crates/redact: Python str.casefold semantics for deny-list basename checks.
 unicase = "2.10.0"
-# Already locked in workspace: NFKC normalization for prompt-injection scanning.
-unicode-normalization = "0.1.26"
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["system"] }

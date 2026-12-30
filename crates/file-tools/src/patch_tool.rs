@@ -95,22 +95,29 @@ pub(crate) fn patch(task: &Task<'_>, arguments: &Arguments) -> Result<String, To
 
 impl Paths {
     /// `_collect_v4a_header_paths`. A header is part of a text that the model may have copied from somewhere, so it must not
-    /// leave the folder through `..`.
+    /// leave the folder through `..`. Scan line by line so an empty header line cannot swallow the next line's path.
     fn add_headers(&mut self, body: &str) -> Result<(), String> {
         static FILE: LazyLock<Regex> =
-            LazyLock::new(|| regex(r"(?m)^\*\*\*\s*(Update|Add|Delete)\s+File:\s*(.+)$"));
+            LazyLock::new(|| regex(r"^\*\*\*\s*(Update|Add|Delete)\s+File:\s*(.+)$"));
         static MOVE: LazyLock<Regex> =
-            LazyLock::new(|| regex(r"(?m)^\*\*\*\s*Move\s+File:\s*(.+?)\s*->\s*(.+)$"));
-        let files = FILE.captures_iter(body).map(|found| {
-            let [_, path] = found.extract().1;
-            (path, &found[1] != "Delete")
-        });
-        let moved = MOVE
-            .captures_iter(body)
-            .flat_map(|found| found.extract::<2>().1)
-            .map(|path| (path, false));
-        for (path, gets_text) in files.chain(moved) {
+            LazyLock::new(|| regex(r"^\*\*\*\s*Move\s+File:\s*(.+?)\s*->\s*(.+)$"));
+        let mut collected = Vec::new();
+        for raw_line in body.split('\n') {
+            let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+            if let Some(found) = MOVE.captures(line) {
+                let [from, to] = found.extract().1;
+                collected.push((from, false));
+                collected.push((to, false));
+            } else if let Some(found) = FILE.captures(line) {
+                let [kind, path] = found.extract().1;
+                collected.push((path, kind != "Delete"));
+            }
+        }
+        for (path, gets_text) in collected {
             let path = strip(path);
+            if path.is_empty() {
+                continue;
+            }
             if path.split('/').any(|part| part == "..") {
                 return Err(format!(
                     "V4A patch header contains '..' traversal: {}. Use the agent's cwd-relative path (no '..') or an \
@@ -193,7 +200,9 @@ impl Task<'_> {
                     } else {
                         resolved.get(path)
                     };
-                    known.map_or_else(|| path.to_owned(), Clone::clone)
+                    known
+                        .cloned()
+                        .ok_or_else(|| format!("unchecked patch path: {}", repr(path)))
                 };
                 match v4a::parse(body, place) {
                     Ok(operations) => v4a::apply(&operations, self)?,
@@ -301,5 +310,32 @@ impl Task<'_> {
         }
         let paths: Vec<String> = paths.into_iter().cloned().collect();
         self.state.forget_failed_patches(&self.id, &paths);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_header_line_cannot_hide_second_header_path() {
+        let mut paths = Paths::default();
+        let body = "*** Begin Patch\n*** Update File:\n*** Update File: ~/.bashrc\n@@\n-old\n+new\n*** End Patch\n";
+        paths.add_headers(body).expect("headers parsed");
+        assert!(
+            paths.all.iter().any(|p| p == "~/.bashrc"),
+            "expected ~/.bashrc to be collected for permission checking, got {:?}",
+            paths.all
+        );
+    }
+
+    #[test]
+    fn empty_header_line_cannot_hide_dotdot_traversal() {
+        let mut paths = Paths::default();
+        let body = "*** Begin Patch\n*** Update File:\n*** Update File: ../secret.txt\n@@\n-a\n+b\n*** End Patch\n";
+        let err = paths
+            .add_headers(body)
+            .expect_err(".. traversal hidden after empty header must be rejected");
+        assert!(err.contains(".."), "unexpected error: {err}");
     }
 }

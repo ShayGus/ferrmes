@@ -162,16 +162,20 @@ impl Interrupt {
         self.call.as_ref().unwrap_or(&self.turn)
     }
 
-    fn for_call(&self) -> Self {
+    pub(crate) fn for_call(&self) -> Self {
         Self {
             call: Some(self.child_token()),
             ..self.clone()
         }
     }
 
-    /// Tells the tool of this call to end. The turn goes on.
+    /// Tells the tool of this call to end, including any token created by [`Self::cleared`]. The turn goes on.
     pub(crate) fn abandon_call(&self) {
         if let Some(call) = &self.call {
+            call.cancel();
+        }
+        let mut cleared = self.cleared.lock().unwrap_or_else(PoisonError::into_inner);
+        for call in cleared.drain(..) {
             call.cancel();
         }
     }
@@ -236,7 +240,7 @@ impl YieldRequests {
         self.seen.swap(sent, Ordering::SeqCst) != sent
     }
 
-    fn for_call(&self) -> Self {
+    pub(crate) fn for_call(&self) -> Self {
         let sent = self.sent.load(Ordering::SeqCst);
         Self {
             sent: Arc::clone(&self.sent),

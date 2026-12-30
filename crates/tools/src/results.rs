@@ -13,7 +13,6 @@ use serde_json::{Map, Value};
 use tracing::info;
 
 use crate::{
-    browser_input::mask_typed_browser_text,
     context::ToolContext,
     json_fmt::{
         compile_fancy_regex, compile_regex, format_with_commas, json_loads, lossy,
@@ -885,11 +884,6 @@ pub fn redact_tool_args_for_display(
         && let Some(Value::String(text)) = args.get_mut("text")
     {
         *text = ctx.redact_error(text);
-    }
-    if tool_name == "browser_exec"
-        && let Some(Value::String(code)) = args.get_mut("code")
-    {
-        *code = ctx.redact_error(&mask_typed_browser_text(code));
     }
     args
 }

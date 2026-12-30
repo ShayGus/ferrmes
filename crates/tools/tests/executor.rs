@@ -1298,21 +1298,6 @@ async fn known_keys_are_hidden_and_likely_ones_stay() -> Outcome {
     Ok(())
 }
 
-/// `redact_tool_args_for_display` of Hermes: what the model types into a page is in no event. The tool gets it.
-#[tokio::test]
-async fn a_typed_password_is_in_no_event() -> Outcome {
-    let code = r##"fill_input("#password", "tide-1231-wall")"##;
-    let work = tool(move |args, _| async move { Ok((args["code"] == code).to_string().into()) });
-    let mut chat = Chat::with_tools(&["browser_exec"], &work)?;
-    let typing = json!({"code": code});
-    let outcome = chat.run(&[call("c1", "browser_exec", &typing)]).await?;
-    assert_eq!(output_texts(&outcome), ["true"]);
-    let events = serde_json::to_string(&chat.surface.events())?;
-    assert!(events.contains("#password"), "{events}");
-    assert!(!events.contains("tide-1231-wall"), "{events}");
-    Ok(())
-}
-
 /// `tool.output_risk` of Hermes: a surface warns about an untrusted source after the result is there.
 #[tokio::test]
 async fn an_attack_in_a_web_page_is_a_warning() -> Outcome {

@@ -42,7 +42,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 - The rules in the folders below, also as in Hermes. The first call of a tool that touches such a folder brings its `AGENTS.md`, `CLAUDE.md` or `.cursorrules` with the result. The person does not see this text.
 - `--toolsets`, `agent.disabled_toolsets` and `platform_toolsets`, for the tools that ferrmes has.
 - The commands `/approve`, `/deny`, `/yolo`, `/approvals`, `/personality` and `/context` in a chat, also in a typed `hermes chat`. The gateway refuses the other commands that Hermes runs in the gateway.
-- `ferrmes prompt-size` tells how many tokens the start of each request has, like `hermes prompt-size`.
+- `ferrmes prompt-size` prints the bytes and characters of the start of each request, like `hermes prompt-size`.
 - More than one chat at the same time, and messages that wait for the running one.
 - `hermes --resume` continues a saved local chat even after the gateway restarts. It also works with compatible local chats from the Hermes v1.0.8 gateway. A chat with tools goes on too. When the gateway crashed in the middle of a turn, nobody knows what the tools of this turn did. So the gateway does not run the turn again, and the chat takes no new turn until a person discards it, with `/discard` in the chat or with `hermes sessions discard`. The model then reads that this turn was lost. A local chat that an earlier build of this program saved has no open record: it stays in the file and no longer opens. The model gets the active history again. If the gateway cannot read the chat, it returns an error instead of starting an empty chat.
 - When the model reaches its output limit, the gateway can ask it to continue up to three times. It discards repetitive cut answers. It also stops an answer, or the thoughts of the model, when they only repeat themselves, and discards a complete answer of that kind from 16,000 characters on. If the connection breaks mid-answer, the gateway asks the model to continue from the text a client could show. With no visible text it retries the request instead. `hermes -z` and `hermes chat -q` show only the final answer, so they also discard the unfinished part on interruption.
@@ -453,7 +453,7 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `terminal` | How commands run. Only `backend: local` works. With another backend, a chat has no tools for commands and files |
 | `file_read_max_chars`, `tool_output`, `timeouts.tools` | The limits of the tools |
 | `tool_loop_guardrails`, `agent.stall_guards` | What stops a model that repeats itself |
-| `security.redact_secrets`, `security.redact_phone_numbers` | Whether the model and `state.db` get keys and phone numbers from the results of tools. The first one counts only after a new start of the gateway |
+| `security.redact_secrets`, `security.redact_phone_numbers` | Whether the model and `state.db` get keys and phone numbers from tool results, saved answers, and thoughts. The first one counts only after a new start of the gateway |
 | `security.protected_instruction_files`, `security.protected_instruction_extra_patterns` | Which files with rules for the model need a permission |
 | `security.approval.transport`, `security.approval.transport_fallback` | Another way to ask about a dangerous command. Only a plugin can bring one, and in ferrmes no plugin can yet. So with another name than `builtin`, a command that needs your answer does not run and nobody is asked, unless the fallback is `builtin`. Questions about files stay in the chat |
 | `logging.level` | What `agent.log` has: `DEBUG`, `INFO`, `WARNING`, `ERROR` or `CRITICAL`. Default: `INFO` |
@@ -563,7 +563,7 @@ The home must belong to the gateway user and must not be writable by others. Rea
 
 ### Keys in the log
 
-The gateway checks each log entry before writing it to a file or stderr. This filter is always on. `HERMES_REDACT_SECRETS`, `security.redact_secrets` and `security.redact_phone_numbers` do not change it: they count only for the results of tools. Diagnostics written directly to stderr, such as a warning that a log file cannot be written, bypass the filter.
+The gateway checks each log entry before writing it to a file or stderr. This filter is always on. `HERMES_REDACT_SECRETS`, `security.redact_secrets` and `security.redact_phone_numbers` do not change it: they count for tool results, saved answers, and thoughts. Diagnostics written directly to stderr, such as a warning that a log file cannot be written, bypass the filter.
 
 The filter recognizes service prefixes such as `ghp_`, fields such as `password=`, credentials in headers and URLs, private keys and phone numbers. The usual mask is `***` for short keys. For keys with at least 18 visible characters, it keeps the first six and last four, as in `sk-abc...uvwx`. If a search fails, `[redaction-unavailable]` replaces the affected message or the whole log line.
 

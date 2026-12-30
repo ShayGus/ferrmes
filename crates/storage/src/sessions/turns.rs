@@ -323,7 +323,7 @@ mod tests {
         turns.into_iter().map(parts).collect()
     }
 
-    /// Finding 7 of the check of the joined agent: a turn that a kill ended stops its chat. The steps are those of
+    /// A turn that a kill ended stops its chat. The steps are those of
     /// `tests/gateway/test_authority_unknown_resolution.py` in Hermes.
     #[test]
     fn a_turn_without_an_end_stops_its_chat_until_a_person_discards_it() {
@@ -349,7 +349,7 @@ mod tests {
         assert_eq!(begun.unwrap(), 2);
     }
 
-    /// The same finding: only a turn whose end nobody knows may stop the chat.
+    /// Only a turn whose end nobody knows may stop the chat.
     #[test]
     fn a_turn_that_ended_is_not_lost() {
         let (_home, mut store, chat) = store_with_chat();
@@ -382,7 +382,7 @@ mod tests {
         );
     }
 
-    /// The same finding: the next question must not become a part of the lost one. The rules are those of
+    /// The next question must not become a part of the lost one. The rules are those of
     /// `needs_discard_boundary` in Hermes. An older Hermes wrote no mark.
     #[test]
     fn a_discarded_turn_gets_a_note_only_if_it_is_open() {

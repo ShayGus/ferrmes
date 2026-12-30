@@ -10,7 +10,6 @@ pub mod approval;
 pub mod arg_coercion;
 pub mod arg_validation;
 pub mod batch;
-pub mod browser_input;
 pub mod calls;
 pub mod context;
 pub mod display;
@@ -46,7 +45,6 @@ pub use batch::{
     pruned_arguments_block, replace_native_tool_blocks, should_parallelize_tool_batch,
     sync_native_tool_ids, tool_output_risk, wrap_tool_result_output,
 };
-pub use browser_input::mask_typed_browser_text;
 pub use calls::{
     IncomingToolCall, ToolValidationState, ToolValidationVerdict, VIDEO_READ_TOOL,
     ValidationErrorResult, ValidationLine, accepted_tool_names, arguments_text,

@@ -85,11 +85,14 @@ impl Session {
         let (approvals, route) = (self.approvals(), self.route());
         let (of_file, home) = (route.clone(), self.about.gateway.home.clone());
         let yolo = move |reader: &Reader| reader.yolo(&of_file, &scope_in(&home));
-        let yolo = self.storage.read(yolo).await.unwrap_or_else(|problem| {
-            tracing::warn!(target: "gateway.run", "Could not read /yolo of the chat: {problem}");
-            None
-        });
-        approvals.restore_gateway_yolo(&route, yolo, self.is_yolo_from_start());
+        let (yolo, launch_yolo) = match self.storage.read(yolo).await {
+            Ok(saved) => (saved, self.is_yolo_from_start()),
+            Err(problem) => {
+                tracing::warn!(target: "gateway.run", "Could not read /yolo of the chat: {problem}");
+                (None, false)
+            }
+        };
+        approvals.restore_gateway_yolo(&route, yolo, launch_yolo);
         let generation = self.state().generation;
         let (session, of_chat) = (Arc::clone(self), Arc::clone(&approvals));
         let ask: GatewayNotifyCb =

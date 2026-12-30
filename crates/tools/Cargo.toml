@@ -11,7 +11,6 @@ workspace = true
 
 [dependencies]
 base16ct.workspace = true
-chrono.workspace = true
 # Lookaround regexes matching Hermes v1.0.8 (failure markers, JSON pointer escape checks).
 fancy-regex.workspace = true
 ferrmes-redact.workspace = true
@@ -21,17 +20,11 @@ ferrmes-yaml.workspace = true
 indexmap = { workspace = true, features = ["serde"] }
 percent-encoding.workspace = true
 regex.workspace = true
-# The parser of ruff, as RustPython publishes it. It finds the texts that code for a browser types into a page.
-ruff_python_ast = { package = "rustpython-ruff_python_ast", version = "0.16.10" }
-ruff_python_parser = { package = "rustpython-ruff_python_parser", version = "0.16.10" }
-ruff_text_size = { package = "rustpython-ruff_text_size", version = "0.16.10" }
 rustix = { workspace = true, features = ["fs", "process"] }
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
 sha1.workspace = true
 sha2.workspace = true
-# The parser already uses it. The walk over its tree needs as much stack as the parser.
-stacker = "0.1.24"
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "macros", "rt", "rt-multi-thread", "sync", "time"] }
 tokio-util.workspace = true
