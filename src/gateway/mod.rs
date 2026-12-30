@@ -18,6 +18,7 @@ mod limits;
 mod live_settings;
 mod llm;
 mod loop_guard;
+pub mod media_extract;
 mod network;
 #[cfg(test)]
 mod outages;
@@ -38,6 +39,7 @@ mod session;
 mod settings_reads;
 mod stopping;
 mod storage;
+pub mod stream_consumer;
 mod takeover;
 mod text;
 mod thoughts;

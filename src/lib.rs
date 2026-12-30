@@ -13,7 +13,7 @@ pub mod startup_watchdog;
 use std::error::Error;
 
 pub use cli::{Cli, Ended};
-pub use gateway::{GatewayError, end_gateway};
+pub use gateway::{GatewayError, end_gateway, media_extract, stream_consumer};
 
 /// The text of an error and of all errors that caused it.
 #[must_use]
