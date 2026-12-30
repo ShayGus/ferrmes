@@ -119,7 +119,10 @@ impl Session {
         match verdict.end {
             ToolRoundEnd::Continue => {
                 let calls = self.with_turn(|turn| {
-                    turn.end_round();
+                    // As in Hermes, the text after a round of wrong calls follows without a new paragraph.
+                    if verdict.passed_check {
+                        turn.end_round();
+                    }
                     turn.calls()
                 });
                 if let Some(calls) = calls {
