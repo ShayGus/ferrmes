@@ -32,6 +32,13 @@ A case of `context` gives the real handler a chat:
                 "compression" (the tokens and the part of the window), "totals", and "cache" (how many seconds ago the last
                 request used it, and whether the model server is on this computer)
 
+"page" is what `session.context_breakdown` gives for the same chat, if it has "live" and its file works. A case of "saved" is
+a chat that did not run since the gateway started. It has only the page:
+
+    "prompt"    the system text in the file, or null
+    "tools", "messages", "window"
+    "last_answer"  as above. The mark of its request is in the file
+
 A case of `personality` gives the real handler a home:
 
     "words"     what the person wrote after `/personality`
@@ -272,6 +279,29 @@ def context(case):
     return asyncio.run(Runner()._handle_context_command(event))
 
 
+def page(case):
+    """What the program of a person gets to draw `/context` itself."""
+    from agent.context_breakdown import live_context_breakdown
+    from agent.context_file_sources import context_file_sources_for_agent
+
+    messages = [message for message in transcript(case["messages"]) if message["role"] != "session_meta"]
+    agent = running(case, messages)
+    return live_context_breakdown(agent, messages, replay=None) | {"context_files": context_file_sources_for_agent(agent)}
+
+
+def saved_page(case):
+    from agent.usage_anchor import capture_usage_anchor
+    from gateway.session_tui_reads import _idle_gauge, _stored_breakdown
+
+    messages = transcript(case["messages"])
+    answer = case["last_answer"]
+    details = {"_usage_anchor": capture_usage_anchor(*answer[:2], messages[:answer[2]])} if answer else {}
+    row = SimpleNamespace(system_prompt=case["prompt"], tool_pin={"version": "1", "tools": [tool(*about) for about in case["tools"]]},
+                          model_config=details, prompt_cache_clock=None, model=None)
+    payload = _stored_breakdown(row, messages, {}, tip="chat", store=SimpleNamespace(usage=None), replay=None)
+    return {**payload, **_idle_gauge(payload, case["window"])}
+
+
 def contexts(hermes, path):
     os.environ["TZ"] = "Europe/London"
     time.tzset()
@@ -288,7 +318,9 @@ def contexts(hermes, path):
             mock.patch.object(system_prompt, "build_system_prompt_parts", lambda agent: agent.case["prompt"]), \
             mock.patch.object(context_file_sources, "context_file_sources_for_agent", files), \
             mock.patch.object(registry, "get_tool_to_toolset_map", lambda: toolsets):
-        return SOURCE | {"cases": [{**case, "answer": context(case).split("\n")} for case in data["cases"]]}
+        cases = [{**case, "answer": context(case).split("\n"),
+                  **({"page": page(case)} if case["live"] and case["messages"] is not None else {})} for case in data["cases"]]
+        return SOURCE | {"cases": cases, "saved": [{**case, "page": saved_page(case)} for case in data["saved"]]}
 
 
 def personality(case):

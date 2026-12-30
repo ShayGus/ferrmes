@@ -6,12 +6,13 @@ use std::collections::HashMap;
 
 use ferrmes_types::{Content, Message, Role, StoredMessage};
 use jiff::{SignedDuration, Timestamp, ZonedDateTime};
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::{
     context_files::{
-        ContextBreakdown, ContextFileSource, compute_context_breakdown, percent_of_window,
-        render_context_category_lines, render_context_file_lines,
+        ContextBreakdown, ContextFileSource, FROM_AN_ESTIMATE, compute_context_breakdown,
+        percent_of_window, render_context_category_lines, render_context_file_lines,
     },
     message_tokens::{Thoughts, is_answer, tokens_of_messages},
     prompt_size::compute_toolsets_breakdown,
@@ -29,6 +30,9 @@ const BAR_WIDTH: usize = 24;
 const TABLE_LIMIT: usize = 15;
 /// How long a model server keeps the start of a request after its last use.
 const CACHE_LIFETIME: SignedDuration = SignedDuration::from_secs(30 * 60);
+/// Where the number of the used tokens is from.
+const FROM_THE_SERVER: &str = "provider_usage";
+const FROM_THE_SERVER_AND_AN_ESTIMATE: &str = "provider_usage_plus_estimate";
 
 /// What `/context` tells about a chat.
 #[derive(Clone, Debug)]
@@ -110,6 +114,110 @@ pub struct PromptCache {
     pub is_local: bool,
 }
 
+/// A chat that has no turn in this gateway yet, as the file has it.
+#[derive(Clone, Copy, Debug)]
+pub struct SavedContext<'a> {
+    /// The system text of the last request. `None` before the first one.
+    pub prompt: Option<&'a str>,
+    pub tools: &'a [Value],
+    pub messages: &'a [StoredMessage],
+    /// `None` if the chat does not begin with the messages of its request any more.
+    pub last_answer: Option<CountedAnswer>,
+    /// The tokens that the model can read. Zero if nobody knows it.
+    pub window: u64,
+}
+
+/// What `/context` shows, for a program that draws it itself.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ContextPage<'a> {
+    #[serde(flatten)]
+    usage: ContextBreakdown,
+    prompt_cache: Option<CacheWindow>,
+    /// Hermes knows them only for a chat with a turn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context_files: Option<&'a [ContextFileSource]>,
+}
+
+/// Until when the model server keeps the start of the chat. The times are seconds since 1970.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+struct CacheWindow {
+    guaranteed_until: f64,
+    /// A server on the same computer does not say it.
+    estimated_until: Option<f64>,
+    tier: &'static str,
+    confidence: &'static str,
+    reason: &'static str,
+    refreshed_at: f64,
+    coverage: HashMap<&'static str, f64>,
+    /// Hermes can send requests that only keep the cache. This port sends none, so it also learns nothing about servers.
+    warming_off: bool,
+    learned: Option<&'static str>,
+    tier_pending: bool,
+}
+
+impl ContextPage<'_> {
+    /// The page of a chat with a turn in this gateway.
+    ///
+    /// Hermes: `live_context_breakdown` in `agent/context_breakdown.py`.
+    #[must_use]
+    pub fn of_live<'a>(
+        chat: &ContextChat<'_>,
+        live: &LiveContext<'a>,
+        messages: &[StoredMessage],
+    ) -> ContextPage<'a> {
+        ContextPage {
+            usage: usage(chat, live, &without_notes(messages)),
+            prompt_cache: live.cache.as_ref().map(PromptCache::window),
+            context_files: Some(live.files),
+        }
+    }
+
+    /// The page of a chat that has no turn in this gateway yet.
+    ///
+    /// Hermes: `_stored_breakdown` and `_idle_gauge` in `gateway/session_tui_reads.py`.
+    #[must_use]
+    pub fn of_saved(chat: &SavedContext<'_>) -> Self {
+        let messages = without_notes(chat.messages);
+        let tokens = tokens_of_messages(&messages, Thoughts::All);
+        let mut usage = match chat.prompt.filter(|prompt| !prompt.is_empty()) {
+            Some(prompt) => compute_context_breakdown(
+                prompt,
+                "",
+                "",
+                chat.tools,
+                tokens,
+                whole(chat.window),
+                "",
+            ),
+            None => ContextBreakdown {
+                context_max: whole(chat.window),
+                ..ContextBreakdown::default()
+            },
+        };
+        let counted = chat
+            .last_answer
+            .and_then(|answer| answer.with_newer_messages(&messages, Thoughts::All));
+        if let Some((used, source)) = counted {
+            usage.set_used(used, source);
+        } else if usage.estimated_total == 0 || usage.context_max == 0 {
+            usage.set_used(0, FROM_THE_SERVER);
+        }
+        if usage.context_used == 0 {
+            usage.context_max = 0;
+        }
+        Self {
+            usage,
+            prompt_cache: None,
+            context_files: None,
+        }
+    }
+}
+
+fn without_notes(messages: &[StoredMessage]) -> Vec<StoredMessage> {
+    let of_model = messages.iter().filter(|message| !is_note(message));
+    of_model.cloned().collect()
+}
+
 /// The answer in a chat. `words` is what the person wrote after `/context`.
 #[must_use]
 pub fn context_answer(chat: &ContextChat<'_>, words: &str) -> String {
@@ -169,8 +277,7 @@ pub fn context_answer_in_terminal<'a>(
         return lines.join("\n");
     };
     if let Some(messages) = chat.messages {
-        let of_model = messages.iter().filter(|message| !is_note(message));
-        let messages: Vec<StoredMessage> = of_model.cloned().collect();
+        let messages = without_notes(messages);
         lines.push(String::new());
         lines.extend(breakdown(chat, live, &messages, wants_details(words)));
     } else if let Some(answer) = live.last_answer.filter(|answer| answer.prompt_tokens > 0) {
@@ -297,13 +404,12 @@ impl SessionTotals {
 }
 
 /// What fills the window, by kind.
-fn breakdown(
+fn usage(
     chat: &ContextChat<'_>,
     live: &LiveContext<'_>,
     messages: &[StoredMessage],
-    has_details: bool,
-) -> Vec<String> {
-    let usage = compute_context_breakdown(
+) -> ContextBreakdown {
+    let mut usage = compute_context_breakdown(
         &live.prompt.stable,
         &live.prompt.context,
         &live.prompt.volatile,
@@ -312,9 +418,34 @@ fn breakdown(
         whole(chat.window),
         chat.model,
     );
+    let after_first = live
+        .first_answer
+        .and_then(|answer| answer.with_newer_messages(messages, Thoughts::OfTheLastAnswer));
+    let after_last = || {
+        live.last_answer?
+            .with_newer_messages(messages, Thoughts::All)
+    };
+    let measured = || {
+        let tokens = whole(live.last_answer?.prompt_tokens);
+        (tokens > 0).then_some((tokens, FROM_THE_SERVER))
+    };
+    if let Some((used, source)) = after_first.or_else(after_last).or_else(measured) {
+        usage.set_used(used, source);
+    }
+    usage
+}
+
+/// The text about what fills the window.
+fn breakdown(
+    chat: &ContextChat<'_>,
+    live: &LiveContext<'_>,
+    messages: &[StoredMessage],
+    has_details: bool,
+) -> Vec<String> {
+    let usage = usage(chat, live, messages);
     let mut lines = render_context_category_lines(&usage);
     if usage.context_max > 0 {
-        lines.extend(window_lines(&usage, live, messages));
+        lines.extend(window_lines(&usage));
     }
     lines.extend(live.cache.as_ref().map(|cache| cache.line(&live.now)));
     if !has_details {
@@ -327,35 +458,35 @@ fn breakdown(
     lines
 }
 
-fn window_lines(
-    usage: &ContextBreakdown,
-    live: &LiveContext<'_>,
-    messages: &[StoredMessage],
-) -> [String; 3] {
-    let after_first = live
-        .first_answer
-        .and_then(|answer| answer.with_newer_messages(messages, Thoughts::OfTheLastAnswer));
-    let after_last = || {
-        live.last_answer?
-            .with_newer_messages(messages, Thoughts::All)
+fn window_lines(usage: &ContextBreakdown) -> [String; 3] {
+    let source = match usage.context_source.as_str() {
+        FROM_THE_SERVER => "provider usage",
+        FROM_THE_SERVER_AND_AN_ESTIMATE => "provider usage + estimated new messages",
+        FROM_AN_ESTIMATE => "local estimate",
+        other => other,
     };
-    let measured = || {
-        let tokens = whole(live.last_answer?.prompt_tokens);
-        (tokens > 0).then_some((tokens, "provider usage"))
-    };
-    let (used, source) = after_first
-        .or_else(after_last)
-        .or_else(measured)
-        .unwrap_or((usage.estimated_total, "local estimate"));
-    let used = used.min(usage.context_max);
-    let mark = if source == "provider usage" { "" } else { "~" };
-    let percent = percent_of_window(used, usage.context_max);
-    let [used, max] = [used, usage.context_max].map(|tokens| format_commas(tokens as u64));
+    let mark = if usage.context_estimated { "~" } else { "" };
+    let percent = usage.context_percent;
+    let [used, max] =
+        [usage.context_used, usage.context_max].map(|tokens| format_commas(tokens as u64));
     [
         String::new(),
         format!("Context window: {mark}{used} / {max} tokens ({mark}{percent}%)"),
         format!("Source: {source}; category counts are local estimates."),
     ]
+}
+
+impl ContextBreakdown {
+    fn set_used(&mut self, used: usize, source: &str) {
+        self.context_used = if self.context_max > 0 {
+            used.min(self.context_max)
+        } else {
+            used
+        };
+        self.context_percent = percent_of_window(self.context_used, self.context_max);
+        self.context_estimated = source != FROM_THE_SERVER;
+        source.clone_into(&mut self.context_source);
+    }
 }
 
 impl CountedAnswer {
@@ -380,21 +511,44 @@ impl CountedAnswer {
         };
         let counted = whole(self.prompt_tokens.saturating_add(self.completion_tokens));
         Some(if newer.is_empty() {
-            (counted, "provider usage")
+            (counted, FROM_THE_SERVER)
         } else {
             let estimate = tokens_of_messages(newer, thoughts);
             (
                 counted.saturating_add(estimate),
-                "provider usage + estimated new messages",
+                FROM_THE_SERVER_AND_AN_ESTIMATE,
             )
         })
     }
 }
 
 impl PromptCache {
-    fn line(&self, now: &ZonedDateTime) -> String {
+    fn end(&self) -> Timestamp {
         let end = self.used_at.saturating_add(CACHE_LIFETIME);
-        let end = end.unwrap_or(self.used_at);
+        end.unwrap_or(self.used_at)
+    }
+
+    /// Hermes: `cache_window_payload` in `agent/prompt_cache_clock.py`.
+    fn window(&self) -> CacheWindow {
+        const TIER: &str = "30m";
+        let seconds = |time: Timestamp| time.as_duration().as_secs_f64();
+        let end = seconds(self.end());
+        CacheWindow {
+            guaranteed_until: end,
+            estimated_until: (!self.is_local).then_some(end),
+            tier: TIER,
+            confidence: "declared",
+            reason: "openai_spec_30m",
+            refreshed_at: seconds(self.used_at),
+            coverage: HashMap::from([(TIER, end)]),
+            warming_off: false,
+            learned: None,
+            tier_pending: false,
+        }
+    }
+
+    fn line(&self, now: &ZonedDateTime) -> String {
+        let end = self.end();
         let left = end.duration_since(now.timestamp());
         if left.is_positive() {
             let until = end

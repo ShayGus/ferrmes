@@ -381,7 +381,7 @@ pub(super) fn in_result(added: &[Added], now: Timestamp) -> Vec<Value> {
     added.collect()
 }
 
-fn to_value(json: &Json) -> Value {
+pub(super) fn to_value(json: &Json) -> Value {
     read_json(json.as_str())
 }
 

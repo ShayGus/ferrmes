@@ -417,24 +417,16 @@ impl ChatAgent {
             config_version: None,
         };
         let mut fresh = get_tool_definitions(registry, self.toolsets.request(), &context, None);
-        let pin: Value = pin
-            .and_then(|pin| serde_json::from_str(pin).ok())
-            .unwrap_or_default();
-        // An old Hermes saved only the names.
-        let (pinned, version) = match &pin {
-            Value::Object(pin) => (
-                pin.get("tools").and_then(Value::as_array),
-                pin.get("version"),
-            ),
-            pin => (pin.as_array(), None),
-        };
-        let Some(pinned) = pinned.filter(|pinned| !pinned.is_empty()) else {
+        let Pin {
+            tools: pinned,
+            is_same_program,
+        } = Pin::read(pin);
+        if pinned.is_empty() {
             return (fresh.into(), None);
-        };
-        let is_same_program = version.and_then(Value::as_str) == Some(PIN_VERSION);
+        }
         let allowed = self.toolsets.allowed(registry);
         let mut tools = Vec::with_capacity(fresh.len());
-        for item in pinned {
+        for item in &pinned {
             let Some(name) = item.as_str().or_else(|| name_of(item)) else {
                 continue;
             };
@@ -449,7 +441,7 @@ impl ChatAgent {
             tools.extend(tool.filter(|_| is_kept));
         }
         tools.append(&mut fresh);
-        let new_pin = (!is_same_program || tools != *pinned).then(|| pin_of(&tools));
+        let new_pin = (!is_same_program || tools != pinned).then(|| pin_of(&tools));
         (tools.into(), new_pin)
     }
 
@@ -460,6 +452,38 @@ impl ChatAgent {
 
 /// The program that wrote a pin. The tools of another one can have the same names and other fields.
 const PIN_VERSION: &str = concat!("ferrmes ", env!("CARGO_PKG_VERSION"));
+
+/// The tools of a chat in the file.
+#[derive(Default)]
+struct Pin {
+    /// A tool is only its name if an old Hermes saved it.
+    tools: Vec<Value>,
+    is_same_program: bool,
+}
+
+impl Pin {
+    fn read(text: Option<&str>) -> Self {
+        let pin = text.and_then(|text| serde_json::from_str(text).ok());
+        match pin.unwrap_or_default() {
+            Value::Object(mut pin) => {
+                let version = pin.get("version").and_then(Value::as_str);
+                let is_same_program = version == Some(PIN_VERSION);
+                match pin.remove("tools") {
+                    Some(Value::Array(tools)) => Self {
+                        tools,
+                        is_same_program,
+                    },
+                    _ => Self::default(),
+                }
+            }
+            Value::Array(tools) => Self {
+                tools,
+                is_same_program: false,
+            },
+            _ => Self::default(),
+        }
+    }
+}
 
 fn pin_of(tools: &[Value]) -> String {
     json!({"version": PIN_VERSION, "tools": tools}).to_string()

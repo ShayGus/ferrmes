@@ -543,7 +543,18 @@ impl Cleaner {
     fn clean(&mut self, name: &str, value: Value) -> Value {
         match value {
             Value::Number(_) if TIMES.contains(&name) => "<time>".into(),
-            Value::Object(values) => {
+            Value::Object(mut values) => {
+                // These lines tell about the computer, and `session.context_breakdown` counts them.
+                let is_of_computer = ["system_prompt", "rules"].map(Value::from);
+                let is_counted = |id: &Value| is_of_computer.contains(id);
+                if values.get("id").is_some_and(is_counted) {
+                    values.insert("tokens".to_owned(), "<count>".into());
+                }
+                if let Some(total) = values.get_mut("estimated_total")
+                    && *total != 0
+                {
+                    *total = "<count>".into();
+                }
                 let mut values: Vec<_> = values.into_iter().collect();
                 values.sort_by(|(one, _), (other, _)| one.cmp(other));
                 let values = values.into_iter().map(|(name, value)| {

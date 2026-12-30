@@ -179,5 +179,22 @@
      {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf c\"}"]]},
      {"text": "ESCALATE", "side": true},
      {"text": "Done."}],
-   "do": [{"ask": "Remove them"}, {"wait_for": "approval.request"}, {"respond": {"choice": "once"}}, {"wait_for": "approval.request"}, {"respond": {"choice": "deny"}}, {"until_done": true}, {"result": true}]}
+   "do": [{"ask": "Remove them"}, {"wait_for": "approval.request"}, {"respond": {"choice": "once"}}, {"wait_for": "approval.request"}, {"respond": {"choice": "deny"}}, {"until_done": true}, {"result": true}]},
+  {"name": "yolo and the context for a program with a page of its own",
+   "config": {"approvals": {"mode": "manual"}},
+   "files": {"work/AGENTS.md": "Use short names.\n", "work/a/x": "1", "work/b/x": "1"},
+   "replies": [
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf a\"}"]]},
+     {"text": "It is gone."},
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf b\"}"]]},
+     {"text": "You do not want it."}],
+   "do": [{"call": ["config.get", {"session_id": "CHAT", "key": "yolo"}]}, {"call": ["session.context_breakdown", {"session_id": "CHAT"}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": "1"}]}, {"call": ["config.get", {"session_id": "CHAT", "key": "yolo", "profile": null}]}, {"ask": "Remove a"}, {"until_done": true}, {"call": ["session.context_breakdown", {"session_id": "CHAT", "profile": "default"}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo"}]}, {"ask": "Remove b"}, {"wait_for": "approval.request"}, {"respond": {"choice": "deny"}}, {"until_done": true}, {"slash": "yolo"}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": null}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": " ON "}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": false}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": 1}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": 1.0}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": "maybe"}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": ""}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": ["1"]}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": "0", "more": 1}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": "0", "profile": "other"}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": "0", "profile": 5}]}, {"call": ["config.set", {"session_id": "local-1", "key": "yolo", "value": "0"}]}, {"call": ["config.set", {"key": "yolo", "value": "0"}]}, {"call": ["config.set", {"session_id": 5, "key": "yolo", "value": "0"}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "model", "value": "other"}]}, {"call": ["config.set", {"session_id": "CHAT", "key": 5}]}, {"call": ["config.set", {"session_id": "CHAT"}]}, {"call": ["config.get", {"session_id": "CHAT", "key": "yolo", "value": "0"}]}, {"call": ["config.get", {"session_id": "CHAT", "key": "yolo", "cwd": "/"}]}, {"call": ["config.get", {"session_id": "local-1", "key": "yolo"}]}, {"call": ["config.get", {"key": "yolo"}]}, {"call": ["config.get", {"session_id": "CHAT"}]}, {"call": ["config.get", {"session_id": "CHAT", "key": "yolo"}]}, {"call": ["session.context_breakdown", {"session_id": "CHAT", "more": 1}]}, {"call": ["session.context_breakdown", {"session_id": "CHAT", "profile": "other"}]}, {"call": ["session.context_breakdown", {"session_id": "local-1"}]}, {"call": ["session.context_breakdown", {"session_id": 5}]}, {"call": ["session.context_breakdown", {}]}]},
+  {"name": "yolo and the context for a program with a page of its own after a restart",
+   "config": {"approvals": {"mode": "manual"}},
+   "files": {"work/AGENTS.md": "Use short names.\n", "work/a/x": "1"},
+   "replies": [
+     {"text": "Hello."},
+     {"text": null, "calls": [["terminal", "{\"command\": \"rm -rf a\"}"]]},
+     {"text": "It is gone."}],
+   "do": [{"call": ["config.set", {"session_id": "CHAT", "key": "yolo", "value": "1"}]}, {"ask": "Hello"}, {"until_done": true}, {"restart": "INT"}, {"call": ["session.context_breakdown", {"session_id": "CHAT"}]}, {"call": ["config.get", {"session_id": "CHAT", "key": "yolo"}]}, {"ask": "Remove a"}, {"until_done": true}, {"call": ["session.context_breakdown", {"session_id": "CHAT"}]}, {"call": ["config.set", {"session_id": "CHAT", "key": "yolo"}]}, {"restart": "INT"}, {"call": ["config.get", {"session_id": "CHAT", "key": "yolo"}]}, {"call": ["session.context_breakdown", {"session_id": "CHAT"}]}]}
 ]

@@ -3,6 +3,7 @@
 
 use std::{sync::Arc, time::Duration};
 
+use ferrmes_prompt::CountedAnswer;
 use ferrmes_storage::{LocalChat, Reader, Store};
 use ferrmes_tools::json_fmt::{compact_ascii_json, sorted_ascii_json};
 use ferrmes_types::{Json, JsonObject, SessionId as SavedId, Timestamp};
@@ -314,6 +315,29 @@ fn anchor(usage: TokenUsage, messages: &[Message]) -> Value {
     })
 }
 
+/// The last answer that the model server counted. `None` if `messages` do not begin with those of its request.
+///
+/// Hermes: `anchored_reading` in `agent/usage_anchor.py`.
+pub(super) fn counted_answer(anchor: &Value, messages: &[Message]) -> Option<CountedAnswer> {
+    let number = |name| anchor.get(name).and_then(Value::as_u64);
+    let count = usize::try_from(number("base_count")?).ok()?;
+    let usage = TokenUsage {
+        prompt_tokens: number("prompt_tokens")?,
+        completion_tokens: number("completion_tokens").unwrap_or_default(),
+        ..TokenUsage::default()
+    };
+    let now = self::anchor(usage, messages.get(..count)?);
+    let is_same = |name| anchor.get(name) == now.get(name);
+    ["base_last_role", "base_last_fp", "base_prefix_fp"]
+        .into_iter()
+        .all(is_same)
+        .then_some(CountedAnswer {
+            prompt_tokens: usage.prompt_tokens,
+            completion_tokens: usage.completion_tokens,
+            messages: count,
+        })
+}
+
 /// Hermes: `message_fingerprint` in `agent/usage_anchor.py`.
 fn mark(message: &Message) -> String {
     let mut fields = Map::from_iter([("role".to_owned(), Value::from(role(message)))]);
@@ -347,4 +371,38 @@ fn role(message: &Message) -> &'static str {
 
 fn sha256(text: &str) -> String {
     base16ct::lower::encode_string(&Sha256::digest(text.as_bytes()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Hermes: `TestAnchorInvalidation` in `tests/agent/test_usage_anchor.py`. The number of
+    /// the model server says nothing about a chat with other messages.
+    #[test]
+    fn only_the_counted_messages_have_a_number() {
+        let chat = |texts: &[&str]| -> Vec<Message> {
+            texts
+                .iter()
+                .map(|text| Message::asked(text, None))
+                .collect()
+        };
+        let usage = TokenUsage {
+            prompt_tokens: 4120,
+            completion_tokens: 60,
+            ..TokenUsage::default()
+        };
+        let saved = anchor(usage, &chat(&["Hello", "Again"]));
+        let found = |texts: &[&str]| counted_answer(&saved, &chat(texts));
+        let counted = CountedAnswer {
+            prompt_tokens: 4120,
+            completion_tokens: 60,
+            messages: 2,
+        };
+        assert_eq!(found(&["Hello", "Again"]), Some(counted));
+        assert_eq!(found(&["Hello", "Again", "More"]), Some(counted));
+        assert_eq!(found(&["Hello"]), None);
+        assert_eq!(found(&["Hello", "Other"]), None);
+        assert_eq!(found(&["A summary", "Again"]), None);
+    }
 }

@@ -1466,6 +1466,8 @@ pub fn render_context_file_lines(sources: &[ContextFileSource]) -> Vec<String> {
 const GRID_COLUMNS: usize = 20;
 const GRID_ROWS: usize = 5;
 const FREE_GLYPH: &str = "·";
+/// The number of the used tokens is only a guess of this program.
+pub(crate) const FROM_AN_ESTIMATE: &str = "local_estimate";
 
 /// Category row in a `/context` breakdown (`agent/context_breakdown.py`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -1477,7 +1479,7 @@ pub struct ContextCategory {
 }
 
 /// Live or stored `/context` usage payload (`agent/context_breakdown.py`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ContextBreakdown {
     pub categories: Vec<ContextCategory>,
     pub estimated_total: usize,
@@ -1513,6 +1515,16 @@ fn tool_schema_name(tool: &serde_json::Value) -> &str {
         .and_then(serde_json::Value::as_str)
         .or_else(|| tool.get("name").and_then(serde_json::Value::as_str))
         .unwrap_or("")
+}
+
+/// The list of the skills in a system text, or an empty text (`_skills_block`).
+fn skills_block(text: &str) -> &str {
+    const END: &str = "</available_skills>";
+    let Some(start) = text.find("<available_skills>") else {
+        return "";
+    };
+    let block = &text[start..];
+    block.find(END).map_or("", |end| &block[..end + END.len()])
 }
 
 /// Compute a `/context` category breakdown from the three assembled prompt tiers, tool schemas,
@@ -1551,7 +1563,13 @@ pub fn compute_context_breakdown(
         }
     };
 
-    let system_prompt_text = [stable.trim(), volatile.trim()]
+    let skills = skills_block(stable);
+    let without_skills = if skills.is_empty() {
+        stable.to_owned()
+    } else {
+        stable.replace(skills, "")
+    };
+    let system_prompt_text = [without_skills.trim(), volatile.trim()]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
@@ -1561,7 +1579,7 @@ pub fn compute_context_breakdown(
     tokens_by_id.insert("system_prompt", estimate_tokens_rough(&system_prompt_text));
     tokens_by_id.insert("tool_definitions", json_tokens(&builtin_tools));
     tokens_by_id.insert("rules", estimate_tokens_rough(context));
-    tokens_by_id.insert("skills", 0);
+    tokens_by_id.insert("skills", estimate_tokens_rough(skills));
     tokens_by_id.insert("mcp", json_tokens(&mcp_tools));
     tokens_by_id.insert("subagent_definitions", json_tokens(&subagent_tools));
     tokens_by_id.insert("memory", 0);
@@ -1606,7 +1624,7 @@ pub fn compute_context_breakdown(
         context_max,
         context_used,
         context_percent,
-        context_source: "local_estimate".to_owned(),
+        context_source: FROM_AN_ESTIMATE.to_owned(),
         context_estimated: true,
         model: model.to_owned(),
     }

@@ -71,6 +71,7 @@ mod questions;
 mod row;
 mod tools;
 
+pub(super) use commands::YoloChange;
 pub(super) use questions::{TakesQuestions, warn_unsaved};
 pub(super) use row::finish_old_closes;
 

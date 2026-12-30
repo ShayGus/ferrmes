@@ -212,7 +212,55 @@
     "Context files",
     "✓ AGENTS.md ~        5 tokens",
     "✓ SOUL.md   ~      167 tokens"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 111,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "a turn with tools",
@@ -363,7 +411,68 @@
     "Context files",
     "✓ AGENTS.md ~        5 tokens",
     "✓ SOUL.md   ~      167 tokens"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 228
+     }
+    ],
+    "estimated_total": 396,
+    "context_max": 200000,
+    "context_percent": 2,
+    "context_used": 4261,
+    "context_source": "provider_usage_plus_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782908945.0,
+     "estimated_until": 1782908945.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782907145.0,
+     "coverage": {
+      "30m": 1782908945.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "the second question of a turn without a new answer",
@@ -519,7 +628,68 @@
     "Context files",
     "✓ AGENTS.md ~        5 tokens",
     "✓ SOUL.md   ~      167 tokens"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 250
+     }
+    ],
+    "estimated_total": 418,
+    "context_max": 131072,
+    "context_percent": 3,
+    "context_used": 4283,
+    "context_source": "provider_usage_plus_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782905400.0,
+     "estimated_until": 1782905400.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782903600.0,
+     "coverage": {
+      "30m": 1782905400.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "old thoughts count only after the last answer",
@@ -676,7 +846,55 @@
     "Context files",
     "✓ AGENTS.md ~        5 tokens",
     "✓ SOUL.md   ~      167 tokens"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 287
+     }
+    ],
+    "estimated_total": 455,
+    "context_max": 200000,
+    "context_percent": 2,
+    "context_used": 3216,
+    "context_source": "provider_usage_plus_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "a picture, and a text that only the model got",
@@ -793,7 +1011,57 @@
     "Prompt cache: expired 1h 2m ago (30m, declared); the next message re-processes the full prompt.",
     "",
     "Use /context all for per-skill and per-toolset costs."
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 1598
+     }
+    ],
+    "estimated_total": 1766,
+    "context_max": 256000,
+    "context_percent": 99,
+    "context_used": 254027,
+    "context_source": "provider_usage_plus_estimate",
+    "context_estimated": true,
+    "model": "gemini-4",
+    "prompt_cache": {
+     "guaranteed_until": 1782903475.0,
+     "estimated_until": 1782903475.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782901675.0,
+     "coverage": {
+      "30m": 1782903475.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": []
+   }
   },
   {
    "name": "a server that counts no tokens",
@@ -874,7 +1142,55 @@
     "",
     "Estimated context: ~53 tokens across 2 messages",
     "_(Full compression and throughput stats available after the first agent response)_"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 221,
+    "context_source": "local_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "nobody knows the window",
@@ -955,7 +1271,55 @@
     "",
     "Estimated context: ~53 tokens across 2 messages",
     "_(Full compression and throughput stats available after the first agent response)_"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 0,
+    "context_percent": 0,
+    "context_used": 111,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "no model",
@@ -1066,7 +1430,55 @@
     "Context files",
     "○ AGENTS.md ~        0 tokens  (not loaded — empty file)",
     "○ CLAUDE.md ~    1,234 tokens  (not loaded — higher-priority context type wins)"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 200000,
+    "context_percent": 4,
+    "context_used": 7000,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 0,
+      "status": "empty"
+     },
+     {
+      "label": "CLAUDE.md",
+      "est_tokens": 1234,
+      "status": "shadowed"
+     }
+    ]
+   }
   },
   {
    "name": "a running chat that nobody can read",
@@ -1355,7 +1767,80 @@
     "Context files",
     "✓ AGENTS.md ~        5 tokens",
     "✓ SOUL.md   ~      167 tokens"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 555
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-mcp)",
+      "id": "mcp",
+      "label": "MCP",
+      "tokens": 34
+     },
+     {
+      "color": "var(--context-usage-subagents)",
+      "id": "subagent_definitions",
+      "label": "Subagent definitions",
+      "tokens": 39
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 730,
+    "context_max": 32768,
+    "context_percent": 95,
+    "context_used": 31230,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782901800.0,
+     "estimated_until": null,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782900000.0,
+     "coverage": {
+      "30m": 1782901800.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "a cache on this computer",
@@ -1438,7 +1923,51 @@
     "Prompt cache: warm until 13:30 (30m left; 30m, declared).",
     "",
     "Use /context all for per-skill and per-toolset costs."
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 102,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 111,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782909000.0,
+     "estimated_until": null,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782907200.0,
+     "coverage": {
+      "30m": 1782909000.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": []
+   }
   },
   {
    "name": "no tools",
@@ -1534,7 +2063,62 @@
     "Context files",
     "✓ AGENTS.md ~        5 tokens",
     "✓ SOUL.md   ~      167 tokens"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 102,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 111,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782907201.0,
+     "estimated_until": 1782907201.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782905401.0,
+     "coverage": {
+      "30m": 1782907201.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "more than the window",
@@ -1649,7 +2233,68 @@
     "Context files",
     "✓ AGENTS.md ~        5 tokens",
     "✓ SOUL.md   ~      167 tokens"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 4096,
+    "context_percent": 100,
+    "context_used": 4096,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782907141.0,
+     "estimated_until": 1782907141.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782905341.0,
+     "coverage": {
+      "30m": 1782907141.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "some messages are gone",
@@ -1758,7 +2403,68 @@
     "Context files",
     "✓ AGENTS.md ~        5 tokens",
     "✓ SOUL.md   ~      167 tokens"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 29
+     }
+    ],
+    "estimated_total": 197,
+    "context_max": 200000,
+    "context_percent": 2,
+    "context_used": 4300,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782908400.0,
+     "estimated_until": 1782908400.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782906600.0,
+     "coverage": {
+      "30m": 1782908400.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "a chat from Codex",
@@ -1921,7 +2627,55 @@
     "Context files",
     "✓ AGENTS.md ~        5 tokens",
     "✓ SOUL.md   ~      167 tokens"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 1123
+     }
+    ],
+    "estimated_total": 1291,
+    "context_max": 200000,
+    "context_percent": 1,
+    "context_used": 1480,
+    "context_source": "provider_usage_plus_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "other languages, and what a group said",
@@ -2049,7 +2803,55 @@
     "Context files",
     "✓ AGENTS.md ~        5 tokens",
     "✓ SOUL.md   ~      167 tokens"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 172
+     }
+    ],
+    "estimated_total": 340,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 747,
+    "context_source": "provider_usage_plus_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "a note of the program before the first question",
@@ -2164,7 +2966,55 @@
     "Context files",
     "✓ AGENTS.md ~        5 tokens",
     "✓ SOUL.md   ~      167 tokens"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 111,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "the full screen: a new chat",
@@ -2287,7 +3137,55 @@
     "Source: provider usage; category counts are local estimates.",
     "",
     "Use /context all for per-skill and per-toolset costs."
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 111,
+    "context_source": "provider_usage",
+    "context_estimated": false,
+    "model": "grok-5",
+    "prompt_cache": null,
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "the full screen: all",
@@ -2390,7 +3288,68 @@
     "Toolsets by schema cost (largest first)",
     "  file                       2 tools ~      75 tokens",
     "  terminal                   1 tools ~      43 tokens"
-   ]
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 36
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-rules)",
+      "id": "rules",
+      "label": "Rules",
+      "tokens": 13
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 221,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 221,
+    "context_source": "local_estimate",
+    "context_estimated": true,
+    "model": "grok-5",
+    "prompt_cache": {
+     "guaranteed_until": 1782907800.0,
+     "estimated_until": 1782907800.0,
+     "tier": "30m",
+     "confidence": "declared",
+     "reason": "openai_spec_30m",
+     "refreshed_at": 1782906000.0,
+     "coverage": {
+      "30m": 1782907800.0
+     },
+     "warming_off": false,
+     "learned": null,
+     "tier_pending": false
+    },
+    "context_files": [
+     {
+      "label": "AGENTS.md",
+      "est_tokens": 5,
+      "status": "loaded"
+     },
+     {
+      "label": "SOUL.md",
+      "est_tokens": 167,
+      "status": "loaded"
+     }
+    ]
+   }
   },
   {
    "name": "the full screen: a saved chat",
@@ -2623,6 +3582,425 @@
     "Model: grok-5",
     "Provider: auto"
    ]
+  }
+ ],
+ "saved": [
+  {
+   "name": "a chat without a request",
+   "prompt": null,
+   "tools": [],
+   "messages": [],
+   "window": 200000,
+   "last_answer": null,
+   "page": {
+    "categories": [],
+    "estimated_total": 0,
+    "context_max": 0,
+    "context_percent": 0,
+    "context_used": 0,
+    "context_estimated": false,
+    "context_source": "provider_usage",
+    "model": "",
+    "prompt_cache": null
+   }
+  },
+  {
+   "name": "a chat that ended with an answer",
+   "prompt": "You are Hermes, a helpful assistant.\n\n## Skills\n<available_skills>\n  notes: How to write a note.\n</available_skills>\n\nConversation started: Wednesday, July 01, 2026",
+   "tools": [
+    [
+     "read_file",
+     "file",
+     "Read a text file with line numbers."
+    ],
+    [
+     "write_file",
+     "file",
+     "Write content to a file, and make its folders."
+    ],
+    [
+     "terminal",
+     "terminal",
+     "Run a command in a shell. The files stay between two commands."
+    ]
+   ],
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "window": 200000,
+   "last_answer": [
+    4120,
+    60,
+    1
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 24
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-skills)",
+      "id": "skills",
+      "label": "Skills",
+      "tokens": 17
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 213,
+    "context_max": 200000,
+    "context_percent": 2,
+    "context_used": 4180,
+    "context_estimated": false,
+    "context_source": "provider_usage",
+    "model": "",
+    "prompt_cache": null
+   }
+  },
+  {
+   "name": "messages after the last counted answer",
+   "prompt": "You are Hermes, a helpful assistant.\n\n## Skills\n<available_skills>\n  notes: How to write a note.\n</available_skills>\n\nConversation started: Wednesday, July 01, 2026",
+   "tools": [
+    [
+     "read_file",
+     "file",
+     "Read a text file with line numbers."
+    ],
+    [
+     "write_file",
+     "file",
+     "Write content to a file, and make its folders."
+    ],
+    [
+     "terminal",
+     "terminal",
+     "Run a command in a shell. The files stay between two commands."
+    ]
+   ],
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    },
+    {
+     "role": "user",
+     "content": "What does the file main.rs do?",
+     "platform_message_id": "a1"
+    },
+    {
+     "role": "assistant",
+     "content": null,
+     "tool_calls": [
+      {
+       "id": "call_1",
+       "type": "function",
+       "function": {
+        "name": "read_file",
+        "arguments": "{\"path\": \"main.rs\"}"
+       }
+      }
+     ],
+     "finish_reason": "tool_calls",
+     "reasoning": "I have to read the file first.",
+     "reasoning_content": "I have to read the file first."
+    },
+    {
+     "role": "tool",
+     "content": "1|fn main() {\n2|    println!(\"It's \\\"done\\\"\");\n3|}",
+     "tool_call_id": "call_1",
+     "tool_name": "read_file"
+    },
+    {
+     "role": "assistant",
+     "content": "It prints one line.",
+     "finish_reason": "stop",
+     "reasoning": "Only one line, so the answer is short."
+    }
+   ],
+   "window": 4000,
+   "last_answer": [
+    4120,
+    60,
+    3
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 24
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-skills)",
+      "id": "skills",
+      "label": "Skills",
+      "tokens": 17
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 228
+     }
+    ],
+    "estimated_total": 388,
+    "context_max": 4000,
+    "context_percent": 100,
+    "context_used": 4000,
+    "context_estimated": true,
+    "context_source": "provider_usage_plus_estimate",
+    "model": "",
+    "prompt_cache": null
+   }
+  },
+  {
+   "name": "a server that counts nothing",
+   "prompt": "You are Hermes.",
+   "tools": [
+    [
+     "read_file",
+     "file",
+     "Read a text file with line numbers."
+    ],
+    [
+     "write_file",
+     "file",
+     "Write content to a file, and make its folders."
+    ],
+    [
+     "terminal",
+     "terminal",
+     "Run a command in a shell. The files stay between two commands."
+    ]
+   ],
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "window": 200000,
+   "last_answer": null,
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 4
+     },
+     {
+      "color": "var(--context-usage-tools)",
+      "id": "tool_definitions",
+      "label": "Tool definitions",
+      "tokens": 119
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 176,
+    "context_max": 200000,
+    "context_percent": 0,
+    "context_used": 176,
+    "context_estimated": true,
+    "context_source": "local_estimate",
+    "model": "",
+    "prompt_cache": null
+   }
+  },
+  {
+   "name": "a model that nobody knows",
+   "prompt": "You are Hermes.",
+   "tools": [],
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    },
+    {
+     "role": "user",
+     "content": "What does the file main.rs do?",
+     "platform_message_id": "a1"
+    },
+    {
+     "role": "assistant",
+     "content": null,
+     "tool_calls": [
+      {
+       "id": "call_1",
+       "type": "function",
+       "function": {
+        "name": "read_file",
+        "arguments": "{\"path\": \"main.rs\"}"
+       }
+      }
+     ],
+     "finish_reason": "tool_calls",
+     "reasoning": "I have to read the file first.",
+     "reasoning_content": "I have to read the file first."
+    },
+    {
+     "role": "tool",
+     "content": "1|fn main() {\n2|    println!(\"It's \\\"done\\\"\");\n3|}",
+     "tool_call_id": "call_1",
+     "tool_name": "read_file"
+    },
+    {
+     "role": "assistant",
+     "content": "It prints one line.",
+     "finish_reason": "stop",
+     "reasoning": "Only one line, so the answer is short."
+    }
+   ],
+   "window": 0,
+   "last_answer": [
+    4120,
+    60,
+    3
+   ],
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 4
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 228
+     }
+    ],
+    "estimated_total": 232,
+    "context_max": 0,
+    "context_percent": 0,
+    "context_used": 4261,
+    "context_estimated": true,
+    "context_source": "provider_usage_plus_estimate",
+    "model": "",
+    "prompt_cache": null
+   }
+  },
+  {
+   "name": "a model that nobody knows and a server that counts nothing",
+   "prompt": "You are Hermes.",
+   "tools": [],
+   "messages": [
+    {
+     "role": "user",
+     "content": "Hello",
+     "platform_message_id": "5b0f8a52-0c51-4a3c-9a5e-0d3c1f7be111",
+     "display_metadata": {
+      "submission_id": "2"
+     },
+     "message_uid": "9d1c"
+    },
+    {
+     "role": "assistant",
+     "content": "Hi there.",
+     "finish_reason": "stop",
+     "message_uid": "9d1d"
+    }
+   ],
+   "window": 0,
+   "last_answer": null,
+   "page": {
+    "categories": [
+     {
+      "color": "var(--context-usage-system)",
+      "id": "system_prompt",
+      "label": "System prompt",
+      "tokens": 4
+     },
+     {
+      "color": "var(--context-usage-conversation)",
+      "id": "conversation",
+      "label": "Conversation",
+      "tokens": 53
+     }
+    ],
+    "estimated_total": 57,
+    "context_max": 0,
+    "context_percent": 0,
+    "context_used": 0,
+    "context_estimated": false,
+    "context_source": "provider_usage",
+    "model": "",
+    "prompt_cache": null
+   }
   }
  ]
 }

@@ -8,18 +8,21 @@ use std::sync::Arc;
 use ferrmes_approval::{
     AnswerPolicy, Answerer, SlashAccessPolicy,
     commands::{approvals, approve, deny, yolo},
+    toggle_session_yolo,
 };
-use ferrmes_prompt::personality_answer;
+use ferrmes_prompt::{ContextPage, SavedContext, personality_answer};
 use ferrmes_storage::StoreError;
-use ferrmes_types::StoredMessage;
-use serde_json::{json, value::to_raw_value};
+use ferrmes_types::{ModelConfig, StoredMessage, Timestamp};
+use serde_json::{Value, json, value::to_raw_value};
 use tokio::{runtime::Handle, task::spawn_blocking};
 
-use super::Session;
+use super::{Session, row::counted_answer};
 use crate::gateway::{
     agent::{ForContext, choices, permissions},
+    config::Route,
     plugins::live_settings,
     rpc::{Answer, Refusal},
+    saved::{Past, to_value},
 };
 
 /// What a person can use in place of a command that this chat cannot run. A name can have the first word after it.
@@ -118,6 +121,27 @@ impl Command {
     }
 }
 
+/// What a program does with `/yolo`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::gateway) enum YoloChange {
+    Switch,
+    To(bool),
+}
+
+/// The size of the window that Hermes found out in the last turn, if the chat still has the same model server.
+///
+/// Hermes: `_saved_window` in `gateway/session_tui_reads.py`.
+fn known_window(last_turn: &Value, route: &Route) -> Option<u64> {
+    let text = |name| last_turn.get(name).and_then(Value::as_str);
+    let address = |address: &str| address.trim_end_matches('/').to_owned();
+    let is_same = text("model") == Some(&route.model)
+        && text("base_url").map(address) == Some(address(&route.base_url));
+    last_turn
+        .get("context_length")
+        .filter(|_| is_same)
+        .and_then(Value::as_u64)
+}
+
 impl Session {
     /// Runs a command such as `/yolo`. `line` is what the person wrote.
     pub(in crate::gateway) async fn run_command(
@@ -173,20 +197,8 @@ impl Session {
             Command::Approve => approve(&state, &route, &owner, args),
             Command::Deny => deny(&state, &route, &owner, args),
             Command::Yolo => {
-                let runtime = Handle::current();
-                let of_chat = route.clone();
-                let saved = self.storage.read(move |reader| reader.yolo(&of_chat));
-                let is_on = runtime.block_on(saved)? == Some(true);
-                let of_chat = route.clone();
-                let save = |is_on| {
-                    let saved = self
-                        .storage
-                        .write(move |store| store.set_yolo(&of_chat, Some(is_on)));
-                    runtime
-                        .block_on(saved)
-                        .map_err(|problem| problem.to_string())
-                };
-                yolo(&state, &route, &owner, is_on, save)
+                let is_on = self.saved_yolo()? == Some(true);
+                yolo(&state, &route, &owner, is_on, |is_on| self.save_yolo(is_on))
             }
             Command::Approvals => approvals(
                 &owner,
@@ -202,6 +214,117 @@ impl Session {
             }
             Command::Context => self.context(args),
         })
+    }
+
+    /// It waits for the file.
+    fn saved_yolo(&self) -> Result<Option<bool>, Refusal> {
+        let route = self.route();
+        let saved = self.storage.read(move |reader| reader.yolo(&route));
+        Ok(Handle::current().block_on(saved)?)
+    }
+
+    /// It waits for the file.
+    fn save_yolo(&self, is_on: bool) -> Result<(), String> {
+        let route = self.route();
+        let saved = self
+            .storage
+            .write(move |store| store.set_yolo(&route, Some(is_on)));
+        Handle::current()
+            .block_on(saved)
+            .map_err(|problem| problem.to_string())
+    }
+
+    /// `/yolo` for a program that has a switch of its own for it. It answers with the value that counts then.
+    ///
+    /// Hermes: `yolo_config` in `gateway/session_busy_controls.py`.
+    pub(in crate::gateway) async fn yolo_setting(
+        self: &Arc<Self>,
+        change: Option<YoloChange>,
+    ) -> Answer {
+        let session = Arc::clone(self);
+        let is_on = spawn_blocking(move || {
+            let (state, route) = (session.approvals(), session.route());
+            let saved = session.saved_yolo()?;
+            state.restore_gateway_yolo(&route, saved, false);
+            let is_saved = saved == Some(true);
+            let wanted = match change {
+                None => return Ok(is_saved || state.is_session_yolo_enabled(&route)),
+                Some(YoloChange::Switch) => None,
+                Some(YoloChange::To(wanted)) => Some(wanted),
+            };
+            let save = |is_on| session.save_yolo(is_on);
+            Ok::<_, Refusal>(toggle_session_yolo(
+                &state,
+                &route,
+                wanted,
+                is_saved,
+                Some(save),
+            ))
+        });
+        let is_on = is_on.await.map_err(|_| Refusal::Unavailable)??;
+        let value = if is_on { "1" } else { "0" };
+        Ok(to_raw_value(
+            &json!({"key": "yolo", "value": value, "scope": "session"}),
+        )?)
+    }
+
+    /// The numbers of `/context` for a program that draws them itself.
+    ///
+    /// Hermes: `context_breakdown` in `gateway/session_tui_reads.py`.
+    pub(in crate::gateway) async fn context_page(self: &Arc<Self>) -> Answer {
+        let session = Arc::clone(self);
+        let page = spawn_blocking(move || session.read_context_page());
+        page.await.map_err(|_| Refusal::Unavailable)?
+    }
+
+    /// It waits for files.
+    fn read_context_page(&self) -> Answer {
+        let (part, usage) = {
+            let state = self.state();
+            (state.part.clone(), state.usage.context())
+        };
+        let id = part.id.clone();
+        let saved = self.storage.read(move |reader| {
+            let messages = reader.active_messages(&id)?;
+            let messages = messages.ok_or_else(|| StoreError::NoSession(id.clone()))?;
+            Ok((messages, reader.session(&id)?, reader.tool_pin(&id)?))
+        });
+        let (messages, chat, pin) = Handle::current().block_on(saved)?;
+        let agent = self.about.agent.as_deref();
+        let route = self.about.route.as_ref().ok();
+        let live = ForContext {
+            agent,
+            part,
+            route,
+            messages: Some(&messages),
+            usage,
+        };
+        if let Some(page) = live.page() {
+            return page;
+        }
+        let details = |name| match &chat.as_ref()?.model_config {
+            ModelConfig::Known(details) => details.get(name).map(to_value),
+            ModelConfig::Damaged => None,
+        };
+        let last_answer = details("_usage_anchor").and_then(|anchor| {
+            let before = Past::new(messages.clone(), Timestamp::now());
+            counted_answer(&anchor, &before.messages)
+        });
+        let window = route.and_then(|route| {
+            let of_last_turn = || known_window(&details("_context_route")?, route);
+            route.context_length.or_else(of_last_turn)
+        });
+        let tools = agent.zip(pin).map(|(agent, pin)| agent.saved_tools(&pin));
+        let page = ContextPage::of_saved(&SavedContext {
+            prompt: chat
+                .as_ref()
+                .and_then(|chat| chat.details.system_prompt.as_deref()),
+            tools: &tools.unwrap_or_default(),
+            messages: &messages,
+            last_answer,
+            window: window.unwrap_or_default(),
+        });
+        Ok(to_raw_value(&page)?)
     }
 
     fn context(&self, args: &str) -> String {

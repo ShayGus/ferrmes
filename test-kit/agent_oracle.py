@@ -234,6 +234,11 @@ class Run:
         if name in TIMES and isinstance(value, (int, float)):
             return "<time>"
         if isinstance(value, dict):
+            # These lines tell about the computer, and `session.context_breakdown` counts them.
+            if value.get("id") in ("system_prompt", "rules"):
+                value = {**value, "tokens": "<count>"}
+            if value.get("estimated_total"):
+                value = {**value, "estimated_total": "<count>"}
             # In one order, so that a name has the same number for each gateway.
             return {key: self.clean(one, key) for key, one in sorted(value.items())
                     if key not in OF_OTHER_PARTS and not (key == "reasoning" and one is None)}

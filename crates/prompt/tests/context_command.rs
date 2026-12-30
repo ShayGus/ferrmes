@@ -6,9 +6,9 @@
 use std::collections::HashMap;
 
 use ferrmes_prompt::{
-    CompressionStart, ContextChat, ContextFileSource, ContextFileStatus, CountedAnswer,
-    LiveContext, PromptCache, PromptTiers, SessionTotals, WindowSource, context_answer,
-    context_answer_in_terminal,
+    CompressionStart, ContextChat, ContextFileSource, ContextFileStatus, ContextPage,
+    CountedAnswer, LiveContext, PromptCache, PromptTiers, SavedContext, SessionTotals,
+    WindowSource, context_answer, context_answer_in_terminal,
 };
 use ferrmes_types::{
     Json, MessageDetails, MessageId, MessageLinks, OtherMessage, ProviderJson, Reasoning,
@@ -23,29 +23,72 @@ fn the_answers_to_context_are_those_of_hermes() {
     let file: Value = serde_json::from_str(include_str!("hermes/context_command.json")).unwrap();
     for case in file["cases"].as_array().unwrap() {
         let answer: Vec<&str> = texts(&case["answer"]);
-        assert_eq!(answer_to(case), answer.join("\n"), "{}", case["name"]);
+        let words = case["words"].as_str().unwrap();
+        let found = with_chat(case, |chat| match case.get("shown") {
+            Some(shown) => context_answer_in_terminal(chat, texts(shown), words),
+            None => context_answer(chat, words),
+        });
+        assert_eq!(found, answer.join("\n"), "{}", case["name"]);
     }
 }
 
-fn answer_to(case: &Value) -> String {
+/// The task: `/context` in the typed chat, which draws its own page from these numbers.
+#[test]
+fn the_page_of_context_has_the_numbers_of_hermes() {
+    let file: Value = serde_json::from_str(include_str!("hermes/context_command.json")).unwrap();
+    let mut count = 0;
+    for case in file["cases"].as_array().unwrap() {
+        let Some(page) = case.get("page") else {
+            continue;
+        };
+        let mut found = with_chat(case, |chat| {
+            let (live, messages) = (chat.live.as_ref().unwrap(), chat.messages.unwrap());
+            serde_json::to_value(ContextPage::of_live(chat, live, messages)).unwrap()
+        });
+        // The case names no more about a file.
+        for file in found["context_files"].as_array_mut().unwrap() {
+            let file = file.as_object_mut().unwrap();
+            file.retain(|name, _| ["label", "est_tokens", "status"].contains(&&**name));
+        }
+        assert_eq!(&found, page, "{}", case["name"]);
+        count += 1;
+    }
+    assert_ne!(count, 0);
+}
+
+/// The task: a chat goes on after a restart of the gateway, and `/context` works before its next turn.
+#[test]
+fn the_page_of_a_saved_chat_has_the_numbers_of_hermes() {
+    let file: Value = serde_json::from_str(include_str!("hermes/context_command.json")).unwrap();
+    for case in file["saved"].as_array().unwrap() {
+        let messages = case["messages"].as_array().unwrap();
+        let messages: Vec<StoredMessage> = messages.iter().map(stored).collect();
+        let page = ContextPage::of_saved(&SavedContext {
+            prompt: case["prompt"].as_str(),
+            tools: &tools(&case["tools"]),
+            messages: &messages,
+            last_answer: counted(&case["last_answer"]),
+            window: case["window"].as_u64().unwrap(),
+        });
+        let page = serde_json::to_value(page).unwrap();
+        assert_eq!(page, case["page"], "{}", case["name"]);
+    }
+}
+
+fn with_chat<T>(case: &Value, tell: impl FnOnce(&ContextChat<'_>) -> T) -> T {
     let messages = case["messages"].as_array();
     let messages: Option<Vec<StoredMessage>> =
         messages.map(|rows| rows.iter().map(stored).collect());
     let live = &case["live"];
     let has_live = !live.is_null();
-    let tools = live["tools"].as_array().into_iter().flatten();
-    let tools: Vec<[&str; 3]> = tools.map(|tool| texts(tool).try_into().unwrap()).collect();
-    let toolsets: HashMap<String, String> = tools
-        .iter()
-        .map(|[name, toolset, _]| ((*name).to_owned(), (*toolset).to_owned()))
-        .collect();
-    let tools: Vec<Value> = tools
-        .iter()
-        .map(|[name, _, description]| {
-            let parameters = json!({"type": "object"});
-            json!({"type": "function", "function": {"name": name, "description": description, "parameters": parameters}})
+    let toolsets = live["tools"].as_array().into_iter().flatten();
+    let toolsets: HashMap<String, String> = toolsets
+        .map(|tool| {
+            let name = |place: usize| tool[place].as_str().unwrap().to_owned();
+            (name(0), name(1))
         })
         .collect();
+    let tools = tools(&live["tools"]);
     let tier = |name: &str| live["prompt"][name].as_str().unwrap_or_default().to_owned();
     let prompt = PromptTiers {
         stable: tier("stable"),
@@ -100,11 +143,17 @@ fn answer_to(case: &Value) -> String {
             }
         }),
     };
-    let words = case["words"].as_str().unwrap();
-    match case.get("shown") {
-        Some(shown) => context_answer_in_terminal(&chat, texts(shown), words),
-        None => context_answer(&chat, words),
-    }
+    tell(&chat)
+}
+
+fn tools(list: &Value) -> Vec<Value> {
+    let tools = list.as_array().into_iter().flatten();
+    let tools = tools.map(|tool| {
+        let (name, description) = (&tool[0], &tool[2]);
+        let parameters = json!({"type": "object"});
+        json!({"type": "function", "function": {"name": name, "description": description, "parameters": parameters}})
+    });
+    tools.collect()
 }
 
 fn texts(list: &Value) -> Vec<&str> {

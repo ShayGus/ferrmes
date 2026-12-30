@@ -33,8 +33,8 @@ pub use coding_context::{
     resolve_runtime_mode,
 };
 pub use context_command::{
-    CompressionStart, ContextChat, CountedAnswer, LiveContext, PromptCache, SessionTotals,
-    WindowSource, context_answer, context_answer_in_terminal,
+    CompressionStart, ContextChat, ContextPage, CountedAnswer, LiveContext, PromptCache,
+    SavedContext, SessionTotals, WindowSource, context_answer, context_answer_in_terminal,
 };
 pub use context_files::{
     CONTEXT_FILE_MAX_CHARS, CONTEXT_TRUNCATE_HEAD_RATIO, CONTEXT_TRUNCATE_TAIL_RATIO,

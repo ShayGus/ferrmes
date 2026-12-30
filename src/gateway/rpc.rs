@@ -29,7 +29,7 @@ use super::{
     home_of_the_person,
     ids::{AdmissionId, Generation, SessionId, SubscriptionId, random_hex},
     outbox::Outbox,
-    session::{self, About, MessageOptions, NewMessage, Part, Session},
+    session::{self, About, MessageOptions, NewMessage, Part, Session, YoloChange},
     settings_reads::Moment,
     stopping::whole_number,
     storage::StorageError,
@@ -97,6 +97,9 @@ pub(super) enum Refusal {
     /// The command takes no files.
     #[error("invalid_params")]
     TakesNoFiles(&'static str),
+    /// Hermes changes the model of a chat only with another request.
+    #[error("use_session_mutation_model")]
+    ModelIsNoSetting,
     /// The client named another profile than the one of this gateway.
     #[error("profile_mismatch")]
     WrongProfile,
@@ -463,6 +466,47 @@ struct CommandParams {
 
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+struct GetParams {
+    #[serde(rename = "profile")]
+    _profile: Option<String>,
+    key: Option<String>,
+    #[serde(rename = "cwd")]
+    _cwd: Option<String>,
+    #[serde(rename = "session_id")]
+    _session_id: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct SetParams {
+    #[serde(rename = "profile")]
+    _profile: Option<String>,
+    #[serde(rename = "session_id")]
+    _session_id: Option<String>,
+    key: Option<String>,
+    value: Value,
+    #[serde(rename = "confirm_expensive_model")]
+    _confirm_expensive_model: Option<bool>,
+    scope: Value,
+}
+
+/// Reads the value for `yolo` as Python writes it in a text.
+fn yolo_change(value: &Value) -> Result<YoloChange, Refusal> {
+    let word = match value {
+        Value::Null => return Ok(YoloChange::Switch),
+        Value::String(word) => word.trim().to_lowercase(),
+        Value::Bool(_) | Value::Number(_) => value.to_string(),
+        Value::Array(_) | Value::Object(_) => return Err(Refusal::InvalidValues),
+    };
+    match word.as_str() {
+        "1" | "on" | "true" => Ok(YoloChange::To(true)),
+        "0" | "off" | "false" => Ok(YoloChange::To(false)),
+        _ => Err(Refusal::InvalidValues),
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 struct ReceiptParams {
     #[serde(deserialize_with = "name")]
     session_id: SessionId,
@@ -675,6 +719,9 @@ impl Client {
             }
             "approval.respond" => self.respond(request).await,
             "slash.exec" => self.run_command(request).await,
+            "config.get" => self.read_setting(request).await,
+            "config.set" => self.change_setting(request).await,
+            "session.context_breakdown" => self.context_page(request).await,
             "prompt.receipt" => {
                 let params: ReceiptParams = request.params(&["session_id", "admission_id"])?;
                 self.gateway
@@ -725,6 +772,69 @@ impl Client {
             ..
         } = params;
         session.run_command(&command, !attachments.is_null()).await
+    }
+
+    async fn read_setting(&self, request: &Request) -> Answer {
+        let GetParams { key, .. } = request.params(&[])?;
+        match key.ok_or(Refusal::InvalidValues)?.as_str() {
+            "yolo" => {
+                let given = request.params(&[])?;
+                self.chat_of_setting(&given, &["session_id", "profile", "key"])
+                    .await?
+                    .yolo_setting(None)
+                    .await
+            }
+            // ferrmes does not have the others yet (ferrmes-l3j).
+            _ => Err(Refusal::UnknownMethod(request.method.clone())),
+        }
+    }
+
+    async fn change_setting(&self, request: &Request) -> Answer {
+        let SetParams {
+            key, value, scope, ..
+        } = request.params(&[])?;
+        match key.ok_or(Refusal::InvalidValues)?.as_str() {
+            "model" => Err(Refusal::ModelIsNoSetting),
+            // The switch for all chats.
+            "yolo" if scope == "global" => Err(Refusal::UnknownMethod(request.method.clone())),
+            "yolo" => {
+                let given = request.params(&[])?;
+                let known = ["session_id", "profile", "key", "value"];
+                let change = yolo_change(&value)?;
+                self.chat_of_setting(&given, &known)
+                    .await?
+                    .yolo_setting(Some(change))
+                    .await
+            }
+            // ferrmes does not have the others yet (ferrmes-l3j).
+            _ => Err(Refusal::UnknownMethod(request.method.clone())),
+        }
+    }
+
+    async fn context_page(&self, request: &Request) -> Answer {
+        let given = request.params(&[])?;
+        let session = self.chat_of_setting(&given, &["session_id", "profile"]);
+        session.await?.context_page().await
+    }
+
+    /// The chat of a request that takes only the `known` parameters. The profile can be left out or be `null`.
+    async fn chat_of_setting(
+        &self,
+        given: &Map<String, Value>,
+        known: &[&str],
+    ) -> Result<Arc<Session>, Refusal> {
+        let id = given.get("session_id").and_then(Value::as_str);
+        let id = id.filter(|id| !id.is_empty() && given.keys().all(|it| known.contains(&&**it)));
+        let id = SessionId::from(id.ok_or(Refusal::InvalidValues)?.to_owned());
+        let session = self.gateway.open_session(&id).await?;
+        match given.get("profile") {
+            None | Some(Value::Null) => Ok(session),
+            Some(Value::String(name)) => (name.is_empty()
+                || is_profile_of(name, &self.gateway.identity.home))
+            .then_some(session)
+            .ok_or(Refusal::WrongProfile),
+            Some(_) => Err(Refusal::InvalidValues),
+        }
     }
 
     /// The hint of the terminal app has only the start of the name of a chat.
