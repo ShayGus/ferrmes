@@ -158,28 +158,31 @@ fn chat_of(request: &Value) -> Value {
         .collect()
 }
 
-/// The chats and the messages as they are in the file. A value that is NULL is left out.
+/// The rows that a query finds. A value that is NULL is left out.
+pub fn rows(file: &Connection, query: &str) -> Vec<Value> {
+    let mut statement = file.prepare(query).unwrap();
+    let names: Vec<String> = statement.column_names().map(str::to_owned).collect();
+    let rows = statement.query_map([], |row| {
+        let mut found = Map::new();
+        for (index, name) in names.iter().enumerate() {
+            let value = match row.get_ref(index)? {
+                ValueRef::Null => continue,
+                ValueRef::Blob(bytes) => json!({ "bytes": bytes }),
+                ValueRef::Integer(number) => number.into(),
+                ValueRef::Real(number) => number.into(),
+                ValueRef::Text(text) => String::from_utf8_lossy(text).into(),
+            };
+            found.insert(name.clone(), value);
+        }
+        Ok(found.into())
+    });
+    rows.unwrap().map(Result::unwrap).collect()
+}
+
+/// The chats and the messages as they are in the file.
 fn saved_rows(path: &Path) -> Value {
     let file = Connection::open(path).unwrap();
-    let rows = |query: &str| -> Vec<Value> {
-        let mut statement = file.prepare(query).unwrap();
-        let names: Vec<String> = statement.column_names().map(str::to_owned).collect();
-        let rows = statement.query_map([], |row| {
-            let mut found = Map::new();
-            for (index, name) in names.iter().enumerate() {
-                let value = match row.get_ref(index)? {
-                    ValueRef::Null => continue,
-                    ValueRef::Blob(bytes) => json!({ "bytes": bytes }),
-                    ValueRef::Integer(number) => number.into(),
-                    ValueRef::Real(number) => number.into(),
-                    ValueRef::Text(text) => String::from_utf8_lossy(text).into(),
-                };
-                found.insert(name.clone(), value);
-            }
-            Ok(found.into())
-        });
-        rows.unwrap().map(Result::unwrap).collect()
-    };
+    let rows = |query| rows(&file, query);
     let mut chats = rows("SELECT * FROM sessions ORDER BY started_at, rowid");
     for chat in chats.iter_mut().filter_map(Value::as_object_mut) {
         // The other settings of the model are from another part.

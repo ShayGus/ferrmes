@@ -5,18 +5,24 @@
 COMMAND is the `hermes` program whose gateway answers: the one of Hermes v1.0.8 to save an answer, or the one of
 `venv-rust` to look at ferrmes. CASES is a JSON list. Each case has `replies` for the scripted model of
 `sessions/fake_llm.py` and `do`, the steps of the client. See test-kit/README.md, "Answers for chats with tools".
+
+The answer of a case has the "events" and the "answers" that the client got, the "requests" of the gateway to the model,
+the "rows" of the chat, the "files" of its folder and the "config". A part of a request that is the same as in the request
+before is not there again. The test in `tests/gateway/agent.rs` has the same steps and puts the same words in the place of
+what changes with each run.
 """
 
 import asyncio
 import json
 import os
 import re
+import secrets
+import shutil
 import signal
 import socket
 import sqlite3
 import subprocess
 import sys
-import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -29,12 +35,18 @@ from fake_llm import FakeLLM  # noqa: E402
 COMMAND, CASES, PART = sys.argv[1], sys.argv[2], (sys.argv[3:] or [""])[0]
 PATIENCE = int(os.environ.get("PATIENCE", "120"))
 TOOLS = ["file", "terminal_tools"]
-# What a client gets again and again, or what has only numbers of the machine.
-NOT_SHOWN = {"thinking.delta", "session.usage", "session.info", "reaction"}
+# What a client gets again and again, what has only numbers of the machine, and news about other parts of the gateway.
+NOT_SHOWN = {"thinking.delta", "session.usage", "session.info", "reaction", "gateway.ready", "sessions.changed",
+             "platforms.changed", "projects.changed"}
+# The parts of the result of a turn that say what happened. The others say how the gateway of Hermes works.
+OF_RESULT = {"final_response", "completed", "failed", "partial", "interrupted", "error", "failure_reason", "api_calls",
+             "history_offset", "messages", "persisted_turn", "turn_exit_reason", "input_tokens", "output_tokens", "total_tokens"}
+# What a message has from parts that ferrmes does not have yet.
+OF_OTHER_PARTS = {"_db_row_snapshot"}
 # These change with each run.
 TIMES = {"timestamp", "created_at", "deadline_at", "started_at", "remaining_s", "duration_s", "last_sequence",
-         "sequence", "duration", "elapsed", "ts", "time"}
-NAMES = re.compile(r"\b(?:[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{8}_\d{6}_[0-9a-f]{6,8})\b")
+         "sequence", "duration", "elapsed", "ts", "time", "avg_latency_s", "avg_tps"}
+NAMES = re.compile(r"\b(?:[0-9a-f]{64}|[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{8}_\d{6}_[0-9a-f]{6,8})\b")
 
 
 class Run:
@@ -60,11 +72,13 @@ class Run:
         self.process = None
 
     def fill(self, value):
-        text = json.dumps(value).replace("WORK/", f"{self.work}/").replace("HOME/", f"{self.home}/")
+        text = json.dumps(value).replace("HOME/", f"{self.home}/").replace("USER/", f"{self.user}/")
         return json.loads(text)
 
     def start(self):
         env = {"PATH": f"{Path(COMMAND).parent}:/usr/bin:/bin", "HOME": str(self.user), "TMPDIR": str(self.user),
+               # A zone that no computer of a test has by itself.
+               "TZ": "Asia/Tokyo",
                "HERMES_HOME": str(self.home), "LANG": "C.UTF-8", "HERMES_DISABLE_LAZY_INSTALLS": "1",
                "OPENAI_API_KEY": "no-key"}
         self.output = (self.folder / "output").open("a")
@@ -142,8 +156,11 @@ class Run:
         self.chat = made["session_id"]
         for number, step in enumerate(self.case["do"]):
             await self.step(number, step)
-        self.found["requests"] = self.model.requests
+        self.found["requests"] = without_repeats(self.model.requests)
+        if self.model.extra:
+            raise RuntimeError("the gateway asks the model for something else too")
         self.found["rows"] = self.rows()
+        self.found["config"] = (self.home / "config.yaml").read_text() if self.case.get("shows_config") else None
         self.found["files"] = {str(path.relative_to(self.work)): path.read_text(errors="replace")
                                for path in sorted(self.work.rglob("*")) if path.is_file()}
 
@@ -165,8 +182,11 @@ class Run:
                         break
                     await asyncio.sleep(0.05)
             case "result":
-                note(await self.call("prompt.receipt", session_id=self.chat, admission_id=self.admission,
-                                     include_result=True))
+                receipt = await self.call("prompt.receipt", session_id=self.chat, admission_id=self.admission,
+                                          include_result=True)
+                result = receipt.get("result") or {}
+                note({"outcome": receipt.get("outcome"),
+                      "result": {name: value for name, value in result.items() if name in OF_RESULT}})
             case "resume":
                 now = await self.call("session.resume", session_id=self.chat)
                 note({name: now.get(name) for name in ("messages", "prompts", "running", "error")})
@@ -176,12 +196,22 @@ class Run:
                 note(await self.call("approval.respond", session_id=self.chat, **prompt))
             case "slash":
                 note(await self.call("slash.exec", session_id=self.chat, command=value))
+            case "call":
+                method, params = value
+                note(await self.call(method, **{name: self.chat if text == "CHAT" else text for name, text in params.items()}))
+            case "leave":
+                await self.socket.close()
+            case "come_back":
+                await self.connect()
+                now = await self.call("session.resume", session_id=self.chat)
+                note({name: now.get(name) for name in ("messages", "prompts", "running", "error")})
             case "interrupt":
                 now = await self.call("session.resume", session_id=self.chat)
                 await self.call("session.interrupt", session_id=self.chat,
                                 execution_generation=now["execution_generation"])
-            case "pause":
-                await asyncio.sleep(value)
+            case "wait_for_file":
+                while not (self.work / value).exists():
+                    await asyncio.sleep(0.01)
             case "restart":
                 await asyncio.to_thread(self.stop, value)
                 self.start()
@@ -194,16 +224,19 @@ class Run:
     def rows(self):
         with sqlite3.connect(f"file:{self.home / 'state.db'}?mode=ro", uri=True) as db:
             db.row_factory = sqlite3.Row
-            rows = [dict(row) for row in db.execute("SELECT * FROM messages ORDER BY id")]
-            chat = dict(db.execute("SELECT message_count, tool_call_count, api_call_count, end_reason FROM sessions").fetchone())
-        return {"chat": chat, "messages": [{name: value for name, value in row.items() if value is not None} for row in rows]}
+            def rows(query):
+                return [{name: row[name] for name in row.keys() if row[name] is not None} for row in db.execute(query)]
+            chats = rows("SELECT message_count, tool_call_count, api_call_count, end_reason FROM sessions")
+            return {"chat": chats[0], "messages": rows("SELECT * FROM messages ORDER BY id")}
 
     def clean(self, value, name=""):
         """Puts words in the place of what changes with each run."""
         if name in TIMES and isinstance(value, (int, float)):
             return "<time>"
         if isinstance(value, dict):
-            return {key: self.clean(one, key) for key, one in value.items()}
+            # In one order, so that a name has the same number for each gateway.
+            return {key: self.clean(one, key) for key, one in sorted(value.items())
+                    if key not in OF_OTHER_PARTS and not (key == "reasoning" and one is None)}
         if isinstance(value, list):
             return [self.clean(one) for one in value]
         if isinstance(value, bytes):
@@ -215,7 +248,11 @@ class Run:
         value = value.replace(self.model.url, "MODEL")
         value = NAMES.sub(lambda name: self.known.setdefault(name[0], f"<name {len(self.known)}>"), value)
         value = re.sub(r"after \d+(\.\d+)?s", "after <time>s", value)
-        return re.sub(r'("(?:duration|duration_s|duration_seconds)": )[\d.]+', r"\1<time>", value)
+        value = re.sub(r"Conversation started: \w+, \w+ \d+, \d+", "Conversation started: <day>", value)
+        value = re.sub(r'("(?:duration|duration_s|duration_seconds)": )[\d.]+', r"\1<time>", value)
+        # These lines tell about the computer, and `/context` counts them.
+        value = re.sub(r"(?m)^(?:Python toolchain: |Host: |You are running inside ).*\n+", "", value)
+        return re.sub(r"(?m)^(. (?:System prompt|Rules|Free space) +)~ .*$", r"\1<count>", value)
 
     def close(self):
         if self.process and self.process.poll() is None:
@@ -224,19 +261,38 @@ class Run:
         self.model.close()
 
 
+def without_repeats(requests):
+    shown, before = [], {}
+    for request in requests:
+        same = {name for name in ("model", "stream", "stream_options", "tools") if request.get(name) == before.get(name)}
+        new = {name: value for name, value in request.items() if name not in same}
+        old, messages = before.get("messages", []), request["messages"]
+        count = next((place for place, pair in enumerate(zip(old, messages)) if pair[0] != pair[1]), min(len(old), len(messages)))
+        if "tools" in new:
+            new["tools"] = [tool["function"]["name"] for tool in new["tools"]]
+        new["messages"] = [f"<the first {count} messages of the request before>", *messages[count:]] if count else messages
+        shown.append(new)
+        before = request
+    return shown
+
+
 def play(case):
     begin = time.monotonic()
-    with tempfile.TemporaryDirectory(prefix="hkag.", dir=os.environ.get("TMPDIR")) as folder:
-        run = Run(Path(folder).resolve(), case)
-        try:
-            asyncio.run(asyncio.wait_for(run.play(), PATIENCE))
-        except Exception as problem:  # the next case can still work
-            run.found["problem"] = f"{type(problem).__name__}: {problem}"
-            run.found["output"] = (run.folder / "output").read_text()[-3000:]
-        finally:
-            run.close()
-            print(f"{time.monotonic() - begin:5.1f}s  {case['name']}", file=sys.stderr)
-        return run.clean(run.found)
+    # Hermes cuts some texts with a path in them, so the test has a folder of this length too.
+    folder = Path(f"/tmp/chat-{secrets.token_hex(4)}")
+    folder.mkdir(0o700)
+    run = Run(folder.resolve(), case)
+    try:
+        asyncio.run(asyncio.wait_for(run.play(), PATIENCE))
+    except Exception as problem:  # the next case can still work
+        run.found["problem"] = f"{type(problem).__name__}: {problem}"
+        run.found["output"] = (run.folder / "output").read_text()[-3000:]
+    finally:
+        run.close()
+        found = run.clean(run.found)
+        shutil.rmtree(folder)
+        print(f"{time.monotonic() - begin:5.1f}s  {case['name']}", file=sys.stderr)
+    return found
 
 
 cases = [case for case in json.loads(Path(CASES).read_text()) if PART in case["name"]]

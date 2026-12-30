@@ -51,6 +51,11 @@ pub async fn soon<T>(work: impl Future<Output = T>) -> T {
 pub enum Reply {
     /// The parts of an answer, in the stream form.
     Text(&'static [&'static str]),
+    /// An answer of the scripted model in `test-kit/sessions/fake_llm.py`: a text, and calls with their arguments.
+    Calls {
+        text: String,
+        calls: Vec<(String, String)>,
+    },
     /// The parts of an answer that ends after [`Model::go_on`].
     Held(Vec<String>),
     /// The start of an answer. Then the server closes the connection.
@@ -164,10 +169,10 @@ pub fn chat_in(request: &Value) -> Vec<Value> {
 async fn answer(State(script): State<Script>, request: Bytes) -> Response {
     let request: Value = serde_json::from_slice(&request).unwrap();
     let wants_stream = request["stream"] == true;
-    let is_first = {
+    let number = {
         let mut requests = script.requests.lock().unwrap();
         requests.push(request);
-        requests.len() == 1
+        requests.len()
     };
     if script.has_only_streams && !wants_stream {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -176,10 +181,19 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
     let delta = |delta: &Value| chunk(json!({"choices": [{"index": 0, "delta": delta}]}));
     let part = |text: &str| delta(&json!({"content": text}));
     let mut status = StatusCode::OK;
-    let (parts, end) = match reply.expect("the model gets more requests than the test wants") {
+    let (parts, end): (Vec<String>, _) = match reply
+        .expect("the model gets more requests than the test wants")
+    {
         Reply::Raw(other, body, end) => {
             status = other;
             (vec![body], end)
+        }
+        Reply::Calls { text, calls } => {
+            let whole = whole_answer(number, &text, &calls);
+            if !wants_stream {
+                return axum::Json(whole).into_response();
+            }
+            (in_parts(&whole), End::Closed)
         }
         Reply::Refused(status, reason) => {
             let body = json!({"error": {"message": reason}}).to_string();
@@ -199,7 +213,7 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
             return ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response();
         }
         Reply::Deltas(deltas, end) => {
-            if is_first {
+            if number == 1 {
                 script.go_on.notified().await;
             }
             (deltas.iter().map(delta).collect(), end)
@@ -246,6 +260,59 @@ async fn answer(State(script): State<Script>, request: Bytes) -> Response {
         Body::from_stream(parts)
     };
     (status, [(header::CONTENT_TYPE, "text/event-stream")], body).into_response()
+}
+
+/// The answer to request `number`, as a whole.
+fn whole_answer(number: usize, text: &str, calls: &[(String, String)]) -> Value {
+    let mut message = json!({"role": "assistant", "content": text});
+    let mut reason = "stop";
+    if !calls.is_empty() {
+        reason = "tool_calls";
+        let calls = calls.iter().enumerate();
+        let calls = calls.map(|(index, (name, arguments))| {
+            json!({"id": format!("call_{number}_{index}"), "type": "function",
+                "function": {"name": name, "arguments": arguments}})
+        });
+        message["tool_calls"] = calls.collect();
+    }
+    json!({
+        "choices": [{"index": 0, "message": message, "finish_reason": reason}],
+        "usage": {"prompt_tokens": 100 + number, "completion_tokens": 10, "total_tokens": 110 + number},
+    })
+}
+
+/// The same answer in the stream form.
+fn in_parts(whole: &Value) -> Vec<String> {
+    let choice = &whole["choices"][0];
+    let message = &choice["message"];
+    let mut deltas = vec![json!({"role": "assistant", "content": ""})];
+    let text = message["content"].as_str().unwrap();
+    let words = text.split(' ').enumerate().map(|(index, word)| {
+        let space = if index == 0 { "" } else { " " };
+        json!({"content": format!("{space}{word}")})
+    });
+    deltas.extend(words.filter(|_| !text.is_empty()));
+    let calls = message["tool_calls"].as_array().into_iter().flatten();
+    for (index, call) in calls.enumerate() {
+        let mut start = call.clone();
+        start["index"] = index.into();
+        let arguments = start["function"]["arguments"].take();
+        start["function"]["arguments"] = "".into();
+        deltas.push(json!({ "tool_calls": [start] }));
+        let arguments: Vec<char> = arguments.as_str().unwrap().chars().collect();
+        deltas.extend(arguments.chunks(40).map(|some| {
+            let some: String = some.iter().collect();
+            json!({"tool_calls": [{"index": index, "function": {"arguments": some}}]})
+        }));
+    }
+    let deltas = deltas.into_iter();
+    let parts = deltas.map(|delta| json!({"choices": [{"index": 0, "delta": delta}]}));
+    let ends = [
+        json!({"choices": [{"index": 0, "delta": {}, "finish_reason": choice["finish_reason"]}]}),
+        json!({"choices": [], "usage": whole["usage"]}),
+    ];
+    let parts = parts.chain(ends).map(chunk);
+    parts.chain([DONE.to_owned()]).collect()
 }
 
 fn chunk(data: impl Display) -> String {

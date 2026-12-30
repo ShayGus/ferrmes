@@ -1,5 +1,6 @@
 //! Runs the program as the `hermes` command runs it, with a model server that follows a script.
 
+mod agent;
 mod chats;
 mod disk_watchdog;
 mod hermes;
@@ -1151,6 +1152,16 @@ async fn a_chat_without_a_usable_model_says_what_is_missing() {
             .unwrap()
             .contains("`anthropic`")
     );
+}
+
+/// The task: the system text is that of Hermes with its `SOUL.md`. `_ensure_default_soul_md` in `hermes_cli/config.py`
+/// writes the file into a new home, so that the person can change it.
+#[tokio::test]
+async fn a_new_home_gets_the_soul_of_hermes() {
+    let model = Model::start([]).await;
+    let gateway = Gateway::start(&model).await;
+    let soul = std::fs::read_to_string(gateway.home().join("SOUL.md")).unwrap();
+    assert_eq!(soul, ferrmes_prompt::DEFAULT_SOUL_MD);
 }
 
 /// `test_private_control_peer_mints_profile_bound_ticket` in `tests/gateway/test_runtime_bootstrap.py` of Hermes.
