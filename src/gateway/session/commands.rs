@@ -386,10 +386,19 @@ mod tests {
             ),
             "expected /yolo to turn off, got: {body}"
         );
-        let ctx = ferrmes_approval::ApprovalContext::gateway(route, "local");
+        let ctx = ferrmes_approval::ApprovalContext::gateway(route.clone(), "local");
         assert!(
             !session.approvals().is_yolo_active(&ctx),
             "yolo must stay off in memory even when persistence fails"
+        );
+        // On the next turn, `take_questions` reads the stale `saved = Some(true)` from state.db and calls
+        // `restore_gateway_yolo`. Because `/yolo` restored before toggling off, yolo must NOT turn back on.
+        session
+            .approvals()
+            .restore_gateway_yolo(&route, Some(true), false);
+        assert!(
+            !session.approvals().is_yolo_active(&ctx),
+            "yolo must not turn back on at the next turn after a failed save"
         );
     }
 }

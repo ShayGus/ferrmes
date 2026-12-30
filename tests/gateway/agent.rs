@@ -735,16 +735,15 @@ async fn known_sudo_password_redacted_in_later_turn_even_with_redact_secrets_fal
 }
 
 /// Terminal commands get `HERMES_SCRATCH_DIR` with `0700` permissions (not overridden by pre-set TMPDIR)
-/// and installed plugin secret env vars are stripped from command environments.
+/// and installed plugin secret env vars (even with non-generic names) are stripped from command environments.
 #[tokio::test]
 async fn terminal_gets_private_scratch_dir_and_strips_plugin_secret_env() {
     let case = json!({
         "name": "scratch dir and plugin secrets",
         "config": {"approvals": {"mode": "off"}},
-        "env": {"DEMO_PLUGIN_API_KEY": "plugin-secret-value-123"},
         "replies": [
             {
-                "deltas": [{"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "terminal", "arguments": "{\"command\": \"printf 'SCRATCH=%s KEY=%s\\n' \\\"$HERMES_SCRATCH_DIR\\\" \\\"$DEMO_PLUGIN_API_KEY\\\"\"}"}}]}],
+                "deltas": [{"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "terminal", "arguments": "{\"command\": \"printf 'SCRATCH=%s WIDGET=%s\\n' \\\"$HERMES_SCRATCH_DIR\\\" \\\"$DEMO_PLUGIN_WIDGET\\\"\"}"}}]}],
                 "end": "tool_calls"
             },
             {"text": "checked"},
@@ -760,7 +759,7 @@ async fn terminal_gets_private_scratch_dir_and_strips_plugin_secret_env() {
     std::fs::create_dir_all(&plugin_dir).unwrap();
     std::fs::write(
         plugin_dir.join("plugin.yaml"),
-        "name: demo_plugin\nconfig_schema:\n  api_key:\n    type: secret\n",
+        "name: demo_plugin\nconfig_schema:\n  widget:\n    type: secret\n    env: DEMO_PLUGIN_WIDGET\n",
     )
     .unwrap();
     let replies = case["replies"].as_array().unwrap().iter();
@@ -772,7 +771,8 @@ async fn terminal_gets_private_scratch_dir_and_strips_plugin_secret_env() {
     )
     .unwrap();
     let mut cmd = places.command();
-    cmd.env_remove("TMPDIR")
+    cmd.env("DEMO_PLUGIN_WIDGET", "plugin-widget-value-123")
+        .env_remove("TMPDIR")
         .env_remove("TEMP")
         .env_remove("TMP");
     let mut gateway = Gateway::of(folder, places.home.clone(), cmd.spawn().unwrap());
@@ -806,7 +806,7 @@ async fn terminal_gets_private_scratch_dir_and_strips_plugin_secret_env() {
         "expected HERMES_SCRATCH_DIR in tool output: {tool_msg}"
     );
     assert!(
-        !tool_msg.contains("plugin-secret-value-123"),
+        !tool_msg.contains("plugin-widget-value-123"),
         "plugin secret leaked to terminal: {tool_msg}"
     );
     #[cfg(unix)]
