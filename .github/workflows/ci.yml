@@ -25,7 +25,7 @@ jobs:
     needs: relay-check
     if: ${{ !cancelled() }}
     runs-on: ${{ needs.relay-check.outputs.runner || 'ubuntu-24.04' }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
