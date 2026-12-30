@@ -139,6 +139,8 @@ struct Tables {
     ledger: Ledger,
     reads: HashMap<String, Reads>,
     failed_patches: HashMap<String, IndexMap<String, u32>>,
+    /// The name of the last shell of each chat.
+    shells: HashMap<String, String>,
     /// The folder of each chat, and where its programs start.
     folders: HashMap<String, (String, String)>,
     /// What each chat found out about the programs of the computer.
@@ -232,6 +234,17 @@ impl State {
 
     pub(crate) fn ledger<T>(&self, run: impl FnOnce(&mut Ledger) -> T) -> T {
         run(&mut self.tables().ledger)
+    }
+
+    /// The chat uses this shell now. What it found out in another one before does not count any more.
+    pub(crate) fn use_shell(&self, task: &str, shell: &str) {
+        let mut tables = self.tables();
+        if tables.shells.get(task).is_some_and(|last| last == shell) {
+            return;
+        }
+        tables.shells.insert(task.to_owned(), shell.to_owned());
+        tables.folders.remove(task);
+        tables.programs.remove(task);
     }
 
     /// Where the programs of the chat start. Hermes looks for a folder once, when the shell of the chat starts. A chat that
@@ -452,6 +465,7 @@ impl State {
         let mut tables = self.tables();
         tables.reads.remove(task);
         tables.failed_patches.remove(task);
+        tables.shells.remove(task);
         tables.folders.remove(task);
         tables.programs.remove(task);
         tables.ledger.forget_task(task);

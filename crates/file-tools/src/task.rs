@@ -6,7 +6,7 @@ use ferrmes_tools::ToolContext;
 use rustix::fs::{Access, access};
 
 use crate::{
-    file_tools::ChildEnvironment,
+    file_tools::{ChildEnvironment, ShellSource},
     places::{Places, Variable},
     posix::{PathError, is_absolute, is_inside, join, os, real, split_entry, text, try_real},
     python::{reason, repr},
@@ -23,9 +23,10 @@ pub(crate) struct Task<'c> {
     pub(crate) id: String,
     /// Where a relative path starts. It is the folder of the terminal of this chat, never the one of this process.
     pub(crate) folder: String,
-    /// Where a program starts, and with it a search. It is another one than `folder` if that was not there when the chat
-    /// began.
-    pub(crate) shell_folder: String,
+    /// Opens the shell of the chat. Without it, the chat has none.
+    pub(crate) shell_source: Option<&'c ShellSource>,
+    /// Where a program starts, or why the chat has no shell.
+    shell_folder: OnceCell<Result<String, String>>,
     /// Gives the variables for a program that a tool runs. Without it, a short list of harmless ones.
     pub(crate) environment_source: Option<&'c ChildEnvironment>,
     /// The variables from there. The source runs a shell for them, so only a call that needs them asks for them.
@@ -44,7 +45,6 @@ impl<'c> Task<'c> {
         let places = Places::new(&ctx.hermes_home, variable);
         let folder = real(&places.expand(&text(&ctx.cwd.get())));
         let id = ctx.call_ids.effective_task_id().to_owned();
-        let shell_folder = state.shell_folder(&id, &folder, || nearest_usable(&folder).to_owned());
         Self {
             ctx,
             places,
@@ -53,11 +53,33 @@ impl<'c> Task<'c> {
             variable,
             id,
             folder,
-            shell_folder,
+            shell_source: None,
+            shell_folder: OnceCell::new(),
             environment_source: None,
             environment: OnceCell::new(),
             ripgrep: None,
         }
+    }
+
+    /// `_get_file_ops`: opens the shell of the chat, or keeps it open. Gives the folder where a program starts, and with it a
+    /// search. It is another one than `folder` if that was not there when the shell opened.
+    ///
+    /// # Errors
+    ///
+    /// The text for the model if the chat can have no shell.
+    pub(crate) fn open_shell(&self) -> Result<&str, String> {
+        let folder = self.shell_folder.get_or_init(|| {
+            if let Some(open) = self.shell_source {
+                self.state.use_shell(&self.id, &open(self.ctx)?);
+            }
+            let first = || nearest_usable(&self.folder).to_owned();
+            Ok(self.state.shell_folder(&self.id, &self.folder, first))
+        });
+        folder.as_deref().map_err(Clone::clone)
+    }
+
+    pub(crate) fn shell_folder(&self) -> &str {
+        self.open_shell().unwrap_or(&self.folder)
     }
 
     /// `_resolve_path_for_task`: the absolute path of the file, after each link.
@@ -86,7 +108,7 @@ impl<'c> Task<'c> {
 
     /// `session_cwd_usable`: a chat remembers its folder after somebody removed it.
     pub(crate) fn is_folder_usable(&self) -> bool {
-        is_usable(&self.shell_folder)
+        is_usable(self.shell_folder())
     }
 
     /// `cwd_error`: what comes back instead of the output of a command, if no program can start in the folder of the chat.
@@ -95,7 +117,7 @@ impl<'c> Task<'c> {
         if self.is_folder_usable() {
             return None;
         }
-        let folder = &self.shell_folder;
+        let folder = self.shell_folder();
         let why = match fs::metadata(os(folder)) {
             Err(error) => reason(&error),
             Ok(found) if found.is_dir() => "Permission denied".to_owned(),
@@ -112,16 +134,16 @@ impl<'c> Task<'c> {
 
     /// `has_command`: Hermes looks for a program once in a chat, from the folder of the chat.
     pub(crate) fn has_command(&self, name: &str) -> bool {
+        let can_look = self.is_folder_usable();
         self.state.ask_once(&self.id, name, || {
-            self.is_folder_usable()
-                .then(|| self.find_program(name).is_some())
+            can_look.then(|| self.find_program(name).is_some())
         })
     }
 
     /// `lookup_cwd`: where a program starts that gets only absolute paths.
     pub(crate) fn lookup_folder(&self) -> &str {
         if self.is_folder_usable() {
-            &self.shell_folder
+            self.shell_folder()
         } else {
             "/"
         }

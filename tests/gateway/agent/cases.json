@@ -203,5 +203,20 @@
      {"text": null, "calls": [["terminal", "{\"command\": \"cat a.txt\"}"], ["read_page", "{\"url\": \"a\"}"]]},
      {"text": "One word."},
      {"text": "One."}],
-   "do": [{"ask": "Read"}, {"until_done": true}, {"result": true}, {"restart": "INT"}, {"ask": "How many?"}, {"until_done": true}]}
+   "do": [{"ask": "Read"}, {"until_done": true}, {"result": true}, {"restart": "INT"}, {"ask": "How many?"}, {"until_done": true}]},
+  {"name": "the shell of the chat is older than a change of its settings",
+   "config": {"approvals": {"mode": "manual"}},
+   "files": {"user/.bashrc": "export WORD=old\n", "work/notes.txt": "first\n"},
+   "replies": [
+     {"text": null, "calls": [["read_file", "{\"path\": \"notes.txt\"}"]]},
+     {"text": "It has one line."},
+     {"text": null, "calls": [["patch", "{\"path\": \"USER/.bashrc\", \"old_string\": \"old\", \"new_string\": \"new\"}"]]},
+     {"text": null, "calls": [["terminal", "{\"command\": \"echo $WORD; cat ../user/.bashrc\"}"]]},
+     {"text": "The shell has the old word."}],
+   "do": [{"ask": "What is in the notes?"}, {"until_done": true}, {"ask": "Change the word"}, {"wait_for": "approval.request"}, {"respond": {"choice": "once"}}, {"until_done": true}]},
+  {"name": "a setting of the terminal that is no number",
+   "config": {"terminal": {"timeout": "soon"}},
+   "replies": [
+     {"text": "I have no tools.", "side": true}],
+   "do": [{"ask": "Which tools?"}, {"until_done": true}]}
 ]

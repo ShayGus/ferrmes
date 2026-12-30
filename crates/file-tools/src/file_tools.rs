@@ -8,7 +8,7 @@ use std::{
 };
 
 use ferrmes_tools::{
-    RegistryError, SyncToolHandler, ToolContext, ToolError, ToolOutput, ToolRegistration,
+    CheckFn, RegistryError, SyncToolHandler, ToolContext, ToolError, ToolOutput, ToolRegistration,
     ToolRegistry,
 };
 use serde_json::{Map, Value};
@@ -25,6 +25,7 @@ type Settings = dyn Fn(Option<&ToolContext>) -> FileToolSettings + Send + Sync;
 type Variables = dyn Fn(&str) -> Option<String> + Send + Sync;
 pub(crate) type ChildEnvironment =
     dyn Fn(&ToolContext) -> Option<Vec<(String, String)>> + Send + Sync;
+pub(crate) type ShellSource = dyn Fn(&ToolContext) -> Result<String, String> + Send + Sync;
 type Run = fn(&Task<'_>, &Arguments) -> Result<String, ToolError>;
 
 /// The tools `read_file`, `write_file`, `patch` and `search_files`.
@@ -36,6 +37,8 @@ pub struct FileTools {
     settings: Arc<Settings>,
     variables: Arc<Variables>,
     child_environment: Option<Arc<ChildEnvironment>>,
+    shell: Option<Arc<ShellSource>>,
+    check: Option<CheckFn>,
     ripgrep: Option<String>,
     state: Arc<State>,
 }
@@ -52,6 +55,8 @@ impl FileTools {
                 std::env::var_os(name).map(|value| python::decode(value.as_bytes()))
             }),
             child_environment: None,
+            shell: None,
+            check: None,
             ripgrep: None,
             state: Arc::default(),
         }
@@ -75,6 +80,24 @@ impl FileTools {
         environment: impl Fn(&ToolContext) -> Option<Vec<(String, String)>> + Send + Sync + 'static,
     ) -> Self {
         self.child_environment = Some(Arc::new(environment));
+        self
+    }
+
+    /// Opens the shell of the chat before a tool works on a file, or keeps it open, and gives its name. The text of an error
+    /// is the answer of the tool. A shell with another name is a new one: then the tools look for programs again.
+    #[must_use]
+    pub fn with_shell(
+        mut self,
+        open: impl Fn(&ToolContext) -> Result<String, String> + Send + Sync + 'static,
+    ) -> Self {
+        self.shell = Some(Arc::new(open));
+        self
+    }
+
+    /// A model gets the tools only if `check` says yes.
+    #[must_use]
+    pub fn with_check(mut self, check: CheckFn) -> Self {
+        self.check = Some(check);
         self
     }
 
@@ -122,6 +145,7 @@ impl FileTools {
             let settings = (tools.settings)(Some(ctx));
             let mut task = Task::new(ctx, settings, &tools.state, &*tools.variables);
             task.environment_source = tools.child_environment.as_deref();
+            task.shell_source = tools.shell.as_deref();
             task.ripgrep.clone_from(&tools.ripgrep);
             let arguments = match arguments {
                 Value::Object(arguments) => arguments,
@@ -131,6 +155,7 @@ impl FileTools {
         });
         let mut tool = ToolRegistration::new(name, "file", schemas::of(name), Arc::new(handler));
         emoji.clone_into(&mut tool.emoji);
+        tool.check_fn.clone_from(&self.check);
         tool.max_result_size_chars = Some(MOST_RESULT_CHARS);
         tool
     }

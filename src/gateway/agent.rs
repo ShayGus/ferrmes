@@ -85,10 +85,12 @@ impl Agent {
             settings.opened_folders.extend(of_calls.folder(call));
             settings
         });
-        let of_shell = Arc::clone(&terminal);
+        let (of_shell, of_open_shell) = (Arc::clone(&terminal), Arc::clone(&terminal));
         let files = files
             .with_variables(move |name| live_settings().variables(&of_variables).value(name))
-            .with_child_environment(move |call| of_shell.environment(call));
+            .with_child_environment(move |call| of_shell.environment(call))
+            .with_shell(move |call| of_open_shell.open_shell(call))
+            .with_check(terminal.check());
         files.register(&registry)?;
         registry.register(terminal.registration(), false)?;
         Ok(Self {

@@ -10,7 +10,10 @@ use std::{
     },
     path::{Path, PathBuf},
     process::Command,
-    sync::{Arc, LazyLock, Mutex},
+    sync::{
+        Arc, LazyLock, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, SystemTime},
 };
 
@@ -144,6 +147,8 @@ pub(crate) struct World {
     root: PathBuf,
     registry: ToolRegistry,
     tools: FileTools,
+    /// The name of the shell of the chats.
+    shell: Arc<AtomicUsize>,
     ctx: ToolContext,
     before: Map<String, Value>,
     time: Mutex<u64>,
@@ -198,13 +203,28 @@ impl World {
             time += 1;
         }
 
+        let shell = Arc::new(AtomicUsize::new(0));
+        let name_of_shell = Arc::clone(&shell);
+        // The terminal of the program answers this. It has its own tests.
+        let fault = variables.get("TERMINAL_TIMEOUT").map(|value| {
+            format!(
+                "Invalid value for TERMINAL_TIMEOUT: '{value}' (expected integer). Check ~/.hermes/.env or environment \
+                 variables."
+            )
+        });
+        let open_shell = move |_: &ToolContext| match &fault {
+            Some(fault) => Err(fault.clone()),
+            None => Ok(name_of_shell.load(Ordering::Relaxed).to_string()),
+        };
+
         let mut settings = FileToolSettings::from_config(&case["config"]);
         settings.opened_folders = vec![work.clone()];
         if let Some(folders) = case["config"]["skills"]["external_dirs"].as_array() {
             settings.skill_folders = folders.iter().map(|folder| text(folder).into()).collect();
         }
         let mut tools = FileTools::new(move |_| settings.clone())
-            .with_variables(move |name| variables.get(name).cloned());
+            .with_variables(move |name| variables.get(name).cloned())
+            .with_shell(open_shell);
         if case["ripgrep"] != json!(false) {
             tools = tools.with_ripgrep(&computer.ripgrep);
         }
@@ -223,6 +243,7 @@ impl World {
             root,
             registry,
             tools,
+            shell,
             ctx,
             before,
             time: time.into(),
@@ -281,6 +302,8 @@ impl World {
             self.tools.chat_was_compressed(task.as_str());
         } else if let Some(task) = step["forget"].as_str() {
             self.tools.forget_task(task);
+        } else if step.get("new_shell").is_some() {
+            self.shell.fetch_add(1, Ordering::Relaxed);
         } else {
             panic!("unknown step {step}");
         }

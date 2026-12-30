@@ -149,6 +149,7 @@ impl Task<'_> {
         let _locks = self
             .state
             .lock(resolved.values().chain(entries.values()).cloned());
+        self.open_shell()?;
 
         let current: HashMap<&String, Version> = resolved
             .values()

@@ -34,6 +34,7 @@ a half stands in a path counts from the end of the folder: `$T+5`.
                  "other_tool"      a tool that is no file tool runs in this chat
                  "compressed"      this chat is made shorter
                  "forget"          this chat is over
+                 "new_shell"       the shell of the chats was quiet for so long that Hermes closes it
 
 The cases follow the tests of Hermes (MIT, see HERMES-LICENSE).
 """
@@ -222,6 +223,9 @@ def run(case: dict, root: str) -> dict:
             state.get_ledger().forget_task(step["forget"])
             tracking.reset_file_dedup(step["forget"])
             tracking._read_tracker.pop(step["forget"], None)
+        elif "new_shell" in step:
+            terminal_tool._cleanup_inactive_envs(-1)
+            assert not terminal_tool._active_environments
         else:
             raise ValueError(f"unknown step {step}")
 

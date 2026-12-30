@@ -175,9 +175,9 @@ pub(crate) fn glob_of_name(pattern: &str) -> String {
 impl Task<'_> {
     fn exists(&self, path: &str) -> Result<bool, String> {
         if !is_absolute(path) && !self.is_folder_usable() {
-            return Err(missing_folder(&self.shell_folder, path));
+            return Err(missing_folder(self.shell_folder(), path));
         }
-        Ok(os(&join(&self.shell_folder, path)).exists())
+        Ok(os(&join(self.shell_folder(), path)).exists())
     }
 
     /// `Searcher.search`
@@ -315,7 +315,7 @@ impl Task<'_> {
         let is_usable = self.is_folder_usable();
         if let Some(root) = roots.iter().find(|root| !is_usable && !is_absolute(root)) {
             return Finished {
-                output: format!("rg: {}", missing_folder(&self.shell_folder, root)),
+                output: format!("rg: {}", missing_folder(self.shell_folder(), root)),
                 code: 2,
             };
         }
@@ -330,7 +330,7 @@ impl Task<'_> {
     /// A pipeline of Hermes, in its shell. One sentence of the shell is shorter than its parts in Rust, and has the same
     /// exit codes.
     fn shell(&self, command: &str, folder: &str, limit: Duration) -> Finished {
-        if folder == self.shell_folder
+        if folder == self.shell_folder()
             && let Some(output) = self.shell_failure()
         {
             return Finished { output, code: 126 };
@@ -352,7 +352,7 @@ impl Task<'_> {
         let pattern = search.pattern.rsplit('/').next().unwrap_or_default();
         let folders: Vec<String> = roots
             .iter()
-            .map(|root| normal(&join(&self.shell_folder, root)))
+            .map(|root| normal(&join(self.shell_folder(), root)))
             .collect();
         let interrupted = || Results::failed(INTERRUPTED);
         if let Some(program) = self.find_ripgrep() {
@@ -418,7 +418,7 @@ impl Task<'_> {
             return interrupted();
         };
         find_results(
-            &self.shell(&command, &self.shell_folder, MINUTE),
+            &self.shell(&command, self.shell_folder(), MINUTE),
             search.page,
             order,
         )
@@ -542,18 +542,18 @@ impl Task<'_> {
 
     /// `_root_under_hidden_dir`
     fn is_below_hidden(&self, root: &str) -> bool {
-        normal(&join(&self.shell_folder, root))
+        normal(&join(self.shell_folder(), root))
             .split('/')
             .any(|part| part.starts_with('.'))
     }
 
     /// `_filter_hidden_descendants`
     fn without_hidden_ones(&self, paths: Vec<String>, root: &str) -> Vec<String> {
-        let root = real(&join(&self.shell_folder, root));
+        let root = real(&join(self.shell_folder(), root));
         paths
             .into_iter()
             .filter(|path| {
-                let whole = real(&join(&self.shell_folder, &escaped(path)));
+                let whole = real(&join(self.shell_folder(), &escaped(path)));
                 let below = if is_inside(&whole, &root) {
                     &whole[root.len()..]
                 } else {
@@ -601,7 +601,7 @@ impl Task<'_> {
     /// `_sort_paths_by_mtime`: in seconds, and an equal time changes no order.
     fn newest_first(&self, mut paths: Vec<String>) -> Vec<String> {
         paths.sort_by_cached_key(|path| {
-            let time = fs::symlink_metadata(os(&join(&self.shell_folder, &escaped(path))))
+            let time = fs::symlink_metadata(os(&join(self.shell_folder(), &escaped(path))))
                 .map_or(0, |found| found.mtime());
             std::cmp::Reverse(time)
         });
@@ -610,7 +610,7 @@ impl Task<'_> {
 
     /// `_is_broad_local_search_root`: the home, or a folder above it.
     fn is_broad(&self, root: &str) -> bool {
-        let root = real(&join(&self.shell_folder, root));
+        let root = real(&join(self.shell_folder(), root));
         is_inside(&real(&self.places.expand_user("~")), &root)
     }
 
@@ -731,7 +731,7 @@ impl Task<'_> {
                 .and_then(|line| line.split(':').next()?.parse::<u64>().ok());
             let window = place.and_then(|place| {
                 let from = place.saturating_sub(SPAN as u64);
-                let bytes = read_part(&join(&self.shell_folder, &path), from, 2 * SPAN)?;
+                let bytes = read_part(&join(self.shell_folder(), &path), from, 2 * SPAN)?;
                 window(&bytes, usize::try_from(place - from).ok()?)
             });
             if let Some(window) = window {
@@ -889,7 +889,7 @@ impl Task<'_> {
             fetched(page, context.is_some())
         );
         content_results(
-            &self.shell(&command, &self.shell_folder, MINUTE),
+            &self.shell(&command, self.shell_folder(), MINUTE),
             show,
             page,
             context.is_some(),

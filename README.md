@@ -447,7 +447,7 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `platform_toolsets`, `agent.disabled_toolsets` | The groups of tools that a chat has |
 | `approvals`, `command_allowlist` | [The permissions](#the-tools-and-their-permissions) |
 | `auxiliary.approval` | The model for `approvals.mode: smart`. Without it, the model of the chat |
-| `terminal` | How commands run. Only `backend: local` works |
+| `terminal` | How commands run. Only `backend: local` works. With another backend, a chat has no tools for commands and files |
 | `file_read_max_chars`, `tool_output`, `timeouts.tools` | The limits of the tools |
 | `tool_loop_guardrails`, `agent.stall_guards` | What stops a model that repeats itself |
 | `security.redact_secrets`, `security.redact_phone_numbers` | Whether the model and `state.db` get keys and phone numbers from the results of tools. The first one counts only after a new start of the gateway |

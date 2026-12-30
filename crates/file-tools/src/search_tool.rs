@@ -243,6 +243,7 @@ impl Task<'_> {
         {
             return Ok(answer);
         }
+        self.open_shell()?;
 
         if let Some(fault) = fault.filter(|_| self.has_a_root(path)) {
             return Err(fault);

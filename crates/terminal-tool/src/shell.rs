@@ -225,6 +225,10 @@ impl Shell {
         shell
     }
 
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }

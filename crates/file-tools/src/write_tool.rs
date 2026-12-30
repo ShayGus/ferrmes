@@ -53,7 +53,9 @@ pub(crate) fn write_file(task: &Task<'_>, arguments: &Arguments) -> Result<Strin
              reconstruct the intended file contents before writing.",
         ));
     }
-    Ok(json(task.write(path, content)))
+    Ok(task
+        .write(path, content)
+        .map_or_else(|message| error(&message), json))
 }
 
 /// # Errors
@@ -67,16 +69,20 @@ pub(crate) fn answer_to(refusal: Refusal) -> Result<String, ToolError> {
 }
 
 impl Task<'_> {
-    fn write(&self, path: &str, content: &str) -> Map<String, Value> {
+    /// # Errors
+    ///
+    /// The text of the error if the chat can have no shell.
+    fn write(&self, path: &str, content: &str) -> Result<Map<String, Value>, String> {
         let resolved = self.resolve(path);
         let _lock = self.state.lock([resolved.clone()]);
+        self.open_shell()?;
         let current = Version::read(&resolved);
         if !self.is_ledger_off()
             && let Some(objection) = self
                 .state
                 .ledger(|ledger| ledger.objection(&self.id, &resolved, current.as_ref(), true))
         {
-            return stale(path, &objection, &resolved);
+            return Ok(stale(path, &objection, &resolved));
         }
         let warning = self.edit_warning(path, &resolved, current.as_ref());
         let advice = rewrite_advice(self, &resolved, content);
@@ -100,7 +106,7 @@ impl Task<'_> {
         }
         self.state.forget_reads_of(&resolved, &self.id);
         self.record_write(&resolved, sha256.as_deref(), true);
-        answer
+        Ok(answer)
     }
 
     /// `_edit_warnings`: the file changed since the task saw it, or the path leaves the folder of the chat.

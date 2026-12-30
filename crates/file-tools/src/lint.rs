@@ -127,7 +127,7 @@ impl Task<'_> {
                 return Some(Finished { output, code: 126 });
             }
             let program = self.find_program(name)?;
-            self.run(&program, arguments, &self.shell_folder, None, LIMIT)
+            self.run(&program, arguments, self.shell_folder(), None, LIMIT)
                 .ok()
         });
         let Some(finished) = finished else {
@@ -153,7 +153,7 @@ impl Task<'_> {
 
     /// `_local_workspace_untrusted`: `rustup` and `npx` run programs of the checkout, so the person must have opened it.
     fn is_trusted_workspace(&self) -> bool {
-        let folder = normal(&self.shell_folder);
+        let folder = normal(self.shell_folder());
         let is_listed = self
             .settings
             .trusted_workspaces

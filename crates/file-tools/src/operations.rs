@@ -47,7 +47,7 @@ pub(crate) enum Found {
 
 impl Task<'_> {
     pub(crate) fn absolute(&self, path: &str) -> String {
-        join(&self.shell_folder, path)
+        join(self.shell_folder(), path)
     }
 
     pub(crate) fn expand(&self, path: &str) -> String {
@@ -265,7 +265,7 @@ impl Task<'_> {
         let failure = match self.run(
             "mv",
             &[&self.absolute(&from), &self.absolute(&to)],
-            &self.shell_folder,
+            self.shell_folder(),
             None,
             limit,
         ) {
@@ -661,7 +661,7 @@ fn make_folders(path: &str) -> Result<(), (io::Error, String)> {
 pub(crate) fn list_names(task: &Task<'_>, folder: &str) -> Vec<String> {
     let folder = if folder.is_empty() { "." } else { folder };
     let limit = Duration::from_secs(180);
-    let list = ["-1", "--", &join(&task.shell_folder, folder)];
+    let list = ["-1", "--", &join(task.shell_folder(), folder)];
     match task.run("ls", &list, task.lookup_folder(), None, limit) {
         Ok(Finished { output, code: 0 }) => output
             .split('\n')

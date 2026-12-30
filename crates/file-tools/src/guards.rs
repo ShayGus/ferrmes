@@ -189,7 +189,17 @@ impl Task<'_> {
             ));
         }
         let is_pdf = is_pdf(path);
-        if !is_pdf && !is_binary(path) || !os(&self.resolve(path)).is_file() {
+        if !is_pdf && !is_binary(path) {
+            return None;
+        }
+        if self.open_shell().is_err() {
+            return Some(format!(
+                "Refusing to write to '{path}': could not establish whether the target file already exists where this \
+                 write would execute (the terminal environment may be starting, unreachable, or was removed). The file \
+                 was NOT modified — retry once the environment is reachable."
+            ));
+        }
+        if !os(&self.resolve(path)).is_file() {
             return None;
         }
         Some(if is_pdf {

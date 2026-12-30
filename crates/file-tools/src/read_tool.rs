@@ -103,6 +103,7 @@ impl Task<'_> {
             ));
         }
         let resolved = self.try_resolve(path)?;
+        self.open_shell()?;
         if let Some(kind) = special_kind(&resolved) {
             let mut answer = Map::new();
             answer.insert("success".to_owned(), false.into());

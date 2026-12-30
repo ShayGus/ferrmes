@@ -18,7 +18,7 @@ use ferrmes_tools::approval::{
     EarlierApproval, HumanWaitClock,
 };
 use ferrmes_tools::json_fmt::python_json;
-use ferrmes_tools::registry::{ToolRegistration, tool_error, tool_result};
+use ferrmes_tools::registry::{CheckFn, ToolRegistration, tool_error, tool_result};
 use ferrmes_tools::traits::{BoxFuture, ToolError, ToolHandler, ToolOutput};
 use ferrmes_types::str_repr;
 use ferrmes_yaml::Yaml;
@@ -275,32 +275,54 @@ impl TerminalTool {
         Arc::clone(&self.programs)
     }
 
+    /// Opens the shell of this chat, or keeps it open, and gives its name. A new shell has another name. In Hermes each tool
+    /// for files does this, so the profile of the user counts as it was at the first of them.
+    ///
+    /// # Errors
+    ///
+    /// The text of the error of Python for a setting of the terminal that is no number. Also another backend: the files of
+    /// this computer are not the ones that the user means.
+    pub fn open_shell(&self, ctx: &ToolContext) -> Result<String, String> {
+        let host = self.facts(Some(ctx));
+        let settings = Settings::read(&host).map_err(|error| error.to_string())?;
+        if settings.backend != "local" {
+            return Err(missing_backend(&settings));
+        }
+        Ok(self.in_shell(ctx, &host, &settings, |shell, _, _| shell.id().to_owned()))
+    }
+
+    /// Whether the settings let commands run on this computer (`check_terminal_requirements`). In Hermes the tools for files
+    /// have a check with the same answer.
+    #[must_use]
+    pub fn check(self: &Arc<Self>) -> CheckFn {
+        let tool = Arc::clone(self);
+        Arc::new(move || match Settings::read(&tool.facts(None)) {
+            Ok(settings) => settings.backend == "local",
+            Err(error) => {
+                tracing::error!(target: loggers::TOOL, "Terminal requirements check failed: {error}");
+                false
+            }
+        })
+    }
+
     /// The variables that a command of this chat finds, with the ones that its shell got from the profile of the user and
     /// from earlier commands. A program that another tool starts gets the same ones. `None` without a shell.
     #[must_use]
     pub fn environment(&self, ctx: &ToolContext) -> Option<Vec<(String, String)>> {
         let host = self.facts(Some(ctx));
         let settings = Settings::read(&host).ok()?;
-        self.start_sweeper();
-        let lease = self.shells.lease(&shell_key(&host));
-        let keys = KeyRules::new(&host, &self.passthrough);
-        let facts = CallFacts {
-            host: &host,
-            keys: &keys,
-            is_stopped: &|| ctx.is_cancelled(),
-        };
-        let cwd = chat_folder(ctx, &host);
-        let shell = open_shell(&lease, &facts, &cwd, settings.keeps_exports);
-        let order = Order {
-            command: "env -0",
-            cwd: &cwd,
-            limit: &settings.limit,
-            falls_back: true,
-            max_chars: usize::MAX / 8,
-            secrets: Arc::default(),
-            sudo: &self.sudo_access(&host, ctx),
-        };
-        let outcome = shell.run(&facts, &order).ok()?;
+        let outcome = self.in_shell(ctx, &host, &settings, |shell, facts, cwd| {
+            let order = Order {
+                command: "env -0",
+                cwd,
+                limit: &settings.limit,
+                falls_back: true,
+                max_chars: usize::MAX / 8,
+                secrets: Arc::default(),
+                sudo: &self.sudo_access(&host, ctx),
+            };
+            shell.run(facts, &order).ok()
+        })?;
         let variables = outcome.output.split('\0');
         let variables = variables.filter_map(|variable| variable.split_once('='));
         let variables: Vec<_> = variables
@@ -311,11 +333,31 @@ impl TerminalTool {
         (outcome.code == 0).then_some(variables)
     }
 
+    /// Runs `work` with the shell of the chat, its facts and the folder of the chat.
+    fn in_shell<T>(
+        &self,
+        ctx: &ToolContext,
+        host: &Host,
+        settings: &Settings,
+        work: impl FnOnce(&Shell, &CallFacts<'_>, &str) -> T,
+    ) -> T {
+        self.start_sweeper();
+        let lease = self.shells.lease(&shell_key(host));
+        let facts = CallFacts {
+            host,
+            keys: &KeyRules::new(host, &self.passthrough),
+            is_stopped: &|| ctx.is_cancelled(),
+        };
+        let cwd = chat_folder(ctx, host);
+        let shell = open_shell(&lease, &facts, &cwd, settings.keeps_exports);
+        work(shell, &facts, &cwd)
+    }
+
     /// The tool for the registry.
     #[must_use]
     pub fn registration(self: &Arc<Self>) -> ToolRegistration {
         let tool = Arc::clone(self);
-        let (for_check, for_floor) = (Arc::clone(&tool), Arc::clone(&tool));
+        let for_floor = Arc::clone(self);
         let schema = schema(tool.max_foreground);
         let mut registration =
             ToolRegistration::new("terminal", "terminal", schema, Arc::new(Handler(tool)));
@@ -324,15 +366,7 @@ impl TerminalTool {
         registration.compat_args = ["code", "notify_on_complete", "watch_patterns"]
             .map(str::to_owned)
             .into();
-        registration.check_fn = Some(Arc::new(move || {
-            match Settings::read(&for_check.facts(None)) {
-                Ok(settings) => settings.backend == "local",
-                Err(error) => {
-                    tracing::error!(target: loggers::TOOL, "Terminal requirements check failed: {error}");
-                    false
-                }
-            }
-        }));
+        registration.check_fn = Some(self.check());
         registration.deadline_floor = Some(Arc::new(move |args| for_floor.blocking_seconds(args)));
         registration
     }
@@ -421,8 +455,8 @@ impl TerminalTool {
         };
         if settings.backend != "local" {
             let error = ctx.redact_error(&format!(
-                "Terminal tool disabled: environment creation failed (ferrmes has no terminal backend {} yet)",
-                str_repr(settings.backend.as_str())
+                "Terminal tool disabled: environment creation failed ({})",
+                missing_backend(&settings)
             ));
             return Err(refused(failure(error, NOT_RUN, Some("disabled"))));
         }
@@ -743,6 +777,11 @@ fn workdir_text(value: &Value) -> io::Result<Workdir<'_>> {
     )))
 }
 
+fn missing_backend(settings: &Settings) -> String {
+    let name = str_repr(settings.backend.as_str());
+    format!("ferrmes has no terminal backend {name} yet")
+}
+
 /// A folder that the model names is never swapped for another one. `rm -f ./*` in the wrong folder would be a loss.
 fn check_workdir(workdir: &str, shell: &Shell, host: &Host) -> Result<(), Refused> {
     if shell.usable_cwd(host, workdir).1.is_some() {
@@ -990,5 +1029,19 @@ mod tests {
             Some(r#"{"output": "gone", "exit_code": 0, "error": null}"#)
         );
         Ok(())
+    }
+
+    /// ferrmes runs commands only on this computer (ferrmes-euo.8). For someone who chose another place, the files of this
+    /// computer are the wrong ones, so the tools for files get no shell either.
+    #[test]
+    fn another_backend_gives_no_shell() {
+        let env = [("TERMINAL_ENV".into(), "docker".into())];
+        let host = Host::new(env.into(), PathBuf::from("/"), Yaml::Null);
+        let tool = Arc::new(TerminalTool::new(move |_| host.clone()));
+        assert!(!tool.check()());
+        assert_eq!(
+            tool.open_shell(&ToolContext::new(PathBuf::from("/"), PathBuf::from("/"))),
+            Err("ferrmes has no terminal backend 'docker' yet".to_owned())
+        );
     }
 }
