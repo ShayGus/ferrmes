@@ -277,6 +277,7 @@ class Run:
         for path, word in ((self.work, "WORK"), (self.home, "HOME"), (self.user, "USER"), (self.folder, "FOLDER")):
             value = value.replace(str(path), word)
         value = value.replace(self.model.url, "MODEL")
+        value = value.replace(f"uid:{os.getuid()}", "uid:N")
         value = NAMES.sub(lambda name: self.known.setdefault(name[0], f"<name {len(self.known)}>"), value)
         value = re.sub(r"after \d+(\.\d+)?s", "after <time>s", value)
         value = re.sub(r"Conversation started: \w+, \w+ \d+, \d+", "Conversation started: <day>", value)

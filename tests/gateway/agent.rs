@@ -1527,7 +1527,7 @@ fn without_repeats(requests: &[Value]) -> Value {
 
 /// Puts words in the place of what changes with each run or tells about the computer. The script does the same.
 struct Cleaner {
-    texts: [(String, &'static str); 5],
+    texts: [(String, &'static str); 6],
     names: Regex,
     known: HashMap<String, String>,
     patterns: [(Regex, &'static str); 5],
@@ -1544,6 +1544,10 @@ impl Cleaner {
                 (as_text(&places.user), "USER"),
                 (as_text(&places.folder), "FOLDER"),
                 (model.base_url().to_owned(), "MODEL"),
+                (
+                    format!("uid:{}", rustix::process::getuid().as_raw()),
+                    "uid:N",
+                ),
             ],
             names: pattern(
                 r"\b(?:[0-9a-f]{64}|[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{8}_\d{6}_[0-9a-f]{6,8})\b",
