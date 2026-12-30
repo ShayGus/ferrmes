@@ -4,14 +4,13 @@
 //! `plugins/platforms/telegram/adapter.py` of Hermes Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     io,
     path::Path,
 };
 
 use ferrmes_channels::{
-    Platform, TelegramSettings, legacy_settings, overlay, python_text, warn_unusable_yaml,
-    yaml_layers,
+    TelegramSettings, legacy_settings, overlay, python_text, warn_unusable_yaml, yaml_layers,
 };
 use ferrmes_tools::is_truthy_value;
 use ferrmes_types::str_repr;
@@ -105,13 +104,40 @@ const LIVE_KEYS: [&str; 6] = [
     "allow_bots",
 ];
 
+/// `Platform` of `gateway/config.py`, without the ones that are plugins too.
+const CORE_PLATFORMS: [&str; 5] = ["local", "api_server", "webhook", "msgraph_webhook", "relay"];
+/// The folders of `plugins/platforms`. The manifest of each one has the name with `-platform`.
+const PLUGIN_PLATFORMS: [&str; 21] = [
+    "a2a",
+    "bluebubbles",
+    "buzz",
+    "discord",
+    "email",
+    "google_chat",
+    "irc",
+    "line",
+    "matrix",
+    "mattermost",
+    "ntfy",
+    "photon",
+    "raft",
+    "signal",
+    "simplex",
+    "slack",
+    "sms",
+    "teams",
+    "telegram",
+    "whatsapp",
+    "whatsapp_cloud",
+];
+
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ProfileError {
     #[error(transparent)]
     Io(#[from] io::Error),
     #[error("config.yaml has a mistake: {0}")]
     Yaml(String),
-    #[error("platforms.telegram.home_channel needs a `platform` and a `chat_id`")]
+    #[error("the home_channel of a platform needs a `platform` and a `chat_id`")]
     HomeChannel,
 }
 
@@ -194,7 +220,6 @@ pub(crate) struct TelegramProfile {
     pub(crate) unauthorized_dm: UnauthorizedDm,
     /// The text of the owner for a refusal. Empty: the text of Hermes.
     pub(crate) decline_message: String,
-    bridged: BTreeMap<&'static str, String>,
 }
 
 /// How a load speaks. A running gateway reads the files again after each change.
@@ -207,37 +232,45 @@ pub(super) enum Load {
 }
 
 impl TelegramProfile {
+    /// Reads the files, and gives the variables what `config.yaml` sets. After a mistake the variables stay as they are.
     pub(super) fn load(
         home: &Path,
         managed: Option<&Path>,
-        variables: &Variables,
+        variables: &mut Variables,
         load: Load,
     ) -> Result<Self, ProfileError> {
         let legacy = legacy_settings(home);
-        let layered = yaml_layers(home, managed, &variables.all()).and_then(|(yaml, managed)| {
-            Layers::merge(legacy.clone(), &yaml, &managed, variables, load)
-        });
-        let layers = match layered {
-            Ok(layers) => layers,
+        let mut bridge = Bridge {
+            variables: variables.clone(),
+            seen: BTreeSet::new(),
+            has_mistake: false,
+        };
+        let layered = yaml_layers(home, managed, variables.all())
+            .and_then(|(yaml, managed)| merge(legacy.clone(), &yaml, &managed, &mut bridge));
+        let base = match layered {
+            Ok(base) => {
+                if !bridge.has_mistake {
+                    bridge.variables.retract(&bridge.seen);
+                }
+                base
+            }
             Err(error) if load == Load::Again => return Err(ProfileError::Yaml(error)),
             Err(error) => {
                 warn_unusable_yaml(home, &error);
-                Layers {
-                    base: object(legacy),
-                    bridged: BTreeMap::new(),
-                }
+                bridge.variables = variables.clone();
+                object(legacy)
             }
         };
-        let mut profile = Self::typed(layers)?;
-        profile.take_variables(variables, load);
+        let mut profile = Self::typed(&base)?;
+        profile.take_variables(&bridge.variables, load);
         profile.check_token();
+        *variables = bridge.variables;
         Ok(profile)
     }
 
     /// `GatewayConfig.from_dict` and `PlatformConfig.from_dict`.
-    fn typed(layers: Layers) -> Result<Self, ProfileError> {
-        let Layers { base, bridged } = layers;
-        let relay = block_of(&base, RELAY);
+    fn typed(base: &Map<String, Value>) -> Result<Self, ProfileError> {
+        let relay = block_of(base, RELAY);
         let relay_is_off = relay.is_some_and(|relay| {
             relay[EXTRA].get(EXPLICIT).is_some_and(is_truthy_value)
                 && !flag(relay.get("enabled"), false)
@@ -250,16 +283,22 @@ impl TelegramProfile {
                 .get("unauthorized_dm_decline_message")
                 .filter(|text| is_truthy_value(text))
                 .map_or_default(|text| strip(&python_text(text)).to_owned()),
-            bridged,
             gateway_restart_notification: true,
             typing_indicator: true,
             // The variables decide later whether a relay is there at all.
             disabled_by_relay: !relay_is_off,
             ..Self::default()
         };
-        let Some(block) = block_of(&base, TELEGRAM).and_then(Value::as_object) else {
+        let Some(block) = block_of(base, TELEGRAM).and_then(Value::as_object) else {
             return Ok(profile);
         };
+        let home_channel = match block.get("home_channel").and_then(Value::as_object) {
+            None => None,
+            // Hermes drops the whole block then, and a token in the variables can still turn Telegram on.
+            Some(home) if !HomeChannel::names_platform(home)? => return Ok(profile),
+            Some(home) => Some(HomeChannel::from_file(home)?),
+        };
+        profile.home_channel = home_channel;
         let mut extra = block.clone();
         extra.retain(|name, _| !TYPED_KEYS.contains(&name.as_str()));
         extra.extend(object(block.get(EXTRA).cloned().unwrap_or_default()));
@@ -278,11 +317,6 @@ impl TelegramProfile {
         profile.typing_status_text = either("typing_status_text")
             .filter(|text| !text.is_null())
             .map(python_text);
-        profile.home_channel = block
-            .get("home_channel")
-            .and_then(Value::as_object)
-            .map(HomeChannel::from_file)
-            .transpose()?;
         profile.extra = extra;
         Ok(profile)
     }
@@ -291,8 +325,9 @@ impl TelegramProfile {
     fn take_variables(&mut self, variables: &Variables, load: Load) {
         let value = |name| {
             variables
-                .value(name, &self.bridged)
+                .value(name)
                 .filter(|value| !value.is_empty())
+                .map(str::to_owned)
         };
         let relay_is_on = std::mem::take(&mut self.disabled_by_relay);
         let is_explicit = self.extra.get(EXPLICIT).is_some_and(is_truthy_value);
@@ -318,8 +353,9 @@ impl TelegramProfile {
             self.home_channel = Some(HomeChannel {
                 chat_id,
                 name: variables
-                    .value("TELEGRAM_HOME_CHANNEL_NAME", &self.bridged)
-                    .unwrap_or_else(|| "Home".to_owned()),
+                    .value("TELEGRAM_HOME_CHANNEL_NAME")
+                    .unwrap_or("Home")
+                    .to_owned(),
                 thread_id: value("TELEGRAM_HOME_CHANNEL_THREAD_ID"),
             });
         }
@@ -382,7 +418,7 @@ impl TelegramProfile {
         match name {
             TOKEN => self.token.clone(),
             REPLY_MODE => self.reply_to_mode.map(str::to_owned),
-            _ => self.variable(name, variables),
+            _ => variables.value(name).map(str::to_owned),
         }
     }
 
@@ -394,10 +430,6 @@ impl TelegramProfile {
             _ => None,
         };
         self.extra.get(name).cloned().or(ours)
-    }
-
-    pub(super) fn variable(&self, name: &str, variables: &Variables) -> Option<String> {
-        variables.value(name, &self.bridged)
     }
 
     /// Takes the lists of a newer load. Everything else stays until the gateway starts again.
@@ -412,11 +444,10 @@ impl TelegramProfile {
                 }
             }
         }
-        self.bridged = std::mem::take(&mut newer.bridged);
     }
 
     #[cfg(test)]
-    pub(super) fn shown(&self, variables: &Variables) -> Value {
+    pub(super) fn shown(&self) -> Value {
         let home = self.home_channel.as_ref();
         serde_json::json!({
             "enabled": self.enabled,
@@ -433,22 +464,23 @@ impl TelegramProfile {
             "unauthorized_dm_behavior": self.unauthorized_dm.as_str(),
             "unauthorized_dm_decline_message": self.decline_message,
             "connected": self.is_connected(),
-            "variables": self.bridged.keys().filter_map(|name| {
-                let value = variables.value(name, &self.bridged)?;
-                let is_new = variables.value(name, &BTreeMap::new()).as_ref() != Some(&value);
-                is_new.then(|| ((*name).to_owned(), value.into()))
-            }).collect::<Map<_, Value>>(),
         })
     }
 }
 
 impl HomeChannel {
+    /// `Platform(home["platform"])`: whether Hermes has this chat app or a plugin for it.
+    fn names_platform(home: &Map<String, Value>) -> Result<bool, ProfileError> {
+        let name = home.get("platform").ok_or(ProfileError::HomeChannel)?;
+        let name = name.as_str().map(|name| strip(name).to_lowercase());
+        Ok(name.is_some_and(|name| {
+            let of_plugin = name.strip_suffix("-platform").unwrap_or(&name);
+            CORE_PLATFORMS.contains(&name.as_str()) || PLUGIN_PLATFORMS.contains(&of_plugin)
+        }))
+    }
+
     fn from_file(home: &Map<String, Value>) -> Result<Self, ProfileError> {
-        let platform = home.get("platform").and_then(Value::as_str);
-        let chat = home.get("chat_id");
-        let (Some(_), Some(chat)) = (platform.and_then(Platform::from_name), chat) else {
-            return Err(ProfileError::HomeChannel);
-        };
+        let chat = home.get("chat_id").ok_or(ProfileError::HomeChannel)?;
         Ok(Self {
             chat_id: python_text(chat),
             name: home
@@ -462,89 +494,70 @@ impl HomeChannel {
     }
 }
 
-/// The settings of the gateway from all files, before a setting has a type.
-struct Layers {
-    base: Map<String, Value>,
-    bridged: BTreeMap<&'static str, String>,
-}
-
-impl Layers {
-    /// `_load_yaml_layer`.
-    fn merge(
-        base: Value,
-        yaml: &Value,
-        managed: &Value,
-        variables: &Variables,
-        load: Load,
-    ) -> Result<Self, String> {
-        let mut bridge = Bridge {
-            variables,
-            load,
-            values: BTreeMap::new(),
-        };
-        if !is_truthy_value(yaml) {
-            return Ok(Self {
-                base: object(base),
-                bridged: bridge.values,
-            });
-        }
-        if is_truthy_value(&base) && !base.is_object() {
-            return Err("gateway.json is not a mapping".to_owned());
-        }
-        let mut base = object(base);
-        let gateway = &yaml["gateway"];
-        for name in [
-            "group_sessions_per_user",
-            "thread_sessions_per_user",
-            "unauthorized_dm_decline_message",
-            DM_BEHAVIOR,
-        ] {
-            let Some(value) = yaml.get(name).or_else(|| gateway.get(name)) else {
-                continue;
-            };
-            let value = if name == DM_BEHAVIOR {
-                UnauthorizedDm::parse(Some(value))
-                    .unwrap_or(UnauthorizedDm::Pair)
-                    .as_str()
-                    .into()
-            } else {
-                value.clone()
-            };
-            base.insert(name.to_owned(), value);
-        }
-        let dm_default = base.get(DM_BEHAVIOR).cloned().unwrap_or("pair".into());
-
-        let mut platforms = object(base.shift_remove("platforms").unwrap_or_default());
-        merge_sections(yaml, &mut platforms);
-        let mut authored = Map::new();
-        merge_sections(yaml, &mut authored);
-        let mut authored: BTreeMap<String, Map<String, Value>> = authored
-            .into_iter()
-            .map(|(name, mut block)| (name, object(block[EXTRA].take())))
-            .collect();
-        let pins = pin_managed(&mut authored, managed, &mut platforms);
-
-        let mut warned = HashSet::new();
-        for name in [TELEGRAM, RELAY] {
-            let ours = authored.get(name);
-            share_keys(yaml, name, ours, &dm_default, &mut platforms, &mut warned);
-        }
-        if let Some((block, is_root)) = section(yaml, TELEGRAM) {
-            let ours = authored.get(TELEGRAM);
-            let mut block = effective(ours, block, TELEGRAM, is_root, &mut warned);
-            block.extend(pins);
-            // Hermes ignores a mistake here and goes on with what it has.
-            if let Ok(extra) = bridge.telegram(yaml, &block) {
-                slot(slot(&mut platforms, TELEGRAM), EXTRA).extend(extra);
-            }
-        }
-        bridge.whole_gateway(yaml, &mut platforms)?;
-        base.insert("platforms".to_owned(), platforms.into());
-        Ok(Self {
-            base,
-            bridged: bridge.values,
-        })
+/// `_load_yaml_layer`: the settings of the gateway from all files, before a setting has a type.
+fn merge(
+    base: Value,
+    yaml: &Value,
+    managed: &Value,
+    bridge: &mut Bridge,
+) -> Result<Map<String, Value>, String> {
+    if !is_truthy_value(yaml) {
+        return Ok(object(base));
     }
+    if is_truthy_value(&base) && !base.is_object() {
+        return Err("gateway.json is not a mapping".to_owned());
+    }
+    let mut base = object(base);
+    let gateway = &yaml["gateway"];
+    for name in [
+        "group_sessions_per_user",
+        "thread_sessions_per_user",
+        "unauthorized_dm_decline_message",
+        DM_BEHAVIOR,
+    ] {
+        let Some(value) = yaml.get(name).or_else(|| gateway.get(name)) else {
+            continue;
+        };
+        let value = if name == DM_BEHAVIOR {
+            UnauthorizedDm::parse(Some(value))
+                .unwrap_or(UnauthorizedDm::Pair)
+                .as_str()
+                .into()
+        } else {
+            value.clone()
+        };
+        base.insert(name.to_owned(), value);
+    }
+    let dm_default = base.get(DM_BEHAVIOR).cloned().unwrap_or("pair".into());
+
+    let mut platforms = object(base.shift_remove("platforms").unwrap_or_default());
+    merge_sections(yaml, &mut platforms);
+    let mut authored = Map::new();
+    merge_sections(yaml, &mut authored);
+    let mut authored: BTreeMap<String, Map<String, Value>> = authored
+        .into_iter()
+        .map(|(name, mut block)| (name, object(block[EXTRA].take())))
+        .collect();
+    let pins = pin_managed(&mut authored, managed, &mut platforms);
+
+    let mut warned = HashSet::new();
+    for name in [TELEGRAM, RELAY] {
+        let ours = authored.get(name);
+        share_keys(yaml, name, ours, &dm_default, &mut platforms, &mut warned);
+    }
+    if let Some((block, is_root)) = section(yaml, TELEGRAM) {
+        let ours = authored.get(TELEGRAM);
+        let mut block = effective(ours, block, TELEGRAM, is_root, &mut warned);
+        block.extend(pins);
+        // Hermes ignores a mistake here and goes on with what it has.
+        match bridge.telegram(yaml, &block) {
+            Ok(extra) => slot(slot(&mut platforms, TELEGRAM), EXTRA).extend(extra),
+            Err(_) => bridge.has_mistake = true,
+        }
+    }
+    bridge.whole_gateway(yaml, &mut platforms)?;
+    base.insert("platforms".to_owned(), platforms.into());
+    Ok(base)
 }
 
 /// `merge_platform_sections`: a later place wins over an earlier one.
@@ -744,13 +757,15 @@ fn share_keys(
 }
 
 /// The settings that `config.yaml` gives to the program as variables.
-struct Bridge<'a> {
-    variables: &'a Variables,
-    load: Load,
-    values: BTreeMap<&'static str, String>,
+struct Bridge {
+    variables: Variables,
+    /// The names that this `config.yaml` has a setting for.
+    seen: BTreeSet<&'static str>,
+    /// A mistake is no proof that a missing setting left the file.
+    has_mistake: bool,
 }
 
-impl Bridge<'_> {
+impl Bridge {
     fn set(&mut self, name: &'static str, value: &Value) -> Result<(), String> {
         let text = match value {
             Value::Array(items) => items.iter().map(python_text).collect::<Vec<_>>().join(","),
@@ -763,15 +778,8 @@ impl Bridge<'_> {
         if text.contains('\0') {
             return Err("embedded null byte".to_owned());
         }
-        let current = self.variables.value(name, &BTreeMap::new());
-        let is_inherited = self.variables.inherited(name) == current.as_deref();
-        if self.load == Load::First
-            && is_inherited
-            && current.is_some_and(|current| !is_blank(&current) && current != text)
-        {
-            info!(target: "gateway.platforms._shared", "config.yaml sets {name}; replacing the inherited environment value");
-        }
-        self.values.insert(name, text);
+        self.seen.insert(name);
+        self.variables.bridge(name, text);
         Ok(())
     }
 
@@ -909,17 +917,12 @@ impl Bridge<'_> {
         yaml: &Value,
         platforms: &mut Map<String, Value>,
     ) -> Result<(), String> {
-        const ALLOW_ALL: &str = "GATEWAY_ALLOW_ALL_USERS";
         let everyone = yaml.get("allow_all_users").filter(|value| !value.is_null());
         let everyone = everyone.or_else(|| yaml["gateway"].get("allow_all_users"));
         let is_open = everyone.is_some_and(|value| {
             ["true", "1", "yes"].contains(&python_text(value).to_lowercase().as_str())
         });
-        let current = self.variables.value(ALLOW_ALL, &BTreeMap::new());
-        if is_open && current.unwrap_or_default().is_empty() {
-            self.values.insert(ALLOW_ALL, "true".to_owned());
-            warn!(target: LOG, "config.yaml allow_all_users: true grants every sender on every platform access (bridged to {ALLOW_ALL}; an explicit env var wins).");
-        }
+        self.variables.open_to_all(is_open);
         let Some(mention) = yaml.get("require_mention").filter(|value| !value.is_null()) else {
             return Ok(());
         };
@@ -943,7 +946,7 @@ impl Bridge<'_> {
         let extra = block.entry(EXTRA).or_insert_with(|| Map::new().into());
         let extra = extra.as_object_mut().ok_or_else(wrong)?;
         keep(extra, "require_mention", Some(mention));
-        if !self.values.contains_key("TELEGRAM_REQUIRE_MENTION") {
+        if !self.seen.contains("TELEGRAM_REQUIRE_MENTION") {
             self.set_lower("TELEGRAM_REQUIRE_MENTION", mention)?;
         }
         Ok(())

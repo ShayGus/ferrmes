@@ -3,7 +3,7 @@
 //! Ported from `gateway/run_inbound.py` and `gateway/run_inbound_unauthorized.py` of Hermes Agent v1.0.8 (MIT, see
 //! test-kit/HERMES-LICENSE).
 
-use std::{collections::VecDeque, io, path::Path, sync::Mutex, sync::PoisonError};
+use std::{collections::VecDeque, path::Path, sync::Mutex, sync::PoisonError};
 
 use ferrmes_channels::{ChatKind, MessageEvent, SessionSource};
 use tracing::{debug, warn};
@@ -55,34 +55,34 @@ impl Seen {
 
 impl Access {
     /// Decides about a new message. It waits for the lock of the pairing store, so call it where a thread may block.
-    pub(crate) fn admit(&self, event: &MessageEvent) -> io::Result<Entry> {
+    pub(crate) fn admit(&self, event: &MessageEvent) -> Entry {
         let source = &event.source;
-        if self.may_use(source)? {
-            let now = self.live.now()?;
+        if self.may_use(source) {
+            let now = self.live.now();
             let is_admitted = self.admit_bot(&now, source, &event.text);
-            return Ok(if is_admitted {
+            return if is_admitted {
                 Entry::Admitted
             } else {
                 Entry::Dropped
-            });
+            };
         }
         let Some(user) = source.user_id.as_deref() else {
             debug!(target: LOG, "Ignoring message with no user_id from telegram");
-            return Ok(Entry::Dropped);
+            return Entry::Dropped;
         };
-        let now = self.live.now()?;
+        let now = self.live.now();
         // A bot cannot ask for a code, and an answer to it would go on with the loop.
         let behavior = (source.chat_kind == ChatKind::Direct && !source.is_bot)
             .then(|| Self::for_strangers(&now));
         if behavior == Some(UnauthorizedDm::Ignore) {
-            return Ok(self.report(now.profile.home_channel.as_ref(), source, user));
+            return self.report(now.profile.home_channel.as_ref(), source, user);
         }
         warn!(target: LOG, "Unauthorized user: {user} on telegram");
-        Ok(match behavior {
+        match behavior {
             Some(UnauthorizedDm::Pair) => self.offer_code(user, source),
             Some(UnauthorizedDm::Decline) => self.decline(user, &now.profile.decline_message),
             _ => Entry::Dropped,
-        })
+        }
     }
 
     fn offer_code(&self, user: &str, source: &SessionSource) -> Entry {

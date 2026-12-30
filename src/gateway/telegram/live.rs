@@ -8,7 +8,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use ferrmes_channels::{TelegramSettings, yaml_layers};
+use ferrmes_channels::TelegramSettings;
 use ferrmes_tools::is_truthy_value;
 use tracing::warn;
 
@@ -17,21 +17,19 @@ use super::{
     config::{Load, ProfileError, TelegramProfile},
     variables::Variables,
 };
-use crate::gateway::disk::managed_dir;
+use crate::gateway::{disk::managed_dir, plugins::live_settings};
 
 /// Telegram of one profile, with the files that it comes from.
 pub(crate) struct LiveProfile {
     home: PathBuf,
     managed: Option<PathBuf>,
-    process: Arc<BTreeMap<String, String>>,
     state: Mutex<State>,
 }
 
 struct State {
     profile: Arc<TelegramProfile>,
     files: [Option<Version>; 2],
-    choices: Choices,
-    choice_files: [Option<Version>; 2],
+    variables: Arc<Variables>,
     /// The files of the last mistake, so the log has each mistake once.
     failed: Option<[Option<Version>; 2]>,
 }
@@ -45,10 +43,9 @@ pub(crate) struct Choices {
 }
 
 impl Choices {
-    fn of(home: &Path, managed: Option<&Path>, variables: &Variables) -> Self {
-        // Hermes takes the defaults when it cannot read the file.
-        let yaml = yaml_layers(home, managed, &variables.all()).map(|(yaml, _)| yaml);
-        let yaml = yaml.unwrap_or_default();
+    /// While `config.yaml` has a mistake, the last good settings count.
+    fn of(home: &Path) -> Self {
+        let yaml = live_settings().all(home).to_json();
         Self {
             bot_loops: BotLoopSettings::of(&yaml),
             hides_ids: is_truthy_value(&yaml["privacy"]["redact_pii"]),
@@ -76,18 +73,17 @@ impl Version {
 pub(crate) struct Moment {
     pub(crate) profile: Arc<TelegramProfile>,
     pub(crate) choices: Choices,
-    variables: Variables,
+    variables: Arc<Variables>,
 }
 
 impl Moment {
-    /// The value of a variable, with the ones that `config.yaml` sets.
-    pub(crate) fn variable(&self, name: &str) -> Option<String> {
-        self.profile.variable(name, &self.variables)
+    pub(crate) fn variable(&self, name: &str) -> Option<&str> {
+        self.variables.value(name)
     }
 
     #[cfg(test)]
-    pub(super) fn shown(&self) -> serde_json::Value {
-        self.profile.shown(&self.variables)
+    pub(super) fn variables(&self) -> &Variables {
+        &self.variables
     }
 
     fn settings(&self) -> TelegramSettings {
@@ -97,29 +93,27 @@ impl Moment {
 
 impl LiveProfile {
     pub(crate) fn load(home: &Path) -> Result<Self, ProfileError> {
-        Self::with(home, managed_dir(), Variables::of_process())
+        Self::with(home, managed_dir(), &Variables::of_process())
     }
 
     pub(super) fn with(
         home: &Path,
         managed: Option<PathBuf>,
-        process: Arc<BTreeMap<String, String>>,
+        process: &BTreeMap<String, String>,
     ) -> Result<Self, ProfileError> {
         // Before the read, so a change during the read counts as a change.
         let files = versions(home, managed.as_deref());
-        let variables = Variables::now(home, managed.as_deref(), &process)?;
-        let profile = TelegramProfile::load(home, managed.as_deref(), &variables, Load::First)?;
+        let mut variables = Variables::start(home, managed.as_deref(), process)?;
+        let profile = TelegramProfile::load(home, managed.as_deref(), &mut variables, Load::First)?;
         let state = State {
             profile: Arc::new(profile),
             files,
-            choices: Choices::of(home, managed.as_deref(), &variables),
-            choice_files: versions(home, managed.as_deref()),
+            variables: Arc::new(variables),
             failed: None,
         };
         Ok(Self {
             home: home.to_owned(),
             managed,
-            process,
             state: Mutex::new(state),
         })
     }
@@ -129,37 +123,42 @@ impl LiveProfile {
     }
 
     /// The settings of the bot. They read the lists of this profile again when a file changed.
-    pub(crate) fn settings(self: &Arc<Self>) -> io::Result<TelegramSettings> {
-        let mut settings = self.now()?.settings();
+    pub(crate) fn settings(self: &Arc<Self>) -> TelegramSettings {
+        let mut settings = self.now().settings();
         let live = Arc::clone(self);
         let seen = Mutex::new(self.profile());
-        settings.set_profile_loader(move || live.newer_settings(&seen));
-        Ok(settings)
+        settings.set_profile_loader(move || Ok(live.newer_settings(&seen)));
+        settings
     }
 
     /// `None` if the lists are the ones that the caller has.
     pub(super) fn newer_settings(
         &self,
         seen: &Mutex<Arc<TelegramProfile>>,
-    ) -> io::Result<Option<TelegramSettings>> {
-        let now = self.now()?;
+    ) -> Option<TelegramSettings> {
+        let now = self.now();
         let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
         if Arc::ptr_eq(&seen, &now.profile) {
-            return Ok(None);
+            return None;
         }
         seen.clone_from(&now.profile);
-        Ok(Some(now.settings()))
+        Some(now.settings())
     }
 
     /// Reads the lists again if `config.yaml` changed. After a mistake in the file, the old lists stay and the next
     /// call tries again.
-    fn refresh(&self, state: &mut State, variables: &Variables) {
+    fn refresh(&self, state: &mut State) {
         let managed = self.managed.as_deref();
         let files = versions(&self.home, managed);
         if files == state.files {
             return;
         }
-        match TelegramProfile::load(&self.home, managed, variables, Load::Again) {
+        match TelegramProfile::load(
+            &self.home,
+            managed,
+            Arc::make_mut(&mut state.variables),
+            Load::Again,
+        ) {
             Ok(mut newer) => {
                 Arc::make_mut(&mut state.profile).take_lists(&mut newer);
                 state.files = files;
@@ -173,23 +172,22 @@ impl LiveProfile {
         }
     }
 
-    /// The settings of this moment. A changed list counts at once, and so does an approved person, who stands in
-    /// `.env`.
-    pub(crate) fn now(&self) -> io::Result<Moment> {
-        let managed = self.managed.as_deref();
-        let variables = Variables::now(&self.home, managed, &self.process)?;
+    /// The settings of this moment. A changed list of `config.yaml` counts at once.
+    pub(crate) fn now(&self) -> Moment {
         let mut state = self.state();
-        self.refresh(&mut state, &variables);
-        let files = versions(&self.home, managed);
-        if files != state.choice_files {
-            state.choices = Choices::of(&self.home, managed, &variables);
-            state.choice_files = files;
-        }
-        Ok(Moment {
+        self.refresh(&mut state);
+        Moment {
             profile: Arc::clone(&state.profile),
-            choices: state.choices.clone(),
-            variables,
-        })
+            choices: Choices::of(&self.home),
+            variables: Arc::clone(&state.variables),
+        }
+    }
+
+    /// Reads `.env` again. Hermes does it when a turn starts and at no other time, so a changed list in this file counts
+    /// from the message after that turn.
+    pub(crate) fn read_variables(&self) -> io::Result<()> {
+        let mut state = self.state();
+        Arc::make_mut(&mut state.variables).read_files(&self.home, self.managed.as_deref())
     }
 
     /// The folder of the profile.

@@ -4,7 +4,6 @@
 
 use std::{
     collections::BTreeSet,
-    io,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -55,23 +54,17 @@ impl Access {
     }
 
     /// Whether the sender may use the bot. Another bot may not while it repeats itself in a chat.
-    pub(crate) fn may_use(&self, source: &SessionSource) -> io::Result<bool> {
-        let now = self.live.now()?;
-        Ok(self.is_allowed(&now, source)
+    pub(crate) fn may_use(&self, source: &SessionSource) -> bool {
+        let now = self.live.now();
+        self.is_allowed(&now, source)
             && !(source.is_bot
                 && self
                     .bot_loops
-                    .is_blocked(&now.choices.bot_loops, &source.chat_id)))
+                    .is_blocked(&now.choices.bot_loops, &source.chat_id))
     }
 
     /// The same check for the parts of a message that the channel has before it makes a message.
-    pub(crate) fn may_press(
-        &self,
-        user: &str,
-        kind: ChatKind,
-        chat: &str,
-        is_bot: bool,
-    ) -> io::Result<bool> {
+    pub(crate) fn may_press(&self, user: &str, kind: ChatKind, chat: &str, is_bot: bool) -> bool {
         let mut source = SessionSource::new(Platform::Telegram, chat);
         source.chat_kind = kind;
         source.user_id = (!user.is_empty()).then(|| user.to_owned());
@@ -215,7 +208,7 @@ impl Access {
 impl Moment {
     /// A list or a switch of the variables. An empty text means that nobody set it.
     fn gate(&self, name: &str) -> String {
-        strip(&self.variable(name).unwrap_or_default()).to_owned()
+        strip(self.variable(name).unwrap_or_default()).to_owned()
     }
 
     fn allows_bots(&self) -> bool {

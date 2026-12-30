@@ -81,7 +81,13 @@ impl Home {
         for (name, text) in files.as_object().into_iter().flatten() {
             let path = self.path().join(name);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, text.as_str().unwrap()).unwrap();
+            let text = text.as_str().unwrap();
+            // A file that is not UTF-8 stands in the cases as hexadecimal digits.
+            let bytes = text.strip_prefix("hex:").map_or_else(
+                || text.into(),
+                |digits| base16ct::lower::decode_vec(digits).unwrap(),
+            );
+            fs::write(path, bytes).unwrap();
         }
     }
 
@@ -91,7 +97,7 @@ impl Home {
 
     fn live(&self, case: &Value) -> Result<Arc<LiveProfile>, super::config::ProfileError> {
         let process: BTreeMap<_, _> = text_map(&case["process"]);
-        LiveProfile::with(&self.path(), self.managed(), process.into()).map(Arc::new)
+        LiveProfile::with(&self.path(), self.managed(), &process).map(Arc::new)
     }
 
     /// The text of this computer with the names of the saved answers.
@@ -187,10 +193,22 @@ fn a_file_of_variables_reads_as_on_hermes() {
     compare("variables", |case| {
         let home = Home::of(case);
         let process = text_map(&case["process"]);
-        let variables = Variables::now(&home.path(), home.managed().as_deref(), &process.into());
-        let mut all = variables.unwrap().all();
+        let managed = home.managed();
+        let mut variables = Variables::start(&home.path(), managed.as_deref(), &process).unwrap();
+        for step in case["steps"].as_array().into_iter().flatten() {
+            home.write(&step["files"]);
+            variables
+                .read_files(&home.path(), managed.as_deref())
+                .unwrap();
+        }
+        let mut all = variables.all().clone();
         all.retain(|name, _| name.starts_with("X_"));
-        json!(all)
+        let mut answer = json!(all);
+        if case["shows_file"] == true {
+            let file = fs::read(home.path().join(".env")).unwrap();
+            answer["file"] = base16ct::lower::encode_string(&file).into();
+        }
+        answer
     });
 }
 
@@ -203,7 +221,16 @@ fn a_profile_gives_the_same_settings_as_on_hermes() {
             return json!({"error": "KeyError"});
         };
         let expected = &case["expected"];
-        let mut ours = live.now().unwrap().shown();
+        let now = live.now();
+        let mut ours = now.profile.shown();
+        let process = text_map(&case["process"]);
+        let before = Variables::start(&home.path(), home.managed().as_deref(), &process).unwrap();
+        let is_new = |name: &str, value: &str| before.value(name) != Some(value);
+        let set = now.variables().all().iter();
+        ours["variables"] = set
+            .filter(|(name, value)| is_new(name, value))
+            .map(|(name, value)| (name.clone(), Value::from(value.as_str())))
+            .collect();
         // The channel reads this list as JSON, so the spaces and escapes in it have no meaning.
         let name = "TELEGRAM_MENTION_PATTERNS";
         let read = |text: &Value| serde_json::from_str::<Value>(text.as_str()?).ok();
@@ -243,7 +270,7 @@ fn each_sender_gets_what_hermes_gives_them() {
     compare("chats", |case| {
         let home = Home::of(case);
         let live = home.live(case).unwrap();
-        let access = Access::new(live).unwrap();
+        let access = Access::new(Arc::clone(&live)).unwrap();
         for user in case["approved"].as_array().into_iter().flatten() {
             let user = user.as_str().unwrap();
             let code = access
@@ -258,21 +285,28 @@ fn each_sender_gets_what_hermes_gives_them() {
         let (steps, logged) = capture_logs(|| {
             let steps = case["steps"].as_array().unwrap().iter().map(|step| {
                 home.write(&step["files"]);
+                if step["turn"] != false {
+                    live.read_variables().unwrap();
+                }
                 clock += step["after"].as_f64().unwrap_or_default();
                 access.bot_loops.set_clock(clock);
                 let source = source(&step["source"]);
                 let chat = source.chat_id.clone();
                 let text = step["text"].as_str().unwrap_or("hello");
                 let event = MessageEvent::new(source, text, MessageKind::Text, RawMessage::None);
-                let sent = match access.admit(&event).unwrap() {
-                    Entry::Admitted => return json!({"admitted": true, "sent": []}),
-                    Entry::Dropped => json!([]),
-                    Entry::Answer(text) => json!([[chat, home.clean(&text)]]),
+                let entry = access.admit(&event);
+                let sent = match &entry {
+                    Entry::Admitted | Entry::Dropped => json!([]),
+                    Entry::Answer(text) => json!([[chat, home.clean(text)]]),
                     Entry::TellOwner(channel, text) => {
-                        json!([[channel.chat_id, home.clean(&text)]])
+                        json!([[channel.chat_id, home.clean(text)]])
                     }
                 };
-                json!({"admitted": false, "sent": sent})
+                let mut answer = json!({"admitted": entry == Entry::Admitted, "sent": sent});
+                if step["shows_privacy"] == true {
+                    answer["hides_ids"] = live.now().choices.hides_ids.into();
+                }
+                answer
             });
             steps.collect::<Vec<_>>()
         });
@@ -305,7 +339,7 @@ fn is_about_reload(ours: &Value, expected: &Value) -> bool {
             .flatten()
             .map(|line| line.as_str().unwrap());
         let end = "keeping the current allowlists";
-        // The reader of all settings of Hermes gives this warning. ferrmes has it for no setting yet.
+        // `LiveSettings` gives this warning, and its tests compare the text.
         let lines = lines.filter(|line| !line.starts_with("WARNING Your settings file ("));
         lines
             .map(|line| {
@@ -602,16 +636,16 @@ fn a_running_bot_takes_a_changed_list_one_time() {
         )
     };
     let (home, live) = live_with(&list("1"), "TELEGRAM_BOT_TOKEN=12:synthetic\n");
-    live.settings().unwrap();
+    live.settings();
     let seen = Mutex::new(live.profile());
-    assert!(live.newer_settings(&seen).unwrap().is_none());
+    assert!(live.newer_settings(&seen).is_none());
     home.write(&json!({"config.yaml": list("1, 22")}));
-    assert!(live.newer_settings(&seen).unwrap().is_some());
-    assert!(live.newer_settings(&seen).unwrap().is_none());
+    assert!(live.newer_settings(&seen).is_some());
+    assert!(live.newer_settings(&seen).is_none());
 
     let profile = live.profile();
-    let variables = Variables::now(&home.path(), None, &Arc::default()).unwrap();
-    let variable = |name| profile.bot_variable(name, &variables);
+    let now = live.now();
+    let variable = |name| profile.bot_variable(name, now.variables());
     assert_eq!(profile.bot_extra("allow_from"), Some(json!([1, 22])));
     assert_eq!(
         variable("TELEGRAM_BOT_TOKEN").as_deref(),
@@ -640,7 +674,7 @@ fn a_button_takes_the_same_people_as_a_message() {
         "TELEGRAM_ALLOWED_USERS=7\nTELEGRAM_GROUP_ALLOWED_CHATS=-100\n",
     );
     let access = Access::new(live).unwrap();
-    let may = |user, kind, chat| access.may_press(user, kind, chat, false).unwrap();
+    let may = |user, kind, chat| access.may_press(user, kind, chat, false);
     assert!(may("7", ChatKind::Direct, "7"));
     assert!(!may("8", ChatKind::Direct, "8"));
     assert!(may("8", ChatKind::Group, "-100"));

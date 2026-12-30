@@ -3,7 +3,7 @@
     telegram_access_oracle.py HERMES tests/gateway/hermes/telegram_access.json > NEW
 
 Each part of the file is a list of cases, and each case gets `expected`:
-  variables  a `.env` file -> the variables that it sets
+  variables  a `.env` file, or `steps` that write and read it again -> the variables that it sets
   profiles   the files and variables of a profile -> the Telegram settings of the gateway
   chats      the same files, then messages -> what each sender gets, and what stays in the files
   loops      messages of bots at given seconds -> what the guard says
@@ -11,7 +11,8 @@ Each part of the file is a list of cases, and each case gets `expected`:
   prompts    a chat -> the "Current Session Context" text
   stores     calls of the pairing store -> their answers and the files
 Each case runs in a process of its own with a temporary home. The script opens no connection: the bot only notes what
-it would send. A random code becomes CODE.
+it would send. A random code becomes CODE. A file whose text starts with `hex:` holds those bytes. A message with
+`"turn": false` comes in before a turn reads the variables again.
 """
 import asyncio
 import json
@@ -89,6 +90,8 @@ def write(home, files):
         file.parent.mkdir(parents=True, exist_ok=True)
         if text is None:
             file.unlink()
+        elif text.startswith("hex:"):
+            file.write_bytes(bytes.fromhex(text[4:]))
         else:
             file.write_text(text, encoding="utf-8", errors="surrogatepass")
 
@@ -111,7 +114,13 @@ def start(home, case):
 
 def variables(home, case):
     start(home, case)
-    return {name: value for name, value in sorted(os.environ.items()) if name.startswith("X_")}
+    for step in case.get("steps", []):  # each step is the start of a turn
+        write(home, step["files"])
+        load_hermes_dotenv(hermes_home=home)
+    answer = {name: value for name, value in sorted(os.environ.items()) if name.startswith("X_")}
+    if case.get("shows_file"):
+        answer["file"] = (home / ".env").read_bytes().hex()
+    return answer
 
 
 def profiles(home, case):
@@ -176,7 +185,8 @@ def chats(home, case):
     answers = []
     for step in case["steps"]:
         write(home, step.get("files", {}))
-        load_hermes_dotenv(hermes_home=home)
+        if step.get("turn", True):  # a turn of another message started since the last step
+            load_hermes_dotenv(hermes_home=home)
         refresh_telegram_gates(adapter)
         guard_clock[0] += step.get("after", 0)
         sent.clear()
@@ -184,6 +194,9 @@ def chats(home, case):
         event = MessageEvent(text=step.get("text", "hello"), source=origin)
         admitted = asyncio.run(runner._hm_admit_event(event)) is not None
         answers.append({"admitted": admitted, "sent": sent[:]})
+        if step.get("shows_privacy"):  # `gateway/run_turn_prepare.py` reads it so for each message
+            privacy = gateway.run._load_gateway_config().get("privacy") or {}
+            answers[-1]["hides_ids"] = bool(privacy.get("redact_pii", False))
     env = home / ".env"
     return {"steps": answers, "logs": lines[:], "env": env.read_text() if env.exists() else None}
 

@@ -4,7 +4,7 @@
 //! same files, so the names, the fields and the locks are a contract.
 
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeSet, HashMap},
     fs::{self, File, Metadata, TryLockError},
     io::{self, Read as _, Write as _},
     os::unix::fs::MetadataExt as _,
@@ -126,8 +126,8 @@ impl PairingStore {
     /// The store as a command sees it: with the variables of the home at this moment.
     pub(crate) fn of_command(home: &Path) -> Result<Self, PairingError> {
         let process = Variables::of_process();
-        let variables = Variables::now(home, managed_dir().as_deref(), &process)?;
-        Self::open(home, move |name| variables.value(name, &BTreeMap::new()))
+        let variables = Variables::start(home, managed_dir().as_deref(), &process)?;
+        Self::open(home, move |name| variables.value(name).map(str::to_owned))
     }
 
     /// Opens the store of a profile by its name. `root` is the home of the default profile.

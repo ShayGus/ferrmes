@@ -4,17 +4,18 @@
 
 use std::{
     borrow::Cow,
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, File},
     io::{self, Write as _},
-    path::Path,
-    sync::LazyLock,
+    path::{Path, PathBuf},
+    sync::{LazyLock, Mutex, PoisonError},
     thread,
     time::{Duration, Instant},
 };
 
 use regex::{Captures, Regex};
 use tempfile::NamedTempFile;
+use tracing::warn;
 
 use crate::{atomic, python};
 
@@ -92,11 +93,9 @@ pub fn env_values(
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
         Err(error) => return Err(error),
     };
-    // Hermes reads it as Latin-1 then, where each byte is one letter.
-    let text = String::from_utf8(bytes)
-        .unwrap_or_else(|error| error.into_bytes().into_iter().map(char::from).collect());
+    let text = tidied(&bytes).unwrap_or_else(|| decode(&bytes));
     let mut values = BTreeMap::new();
-    for part in Assignment::all(text.trim_start_matches('\u{feff}')) {
+    for part in Assignment::all(&text) {
         let (Some(name), Some(value)) = (part.name, part.value) else {
             continue;
         };
@@ -109,6 +108,74 @@ pub fn env_values(
         values.insert(name.to_owned(), value);
     }
     Ok(values)
+}
+
+/// Writes `.env` again as Hermes does before it reads it, if it is UTF-16, or if a line has spaces around it or a NUL. A
+/// failure has no effect: [`env_values`] reads such a file too.
+pub fn tidy_env_file(folder: &Path) {
+    static WARNED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+    let path = folder.join(".env");
+    let Ok(bytes) = fs::read(&path) else {
+        return;
+    };
+    if is_utf32(&bytes) {
+        let mut warned = WARNED.lock().unwrap_or_else(PoisonError::into_inner);
+        if warned.insert(path.canonicalize().unwrap_or_else(|_| path.clone())) {
+            warn!(target: "hermes_cli.env_loader", "Skipping .env sanitize for {}: UTF-32 BOM detected; leaving file untouched to avoid corruption", path.display());
+        }
+        return;
+    }
+    if let Some(text) = tidied(&bytes) {
+        atomic::publication_target(&path)
+            .and_then(|target| write(&target, &text))
+            .ok();
+    }
+}
+
+fn is_utf32(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\xff\xfe\0\0") || bytes.starts_with(b"\0\0\xfe\xff")
+}
+
+/// `None`: it is not UTF-16, or not a correct one.
+fn utf16(bytes: &[u8]) -> Option<String> {
+    let read: fn([u8; 2]) -> u16 = match bytes.get(..2)? {
+        b"\xff\xfe" => u16::from_le_bytes,
+        b"\xfe\xff" => u16::from_be_bytes,
+        _ => return None,
+    };
+    let (units, rest) = bytes[2..].as_chunks::<2>();
+    let text = char::decode_utf16(units.iter().copied().map(read)).collect::<Result<String, _>>();
+    text.ok().filter(|_| rest.is_empty())
+}
+
+/// `_dotenv_rewrite`: the text that takes the place of the file. `None`: the file stays as it is.
+fn tidied(bytes: &[u8]) -> Option<String> {
+    if is_utf32(bytes) {
+        return None;
+    }
+    if bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff") {
+        return Some(normalized(&lines_of(&utf16(bytes)?).replace('\0', "")));
+    }
+    let text = String::from_utf8_lossy(bytes);
+    let text = lines_of(text.strip_prefix('\u{feff}').unwrap_or(&text));
+    // Such a sign would become a part of the first name.
+    if text.starts_with('\u{fffd}') {
+        return None;
+    }
+    Some(normalized(&text.replace('\0', ""))).filter(|tidy| *tidy != text)
+}
+
+/// `decode_dotenv_bytes`: a file that is not UTF-8 counts as Latin-1, where each byte is one letter.
+fn decode(bytes: &[u8]) -> String {
+    if let Some(text) = utf16(bytes) {
+        return lines_of(&text).replace('\0', "");
+    }
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    let text = str::from_utf8(bytes).map_or_else(
+        |_| bytes.iter().copied().map(char::from).collect(),
+        str::to_owned,
+    );
+    text.replace('\0', "")
 }
 
 fn is_refused(home: &Path, action: &str, key: &str) -> io::Result<bool> {
@@ -137,12 +204,19 @@ fn text(path: &Path) -> io::Result<String> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(String::new()),
         Err(error) => return Err(error),
     };
-    let text = String::from_utf8_lossy(&bytes)
-        .trim_start_matches('\u{feff}')
-        .replace("\r\n", "\n")
-        .replace('\r', "\n");
+    let text = String::from_utf8_lossy(&bytes);
+    Ok(normalized(&lines_of(text.trim_start_matches('\u{feff}'))))
+}
+
+/// The text with the line ends that Python gives to a reader.
+fn lines_of(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// `_sanitize_env_lines`: no white space around an assignment. An empty line and a comment stay.
+fn normalized(text: &str) -> String {
     let mut normalized = String::new();
-    for line in text.lines() {
+    for line in text.split_terminator('\n') {
         let trimmed = python::strip(line);
         normalized.push_str(if trimmed.is_empty() || trimmed.starts_with('#') {
             line
@@ -151,7 +225,7 @@ fn text(path: &Path) -> io::Result<String> {
         });
         normalized.push('\n');
     }
-    Ok(normalized)
+    normalized
 }
 
 /// An existing file keeps its rights, and a new one is only for its owner.

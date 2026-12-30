@@ -54,7 +54,7 @@ pub use channel::{
 };
 pub use connect::{ConnectError, Connected};
 pub use email::{EmailAccounts, EmailChannel, EmailConfig, EmailSettings};
-pub use env_file::{env_values, remove_env_value, save_env_value};
+pub use env_file::{env_values, remove_env_value, save_env_value, tidy_env_file};
 pub use event::{
     Attachment, AutoSkill, ChatKind, MessageEvent, MessageKind, ObservedMedia, Platform,
     RawMessage, RelaySource, RepliedMessage, SessionSource, WhatsAppMessage,

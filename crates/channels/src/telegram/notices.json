@@ -45,7 +45,7 @@
     "default_reason": "dangerous command",
     "truncated_deny_only": "Preview shortened ({total} characters) and the full command could not be shown here, so only Deny is offered. Review it in the CLI or Desktop app.",
     "truncated_full_above": "Preview shortened: the full command ({total} characters) is in the message above.",
-    "unauthorized": "This bot is private and you're not on its allowed list. If you own it, run `hermes pairing approve {platform} <request-id>` on the host (`hermes pairing list` shows the id).",
+    "unauthorized": "This bot is private and you're not on its allowed list. If you own it, run `ferrmes pairing approve {platform} <request-id>` on the host (`ferrmes pairing list` shows the id).",
     "response_as_file": "📎 Long reply: the full text is attached.",
     "hour_one": "{count} hour",
     "hour_other": "{count} hours",
