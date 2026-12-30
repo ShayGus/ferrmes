@@ -1598,21 +1598,7 @@ pub fn compute_context_breakdown(
     } else {
         estimated_total
     };
-    let context_percent = if context_max > 0 {
-        #[expect(
-            clippy::cast_precision_loss,
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "clamped percentage in 0..=100 matching Python round(used / max * 100)"
-        )]
-        {
-            ((context_used as f64 / context_max as f64) * 100.0)
-                .round_ties_even()
-                .clamp(0.0, 100.0) as usize
-        }
-    } else {
-        0
-    };
+    let context_percent = percent_of_window(context_used, context_max);
 
     ContextBreakdown {
         categories,
@@ -1623,6 +1609,24 @@ pub fn compute_context_breakdown(
         context_source: "local_estimate".to_owned(),
         context_estimated: true,
         model: model.to_owned(),
+    }
+}
+
+/// `round(used / max * 100)` between 0 and 100. An unknown window is 0.
+pub(crate) fn percent_of_window(used: usize, max: usize) -> usize {
+    if max == 0 {
+        return 0;
+    }
+    #[expect(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped percentage in 0..=100 matching Python round(used / max * 100)"
+    )]
+    {
+        ((used as f64 / max as f64) * 100.0)
+            .round_ties_even()
+            .clamp(0.0, 100.0) as usize
     }
 }
 

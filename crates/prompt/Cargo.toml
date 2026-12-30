@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 fancy-regex.workspace = true
+ferrmes-types.workspace = true
 ferrmes-yaml.workspace = true
 indexmap.workspace = true
 # Matches crates/channels: system zoneinfo database for IANA timezones and DST-accurate formatting.

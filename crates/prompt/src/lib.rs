@@ -9,10 +9,12 @@
 //! and `approval/threat_patterns.py`.
 
 pub mod coding_context;
+pub mod context_command;
 pub mod context_files;
 pub mod env_probe;
 pub mod environment;
 pub mod guidance;
+mod message_tokens;
 pub mod personality;
 pub mod prompt_size;
 pub mod refresh;
@@ -28,6 +30,10 @@ pub use coding_context::{
     build_coding_workspace_block_in, detect_project_facts, is_coding_context, model_edit_family,
     parse_coding_instructions, parse_git_status_porcelain, persisted_workspace_block,
     resolve_runtime_mode,
+};
+pub use context_command::{
+    CompressionStart, ContextChat, CountedAnswer, LiveContext, PromptCache, SessionTotals,
+    WindowSource, context_answer, context_answer_in_terminal,
 };
 pub use context_files::{
     CONTEXT_FILE_MAX_CHARS, CONTEXT_TRUNCATE_HEAD_RATIO, CONTEXT_TRUNCATE_TAIL_RATIO,

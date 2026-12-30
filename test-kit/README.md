@@ -175,12 +175,13 @@ oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 test-kit/venv/bin/python -B test-kit/sessions_cli_oracle.py test-kit/hermes tests/sessions/core_cases.json > tests/sessions/core_answers.json
 ```
 
-`prompt_commands_oracle.py` records what Hermes answers to the commands about the system text of a chat. The part `size` runs `hermes prompt-size` in homes that it makes itself, at most 4 at the same time, and `tests/cli_prompt_size.rs` does the same with ferrmes. The part `hints` saves the texts of the channel plugins of Hermes. From the repository root, with `HERMES_HOME` set to an empty folder:
+`prompt_commands_oracle.py` records what Hermes answers to the commands about the system text of a chat. The part `size` runs `hermes prompt-size` in homes that it makes itself, at most 4 at the same time, and `tests/cli_prompt_size.rs` does the same with ferrmes. The part `hints` saves the texts of the channel plugins of Hermes. The part `context` gives the messages and the counted tokens of each case to `/context` of the real gateway code, and `crates/prompt/tests/context_command.rs` compares the answers. From the repository root, with `HERMES_HOME` set to an empty folder:
 
 ```sh
 oracle() { test-kit/venv/bin/python -B test-kit/prompt_commands_oracle.py test-kit/hermes "$@"; }
 oracle hints > hints.json  # compare with crates/prompt/src/plugin_hints.json
 oracle size tests/fixtures/prompt_size.json > sizes.json  # then move it to tests/fixtures/prompt_size.json
+oracle context crates/prompt/tests/hermes/context_command.json > context.json  # then move it there
 ```
 
 `optimize_space_oracle.py` records what `hermes sessions optimize-storage` says about the free disk. The sizes of the file and of the free disk are numbers in the script, so the answers do not depend on the disk of the computer. A Rust test in `src/cli/sessions/optimize.rs` compares with them. From the repository root:

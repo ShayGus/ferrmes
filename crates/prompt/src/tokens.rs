@@ -122,3 +122,30 @@ fn write_python_json(value: &serde_json::Value, out: &mut String) {
         }
     }
 }
+
+/// `repr(value)`
+pub(crate) fn python_repr(value: &serde_json::Value) -> String {
+    use serde_json::Value;
+    let join = |parts: Vec<String>| parts.join(", ");
+    match value {
+        Value::Null => "None".to_owned(),
+        Value::Bool(true) => "True".to_owned(),
+        Value::Bool(false) => "False".to_owned(),
+        Value::Number(number) if number.is_f64() => {
+            ferrmes_types::float_repr(number.as_f64().unwrap_or(f64::NAN))
+        }
+        Value::Number(number) => number.to_string(),
+        Value::String(text) => ferrmes_types::str_repr(text.as_str()),
+        Value::Array(items) => format!("[{}]", join(items.iter().map(python_repr).collect())),
+        Value::Object(members) => {
+            let member = |(name, value): (&String, &Value)| {
+                format!(
+                    "{}: {}",
+                    ferrmes_types::str_repr(name.as_str()),
+                    python_repr(value)
+                )
+            };
+            format!("{{{}}}", join(members.iter().map(member).collect()))
+        }
+    }
+}

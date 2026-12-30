@@ -6,7 +6,7 @@
 )]
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs, io,
     path::Path,
     process::Command,
@@ -28,11 +28,11 @@ use ferrmes_prompt::{
     ensure_default_soul_md, identity_line_value, is_coding_context, is_nt_namespace_path,
     is_project_env_basename, is_read_blocked_path, is_soul_user_authored,
     list_context_file_sources, load_prefill_messages, load_soul_md, parse_platform_hint_overrides,
-    persist_personality, persisted_workspace_block, read_text_with_arc_timeout,
-    render_context_category_lines, render_context_file_lines, render_context_grid,
-    render_personality_list, resolve_ephemeral_system_prompt, resolve_prefill_messages_file,
-    resolve_runtime_mode, resolve_session_start, runtime_host_value, scan_context_content,
-    scan_for_threats, stored_prompt_matches_runtime, uses_developer_role,
+    persist_personality, persisted_workspace_block, plugin_platform_hints,
+    read_text_with_arc_timeout, render_context_category_lines, render_context_file_lines,
+    render_context_grid, render_personality_list, resolve_ephemeral_system_prompt,
+    resolve_prefill_messages_file, resolve_runtime_mode, resolve_session_start, runtime_host_value,
+    scan_context_content, scan_for_threats, stored_prompt_matches_runtime, uses_developer_role,
 };
 use ferrmes_yaml::safe_load;
 use jiff::{civil::date, tz::TimeZone};
@@ -1702,4 +1702,17 @@ fn finding8_cursorrules_dot_mdc_and_round_ties_even() {
     let grid_odd = render_context_grid(&cb_odd).join(" ");
     let conv_cells_odd = grid_odd.split_whitespace().filter(|&g| g == "▨").count();
     assert_eq!(conv_cells_odd, 4);
+}
+
+/// From Hermes (MIT, see `test-kit/HERMES-LICENSE`): `agent/system_prompt.py::_default_platform_hint`.
+#[test]
+fn a_chat_that_can_ask_with_buttons_gets_the_note_of_telegram() {
+    let hint = |tool: &str| {
+        let mut hints = plugin_platform_hints(&HashSet::from([tool.to_owned()]));
+        hints.remove("telegram").expect("a hint")
+    };
+    let note = " To offer a small fixed set of choices, call `clarify`: its choices render as tappable buttons that \
+        send the answer back to you. Never fake controls with numbered lists or copy-to-clipboard text; those return \
+        nothing.";
+    assert_eq!(hint("clarify"), hint("terminal") + note);
 }

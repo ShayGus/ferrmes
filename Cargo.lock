@@ -1439,6 +1439,7 @@ name = "ferrmes-prompt"
 version = "0.1.0"
 dependencies = [
  "fancy-regex",
+ "ferrmes-types",
  "ferrmes-yaml",
  "indexmap",
  "jiff",
