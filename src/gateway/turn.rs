@@ -17,6 +17,7 @@ mod rules;
 mod shown;
 
 use chrono::{DateTime, Local, Utc};
+use ferrmes_redact::python::is_space;
 use ferrmes_storage::{Appended, says_disk_full};
 use ferrmes_tools::{
     IncomingToolCall, LoggedRow, SUMMARY_REQUEST, TurnEnd as EndByRule, ValidationLine,
@@ -1251,33 +1252,44 @@ impl Turn {
     }
 }
 
-/// Pass 1 of Hermes (`session_rules/turns.py:_merge_consecutive_users`): joins consecutive plain
-/// user rows using stored text (or the live question's outgoing text when `is_live` is true) and
-/// drops `api_content`. Keeps a summary separate (matching Hermes `scaffolding_replay_fields`) so
-/// pass 2 can join its outgoing text at send time.
+/// Passes 0 and 3 of Hermes (`_merge_consecutive_assistants` and `_merge_consecutive_users` in
+/// `session_rules/turns.py`): joins consecutive messages of one side by their stored texts (or the live question's
+/// outgoing text when `is_live` is true) and drops `api_content`. Keeps a summary separate (matching Hermes
+/// `scaffolding_replay_fields`) so pass 2 can join its outgoing text at send time.
 fn merge_saved(chat: &mut Vec<Message>, message: Message, is_live: bool) {
-    let Some(last) = chat.last_mut().filter(|last| can_join(last, &message)) else {
-        return chat.push(message);
-    };
-    if last.role == Role::User {
-        if last.is_summary {
-            return chat.push(message);
+    let last = chat.last_mut().filter(|last| last.role == message.role);
+    match last {
+        Some(last) if last.role == Role::Assistant => merge_answer(last, message),
+        Some(last) if last.role == Role::User && !last.is_summary => {
+            let next = if is_live {
+                &message.content
+            } else {
+                &message.stored
+            };
+            let merged = join_texts(&last.stored, next, "\n\n");
+            last.stored = Arc::clone(&merged);
+            last.content = merged;
         }
-        let prev = last.stored.clone();
-        let next = if is_live {
-            message.content.clone()
-        } else {
-            message.stored.clone()
-        };
-        let merged = join_texts(&prev, &next, "\n\n");
-        last.stored = Arc::clone(&merged);
-        last.content = merged;
-        return;
+        _ => chat.push(message),
     }
-    if last.content.is_empty() {
-        *last = message;
-    } else if !message.content.is_empty() {
-        last.append(&format!("\n{}", message.content));
+}
+
+/// `_merge_assistant_into` of Hermes. The last answer gets the calls of both.
+fn merge_answer(last: &mut Message, message: Message) {
+    let strip = |text: &str| text.trim_matches(is_space).to_owned();
+    let merged = join_texts(&strip(&last.stored), &strip(&message.stored), "\n");
+    if merged != last.stored {
+        last.content = Arc::clone(&merged);
+        last.stored = merged;
+    }
+    last.is_null = last.stored.is_empty() && (last.is_null || message.is_null);
+    for (name, value) in message.of_tools {
+        match (last.of_tools.get_mut(&name), value) {
+            (Some(Value::Array(calls)), Value::Array(more)) => calls.extend(more),
+            (_, value) => {
+                last.of_tools.insert(name, value);
+            }
+        }
     }
 }
 
@@ -1936,6 +1948,60 @@ mod tests {
         assert_eq!(messages.len(), 3);
         assert_eq!(&*messages[0].content, "stored one\n\nstored two");
         assert_eq!(turn.history(), 2);
+    }
+
+    /// A chat goes on with the answers that the model already knows. The expected values are what
+    /// `repair_message_sequence` of Hermes v1.0.8 gives for the same rows.
+    #[test]
+    fn saved_answers_after_each_other_join_as_in_hermes() {
+        let answer = |stored: &str, api: &str, calls: &[&str]| {
+            let mut message = Message::new(Role::Assistant, api).with_stored(stored);
+            message.is_null = stored.is_empty() && !calls.is_empty();
+            if !calls.is_empty() {
+                message.of_tools.insert("tool_calls".into(), json!(calls));
+            }
+            message
+        };
+        let part = "[interrupt: no assistant output for this turn]";
+        let cases = [
+            (
+                [
+                    answer("", part, &[]),
+                    answer("Gateway stops.", "Gateway stops.", &[]),
+                ],
+                json!({"role": "assistant", "content": "Gateway stops."}),
+            ),
+            (
+                [answer("one", "ONE", &[]), answer("", "TWO", &[])],
+                json!({"role": "assistant", "content": "ONE"}),
+            ),
+            (
+                [answer(" one\n", "ONE", &[]), answer(" two ", "TWO", &[])],
+                json!({"role": "assistant", "content": "one\ntwo"}),
+            ),
+            (
+                [answer("text", "text", &[]), answer("", "", &["a"])],
+                json!({"role": "assistant", "content": "text", "tool_calls": ["a"]}),
+            ),
+            (
+                [answer("", "", &["a"]), answer("more", "more", &["b"])],
+                json!({"role": "assistant", "content": "more", "tool_calls": ["a", "b"]}),
+            ),
+            (
+                [answer("", "", &["a"]), answer("", "", &["b"])],
+                json!({"role": "assistant", "content": null, "tool_calls": ["a", "b"]}),
+            ),
+        ];
+        for (saved, expected) in cases {
+            let mut turn = Turn::new(
+                saved.to_vec(),
+                Message::asked("next", None),
+                Health::default(),
+            );
+            let (messages, _) = turn.ask(Instant::now());
+            assert_eq!(messages.len(), 2, "{saved:?}");
+            assert_eq!(json!(messages[0]), expected);
+        }
     }
 
     /// A saved summary stays separate in pass 1 (preserving history count) and joins with `api_content` at send time.

@@ -104,7 +104,7 @@ impl Message {
         Self::new(Role::User, shown).with_stored(stored)
     }
 
-    fn with_stored(mut self, stored: &str) -> Self {
+    pub(super) fn with_stored(mut self, stored: &str) -> Self {
         self.stored = stored.into();
         self
     }

@@ -1563,6 +1563,8 @@ impl Session {
             kind: "lifecycle",
             text,
         };
+        // `_emit_status_kind` of Hermes prints first. `hermes chat` shows no `status.update`, only what is printed.
+        self.publish(state, place, "agent.print", &Printed { text });
         self.publish(state, place, "status.update", &line);
     }
 
