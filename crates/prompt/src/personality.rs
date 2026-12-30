@@ -4,16 +4,24 @@
 //! `agent/turn_request_assembly.py` of Hermes Agent v1.0.8 (MIT, see `test-kit/HERMES-LICENSE`).
 
 use std::{
-    fs::{self, OpenOptions},
-    io::{self, Write},
+    fs::{self, File, OpenOptions, TryLockError},
+    io::{
+        self,
+        ErrorKind::{CrossesDevices, ResourceBusy},
+        Write,
+    },
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
+    thread,
+    time::{Duration, Instant},
 };
 
-use ferrmes_yaml::{Yaml, safe_load};
+use ferrmes_yaml::Yaml;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use thiserror::Error;
+
+use crate::personality_file::with_personality;
 
 /// Personality names that mean "no personality overlay".
 pub const NEUTRAL_PERSONALITY_NAMES: [&str; 4] = ["", "none", "default", "neutral"];
@@ -135,11 +143,7 @@ pub(crate) fn is_yaml_truthy(value: &Yaml) -> bool {
 pub fn render_personality_prompt(value: &Yaml) -> String {
     if let Yaml::Map(_) = value {
         let mut parts = Vec::new();
-        if let Some(sys) = value.get("system_prompt")
-            && !matches!(sys, Yaml::Null)
-        {
-            parts.push(sys.to_text());
-        }
+        parts.extend(value.get("system_prompt").map(Yaml::to_text));
         if let Some(tone) = value.get("tone")
             && is_yaml_truthy(tone)
         {
@@ -171,7 +175,6 @@ pub fn describe_personality(value: &Yaml, width: usize) -> String {
         } else {
             value
                 .get("system_prompt")
-                .filter(|v| !matches!(v, Yaml::Null))
                 .map_or_else(String::new, Yaml::to_text)
         }
     } else {
@@ -258,7 +261,7 @@ pub fn resolve_personality(
 #[must_use]
 pub fn active_personality_name(cfg: Option<&Yaml>) -> String {
     let raw = yaml_get(cfg, &["display", "personality"])
-        .filter(|v| !matches!(v, Yaml::Null))
+        .filter(|value| is_yaml_truthy(value))
         .map_or_else(String::new, Yaml::to_text);
     let name = normalize_personality_name(&raw);
     if !name.is_empty() && available_personalities(cfg).contains_key(&name) {
@@ -313,320 +316,159 @@ pub fn render_personality_list(cfg: Option<&Yaml>) -> String {
     lines.join("\n")
 }
 
-/// Persist `display.personality` to `config_path` atomically while preserving comments,
-/// ordering, and `agent.system_prompt`.
+/// The answer to `/personality`, and what the command changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PersonalityAnswer {
+    pub text: String,
+    /// The name that the settings have now, if the command saved one. An empty name is no personality. The next request
+    /// of each chat needs the overlay of the new settings.
+    pub saved: Option<String>,
+}
+
+/// Lists the personalities, or saves the one in `words`
+/// (`gateway/slash_commands_model.py::_handle_personality_command`). For the other arguments, see
+/// [`persist_personality`].
+#[must_use]
+pub fn personality_answer(
+    config_path: &Path,
+    cfg: Option<&Yaml>,
+    words: &str,
+    preserve_existing_mode: bool,
+) -> PersonalityAnswer {
+    let answer = |text: String| PersonalityAnswer { text, saved: None };
+    let words = words.trim();
+    if words.is_empty() {
+        return answer(render_personality_list(cfg));
+    }
+    let name = normalize_personality_name(words);
+    let personalities = available_personalities(cfg);
+    if !name.is_empty() && !personalities.contains_key(&name) {
+        let names = personalities.keys().map(|name| format!(", `{name}`"));
+        return answer(format!(
+            "Unknown personality: `{}`\n\nAvailable: `none`{}",
+            words.to_lowercase(),
+            names.collect::<String>()
+        ));
+    }
+    let Ok(name) = persist_personality(config_path, &name, preserve_existing_mode) else {
+        return answer("⚠️ Failed to save personality change: config write failed".to_owned());
+    };
+    let text = if name.is_empty() {
+        "🎭 Personality cleared — using base agent behavior.".to_owned()
+    } else {
+        format!("🎭 Personality set to **{name}**")
+    };
+    PersonalityAnswer {
+        text: text + "\n_(takes effect on next message)_",
+        saved: Some(name),
+    }
+}
+
+/// Saves the name in `display.personality` of `config_path` and returns it. All other settings and the comments stay
+/// (`hermes_cli/personality.py::persist_personality`).
 ///
-/// Mirrors `hermes_cli/personality.py::persist_personality`: writes only `display.personality`,
-/// never touches `agent.system_prompt`, and enforces `0o600` when `!preserve_existing_mode`.
+/// A program that also changes the file can hold its lock. Then this function waits up to 15 seconds.
 ///
 /// # Errors
 ///
-/// Returns [`PersistPersonalityError`] if the existing file is unreadable/unparseable or the
-/// atomic write fails.
+/// Returns [`PersistPersonalityError`] if the file or its folder refuses the change, if its text is not YAML, or if the
+/// change would damage another setting. Then the file stays as it was.
 pub fn persist_personality(
     config_path: &Path,
     value: &str,
     preserve_existing_mode: bool,
 ) -> Result<String, PersistPersonalityError> {
-    let canonical = normalize_personality_name(value);
-    if let Some(parent) = config_path.parent() {
-        fs::create_dir_all(parent).map_err(|source| PersistPersonalityError::Io {
-            path: parent.to_path_buf(),
-            source,
-        })?;
-    }
-
-    let existing_text = match fs::read_to_string(config_path) {
-        Ok(text) => text,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(source) => {
-            return Err(PersistPersonalityError::Io {
-                path: config_path.to_path_buf(),
-                source,
-            });
-        }
-    };
-
-    let existing_doc = if existing_text.trim().is_empty() {
-        None
-    } else {
-        Some(
-            safe_load(&existing_text).map_err(|err| PersistPersonalityError::InvalidYaml {
-                path: config_path.to_path_buf(),
-                reason: err.to_string(),
-            })?,
-        )
-    };
-
-    let updated =
-        update_display_personality_yaml(&existing_text, existing_doc.as_ref(), &canonical);
-    safe_load(&updated).map_err(|err| PersistPersonalityError::InvalidYaml {
+    let name = normalize_personality_name(value);
+    let io = |source| PersistPersonalityError::Io {
         path: config_path.to_path_buf(),
-        reason: err.to_string(),
-    })?;
-
-    #[cfg(unix)]
-    let existing_mode = if preserve_existing_mode {
-        use std::os::unix::fs::PermissionsExt;
-        fs::metadata(config_path)
-            .ok()
-            .map(|m| m.permissions().mode() & 0o777)
-    } else {
-        None
+        source,
     };
-
-    let tmp_path = write_atomic_temp_config(
-        config_path,
-        &updated,
-        #[cfg(unix)]
-        existing_mode.unwrap_or(0o600),
-    )?;
-
-    if let Err(source) = fs::rename(&tmp_path, config_path) {
-        drop(fs::remove_file(&tmp_path));
-        return Err(PersistPersonalityError::Io {
+    if let Some(folder) = config_path.parent() {
+        fs::create_dir_all(folder).map_err(io)?;
+    }
+    // A link stays a link, and all homes that share the file have one lock.
+    let file = if config_path.is_symlink() {
+        fs::canonicalize(config_path).map_err(io)?
+    } else {
+        config_path.to_path_buf()
+    };
+    let _lock = lock(&file).map_err(io)?;
+    let text = match fs::read_to_string(&file) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        text => text.map_err(io)?,
+    };
+    let edited =
+        with_personality(&text, &name).map_err(|error| PersistPersonalityError::InvalidYaml {
             path: config_path.to_path_buf(),
-            source,
-        });
+            reason: error.to_string(),
+        })?;
+    if let Some(edited) = edited {
+        replace(&file, &edited).map_err(io)?;
     }
-
-    Ok(canonical)
+    #[cfg(unix)]
+    if !preserve_existing_mode {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).ok();
+    }
+    Ok(name)
 }
 
-static PERSIST_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+/// Hermes takes the same lock.
+fn lock(file: &Path) -> io::Result<File> {
+    const LONGEST: Duration = Duration::from_secs(15);
+    let mut name = file.file_name().unwrap_or_default().to_os_string();
+    name.push(".lock");
+    let mut options = OpenOptions::new();
+    options.create(true).append(true);
+    let lock = options.open(file.with_file_name(name))?;
+    let start = Instant::now();
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(lock),
+            Err(TryLockError::Error(error)) => return Err(error),
+            Err(TryLockError::WouldBlock) if start.elapsed() >= LONGEST => {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(50)),
+        }
+    }
+}
 
-fn write_atomic_temp_config(
-    config_path: &Path,
-    content: &str,
-    #[cfg(unix)] mode: u32,
-) -> Result<PathBuf, PersistPersonalityError> {
-    let base_name = config_path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("config.yaml");
-    let pid = std::process::id();
-
-    for _ in 0..64 {
-        let seq = PERSIST_TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let tmp_path = config_path.with_file_name(format!(".{base_name}.{pid}.{seq}.tmp"));
-        let mut opts = OpenOptions::new();
-        opts.write(true).create_new(true);
+/// Puts the text in the place of the file, which nobody sees half written.
+fn replace(file: &Path, text: &str) -> io::Result<()> {
+    static NUMBER: AtomicU64 = AtomicU64::new(0);
+    let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+    let new = file.with_file_name(format!(".config_{}_{number}.tmp", std::process::id()));
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let write = || {
+        let mut target = options.open(&new)?;
+        target.write_all(text.as_bytes())?;
+        target.sync_all()?;
         #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(mode);
+        if let Ok(old) = fs::metadata(file) {
+            use std::os::unix::fs::{MetadataExt, chown};
+            // A command of the administrator must not take the file from its owner.
+            chown(&new, Some(old.uid()), Some(old.gid())).ok();
+            fs::set_permissions(&new, old.permissions())?;
         }
-        match opts.open(&tmp_path) {
-            Ok(mut file) => {
-                if let Err(source) = file.write_all(content.as_bytes()) {
-                    drop(file);
-                    drop(fs::remove_file(&tmp_path));
-                    return Err(PersistPersonalityError::Io {
-                        path: tmp_path,
-                        source,
-                    });
-                }
-                drop(file);
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    drop(fs::set_permissions(
-                        &tmp_path,
-                        fs::Permissions::from_mode(mode),
-                    ));
-                }
-                return Ok(tmp_path);
+        match fs::rename(&new, file) {
+            // A container can have the file as a mount of its own, and nothing can take the place of a mount.
+            Err(error) if [ResourceBusy, CrossesDevices].contains(&error.kind()) => {
+                fs::write(file, text)?;
+                fs::remove_file(&new)
             }
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(source) => {
-                return Err(PersistPersonalityError::Io {
-                    path: tmp_path,
-                    source,
-                });
-            }
+            renamed => renamed,
         }
-    }
-
-    Err(PersistPersonalityError::Io {
-        path: config_path.to_path_buf(),
-        source: io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "failed to allocate unique temp file for config.yaml",
-        ),
-    })
-}
-
-fn encode_yaml_scalar(value: &str) -> String {
-    let needs_quotes = value.is_empty()
-        || value.contains([
-            ':', '#', '\n', '\r', '\'', '"', '{', '}', '[', ']', ',', '&', '*', '!', '|', '>', '%',
-            '@', '`',
-        ])
-        || value.starts_with([' ', '-', '?', '~'])
-        || value.ends_with(' ')
-        || !matches!(safe_load(value), Ok(Yaml::Text(parsed)) if parsed == value);
-    if needs_quotes {
-        format!("'{}'", value.replace('\'', "''"))
-    } else {
-        value.to_owned()
-    }
-}
-
-fn render_display_map_entries(entries: &[(Yaml, Yaml)], encoded: &str) -> Vec<String> {
-    let mut out = vec!["display:".to_owned()];
-    let mut saw_personality = false;
-    for (k, v) in entries {
-        let key = k.to_text();
-        if key == "personality" {
-            out.push(format!("  personality: {encoded}"));
-            saw_personality = true;
-        } else {
-            let rendered_val = match v {
-                Yaml::Null => "null".to_owned(),
-                Yaml::Bool(b) => b.to_string(),
-                Yaml::Integer(n) => n.clone(),
-                Yaml::Float(f) => f.to_string(),
-                Yaml::Text(s) => encode_yaml_scalar(s),
-                _ => serde_json::to_string(&v.to_text()).unwrap_or_else(|_| "''".to_owned()),
-            };
-            out.push(format!("  {key}: {rendered_val}"));
-        }
-    }
-    if !saw_personality {
-        out.push(format!("  personality: {encoded}"));
-    }
-    out
-}
-
-fn update_inline_flow_display(raw_line: &str, encoded: &str) -> Option<Vec<String>> {
-    let after_colon = raw_line.strip_prefix("display:")?.trim();
-    if !after_colon.starts_with('{') {
-        return None;
-    }
-    let parsed = safe_load(raw_line).ok()?;
-    let Yaml::Map(entries) = parsed.get("display")? else {
-        return None;
     };
-    Some(render_display_map_entries(entries, encoded))
-}
-
-/// Last line index belonging to the top-level `display:` block (leaving trailing blank lines and
-/// column-0 comments before the next section untouched).
-fn display_block_last_content_line(lines: &[String], idx: usize) -> usize {
-    let mut last_indented = idx;
-    let mut j = idx + 1;
-    while j < lines.len() {
-        let line = &lines[j];
-        if line.trim().is_empty() {
-            j += 1;
-            continue;
-        }
-        if line.starts_with(' ') || line.starts_with('\t') {
-            last_indented = j;
-            j += 1;
-        } else {
-            break;
-        }
-    }
-    last_indented
-}
-
-/// Update or insert `display.personality` in a YAML document without disturbing comments or
-/// other keys such as `agent.system_prompt`.
-fn update_display_personality_yaml(
-    existing: &str,
-    existing_doc: Option<&Yaml>,
-    canonical: &str,
-) -> String {
-    let encoded = encode_yaml_scalar(canonical);
-
-    if existing.trim().is_empty() {
-        return format!("display:\n  personality: {encoded}\n");
-    }
-
-    let had_trailing_newline = existing.ends_with('\n');
-    let mut lines: Vec<String> = existing.lines().map(ToOwned::to_owned).collect();
-
-    // Locate top-level `display:` block.
-    let display_idx = lines.iter().position(|line| {
-        let trimmed = line.trim_end();
-        !line.starts_with(' ')
-            && !line.starts_with('\t')
-            && (trimmed == "display:" || trimmed.starts_with("display: "))
-    });
-
-    if let Some(idx) = display_idx {
-        let after_colon = lines[idx].strip_prefix("display:").map_or("", str::trim);
-        let value_part = after_colon
-            .split_once('#')
-            .map_or(after_colon, |(before, _)| before.trim());
-        let last_content = display_block_last_content_line(&lines, idx);
-
-        match existing_doc.and_then(|doc| doc.get("display")) {
-            Some(Yaml::Map(entries)) => {
-                if matches!(value_part, "{}" | "null" | "~") {
-                    "display:".clone_into(&mut lines[idx]);
-                    lines.insert(idx + 1, format!("  personality: {encoded}"));
-                } else if let Some(expanded) = update_inline_flow_display(&lines[idx], &encoded) {
-                    lines.splice(idx..=idx, expanded);
-                } else if value_part.starts_with('{') {
-                    lines.splice(
-                        idx..=last_content,
-                        render_display_map_entries(entries, &encoded),
-                    );
-                } else {
-                    // Block mapping under `display:`: preserve sibling keys and comments.
-                    let mut key_idx = None;
-                    let mut indent = "  ".to_owned();
-                    for (line_idx, line) in lines
-                        .iter()
-                        .enumerate()
-                        .take(last_content + 1)
-                        .skip(idx + 1)
-                    {
-                        let trimmed = line.trim();
-                        if trimmed.is_empty() || trimmed.starts_with('#') {
-                            continue;
-                        }
-                        let leading_spaces = line.len() - line.trim_start_matches(' ').len();
-                        if leading_spaces == 0 {
-                            break;
-                        }
-                        if key_idx.is_none() {
-                            indent = " ".repeat(leading_spaces);
-                        }
-                        if line[leading_spaces..].starts_with("personality:") {
-                            key_idx = Some(line_idx);
-                        }
-                    }
-                    if let Some(k_idx) = key_idx {
-                        let leading_spaces =
-                            lines[k_idx].len() - lines[k_idx].trim_start_matches(' ').len();
-                        let key_indent = " ".repeat(leading_spaces);
-                        lines[k_idx] = format!("{key_indent}personality: {encoded}");
-                    } else {
-                        lines.insert(idx + 1, format!("{indent}personality: {encoded}"));
-                    }
-                }
-            }
-            _ => {
-                // Non-mapping `display:` (scalar, list, block scalar, null): replace with a fresh
-                // mapping, matching Hermes `utils/files.py::_apply_roundtrip_key_op`.
-                lines.splice(
-                    idx..=last_content,
-                    ["display:".to_owned(), format!("  personality: {encoded}")],
-                );
-            }
-        }
-    } else {
-        lines.push(format!("display:\n  personality: {encoded}"));
-    }
-
-    let mut out = lines.join("\n");
-    if had_trailing_newline || !out.ends_with('\n') {
-        out.push('\n');
-    }
-    out
+    write().inspect_err(|_| {
+        fs::remove_file(&new).ok();
+    })
 }
 
 // ── Prefill messages ──────────────────────────────────────────────────────────

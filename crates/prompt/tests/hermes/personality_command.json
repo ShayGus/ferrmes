@@ -1,0 +1,1615 @@
+{
+ "source": "NousResearch/hermes-agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE)",
+ "commit": "a6a705983d77be85fa50121eb5f7768f4f6c321d",
+ "cases": [
+  {
+   "name": "a list without settings",
+   "words": "",
+   "config": null,
+   "answer": {
+    "text": [
+     "🎭 **Available Personalities**",
+     "",
+     "• `none` — (no personality overlay)",
+     "• `helpful` — You are a helpful, friendly AI assistant.",
+     "• `concise` — You are a concise assistant. Keep responses brief ...",
+     "• `technical` — You are a technical expert. Provide detailed, accu...",
+     "• `creative` — You are a creative assistant. Think outside the bo...",
+     "• `teacher` — You are a patient teacher. Explain concepts clearl...",
+     "• `kawaii` — You are a kawaii assistant! Use cute expressions l...",
+     "• `catgirl` — You are Neko-chan, an anime catgirl AI assistant, ...",
+     "• `pirate` — Arrr! Ye be talkin' to Captain Hermes, the most te...",
+     "• `shakespeare` — Hark! Thou speakest with an assistant most versed ...",
+     "• `surfer` — Duuude! You're chatting with the chillest AI on th...",
+     "• `noir` — The rain hammered against the terminal like regret...",
+     "• `uwu` — hewwo! i'm your fwiendwy assistant uwu~ i wiww twy...",
+     "• `philosopher` — Greetings, seeker of wisdom. I am an assistant who...",
+     "• `hype` — YOOO LET'S GOOOO!!! I am SO PUMPED to help you tod...",
+     "",
+     "Usage: `/personality <name>`"
+    ],
+    "config": null,
+    "mode": null,
+    "overlay": ""
+   }
+  },
+  {
+   "name": "a list with own personalities",
+   "words": "  ",
+   "config": "model:\n  default: gpt-5.6-terra\n  provider: openai-codex\nagent:\n  system_prompt: Answer in short sentences.\n  personalities:\n    Coach:\n      description: Pushes you to finish the task\n      system_prompt: You are a coach.\n      tone: direct\n      style: short lines\n    pirate: Talk like a pirate of the North Sea.\n    default: This name is taken.\ndisplay:\n  personality: pirate\n  streaming: true\n",
+   "answer": {
+    "text": [
+     "🎭 **Available Personalities**",
+     "",
+     "• `none` — (no personality overlay)",
+     "• `helpful` — You are a helpful, friendly AI assistant.",
+     "• `concise` — You are a concise assistant. Keep responses brief ...",
+     "• `technical` — You are a technical expert. Provide detailed, accu...",
+     "• `creative` — You are a creative assistant. Think outside the bo...",
+     "• `teacher` — You are a patient teacher. Explain concepts clearl...",
+     "• `kawaii` — You are a kawaii assistant! Use cute expressions l...",
+     "• `catgirl` — You are Neko-chan, an anime catgirl AI assistant, ...",
+     "• `pirate ✓` — Talk like a pirate of the North Sea.",
+     "• `shakespeare` — Hark! Thou speakest with an assistant most versed ...",
+     "• `surfer` — Duuude! You're chatting with the chillest AI on th...",
+     "• `noir` — The rain hammered against the terminal like regret...",
+     "• `uwu` — hewwo! i'm your fwiendwy assistant uwu~ i wiww twy...",
+     "• `philosopher` — Greetings, seeker of wisdom. I am an assistant who...",
+     "• `hype` — YOOO LET'S GOOOO!!! I am SO PUMPED to help you tod...",
+     "• `coach` — Pushes you to finish the task",
+     "",
+     "Usage: `/personality <name>`"
+    ],
+    "config": null,
+    "mode": "600",
+    "overlay": "Talk like a pirate of the North Sea."
+   }
+  },
+  {
+   "name": "a list with an unknown personality",
+   "words": "",
+   "config": "display:\n  personality: wizard\npersonalities:\n  long: |-\n    One line that is much longer than the fifty characters of the list.\n    Another line.\n  7: Seven\n  empty:\n  parts: {tone: calm}\n  many: [You are, brief]\n",
+   "answer": {
+    "text": [
+     "🎭 **Available Personalities**",
+     "",
+     "• `none` — (no personality overlay)",
+     "• `helpful` — You are a helpful, friendly AI assistant.",
+     "• `concise` — You are a concise assistant. Keep responses brief ...",
+     "• `technical` — You are a technical expert. Provide detailed, accu...",
+     "• `creative` — You are a creative assistant. Think outside the bo...",
+     "• `teacher` — You are a patient teacher. Explain concepts clearl...",
+     "• `kawaii` — You are a kawaii assistant! Use cute expressions l...",
+     "• `catgirl` — You are Neko-chan, an anime catgirl AI assistant, ...",
+     "• `pirate` — Arrr! Ye be talkin' to Captain Hermes, the most te...",
+     "• `shakespeare` — Hark! Thou speakest with an assistant most versed ...",
+     "• `surfer` — Duuude! You're chatting with the chillest AI on th...",
+     "• `noir` — The rain hammered against the terminal like regret...",
+     "• `uwu` — hewwo! i'm your fwiendwy assistant uwu~ i wiww twy...",
+     "• `philosopher` — Greetings, seeker of wisdom. I am an assistant who...",
+     "• `hype` — YOOO LET'S GOOOO!!! I am SO PUMPED to help you tod...",
+     "• `long` — One line that is much longer than the fifty charac...",
+     "• `7` — Seven",
+     "• `empty` — None",
+     "• `parts` — ",
+     "• `many` — ['You are', 'brief']",
+     "",
+     "Usage: `/personality <name>`"
+    ],
+    "config": null,
+    "mode": "600",
+    "overlay": ""
+   }
+  },
+  {
+   "name": "an own personality",
+   "words": "  COACH ",
+   "config": "model:\n  default: gpt-5.6-terra\n  provider: openai-codex\nagent:\n  system_prompt: Answer in short sentences.\n  personalities:\n    Coach:\n      description: Pushes you to finish the task\n      system_prompt: You are a coach.\n      tone: direct\n      style: short lines\n    pirate: Talk like a pirate of the North Sea.\n    default: This name is taken.\ndisplay:\n  personality: pirate\n  streaming: true\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **coach**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "model:\n  default: gpt-5.6-terra\n  provider: openai-codex\nagent:\n  system_prompt: Answer in short sentences.\n  personalities:\n    Coach:\n      description: Pushes you to finish the task\n      system_prompt: You are a coach.\n      tone: direct\n      style: short lines\n    pirate: Talk like a pirate of the North Sea.\n    default: This name is taken.\ndisplay:\n  personality: coach\n  streaming: true\n",
+    "mode": "600",
+    "overlay": "You are a coach.\nTone: direct\nStyle: short lines"
+   }
+  },
+  {
+   "name": "an unknown name",
+   "words": "Wizard of Oz",
+   "config": "model:\n  default: gpt-5.6-terra\n  provider: openai-codex\nagent:\n  system_prompt: Answer in short sentences.\n  personalities:\n    Coach:\n      description: Pushes you to finish the task\n      system_prompt: You are a coach.\n      tone: direct\n      style: short lines\n    pirate: Talk like a pirate of the North Sea.\n    default: This name is taken.\ndisplay:\n  personality: pirate\n  streaming: true\n",
+   "answer": {
+    "text": [
+     "Unknown personality: `wizard of oz`",
+     "",
+     "Available: `none`, `helpful`, `concise`, `technical`, `creative`, `teacher`, `kawaii`, `catgirl`, `pirate`, `shakespeare`, `surfer`, `noir`, `uwu`, `philosopher`, `hype`, `coach`"
+    ],
+    "config": null,
+    "mode": "600",
+    "overlay": "Talk like a pirate of the North Sea."
+   }
+  },
+  {
+   "name": "no personality",
+   "words": "none",
+   "config": "model:\n  default: gpt-5.6-terra\n  provider: openai-codex\nagent:\n  system_prompt: Answer in short sentences.\n  personalities:\n    Coach:\n      description: Pushes you to finish the task\n      system_prompt: You are a coach.\n      tone: direct\n      style: short lines\n    pirate: Talk like a pirate of the North Sea.\n    default: This name is taken.\ndisplay:\n  personality: pirate\n  streaming: true\n",
+   "answer": {
+    "text": [
+     "🎭 Personality cleared — using base agent behavior.",
+     "_(takes effect on next message)_"
+    ],
+    "config": "model:\n  default: gpt-5.6-terra\n  provider: openai-codex\nagent:\n  system_prompt: Answer in short sentences.\n  personalities:\n    Coach:\n      description: Pushes you to finish the task\n      system_prompt: You are a coach.\n      tone: direct\n      style: short lines\n    pirate: Talk like a pirate of the North Sea.\n    default: This name is taken.\ndisplay:\n  personality: ''\n  streaming: true\n",
+    "mode": "600",
+    "overlay": "Answer in short sentences."
+   }
+  },
+  {
+   "name": "the same personality",
+   "words": "pirate",
+   "config": "model:\n  default: gpt-5.6-terra\n  provider: openai-codex\nagent:\n  system_prompt: Answer in short sentences.\n  personalities:\n    Coach:\n      description: Pushes you to finish the task\n      system_prompt: You are a coach.\n      tone: direct\n      style: short lines\n    pirate: Talk like a pirate of the North Sea.\n    default: This name is taken.\ndisplay:\n  personality: pirate\n  streaming: true\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **pirate**",
+     "_(takes effect on next message)_"
+    ],
+    "config": null,
+    "mode": "600",
+    "overlay": "Talk like a pirate of the North Sea."
+   }
+  },
+  {
+   "name": "no file",
+   "words": "concise",
+   "config": null,
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:\n  personality: concise\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "no personality without a file",
+   "words": "neutral",
+   "config": null,
+   "answer": {
+    "text": [
+     "🎭 Personality cleared — using base agent behavior.",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:\n  personality: ''\n",
+    "mode": "600",
+    "overlay": ""
+   }
+  },
+  {
+   "name": "a file that is not YAML",
+   "words": "concise",
+   "config": "model: [gpt\ndisplay:\n",
+   "answer": {
+    "text": [
+     "⚠️ Failed to save personality change: config write failed"
+    ],
+    "config": null,
+    "mode": "600",
+    "overlay": ""
+   }
+  },
+  {
+   "name": "a file with a list",
+   "words": "concise",
+   "config": "- a\n- b\n",
+   "answer": {
+    "text": [
+     "⚠️ Failed to save personality change: config write failed"
+    ],
+    "config": null,
+    "mode": "600",
+    "overlay": ""
+   }
+  },
+  {
+   "name": "a file with only a comment",
+   "words": "concise",
+   "config": "# my settings\n",
+   "other_layout": true,
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:\n  personality: concise\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "an empty map",
+   "words": "concise",
+   "config": "{}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:\n  personality: concise\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a mode that lets everyone read",
+   "words": "concise",
+   "config": "model: gpt-5.6-terra\n",
+   "mode": "644",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "model: gpt-5.6-terra\ndisplay:\n  personality: concise\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "the same personality and a mode that lets everyone read",
+   "words": "concise",
+   "config": "display:\n  personality: concise\n",
+   "mode": "644",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": null,
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "comments",
+   "words": "concise",
+   "config": "# The model of the house.\nmodel: gpt-5.6-terra  # the default\n\n# What the program shows.\ndisplay:\n  # My favourite one.\n  personality: pirate  # change me\n  streaming: true  # words as they come\n\n# What the model may do.\napprovals:\n  mode: \"off\"\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "# The model of the house.\nmodel: gpt-5.6-terra  # the default\n\n# What the program shows.\ndisplay:\n  # My favourite one.\n  personality: concise # change me\n  streaming: true  # words as they come\n\n# What the model may do.\napprovals:\n  mode: \"off\"\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a new key before the next section",
+   "words": "concise",
+   "config": "display:\n  streaming: true  # words as they come\n  # No sound, please.\n\n# What the model may do.\napprovals:\n  mode: \"off\"\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:\n  streaming: true  # words as they come\n  personality: concise\n  # No sound, please.\n\n# What the model may do.\napprovals:\n  mode: \"off\"\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a new section at the end",
+   "words": "concise",
+   "config": "model: gpt-5.6-terra\napprovals:\n  mode: \"off\"  # careful\n# This is the end.\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "model: gpt-5.6-terra\napprovals:\n  mode: \"off\"  # careful\ndisplay:\n  personality: concise\n# This is the end.\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a file without a line end",
+   "words": "concise",
+   "config": "model: gpt-5.6-terra",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "model: gpt-5.6-terra\ndisplay:\n  personality: concise\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a personality in another map",
+   "words": "concise",
+   "config": "display:\n  platforms:\n    telegram:\n      personality: loud\n    slack:\n      personality: calm\n  streaming: true\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:\n  platforms:\n    telegram:\n      personality: loud\n    slack:\n      personality: calm\n  streaming: true\n  personality: concise\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a map in braces",
+   "words": "concise",
+   "config": "display: {streaming: true, personality: pirate, platforms: {telegram: {tool_progress: off}}}\nmodel: gpt-5.6-terra\n",
+   "other_layout": true,
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display: {streaming: true, personality: concise, platforms: {telegram: {tool_progress: false}}}\nmodel: gpt-5.6-terra\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a map in braces without the key",
+   "words": "concise",
+   "config": "display: {streaming: true, sizes: [1, 2]}  # short\nmodel: gpt-5.6-terra\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display: {streaming: true, sizes: [1, 2], personality: concise} # short\nmodel: gpt-5.6-terra\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "an empty section",
+   "words": "concise",
+   "config": "display:  # later\n\nmodel: gpt-5.6-terra\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:  # later\n  personality: concise\n\nmodel: gpt-5.6-terra\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a section with an empty map",
+   "words": "concise",
+   "config": "display: {}  # later\n# The model.\nmodel: gpt-5.6-terra\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:     # later\n  personality: concise\n# The model.\nmodel: gpt-5.6-terra\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a section that is a list",
+   "words": "concise",
+   "config": "model: gpt-5.6-terra\ndisplay:\n  - a\n  - b\napprovals: {}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "model: gpt-5.6-terra\ndisplay:\n  personality: concise\napprovals: {}\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a section that is a text",
+   "words": "concise",
+   "config": "display: |\n  line 1\n  line 2\nmodel: gpt-5.6-terra\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:\n  personality: concise\nmodel: gpt-5.6-terra\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "JSON",
+   "words": "concise",
+   "config": "{\"model\": {\"default\": \"gpt-5.6-terra\"}, \"display\": {\"streaming\": true, \"personality\": \"pirate\"}}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "{\"model\": {\"default\": \"gpt-5.6-terra\"}, \"display\": {\"streaming\": true, \"personality\": \"concise\"}}\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "JSON without the section",
+   "words": "concise",
+   "config": "{\"model\": {\"default\": \"gpt-5.6-terra\"}}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "{\"model\": {\"default\": \"gpt-5.6-terra\"}, display: {personality: concise}}\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "JSON on many lines",
+   "words": "concise",
+   "config": "{\n  \"model\": \"gpt-5.6-terra\",\n  \"display\": {\n    \"streaming\": true\n  }\n}\n",
+   "other_layout": true,
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "{\"model\": \"gpt-5.6-terra\", \"display\": {\"streaming\": true, personality: concise}}\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "quoted keys",
+   "words": "concise",
+   "config": "'display':\n  \"personality\": 'pirate'\n  streaming: true\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "'display':\n  \"personality\": 'concise'\n  streaming: true\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a key with a dot",
+   "words": "concise",
+   "config": "display.personality: pirate\ndisplay:\n  streaming: true\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display.personality: concise\ndisplay:\n  streaming: true\n",
+    "mode": "600",
+    "overlay": ""
+   }
+  },
+  {
+   "name": "an empty value",
+   "words": "concise",
+   "config": "display:\n  personality:\n  streaming: true\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:\n  personality: concise\n  streaming: true\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a value on two lines",
+   "words": "concise",
+   "config": "display:\n  personality: >-\n    pirate\n  streaming: true\n",
+   "other_layout": true,
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:\n  personality: >-\n    concise\n  streaming: true\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a deep last value",
+   "words": "concise",
+   "config": "display:\n  streaming: true\n  platforms:\n    telegram:\n      tool_progress: \"off\"\n      # The end of telegram.\n    # The end of the platforms.\n\n  # The end of the section.\nmodel: gpt-5.6-terra\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:\n  streaming: true\n  platforms:\n    telegram:\n      tool_progress: \"off\"\n  personality: concise\n      # The end of telegram.\n    # The end of the platforms.\n\n  # The end of the section.\nmodel: gpt-5.6-terra\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a last value of many lines",
+   "words": "concise",
+   "config": "display:\n  streaming: true\n  banner: |\n    Hello\n\n    again\n\nmodel: gpt-5.6-terra\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:\n  streaming: true\n  banner: |\n    Hello\n\n    again\n\n  personality: concise\nmodel: gpt-5.6-terra\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "lines of Windows",
+   "words": "concise",
+   "config": "model: gpt-5.6-terra\r\ndisplay:\r\n  personality: pirate\r\n  streaming: true\r\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "model: gpt-5.6-terra\ndisplay:\n  personality: concise\n  streaming: true\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a byte order mark",
+   "words": "concise",
+   "config": "﻿model: gpt-5.6-terra\ndisplay:\n  personality: pirate\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "model: gpt-5.6-terra\ndisplay:\n  personality: concise\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "two documents",
+   "words": "concise",
+   "config": "model: gpt-5.6-terra\n---\nmodel: x\n",
+   "answer": {
+    "text": [
+     "⚠️ Failed to save personality change: config write failed"
+    ],
+    "config": null,
+    "mode": "600",
+    "overlay": ""
+   }
+  },
+  {
+   "name": "a start and an end of the document",
+   "words": "concise",
+   "config": "---\nmodel: gpt-5.6-terra\n...\n",
+   "other_layout": true,
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "model: gpt-5.6-terra\ndisplay:\n  personality: concise\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a key two times",
+   "words": "concise",
+   "config": "display:\n  streaming: true\nmodel: x\ndisplay:\n  streaming: false\n",
+   "answer": {
+    "text": [
+     "⚠️ Failed to save personality change: config write failed"
+    ],
+    "config": null,
+    "mode": "600",
+    "overlay": ""
+   }
+  },
+  {
+   "name": "values of all kinds",
+   "words": "concise",
+   "config": "display:\n  personality: pirate\nother:\n  - 1\n  - 0x1F\n  - 1e3\n  - .nan\n  - 1:30\n  - 2026-01-02\n  - ~\n  - \"\\u00e9\"\n  - 'it''s'\n  - yes\n  - é 🎭\n",
+   "other_layout": true,
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:\n  personality: concise\nother:\n  - 1\n  - 0x1F\n  - 1e3\n  - .nan\n  - 90\n  - 2026-01-02\n  - \n  - \"é\"\n  - 'it''s'\n  - true\n  - é 🎭\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "lists at the start of the line",
+   "words": "concise",
+   "config": "tools:\n- a\n- b:  1\n  c: 2\ndisplay:\n    personality: pirate\n    streaming:   true\n",
+   "other_layout": true,
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "tools:\n  - a\n  - b: 1\n    c: 2\ndisplay:\n  personality: concise\n  streaming: true\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "the name on",
+   "words": "on",
+   "config": "personalities:\n  \"on\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **on**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"on\": An own one\ndisplay:\n  personality: 'on'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name 7",
+   "words": "7",
+   "config": "personalities:\n  \"7\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **7**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"7\": An own one\ndisplay:\n  personality: '7'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name true",
+   "words": "true",
+   "config": "personalities:\n  \"true\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **true**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"true\": An own one\ndisplay:\n  personality: 'true'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name it's",
+   "words": "it's",
+   "config": "personalities:\n  \"it's\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **it's**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"it's\": An own one\ndisplay:\n  personality: it's\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name a, b",
+   "words": "a, b",
+   "config": "personalities:\n  \"a, b\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **a, b**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"a, b\": An own one\ndisplay:\n  personality: a, b\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name a: b",
+   "words": "a: b",
+   "config": "personalities:\n  \"a: b\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **a: b**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"a: b\": An own one\ndisplay:\n  personality: 'a: b'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name a #b",
+   "words": "a #b",
+   "config": "personalities:\n  \"a #b\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **a #b**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"a #b\": An own one\ndisplay:\n  personality: 'a #b'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name -",
+   "words": "-",
+   "config": "personalities:\n  \"-\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **-**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"-\": An own one\ndisplay:\n  personality: '-'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name ? x",
+   "words": "? x",
+   "config": "personalities:\n  \"? x\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **? x**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"? x\": An own one\ndisplay:\n  personality: '? x'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name @home",
+   "words": "@home",
+   "config": "personalities:\n  \"@home\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **@home**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"@home\": An own one\ndisplay:\n  personality: '@home'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name {x}",
+   "words": "{x}",
+   "config": "personalities:\n  \"{x}\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **{x}**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"{x}\": An own one\ndisplay:\n  personality: '{x}'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name 1:30",
+   "words": "1:30",
+   "config": "personalities:\n  \"1:30\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **1:30**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"1:30\": An own one\ndisplay:\n  personality: '1:30'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name é",
+   "words": "é",
+   "config": "personalities:\n  \"é\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **é**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"é\": An own one\ndisplay:\n  personality: é\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name null",
+   "words": "null",
+   "config": "personalities:\n  \"null\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **null**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"null\": An own one\ndisplay:\n  personality: 'null'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name ~",
+   "words": "~",
+   "config": "personalities:\n  \"~\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **~**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"~\": An own one\ndisplay:\n  personality: '~'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name 2026-01-02",
+   "words": "2026-01-02",
+   "config": "personalities:\n  \"2026-01-02\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **2026-01-02**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"2026-01-02\": An own one\ndisplay:\n  personality: '2026-01-02'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name 0x1f",
+   "words": "0x1f",
+   "config": "personalities:\n  \"0x1f\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **0x1f**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"0x1f\": An own one\ndisplay:\n  personality: '0x1f'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name 1_000",
+   "words": "1_000",
+   "config": "personalities:\n  \"1_000\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **1_000**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"1_000\": An own one\ndisplay:\n  personality: '1_000'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name a:",
+   "words": "a:",
+   "config": "personalities:\n  \"a:\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **a:**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"a:\": An own one\ndisplay:\n  personality: 'a:'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name - a",
+   "words": "- a",
+   "config": "personalities:\n  \"- a\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **- a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"- a\": An own one\ndisplay:\n  personality: '- a'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name *a",
+   "words": "*a",
+   "config": "personalities:\n  \"*a\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to ***a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"*a\": An own one\ndisplay:\n  personality: '*a'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name &a",
+   "words": "&a",
+   "config": "personalities:\n  \"&a\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **&a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"&a\": An own one\ndisplay:\n  personality: '&a'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name !a",
+   "words": "!a",
+   "config": "personalities:\n  \"!a\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **!a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"!a\": An own one\ndisplay:\n  personality: '!a'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name %a",
+   "words": "%a",
+   "config": "personalities:\n  \"%a\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **%a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"%a\": An own one\ndisplay:\n  personality: '%a'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name |",
+   "words": "|",
+   "config": "personalities:\n  \"|\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **|**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"|\": An own one\ndisplay:\n  personality: '|'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name a # b",
+   "words": "a # b",
+   "config": "personalities:\n  \"a # b\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **a # b**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"a # b\": An own one\ndisplay:\n  personality: 'a # b'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name [a]",
+   "words": "[a]",
+   "config": "personalities:\n  \"[a]\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **[a]**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"[a]\": An own one\ndisplay:\n  personality: '[a]'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name \"q\"",
+   "words": "\"q\"",
+   "config": "personalities:\n  \"\\\"q\\\"\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **\"q\"**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"\\\"q\\\"\": An own one\ndisplay:\n  personality: '\"q\"'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name 'q'",
+   "words": "'q'",
+   "config": "personalities:\n  \"'q'\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **'q'**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"'q'\": An own one\ndisplay:\n  personality: \"'q'\"\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name .5",
+   "words": ".5",
+   "config": "personalities:\n  \".5\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **.5**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \".5\": An own one\ndisplay:\n  personality: '.5'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name 1e3",
+   "words": "1e3",
+   "config": "personalities:\n  \"1e3\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **1e3**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"1e3\": An own one\ndisplay:\n  personality: '1e3'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name =",
+   "words": "=",
+   "config": "personalities:\n  \"=\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **=**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"=\": An own one\ndisplay:\n  personality: '='\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name <<",
+   "words": "<<",
+   "config": "personalities:\n  \"<<\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **<<**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"<<\": An own one\ndisplay:\n  personality: '<<'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name a  b",
+   "words": "a  b",
+   "config": "personalities:\n  \"a  b\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **a  b**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"a  b\": An own one\ndisplay:\n  personality: a  b\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name x{y",
+   "words": "x{y",
+   "config": "personalities:\n  \"x{y\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **x{y**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"x{y\": An own one\ndisplay:\n  personality: x{y\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name y",
+   "words": "y",
+   "config": "personalities:\n  \"y\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **y**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"y\": An own one\ndisplay:\n  personality: 'y'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name ,a",
+   "words": ",a",
+   "config": "personalities:\n  \",a\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **,a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \",a\": An own one\ndisplay:\n  personality: ',a'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name ]a",
+   "words": "]a",
+   "config": "personalities:\n  \"]a\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **]a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"]a\": An own one\ndisplay:\n  personality: ']a'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name }a",
+   "words": "}a",
+   "config": "personalities:\n  \"}a\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **}a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"}a\": An own one\ndisplay:\n  personality: '}a'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name `a",
+   "words": "`a",
+   "config": "personalities:\n  \"`a\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **`a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"`a\": An own one\ndisplay:\n  personality: '`a'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name a?b",
+   "words": "a?b",
+   "config": "personalities:\n  \"a?b\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **a?b**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"a?b\": An own one\ndisplay:\n  personality: a?b\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name :a:",
+   "words": ":a:",
+   "config": "personalities:\n  \":a:\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **:a:**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \":a:\": An own one\ndisplay:\n  personality: ':a:'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name ?a",
+   "words": "?a",
+   "config": "personalities:\n  \"?a\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **?a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"?a\": An own one\ndisplay:\n  personality: ?a\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name :a",
+   "words": ":a",
+   "config": "personalities:\n  \":a\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **:a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \":a\": An own one\ndisplay:\n  personality: :a\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name ---a",
+   "words": "---a",
+   "config": "personalities:\n  \"---a\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **---a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"---a\": An own one\ndisplay:\n  personality: '---a'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name ...",
+   "words": "...",
+   "config": "personalities:\n  \"...\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **...**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"...\": An own one\ndisplay:\n  personality: '...'\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name a\tb",
+   "words": "a\tb",
+   "config": "personalities:\n  \"a\\tb\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **a\tb**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"a\\tb\": An own one\ndisplay:\n  personality: \"a\\tb\"\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name \\x",
+   "words": "\\x",
+   "config": "personalities:\n  \"\\\\x\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **\\x**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"\\\\x\": An own one\ndisplay:\n  personality: \\x\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name 😀",
+   "words": "😀",
+   "config": "personalities:\n  \"😀\": An own one\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **😀**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  \"😀\": An own one\ndisplay:\n  personality: 😀\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name a\nb",
+   "words": "a\nb",
+   "config": "personalities:\n  \"a\\nb\": An own one\n",
+   "other_layout": true,
+   "answer": {
+    "text": [
+     "🎭 Personality set to **a",
+     "b**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  ? \"a\\nb\"\n  : An own one\ndisplay:\n  personality: \"a\\nb\"\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name a, b in braces",
+   "words": "a, b",
+   "config": "{\"personalities\": {\"a, b\": \"An own one\"}}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **a, b**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "{\"personalities\": {\"a, b\": \"An own one\"}, display: {personality: 'a, b'}}\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name x{y in braces",
+   "words": "x{y",
+   "config": "{\"personalities\": {\"x{y\": \"An own one\"}}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **x{y**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "{\"personalities\": {\"x{y\": \"An own one\"}, display: {personality: 'x{y'}}\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name ]a in braces",
+   "words": "]a",
+   "config": "{\"personalities\": {\"]a\": \"An own one\"}}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **]a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "{\"personalities\": {\"]a\": \"An own one\"}, display: {personality: ']a'}}\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name it's in braces",
+   "words": "it's",
+   "config": "{\"personalities\": {\"it's\": \"An own one\"}}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **it's**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "{\"personalities\": {\"it's\": \"An own one\"}, display: {personality: it's}}\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name y in braces",
+   "words": "y",
+   "config": "{\"personalities\": {\"y\": \"An own one\"}}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **y**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "{\"personalities\": {\"y\": \"An own one\"}, display: {personality: 'y'}}\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name brief in braces",
+   "words": "brief",
+   "config": "{\"personalities\": {\"brief\": \"An own one\"}}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **brief**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "{\"personalities\": {\"brief\": \"An own one\"}, display: {personality: brief}}\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name -a in braces",
+   "words": "-a",
+   "config": "{\"personalities\": {\"-a\": \"An own one\"}}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **-a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "{\"personalities\": {\"-a\": \"An own one\"}, display: {personality: -a}}\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name a:b in braces",
+   "words": "a:b",
+   "config": "{\"personalities\": {\"a:b\": \"An own one\"}}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **a:b**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "{\"personalities\": {\"a:b\": \"An own one\"}, display: {personality: a:b}}\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name #a in braces",
+   "words": "#a",
+   "config": "{\"personalities\": {\"#a\": \"An own one\"}}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **#a**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "{\"personalities\": {\"#a\": \"An own one\"}, display: {personality: '#a'}}\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "the name a #b in braces",
+   "words": "a #b",
+   "config": "{\"personalities\": {\"a #b\": \"An own one\"}}\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **a #b**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "{\"personalities\": {\"a #b\": \"An own one\"}, display: {personality: 'a #b'}}\n",
+    "mode": "600",
+    "overlay": "An own one"
+   }
+  },
+  {
+   "name": "an anchor",
+   "words": "concise",
+   "config": "base: &base\n  streaming: true\ndisplay:\n  <<: *base\n  skin: dark\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "base: &base\n  streaming: true\ndisplay:\n  <<: *base\n  skin: dark\n  personality: concise\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "a value from a variable",
+   "words": "concise",
+   "config": "agent:\n  system_prompt: ${HERMES_HOUSE_RULES}\ndisplay:\n  personality: none\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "agent:\n  system_prompt: ${HERMES_HOUSE_RULES}\ndisplay:\n  personality: concise\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  },
+  {
+   "name": "the settings of an own prompt after none",
+   "words": "none",
+   "config": "agent:\n  system_prompt:\n    - Be kind.\n    - Be brief.\ndisplay:\n  personality: concise\n",
+   "answer": {
+    "text": [
+     "🎭 Personality cleared — using base agent behavior.",
+     "_(takes effect on next message)_"
+    ],
+    "config": "agent:\n  system_prompt:\n    - Be kind.\n    - Be brief.\ndisplay:\n  personality: ''\n",
+    "mode": "600",
+    "overlay": "Be kind.\nBe brief."
+   }
+  },
+  {
+   "name": "a false value",
+   "words": "",
+   "config": "display:\n  personality: false\npersonalities:\n  \"false\": Never\n",
+   "answer": {
+    "text": [
+     "🎭 **Available Personalities**",
+     "",
+     "• `none` — (no personality overlay)",
+     "• `helpful` — You are a helpful, friendly AI assistant.",
+     "• `concise` — You are a concise assistant. Keep responses brief ...",
+     "• `technical` — You are a technical expert. Provide detailed, accu...",
+     "• `creative` — You are a creative assistant. Think outside the bo...",
+     "• `teacher` — You are a patient teacher. Explain concepts clearl...",
+     "• `kawaii` — You are a kawaii assistant! Use cute expressions l...",
+     "• `catgirl` — You are Neko-chan, an anime catgirl AI assistant, ...",
+     "• `pirate` — Arrr! Ye be talkin' to Captain Hermes, the most te...",
+     "• `shakespeare` — Hark! Thou speakest with an assistant most versed ...",
+     "• `surfer` — Duuude! You're chatting with the chillest AI on th...",
+     "• `noir` — The rain hammered against the terminal like regret...",
+     "• `uwu` — hewwo! i'm your fwiendwy assistant uwu~ i wiww twy...",
+     "• `philosopher` — Greetings, seeker of wisdom. I am an assistant who...",
+     "• `hype` — YOOO LET'S GOOOO!!! I am SO PUMPED to help you tod...",
+     "• `false` — Never",
+     "",
+     "Usage: `/personality <name>`"
+    ],
+    "config": null,
+    "mode": "600",
+    "overlay": ""
+   }
+  },
+  {
+   "name": "a prompt that is null",
+   "words": "empty",
+   "config": "personalities:\n  empty:\n    system_prompt:\n    tone: calm\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **empty**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "personalities:\n  empty:\n    system_prompt:\n    tone: calm\ndisplay:\n  personality: empty\n",
+    "mode": "600",
+    "overlay": "None\nTone: calm"
+   }
+  },
+  {
+   "name": "comments that stay in their column",
+   "words": "none",
+   "config": "display:\n  personality: pirate      # change me\n  tools: {a: 1}  # é\nagent: {personalities: {}}  # own\n",
+   "answer": {
+    "text": [
+     "🎭 Personality cleared — using base agent behavior.",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display:\n  personality: ''          # change me\n  tools: {a: 1}  # é\nagent: {personalities: {}}  # own\n",
+    "mode": "600",
+    "overlay": ""
+   }
+  },
+  {
+   "name": "braces with a comment",
+   "words": "concise",
+   "config": "display: {personality: \"shakespeare\"}      # é in braces\nmodel: gpt-5.6-terra\n",
+   "answer": {
+    "text": [
+     "🎭 Personality set to **concise**",
+     "_(takes effect on next message)_"
+    ],
+    "config": "display: {personality: \"concise\"}          # é in braces\nmodel: gpt-5.6-terra\n",
+    "mode": "600",
+    "overlay": "You are a concise assistant. Keep responses brief and to the point."
+   }
+  }
+ ]
+}

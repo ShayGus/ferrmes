@@ -3,6 +3,7 @@
     prompt_commands_oracle.py HERMES hints        prints the texts of its plugins about their channels
     prompt_commands_oracle.py HERMES size CASES   prints CASES with new answers of `hermes prompt-size`
     prompt_commands_oracle.py HERMES context CASES   prints CASES with new answers to `/context`
+    prompt_commands_oracle.py HERMES personality CASES   prints CASES with new answers to `/personality`
 
 HERMES is the folder with the source of Hermes. Run it with the Python of the test environment (see README.md) and with
 HERMES_HOME set to an empty folder. The hints go to `crates/prompt/src/plugin_hints.json`, CASES of `size` is
@@ -30,6 +31,15 @@ A case of `context` gives the real handler a chat:
                 request and of the answer, and how many messages the request had, without those of `session_meta`),
                 "compression" (the tokens and the part of the window), "totals", and "cache" (how many seconds ago the last
                 request used it, and whether the model server is on this computer)
+
+A case of `personality` gives the real handler a home:
+
+    "words"     what the person wrote after `/personality`
+    "config"    the text of config.yaml, or null for no file. "mode" is its mode, or 600
+    "other_layout"  true if Hermes also changes lines that have nothing to do with the personality. ferrmes leaves them
+
+The answer has the lines, the text and the mode of config.yaml after it, or null for a file that did not change, and
+"overlay", which is the text of the personality that the next turn sends.
 """
 
 import asyncio
@@ -281,7 +291,40 @@ def contexts(hermes, path):
         return SOURCE | {"cases": [{**case, "answer": context(case).split("\n")} for case in data["cases"]]}
 
 
+def personality(case):
+    from gateway.run_config_loaders import GatewayConfigLoadersMixin
+    from gateway.slash_commands_model import GatewayModelCommandsMixin
+    from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+
+    event = SimpleNamespace(get_command_args=lambda: case["words"])
+    with tempfile.TemporaryDirectory() as home:
+        path = Path(home) / "config.yaml"
+        if case["config"] is not None:
+            path.write_bytes(case["config"].encode())
+            path.chmod(int(case.get("mode", "600"), 8))
+        before = path.stat().st_ino if path.exists() else None
+        token = set_hermes_home_override(home)
+        try:
+            text = asyncio.run(GatewayModelCommandsMixin._handle_personality_command(None, event))
+            overlay = GatewayConfigLoadersMixin._load_ephemeral_system_prompt()
+        finally:
+            reset_hermes_home_override(token)
+        is_new = path.exists() and path.stat().st_ino != before
+        return {
+            "text": text.split("\n"),
+            "config": path.read_text() if is_new else None,
+            "mode": f"{path.stat().st_mode & 0o7777:o}" if path.exists() else None,
+            "overlay": overlay,
+        }
+
+
+def personalities(hermes, path):
+    sys.path.insert(0, hermes)
+    data = json.loads(Path(path).read_text())
+    return SOURCE | {"cases": [{**case, "answer": personality(case)} for case in data["cases"]]}
+
+
 if __name__ == "__main__":
     hermes, part, *cases = sys.argv[1:]
-    answers = {"hints": hints, "size": sizes, "context": contexts}[part](str(Path(hermes).resolve()), *cases)
+    answers = {"hints": hints, "size": sizes, "context": contexts, "personality": personalities}[part](str(Path(hermes).resolve()), *cases)
     print(json.dumps(answers, indent=1, ensure_ascii=False))
