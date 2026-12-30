@@ -1,5 +1,6 @@
 //! `state_meta`: the notes of Hermes about the file.
 
+use ferrmes_types::SessionId;
 use rusqlite::{Connection, OptionalExtension, types::Value};
 
 use crate::{StoreError, hermes_format::cell_to_int};
@@ -79,6 +80,25 @@ pub(crate) fn set_if_missing(conn: &Connection, key: &str, value: &str) -> rusql
     conn.prepare_cached("INSERT OR IGNORE INTO state_meta (key, value) VALUES (?, ?)")?
         .execute((key, value))?;
     Ok(())
+}
+
+/// The notes of the chats that start with this ASCII text, by the names of the chats. A broken name is left out.
+pub(crate) fn of_chats(
+    conn: &Connection,
+    prefix: &str,
+) -> rusqlite::Result<Vec<(SessionId, String)>> {
+    let mut query = conn.prepare_cached(
+        "SELECT substr(key, ?1), value FROM state_meta
+         WHERE substr(key, 1, ?1 - 1) = ?2 AND value IS NOT NULL ORDER BY key",
+    )?;
+    let notes = query.query_map((prefix.len() + 1, prefix), |row| {
+        Ok((row.get::<_, String>(0)?, row.get(1)?))
+    })?;
+    let notes = notes.collect::<rusqlite::Result<Vec<_>>>()?;
+    let notes = notes.into_iter();
+    Ok(notes
+        .filter_map(|(chat, note)| Some((SessionId::new(chat).ok()?, note)))
+        .collect())
 }
 
 pub(crate) fn delete(conn: &Connection, key: &str) -> rusqlite::Result<()> {

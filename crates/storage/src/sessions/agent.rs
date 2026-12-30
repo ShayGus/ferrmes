@@ -253,21 +253,7 @@ impl Reader {
     ///
     /// If the file does not work.
     pub fn open_closes(&self) -> Result<Vec<(SessionId, String)>, StoreError> {
-        self.read(|conn| {
-            let mut query = conn.prepare_cached(
-                "SELECT substr(key, ?1), value FROM state_meta
-                 WHERE substr(key, 1, ?1 - 1) = ?2 AND value IS NOT NULL ORDER BY key",
-            )?;
-            let start = CLOSE_PREFIX.len() + 1;
-            let notes = query.query_map((start, CLOSE_PREFIX), |row| {
-                Ok((row.get::<_, String>(0)?, row.get(1)?))
-            })?;
-            let notes = notes.collect::<rusqlite::Result<Vec<_>>>()?;
-            let notes = notes.into_iter();
-            Ok(notes
-                .filter_map(|(chat, note)| Some((SessionId::new(chat).ok()?, note)))
-                .collect())
-        })
+        self.read(|conn| Ok(meta::of_chats(conn, CLOSE_PREFIX)?))
     }
 
     /// The text of [`Store::set_tool_pin`].

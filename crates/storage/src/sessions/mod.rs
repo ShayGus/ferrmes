@@ -6,6 +6,7 @@ pub(crate) mod leases;
 pub(crate) mod local;
 pub(crate) mod older;
 pub(crate) mod orphans;
+mod permissions;
 mod profile;
 mod read;
 
