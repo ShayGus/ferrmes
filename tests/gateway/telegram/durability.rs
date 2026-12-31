@@ -243,6 +243,7 @@ async fn mid_turn_sigkill_settles_lost_turn_with_notice_and_drains_followup() {
 /// neither asks it again nor calls it lost.
 #[tokio::test]
 async fn a_message_beyond_the_limit_is_not_lost_in_a_crash() {
+    const LOST: &str = "ferrmes restarted before it finished your last message";
     let model = Model::start([
         Reply::Held(vec!["Should never complete".to_owned()]),
         Reply::Text(&["Fresh answer"]),
@@ -259,7 +260,6 @@ async fn a_message_beyond_the_limit_is_not_lost_in_a_crash() {
 
     restart_after(&mut gateway, Signal::KILL).await;
 
-    const LOST: &str = "ferrmes restarted before it finished your last message";
     assert_eq!(api.says(LOST).await["chat_id"], OWNER.to_string());
     api.write(OTHER, "Hello");
     let answer = api.says("Fresh answer").await;

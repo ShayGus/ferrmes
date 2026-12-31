@@ -1140,15 +1140,12 @@ impl Config {
         let is_unnamed = wanted == "custom" || provider.is_none() && is_word_for_custom(&wanted);
         let usual = || filled(self.model.base_url.clone());
         let base_url = filled(base_url.map(str::to_owned)).or_else(usual);
-        match base_url.filter(|_| is_unnamed) {
-            Some(base_url) => {
-                let label = "Custom endpoint";
-                choice("custom".to_owned(), label.to_owned(), label, &base_url)
-            }
-            None => {
-                let written = provider.map(str::to_owned);
-                Err(RouteError::UnknownChoice(written.unwrap_or(wanted)))
-            }
+        if let Some(base_url) = base_url.filter(|_| is_unnamed) {
+            let label = "Custom endpoint";
+            choice("custom".to_owned(), label.to_owned(), label, &base_url)
+        } else {
+            let written = provider.map(str::to_owned);
+            Err(RouteError::UnknownChoice(written.unwrap_or(wanted)))
         }
     }
 

@@ -530,15 +530,14 @@ impl Order<'_> {
                 window,
             });
         }
-        let (model, provider) = match self.current_route(entry).await {
-            Ok(route) => (Some(route.model), Some(route.provider)),
-            Err(_) => {
-                let id = id.clone();
-                let storage = &self.gateway.storage;
-                let last = storage.read(move |reader| reader.last_server(&id)).await?;
-                let usual = config.usual_model();
-                (last.0.or(usual.0), last.1.or(usual.1))
-            }
+        let (model, provider) = if let Ok(route) = self.current_route(entry).await {
+            (Some(route.model), Some(route.provider))
+        } else {
+            let id = id.clone();
+            let storage = &self.gateway.storage;
+            let last = storage.read(move |reader| reader.last_server(&id)).await?;
+            let usual = config.usual_model();
+            (last.0.or(usual.0), last.1.or(usual.1))
         };
         let window = config.shown_window(model.as_deref());
         Ok(Shown {

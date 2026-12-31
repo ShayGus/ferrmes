@@ -46,7 +46,7 @@ struct Key {
 }
 
 impl Config {
-    /// `_resolve_openrouter_runtime` of Hermes for all but OpenRouter as a provider. `chosen` is an address that a
+    /// `_resolve_openrouter_runtime` of Hermes for all but `OpenRouter` as a provider. `chosen` is an address that a
     /// person chose with `/model`.
     pub(super) fn unnamed_place(
         &self,
@@ -339,7 +339,7 @@ impl Config {
             && usual.is_some_and(|usual| is_same_text(usual, base_url))
     }
 
-    /// The way to talk to the server, if it is one that ferrmes cannot use. Hermes takes the one of OpenAI only for the
+    /// The way to talk to the server, if it is one that ferrmes cannot use. Hermes takes the one of `OpenAI` only for the
     /// servers that need it (`_resolve_plain_custom_api_mode`), but it also takes it beside a key from its pool.
     fn mode_at(&self, address: &Address<'_>, is_chosen: bool, is_pooled: bool) -> Option<String> {
         let mode = self.model.api_mode.clone();
@@ -366,7 +366,7 @@ fn is_same_text(one: &str, other: &str) -> bool {
     plain(one) == plain(other)
 }
 
-/// The hosts whose usual way to talk is the one of OpenAI (`_detect_api_mode_for_url`).
+/// The hosts whose usual way to talk is the one of `OpenAI` (`_detect_api_mode_for_url`).
 fn speaks_responses(url: &Url) -> bool {
     let host = url.host_str().unwrap_or_default().trim_end_matches('.');
     [

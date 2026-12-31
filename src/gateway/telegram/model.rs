@@ -395,9 +395,7 @@ impl Order<'_> {
             return (room.model, room.provider);
         }
         let config = self.gateway.read_settings().await;
-        let (model, provider) = config
-            .map(|config| config.usual_model())
-            .unwrap_or_default();
+        let (model, provider) = config.map_or_default(|config| config.usual_model());
         let provider = provider.filter(|name| name.to_lowercase() != "auto");
         (model, provider)
     }
