@@ -308,6 +308,7 @@ fn local_owner(record: &Value) -> Option<(u32, u64, PathBuf)> {
 impl LockProfiles {
     /// Give a stop command for a different profile only. A process from
     /// the same home can still be releasing the channel during shutdown.
+    #[cfg(any(test, feature = "test-kit"))]
     #[must_use]
     pub fn conflict(&self, existing: &Value, desc: &str) -> (String, bool) {
         let (shown, _, own) = self.conflict_with_log(existing, desc);
