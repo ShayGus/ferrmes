@@ -557,7 +557,7 @@ fn heal_origin(
     };
     let has_place =
         |origin: &Map<String, Value>| origin.get("chat_id").is_some_and(|id| !id.is_null());
-    let own = text.as_deref().and_then(object).filter(&has_place);
+    let own = text.as_deref().and_then(object).filter(has_place);
     let Some(origin) = own.or_else(|| Some(columns).filter(has_place)) else {
         return Ok(false);
     };
