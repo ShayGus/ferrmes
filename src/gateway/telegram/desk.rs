@@ -204,7 +204,7 @@ impl Desk {
     }
 
     fn busy_refusal(&self, gateway: &Gateway, now: &Moment, place: &Place) -> Option<String> {
-        if let Some(refusal) = refusal_at_the_end(gateway) {
+        if let Some(refusal) = refusal_at_the_end(gateway, false) {
             return Some(refusal);
         }
         let most = most_at_once(&now.choices.settings)?;
@@ -352,14 +352,21 @@ fn most_at_once(settings: &Value) -> Option<usize> {
     usize::try_from(most).ok().filter(|most| *most > 0)
 }
 
-fn refusal_at_the_end(gateway: &Gateway) -> Option<String> {
+fn refusal_at_the_end(gateway: &Gateway, beside_a_turn: bool) -> Option<String> {
     let action = if gateway.ownership.wants_restart() {
         "restarting"
     } else {
         "shutting down"
     };
+    let refused = if beside_a_turn {
+        // Hermes: `gateway.busy.drain_rejected`.
+        "another turn"
+    } else {
+        // Hermes: `gateway.busy.drain_rejected_new_work`.
+        "new work"
+    };
     let is_ending = gateway.drain.is_cancelled();
-    is_ending.then(|| format!("⏳ Gateway is {action} and is not accepting new work right now."))
+    is_ending.then(|| format!("⏳ Gateway is {action} and is not accepting {refused} right now."))
 }
 
 /// A whole direct message such as `restart the gateway` is the command, and never a task for the model.
@@ -980,7 +987,7 @@ impl<'v> Visit<'v> {
         if self.answer_approval() {
             return;
         }
-        if let Some(refusal) = refusal_at_the_end(self.gateway) {
+        if let Some(refusal) = refusal_at_the_end(self.gateway, true) {
             return self.say(refusal);
         }
         let mode = BusyMode::of(&self.now);
