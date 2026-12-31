@@ -224,13 +224,17 @@ impl Talk {
         self.state().running.is_some()
     }
 
-    /// The work of the turn is done. What is left is to send its answer.
-    pub(super) fn has_worked(&self, run: Run) {
+    /// The work of the turn is done. What is left is to send its answer, and nothing can reach its chat any more.
+    /// `goes_on`: a text that came too late is a turn of its own at once, so the conversation stays busy.
+    pub(super) fn has_worked(&self, run: Run, goes_on: bool) {
         let mut state = self.state();
         if state.run == run
             && let Some(running) = &mut state.running
         {
-            running.is_done = true;
+            running.is_done = !goes_on;
+            running.session = None;
+            running.tool = None;
+            running.since = SystemTime::now();
         }
     }
 
@@ -271,7 +275,9 @@ impl Talk {
     }
 
     pub(super) fn doing(&self) -> Option<Doing> {
-        self.state().running.as_ref().map(|running| Doing {
+        let state = self.state();
+        let running = state.running.as_ref().filter(|_| state.is_running())?;
+        Some(Doing {
             since: running.since,
             tool: running.tool.clone(),
             is_starting: running.session.is_none(),
@@ -280,9 +286,7 @@ impl Talk {
 
     /// The chat of the turn that runs.
     pub(super) fn session(&self) -> Option<Arc<Session>> {
-        let state = self.state();
-        let running = state.running.as_ref().filter(|_| state.is_running())?;
-        running.session.clone()
+        self.state().running.as_ref()?.session.clone()
     }
 
     /// Whether the answer of this turn is stale: a newer message stopped it and waits for its own answer.
@@ -353,7 +357,8 @@ impl Talk {
             let mut state = self.state();
             let waits = state.wait(event);
             let session = state.running.as_mut().and_then(|running| {
-                running.is_interrupted = true;
+                // The answer of a turn that has worked is not stale.
+                running.is_interrupted |= running.session.is_some();
                 running.session.clone()
             });
             (waits, session)
@@ -603,6 +608,26 @@ mod tests {
 
     /// `absorb_turn_input` in `gateway/platforms/event.py` of Hermes: a turn with the texts of two people has no person
     /// who can say yes for it, and an answer that one message needs is needed.
+    /// Parity with Hermes, `_release_running_agent_state` in `gateway/run_agent_cache.py`: nothing of a turn that has
+    /// worked is left for `/status` and the notices.
+    #[test]
+    fn a_turn_that_has_worked_shows_nothing_of_its_work() {
+        let talk = Talk::default();
+        let run = talk.begin(&from("1")).unwrap();
+        talk.uses_tool(run, Some("terminal"));
+        talk.has_worked(run, false);
+        assert!(talk.has_turn() && !talk.is_running());
+        assert!(talk.doing().is_none());
+        assert_eq!(talk.wait(&from("2")), Waits::Queued);
+        let next = talk.doing().unwrap();
+        assert_eq!((next.tool, next.is_starting), (None, true));
+
+        let talk = Talk::default();
+        let run = talk.begin(&from("1")).unwrap();
+        talk.has_worked(run, true);
+        assert!(talk.is_running());
+    }
+
     #[test]
     fn a_turn_with_two_people_has_no_single_actor() {
         let mut turn = from("1");

@@ -282,7 +282,7 @@ impl Turns {
             Ok(done) => done,
             Err(problem) => {
                 error!(target: BASE, "[Telegram] Error handling message: {problem}");
-                self.talk.has_worked(run);
+                self.talk.has_worked(run, false);
                 if self.talk.is_current(run) {
                     self.tell_of_error(channel, &to).await;
                 }
@@ -373,10 +373,7 @@ impl OneTurn<'_> {
             None => None,
         };
         self.note(session, &end).await;
-        // A text that came too late for this turn is a turn of its own at once, so the conversation stays busy.
-        if end.unheard.is_none() {
-            self.all.talk.has_worked(self.run);
-        }
+        self.all.talk.has_worked(self.run, end.unheard.is_some());
         let deliver = self.deliver(&chat, &look, &end, shown.as_ref(), began.elapsed());
         let (outcome, is_answered) = Box::pin(deliver).await;
         if look.display.is_on(Switch::CleansUp) && !end.is_failed {
