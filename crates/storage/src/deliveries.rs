@@ -1459,4 +1459,315 @@ mod tests {
         });
         assert!(!exists);
     }
+
+    #[test]
+    fn fresh_store_reads_empty_and_pruning_preserves_pending_at_row_cap() {
+        let (_dir, mut store) = open_store();
+        let reader = store.reader().unwrap();
+        // Before delivery_obligations exists, read queries succeed with empty results.
+        assert!(reader.list_obligation_owners().unwrap().is_empty());
+        assert_eq!(reader.list_owned_failed_obligations(ME).unwrap(), []);
+        assert_eq!(
+            reader
+                .list_runtime_retry_candidates("telegram", None, ME)
+                .unwrap(),
+            []
+        );
+
+        // Delivered row inside the 7-day retention window stays; one past 7 days is pruned.
+        let six_days_ago = NOW - 6.0 * 24.0 * 3600.0;
+        let eight_days_ago = NOW - 8.0 * 24.0 * 3600.0;
+        record(
+            &mut store,
+            "d-keep",
+            ME,
+            "telegram",
+            None,
+            "k",
+            six_days_ago,
+        );
+        store
+            .mark_obligation_delivered("d-keep", six_days_ago)
+            .unwrap();
+        record(
+            &mut store,
+            "d-drop",
+            ME,
+            "telegram",
+            None,
+            "d",
+            eight_days_ago,
+        );
+        store
+            .mark_obligation_delivered("d-drop", eight_days_ago)
+            .unwrap();
+        record(&mut store, "p-trigger", ME, "telegram", None, "p", NOW);
+        let kept: HashSet<String> = store.with_conn(|conn| {
+            conn.prepare("SELECT obligation_id FROM delivery_obligations")
+                .unwrap()
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+        });
+        assert!(kept.contains("d-keep"));
+        assert!(!kept.contains("d-drop"));
+
+        // Exceeding OBLIGATION_MAX_ROWS (500) prunes only the excess oldest settled rows and
+        // never deletes pending obligations.
+        store.with_conn(|conn| {
+            conn.execute("DELETE FROM delivery_obligations", []).unwrap();
+            let mut stmt = conn
+                .prepare(
+                    "INSERT INTO delivery_obligations
+                     (obligation_id, session_key, platform, chat_id, thread_id, content,
+                      state, attempts, created_at, updated_at, owner_pid, owner_started_at, adapter_profile)
+                     VALUES (?, 'k', 'telegram', '1', NULL, 'ok', 'delivered', 0, ?, ?, 22, 222, 'default')",
+                )
+                .unwrap();
+            for idx in 0..u32::try_from(OBLIGATION_MAX_ROWS).unwrap() {
+                let ts = NOW - 1000.0 + f64::from(idx);
+                stmt.execute((format!("settled-{idx:04}"), ts, ts)).unwrap();
+            }
+        });
+        record(&mut store, "pending-a", ME, "telegram", None, "a", NOW);
+        record(
+            &mut store,
+            "pending-b",
+            ME,
+            "telegram",
+            None,
+            "b",
+            NOW + 1.0,
+        );
+        let ids: HashSet<String> = store.with_conn(|conn| {
+            conn.prepare("SELECT obligation_id FROM delivery_obligations")
+                .unwrap()
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+        });
+        assert_eq!(i64::try_from(ids.len()).unwrap(), OBLIGATION_MAX_ROWS);
+        assert!(ids.contains("pending-a"));
+        assert!(ids.contains("pending-b"));
+        assert!(!ids.contains("settled-0000"));
+        assert!(!ids.contains("settled-0001"));
+        assert!(ids.contains("settled-0002"));
+    }
+
+    #[test]
+    fn flood_wait_bounds_thread_ids_target_filters_and_stale_boundaries() {
+        assert!((flood_wait_seconds(Some("flood_control:0"), 60.0) - 60.0).abs() < f64::EPSILON);
+        assert!((flood_wait_seconds(Some("flood_control:-5"), 60.0) - 60.0).abs() < f64::EPSILON);
+        assert!((flood_wait_seconds(Some("flood_control:inf"), 60.0) - 60.0).abs() < f64::EPSILON);
+
+        let (_dir, mut store) = open_store();
+        store
+            .record_delivery_obligation(&NewObligation {
+                obligation_id: "ob-topic",
+                session_key: "k",
+                platform: "telegram",
+                chat_id: "1",
+                thread_id: Some("topic-42"),
+                content: "hi",
+                adapter_profile: Some("bot-a"),
+                routing_metadata: None,
+                owner: OLD,
+                now: NOW,
+            })
+            .unwrap();
+        store
+            .record_delivery_obligation(&NewObligation {
+                obligation_id: "ob-empty-thread",
+                session_key: "k",
+                platform: "telegram",
+                chat_id: "1",
+                thread_id: Some(""),
+                content: "hi2",
+                adapter_profile: Some("bot-b"),
+                routing_metadata: None,
+                owner: OLD,
+                now: NOW,
+            })
+            .unwrap();
+
+        // Target filter claims only the matching (platform, profile) tuple at exact 24h boundary.
+        let targets = HashSet::from([("telegram".to_owned(), Some("bot-a".to_owned()))]);
+        let claimed = store
+            .sweep_recoverable_obligations(
+                NOW + 24.0 * 3600.0,
+                ME,
+                &dead_set(),
+                None,
+                Some(&targets),
+            )
+            .unwrap();
+        assert_eq!(claimed.len(), 1);
+        assert_eq!(claimed[0].obligation_id, "ob-topic");
+        assert_eq!(claimed[0].thread_id.as_deref(), Some("topic-42"));
+
+        // Non-matching target was left untouched; claiming at 23h still recovers it with None thread.
+        let claimed_b = store
+            .sweep_recoverable_obligations(NOW + 23.0 * 3600.0, ME, &dead_set(), None, None)
+            .unwrap();
+        assert_eq!(claimed_b.len(), 1);
+        assert_eq!(claimed_b[0].obligation_id, "ob-empty-thread");
+        assert_eq!(claimed_b[0].thread_id, None);
+
+        // At exact flood_deadline (now == updated_at + wait), boot sweep claims immediately.
+        record(
+            &mut store,
+            "ob-flood-edge",
+            OLD,
+            "telegram",
+            None,
+            "reply",
+            NOW,
+        );
+        store
+            .mark_obligation_failed("ob-flood-edge", "flood_control:30", NOW)
+            .unwrap();
+        let at_edge = store
+            .sweep_recoverable_obligations(NOW + 30.0, ME, &dead_set(), None, None)
+            .unwrap();
+        assert_eq!(at_edge.len(), 1);
+        assert!(!at_edge[0].adopted);
+        assert_eq!(at_edge[0].marker.as_deref(), Some(OBLIGATION_FLOOD_MARKER));
+    }
+
+    #[test]
+    fn runtime_sweep_checks_snapshot_fields_and_due_edge() {
+        let (_dir, mut store) = open_store();
+        record(&mut store, "r-ok", ME, "telegram", None, "ok", NOW);
+        store
+            .mark_obligation_failed("r-ok", "flood_control:10", NOW)
+            .unwrap();
+        // Bump attempts to 1 so attempts + 1 == 2 distinguishes + from * and -.
+        store.with_conn(|conn| {
+            conn.execute(
+                "UPDATE delivery_obligations SET attempts = 1 WHERE obligation_id = 'r-ok'",
+                [],
+            )
+            .unwrap();
+        });
+        let wrong_attempts = vec![RetryDue {
+            obligation_id: "r-ok".to_owned(),
+            updated_at: NOW,
+            last_error: Some("flood_control:10".to_owned()),
+            attempts: 0,
+            not_before: NOW + 10.0,
+        }];
+        assert_eq!(
+            store
+                .sweep_failed_obligations_for_runtime(
+                    "telegram",
+                    None,
+                    NOW + 10.0,
+                    ME,
+                    &wrong_attempts
+                )
+                .unwrap(),
+            []
+        );
+        let right = vec![RetryDue {
+            obligation_id: "r-ok".to_owned(),
+            updated_at: NOW,
+            last_error: Some("flood_control:10".to_owned()),
+            attempts: 1,
+            not_before: NOW + 10.0,
+        }];
+        assert_eq!(
+            store
+                .sweep_failed_obligations_for_runtime("telegram", None, NOW + 10.0, OLD, &right)
+                .unwrap(),
+            []
+        );
+        let wrong_start = OwnerStamp {
+            pid: ME.pid,
+            started_at: Some(999),
+        };
+        assert_eq!(
+            store
+                .sweep_failed_obligations_for_runtime(
+                    "telegram",
+                    None,
+                    NOW + 10.0,
+                    wrong_start,
+                    &right
+                )
+                .unwrap(),
+            []
+        );
+
+        let claimed = store
+            .sweep_failed_obligations_for_runtime("telegram", None, NOW + 10.0, ME, &right)
+            .unwrap();
+        assert_eq!(claimed.len(), 1);
+        assert_eq!(claimed[0].attempts, 2);
+        assert_eq!(claimed[0].last_error.as_deref(), Some("flood_control:10"));
+    }
+
+    #[test]
+    fn runtime_sweep_abandons_stale_and_exhausted_rows_while_keeping_exact_age() {
+        let (_dir, mut store) = open_store();
+        record(&mut store, "r-stale", ME, "telegram", None, "s", NOW);
+        store
+            .mark_obligation_failed("r-stale", "boom", NOW)
+            .unwrap();
+        record(&mut store, "r-exact", ME, "telegram", None, "e", NOW + 1.0);
+        store
+            .mark_obligation_failed("r-exact", "boom", NOW + 1.0)
+            .unwrap();
+        let sweep_now = NOW + 24.0 * 3600.0 + 1.0;
+        record(&mut store, "r-spent", ME, "telegram", None, "x", sweep_now);
+        store
+            .mark_obligation_failed("r-spent", "boom", sweep_now)
+            .unwrap();
+        store.with_conn(|conn| {
+            conn.execute(
+                "UPDATE delivery_obligations SET attempts = 3 WHERE obligation_id = 'r-spent'",
+                [],
+            )
+            .unwrap();
+        });
+        let due = vec![
+            RetryDue {
+                obligation_id: "r-stale".to_owned(),
+                updated_at: NOW,
+                last_error: Some("boom".to_owned()),
+                attempts: 0,
+                not_before: NOW,
+            },
+            RetryDue {
+                obligation_id: "r-exact".to_owned(),
+                updated_at: NOW + 1.0,
+                last_error: Some("boom".to_owned()),
+                attempts: 0,
+                not_before: NOW + 1.0,
+            },
+            RetryDue {
+                obligation_id: "r-spent".to_owned(),
+                updated_at: sweep_now,
+                last_error: Some("boom".to_owned()),
+                attempts: 3,
+                not_before: sweep_now,
+            },
+        ];
+        let got = store
+            .sweep_failed_obligations_for_runtime("telegram", None, sweep_now, ME, &due)
+            .unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].obligation_id, "r-exact");
+        let states: HashMap<String, String> = store.with_conn(|conn| {
+            conn.prepare("SELECT obligation_id, state FROM delivery_obligations WHERE obligation_id IN ('r-stale', 'r-spent')")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+        });
+        assert_eq!(states["r-stale"], "abandoned");
+        assert_eq!(states["r-spent"], "abandoned");
+    }
 }

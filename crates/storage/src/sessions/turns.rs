@@ -2306,4 +2306,702 @@ mod tests {
             1
         );
     }
+
+    fn admit_quick(
+        store: &mut Store,
+        epoch: i64,
+        principal: &str,
+        chat: &SessionId,
+        request_id: &str,
+        payload: &Json,
+        intent: AdmissionIntent,
+    ) -> Result<(AdmissionRow, bool), AdmissionError> {
+        store.admit_session_input(NewAdmission {
+            epoch,
+            principal_id: principal,
+            session_id: chat,
+            request_id,
+            payload,
+            intent,
+        })
+    }
+
+    fn insert_worker(store: &mut Store, id: &str, chat: &SessionId, epoch: i64, status: &str) {
+        store
+            .write_for(WAIT, |tx| {
+                tx.execute(
+                    "INSERT INTO worker_executions
+                     (execution_id, session_id, kind, owner_epoch, generation, status, adoption_digest)
+                     VALUES (?, ?, 'child', ?, 1, ?, 'd')",
+                    (id, chat.as_str(), epoch, status),
+                )?;
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn admission_intents_parse_and_redirect_preempts_queue() {
+        let (_home, mut store, chat) = store_with_chat();
+        let epoch = store.begin_epoch("owner-1").unwrap();
+        let p = r#"messaging:[null,"telegram","42",null,"7"]"#;
+        let q = |s: &str| Json::from(json!({"text": s}));
+
+        let _ = admit_quick(
+            &mut store,
+            epoch,
+            p,
+            &chat,
+            "q-1",
+            &q("q"),
+            AdmissionIntent::Queue,
+        )
+        .unwrap();
+        let (steer, _) = admit_quick(
+            &mut store,
+            epoch,
+            p,
+            &chat,
+            "s-1",
+            &q("s"),
+            AdmissionIntent::Steer,
+        )
+        .unwrap();
+        let (redirect, _) = admit_quick(
+            &mut store,
+            epoch,
+            p,
+            &chat,
+            "r-1",
+            &q("r"),
+            AdmissionIntent::Redirect,
+        )
+        .unwrap();
+        let listed = store
+            .reader()
+            .unwrap()
+            .list_session_admissions(&chat, true)
+            .unwrap();
+        assert_eq!(
+            (steer.intent, listed[1].intent, listed[2].intent),
+            (
+                AdmissionIntent::Steer,
+                AdmissionIntent::Steer,
+                AdmissionIntent::Redirect
+            )
+        );
+        store
+            .write_for(WAIT, |tx| {
+                meta::set(tx, &format!("{WAIT_PREFIX}{}", redirect.admission_id), "1")?;
+                Ok(())
+            })
+            .unwrap();
+        let ClaimOutcome::Claimed(claimed) = store
+            .claim_session_input(epoch, &chat, ExpectedHead::Any)
+            .unwrap()
+        else {
+            panic!("expected Claimed redirect");
+        };
+        assert_eq!(claimed.admission_id, redirect.admission_id);
+        let wait_present: bool = store
+            .write_for(WAIT, |tx| {
+                Ok(meta::has(
+                    tx,
+                    &format!("{WAIT_PREFIX}{}", redirect.admission_id),
+                )?)
+            })
+            .unwrap();
+        assert!(!wait_present);
+    }
+
+    #[test]
+    fn worker_exclusion_blocks_claim_until_settle_retires_worker() {
+        let (_home, mut store, chat) = store_with_chat();
+        let epoch = store.begin_epoch("owner-1").unwrap();
+        let p = "messaging:tg:1";
+        let q = |s: &str| Json::from(json!({"text": s}));
+        let (first, _) = admit_quick(
+            &mut store,
+            epoch,
+            p,
+            &chat,
+            "w-1",
+            &q("1"),
+            AdmissionIntent::Queue,
+        )
+        .unwrap();
+        let (second, _) = admit_quick(
+            &mut store,
+            epoch,
+            p,
+            &chat,
+            "w-2",
+            &q("2"),
+            AdmissionIntent::Queue,
+        )
+        .unwrap();
+
+        insert_worker(&mut store, "w-run", &chat, epoch, "running");
+        assert_eq!(
+            store
+                .claim_session_input(epoch, &chat, ExpectedHead::Any)
+                .unwrap(),
+            ClaimOutcome::Busy
+        );
+        store
+            .write_for(WAIT, |tx| {
+                tx.execute(
+                    "UPDATE worker_executions SET status = 'unknown' WHERE execution_id = 'w-run'",
+                    [],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        assert!(matches!(
+            store.claim_session_input(epoch, &chat, ExpectedHead::Any),
+            Err(AdmissionError::UnknownExecution)
+        ));
+        store
+            .write_for(WAIT, |tx| {
+                tx.execute(
+                    "DELETE FROM worker_executions WHERE execution_id = 'w-run'",
+                    [],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+
+        let ClaimOutcome::Claimed(claimed) = store
+            .claim_session_input(epoch, &chat, ExpectedHead::Any)
+            .unwrap()
+        else {
+            panic!("expected Claimed first");
+        };
+        assert_eq!(claimed.admission_id, first.admission_id);
+        insert_worker(&mut store, "w-gen1", &chat, epoch, "running");
+        store
+            .settle_session_input(SettleAdmission {
+                epoch,
+                admission_id: &first.admission_id,
+                generation: 1,
+                outcome: TurnOutcome::Completed,
+                stop_note: None,
+            })
+            .unwrap();
+        let ClaimOutcome::Claimed(next) = store
+            .claim_session_input(epoch, &chat, ExpectedHead::Any)
+            .unwrap()
+        else {
+            panic!("expected Claimed after worker retired");
+        };
+        assert_eq!(next.admission_id, second.admission_id);
+    }
+
+    #[test]
+    fn settle_fences_reject_wrong_status_epoch_and_generation() {
+        let (_home, mut store, chat) = store_with_chat();
+        let epoch = store.begin_epoch("owner-1").unwrap();
+        let p = "messaging:tg:1";
+        let (first, _) = admit_quick(
+            &mut store,
+            epoch,
+            p,
+            &chat,
+            "m-1",
+            &Json::from(json!({"text": "one"})),
+            AdmissionIntent::Queue,
+        )
+        .unwrap();
+        let (second, _) = admit_quick(
+            &mut store,
+            epoch,
+            p,
+            &chat,
+            "m-2",
+            &Json::from(json!({"text": "two"})),
+            AdmissionIntent::Queue,
+        )
+        .unwrap();
+        let ClaimOutcome::Claimed(claimed) = store
+            .claim_session_input(epoch, &chat, ExpectedHead::Any)
+            .unwrap()
+        else {
+            panic!("expected Claimed");
+        };
+        let gen1 = claimed.generation.unwrap();
+
+        for (ep, id, g, expect_epoch) in [
+            (epoch, second.admission_id.as_str(), gen1, false),
+            (epoch, first.admission_id.as_str(), gen1 + 1, false),
+            (epoch + 1, first.admission_id.as_str(), gen1, true),
+        ] {
+            let err = store
+                .settle_session_input(SettleAdmission {
+                    epoch: ep,
+                    admission_id: id,
+                    generation: g,
+                    outcome: TurnOutcome::Completed,
+                    stop_note: None,
+                })
+                .unwrap_err();
+            if expect_epoch {
+                assert!(matches!(err, AdmissionError::StaleEpoch));
+            } else {
+                assert!(matches!(err, AdmissionError::StaleGeneration));
+            }
+        }
+        store
+            .write_for(WAIT, |tx| {
+                tx.execute(
+                    "UPDATE sessions SET runtime_generation = ? WHERE id = ?",
+                    (gen1 + 1, chat.as_str()),
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        assert!(matches!(
+            store.settle_session_input(SettleAdmission {
+                epoch,
+                admission_id: &first.admission_id,
+                generation: gen1,
+                outcome: TurnOutcome::Completed,
+                stop_note: None
+            }),
+            Err(AdmissionError::StaleGeneration)
+        ));
+    }
+
+    #[test]
+    fn operator_discard_is_idempotent_and_reopen_clears_ended_session() {
+        let (_home, mut store, chat) = store_with_chat();
+        let epoch = store.begin_epoch("owner-1").unwrap();
+        let (first, _) = admit_quick(
+            &mut store,
+            epoch,
+            "messaging:tg:1",
+            &chat,
+            "m-1",
+            &Json::from(json!({"text": "one"})),
+            AdmissionIntent::Queue,
+        )
+        .unwrap();
+        let ClaimOutcome::Claimed(claimed) = store
+            .claim_session_input(epoch, &chat, ExpectedHead::Any)
+            .unwrap()
+        else {
+            panic!("expected Claimed");
+        };
+        let gen1 = claimed.generation.unwrap();
+
+        let epoch2 = store.begin_epoch("owner-2").unwrap();
+        let (r1, _) = store
+            .resolve_unknown_session_input(
+                epoch2,
+                &first.admission_id,
+                gen1,
+                UnknownBoundary::Always(&note()),
+                false,
+            )
+            .unwrap();
+        let (r2, _) = store
+            .resolve_unknown_session_input(
+                epoch2,
+                &first.admission_id,
+                gen1,
+                UnknownBoundary::Always(&note()),
+                false,
+            )
+            .unwrap();
+        assert_eq!(
+            (r1.status, r1.outcome.as_deref(), r2.status),
+            (
+                AdmissionStatus::Terminal,
+                Some("interrupted"),
+                AdmissionStatus::Terminal
+            )
+        );
+        assert_eq!(
+            store
+                .reader()
+                .unwrap()
+                .active_messages(&chat)
+                .unwrap()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(matches!(
+            store.resolve_unknown_session_input(
+                epoch2,
+                &first.admission_id,
+                gen1 + 1,
+                UnknownBoundary::Always(&note()),
+                false
+            ),
+            Err(AdmissionError::StaleGeneration)
+        ));
+
+        store
+            .write_for(WAIT, |tx| {
+                tx.execute(
+                    "UPDATE sessions SET ended_at = 1.0, end_reason = 'done' WHERE id = ?",
+                    [chat.as_str()],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        store.reopen_session_if_ended(&chat).unwrap();
+        let end_reason: Option<String> = store
+            .write_for(WAIT, |tx| {
+                Ok(tx.query_row(
+                    "SELECT end_reason FROM sessions WHERE id = ?",
+                    [chat.as_str()],
+                    |r| r.get(0),
+                )?)
+            })
+            .unwrap();
+        assert_eq!(end_reason, None);
+        assert!(matches!(
+            store.reopen_session_if_ended(&SessionId::new("missing-chat").unwrap()),
+            Err(StoreError::NoSession(_))
+        ));
+    }
+
+    #[test]
+    fn admission_validation_and_reader_lookups() {
+        let (_home, mut store, chat) = store_with_chat();
+        let epoch = store.begin_epoch("owner-1").unwrap();
+        let payload = Json::from(json!({"text": "hello"}));
+        let too_long = "a".repeat(1025);
+        let ghost = SessionId::new("no-such-session").unwrap();
+
+        assert!(matches!(
+            admit_quick(
+                &mut store,
+                epoch,
+                "",
+                &chat,
+                "r1",
+                &payload,
+                AdmissionIntent::Queue
+            ),
+            Err(AdmissionError::InvalidParams)
+        ));
+        assert!(matches!(
+            admit_quick(
+                &mut store,
+                epoch,
+                &too_long,
+                &chat,
+                "r1",
+                &payload,
+                AdmissionIntent::Queue
+            ),
+            Err(AdmissionError::InvalidParams)
+        ));
+        assert!(matches!(
+            admit_quick(
+                &mut store,
+                epoch + 9,
+                "p",
+                &chat,
+                "r1",
+                &payload,
+                AdmissionIntent::Queue
+            ),
+            Err(AdmissionError::StaleEpoch)
+        ));
+        assert!(matches!(
+            admit_quick(
+                &mut store,
+                epoch,
+                "p",
+                &ghost,
+                "r1",
+                &payload,
+                AdmissionIntent::Queue
+            ),
+            Err(AdmissionError::NotFound)
+        ));
+
+        let exact_1024 = "b".repeat(1024);
+        let (admitted, _) = admit_quick(
+            &mut store,
+            epoch,
+            &exact_1024,
+            &chat,
+            "hold-req",
+            &payload,
+            AdmissionIntent::Queue,
+        )
+        .unwrap();
+        let reader = store.reader().unwrap();
+        assert_eq!(
+            reader
+                .get_session_admission(&admitted.admission_id)
+                .unwrap()
+                .unwrap()
+                .admission_id,
+            admitted.admission_id
+        );
+        assert_eq!(
+            reader
+                .find_session_admission(&exact_1024, &chat, "hold-req")
+                .unwrap()
+                .unwrap()
+                .admission_id,
+            admitted.admission_id
+        );
+        assert!(reader.has_pending_admissions(&[], None).unwrap());
+        assert!(
+            reader
+                .has_pending_admissions(&[chat.as_str()], Some(&[AdmissionStatus::Queued]))
+                .unwrap()
+        );
+        assert!(
+            !reader
+                .has_pending_admissions(&[ghost.as_str()], Some(&[AdmissionStatus::Queued]))
+                .unwrap()
+        );
+        assert!(!reader.has_pending_admissions(&[], Some(&[])).unwrap());
+    }
+
+    #[test]
+    fn queue_hold_blocks_claim_and_transfers_on_rehome() {
+        let (_home, mut store, chat) = store_with_chat();
+        let epoch = store.begin_epoch("owner-1").unwrap();
+        let payload = Json::from(json!({"text": "hello"}));
+        let (admitted, _) = admit_quick(
+            &mut store,
+            epoch,
+            "messaging:tg",
+            &chat,
+            "hold-req",
+            &payload,
+            AdmissionIntent::Queue,
+        )
+        .unwrap();
+        store
+            .write_for(WAIT, |tx| {
+                meta::set(
+                    tx,
+                    &format!("{QUEUE_HOLD_PREFIX}{}", chat.as_str()),
+                    r#"["hold-req"]"#,
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        assert!(matches!(
+            store.claim_session_input(epoch, &chat, ExpectedHead::Any),
+            Err(AdmissionError::QueueHeld)
+        ));
+        let next = SessionId::new("local-held-next").unwrap();
+        store
+            .create_session(&NewSession::new(next.clone(), Source::new("cli").unwrap()))
+            .unwrap();
+        let moved = store
+            .rehome_queued_inputs(epoch, &chat, &next, "messaging:")
+            .unwrap();
+        assert_eq!(moved, vec![admitted.admission_id]);
+        assert!(matches!(
+            store.claim_session_input(epoch, &next, ExpectedHead::Any),
+            Err(AdmissionError::QueueHeld)
+        ));
+    }
+
+    #[test]
+    fn retired_session_replays_matching_tombstone_and_conflicts_on_mismatch() {
+        let (_home, mut store, _chat) = store_with_chat();
+        let epoch = store.begin_epoch("owner-1").unwrap();
+        let principal = "messaging:tg:1";
+        let payload = Json::from(json!({"text": "hello"}));
+        let retired_sid = SessionId::new("retired-chat").unwrap();
+        let digest = digest_for_intent(&retired_sid, &payload, AdmissionIntent::Queue);
+        let id_key = terminal_identity_key(principal, &retired_sid, "ret-1");
+        let tomb = json!({
+            "seq": 7, "admission_id": "adm-ret-1", "request_id": "ret-1",
+            "principal_id": principal, "target_session_id": retired_sid.as_str(),
+            "payload_json": for_cell(&canonical(&payload)), "payload_digest": digest,
+            "intent": "queue", "status": "terminal", "outcome": "completed"
+        })
+        .to_string();
+        store
+            .write_for(WAIT, |tx| {
+                meta::set(
+                    tx,
+                    &format!("{RETIRED_PREFIX}{}", retired_sid.as_str()),
+                    "1",
+                )?;
+                meta::set(tx, &id_key, r#""adm-ret-1""#)?;
+                meta::set(tx, &format!("{ADMISSION_PREFIX}adm-ret-1"), &tomb)?;
+                Ok(())
+            })
+            .unwrap();
+        let (replayed, created) = admit_quick(
+            &mut store,
+            epoch,
+            principal,
+            &retired_sid,
+            "ret-1",
+            &payload,
+            AdmissionIntent::Queue,
+        )
+        .unwrap();
+        assert!(!created && replayed.admission_id == "adm-ret-1");
+        assert!(matches!(
+            admit_quick(
+                &mut store,
+                epoch,
+                principal,
+                &retired_sid,
+                "ret-1",
+                &Json::from(json!({"text": "different"})),
+                AdmissionIntent::Queue
+            ),
+            Err(AdmissionError::Conflict { .. })
+        ));
+        assert!(matches!(
+            admit_quick(
+                &mut store,
+                epoch,
+                principal,
+                &retired_sid,
+                "ret-missing",
+                &payload,
+                AdmissionIntent::Queue
+            ),
+            Err(AdmissionError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn retained_media_protects_queued_hosted_and_settled_admissions() {
+        let (_home, mut store, chat) = store_with_chat();
+        let epoch = store.begin_epoch("owner-1").unwrap();
+        let root = "/media-root";
+        let (sq, sa, sapi, sd, sh) = (
+            "a".repeat(64),
+            "b".repeat(64),
+            "c".repeat(64),
+            "d".repeat(64),
+            "e".repeat(64),
+        );
+        let (pq, pa, papi, pd) = (
+            format!("{root}/{sq}/q.jpg"),
+            format!("{root}/{sa}/a.pdf"),
+            format!("{root}/{sapi}/api.png"),
+            format!("{root}/{sd}/d.jpg"),
+        );
+        let (ph_doc, ph_api, ph_bad) = (
+            format!("{root}/{sh}/doc.pdf"),
+            format!("{root}/{sh}/api_{}.png", "0".repeat(32)),
+            format!("{root}/not-a-sha/doc.pdf"),
+        );
+        admit_quick(
+            &mut store,
+            epoch,
+            "messaging:tg",
+            &chat,
+            "m-q",
+            &Json::from(json!({
+                "text": "hi",
+                "native_text_v1": {"media": [{"path": pq, "sha256": sq, "size": 10}]},
+                "attachments_v1": {"media": [{"path": pa, "sha256": sa, "size": 20}]}
+            })),
+            AdmissionIntent::Queue,
+        )
+        .unwrap();
+        let hosted_text = format!(
+            "x\n[Shared attachment] file: {ph_doc}\n[Shared attachment] file: {ph_api}\n[Shared attachment] file: {ph_bad}\n"
+        );
+        admit_quick(
+            &mut store,
+            epoch,
+            "hosted:u",
+            &chat,
+            "hosted:1",
+            &Json::from(json!({"text": hosted_text})),
+            AdmissionIntent::Queue,
+        )
+        .unwrap();
+        let (done, _) = admit_quick(
+            &mut store,
+            epoch,
+            "messaging:tg",
+            &chat,
+            "m-d",
+            &Json::from(json!({
+                "text": "d",
+                "native_text_v1": {"media": [{"path": pd, "sha256": sd, "size": 30}]},
+                "api_turn_v1": {"media": [{"path": papi, "sha256": sapi, "size": 40}]}
+            })),
+            AdmissionIntent::Queue,
+        )
+        .unwrap();
+        store
+            .cancel_session_input(epoch, &done.admission_id)
+            .unwrap();
+
+        let settled = store.reader().unwrap().settled_admission_media().unwrap();
+        assert_eq!(settled.len(), 1);
+        assert_eq!(
+            (
+                settled[0].path.as_str(),
+                settled[0].sha256.as_str(),
+                settled[0].size
+            ),
+            (pd.as_str(), sd.as_str(), 30)
+        );
+        let refs = vec![
+            (pq.clone(), sq),
+            (pa.clone(), sa),
+            (papi.clone(), sapi),
+            (pd.clone(), sd),
+            (ph_doc.clone(), sh.clone()),
+            (ph_api.clone(), sh),
+            (ph_bad.clone(), "not-a-sha".to_owned()),
+        ];
+        let (unheld, held) = store.unheld_admission_media(&refs, 0, false, root).unwrap();
+        for hold in [&pq, &pa, &papi, &ph_doc] {
+            assert!(held.contains(hold) && !unheld.contains(hold));
+        }
+        for release in [&pd, &ph_api, &ph_bad] {
+            assert!(unheld.contains(release));
+        }
+    }
+
+    #[test]
+    fn history_media_mentions_honors_after_id_and_retain_flag() {
+        let (_home, mut store, chat) = store_with_chat();
+        let root = "/media-root";
+        let (sh1, sh2) = ("1".repeat(64), "2".repeat(64));
+        let (ph1, ph2) = (
+            format!("{root}/{sh1}/old.jpg"),
+            format!("{root}/{sh2}/new.jpg"),
+        );
+        store
+            .append_batch(&chat, &[row(UserMessage::new(format!("r {sh1}/old.jpg")))])
+            .unwrap();
+        let (m1, seen1) = store
+            .reader()
+            .unwrap()
+            .history_media_mentions(&[(ph1.clone(), sh1.clone())])
+            .unwrap();
+        assert!(m1 > 0 && seen1.contains(&ph1));
+        store
+            .append_batch(&chat, &[row(UserMessage::new(format!("r {sh2}\\new.jpg")))])
+            .unwrap();
+
+        let refs = vec![(ph1.clone(), sh1), (ph2.clone(), sh2)];
+        let (unheld_after, held_after) =
+            store.unheld_admission_media(&refs, m1, true, root).unwrap();
+        assert!(held_after.contains(&ph2) && !unheld_after.contains(&ph2));
+        assert!(unheld_after.contains(&ph1));
+
+        let (_, held_all) = store.unheld_admission_media(&refs, 0, true, root).unwrap();
+        assert!(held_all.contains(&ph1) && held_all.contains(&ph2));
+
+        let (unheld_off, _) = store.unheld_admission_media(&refs, 0, false, root).unwrap();
+        assert!(unheld_off.contains(&ph1) && unheld_off.contains(&ph2));
+    }
 }

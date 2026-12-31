@@ -2301,4 +2301,112 @@ mod tests {
             0
         );
     }
+
+    #[test]
+    fn discard_active_turn_markers_clears_partial_markers_and_skips_clean_routes() {
+        let (_folder, mut store) = home();
+        let text = entry(false, None);
+        seed_session(&store, false);
+        seed_route(&store, SCOPE, ROUTE, &text);
+        seed_route(&store, SCOPE, OTHER, &text);
+
+        // Clean routes yield 0 cleared.
+        assert_eq!(
+            store
+                .discard_active_turn_markers(SCOPE, 1_700_030_000.0)
+                .unwrap(),
+            0
+        );
+
+        // One route has only active_turn_token, one has only active_turn_started_at, third is clean.
+        let mut only_tok: serde_json::Value = serde_json::from_str(&text).unwrap();
+        only_tok["active_turn_token"] = "tok-only".into();
+        store
+            .upsert_routing_entry(ROUTE, SCOPE, &only_tok.to_string(), 1_700_030_001.0)
+            .unwrap();
+
+        let mut only_started: serde_json::Value = serde_json::from_str(&text).unwrap();
+        only_started["active_turn_started_at"] = 1_700_030_001.0.into();
+        store
+            .upsert_routing_entry(OTHER, SCOPE, &only_started.to_string(), 1_700_030_001.0)
+            .unwrap();
+
+        let third = "agent:main:telegram:dm:99";
+        seed_route(&store, SCOPE, third, &text);
+
+        assert_eq!(
+            store
+                .discard_active_turn_markers(SCOPE, 1_700_030_002.0)
+                .unwrap(),
+            2
+        );
+        for key in [ROUTE, OTHER] {
+            let parsed: serde_json::Value = serde_json::from_str(
+                &store
+                    .reader()
+                    .unwrap()
+                    .routing_entry(key, SCOPE)
+                    .unwrap()
+                    .unwrap()
+                    .entry_json,
+            )
+            .unwrap();
+            assert!(parsed["active_turn_token"].is_null());
+            assert!(parsed["active_turn_started_at"].is_null());
+        }
+    }
+
+    #[test]
+    fn turn_strikes_and_recovery_respect_max_age_and_timestamp_formats() {
+        let (_folder, mut store) = home();
+        let text = entry(false, None);
+        seed_session(&store, false);
+        seed_route(&store, SCOPE, ROUTE, &text);
+        seed_route(&store, SCOPE, OTHER, &text);
+
+        // Fresh vs stale strikes under max_age_seconds = 3600 and unlimited (<= 0).
+        let _ = store
+            .mark_turn_active(ROUTE, SCOPE, 1_700_040_000.0)
+            .unwrap();
+        let _ = store
+            .mark_turn_active(OTHER, SCOPE, 1_700_030_000.0)
+            .unwrap();
+        let fresh_only = store
+            .reader()
+            .unwrap()
+            .turn_strikes(SCOPE, 3600, 1_700_040_100.0)
+            .unwrap();
+        assert_eq!(fresh_only.len(), 1);
+        assert!(fresh_only.contains_key(ROUTE));
+        let all_strikes = store
+            .reader()
+            .unwrap()
+            .turn_strikes(SCOPE, 0, 1_700_040_100.0)
+            .unwrap();
+        assert_eq!(all_strikes.len(), 2);
+
+        // coerce_started_epoch handles seconds float, millis float, seconds string, millis string,
+        // and subsecond ISO UTC timestamps.
+        let now = 1_700_050_000.0;
+        let cases: [serde_json::Value; 4] = [
+            serde_json::json!(now - 10.0),
+            serde_json::json!((now - 10.0) * 1000.0),
+            serde_json::json!(format!("{}", now - 10.0)),
+            serde_json::json!(format!("{}", (now - 10.0) * 1000.0)),
+        ];
+        for raw in cases {
+            let parsed = coerce_started_epoch(&raw).unwrap();
+            assert!((parsed - (now - 10.0)).abs() < 1e-3, "raw={raw}");
+        }
+        assert!(coerce_started_epoch(&serde_json::json!(true)).is_none());
+        let frac = iso_utc(1_700_050_000.5);
+        assert!(frac.ends_with(".500000+00:00"), "frac={frac}");
+        let parsed_frac = parse_iso_epoch(&frac).unwrap();
+        assert!((parsed_frac - 1_700_050_000.5).abs() < 1e-6);
+        let rounded = iso_utc(1_700_050_000.999_999_9);
+        let parsed_rounded = parse_iso_epoch(&rounded).unwrap();
+        assert!((parsed_rounded - 1_700_050_001.0).abs() < 1e-6);
+        let whole = iso_utc(1_700_050_000.0);
+        assert!(!whole.contains('.'), "whole={whole}");
+    }
 }
