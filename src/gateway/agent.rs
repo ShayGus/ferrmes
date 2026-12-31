@@ -236,6 +236,8 @@ pub(super) struct Before<'a> {
     pub(super) saved: SavedHead,
     /// Per-turn reply surface sent by an attached client on `prompt.submit`, if any.
     pub(super) reply_surface: Option<&'a str>,
+    /// What the chat app says about the chat and the person.
+    pub(super) context: Option<&'a str>,
 }
 
 /// The start of the requests as the file has it.
@@ -466,7 +468,10 @@ impl ChatAgent {
             };
         }
         // As in Hermes, a new personality counts from the next turn on.
-        let overlay = self.agent.personality(&self.agent.settings());
+        let personality = self.agent.personality(&self.agent.settings());
+        let overlay = [before.context.unwrap_or_default().trim(), &personality];
+        let overlay = overlay.into_iter().filter(|text| !text.is_empty());
+        let overlay = overlay.collect::<Vec<_>>().join("\n\n");
         let last = ready.overlay.replace(overlay.clone());
         let is_changed = last.is_some_and(|last| last != overlay);
         let texts = [prompt.system_prompt, overlay];

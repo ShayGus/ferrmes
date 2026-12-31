@@ -9,7 +9,7 @@ use std::{
     collections::BTreeSet,
     iter, mem,
     ops::{ControlFlow, RangeInclusive},
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock},
     time::{Duration, Instant},
 };
 
@@ -70,6 +70,7 @@ use super::{
     },
 };
 
+mod chat_app;
 mod commands;
 mod limit;
 mod lost;
@@ -77,6 +78,7 @@ mod questions;
 mod row;
 mod tools;
 
+pub(super) use chat_app::ChatApp;
 pub(super) use commands::YoloChange;
 pub(super) use lost::warn_about_lost_turns;
 pub(super) use questions::{TakesQuestions, warn_unsaved};
@@ -173,6 +175,7 @@ pub(super) struct Session {
     halt: Arc<Halt>,
     /// Tells the gateway that a turn began or ended.
     turns_changed: Arc<Notify>,
+    chat_app: RwLock<Option<Arc<ChatApp>>>,
     state: Mutex<State>,
     /// Runs inside a resume read, after the open has started and before the rows are read.
     #[cfg(test)]
@@ -432,6 +435,7 @@ impl Session {
         turns_changed: Arc<Notify>,
     ) -> Self {
         Self {
+            chat_app: RwLock::default(),
             state: Mutex::new(State {
                 part: about.part.clone(),
                 sequence: Sequence::default(),
@@ -978,11 +982,11 @@ impl Session {
         if state.needs_break {
             turn.set_needs_break();
         }
+        let (platform, chat) = self.place();
         tracing::info!(
             target: "gateway.run",
             parent: None,
-            "inbound message: platform=local chat={} msg_len={length}",
-            self.about.id,
+            "inbound message: platform={platform} chat={chat} msg_len={length}",
         );
         if let Some(problem) = &problem {
             tracing::error!(
@@ -998,8 +1002,9 @@ impl Session {
         {
             tracing::info!(
                 target: "agent.turn_context",
-                "conversation turn: session={} model={model} provider={provider} platform=cli history={}",
+                "conversation turn: session={} model={model} provider={provider} platform={} history={}",
                 self.about.id,
+                if self.is_of_a_chat_app() { &*platform } else { "cli" },
                 turn.history()
             );
         }
@@ -1282,6 +1287,7 @@ impl Session {
         let gateway = Arc::clone(&self.about.gateway);
         let (model, provider) = (route.model.clone(), route.provider.clone());
         let (context_length, agent_of_task) = (route.context_length, Arc::clone(agent));
+        let chat_app = self.chat_app();
         let head = move || {
             let questions = history.iter().filter(|message| message.role == Role::User);
             let Identity {
@@ -1302,6 +1308,7 @@ impl Session {
                 unanswered,
                 saved,
                 reply_surface: reply_surface.as_deref(),
+                context: chat_app.as_ref().map(|chat| chat.context.as_str()),
             });
             (head, places)
         };
@@ -1891,10 +1898,10 @@ impl Session {
             started_at,
         };
         let route = self.route();
-        let (of_file, home) = (route.clone(), self.about.gateway.home.clone());
+        let (of_file, scope) = (route.clone(), self.scope());
         let reset = move |store: &mut Store| {
             let turns = store.reset_local_session(&id, &part, &next)?;
-            store.set_yolo(&of_file, &questions::scope_in(&home), None)?;
+            store.set_yolo(&of_file, &scope, None)?;
             Ok(turns)
         };
         match self.storage.write(reset).await {
@@ -2141,7 +2148,10 @@ impl Session {
     /// Writes the route of the chat into the file. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
     async fn save_route(&self) {
         let (id, part) = (self.about.saved_id.clone(), self.part());
-        let route = SavedRoute::local(&id, &self.about.owner);
+        let route = self.chat_app().map_or_else(
+            || SavedRoute::local(&id, &self.about.owner),
+            |chat| chat.saved_route(),
+        );
         let key = route.session_key.clone().unwrap_or_default();
         let work = move |store: &mut Store| store.set_route(&id, &part, &route);
         if let Err(problem) = self.storage.write(work).await {
@@ -2393,17 +2403,23 @@ impl Session {
                 route.model
             );
         }
+        let (platform, place) = self.place();
         tracing::info!(
             target: "gateway.run",
             parent: None,
-            "response ready: platform=local chat={chat} session=agent:main:local:dm:{chat} time={:.1}s \
-             api_calls={calls} response={length} chars",
+            "response ready: platform={platform} chat={place} session={} time={:.1}s api_calls={calls} \
+             response={length} chars",
+            self.route(),
             time.as_secs_f64()
         );
     }
 
     /// Hermes hands the answer over only when the end of the turn is in the file.
     fn log_delivery(&self, text: &str) {
+        if self.is_of_a_chat_app() {
+            // The bot sends the answer, and it has its own line.
+            return;
+        }
         tracing::info!(
             target: "gateway.platforms.base",
             parent: None,

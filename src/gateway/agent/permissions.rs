@@ -17,7 +17,7 @@ use ferrmes_tools::{Interrupt, is_truthy_value};
 use ferrmes_yaml::Yaml;
 
 use super::choices::save_always;
-use crate::gateway::plugins::live_settings;
+use crate::gateway::{plugins::live_settings, session::ChatApp};
 
 /// The person of a turn, and what their program said about the turn.
 #[derive(Clone, Default)]
@@ -32,6 +32,8 @@ pub(in crate::gateway) struct Asker {
     pub(in crate::gateway) is_from_hermes: bool,
     /// The person allowed everything before the turn (`--yolo`).
     pub(in crate::gateway) is_unattended: bool,
+    /// The message of a chat app that began the turn.
+    pub(in crate::gateway) chat_app: Option<Arc<ChatApp>>,
 }
 
 /// The state of the permissions of all chats. It starts with `HERMES_YOLO_MODE` as it is now: no command of a chat can
@@ -81,6 +83,10 @@ pub(super) fn gate(
         None => Arc::new(move || self::config(&of_config)),
     };
     let env = detection(home, &asker.profile);
+    let (platform, chat_type, actor_name) = asker.chat_app.as_deref().map_or_else(
+        || (PLATFORM_OF_CHATS, "dm", String::new()),
+        |chat| (&*chat.platform, &*chat.chat_type, chat.user_name.clone()),
+    );
     Arc::new(ToolGate::new(ToolGateParts {
         state,
         config,
@@ -89,9 +95,10 @@ pub(super) fn gate(
             hermes_launched_single_query: asker.is_from_hermes,
             unattended_turn_yolo: asker.is_unattended,
             actor_id: asker.person,
-            chat_type: "dm".to_owned(),
+            actor_name,
+            chat_type: chat_type.to_owned(),
             interrupt,
-            ..ApprovalContext::gateway(asker.route, PLATFORM_OF_CHATS)
+            ..ApprovalContext::gateway(asker.route, platform)
         },
         env,
         reviewer: Some(reviewer),

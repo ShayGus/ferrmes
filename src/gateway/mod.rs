@@ -41,13 +41,6 @@ mod stopping;
 mod storage;
 pub mod stream_consumer;
 mod takeover;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the server does not start the Telegram channel yet"
-    )
-)]
 mod telegram;
 mod text;
 mod thoughts;
@@ -108,6 +101,7 @@ use session::{About, Halt, Part, Request, Session};
 use settings_reads::{Moment, SettingsReads};
 use stopping::{Asked, Signals, StopRequests};
 use storage::{Storage, StorageError};
+use telegram::Bot;
 use tickets::Tickets;
 
 use ferrmes_channels::HERMES_VERSION;
@@ -254,13 +248,24 @@ enum Ending {
     /// Code in Python ended the program: a hook, or a plugin that raised `SystemExit` or `KeyboardInterrupt` at a reload.
     /// The code of the exit is not in the state file, as in Hermes.
     Python,
+    /// The bot of a chat app cannot run, and a second gateway has it.
+    Bot(BotEnd),
+}
+
+/// Why a chat app ends the gateway.
+#[derive(Clone, Debug)]
+struct BotEnd {
+    reason: String,
+    /// The last state in `gateway_state.json`.
+    state: &'static str,
+    exit_code: u8,
 }
 
 impl Ending {
     /// The `hermes` command starts a new gateway when it sees `idle_exit`.
     fn drain_reason(&self) -> Option<&'static str> {
         match self {
-            Self::Signal | Self::Takeover | Self::Restart | Self::Python => None,
+            Self::Signal | Self::Takeover | Self::Restart | Self::Python | Self::Bot(_) => None,
             Self::Idle(_) => Some("idle_exit"),
         }
     }
@@ -269,6 +274,7 @@ impl Ending {
     fn exit_reason(&self) -> Option<String> {
         match self {
             Self::Signal | Self::Takeover | Self::Restart | Self::Python => None,
+            Self::Bot(end) => Some(end.reason.clone()),
             Self::Idle(window) => Some(format!(
                 "auto-started gateway idle for {:.0}s (gateway.unmanaged_idle_exit_seconds)",
                 window.as_secs_f64()
@@ -335,6 +341,9 @@ struct Gateway {
     hang_up: CancellationToken,
     /// `None`: the loop of the hooks has no watchdog while the gateway runs.
     loop_limits: Option<LoopLimits>,
+    /// Telegram. `None`: its settings cannot be read.
+    bot: Option<Arc<Bot>>,
+    bot_end: SetOnce<BotEnd>,
 }
 
 /// Serves one home, and begins the log of the process. Returns the exit code when the gateway has stopped.
@@ -454,6 +463,12 @@ async fn serve(
     let (instance_id, epoch) = begin_epoch(&storage, &home).await?;
     let agent = Agent::new(home.path()).map_err(Problem::Tools)?;
     agent.warm_up();
+    let bot = {
+        let (home, is_only_for_chats) = (home.path().to_owned(), manner.is_only_for_chats);
+        tokio::task::spawn_blocking(move || Bot::new(&home, is_only_for_chats))
+            .await
+            .map_err(Problem::HomeTask)?
+    };
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
         supervisor,
@@ -480,10 +495,19 @@ async fn serve(
         halt: Arc::default(),
         hang_up: CancellationToken::new(),
         loop_limits: config.loop_limits(),
+        bot,
+        bot_end: SetOnce::new(),
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
     gateway
-        .run(listener, role, requests, window, plugins, from_python.ends)
+        .run(
+            listener,
+            role,
+            requests,
+            (window, manner.replaces),
+            plugins,
+            from_python.ends,
+        )
         .await
 }
 
@@ -715,7 +739,7 @@ impl Gateway {
         listener: TcpListener,
         mut role: Option<HostRole>,
         mut requests: StopRequests,
-        window: Option<Duration>,
+        (window, replaces): (Option<Duration>, bool),
         plugins: Arc<Plugins>,
         mut python_ends: UnboundedReceiver<PythonEnd>,
     ) -> Result<u8, Problem> {
@@ -744,7 +768,8 @@ impl Gateway {
         let (start, events, gateway) =
             (Arc::clone(&plugins), hook_events.clone(), Arc::clone(&self));
         let guard = Arc::clone(&loop_guard);
-        tokio::task::spawn_blocking(move || {
+        let bot_of = Arc::clone(&self);
+        let start_the_hooks = move || {
             gateway.reads.now(Moment::Starting);
             guard.start(&start, gateway.loop_limits);
             // Python keeps the function until the process ends.
@@ -756,6 +781,13 @@ impl Gateway {
                 || gateway.publish_runtime_ready(),
                 count_channels,
             );
+        };
+        tokio::spawn(async move {
+            // As in Hermes, the hooks of the start see a bot that is connected.
+            if let Some(bot) = &bot_of.bot {
+                bot.start(&bot_of, replaces).await;
+            }
+            tokio::task::spawn_blocking(start_the_hooks).await.ok();
         });
 
         let mut python_end = None;
@@ -763,6 +795,7 @@ impl Gateway {
             let ending = tokio::select! {
                 ending = self.asked_to_end(&mut requests) => ending,
                 window = self.idle(window) => Ending::Idle(window),
+                end = self.bot_end.wait() => Ending::Bot(end.clone()),
                 Some(end) = python_ends.recv() => {
                     python_end = Some(end);
                     Ending::Python
@@ -790,7 +823,9 @@ impl Gateway {
         control.stop_accepting();
         let wants_restart = self.ownership.wants_restart();
         let was_unexpected = requests.was_unexpected() && !wants_restart;
-        let last_state = if was_unexpected {
+        let last_state = if let Some(end) = self.bot_end.get() {
+            end.state
+        } else if was_unexpected {
             "running"
         } else if python_end.is_some() && !plugins.are_hooks_loaded() {
             // In Hermes, the start is not over before the hooks are there.
@@ -822,7 +857,15 @@ impl Gateway {
         if let Some(end) = python_end.or_else(|| python_ends.try_recv().ok()) {
             return Ok(end_by_python(end).await);
         }
+        if let Some(end) = self.bot_end.get().filter(|_| !wants_restart) {
+            return Ok(end.exit_code);
+        }
         Ok(exit_code(wants_restart, was_unexpected))
+    }
+
+    /// Ends the gateway because of its chat app.
+    fn end_for_the_bot(&self, end: BotEnd) {
+        self.bot_end.set(end).ok();
     }
 
     /// The work beside the chats. It begins when the start is over.
@@ -1111,7 +1154,9 @@ impl Gateway {
 
     /// How many channels Hermes counts. From the first chat on, it has one for the chats of this computer.
     fn channels(&self) -> usize {
-        usize::from(!self.sessions().is_empty())
+        let bot = self.bot.as_ref().is_some_and(|bot| bot.is_connected());
+        let is_local = |session: &Arc<Session>| !session.is_of_a_chat_app();
+        usize::from(self.sessions().iter().any(is_local)) + usize::from(bot)
     }
 
     /// The settings for a chat, as they are now.
@@ -1220,8 +1265,8 @@ impl Gateway {
             .filter(|session| session.running_for().is_some())
             .map(|session| {
                 format!(
-                    "chat(session=agent:main:local:dm:{}, pid={pid})",
-                    session.id()
+                    "chat(session={}, pid={pid})",
+                    session.route()
                 )
             })
             .collect();
@@ -1248,6 +1293,7 @@ impl Gateway {
                         && self.turns.is_empty()
                         && !self.tickets.any_open()
                         && !has_queue()
+                        && !self.bot.as_ref().is_some_and(|bot| bot.holds_the_gateway())
                     {
                         return window;
                     }
@@ -1308,6 +1354,9 @@ impl Gateway {
         // Also without a claim: from here on, no task of a chat may hold up the end.
         self.halt.end_turns(self.ownership.wants_restart());
         self.turns.wait().await;
+        if let Some(bot) = &self.bot {
+            bot.stop().await;
+        }
         self.hang_up.cancel();
         self.connections.close();
         // A client that does not close its connection does not hold up the end.
@@ -1832,6 +1881,7 @@ pub(super) fn platform_of(source: &str) -> Option<&'static str> {
         "acp" => Some("acp"),
         "cron" => Some("cron"),
         "bot_room" => Some("bot_room"),
+        "telegram" => Some("telegram"),
         _ => None,
     }
 }

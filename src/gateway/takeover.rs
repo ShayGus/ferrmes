@@ -9,12 +9,14 @@ use std::{
 };
 
 use chrono::Utc;
+use ferrmes_channels::ScopedLockOwner;
 use rustix::process::{Pid, Signal, kill_process};
 use serde_json::json;
 
 use super::{
     home::ProfileHome,
-    ownership::{ProcessStat, RunningGateway, process_stat, replace_file},
+    ids::ProfileId,
+    ownership::{ProcessStat, RunningGateway, process_stat, prove_the_gateway, replace_file},
     stopping::TAKEOVER,
 };
 
@@ -28,6 +30,32 @@ const FOR_THE_CHILDREN: Duration = Duration::from_secs(5);
 pub(super) fn end(old: &RunningGateway, home: &ProfileHome) -> bool {
     let pid = old.pid;
     tracing::info!(target: "gateway.run", "Replacing existing gateway instance (PID {pid}) with --replace.");
+    end_with_note(old, home, home.id(), false)
+}
+
+/// Ends the gateway of another profile that holds the bot of this one, after `--replace`. The files of its home must
+/// prove that it is this gateway. Returns whether it is gone.
+pub(super) fn end_holder(owner: &ScopedLockOwner, replacer: &ProfileId) -> bool {
+    let Some(home) = ProfileHome::existing(&owner.home) else {
+        return false;
+    };
+    let old = RunningGateway {
+        pid: owner.pid.into(),
+        start_time: Some(owner.start_time),
+        gives_way: false,
+    };
+    prove_the_gateway(old.pid, &home).is_ok() && end_with_note(&old, &home, replacer, true)
+}
+
+/// `needs_note`: without the note, the service manager of the other profile starts it again, and the two take the bot
+/// from each other without end.
+fn end_with_note(
+    old: &RunningGateway,
+    home: &ProfileHome,
+    replacer: &ProfileId,
+    needs_note: bool,
+) -> bool {
+    let pid = old.pid;
     let note = home.path().join(TAKEOVER);
     // With the note, the old gateway ends without an error. A service manager then does not start it again.
     let written = replace_file(&note, |file| {
@@ -36,13 +64,16 @@ pub(super) fn end(old: &RunningGateway, home: &ProfileHome) -> bool {
             "target_start_time": old.start_time,
             "target_hermes_home": home.id(),
             "replacer_pid": std::process::id(),
-            "replacer_hermes_home": home.id(),
+            "replacer_hermes_home": replacer,
             "written_at": Utc::now().to_rfc3339(),
         });
         Ok(serde_json::to_writer(file, &note)?)
     });
     if let Err(error) = written {
         tracing::debug!(target: "gateway.run", "Could not write takeover marker: {error}");
+        if needs_note {
+            return false;
+        }
     }
     // Nobody can find them after the end of the old gateway.
     let children = Child::all_of(pid);

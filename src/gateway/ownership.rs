@@ -12,7 +12,7 @@ use std::{
     path::{Path, PathBuf},
     process,
     sync::{
-        OnceLock,
+        Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering::Relaxed},
     },
 };
@@ -27,7 +27,7 @@ use ferrmes_storage::profile_lock::{
 };
 use rustix::fs::Mode;
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tempfile::NamedTempFile;
 
 use super::{
@@ -91,7 +91,7 @@ pub(super) struct RuntimeStatus {
     active_agents: usize,
     /// The turns that a gateway waits for before it stops. `hermes update` names them.
     pub(super) active_work: Option<Vec<Value>>,
-    platforms: serde_json::Map<String, serde_json::Value>,
+    platforms: Map<String, Value>,
     session_store: SessionStore,
     updated_at: DateTime<Utc>,
     code_sha: Option<String>,
@@ -133,6 +133,20 @@ pub(super) struct Ownership {
     /// Why a watchdog ends the process now.
     given_up: OnceLock<String>,
     session_store: OnceLock<SessionStore>,
+    /// What each chat app says about its connection.
+    platforms: Mutex<Map<String, Value>>,
+    /// A chat app failed and nothing tries it again. The gateway goes on without it.
+    has_parked_platform: AtomicBool,
+}
+
+/// A change of the connection of a chat app. A field that is `None` keeps its old value.
+#[derive(Debug, Default)]
+pub(super) struct PlatformChange<'a> {
+    pub(super) state: &'static str,
+    /// The code and the text of a mistake.
+    pub(super) error: Option<(Option<&'a str>, Option<&'a str>)>,
+    pub(super) needs_attention: Option<bool>,
+    pub(super) retrying_since: Option<Option<DateTime<Utc>>>,
 }
 
 impl Ownership {
@@ -161,6 +175,8 @@ impl Ownership {
             wants_restart: AtomicBool::new(false),
             given_up: OnceLock::new(),
             session_store: OnceLock::new(),
+            platforms: Mutex::default(),
+            has_parked_platform: AtomicBool::new(false),
         }
     }
 
@@ -206,6 +222,35 @@ impl Ownership {
         &self.process
     }
 
+    /// Keeps the new state of a chat app for the next state file, as `write_runtime_status` of Hermes does.
+    pub(super) fn set_platform(&self, name: &str, change: &PlatformChange<'_>) {
+        let mut platforms = self
+            .platforms
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let platform = platforms.entry(name).or_insert_with(|| json!({}));
+        platform["state"] = change.state.into();
+        if let Some((code, message)) = change.error {
+            platform["error_code"] = code.into();
+            platform["error_message"] = message.into();
+        }
+        let is_connected = change.state == "connected";
+        if let Some(needs) = change.needs_attention.or(is_connected.then_some(false)) {
+            platform["needs_attention"] = needs.into();
+        }
+        if let Some(since) = change.retrying_since.or(is_connected.then_some(None)) {
+            platform["retrying_since"] = json!(since);
+        }
+        platform["updated_at"] = json!(Utc::now());
+        platform["writer_pid"] = self.process.pid.into();
+        platform["writer_start_time"] = self.process.start_time.into();
+    }
+
+    /// The next states say that a chat app stays off until the gateway starts again.
+    pub(super) fn park_a_platform(&self) {
+        self.has_parked_platform.store(true, Relaxed);
+    }
+
     pub(super) fn status(&self, active_agents: usize) -> RuntimeStatus {
         RuntimeStatus {
             process: self.process.clone(),
@@ -213,6 +258,8 @@ impl Ownership {
                 "degraded"
             } else if self.is_draining() {
                 "draining"
+            } else if self.is_ready() && self.has_parked_platform.load(Relaxed) {
+                "degraded"
             } else if self.is_ready() {
                 "running"
             } else {
@@ -222,7 +269,11 @@ impl Ownership {
             restart_requested: self.wants_restart(),
             active_agents,
             active_work: None,
-            platforms: serde_json::Map::new(),
+            platforms: self
+                .platforms
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone(),
             session_store: self.session_store.get().copied().unwrap_or_default(),
             updated_at: Utc::now(),
             code_sha: None,
