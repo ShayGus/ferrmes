@@ -4,13 +4,18 @@
 //! Hermes: `resolve_unknown_as_owner` in `gateway/session_authority.py`, and `_resolve_abandoned_unknown` in
 //! `gateway/session_viewer_close.py`.
 
-use std::sync::Arc;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use ferrmes_storage::{LostTurn, Reader, Store, StoreError, TurnInput, TurnOutcome};
 use ferrmes_types::{BatchMessage, Json, JsonObject};
 use serde_json::value::to_raw_value;
 
-use super::{Admission, MessageOptions, NewMessage, Progress, Session, State, row::Close};
+use super::{
+    Admission, MessageOptions, NewMessage, Progress, Session, State, TurnAdmission, row::Close,
+};
 use crate::gateway::{
     ids::{AdmissionId, Generation, SubmissionId},
     rpc::{Answer, Refusal},
@@ -21,17 +26,54 @@ use crate::gateway::{
     wire::Outcome,
 };
 
-/// Tells a person about each lost turn. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
+/// Whether a lost turn settles itself without pausing the conversation (`_settles_itself` in
+/// Hermes `gateway/session_unattended_unknown.py`).
+fn settles_itself(turn: &LostTurn) -> bool {
+    let payload = &turn.payload;
+    if payload.get("local_automation_v1").is_some() || payload.get("kanban_card_v1").is_some() {
+        return true;
+    }
+    if let Some(native) = payload.get("native_text_v1") {
+        if native.get("automation").is_some() || native.get("webhook_delivery").is_some() {
+            return true;
+        }
+        if !turn.request.starts_with("hosted:") {
+            return true;
+        }
+    }
+    false
+}
+
+/// Tells a person about each lost turn that stays a barrier. The log line is from Hermes (MIT, see
+/// test-kit/HERMES-LICENSE).
 pub(in crate::gateway) async fn warn_about_lost_turns(storage: &Storage, home: &str) {
     match storage
         .read(|reader: &Reader| reader.lost_turns(None))
         .await
     {
         Ok(turns) => {
+            let mut groups: HashMap<(String, i64, i64), Vec<bool>> = HashMap::new();
+            for turn in &turns {
+                groups
+                    .entry((turn.chat.clone(), turn.epoch, turn.generation))
+                    .or_default()
+                    .push(settles_itself(turn));
+            }
+            let self_settling: HashSet<(String, i64, i64)> = groups
+                .into_iter()
+                .filter_map(|(key, flags)| flags.into_iter().all(|flag| flag).then_some(key))
+                .collect();
             for LostTurn {
-                chat, admission, ..
+                chat,
+                admission,
+                epoch,
+                generation,
+                ..
             } in turns
             {
+                if self_settling.contains(&(chat.clone(), epoch, generation)) {
+                    continue;
+                }
                 tracing::warn!(
                     target: "gateway.session_unattended_unknown",
                     "Session {chat} admission {admission} (profile={home}) remains unknown_execution; queued input is \
@@ -80,6 +122,7 @@ impl NewMessage {
             is_from_hermes,
             takes_many_questions,
             ref surface,
+            admission: _,
         } = self.options;
         let mut payload = JsonObject::from_iter([("text".into(), self.text.to_json())]);
         if let Some(is_finite) = is_finite {
@@ -129,6 +172,7 @@ impl NewMessage {
                     .and_then(|s| s.get("surface"))
                     .and_then(|s| s.to_text())
                     .map(|s| s.to_string_lossy().into_owned()),
+                admission: TurnAdmission::Local,
             },
         }
     }

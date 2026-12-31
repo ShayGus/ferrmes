@@ -99,6 +99,7 @@ EVENTS = {
     ("gateway.run", "Shutdown context"),
     ("gateway.run", "Shutdown phase"),
     ("gateway.run", "Session storage"),
+    ("gateway.run", "Skipping .clean_shutdown marker — drain timed out with interrupted agents; next startup will recover their interrupted turns."),
     ("gateway.run", "Starting Hermes Gateway..."),
     ("gateway.run", "Stopping gateway..."),
     ("gateway.run", "Timed out flushing terminal gateway runtime status"),

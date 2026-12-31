@@ -1168,6 +1168,7 @@ fn a_turn_without_an_answer_says_why_as_on_hermes() {
             can_retry: false,
             resets_at: None,
             unheard: None,
+            admission_settled: true,
         };
         explain_nothing(&end, text_of(case, "response").to_owned()).into()
     });

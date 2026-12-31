@@ -5,7 +5,10 @@
 
 use std::time::Duration;
 
-use ferrmes_channels::{Recipient, SendResult, TelegramChannel};
+use ferrmes_channels::{Recipient, SendError, SendResult, TelegramChannel};
+use ferrmes_storage::deliveries::{
+    FLOOD_RETRY_DEFAULT_SECONDS, flood_wait_seconds, is_flood_error,
+};
 use tokio::time::sleep;
 use tracing::{info, warn};
 
@@ -123,7 +126,7 @@ impl<F: Fn() -> bool> Check<'_, F> {
             let Err(problem) = &result else {
                 return Edited::Done;
             };
-            let Some(wait) = problem.retry_after.filter(|wait| *wait <= LONGEST_WAIT) else {
+            let Some(wait) = flood_wait(problem).filter(|wait| *wait <= LONGEST_WAIT) else {
                 break;
             };
             info!(target: RUN, "Streamed preview {id}: final edit flood-refused, retrying in {:.0}s", wait.as_secs_f64());
@@ -150,6 +153,17 @@ impl<F: Fn() -> bool> Check<'_, F> {
             Err(problem) => Edited::Failed(problem.text),
         }
     }
+}
+
+fn flood_wait(problem: &SendError) -> Option<Duration> {
+    if !is_flood_error(Some(&problem.text)) {
+        return None;
+    }
+    if let Some(wait) = problem.retry_after.filter(|wait| !wait.is_zero()) {
+        return Some(wait);
+    }
+    let seconds = flood_wait_seconds(Some(&problem.text), FLOOD_RETRY_DEFAULT_SECONDS);
+    Duration::try_from_secs_f64(seconds).ok()
 }
 
 const fn word(is_true: bool) -> &'static str {

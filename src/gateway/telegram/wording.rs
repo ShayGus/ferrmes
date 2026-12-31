@@ -26,7 +26,7 @@ const CONTEXT_OVERFLOW: &str = "⚠️ This conversation has grown too long for 
 const INTERRUPTED_BEFORE_START: &str = "⚠️ Your message was interrupted before processing started (likely by a recent /stop). Please send it again.";
 const NO_RESPONSE: &str = "⚠️ Processing completed but no response was generated. This may be a transient error — try sending your message again.";
 const PREVIOUS_TURN_CLEANUP: &str = "⚠️ Your message wasn't processed (the previous turn was still being cleaned up). Please send it again.";
-const UNEXPECTED_SILENCE: &str = "⚠️ The model returned only a silence marker for a message that needed a reply. Try again or rephrase.";
+pub(super) const UNEXPECTED_SILENCE: &str = "⚠️ The model returned only a silence marker for a message that needed a reply. Try again or rephrase.";
 const CONTEXT_EXHAUSTED: &str = "\n\n🔄 Session auto-reset — the conversation exceeded the maximum context size and could not be compressed further. Your next message will start a fresh session.";
 const RATE_LIMITED: &str =
     "⏱️ The AI model service is rate-limiting requests. Wait a moment, then use /retry.";

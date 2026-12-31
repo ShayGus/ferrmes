@@ -5,12 +5,16 @@
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    mem,
-    sync::{Arc, Mutex, MutexGuard, PoisonError, atomic::Ordering::Relaxed},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    },
     time::{Duration, SystemTime},
 };
 
-use ferrmes_channels::{MessageEvent, MessageKind, RawMessage, RepliedMessage};
+use ferrmes_channels::{
+    MessageEvent, MessageKind, Platform, RawMessage, RepliedMessage, SessionSource,
+};
 use serde_json::Value;
 use tokio::time::Instant;
 use tracing::warn;
@@ -21,8 +25,6 @@ use crate::gateway::{
     session::Session,
 };
 
-/// The most messages that wait in one conversation. `ADMISSION_QUEUE_MAX` in `persistence/authority/vocabulary.py`.
-pub(super) const MOST_WAITING: usize = 32;
 /// The time between two notices that a message waits.
 const BETWEEN_NOTICES: Duration = Duration::from_secs(30);
 
@@ -48,6 +50,26 @@ impl Talks {
             .map(|(route, talk)| (route.clone(), Arc::clone(talk)))
             .collect()
     }
+
+    /// True if any Telegram conversation currently has a turn in flight (opening, working, or delivering).
+    pub(super) fn has_in_flight(&self) -> bool {
+        let talks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        talks.values().any(|talk| talk.has_turn())
+    }
+
+    /// Drains all in-memory burst-debounced (`held` + `behind`) messages across every conversation
+    /// so graceful shutdown can persist them into `session_admissions` before exiting.
+    pub(super) fn drain_all_held(&self) -> Vec<(String, Vec<MessageEvent>)> {
+        let talks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut out = Vec::new();
+        for (route, talk) in talks.iter() {
+            let events = talk.drain_held_and_behind();
+            if !events.is_empty() {
+                out.push((route.clone(), events));
+            }
+        }
+        out
+    }
 }
 
 /// One conversation.
@@ -64,6 +86,11 @@ pub(super) struct Talk {
     pub(super) note: Mutex<Option<String>>,
     /// A turn holds it while its chat works. After `/stop`, the next turn waits here until the old one let go.
     pub(super) floor: tokio::sync::Mutex<()>,
+    /// Incremented on `/stop` and `/new` so any in-flight async admission started earlier is fenced.
+    admit_epoch: AtomicU64,
+    /// Per-conversation FIFO pipeline for async durable admissions so `Desk::work` never blocks on SQLite.
+    pub(super) admit_queue:
+        Mutex<Option<tokio::sync::mpsc::UnboundedSender<super::desk::PendingAdmit>>>,
 }
 
 #[derive(Default)]
@@ -71,7 +98,6 @@ struct State {
     /// The number of the last turn. A stop raises it, so the work of an old turn sees that its answer is not wanted.
     run: Run,
     running: Option<Running>,
-    waiting: VecDeque<MessageEvent>,
     held: Option<Held>,
     /// What came after the messages in `held`, in one of their lanes.
     behind: VecDeque<MessageEvent>,
@@ -133,19 +159,19 @@ impl Held {
     }
 }
 
-/// What a message gets that comes during a turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Waits {
-    /// Its own turn, after all others that wait.
-    Queued,
-    Full,
-    /// No turn runs, so nothing would ever take the message from the queue.
-    NoTurn,
+/// Whether the active turn's work phase finished (so only delivery remains).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WorkPhase {
+    Working,
+    Delivering,
 }
 
-/// The number of a turn.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct Run(u64);
+/// Whether a newer queued message interrupted the active turn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Interruption {
+    None,
+    Overtaken,
+}
 
 struct Running {
     /// The message that the turn answers, with what the messages that joined it change.
@@ -155,9 +181,12 @@ struct Running {
     session: Option<Arc<Session>>,
     tool: Option<String>,
     noticed: Option<Instant>,
-    is_interrupted: bool,
-    /// The work is done, and only the answer still goes to the chat.
-    is_done: bool,
+    interruption: Interruption,
+    /// At least one durable follow-up was admitted while this turn or its delivery ran.
+    has_pending_durable: bool,
+    /// Set whenever a durable admission commits so the drain worker re-checks SQLite before exiting.
+    rescan_queued: bool,
+    phase: WorkPhase,
 }
 
 impl Running {
@@ -168,11 +197,27 @@ impl Running {
             session: None,
             tool: None,
             noticed: None,
-            is_interrupted: false,
-            is_done: false,
+            interruption: Interruption::None,
+            has_pending_durable: false,
+            rescan_queued: false,
+            phase: WorkPhase::Working,
         }
     }
+
+    fn idle_drain() -> Self {
+        let placeholder = MessageEvent::new(
+            SessionSource::new(Platform::Telegram, ""),
+            "",
+            MessageKind::Text,
+            RawMessage::None,
+        );
+        Self::new(&placeholder)
+    }
 }
+
+/// The number of a turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Run(u64);
 
 /// How a text joins the turn that runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -231,7 +276,11 @@ impl Talk {
         if state.run == run
             && let Some(running) = &mut state.running
         {
-            running.is_done = !goes_on;
+            running.phase = if goes_on {
+                WorkPhase::Working
+            } else {
+                WorkPhase::Delivering
+            };
             running.session = None;
             running.tool = None;
             running.since = SystemTime::now();
@@ -242,7 +291,8 @@ impl Talk {
         self.state().run == run
     }
 
-    /// Takes the conversation for a turn. `None`: another turn has it.
+    /// Takes the conversation for a single internal turn (such as `resume_pending` auto-resume).
+    /// `None`: another turn or drain worker already has it.
     pub(super) fn begin(&self, event: &MessageEvent) -> Option<Run> {
         let mut state = self.state();
         if state.running.is_some() {
@@ -251,6 +301,79 @@ impl Talk {
         state.run.0 += 1;
         state.running = Some(Running::new(event));
         Some(state.run)
+    }
+
+    /// Starts a durable FIFO drain worker if none is active, or flags the active drain worker to
+    /// re-read `session_admissions` before exiting.
+    pub(super) fn wake_or_begin_drain(&self) -> Option<Run> {
+        let mut state = self.state();
+        if let Some(running) = &mut state.running {
+            running.rescan_queued = true;
+            running.has_pending_durable = true;
+            return None;
+        }
+        state.run.0 += 1;
+        state.running = Some(Running::idle_drain());
+        Some(state.run)
+    }
+
+    /// Alias for startup/reconnect recovery callers starting a drain worker.
+    pub(super) fn begin_drain(&self) -> Option<Run> {
+        self.wake_or_begin_drain()
+    }
+
+    /// Clears the rescan flag right before reading `session_admissions`.
+    pub(super) fn clear_rescan(&self, run: Run) {
+        let mut state = self.state();
+        if state.run == run
+            && let Some(running) = &mut state.running
+        {
+            running.rescan_queued = false;
+        }
+    }
+
+    /// Advances the active drain worker to its next claimed or carry-over turn under a fresh `Run`.
+    /// Returns `None` if the conversation was stopped or superseded.
+    pub(super) fn advance_drain(&self, run: Run, event: &MessageEvent) -> Option<Run> {
+        let mut state = self.state();
+        if state.run != run {
+            return None;
+        }
+        let rescan = state
+            .running
+            .as_ref()
+            .is_some_and(|running| running.rescan_queued);
+        state.run.0 += 1;
+        let mut next = Running::new(event);
+        next.rescan_queued = rescan;
+        state.running = Some(next);
+        Some(state.run)
+    }
+
+    /// Releases the conversation if no new admission raced in since `clear_rescan`.
+    /// Returns `true` if the drain worker must re-read `session_admissions`.
+    pub(super) fn finish_drain_or_rescan(&self, run: Run) -> bool {
+        let mut state = self.state();
+        if state.run != run {
+            return false;
+        }
+        if let Some(running) = &mut state.running
+            && running.rescan_queued
+        {
+            running.rescan_queued = false;
+            return true;
+        }
+        state.running = None;
+        false
+    }
+
+    /// Releases the conversation when the drain worker stops early (for example on gateway shutdown)
+    /// without cancelling queued rows in `session_admissions`.
+    pub(super) fn finish_drain_aborted(&self, run: Run) {
+        let mut state = self.state();
+        if state.run == run {
+            state.running = None;
+        }
     }
 
     /// The turn has its chat now. Returns false if somebody stopped it before.
@@ -293,29 +416,33 @@ impl Talk {
     pub(super) fn is_overtaken(&self, run: Run) -> bool {
         let state = self.state();
         state.run != run
-            || !state.waiting.is_empty()
-                && state
-                    .running
-                    .as_ref()
-                    .is_some_and(|running| running.is_interrupted)
+            || state
+                .running
+                .as_ref()
+                .is_some_and(|running| running.interruption == Interruption::Overtaken)
     }
 
-    /// Ends a turn. The next message that waits gets the conversation at once, so no other turn comes between. A text
-    /// that the person gave to the turn too late goes before all others.
-    pub(super) fn end(&self, run: Run, unheard: Option<String>) -> Option<(Run, MessageEvent)> {
+    /// Ends an internal turn (such as `resume_pending` auto-resume), or keeps the slot alive and
+    /// returns `true` when durable admissions arrived during the internal turn so the caller hands
+    /// off directly to `Turns::drain` instead of stranding queued rows.
+    pub(super) fn end_internal_or_drain(&self, run: Run) -> bool {
         let mut state = self.state();
         if state.run != run {
-            return None;
+            return false;
         }
-        let late = state.running.as_ref().zip(unheard);
-        let late = late.map(|(running, text)| carry_over(&running.event, text));
-        let Some(next) = late.or_else(|| state.waiting.pop_front()) else {
-            state.running = None;
-            return None;
-        };
-        state.run.0 += 1;
-        state.running = Some(Running::new(&next));
-        Some((state.run, next))
+        if state
+            .running
+            .as_ref()
+            .is_some_and(|running| running.rescan_queued || running.has_pending_durable)
+        {
+            if let Some(running) = &mut state.running {
+                running.rescan_queued = false;
+                running.has_pending_durable = false;
+            }
+            return true;
+        }
+        state.running = None;
+        false
     }
 
     /// Gives a text to the turn that runs (`_fold_into_running_turn`). Returns false if the turn does not take it.
@@ -351,33 +478,40 @@ impl Talk {
         Some(running.event.clone())
     }
 
-    /// Stops the turn for a newer message, which waits. The turn ends soon, and then the messages that wait get theirs.
-    pub(super) fn interrupt_with(&self, event: &MessageEvent) -> Waits {
-        let (waits, session) = {
+    /// Stops the turn for a newer message already admitted into `session_admissions`.
+    pub(super) fn interrupt_running(&self) {
+        let session = {
             let mut state = self.state();
-            let waits = state.wait(event);
-            let session = state.running.as_mut().and_then(|running| {
+            state.running.as_mut().and_then(|running| {
                 // The answer of a turn that has worked is not stale.
-                running.is_interrupted |= running.session.is_some();
+                if running.session.is_some() {
+                    running.interruption = Interruption::Overtaken;
+                }
+                running.has_pending_durable = true;
+                running.rescan_queued = true;
                 running.session.clone()
-            });
-            (waits, session)
+            })
         };
         if let Some(session) = session {
             session.stop_turn();
         }
-        waits
     }
 
-    /// Stops the turn for good and drops what waits (`/stop` and `/new`). Returns whether a turn ran.
+    pub(super) fn admit_epoch(&self) -> u64 {
+        self.admit_epoch.load(Relaxed)
+    }
+
+    /// Stops the turn for good and clears any in-memory burst hold (`/stop` and `/new`).
+    /// Durable queued rows in `session_admissions` are cancelled by the caller.
+    /// Returns whether a turn ran.
     pub(super) fn stop(&self) -> bool {
-        let (running, waiting) = {
+        self.admit_epoch.fetch_add(1, Relaxed);
+        let running = {
             let mut state = self.state();
             state.run.0 += 1;
             state.held = None;
-            (state.running.take(), mem::take(&mut state.waiting))
+            state.running.take()
         };
-        drop(waiting);
         if let Some(session) = running
             .as_ref()
             .and_then(|running| running.session.as_ref())
@@ -387,8 +521,15 @@ impl Talk {
         running.is_some()
     }
 
-    pub(super) fn wait(&self, event: &MessageEvent) -> Waits {
-        self.state().wait(event)
+    /// Drains any in-memory burst (`held`) and messages queued behind it (`behind`) in FIFO order.
+    pub(super) fn drain_held_and_behind(&self) -> Vec<MessageEvent> {
+        let mut state = self.state();
+        let mut out = Vec::new();
+        if let Some(held) = state.held.take() {
+            out.push(held.event);
+        }
+        out.extend(state.behind.drain(..));
+        out
     }
 
     pub(super) fn holds(&self) -> bool {
@@ -474,18 +615,9 @@ impl Talk {
 impl State {
     fn is_running(&self) -> bool {
         let running = self.running.as_ref();
-        running.is_some_and(|running| !running.is_done || !self.waiting.is_empty())
-    }
-
-    fn wait(&mut self, event: &MessageEvent) -> Waits {
-        if self.running.is_none() {
-            return Waits::NoTurn;
-        }
-        if self.waiting.len() >= MOST_WAITING {
-            return Waits::Full;
-        }
-        self.waiting.push_back(event.clone());
-        Waits::Queued
+        running.is_some_and(|running| {
+            running.phase == WorkPhase::Working || running.has_pending_durable
+        })
     }
 }
 
@@ -570,7 +702,7 @@ fn absorb(first: &mut MessageEvent, second: &MessageEvent) {
 }
 
 /// The next message, from a text that came too late for the turn (`_carry_over_event`). It is never a command.
-fn carry_over(event: &MessageEvent, text: String) -> MessageEvent {
+pub(super) fn carry_over(event: &MessageEvent, text: String) -> MessageEvent {
     let mut next = MessageEvent::new(
         event.source.clone(),
         text,
@@ -616,7 +748,7 @@ mod tests {
         talk.has_worked(run, false);
         assert!(talk.has_turn() && !talk.is_running());
         assert!(talk.doing().is_none());
-        assert_eq!(talk.wait(&from("2")), Waits::Queued);
+        assert!(talk.wake_or_begin_drain().is_none());
         let next = talk.doing().unwrap();
         assert_eq!((next.tool, next.is_starting), (None, true));
 

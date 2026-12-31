@@ -10,6 +10,7 @@ mod confirm;
 mod delivery;
 mod desk;
 mod display;
+mod ledger;
 mod live;
 mod message;
 mod model;
@@ -19,8 +20,10 @@ mod pairing;
 mod pause;
 mod port;
 mod progress;
+mod queue;
 mod reconcile;
 mod registry;
+mod resume;
 mod rooms;
 mod runner;
 mod saving;
@@ -35,6 +38,10 @@ mod variables;
 mod wording;
 
 pub(crate) use pairing::{PairingError, PairingStore};
+pub(super) use resume::{
+    clean_shutdown_marker_path, clear_pre_drain_resume_pending,
+    mark_active_sessions_resume_pending, record_shutdown_stuck_strikes, startup_recovery,
+};
 pub(super) use runner::Bot;
 
 /// `text.strip()`. Unlike Rust, Python counts the four separators of ASCII as white space.

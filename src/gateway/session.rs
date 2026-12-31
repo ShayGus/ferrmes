@@ -17,7 +17,8 @@ use axum::extract::ws::Utf8Bytes;
 use chrono::Local;
 use ferrmes_prompt::SESSION_EPOCH_KEY;
 use ferrmes_storage::{
-    LostTurn, NextPart, Notices, Store, StoreError, TurnOutcome, TurnQuestion, TurnUsage,
+    AdmissionError, LostTurn, NextPart, Notices, SettleAdmission, Store, StoreError, TurnOutcome,
+    TurnQuestion, TurnUsage,
 };
 use ferrmes_tools::LoggedRow;
 use ferrmes_types::{
@@ -154,6 +155,23 @@ pub(super) struct NewMessage {
     pub(super) options: MessageOptions,
 }
 
+/// How a turn interacts with the durable `session_admissions` table.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) enum TurnAdmission {
+    /// Local RPC turn: `claim_turn` writes a new admission via `store.start_turn` and `write_end`
+    /// settles via `store.end_turn`.
+    #[default]
+    Local,
+    /// Durable chat-app turn already claimed via `store.claim_session_input`.
+    PreClaimed {
+        admission_id: String,
+        generation: i64,
+    },
+    /// Synthetic internal turn (such as `resume_pending` auto-resume) that writes no row to
+    /// `session_admissions`.
+    InternalNoLedger,
+}
+
 /// What a client says about a message. A message that is sent again must say the same.
 ///
 /// The options change what tools do.
@@ -166,6 +184,7 @@ pub(super) struct MessageOptions {
     pub(super) takes_many_questions: bool,
     /// Per-turn reply surface (`cli`, `tui`, `desktop`, `acp`, `hud`, `voice-live`), if sent.
     pub(super) surface: Option<String>,
+    pub(super) admission: TurnAdmission,
 }
 
 pub(super) struct Session {
@@ -268,6 +287,8 @@ struct Ended {
     storage_warning: Option<String>,
     /// What the person said to the turn after its last request.
     unheard: Option<String>,
+    /// Whether the admission row was durably settled in `state.db`.
+    admission_settled: bool,
 }
 
 /// What the file has of a turn.
@@ -324,6 +345,7 @@ impl Halt {
 struct Settlement {
     admission: AdmissionId,
     outcome: TurnOutcome,
+    mode: TurnAdmission,
     /// Says that the gateway stopped the turn.
     stop_note: Option<Arc<(i64, BatchMessage)>>,
 }
@@ -752,7 +774,9 @@ impl Session {
         }
         // Hermes checks this gate before the write. A stop that begins during the write still queues the
         // message; the claim then pauses it, and no turn starts. A restart wait has not cancelled this token.
-        if self.drain.is_cancelled() {
+        // A PreClaimed chat turn was already claimed in `session_admissions` before drain began.
+        let is_preclaimed = matches!(message.options.admission, TurnAdmission::PreClaimed { .. });
+        if self.drain.is_cancelled() && !is_preclaimed {
             return Err(Refusal::Draining);
         }
         let (id, part) = (self.about.saved_id.clone(), self.part());
@@ -775,7 +799,14 @@ impl Session {
             Some(place) if state.admissions[place].message == message => place,
             Some(_) => return Err(Refusal::AdmissionConflict),
             None => {
-                let id = AdmissionId::from(random_hex());
+                let id = match &message.options.admission {
+                    TurnAdmission::PreClaimed { admission_id, .. } => {
+                        AdmissionId::from(admission_id.clone())
+                    }
+                    TurnAdmission::Local | TurnAdmission::InternalNoLedger => {
+                        AdmissionId::from(random_hex())
+                    }
+                };
                 let last = state.admissions.last();
                 let sequence = last.map_or(0, |admission| admission.sequence) + 1;
                 state.admissions.push(Admission {
@@ -939,7 +970,13 @@ impl Session {
         state.is_claimed = false;
         let waits = |admission: &Admission| matches!(admission.progress, Progress::Queued);
         let place = state.admissions.iter().position(waits);
-        if self.paused_for_drain(&mut state, place.is_some()) {
+        let is_preclaimed = place.is_some_and(|idx| {
+            matches!(
+                state.admissions[idx].message.options.admission,
+                TurnAdmission::PreClaimed { .. }
+            )
+        });
+        if !is_preclaimed && self.paused_for_drain(&mut state, place.is_some()) {
             return None;
         }
         state.has_worker = place.is_some();
@@ -1052,6 +1089,21 @@ impl Session {
     /// Writes the start of a turn into the file, and returns its number. Waits while the file does not take it, until
     /// the gateway stops. The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
     async fn claim_turn(&self, place: usize) -> Option<i64> {
+        let mode = self.state().admissions[place]
+            .message
+            .options
+            .admission
+            .clone();
+        match mode {
+            TurnAdmission::PreClaimed { generation, .. } => {
+                return self.reopen_part().await.then_some(generation);
+            }
+            TurnAdmission::InternalNoLedger => {
+                let generation: i64 = self.state().generation.into();
+                return self.reopen_part().await.then_some(generation);
+            }
+            TurnAdmission::Local => {}
+        }
         let (chat, mut has_warned) = (&self.about.id, false);
         let (input, before) = self.turn_input(place);
         let (mut last, mut last_of_full_disk) = (Duration::ZERO, Duration::ZERO);
@@ -1121,6 +1173,28 @@ impl Session {
                 return None;
             }
             state.is_claimed = true;
+        }
+    }
+
+    /// Reopens the current session part if it was marked ended, without touching `session_admissions`.
+    async fn reopen_part(&self) -> bool {
+        let part = self.part();
+        match self
+            .storage
+            .write(move |store| store.reopen_session_if_ended(&part))
+            .await
+        {
+            Ok(()) => true,
+            Err(problem) => {
+                tracing::warn!(
+                    target: "gateway.session_authority",
+                    parent: None,
+                    "Session {} reopen failed: {}",
+                    self.about.id,
+                    problem.log_message(),
+                );
+                false
+            }
         }
     }
 
@@ -2234,22 +2308,64 @@ impl Session {
         let state = self.state();
         let running = state.running.as_ref()?;
         let note = |text| (running.last_row, saved::answer(&Added::no_answer(text)));
+        let admission = &state.admissions[running.admission];
         Some(Settlement {
-            admission: state.admissions[running.admission].id.clone(),
+            admission: admission.id.clone(),
             outcome: outcome.into(),
+            mode: admission.message.options.admission.clone(),
             stop_note: stop_notice.map(note).map(Arc::new),
         })
     }
 
     /// Writes the end of the turn into the file. Returns the number of turns that ended.
     async fn write_end(&self, settlement: &Settlement) -> Result<i64, StorageError> {
-        let (id, part) = (self.about.saved_id.clone(), self.part());
-        let (admission, outcome) = (settlement.admission.to_string(), settlement.outcome);
-        let note = settlement.stop_note.clone();
-        let work = move |store: &mut Store| {
-            store.end_turn(&id, &part, (&admission, outcome), note.as_deref())
-        };
-        self.storage.write(work).await
+        match &settlement.mode {
+            TurnAdmission::Local => {
+                let (id, part) = (self.about.saved_id.clone(), self.part());
+                let (admission, outcome) = (settlement.admission.to_string(), settlement.outcome);
+                let note = settlement.stop_note.clone();
+                let work = move |store: &mut Store| {
+                    store.end_turn(&id, &part, (&admission, outcome), note.as_deref())
+                };
+                self.storage.write(work).await
+            }
+            TurnAdmission::PreClaimed {
+                admission_id,
+                generation,
+            } => {
+                let epoch: i64 = self.about.gateway.epoch.into();
+                let part = self.part();
+                let admission = admission_id.clone();
+                let generation = *generation;
+                let outcome = settlement.outcome;
+                let note = settlement.stop_note.clone();
+                let current_rev: i64 = self.state().revision.into();
+                let work = move |store: &mut Store| {
+                    let stop_note = note
+                        .as_deref()
+                        .map(|(last_row, msg)| (&part, *last_row, msg));
+                    match store.settle_session_input(SettleAdmission {
+                        epoch,
+                        admission_id: &admission,
+                        generation,
+                        outcome,
+                        stop_note,
+                    }) {
+                        Ok((_, rev)) => Ok(rev),
+                        Err(AdmissionError::Store(err)) => Err(err),
+                        Err(err) => {
+                            tracing::debug!(
+                                target: "gateway.session_settlement_recovery",
+                                "Pre-claimed admission {admission} settlement skipped: {err}"
+                            );
+                            Ok(current_rev)
+                        }
+                    }
+                };
+                self.storage.write(work).await
+            }
+            TurnAdmission::InternalNoLedger => Ok(self.state().revision.into()),
+        }
     }
 
     /// Writes the end of the turn, also with a second and a third try. The log lines are from Hermes (MIT, see
@@ -2351,6 +2467,7 @@ impl Session {
             _ => None,
         });
         if let Some(ended) = ended {
+            ended.admission_settled = true;
             self.log_delivery(&ended.end.closing_text());
             // A lost answer stays lost.
             if ended.saved.has_the_answer() {
@@ -2400,6 +2517,7 @@ impl Session {
             usage: state.usage.tokens(),
             storage_warning,
             unheard,
+            admission_settled: revision.is_some(),
             saved,
             end,
         };
