@@ -158,7 +158,8 @@ impl Store {
                 refusal = Some(TitleError::Taken { title, holder });
                 return Ok(false);
             }
-            set(tx, session, title, TitleSource::Person)
+            set(tx, session, title, TitleSource::Person)?;
+            Ok(true)
         })?;
         refusal.map_or(Ok(is_set), Err)
     }
@@ -198,7 +199,8 @@ impl Store {
                 refusal = Some(TitleError::Taken { title, holder });
                 return Ok(None);
             }
-            Ok(set(tx, session, &title, source)?.then_some(title))
+            set(tx, session, &title, source)?;
+            Ok(Some(title))
         })?;
         refusal.map_or(Ok(given), Err)
     }
@@ -241,11 +243,10 @@ fn set(
     session: &SessionId,
     title: &str,
     source: TitleSource,
-) -> Result<bool, StoreError> {
-    let changed = tx
-        .prepare_cached("UPDATE sessions SET title = ?, title_source = ? WHERE id = ?")?
+) -> Result<(), StoreError> {
+    tx.prepare_cached("UPDATE sessions SET title = ?, title_source = ? WHERE id = ?")?
         .execute((title, source.name(), session.as_str()))?;
-    Ok(changed > 0)
+    Ok(())
 }
 
 /// Takes the title away from a chat that needs it no more. Returns the chat that keeps it.
@@ -445,6 +446,43 @@ mod tests {
         assert_eq!(given.unwrap().as_deref(), Some("100% proj #4"));
         let given = store.set_auto_title(&last, "100% proj #3", source, true);
         assert_eq!(given.unwrap().as_deref(), Some("100% proj #5"));
+    }
+
+    /// `tests/persistence_sqlite/core/test_canonical_title_guard.py` of Hermes: the bot finds its own hidden chat by the
+    /// title, so nobody can change it, whoever gave it.
+    #[test]
+    fn the_own_chat_of_the_bot_keeps_its_title() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        for (title, is_hidden, is_of_the_bot) in [
+            ("Bot Chat", true, true),
+            ("Bot Chat", false, false),
+            ("Other", true, false),
+        ] {
+            let [chat] = chats(&mut store, [&*format!("{title} {is_hidden}")]);
+            let start = || {
+                let other = Connection::open(&path).unwrap();
+                other
+                    .execute("UPDATE sessions SET title = NULL", [])
+                    .unwrap();
+                other
+                    .execute(
+                        "UPDATE sessions SET title = ?, title_source = 'derived', hidden = ? WHERE id = ?",
+                        (title, is_hidden, chat.as_str()),
+                    )
+                    .unwrap();
+            };
+            start();
+            let given = store.set_auto_title(&chat, "New", TitleSource::Model, true);
+            assert_eq!(given.unwrap().is_none(), is_of_the_bot, "{chat:?}");
+            start();
+            let given = store.set_auto_title(&chat, title, TitleSource::Model, true);
+            assert_eq!(given.unwrap().as_deref(), Some(title), "{chat:?}");
+            assert!(store.set_title(&chat, title).unwrap(), "{chat:?}");
+            let refused = matches!(store.set_title(&chat, "New"), Err(TitleError::OfTheBot));
+            assert_eq!(refused, is_of_the_bot, "{chat:?}");
+        }
     }
 
     #[test]
