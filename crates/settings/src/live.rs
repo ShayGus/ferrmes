@@ -248,6 +248,15 @@ impl LiveSettings {
         result
     }
 
+    /// Drops the cached expanded config for `home` so the next `all()` call re-evaluates once
+    /// (used right after `stderr` logging attaches so `hermes_cli.config` warnings reach `stderr`
+    /// as in Hermes v1.0.8).
+    pub fn reset_expanded_cache(&self, home: &Path) {
+        if let Some(known) = self.homes().get_mut(&name_of(home)) {
+            known.expanded_all = None;
+        }
+    }
+
     /// Reads the file (`_load_config_impl`) and keeps a copy of a new good one. A missing file has no settings.
     pub fn read(&self, home: &Path) -> Option<Arc<Yaml>> {
         if is_ignored() {

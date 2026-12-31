@@ -448,6 +448,7 @@ async fn serve(
         .map_err(Problem::WatchdogConfigTask)?;
     config.configure_watchdog(home.path(), &env);
     open_gateway_log(&home, &ownership, &mut log)?;
+    plugins::live_settings().reset_expanded_cache(home.path());
     if let Some(mistake) = mistake {
         warn_of_mistake(&home, &mistake);
     }
@@ -1121,9 +1122,7 @@ impl Gateway {
 
     /// The settings for a chat, as they are now.
     async fn read_settings(&self) -> Result<Config, ConfigError> {
-        let config = Config::read(self.home.path()).await?;
-        plugins::settings_are_good(self.home.path().to_owned());
-        Ok(config)
+        Config::read(self.home.path()).await
     }
 
     fn running_turns(&self) -> usize {

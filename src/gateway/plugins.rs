@@ -275,12 +275,6 @@ pub(super) fn live_settings() -> &'static LiveSettings {
     &LIVE_SETTINGS
 }
 
-/// The settings of this home had no mistake a moment ago. If the file is new, a copy stays for a start that finds a mistake.
-/// Nobody waits for the copy, because a plugin can hold Python.
-pub(super) fn settings_are_good(home: PathBuf) {
-    tokio::task::spawn_blocking(move || LIVE_SETTINGS.read(&home));
-}
-
 pub(crate) fn program_folder() -> Result<ProgramFolder, PythonError> {
     ProgramFolder::of_this_program()
         .map_err(PythonError::Folder)?

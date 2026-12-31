@@ -1670,8 +1670,11 @@ async fn admin_overlay_applies_to_new_chat_and_model_request() {
     );
 }
 
-/// Intent: `ferrmes-l3j.38` — opening two new chats in one running gateway logs each unset
-/// `${env:NAME}` and non-env `${vault:NAME}` warning in `config.yaml` once, not once per chat.
+/// Intent: `ferrmes-l3j.38` — matches Hermes v1.0.8 warning emission across startup and two new
+/// chats: bare `stderr` lines before logging starts (including the once-per-process discarded
+/// nested model key warning), formatted `hermes_cli.config` lines in `agent.log` on the first chat,
+/// and zero additional `Config ref` lines when a second chat opens (Hermes v1.0.8 measured delta
+/// between chat 1 and chat 2 is 0; plain unset `${NAME}` emits 0 lines).
 #[tokio::test]
 async fn config_ref_warnings_log_once_across_two_new_chats() {
     let model = Model::start([Reply::Text(&["One."]), Reply::Text(&["Two."])]).await;
@@ -1681,41 +1684,73 @@ async fn config_ref_warnings_log_once_across_two_new_chats() {
     std::fs::write(
         home.join("config.yaml"),
         format!(
-            "model:\n  default: small\n  provider: custom\n  base_url: \"{}\"\n  api_key: synthetic-key\nnotes:\n  missing_env: \"${{env:MISSING_REF}}\"\n  vault_ref: \"${{vault:SECRET_REF}}\"\n  plain_missing: \"${{PLAIN_MISSING}}\"\n",
+            "model:\n  default:\n    model: small\n    temperature: 0.5\n  provider: custom\n  base_url: \"{}\"\n  api_key: synthetic-key\nnotes:\n  missing_env: \"${{env:MISSING_REF}}\"\n  vault_ref: \"${{vault:SECRET_REF}}\"\n  plain_missing: \"${{PLAIN_MISSING}}\"\n",
             model.base_url()
         ),
     )
     .unwrap();
 
-    let process = kit::command(&home).spawn().unwrap();
+    let stderr_path = dir.path().join("stderr.log");
+    let mut command = kit::command(&home);
+    command.stderr(std::fs::File::create(&stderr_path).unwrap());
+    let process = command.spawn().unwrap();
     let mut gateway = Gateway::of(dir, home.clone(), process);
     assert!(gateway.opens_its_socket().await);
     gateway.wait_for_the_start().await;
 
+    let env_pat = "Config ref '${env:MISSING_REF}': MISSING_REF is not set (check ~/.hermes/.env); keeping the literal placeholder";
+    let vault_pat = "Config ref '${vault:SECRET_REF}' uses source 'vault' which is not resolvable in config.yaml";
+    let discarded_pat = "config.yaml: unsupported model.default.temperature is discarded when normalizing the model ID; move it to model.temperature if intended";
+
     let mut client = gateway.connect().await;
     let _first = client.new_chat().await;
-    let _second = client.new_chat().await;
+    let after_chat_1 = std::fs::read_to_string(home.join("logs/agent.log")).unwrap();
+    let env_after_1 = after_chat_1.matches(env_pat).count();
+    let vault_after_1 = after_chat_1.matches(vault_pat).count();
+    assert!(
+        env_after_1 >= 1,
+        "expected env-ref warning after chat 1:\n{after_chat_1}"
+    );
+    assert!(
+        vault_after_1 >= 1,
+        "expected vault-ref warning after chat 1:\n{after_chat_1}"
+    );
 
+    let _second = client.new_chat().await;
     gateway.send_signal(rustix::process::Signal::TERM);
     let _ = gateway.wait().await;
 
     let agent_log = std::fs::read_to_string(home.join("logs/agent.log")).unwrap();
+    let stderr_log = std::fs::read_to_string(&stderr_path).unwrap();
+    // Hermes v1.0.8 adds 0 new Config ref warnings on the second chat (cached load_user_config_effective).
     assert_eq!(
-        agent_log
-            .matches("Config ref '${env:MISSING_REF}': MISSING_REF is not set (check ~/.hermes/.env); keeping the literal placeholder")
-            .count(),
-        1,
-        "expected exactly 1 env-ref warning across two chats, got:\n{agent_log}"
+        agent_log.matches(env_pat).count(),
+        env_after_1,
+        "second chat must add 0 env-ref warnings:\n{agent_log}"
     );
     assert_eq!(
-        agent_log
-            .matches("Config ref '${vault:SECRET_REF}' uses source 'vault' which is not resolvable in config.yaml")
-            .count(),
-        1,
-        "expected exactly 1 vault-ref warning across two chats, got:\n{agent_log}"
+        agent_log.matches(vault_pat).count(),
+        vault_after_1,
+        "second chat must add 0 vault-ref warnings:\n{agent_log}"
     );
     assert!(
-        !agent_log.contains("PLAIN_MISSING"),
-        "plain unset ${{NAME}} must not warn, got:\n{agent_log}"
+        stderr_log.lines().any(|line| line == env_pat),
+        "expected bare pre-log env-ref warning on stderr:\n{stderr_log}"
+    );
+    assert!(
+        stderr_log.lines().any(|line| line.starts_with(vault_pat)),
+        "expected bare pre-log vault-ref warning on stderr:\n{stderr_log}"
+    );
+    assert_eq!(
+        stderr_log
+            .lines()
+            .filter(|&line| line == discarded_pat)
+            .count(),
+        1,
+        "expected 1 bare pre-log discarded model key warning on stderr:\n{stderr_log}"
+    );
+    assert!(
+        !agent_log.contains("PLAIN_MISSING") && !stderr_log.contains("PLAIN_MISSING"),
+        "plain unset ${{NAME}} must not warn"
     );
 }

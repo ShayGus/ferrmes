@@ -1243,5 +1243,66 @@
         "WARNING hermes_state: The disk holding"
       ]
     }
+  },
+  {
+    "name": "config ref and model warnings",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING hermes_cli.config: Config ref '${env",
+        "WARNING hermes_cli.config: Config ref '${vault"
+      ],
+      "errors.log": [
+        "WARNING gateway.run: Shutdown context",
+        "WARNING hermes_cli.config: Config ref '${env",
+        "WARNING hermes_cli.config: Config ref '${vault"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "Config ref '${env:",
+        "Config ref '${vault:",
+        "WARNING gateway.run: Shutdown context",
+        "WARNING hermes_cli.config: Config ref '${env",
+        "WARNING hermes_cli.config: Config ref '${vault",
+        "config.yaml: unsupported model."
+      ]
+    }
   }
 ]

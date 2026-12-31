@@ -1053,11 +1053,16 @@ async fn ask_and_do_not_read(case: &Value, expected: &Value) -> Value {
 
 /// The level, the name and the first words of each line, without the names and numbers of this run.
 fn events_of(text: &str) -> BTreeSet<String> {
-    // It comes on stderr before the log is open, so it has no time and no name.
-    let first = "python-dotenv could not parse statement starting at line";
+    // Warnings emitted on stderr before the log is open have no timestamp and no logger name.
+    const BARE: &[&str] = &[
+        "python-dotenv could not parse statement starting at line",
+        "Config ref '${env:",
+        "Config ref '${vault:",
+        "config.yaml: unsupported model.",
+    ];
     let event = |line: &str| {
-        if line.starts_with(first) {
-            return Some(first.to_owned());
+        if let Some(&prefix) = BARE.iter().find(|&&prefix| line.starts_with(prefix)) {
+            return Some(prefix.to_owned());
         }
         let (time, rest) = line.split_at_checked(24)?;
         NaiveDateTime::parse_from_str(time, "%Y-%m-%d %H:%M:%S,%3f ").ok()?;
@@ -1181,8 +1186,15 @@ async fn write_a_log(case: &Value, expected: &Value) -> (Value, bool) {
     let address = model.base_url();
     let more = case["config"].as_str().unwrap_or_default();
     let mut settings = case.clone();
-    settings["config"] =
-        format!("{}{more}", CONFIG.replace("http://127.0.0.1:9/v1", address)).into();
+    let combined = if more.starts_with("model:") {
+        more.to_owned()
+    } else {
+        format!("{CONFIG}{more}")
+    };
+    settings["config"] = combined
+        .replace("http://127.0.0.1:9/v1", address)
+        .replace("http://127.0.0.1:PORT/v1", address)
+        .into();
     let prepared = Case::prepare(&settings, folder.path());
     let errors = folder.path().join("errors");
     let process = prepared

@@ -50,12 +50,11 @@ fn substitute(raw: &str, inner: &str, variable: &impl Fn(&str) -> Option<String>
     } else if let Some((source, _)) = reference.split_once(':')
         && is_secret_source(source)
     {
-        warn!(
-            target: "hermes_cli.config",
+        warn_config(&format!(
             "Config ref {} uses source {} which is not resolvable in config.yaml — external secret sources inject env vars at startup, so reference the variable as ${{env:NAME}} instead",
             str_repr(raw),
             str_repr(source),
-        );
+        ));
         return raw.to_owned();
     } else {
         reference
@@ -66,13 +65,25 @@ fn substitute(raw: &str, inner: &str, variable: &impl Fn(&str) -> Option<String>
         return value;
     }
     if reference.starts_with("env:") {
-        warn!(
-            target: "hermes_cli.config",
+        warn_config(&format!(
             "Config ref {}: {name} is not set (check ~/.hermes/.env); keeping the literal placeholder",
             str_repr(raw),
-        );
+        ));
     }
     raw.to_owned()
+}
+
+/// Logs a `hermes_cli.config` warning, falling back to a bare `stderr` line when no tracing
+/// subscriber is installed yet (matching Python's `logging.lastResort` before `setup_logging`).
+pub(crate) fn warn_config(message: &str) {
+    let has_subscriber = tracing::dispatcher::get_default(|dispatch| {
+        !dispatch.is::<tracing::subscriber::NoSubscriber>()
+    });
+    if has_subscriber {
+        warn!(target: "hermes_cli.config", "{message}");
+    } else {
+        eprintln!("{message}");
+    }
 }
 
 /// True for a `SecretRef` source prefix matching `^[a-z][a-z0-9_-]*`.

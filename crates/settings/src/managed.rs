@@ -382,10 +382,9 @@ fn warn_discarded_model_key(key: &str, extra: &str) {
         .unwrap_or_else(PoisonError::into_inner)
         .insert(tag)
     {
-        tracing::warn!(
-            target: "hermes_cli.config",
+        crate::expand::warn_config(&format!(
             "config.yaml: unsupported model.{key}.{extra} is discarded when normalizing the model ID; move it to model.{extra} if intended",
-        );
+        ));
     }
 }
 
