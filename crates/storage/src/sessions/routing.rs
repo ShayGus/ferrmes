@@ -39,17 +39,23 @@ const ROUTE_RETIRED_SQL: &str = "(
                   AND (:ns != 'main' OR NOT EXISTS (
                           SELECT 1 FROM sessions s
                           WHERE s.id = json_extract(:entry, '$.session_id')))))";
-/// A live chat is not ended, and it is not a subagent row the chat does not own.
-/// `is_delegate_child_row` of Hermes, in the SQL form `_DELEGATE_CHILD_SQL`.
-const LIVE_SESSION_SQL: &str = "SELECT 1 FROM sessions s
-    WHERE s.id = ?1
-      AND s.ended_at IS NULL
-      AND s.end_reason IS NULL
-      AND NOT (
+/// A subagent row that no chat adopted. `is_delegate_child_row` of Hermes, in the SQL form `_DELEGATE_CHILD_SQL`.
+pub(super) const DELEGATE_CHILD_SQL: &str = "(
           (COALESCE(json_extract((CASE WHEN json_valid(s.model_config) THEN s.model_config ELSE json_object() END), '$._delegate_from'), '') <> ''
            OR COALESCE(s.created_source, '') = 'subagent')
           AND json_extract((CASE WHEN json_valid(s.model_config) THEN s.model_config ELSE json_object() END), '$._reset_from') IS NULL
           AND json_extract((CASE WHEN json_valid(s.model_config) THEN s.model_config ELSE json_object() END), '$._chat_adopted') IS NULL)";
+
+/// An accidental end, such as the end of the program, also counts as open here.
+const END_FOR_SWITCH: &str = "UPDATE sessions SET ended_at = ?, end_reason = 'session_switch'
+     WHERE id = ? AND (ended_at IS NULL OR end_reason IN
+         ('agent_close', 'ws_orphan_reap', 'superseded_by_resume', 'startup_orphan_reap'))";
+/// Gives a part of a chat to the conversation of a route.
+const TAKE_OVER: &str = "UPDATE sessions
+     SET session_key = :route, source = :source, user_id = :user, chat_id = :chat, chat_type = :chat_type,
+         thread_id = :thread, display_name = COALESCE(:name, display_name),
+         origin_json = COALESCE(:origin, origin_json), transport_profile = COALESCE(:transport, transport_profile)
+     WHERE id = :id";
 
 /// One row of `gateway_routing`. `entry_json` is the text Hermes stored, not a parsed copy.
 #[derive(Clone, Debug, PartialEq)]
@@ -184,6 +190,54 @@ impl Store {
                     .execute([old.as_str()])?;
             }
             create_channel(tx, open, profile.as_deref(), Some(old))
+        })
+    }
+
+    /// Leads a route from the chat `old` to the chat `to.id`, which goes on. `None`: the route has another chat now.
+    ///
+    /// # Errors
+    ///
+    /// If the route or its text is empty, if the chat was deleted, or if the file does not work.
+    pub fn switch_channel_session(
+        &mut self,
+        to: &ChannelOpen,
+        old: &SessionId,
+    ) -> Result<Option<OpenedChannel>, StoreError> {
+        self.write(|tx| {
+            let now = route_row(tx, &to.route_key, &to.scope)?;
+            let now = now.and_then(|entry| session_id_of(&entry.entry_json));
+            if now.as_deref() != Some(old.as_str()) {
+                return Ok(None);
+            }
+            if !upsert_route(tx, &to.route_key, &to.scope, &to.entry_json, to.updated_at)? {
+                return Err(StoreError::Retired(to.id.clone()));
+            }
+            let ended = tx
+                .prepare_cached(END_FOR_SWITCH)?
+                .execute((to.updated_at, old.as_str()))?;
+            if ended > 0 {
+                tx.prepare_cached(super::local::COUNT_RESET)?
+                    .execute([old.as_str()])?;
+            }
+            let id = to.id.as_str();
+            super::local::open_again(tx, id)?;
+            let mut parts = super::leases::earlier_parts(tx, id)?;
+            parts.push(id.to_owned());
+            for part in &parts {
+                tx.prepare_cached(TAKE_OVER)?.execute(named_params! {
+                    ":id": part,
+                    ":route": to.route_key,
+                    ":source": to.platform.as_str(),
+                    ":user": to.user_id,
+                    ":chat": to.chat_id,
+                    ":chat_type": to.chat_type,
+                    ":thread": to.thread_id,
+                    ":name": to.display_name,
+                    ":origin": to.origin_json,
+                    ":transport": to.transport_profile,
+                })?;
+            }
+            opened_from_row(tx, id, &to.entry_json, &to.scope, &to.route_key, false).map(Some)
         })
     }
 
@@ -487,11 +541,15 @@ fn route_row(
 }
 
 fn live_session(conn: &rusqlite::Connection, id: &str) -> Result<bool, StoreError> {
-    let live = conn.prepare_cached(LIVE_SESSION_SQL)?.exists([id])?;
-    Ok(live)
+    // A live chat is not ended, and it is not a subagent row the chat does not own.
+    let sql = format!(
+        "SELECT 1 FROM sessions s
+         WHERE s.id = ?1 AND s.ended_at IS NULL AND s.end_reason IS NULL AND NOT {DELEGATE_CHILD_SQL}"
+    );
+    Ok(conn.prepare_cached(&sql)?.exists([id])?)
 }
 
-fn session_exists(conn: &rusqlite::Connection, id: &str) -> Result<bool, StoreError> {
+pub(super) fn session_exists(conn: &rusqlite::Connection, id: &str) -> Result<bool, StoreError> {
     let exists = conn
         .prepare_cached("SELECT 1 FROM sessions WHERE id = ?")?
         .exists([id])?;
@@ -1538,5 +1596,45 @@ mod tests {
             .open_channel_session(&open_for("20260101_140000_aaaaaa", ROUTE, &text))
             .unwrap();
         assert_eq!(again.id.as_str(), NEXT);
+    }
+
+    /// `switch_session` of Hermes: the old chat ends, the other one goes on, and an old read changes nothing.
+    #[test]
+    fn a_switch_leads_the_route_to_a_chat_that_ended() {
+        const TARGET: &str = "20260101_110000_bbbbbb";
+        let (_folder, mut store) = home();
+        store
+            .open_channel_session(&open_for(SESSION, ROUTE, &entry(false, None)))
+            .unwrap();
+        let conn = rusqlite::Connection::open(store.path()).unwrap();
+        conn.execute(
+            "INSERT INTO sessions (id, source, session_key, started_at, ended_at, end_reason)
+             VALUES (?, 'telegram', 'older', 1, 2, 'session_reset')",
+            [TARGET],
+        )
+        .unwrap();
+        let text = entry(false, None).replace(SESSION, TARGET);
+        let to = open_for(TARGET, ROUTE, &text);
+        let other = SessionId::new("20260101_100000_cccccc").unwrap();
+        assert_eq!(store.switch_channel_session(&to, &other).unwrap(), None);
+        let old = SessionId::new(SESSION).unwrap();
+        let switched = store.switch_channel_session(&to, &old).unwrap().unwrap();
+        assert_eq!((switched.id.as_str(), switched.created), (TARGET, false));
+        let row = |id: &str| {
+            let sql = "SELECT end_reason, session_key FROM sessions WHERE id = ?";
+            let read = |row: &rusqlite::Row<'_>| {
+                Ok((row.get::<_, Option<String>>(0)?, row.get::<_, String>(1)?))
+            };
+            conn.query_row(sql, [id], read).unwrap()
+        };
+        assert_eq!(
+            row(SESSION),
+            (Some("session_switch".to_owned()), ROUTE.to_owned())
+        );
+        assert_eq!(row(TARGET), (None, ROUTE.to_owned()));
+        let again = store
+            .open_channel_session(&open_for("20260101_140000_aaaaaa", ROUTE, &text))
+            .unwrap();
+        assert_eq!(again.id.as_str(), TARGET);
     }
 }

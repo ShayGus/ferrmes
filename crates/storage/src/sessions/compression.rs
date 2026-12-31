@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use ferrmes_types::SessionId;
 use rusqlite::{
-    Transaction,
+    Connection, Transaction,
     types::{Value, ValueRef},
 };
 
@@ -16,10 +16,10 @@ use crate::{
 /// The most parent links Hermes follows in one walk.
 const CHAIN_CAP: usize = 1000;
 
-pub(crate) fn tip(tx: &Transaction<'_>, session: &SessionId) -> Result<SessionId, StoreError> {
+pub(crate) fn tip(conn: &Connection, session: &SessionId) -> Result<SessionId, StoreError> {
     let mut current = session.clone();
     let mut seen = HashSet::from([current.clone()]);
-    let mut step = tx.prepare_cached(include_str!("chain_step.sql"))?;
+    let mut step = conn.prepare_cached(include_str!("chain_step.sql"))?;
     for _ in 0..CHAIN_CAP {
         let mut rows = step.query([current.as_str()])?;
         let Some(row) = rows.next()? else { break };
@@ -97,8 +97,6 @@ pub(super) fn stamp_ancestors(tx: &Transaction<'_>, id: &SessionId) -> rusqlite:
 
 #[cfg(test)]
 mod tests {
-    use rusqlite::Connection;
-
     use super::*;
 
     /// The query runs at each write of a chat. In a file with many chats, a read of all of them takes milliseconds.

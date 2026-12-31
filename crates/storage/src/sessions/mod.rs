@@ -11,6 +11,7 @@ mod profile;
 mod read;
 pub(crate) mod routing;
 pub(crate) mod titles;
+pub(crate) mod topics;
 pub(crate) mod turns;
 
 use ferrmes_types::{Json, NewSession, Session, SessionId, SessionLineageKind, Timestamp};

@@ -72,6 +72,7 @@ pub use sessions::local::{LocalChat, NewReceipt, NextPart, TurnUsage, iso_local,
 pub use sessions::orphans::{Donor, Orphan};
 pub use sessions::routing::{ChannelOpen, OpenedChannel, RoutingEntry};
 pub use sessions::titles::{TitleError, clean_title};
+pub use sessions::topics::{Bound, Topic, TopicOwner, TopicTarget, UnlinkedChat};
 pub use sessions::turns::{LostTurn, TurnInput, TurnOutcome};
 pub use small::open_small;
 pub use store::{
