@@ -6,15 +6,15 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     mem,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, atomic::Ordering::Relaxed},
     time::{Duration, SystemTime},
 };
 
-use ferrmes_channels::{MessageEvent, MessageKind, SessionSource};
+use ferrmes_channels::{MessageEvent, MessageKind, RawMessage};
 use tokio::time::Instant;
 use tracing::warn;
 
-use super::confirm::Confirm;
+use super::{confirm::Confirm, delivery::recipient};
 use crate::gateway::session::Session;
 
 const RUN: &str = "gateway.run";
@@ -72,6 +72,8 @@ struct State {
 pub(super) struct Run(u64);
 
 struct Running {
+    /// The message that the turn answers, with what the messages that joined it change.
+    event: MessageEvent,
     since: SystemTime,
     /// `None` while the chat opens.
     session: Option<Arc<Session>>,
@@ -81,8 +83,9 @@ struct Running {
 }
 
 impl Running {
-    fn new() -> Self {
+    fn new(event: &MessageEvent) -> Self {
         Self {
+            event: event.clone(),
             since: SystemTime::now(),
             session: None,
             tool: None,
@@ -90,6 +93,15 @@ impl Running {
             is_interrupted: false,
         }
     }
+}
+
+/// How a text joins the turn that runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Way {
+    /// After the next results of tools.
+    Steer,
+    /// At once: the model stops and answers again.
+    Redirect,
 }
 
 /// What a person can read about the turn that runs.
@@ -114,13 +126,13 @@ impl Talk {
     }
 
     /// Takes the conversation for a turn. `None`: another turn has it.
-    pub(super) fn begin(&self) -> Option<Run> {
+    pub(super) fn begin(&self, event: &MessageEvent) -> Option<Run> {
         let mut state = self.state();
         if state.running.is_some() {
             return None;
         }
         state.run.0 += 1;
-        state.running = Some(Running::new());
+        state.running = Some(Running::new(event));
         Some(state.run)
     }
 
@@ -169,19 +181,55 @@ impl Talk {
                     .is_some_and(|running| running.is_interrupted)
     }
 
-    /// Ends a turn. The next message that waits gets the conversation at once, so no other turn comes between.
-    pub(super) fn end(&self, run: Run) -> Option<(Run, MessageEvent)> {
+    /// Ends a turn. The next message that waits gets the conversation at once, so no other turn comes between. A text
+    /// that the person gave to the turn too late goes before all others.
+    pub(super) fn end(&self, run: Run, unheard: Option<String>) -> Option<(Run, MessageEvent)> {
         let mut state = self.state();
         if state.run != run {
             return None;
         }
-        let Some(next) = state.waiting.pop_front() else {
+        let late = state.running.as_ref().zip(unheard);
+        let late = late.map(|(running, text)| carry_over(&running.event, text));
+        let Some(next) = late.or_else(|| state.waiting.pop_front()) else {
             state.running = None;
             return None;
         };
         state.run.0 += 1;
-        state.running = Some(Running::new());
+        state.running = Some(Running::new(&next));
         Some((state.run, next))
+    }
+
+    /// Gives a text to the turn that runs (`_fold_into_running_turn`). Returns false if the turn does not take it.
+    pub(super) fn give(&self, way: Way, text: &str, event: &MessageEvent) -> bool {
+        let mut state = self.state();
+        let Some(running) = &mut state.running else {
+            return false;
+        };
+        let is_taken = running.session.as_ref().is_some_and(|session| match way {
+            Way::Steer => session.steer(text),
+            Way::Redirect => session.redirect(text),
+        });
+        if !is_taken {
+            return false;
+        }
+        absorb(&mut running.event, event);
+        if running.event.user_id.as_deref() == Some("")
+            && let Some(app) = running.session.as_ref().and_then(|chat| chat.chat_app())
+        {
+            app.has_many_actors.store(true, Relaxed);
+        }
+        if way == Way::Redirect {
+            // The answer is now one to this message.
+            running.event.reply_anchor_override = recipient(event).reply_to;
+        }
+        true
+    }
+
+    /// The message that this turn answers now. `None`: the turn is over.
+    pub(super) fn answered(&self, run: Run) -> Option<MessageEvent> {
+        let state = self.state();
+        let running = state.running.as_ref().filter(|_| state.run == run)?;
+        Some(running.event.clone())
     }
 
     /// Stops the turn for a newer message. The turn ends soon, and the message runs after it.
@@ -300,6 +348,7 @@ fn answers_another(first: &MessageEvent, second: &MessageEvent) -> bool {
 
 /// Puts the second message into the first one.
 fn join(first: &mut MessageEvent, second: MessageEvent) {
+    absorb(first, &second);
     let has_files = !first.attachments.is_empty() || !second.attachments.is_empty();
     if !second.text.is_empty() {
         first.text = match (first.text.is_empty(), has_files) {
@@ -329,10 +378,19 @@ fn join(first: &mut MessageEvent, second: MessageEvent) {
         .resize(first.attachments.len(), None);
     first.attachments.extend(second.attachments);
     first.media_text_inlined.extend(second.media_text_inlined);
+    if first.reply_to.is_none() {
+        first.reply_to = second.reply_to;
+    }
+}
+
+/// The turn of the first message has the text of the second one too (`absorb_turn_input`).
+fn absorb(first: &mut MessageEvent, second: &MessageEvent) {
     first.allow_gateway_control &= second.allow_gateway_control;
-    let sender =
-        |id: &Option<String>, source: &SessionSource| id.clone().or_else(|| source.user_id.clone());
-    if sender(&first.user_id, &first.source) != sender(&second.user_id, &second.source) {
+    let sender = |event: &MessageEvent| {
+        let id = event.user_id.clone();
+        id.or_else(|| event.source.user_id.clone())
+    };
+    if sender(first) != sender(second) {
         // Nobody asked for all of it, so only an admin can say yes to a command of this turn.
         first.user_id = Some(String::new());
         first.user_name = Some(String::new());
@@ -341,7 +399,62 @@ fn join(first: &mut MessageEvent, second: MessageEvent) {
     if first.reply_expected != Some(true) && second.reply_expected != Some(false) {
         first.reply_expected = second.reply_expected;
     }
-    if first.reply_to.is_none() {
-        first.reply_to = second.reply_to;
+}
+
+/// The next message, from a text that came too late for the turn (`_carry_over_event`). It is never a command.
+fn carry_over(event: &MessageEvent, text: String) -> MessageEvent {
+    let mut next = MessageEvent::new(
+        event.source.clone(),
+        text,
+        MessageKind::Text,
+        RawMessage::None,
+    );
+    next.message_id = String::new();
+    next.channel_prompt.clone_from(&event.channel_prompt);
+    next.allow_gateway_control = false;
+    let actor = if event.user_id.is_some() {
+        (event.user_id.clone(), event.user_name.clone())
+    } else {
+        let source = &event.source;
+        (source.user_id.clone(), source.user_name.clone())
+    };
+    (next.user_id, next.user_name) = actor;
+    next
+}
+
+#[cfg(test)]
+mod tests {
+    use ferrmes_channels::{Platform, SessionSource};
+
+    use super::*;
+
+    fn from(user: &str) -> MessageEvent {
+        let mut source = SessionSource::new(Platform::Telegram, "-5");
+        source.user_id = Some(user.to_owned());
+        source.user_name = Some(format!("name of {user}"));
+        let mut event = MessageEvent::new(source, "text", MessageKind::Text, RawMessage::None);
+        event.user_id = Some(user.to_owned());
+        event
+    }
+
+    /// `absorb_turn_input` in `gateway/platforms/event.py` of Hermes: a turn with the texts of two people has no person
+    /// who can say yes for it, and an answer that one message needs is needed.
+    #[test]
+    fn a_turn_with_two_people_has_no_single_actor() {
+        let mut turn = from("1");
+        turn.reply_expected = Some(false);
+        absorb(&mut turn, &from("1"));
+        assert_eq!(turn.user_id.as_deref(), Some("1"));
+        assert_eq!(turn.reply_expected, None);
+        let mut second = from("2");
+        second.reply_expected = Some(true);
+        absorb(&mut turn, &second);
+        assert_eq!(turn.user_id.as_deref(), Some(""));
+        assert_eq!(turn.user_name.as_deref(), Some(""));
+        assert_eq!(turn.reply_expected, Some(true));
+        let next = carry_over(&turn, "late".to_owned());
+        assert_eq!(next.user_id.as_deref(), Some(""));
+        assert!(!next.allow_gateway_control);
+        assert_eq!(next.message_id, "");
     }
 }

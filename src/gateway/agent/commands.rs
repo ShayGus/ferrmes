@@ -6,7 +6,10 @@ use std::{
     ffi::{OsStr, OsString},
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
 };
 
 use ferrmes_terminal_tool::{CommandRules, EnvMap, Host, SudoUser};
@@ -30,11 +33,16 @@ const OWN_VARIABLES: [(&str, &str); 5] = [
 /// The gateway of Hermes adds these to its `PATH` in this order.
 const SYSTEM_FOLDERS: [&str; 4] = ["/bin", "/sbin", "/usr/bin", "/usr/sbin"];
 
+const ACTOR_ID: &str = "HERMES_SESSION_ACTOR_ID";
+const ACTOR_NAME: &str = "HERMES_SESSION_ACTOR_NAME";
+
 /// What the commands of one turn need to know about it.
 pub(super) struct OfTurn {
     /// The settings at the start of the chat.
     pub(super) settings: Yaml,
     pub(super) variables: BTreeMap<String, Option<String>>,
+    /// The text of a second person joined the turn, so its commands get no actor.
+    pub(super) has_many_actors: Arc<AtomicBool>,
     /// The folder of the chat before each `cd`.
     pub(super) folder: Option<PathBuf>,
     pub(super) rules: Arc<dyn CommandRules>,
@@ -98,6 +106,12 @@ impl Turns {
         if let Some(turn) = self.of(call) {
             host.config_of_start = turn.settings.clone();
             host.session_env.clone_from(&turn.variables);
+            if turn.has_many_actors.load(Relaxed) {
+                for name in [ACTOR_ID, ACTOR_NAME] {
+                    host.session_env
+                        .insert(name.to_owned(), Some(String::new()));
+                }
+            }
             host.rules = Some(Arc::clone(&turn.rules));
             host.sudo_user = turn.sudo_user.clone();
         }
@@ -398,13 +412,16 @@ pub(super) fn of_chat(chat: &str, part: &str, asker: &Asker) -> BTreeMap<String,
         ("HERMES_SESSION_CHAT_NAME", of_app(|app| &app.chat_name)),
         ("HERMES_SESSION_MESSAGE_ID", of_app(|app| &app.message_id)),
         ("HERMES_SESSION_USER_NAME", of_app(|app| &app.user_name)),
-        ("HERMES_SESSION_ACTOR_NAME", of_app(|app| &app.user_name)),
+        (ACTOR_NAME, of_app(|app| &app.actor_name)),
         (
             "HERMES_SESSION_THREAD_ID",
             of_app(|app| app.thread_id.as_deref().unwrap_or_default()),
         ),
-        ("HERMES_SESSION_USER_ID", &asker.person),
-        ("HERMES_SESSION_ACTOR_ID", &asker.person),
+        (
+            "HERMES_SESSION_USER_ID",
+            app.map_or(&asker.person, |app| &app.user_id),
+        ),
+        (ACTOR_ID, &asker.person),
     ];
     let empty = [
         "HERMES_CRON_SESSION",

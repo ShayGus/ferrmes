@@ -14,6 +14,7 @@ mod live;
 mod message;
 mod model;
 mod mute;
+mod origin;
 mod pairing;
 mod pause;
 mod port;

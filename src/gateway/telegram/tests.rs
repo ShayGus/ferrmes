@@ -24,6 +24,7 @@ use super::{
     bot_loops::{BotLoopGuard, BotLoopSettings, Chain, Count, TurnEnd},
     config::{HomeChannel, StartGate, TelegramProfile},
     live::LiveProfile,
+    origin::with_origin,
     pairing::{PairingStore, TEST_CLOCK},
     session_context::SessionContext,
     strangers::Entry,
@@ -459,6 +460,22 @@ fn the_model_reads_the_same_text_about_the_chat_as_on_hermes() {
             hides_ids: case["hides_ids"] == true,
         };
         context.prompt().into()
+    });
+}
+
+#[test]
+fn a_text_that_joins_a_turn_says_where_it_is_from_as_on_hermes() {
+    compare("origins", |case| {
+        let profile = profile_with(&Value::Null, case["group"] != false, false);
+        let text = case["text"].as_str().unwrap();
+        let raw = RawMessage::None;
+        let mut event = MessageEvent::new(source(&case["source"]), text, MessageKind::Text, raw);
+        case["message_id"]
+            .as_str()
+            .unwrap_or_default()
+            .clone_into(&mut event.message_id);
+        event.source.message_id = case["source"]["message_id"].as_str().map(str::to_owned);
+        with_origin(text, &event, &profile, case["hides_ids"] == true).into()
     });
 }
 

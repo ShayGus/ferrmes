@@ -13,6 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod guide;
 mod rules;
 mod shown;
 

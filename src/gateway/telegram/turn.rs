@@ -239,18 +239,24 @@ impl Turns {
         while let Some((run, event)) = next {
             // A new connection takes the place of the one that the message came from.
             channel = self.bot.channel().unwrap_or(channel);
-            self.answer(&channel, run, &event).await;
+            let unheard = self.answer(&channel, run, &event).await;
             if self.gateway.drain.is_cancelled() {
                 if self.talk.is_current(run) {
                     self.talk.stop();
                 }
                 return;
             }
-            next = self.talk.end(run);
+            next = self.talk.end(run, unheard);
         }
     }
 
-    async fn answer(&self, channel: &Arc<TelegramChannel>, run: Run, event: &MessageEvent) {
+    /// Returns what the person said to the turn too late.
+    async fn answer(
+        &self,
+        channel: &Arc<TelegramChannel>,
+        run: Run,
+        event: &MessageEvent,
+    ) -> Option<String> {
         let to = recipient(event);
         let shows_typing = self.bot.live.profile().typing_indicator;
         let typing = Typing::start(Arc::clone(channel), to.clone(), shows_typing);
@@ -263,18 +269,19 @@ impl Turns {
             event,
             typing: &typing,
         };
-        let outcome = match turn.work().await {
-            Ok(outcome) => outcome,
+        let (outcome, unheard) = match turn.work().await {
+            Ok(done) => done,
             Err(problem) => {
                 error!(target: BASE, "[Telegram] Error handling message: {problem}");
                 if self.talk.is_current(run) {
                     self.tell_of_error(channel, &to).await;
                 }
-                ProcessingOutcome::Failure
+                (ProcessingOutcome::Failure, None)
             }
         };
         typing.stop().await;
         channel.on_processing_complete(event, outcome, None).await;
+        unheard
     }
 
     async fn tell_of_error(&self, channel: &TelegramChannel, to: &Recipient) {
@@ -307,7 +314,7 @@ struct Growing {
 }
 
 impl OneTurn<'_> {
-    async fn work(&self) -> Result<ProcessingOutcome, TurnError> {
+    async fn work(&self) -> Result<(ProcessingOutcome, Option<String>), TurnError> {
         let gateway = &self.all.gateway;
         let began = Instant::now();
         let look = {
@@ -321,16 +328,16 @@ impl OneTurn<'_> {
         let place = &self.all.place;
         let chat = chats::open(gateway, &look.now, place, source, once.as_deref()).await?;
         if !self.all.talk.has_opened(self.run, &chat.session) {
-            return Ok(ProcessingOutcome::Cancelled);
+            return Ok((ProcessingOutcome::Cancelled, None));
         }
-        self.add_channel_prompt(&chat.session);
+        self.complete_chat_app(&chat.session);
         if chat.is_empty {
             self.offer_a_home(&look).await;
         }
         let growing = self.grow(&look);
         let session = &chat.session;
         let traces = Traces::default();
-        let end = self
+        let mut end = self
             .run_in(session, &look, growing.as_ref(), &traces)
             .await?;
         drop(floor);
@@ -345,7 +352,7 @@ impl OneTurn<'_> {
             self.remove(&traces).await;
         }
         self.settle(&look, session, &end).await;
-        Ok(outcome)
+        Ok((outcome, end.unheard.take()))
     }
 
     /// Deletes the messages that told of the work.
@@ -372,15 +379,21 @@ impl OneTurn<'_> {
         move || talk.is_current(run)
     }
 
-    fn add_channel_prompt(&self, session: &Session) {
+    /// Adds what the chat has from this message: its text for the channel, and who wrote it.
+    fn complete_chat_app(&self, session: &Session) {
+        let Some(app) = session.chat_app() else {
+            return;
+        };
+        let mut app = (*app).clone();
         let prompt = self.event.channel_prompt.as_deref();
-        if let Some(prompt) = prompt.filter(|prompt| !prompt.trim().is_empty())
-            && let Some(app) = session.chat_app()
-        {
-            let mut app = (*app).clone();
+        if let Some(prompt) = prompt.filter(|prompt| !prompt.trim().is_empty()) {
             app.context = format!("{}\n\n{prompt}", app.context);
-            session.set_chat_app(app);
         }
+        if let Some(id) = &self.event.user_id {
+            app.actor_id.clone_from(id);
+            app.actor_name = self.event.user_name.clone().unwrap_or_default();
+        }
+        session.set_chat_app(app);
     }
 
     /// Says once in a new chat that a home channel is missing. A person who cannot set one does not read it.
@@ -672,10 +685,10 @@ impl OneTurn<'_> {
 
     /// Whether an answer of only a marker for silence sends nothing. In a shared chat it does so too when nobody wants
     /// warnings, because the answer would be one.
-    fn may_be_silent(&self, look: &Look) -> bool {
-        let source = &self.event.source;
+    fn may_be_silent(look: &Look, event: &MessageEvent) -> bool {
+        let source = &event.source;
         let room = Room::of(&look.now.choices.settings, source);
-        if self.event.reply_expected == Some(false) {
+        if event.reply_expected == Some(false) {
             return true;
         }
         room.may_be_silent.unwrap_or_else(|| {
@@ -698,6 +711,10 @@ impl OneTurn<'_> {
             info!(target: BASE, "[Telegram] Suppressing stale response for interrupted session {route}");
             return ProcessingOutcome::Cancelled;
         }
+        // A message that joined the turn can have moved the place of the answer.
+        let answered = talk.answered(self.run);
+        let answered = answered.as_ref().unwrap_or(self.event);
+        let to = &recipient(answered);
         let agent = &self.all.gateway.agent;
         let hider = Hider {
             redactor: agent.redactor(),
@@ -706,7 +723,7 @@ impl OneTurn<'_> {
         };
         let reader = Reader {
             is_bot: self.is_for_bot(),
-            may_be_silent: self.may_be_silent(look),
+            may_be_silent: Self::may_be_silent(look, answered),
             shows_reasoning: look.display.is_on("show_reasoning", false),
         };
         let place = &self.event.source.chat_id;
@@ -721,7 +738,7 @@ impl OneTurn<'_> {
         if let Some(shown) = shown.filter(|_| is_model_text) {
             let check = reconcile::Check {
                 channel,
-                to: self.to,
+                to,
                 route,
                 is_current: &self.is_current(),
                 took_parts: shown.took_parts,
@@ -749,7 +766,7 @@ impl OneTurn<'_> {
         let has_footer = !end.is_failed && !reply.text.is_empty() && !self.is_for_bot();
         let delivery = Delivery {
             channel,
-            to: self.to.clone(),
+            to: to.clone(),
             policy: &look.policy,
             known_files: &talk.known_files,
             shows_warnings: look.display.shows_warnings(),

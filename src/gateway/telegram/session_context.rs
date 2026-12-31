@@ -31,13 +31,7 @@ impl SessionContext<'_> {
         let source = self.source;
         let set = |text: &Option<String>| text.clone().filter(|text| !text.is_empty());
         let (name, chat_name) = (set(&source.user_name), set(&source.chat_name));
-        let user = set(&source.user_id).map(|id| {
-            if self.hides_ids {
-                format!("user_{}", short_hash(&id))
-            } else {
-                id
-            }
-        });
+        let user = set(&source.user_id).map(|id| if self.hides_ids { user_hash(&id) } else { id });
         let chat = chat_name.unwrap_or_else(|| self.chat(&source.chat_id));
         let mut place = match source.chat_kind {
             ChatKind::Direct => {
@@ -121,12 +115,10 @@ impl SessionContext<'_> {
 
     /// The id of a chat, or its hash. The name of the platform before it stays.
     fn chat(&self, id: &str) -> String {
-        match id.split_once(':') {
-            _ if !self.hides_ids => id.to_owned(),
-            Some((platform, rest)) if !platform.is_empty() => {
-                format!("{platform}:{}", short_hash(rest))
-            }
-            _ => short_hash(id),
+        if self.hides_ids {
+            chat_hash(id)
+        } else {
+            id.to_owned()
         }
     }
 }
@@ -137,8 +129,21 @@ fn write_to(text: &mut String, more: std::fmt::Arguments<'_>) {
     }
 }
 
-fn short_hash(id: &str) -> String {
+pub(super) fn short_hash(id: &str) -> String {
     hex(&Sha256::digest(id)[..6])
+}
+
+pub(super) fn user_hash(id: &str) -> String {
+    format!("user_{}", short_hash(id))
+}
+
+pub(super) fn chat_hash(id: &str) -> String {
+    match id.split_once(':') {
+        Some((platform, rest)) if !platform.is_empty() => {
+            format!("{platform}:{}", short_hash(rest))
+        }
+        _ => short_hash(id),
+    }
 }
 
 fn cut(text: String, max: usize) -> String {

@@ -209,7 +209,7 @@ impl Session {
                     route: self.route(),
                     person: chat_app
                         .as_ref()
-                        .map_or_else(|| self.about.owner.clone(), |chat| chat.user_id.clone()),
+                        .map_or_else(|| self.about.owner.clone(), |chat| chat.actor_id.clone()),
                     profile: self.about.gateway.profile_name.clone(),
                     is_finite: options.is_finite == Some(true),
                     is_from_hermes: options.is_from_hermes,

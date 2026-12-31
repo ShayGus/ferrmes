@@ -72,11 +72,14 @@ use super::{
 
 mod chat_app;
 mod commands;
+mod guide;
 mod limit;
 mod lost;
 mod questions;
 mod row;
 mod tools;
+
+use guide::Guide;
 
 pub(super) use chat_app::{ChatApp, EndOfTurn};
 pub(super) use commands::YoloChange;
@@ -263,6 +266,8 @@ struct Ended {
     usage: TokenUsage,
     /// The disk is full, so the file does not have the end of the turn yet.
     storage_warning: Option<String>,
+    /// What the person said to the turn after its last request.
+    unheard: Option<String>,
 }
 
 /// What the file has of a turn.
@@ -355,6 +360,7 @@ struct Running {
     began: Instant,
     /// When the model sent something, or was asked.
     heard: tokio::time::Instant,
+    guide: Guide,
 }
 
 impl Refused {
@@ -1032,6 +1038,7 @@ impl Session {
             stop_notice: None,
             began: Instant::now(),
             heard: tokio::time::Instant::now(),
+            guide: Guide::default(),
         });
         self.turns_changed.notify_one();
         self.publish_queue(&mut state, Some(place));
@@ -1187,9 +1194,12 @@ impl Session {
     ) -> Stop {
         let mut now = Step::Ask;
         loop {
-            if matches!(now, Step::Ask | Step::AskForTheWholeAnswer) {
+            let is_request = matches!(now, Step::Ask | Step::AskForTheWholeAnswer);
+            if is_request {
+                self.take_guide().await;
                 self.hide_new_keys().await;
             }
+            self.set_stage(now);
             let next = if now == Step::RunTools {
                 self.run_tools(tools, llm, route, cancel).await
             } else {
@@ -1199,9 +1209,22 @@ impl Session {
                         log_the_interrupt();
                         return self.interrupted();
                     }
+                    () = self.is_corrected(), if is_request => ControlFlow::Continue(Step::Ask),
                     next = self.step(now, llm, route) => next,
                 }
             };
+            // A correction and the end of the answer can come together. Then the answer is old.
+            if is_request && self.has_correction() {
+                self.show_notices();
+                if !self.restart_request(route.attempts.get()) {
+                    return self.interrupted();
+                }
+                now = Step::Ask;
+                continue;
+            }
+            if is_request {
+                self.has_answer();
+            }
             self.show_notices();
             now = match next {
                 ControlFlow::Continue(step) => step,
@@ -2316,8 +2339,9 @@ impl Session {
         joined: bool,
     ) -> Option<usize> {
         let mut state = self.state();
-        let running = state.running.as_ref()?;
+        let running = state.running.as_mut()?;
         let (place, began) = (running.admission, running.began);
+        let unheard = running.guide.rest();
         if let Some(revision) = revision {
             state.revision = revision.into();
         }
@@ -2342,6 +2366,7 @@ impl Session {
             history,
             usage: state.usage.tokens(),
             storage_warning,
+            unheard,
             saved,
             end,
         };

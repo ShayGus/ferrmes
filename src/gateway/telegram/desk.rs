@@ -32,11 +32,12 @@ use super::{
     display::Display,
     live::Moment,
     mute::Mutes,
+    origin::with_origin,
     pause::Paused,
     registry::{self, Command, Found, Line},
     runner::Bot,
     strangers::Entry,
-    talk::{Doing, Talk, Talks},
+    talk::{Doing, Talk, Talks, Way},
     turn::Turns,
 };
 use crate::gateway::Gateway;
@@ -500,7 +501,7 @@ impl<'v> Visit<'v> {
         if let Some(refusal) = desk.busy_refusal(self.gateway, &self.now, &self.place) {
             return self.say_as_turn(refusal);
         }
-        let Some(run) = self.talk.begin() else {
+        let Some(run) = self.talk.begin(&self.event) else {
             // A turn of a message that waited began in this moment.
             self.talk.wait(&self.place.route, self.event);
             return;
@@ -618,6 +619,18 @@ impl<'v> Visit<'v> {
                     return self.say(format!("Usage: /{name} <prompt>"));
                 }
                 let is_starting = self.talk.doing().is_some_and(|doing| doing.is_starting);
+                if command == Command::Steer && !has_files && !is_starting {
+                    let text = self.with_origin(&payload);
+                    if self.talk.give(Way::Steer, &text, &self.event) {
+                        let (start, rest) = payload
+                            .char_indices()
+                            .nth(60)
+                            .map_or((&*payload, ""), |(end, _)| (&payload[..end], "..."));
+                        return self.say(format!(
+                            "⏩ Steer queued into current run — arrives after the next tool call: '{start}{rest}'"
+                        ));
+                    }
+                }
                 let mut turn = self.event.clone();
                 turn.text = payload;
                 turn.kind = kind_of(&turn);
@@ -844,14 +857,53 @@ impl<'v> Visit<'v> {
             debug!(target: INBOUND, "Telegram follow-up arrived just after run start for {route} — queueing without interrupt");
             return self.talk.join_waiting(self.event);
         }
-        if self.shows_acks() && self.talk.may_notice() {
-            self.notice(self.ack(mode, &doing));
+        let done = self.join_the_turn(mode);
+        if done != Joined::Steered || self.shows_steer_acks() {
+            if self.shows_acks() && self.talk.may_notice() {
+                self.notice(self.ack(done, &doing));
+            }
+        }
+        if matches!(done, Joined::Steered | Joined::Redirected) {
+            return;
         }
         let talk = Arc::clone(&self.talk);
         talk.wait(&route, self.event);
-        if mode == BusyMode::Interrupt {
+        if done == Joined::Interrupts {
             talk.interrupt();
         }
+    }
+
+    /// Gives a plain text to the turn that runs, if the settings want it (`_resolve_busy_steer_or_redirect`).
+    fn join_the_turn(&self, mode: BusyMode) -> Joined {
+        let (way, taken, else_) = match mode {
+            BusyMode::Queue => return Joined::Queued,
+            BusyMode::Steer => (Way::Steer, Joined::Steered, Joined::Queued),
+            BusyMode::Interrupt => (Way::Redirect, Joined::Redirected, Joined::Interrupts),
+        };
+        let text = super::strip(&self.event.text);
+        let is_plain = self.event.kind == MessageKind::Text && self.event.attachments.is_empty();
+        if is_plain && !text.is_empty() && self.talk.give(way, &self.with_origin(text), &self.event)
+        {
+            taken
+        } else {
+            else_
+        }
+    }
+
+    fn with_origin(&self, text: &str) -> String {
+        let hides_ids = self.now.choices.hides_ids;
+        with_origin(text, &self.event, &self.now.profile, hides_ids)
+    }
+
+    fn shows_steer_acks(&self) -> bool {
+        let set = self.now.variable("HERMES_GATEWAY_BUSY_STEER_ACK_ENABLED");
+        set.map_or_else(
+            || {
+                let display = Display::new(self.now.choices.settings.clone());
+                display.is_on("busy_steer_ack_enabled", true)
+            },
+            |set| ["1", "true", "yes", "on"].contains(&&*set.trim().to_lowercase()),
+        )
     }
 
     /// Another bot gets no notice, because it would answer it.
@@ -887,7 +939,7 @@ impl<'v> Visit<'v> {
         set.unwrap_or("true").eq_ignore_ascii_case("true")
     }
 
-    fn ack(&self, mode: BusyMode, doing: &Doing) -> String {
+    fn ack(&self, done: Joined, doing: &Doing) -> String {
         let display = Display::new(self.now.choices.settings.clone());
         let mut detail = Vec::new();
         if display.is_on("busy_ack_detail", false) {
@@ -902,14 +954,31 @@ impl<'v> Visit<'v> {
         } else {
             format!(" ({})", detail.join(", "))
         };
-        if mode == BusyMode::Interrupt {
-            format!("⚡ Interrupting current task{detail}. I'll respond to your message shortly.")
-        } else {
-            format!(
+        match done {
+            Joined::Interrupts => format!(
+                "⚡ Interrupting current task{detail}. I'll respond to your message shortly."
+            ),
+            Joined::Queued => format!(
                 "⏳ Queued for the next turn{detail}. I'll respond once the current task finishes."
-            )
+            ),
+            Joined::Steered => format!(
+                "⏩ Steered into current run{detail}. Your message arrives after the next tool call."
+            ),
+            Joined::Redirected => {
+                format!("↪ Redirected current run{detail}. I'll adjust using your correction.")
+            }
         }
     }
+}
+
+/// What a message does to the turn that runs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Joined {
+    Steered,
+    Redirected,
+    /// It stops the turn and runs after it.
+    Interrupts,
+    Queued,
 }
 
 /// Without its command word, a message is again what its files make it.

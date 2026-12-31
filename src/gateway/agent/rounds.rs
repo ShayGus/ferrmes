@@ -118,6 +118,8 @@ impl ChatAgent {
             scan_for_threats(text, ThreatScope::Context)
         }));
         context.folder_rules = folder_rules;
+        let app = turn.asker.chat_app.as_ref();
+        let has_many_actors = app.map(|app| Arc::clone(&app.has_many_actors));
         let of_chat = commands::of_chat(self.chat.as_str(), turn.part.as_str(), &turn.asker);
         let gate = permissions::gate(
             Arc::clone(&self.agent.approvals),
@@ -132,6 +134,7 @@ impl ChatAgent {
             OfTurn {
                 settings: self.settings.clone(),
                 variables: of_chat,
+                has_many_actors: has_many_actors.unwrap_or_default(),
                 folder: self.cwd.clone(),
                 rules: Arc::new(Rules(Arc::clone(&gate))),
                 sudo_user: turn.sudo_user,

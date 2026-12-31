@@ -9,6 +9,7 @@ Each part of the file is a list of cases, and each case gets `expected`:
   loops      messages of bots at given seconds -> what the guard says
   keys       a sender and a chat -> the session key and the text with the name of the sender
   prompts    a chat -> the "Current Session Context" text
+  origins    a message during a turn -> the text that joins the turn
   stores     calls of the pairing store -> their answers and the files
 Each case runs in a process of its own with a temporary home. The script opens no connection: the bot only notes what
 it would send. A random code becomes CODE. A file whose text starts with `hex:` holds those bytes. A message with
@@ -247,6 +248,16 @@ def prompts(home, case):
                        for name, chat, title in case.get("home_channels", [])},
         shared_multi_user_session=case.get("shared", False))
     return build_session_context_prompt(context, redact_pii=case.get("hides_ids", False))
+
+
+def origins(home, case):
+    (home / "config.yaml").write_text(f"privacy:\n  redact_pii: {str(case.get('hides_ids', False)).lower()}\n")
+    gateway.run._hermes_home = home
+    runner = object.__new__(gateway.run.GatewayRunner)
+    runner.config = SimpleNamespace(group_sessions_per_user=case.get("group", True), thread_sessions_per_user=False,
+                                    multiplex_profiles=False)
+    event = MessageEvent(text=case["text"], source=sender(case["source"]), message_id=case.get("message_id"))
+    return runner._steer_text_with_origin(event.text, event)
 
 
 def stores(home, case):

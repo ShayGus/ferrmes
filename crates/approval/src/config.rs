@@ -3,7 +3,10 @@
 //! Ported from Hermes Agent v1.0.8 `approval/context.py` (MIT, see `test-kit/HERMES-LICENSE`).
 
 use std::path::Path;
-use std::sync::{Arc, LazyLock};
+use std::sync::{
+    Arc, LazyLock,
+    atomic::{AtomicBool, Ordering::Relaxed},
+};
 
 use ferrmes_redact::python::is_space;
 use ferrmes_tools::{Interrupt, approval::HumanWaitClock};
@@ -513,6 +516,9 @@ pub struct ApprovalContext {
     pub machine_id: Option<String>,
     pub actor_id: String,
     pub actor_name: String,
+    /// A text of a second person joined the turn, so nobody asked for all of it (`get_session_env` in
+    /// `gateway/session_context.py`).
+    pub has_many_actors: Arc<AtomicBool>,
     pub chat_type: String,
     pub api_turn_without_approver: bool,
     /// `hermes_home_key()` when the turn runs in another profile than the one that Hermes started with
@@ -544,6 +550,7 @@ impl Default for ApprovalContext {
             machine_id: None,
             actor_id: String::new(),
             actor_name: String::new(),
+            has_many_actors: Arc::default(),
             chat_type: String::new(),
             api_turn_without_approver: false,
             profile_routed_home: None,
@@ -557,6 +564,14 @@ impl Default for ApprovalContext {
 }
 
 impl ApprovalContext {
+    /// The id and the name of the person who asks now.
+    pub(crate) fn requester(&self) -> (String, String) {
+        if self.has_many_actors.load(Relaxed) {
+            return Default::default();
+        }
+        (self.actor_id.clone(), self.actor_name.clone())
+    }
+
     #[must_use]
     pub fn interactive_cli(session_key: impl Into<String>) -> Self {
         Self {

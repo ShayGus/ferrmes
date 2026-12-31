@@ -421,6 +421,106 @@ async fn a_message_during_a_turn_waits_in_the_queue_mode() {
     assert_eq!(model.requests().len(), 2);
 }
 
+/// The first seconds of a turn have a rule of their own for a second message.
+async fn start_without_grace(model: &Model, api: &BotApi, more: &str) -> Gateway {
+    let variables = format!(
+        "TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER}\nHERMES_TELEGRAM_FOLLOWUP_GRACE_SECONDS=0\n"
+    );
+    let gateway = start_with(model, api, &variables, more).await;
+    gateway.wait_for_the_log("✓ telegram connected").await;
+    gateway
+}
+
+/// Without a setting, a message during an answer changes the turn: the model stops and answers again. The answer is one
+/// to the new message (`_redirect_active_turn` in `gateway/run_busy.py`).
+#[tokio::test]
+async fn a_message_during_an_answer_corrects_the_turn() {
+    let model = Model::start([Reply::Stuck("Wrong"), Reply::Text(&["Right"])]).await;
+    let api = BotApi::start().await;
+    let _gateway = start_without_grace(&model, &api, "").await;
+    api.write(OWNER, "Look at one");
+    requests(&model, 1).await;
+    api.write(OWNER, "No, at two");
+    let notice = api.says("Redirected current run").await;
+    let answer = api.says("Right").await;
+    let correction = notice["reply_parameters"].clone();
+    assert!(!correction.is_null());
+    assert_eq!(answer["reply_parameters"], correction);
+    assert_eq!(model.requests().len(), 2);
+    let chat = model.last_chat();
+    let (who, last) = chat.last().unwrap();
+    assert_eq!(who, "user");
+    assert!(last.contains("\"chat_id\": \"42\""), "{last}");
+    assert!(last.ends_with("\n\nNo, at two"), "{last}");
+    assert!(!api.texts().iter().any(|text| text.contains("Wrong")));
+}
+
+/// In the steer mode a message waits for the next result of a tool, and so does the text of `/steer`.
+#[tokio::test]
+async fn a_message_during_a_tool_goes_with_its_result() {
+    let folder = tempfile::tempdir().unwrap();
+    let command = "touch began; until [ -e go ]; do sleep 0.05; done";
+    let model = Model::start([
+        Reply::Calls {
+            text: String::new(),
+            calls: vec![(
+                "terminal".to_owned(),
+                json!({"command": command}).to_string(),
+            )],
+        },
+        Reply::Text(&["All seen"]),
+    ])
+    .await;
+    let api = BotApi::start().await;
+    let more = format!(
+        "approvals:\n  mode: manual\ndisplay:\n  busy_input_mode: steer\nterminal:\n  cwd: {}\n",
+        folder.path().display()
+    );
+    let _gateway = start_without_grace(&model, &api, &more).await;
+    api.write(OWNER, "Work");
+    let began = folder.path().join("began");
+    soon(async {
+        while !began.exists() {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
+    api.write(OWNER, "Look at two");
+    api.says("Steered into current run").await;
+    api.write(OWNER, "/steer And at three");
+    api.says("Steer queued into current run — arrives after the next tool call: 'And at three'")
+        .await;
+    std::fs::write(folder.path().join("go"), "").unwrap();
+    api.says("All seen").await;
+    assert_eq!(model.requests().len(), 2);
+    let chat = model.last_chat();
+    let last = &chat.last().unwrap().1;
+    let (two, three) = (last.find("Look at two"), last.find("And at three"));
+    assert!(two.is_some() && two < three, "{chat:?}");
+}
+
+/// A text that comes after the last tool gets its own turn, and none of it is a command (`_carry_over_event`).
+#[tokio::test]
+async fn a_steer_that_comes_too_late_is_the_next_message() {
+    let model = Model::start([
+        Reply::Held(vec!["First answer".to_owned()]),
+        Reply::Text(&["Second answer"]),
+    ])
+    .await;
+    let api = BotApi::start().await;
+    let _gateway = start_without_grace(&model, &api, "").await;
+    api.write(OWNER, "Question");
+    requests(&model, 1).await;
+    api.write(OWNER, "/steer /help me");
+    api.says("Steer queued into current run").await;
+    model.go_on();
+    api.says("First answer").await;
+    api.says("Second answer").await;
+    let chat = model.last_chat();
+    assert_eq!(chat.len(), 3);
+    assert!(chat[2].1.ends_with("\n\n/help me"), "{chat:?}");
+}
+
 /// `/new` during a turn ends the turn and drops its answer.
 #[tokio::test]
 async fn new_ends_a_turn_that_goes_on() {

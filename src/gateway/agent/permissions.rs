@@ -83,10 +83,12 @@ pub(super) fn gate(
         None => Arc::new(move || self::config(&of_config)),
     };
     let env = detection(home, &asker.profile);
-    let (platform, chat_type, actor_name) = asker.chat_app.as_deref().map_or_else(
-        || (PLATFORM_OF_CHATS, "dm", String::new()),
-        |chat| (&*chat.platform, &*chat.chat_type, chat.user_name.clone()),
-    );
+    let app = asker.chat_app.as_deref();
+    let (platform, chat_type) = app.map_or((PLATFORM_OF_CHATS, "dm"), |chat| {
+        (&*chat.platform, &*chat.chat_type)
+    });
+    let actor_name = app.map(|chat| chat.actor_name.clone());
+    let has_many_actors = app.map(|chat| Arc::clone(&chat.has_many_actors));
     Arc::new(ToolGate::new(ToolGateParts {
         state,
         config,
@@ -95,7 +97,8 @@ pub(super) fn gate(
             hermes_launched_single_query: asker.is_from_hermes,
             unattended_turn_yolo: asker.is_unattended,
             actor_id: asker.person,
-            actor_name,
+            actor_name: actor_name.unwrap_or_default(),
+            has_many_actors: has_many_actors.unwrap_or_default(),
             chat_type: chat_type.to_owned(),
             interrupt,
             ..ApprovalContext::gateway(asker.route, platform)

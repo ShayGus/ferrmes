@@ -1,6 +1,6 @@
 //! What a chat of a chat app knows about its last message. A chat of this computer has none of it.
 
-use std::sync::{Arc, PoisonError};
+use std::sync::{Arc, PoisonError, atomic::AtomicBool};
 
 use ferrmes_types::{JsonObject, Route as SavedRoute};
 
@@ -21,6 +21,11 @@ pub(in crate::gateway) struct ChatApp {
     pub(in crate::gateway) thread_id: Option<String>,
     pub(in crate::gateway) user_id: String,
     pub(in crate::gateway) user_name: String,
+    /// Who wrote the message. In a group that shares its chat, `user_id` is empty.
+    pub(in crate::gateway) actor_id: String,
+    pub(in crate::gateway) actor_name: String,
+    /// The text of a second person joined the turn.
+    pub(in crate::gateway) has_many_actors: Arc<AtomicBool>,
     pub(in crate::gateway) message_id: String,
     /// The whole origin, as `state.db` has it.
     pub(in crate::gateway) origin: JsonObject,
@@ -120,6 +125,8 @@ pub(in crate::gateway) struct EndOfTurn {
     pub(in crate::gateway) can_retry: bool,
     /// When the limit of the model server ends, in seconds from 1970.
     pub(in crate::gateway) resets_at: Option<f64>,
+    /// What the person said to the turn after its last request. It is the next message.
+    pub(in crate::gateway) unheard: Option<String>,
 }
 
 impl Session {
@@ -154,6 +161,7 @@ impl Session {
             context_length: route.and_then(|route| route.context_length),
             can_retry: end.can_retry,
             resets_at: end.resets_at,
+            unheard: ended.unheard.clone(),
         })
     }
 }
