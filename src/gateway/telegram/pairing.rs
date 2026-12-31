@@ -300,7 +300,7 @@ impl PairingStore {
             }
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
-            let json = Json::parse_bytes(without_mark(&bytes)).map_err(io::Error::other)?;
+            let json = Json::parse_bytes(&bytes).map_err(io::Error::other)?;
             Ok(Some((
                 version,
                 Arc::new(json.to_object().unwrap_or_default()),
@@ -803,13 +803,8 @@ fn load_strict(path: &Path) -> Option<JsonObject> {
     }
 }
 
-/// Some editors put a mark before UTF-8 text.
-fn without_mark(bytes: &[u8]) -> &[u8] {
-    bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes)
-}
-
 fn parse(bytes: &[u8]) -> Option<JsonObject> {
-    Json::parse_bytes(without_mark(bytes)).ok()?.to_object()
+    Json::parse_bytes(bytes).ok()?.to_object()
 }
 
 /// In a container, `docker exec` writes the file as root, and the gateway of another account cannot read it.
