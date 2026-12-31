@@ -45,6 +45,7 @@ use inbox::Inbox;
 use outbound::{Outbound, files::Media};
 use runtime::{Link, Running};
 
+pub use outbound::wav_frames;
 pub use route::TelegramRoute;
 pub use settings::TelegramSettings;
 pub use topics::{TelegramTarget, TopicAbilities};

@@ -341,8 +341,12 @@ impl<'a> Run<'a> {
         if !wants_stream {
             self.write_down("request for the whole answer".to_owned());
             let mut new = None;
-            let on_text = |text: &str| new = Some(text.to_owned());
-            let answered = self.llm.whole_answer(&route, body, on_text).await;
+            let on_part = |part: Part<'_>| {
+                if let Part::Text(text) = part {
+                    new = Some(text.to_owned());
+                }
+            };
+            let answered = self.llm.whole_answer(&route, body, on_part).await;
             if let Some(text) = new.filter(|_| !turn.takes_no_stream()) {
                 self.change_text(turn, |turn| turn.add_text(&text));
             }
@@ -357,7 +361,7 @@ impl<'a> Run<'a> {
             parts.lock().unwrap().push(match part {
                 Part::Text(text) => Some(text.to_owned()),
                 Part::Thoughts => None,
-                Part::Call(_) | Part::Other => return,
+                Part::Began(_) | Part::Call(_) | Part::Other => return,
             });
         };
         let answered = self.llm.answer(&route, body, on_part).await;

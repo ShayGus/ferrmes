@@ -3,11 +3,13 @@
 
 mod drain;
 mod heartbeat;
+mod recovery;
 mod webhook;
 
 use drain::Polling;
 
 use heartbeat::{Failure, Progress};
+use recovery::{Outage, Recovery, fetch};
 
 use std::{
     sync::{Arc, Mutex, atomic::Ordering},
@@ -21,7 +23,7 @@ use tokio::{
     time::{Instant, sleep, timeout},
 };
 use tokio_util::sync::CancellationToken;
-use tracing::warn;
+use tracing::{error, info, warn};
 
 use super::{
     Core, TelegramChannel,
@@ -36,13 +38,10 @@ const INITIAL: Duration = Duration::from_secs(60);
 const STALE: Duration = Duration::from_secs(150);
 pub(super) const IDENTITY_TTL: Duration = Duration::from_secs(300);
 pub(super) const IDENTITY_TIMEOUT: Duration = Duration::from_secs(15);
-const QUIET: Duration = Duration::from_secs(120);
 
 // Hermes Agent v1.0.8 diagnostic strings, copyright 2025 Nous Research, MIT
 // (test-kit/HERMES-LICENSE).
 const NO_PROGRESS: &str = "Telegram getUpdates made no progress within 60s during initial connect — failing startup so the gateway retries with a fresh adapter (#67498)";
-const CONFLICT: &str = "Telegram polling could not recover after 5 retries (200s total wait). The previous gateway session is still held open on Telegram's servers, or another process is using the same bot token. Retrying in the background; it reconnects automatically once the competing getUpdates session expires. If it never recovers, check for another ferrmes or OpenClaw instance using this token.";
-const NETWORK: &str = "Telegram polling could not reconnect after 10 network error retries. Escalating to gateway recovery.";
 
 #[derive(Clone, Default)]
 pub(super) enum Link {
@@ -60,48 +59,6 @@ pub(super) struct Running {
     polling: Option<Polling>,
     stop: CancellationToken,
     jobs: JoinSet<()>,
-}
-
-#[derive(Default)]
-struct Recovery {
-    conflicts: u32,
-    network: u32,
-    last_progress: Option<Instant>,
-    quiet: Duration,
-}
-
-impl Recovery {
-    fn delay(&mut self, error: &Error) -> Result<Duration, ConnectError> {
-        // Backoff and restart downtime earn no conflict-free progress.
-        self.last_progress = None;
-        if error.kind == Kind::Conflict {
-            self.quiet = Duration::ZERO;
-            self.conflicts += 1;
-            if self.conflicts > 5 {
-                return Err(fatal("telegram_polling_conflict", CONFLICT, true));
-            }
-            return Ok(Duration::from_secs(10 + 10 * u64::from(self.conflicts)));
-        }
-        self.network += 1;
-        if self.network > 10 {
-            return Err(fatal("telegram_network_error", NETWORK, true));
-        }
-        Ok(Duration::from_secs((5 << (self.network - 1)).min(60)))
-    }
-
-    fn progress(&mut self, now: Instant) {
-        self.network = 0;
-        if self.conflicts > 0
-            && let Some(previous) = self.last_progress.replace(now)
-        {
-            self.quiet += now.saturating_duration_since(previous);
-            if self.quiet >= QUIET {
-                self.conflicts = 0;
-                self.last_progress = None;
-                self.quiet = Duration::ZERO;
-            }
-        }
-    }
 }
 
 fn fatal(code: &'static str, text: &str, is_retryable: bool) -> ConnectError {
@@ -170,19 +127,46 @@ async fn clear(api: &Api, drop_pending: bool) -> Result<(), Error> {
     api.call("deleteWebhook", &form).await.map(|_| ())
 }
 
-async fn bootstrap(api: &Api, reconnect: bool, drop_pending: bool) -> Result<Vec<Value>, Error> {
-    if let Err(error) = clear(api, false).await
-        && !reconnect
-    {
-        return Err(error);
+/// Whether Telegram drops the messages of the time without a connection. The log says it at the start of the program,
+/// because nothing else tells of a command that never ran.
+fn drops_pending(settings: &super::TelegramSettings, reconnect: bool) -> bool {
+    let drops = settings.drop_pending(reconnect);
+    if !reconnect {
+        info!(target:LOG,"[Telegram] Cold boot: {} Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: {drops})",if drops{"dropping"}else{"preserving"});
     }
-    clear(api, drop_pending).await?;
+    drops
+}
+
+/// Starts polling. A connection that comes back goes on without Telegram, and the poller then deals with the outage.
+async fn bootstrap(
+    api: &Api,
+    settings: &super::TelegramSettings,
+    reconnect: bool,
+    recovery: &mut Recovery,
+) -> Result<(Vec<Value>, Option<Outage>), Error> {
+    if let Err(error) = clear(api, false).await {
+        if !error.is_network() {
+            return Err(error);
+        }
+        if !reconnect {
+            let text = "Telegram deleteWebhook did not complete during initial connect";
+            return Err(Error::new(Kind::Uncertain, text));
+        }
+        warn!(target:LOG,"[Telegram] deleteWebhook failed with a recoverable network error; continuing to polling so getUpdates/retry can recover: {error}");
+    }
+    let drop_pending = drops_pending(settings, reconnect);
+    recovery.begin_generation();
+    let started = clear(api, drop_pending).await;
     if reconnect {
-        return Ok(Vec::new());
+        let outage = started.err().map(Recovery::bootstrap).transpose()?;
+        return Ok((Vec::new(), outage));
     }
-    timeout(INITIAL,api.poll(0,10)).await
+    started?;
+    let updates = timeout(INITIAL, fetch(|| api.poll(0, 10), true)).await
         .map_err(|_|Error::new(Kind::Uncertain,NO_PROGRESS))?
-        .map_err(|err|Error::new(Kind::Uncertain,format!("Telegram polling errored before first getUpdates success during initial connect: {err}")))
+        .map_err(|err|Error::new(Kind::Uncertain,format!("Telegram polling errored before first getUpdates success during initial connect: {err}")))?;
+    recovery.progress(Instant::now());
+    Ok((updates, None))
 }
 
 fn enqueue(updates: Vec<Value>, offset: &mut i64, queue: &mpsc::UnboundedSender<Fetched>) -> bool {
@@ -208,14 +192,15 @@ struct Poller {
     shutdown: CancellationToken,
     received: u64,
     offset: i64,
-    generation: u64,
     recovery: Recovery,
+    /// What the start of the connection left to recover from.
+    outage: Option<Outage>,
     acknowledge: bool,
 }
 
 impl Poller {
     async fn run(mut self) -> Self {
-        let failure = self.poll().await;
+        let failure = Box::pin(self.poll()).await;
         if let Err(error) = failure {
             self.core.inbox.set_offline(true);
             self.shutdown.cancel();
@@ -233,23 +218,19 @@ impl Poller {
     }
 
     fn begin_generation(&mut self) {
-        self.generation += 1;
+        self.recovery.begin_generation();
         self.received = 0;
-        self.recovery.last_progress = None;
         self.core.inbox.dispatched.store(0, Ordering::Release);
     }
 
-    async fn stream(&mut self, needs_clear: bool) -> Failure {
-        if needs_clear && let Err(error) = clear(&self.api, false).await {
-            return Failure::Poll(error);
-        }
+    async fn stream(&mut self) -> Failure {
         self.acknowledge = true;
         let progress = Progress::new(self.received);
         let mut watch = Box::pin(progress.watch(
             &self.api,
             &self.bot,
             &self.core.inbox.dispatched,
-            self.generation,
+            self.recovery.generation(),
         ));
         loop {
             let verify = self.core.degraded.load(Ordering::Acquire);
@@ -267,41 +248,48 @@ impl Poller {
                 self.core.gateway.set_degraded(Platform::Telegram, None);
             }
             if !enqueue(updates, &mut self.offset, &self.queue) {
-                return Failure::Stall("Telegram update queue closed".to_owned());
+                return Failure::Stall("update queue", "Telegram update queue closed".to_owned());
             }
         }
     }
 
     async fn poll(&mut self) -> Result<(), ConnectError> {
         let stop = self.stop.clone();
-        let mut needs_clear = false;
-        while let Some(problem) = stop
-            .run_until_cancelled(Box::pin(self.stream(needs_clear)))
-            .await
-        {
-            self.core.degraded.store(true, Ordering::Release);
-            if problem.is_published() {
-                self.core.gateway.set_degraded(
-                    Platform::Telegram,
-                    Some(("telegram_network_error", problem.reason())),
-                );
-            }
-            let error = problem.recovery()?;
-            let delay = self.recovery.delay(&error)?;
+        let mut unsettled = self.outage.take();
+        loop {
+            // A restart that failed left no request for messages behind.
+            let was_polling = unsettled.is_none();
+            let outage = if let Some(outage) = unsettled.take() {
+                outage
+            } else {
+                let stream = Box::pin(self.stream());
+                let Some(failure) = stop.run_until_cancelled(stream).await else {
+                    return Ok(());
+                };
+                self.core.degraded.store(true, Ordering::Release);
+                if failure.is_published() {
+                    self.core.gateway.set_degraded(
+                        Platform::Telegram,
+                        Some(("telegram_network_error", failure.reason())),
+                    );
+                }
+                Recovery::begin(failure)?
+            };
+            let delay = self.recovery.delay(&outage)?;
             self.acknowledge = false;
             // A transport failure must not issue a final read through the
             // broken polling pool. A conflict can still acknowledge its offset.
-            if error.kind == Kind::Conflict
+            if outage.is_conflict
+                && was_polling
                 && timeout(Duration::from_secs(15), self.api.poll(self.offset, 0))
                     .await
                     .is_err()
             {
-                return Err(fatal(
-                    "telegram_network_error",
-                    "Telegram updater.stop() did not finish before the conflict-retry deadline; rebuilding the adapter instead of reusing an Updater whose lifecycle lock may still be held.",
-                    true,
-                ));
+                let text = "Telegram updater.stop() did not finish before the conflict-retry deadline; rebuilding the adapter instead of reusing an Updater whose lifecycle lock may still be held.";
+                error!(target:LOG,"[Telegram] {text} (likely CLOSE-WAIT socket)");
+                return Err(fatal("telegram_network_error", text, true));
             }
+            let error = &outage.error;
             let restart = async {
                 sleep(delay).await;
                 self.api
@@ -309,12 +297,17 @@ impl Poller {
                     .await;
             };
             if stop.run_until_cancelled(restart).await.is_none() {
-                break;
+                return Ok(());
             }
             self.begin_generation();
-            needs_clear = true;
+            match Box::pin(stop.run_until_cancelled(clear(&self.api, false))).await {
+                None => return Ok(()),
+                Some(Ok(())) => self.recovery.restarted(&outage),
+                Some(Err(error)) => {
+                    unsettled = Some(self.recovery.restart_failed(&outage, error)?);
+                }
+            }
         }
-        Ok(())
     }
 }
 
@@ -343,9 +336,8 @@ impl Running {
         let (queue, incoming) = mpsc::unbounded_channel();
         let stop = CancellationToken::new();
         let mut jobs = JoinSet::new();
-        let drop_pending = core.settings.drop_pending(reconnect);
         let (listener, polling) = if let Some(hook) = &core.settings.webhook {
-            let listener = webhook::listen(&api, hook, drop_pending, queue)
+            let listener = webhook::listen(&api, hook, &core.settings, reconnect, queue)
                 .await
                 .map_err(|error| error.fatal())?;
             core.degraded.store(false, Ordering::Release);
@@ -363,21 +355,29 @@ impl Running {
             });
             (Some(listener), None)
         } else {
-            let updates = bootstrap(&api, reconnect, drop_pending)
+            let mut recovery = Recovery::default();
+            let (updates, outage) = bootstrap(&api, &core.settings, reconnect, &mut recovery)
                 .await
                 .map_err(|err| err.fatal())?;
             let mut offset = 0;
             let received = updates.len() as u64;
             enqueue(updates, &mut offset, &queue);
             core.degraded.store(reconnect, Ordering::Release);
+            if reconnect {
+                // Only the first answer to a request for messages proves that they come again.
+                core.gateway.set_degraded(
+                    Platform::Telegram,
+                    Some(("telegram_network_error", "no getUpdates progress yet")),
+                );
+            }
             let poller = Poller {
                 api: Arc::clone(&api),
                 core: Arc::clone(&core),
                 queue,
                 stop: stop.child_token(),
                 shutdown: stop.clone(),
-                generation: 1,
-                recovery: Recovery::default(),
+                recovery,
+                outage,
                 acknowledge: true,
                 live: live.clone(),
                 bot: Arc::clone(&bot),
@@ -467,7 +467,7 @@ impl TelegramChannel {
         let core = &self.core;
         let settings = &core.settings;
         if settings.token.is_empty() {
-            tracing::error!(target:LOG,"[Telegram] No bot token configured");
+            error!(target:LOG,"[Telegram] No bot token configured");
             core.inbox.permanent("missing_credentials");
             self.live.send_replace(Link::Permanent);
             return Err(fatal(
@@ -481,10 +481,10 @@ impl TelegramChannel {
             .acquire(Platform::Telegram, core.cache.home(), &settings.token)
             .await?;
         if let Some(base) = &settings.network.base {
-            tracing::info!(target:LOG,"[Telegram] Using custom Telegram base_url: {}",super::api::sanitized(&base.api,&settings.token));
+            info!(target:LOG,"[Telegram] Using custom Telegram base_url: {}",super::api::sanitized(&base.api,&settings.token));
         }
         if settings.network.local_mode {
-            tracing::info!(target:LOG,"[Telegram] Using Telegram local_mode (read files from disk)");
+            info!(target:LOG,"[Telegram] Using Telegram local_mode (read files from disk)");
         }
         match Running::start(Arc::clone(core), self.live.clone(), reconnect, lease).await {
             Ok(running) => {
@@ -495,7 +495,11 @@ impl TelegramChannel {
             }
             Err(error) => {
                 let reason = super::api::sanitized(&error.to_string(), &settings.token);
-                tracing::error!(target:LOG,"[Telegram] Failed to connect to Telegram: {}",reason.trim_start_matches("Telegram startup failed: "));
+                let reason = match super::api::cause(&reason) {
+                    webhook::NO_SECRET => webhook::NO_SECRET_IN_THE_LOG,
+                    reason => reason,
+                };
+                error!(target:LOG,"[Telegram] Failed to connect to Telegram: {reason}");
                 self.live.send_replace(
                     if let ConnectError::Fatal {
                         code,
@@ -520,7 +524,7 @@ impl TelegramChannel {
         self.live.send_replace(Link::Offline);
         if let Some(running) = active.take() {
             running.stop().await;
-            tracing::info!(target:LOG,"[Telegram] Disconnected from Telegram");
         }
+        info!(target:LOG,"[Telegram] Disconnected from Telegram");
     }
 }

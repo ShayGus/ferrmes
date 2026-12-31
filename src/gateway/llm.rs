@@ -4,6 +4,7 @@ use std::{borrow::Cow, error::Error, io, mem, sync::Arc, time::Duration};
 
 use ferrmes_tools::IncomingToolCall;
 use futures_util::StreamExt;
+use jiff::Timestamp;
 use reqwest::{
     Client, Response, StatusCode, Url,
     header::{self, HeaderMap},
@@ -21,6 +22,7 @@ use super::{
     dialect::{self, Dialect, Thinking},
     limits::{self, Limit, Words},
     network::Network,
+    rate_limits::RateLimits,
     reasoning::{self, Carriers, Items, Received, Shape, Thoughts},
     repetition::Watch,
     text::{self, read_json},
@@ -194,7 +196,7 @@ impl Question {
     /// The body of the request.
     pub(super) fn to_json(&self, route: &Route) -> serde_json::Result<Vec<u8>> {
         let dialect = Dialect::new(&route.model, &route.url);
-        serde_json::to_vec(&Request {
+        let request = Request {
             messages: Messages {
                 role: dialect.system_role(),
                 system: self.system.as_deref(),
@@ -213,7 +215,15 @@ impl Question {
                 },
             ),
             max_tokens: self.max_tokens,
-        })
+        };
+        if route.extras.body.is_empty() {
+            return serde_json::to_vec(&request);
+        }
+        let mut request = serde_json::to_value(&request)?;
+        if let Value::Object(request) = &mut request {
+            request.extend(route.extras.body.clone());
+        }
+        serde_json::to_vec(&request)
     }
 }
 
@@ -271,14 +281,25 @@ struct StreamOptions {
 }
 
 /// What a chunk of a stream has.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Part<'a> {
+    /// The server took the question.
+    Began(&'a Head),
     Text(&'a str),
     /// The model still thinks.
     Thoughts,
     /// The model begins to write a call of the tool with this name.
     Call(&'a str),
     Other,
+}
+
+/// What the headers of an answer say.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Head {
+    /// The model behind the one of the question, if a proxy names it.
+    pub(super) model: Option<String>,
+    /// As in Hermes, only an answer that comes as a stream has them.
+    pub(super) limits: Option<RateLimits>,
 }
 
 /// What came back for one question.
@@ -768,6 +789,7 @@ struct Arrived {
 
 impl Arrived {
     fn add_thoughts(&mut self, said: &mut Said) {
+        self.thoughts.is_seen |= said.has_thoughts();
         if let Cow::Owned(text) = self.thoughts.add_text(&said.thoughts) {
             said.thoughts = text;
         }
@@ -867,6 +889,11 @@ impl LlmClient {
         mut on_part: impl FnMut(Part<'_>),
     ) -> Result<Answered, LlmError> {
         let response = self.send(route, question).await?;
+        let now = Timestamp::now().as_duration().as_secs_f64();
+        on_part(Part::Began(&Head {
+            model: served_model(response.headers()),
+            limits: RateLimits::read(response.headers(), &route.provider, now),
+        }));
         let mut events = SseByteStream::new(response.bytes_stream());
         let mut arrived = Arrived::default();
         let mut watches = Watches::new();
@@ -947,15 +974,19 @@ impl LlmClient {
         arrived.end()
     }
 
-    /// Sends a question that wants the whole answer at once. `on_text` gets its text, but as in Hermes not a text
+    /// Sends a question that wants the whole answer at once. `on_part` gets its text, but as in Hermes not a text
     /// that comes in blocks.
     pub(super) async fn whole_answer(
         &self,
         route: &Route,
         question: Vec<u8>,
-        on_text: impl FnOnce(&str),
+        mut on_part: impl FnMut(Part<'_>),
     ) -> Result<Answered, LlmError> {
         let response = self.send(route, question).await?;
+        on_part(Part::Began(&Head {
+            model: served_model(response.headers()),
+            limits: None,
+        }));
         let body = response
             .bytes()
             .await
@@ -981,7 +1012,7 @@ impl LlmClient {
         }
         .or_refused(said.refusal);
         if is_plain && answered.ending != Ending::Refused {
-            on_text(&answered.text);
+            on_part(Part::Text(&answered.text));
         }
         Ok(answered)
     }
@@ -1035,10 +1066,12 @@ impl LlmClient {
         } else {
             &self.through_proxy
         };
+        // The headers of the settings come last, because they replace the usual ones, also the key.
         let response = client
             .post(route.url.clone())
             .bearer_auth(route.key.secret())
             .header(header::CONTENT_TYPE, "application/json")
+            .headers(route.extras.headers.clone())
             .body(question)
             .send();
         response.await.map_err(|error| {
@@ -1060,6 +1093,21 @@ impl Answered {
         }
         self
     }
+}
+
+/// The model that a proxy really asked: `agent/served_model.py`.
+fn served_model(headers: &header::HeaderMap) -> Option<String> {
+    let mut values = ["x-litellm-model-id", "x-litellm-model-api-base"]
+        .into_iter()
+        .filter_map(|name| headers.get(name))
+        .filter(|value| !value.is_empty());
+    // An HTTP header holds bytes, and `httpx` reads them as UTF-8 or else as Latin-1.
+    let bytes = values.next()?.as_bytes();
+    let text = str::from_utf8(bytes).map_or_else(
+        |_| bytes.iter().copied().map(char::from).collect(),
+        str::to_owned,
+    );
+    Some(text.trim().to_owned())
 }
 
 fn longest_silence(url: &Url) -> Duration {
@@ -1307,6 +1355,7 @@ impl Delta {
             details: self.details(),
             signature: reasoning::signature_in(&self.extra_content).map(str::to_owned),
             blocks: content.and_then(|content| reasoning::blocks_in(&read_json(content.get()))),
+            is_seen: false,
         };
         (self.read("\n"), thoughts)
     }

@@ -5785,6 +5785,13 @@
         null,
         null,
         true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: preserving Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: false)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 1)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
       ]
     },
     {
@@ -5832,6 +5839,13 @@
         null,
         null,
         true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: dropping Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: true)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 1)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
       ]
     },
     {
@@ -5879,6 +5893,12 @@
         null,
         null,
         true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 1)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
       ]
     },
     {
@@ -5888,6 +5908,9 @@
         "missing_credentials",
         "No bot token configured",
         false
+      ],
+      "log": [
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] No bot token configured"
       ]
     },
     {
@@ -5903,6 +5926,10 @@
         "telegram_auth_error",
         "Telegram bot token rejected: The token `123456789:***` was rejected by the server.. The token is invalid or was revoked — generate a new one with @BotFather and update TELEGRAM_BOT_TOKEN.",
         false
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Failed to connect to Telegram: The token `123456789:***` was rejected by the server."
       ]
     },
     {
@@ -5918,6 +5945,10 @@
         "telegram_auth_error",
         "Telegram bot token rejected: Forbidden. The token is invalid or was revoked — generate a new one with @BotFather and update TELEGRAM_BOT_TOKEN.",
         false
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Failed to connect to Telegram: Forbidden"
       ]
     },
     {
@@ -5933,6 +5964,11 @@
         "telegram_connect_error",
         "Telegram startup failed: TELEGRAM_WEBHOOK_SECRET is required when TELEGRAM_WEBHOOK_URL is set. Without it, the webhook endpoint accepts forged updates from anyone who can reach it — see https://github.com/NousResearch/hermes-agent/security/advisories/GHSA-3vpc-7q5r-276h.\n\nGenerate a secret and set it in your .env:\n  export TELEGRAM_WEBHOOK_SECRET=*** rand -hex 32)\"\n\nThen register it with Telegram when setting the webhook via setWebhook's secret_token parameter.",
         true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Failed to connect to Telegram: TELEGRAM_WEBHOOK_SECRET is required when TELEGRAM_WEBHOOK_URL is set. Without it, the webhook endpoint accepts forged updates from anyone who can reach it — see https://github.com/NousResearch/hermes-agent/security/advisories/GHSA-3vpc-7q5r-276h.\n\nGenerate a secret and set it in your .env:\n  export TELEGRAM_WEBHOOK_SECRET=*** rand -hex 32)\"\n\nThen register it with Telegram when setting the webhook via setWebhook's secret_token parameter.",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
       ]
     },
     {
@@ -5959,6 +5995,13 @@
         null,
         null,
         true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: preserving Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: false)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Webhook server listening on 127.0.0.1:0/mock",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (webhook mode)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
       ]
     },
     {
@@ -5992,6 +6035,13 @@
         null,
         null,
         true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: dropping Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: true)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Webhook server listening on 127.0.0.1:0/mock",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (webhook mode)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
       ]
     },
     {
@@ -6018,6 +6068,264 @@
         null,
         null,
         true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Webhook server listening on 127.0.0.1:0/mock",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (webhook mode)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
+      ]
+    },
+    {
+      "calls": [
+        [
+          "getMe",
+          {},
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ],
+        [
+          "getUpdates",
+          {
+            "timeout": "10",
+            "offset": "0",
+            "allowed_updates": "[\"message\", \"edited_message\", \"channel_post\", \"edited_channel_post\", \"inline_query\", \"chosen_inline_result\", \"callback_query\", \"shipping_query\", \"pre_checkout_query\", \"poll\", \"poll_answer\", \"my_chat_member\", \"chat_member\", \"chat_join_request\", \"chat_boost\", \"removed_chat_boost\", \"message_reaction\", \"message_reaction_count\", \"business_connection\", \"business_message\", \"edited_business_message\", \"deleted_business_messages\", \"purchased_paid_media\", \"managed_bot\", \"guest_message\"]"
+          },
+          {}
+        ],
+        [
+          "getUpdates",
+          {
+            "timeout": "0",
+            "offset": "0",
+            "allowed_updates": "[\"message\", \"edited_message\", \"channel_post\", \"edited_channel_post\", \"inline_query\", \"chosen_inline_result\", \"callback_query\", \"shipping_query\", \"pre_checkout_query\", \"poll\", \"poll_answer\", \"my_chat_member\", \"chat_member\", \"chat_join_request\", \"chat_boost\", \"removed_chat_boost\", \"message_reaction\", \"message_reaction_count\", \"business_connection\", \"business_message\", \"edited_business_message\", \"deleted_business_messages\", \"purchased_paid_media\", \"managed_bot\", \"guest_message\"]"
+          },
+          {}
+        ]
+      ],
+      "result": [
+        true,
+        null,
+        null,
+        true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] deleteWebhook failed with a recoverable network error; continuing to polling so getUpdates/retry can recover: Bad Gateway",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 1)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
+      ]
+    },
+    {
+      "calls": [
+        [
+          "getMe",
+          {},
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ]
+      ],
+      "result": [
+        true,
+        null,
+        null,
+        true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] deleteWebhook failed with a recoverable network error; continuing to polling so getUpdates/retry can recover: Bad Gateway",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling degraded (polling bootstrap); gateway stays alive and will retry. Error: Bad Gateway",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected in degraded Telegram mode: gateway is alive, polling will be retried in the background",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: Bad Gateway",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
+      ]
+    },
+    {
+      "calls": [
+        [
+          "getMe",
+          {},
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ]
+      ],
+      "result": [
+        true,
+        null,
+        null,
+        true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling bootstrap conflict; gateway stays alive while conflict retry runs: Conflict",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected in degraded Telegram mode: gateway is alive, polling will be retried in the background",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (1/5) — previous session still held open on Telegram's servers. Waiting 20s for it to expire. Error: Conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
+      ]
+    },
+    {
+      "calls": [
+        [
+          "getMe",
+          {},
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ]
+      ],
+      "result": [
+        false,
+        "telegram_connect_error",
+        "Telegram startup failed: Wrong",
+        true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Failed to connect to Telegram: Wrong",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
+      ]
+    },
+    {
+      "calls": [
+        [
+          "getMe",
+          {},
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ]
+      ],
+      "result": [
+        false,
+        "telegram_connect_error",
+        "Telegram startup failed: Wrong",
+        true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Failed to connect to Telegram: Wrong",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
+      ]
+    },
+    {
+      "calls": [
+        [
+          "getMe",
+          {},
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ]
+      ],
+      "result": [
+        false,
+        "telegram_connect_error",
+        "Telegram startup failed: Telegram deleteWebhook did not complete during initial connect",
+        true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Failed to connect to Telegram: Telegram deleteWebhook did not complete during initial connect",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
+      ]
+    },
+    {
+      "calls": [
+        [
+          "getMe",
+          {},
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ]
+      ],
+      "result": [
+        false,
+        "telegram_connect_error",
+        "Telegram startup failed: Bad Gateway",
+        true
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: preserving Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: false)",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Failed to connect to Telegram: Bad Gateway",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
       ]
     }
   ],
@@ -7947,52 +8255,85 @@
     ]
   ],
   "heartbeat": [
-    [
-      [
+    {
+      "pauses": [
         90
       ],
-      null,
-      null
-    ],
-    [
-      [
+      "end": [
+        null,
+        null
+      ],
+      "is_published": false,
+      "log": []
+    },
+    {
+      "pauses": [
         90,
         30,
         90
       ],
-      null,
-      null
-    ],
-    [
-      [
+      "end": [
+        null,
+        null
+      ],
+      "is_published": false,
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling heartbeat: 7 update(s) queued but not consumed (stuck probe 1/2)"
+      ]
+    },
+    {
+      "pauses": [
         90,
         30
       ],
-      "retry",
-      "getUpdates consumer wedged: pending updates not draining"
-    ],
-    [
-      [
+      "end": [
+        "retry",
+        "getUpdates consumer wedged: pending updates not draining"
+      ],
+      "is_published": false,
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling heartbeat: 3 update(s) queued but not consumed (stuck probe 1/2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling heartbeat: 2 update(s) queued but not consumed (stuck probe 2/2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] getUpdates consumer appears wedged (queue not draining); triggering polling restart"
+      ]
+    },
+    {
+      "pauses": [
         90,
         30,
         90
       ],
-      "retry",
-      "getUpdates consumer wedged: pending updates not draining"
-    ],
-    [
-      [
+      "end": [
+        "retry",
+        "getUpdates consumer wedged: pending updates not draining"
+      ],
+      "is_published": false,
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling heartbeat: 2 update(s) queued but not consumed (stuck probe 1/2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling heartbeat: 1 update(s) queued but not consumed (stuck probe 2/2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] getUpdates consumer appears wedged (queue not draining); triggering polling restart"
+      ]
+    },
+    {
+      "pauses": [
         90,
         90,
         90,
         90,
         90
       ],
-      "telegram_network_error",
-      "Telegram polling stall confirmed (ingress healthy but deaf: PTB dispatcher made no progress for 4 heartbeats with 4 update(s) fetched but not dispatched (6 received, 2 dispatched, generation 1)); rebuilding the adapter instead of reusing a wedged Updater/dispatcher in place."
-    ],
-    [
-      [
+      "end": [
+        "telegram_network_error",
+        "Telegram polling stall confirmed (ingress healthy but deaf: PTB dispatcher made no progress for 4 heartbeats with 4 update(s) fetched but not dispatched (6 received, 2 dispatched, generation 1)); rebuilding the adapter instead of reusing a wedged Updater/dispatcher in place."
+      ],
+      "is_published": true,
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling stall confirmed (ingress dispatch stall watchdog); handing off to the supervisor for an adapter rebuild. Error: ingress healthy but deaf: PTB dispatcher made no progress for 4 heartbeats with 4 update(s) fetched but not dispatched (6 received, 2 dispatched, generation 1)",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling stall confirmed (ingress healthy but deaf: PTB dispatcher made no progress for 4 heartbeats with 4 update(s) fetched but not dispatched (6 received, 2 dispatched, generation 1)); rebuilding the adapter instead of reusing a wedged Updater/dispatcher in place. (rebuilding adapter via supervisor)"
+      ]
+    },
+    {
+      "pauses": [
         90,
         30,
         90,
@@ -8001,11 +8342,22 @@
         30,
         90
       ],
-      "telegram_network_error",
-      "Telegram polling stall confirmed (ingress healthy but deaf: PTB dispatcher made no progress for 4 heartbeats with 3 update(s) fetched but not dispatched (3 received, 0 dispatched, generation 1)); rebuilding the adapter instead of reusing a wedged Updater/dispatcher in place."
-    ],
-    [
-      [
+      "end": [
+        "telegram_network_error",
+        "Telegram polling stall confirmed (ingress healthy but deaf: PTB dispatcher made no progress for 4 heartbeats with 3 update(s) fetched but not dispatched (3 received, 0 dispatched, generation 1)); rebuilding the adapter instead of reusing a wedged Updater/dispatcher in place."
+      ],
+      "is_published": true,
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling heartbeat: 3 update(s) queued but not consumed (stuck probe 1/2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling heartbeat: 3 update(s) queued but not consumed (stuck probe 1/2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling heartbeat: 3 update(s) queued but not consumed (stuck probe 1/2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling heartbeat: 3 update(s) queued but not consumed (stuck probe 1/2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling stall confirmed (ingress dispatch stall watchdog); handing off to the supervisor for an adapter rebuild. Error: ingress healthy but deaf: PTB dispatcher made no progress for 4 heartbeats with 3 update(s) fetched but not dispatched (3 received, 0 dispatched, generation 1)",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling stall confirmed (ingress healthy but deaf: PTB dispatcher made no progress for 4 heartbeats with 3 update(s) fetched but not dispatched (3 received, 0 dispatched, generation 1)); rebuilding the adapter instead of reusing a wedged Updater/dispatcher in place. (rebuilding adapter via supervisor)"
+      ]
+    },
+    {
+      "pauses": [
         90,
         90,
         90,
@@ -8014,39 +8366,72 @@
         90,
         90
       ],
-      null,
-      null
-    ],
-    [
-      [
+      "end": [
+        null,
+        null
+      ],
+      "is_published": false,
+      "log": []
+    },
+    {
+      "pauses": [
         90
       ],
-      "telegram_network_error",
-      "Telegram polling stall confirmed (getUpdates made no progress for 151s (generation 1; polling stall watchdog)); rebuilding the adapter instead of reusing a wedged Updater/dispatcher in place."
-    ],
-    [
-      [
+      "end": [
+        "telegram_network_error",
+        "Telegram polling stall confirmed (getUpdates made no progress for 151s (generation 1; polling stall watchdog)); rebuilding the adapter instead of reusing a wedged Updater/dispatcher in place."
+      ],
+      "is_published": true,
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling stall confirmed (polling stall watchdog); handing off to the supervisor for an adapter rebuild. Error: getUpdates made no progress for 151s (generation 1; polling stall watchdog)",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling stall confirmed (getUpdates made no progress for 151s (generation 1; polling stall watchdog)); rebuilding the adapter instead of reusing a wedged Updater/dispatcher in place. (rebuilding adapter via supervisor)"
+      ]
+    },
+    {
+      "pauses": [
         90,
         90
       ],
-      "telegram_network_error",
-      "Telegram polling stall confirmed (getUpdates made no progress for 181s (generation 1; polling stall watchdog)); rebuilding the adapter instead of reusing a wedged Updater/dispatcher in place."
-    ]
+      "end": [
+        "telegram_network_error",
+        "Telegram polling stall confirmed (getUpdates made no progress for 181s (generation 1; polling stall watchdog)); rebuilding the adapter instead of reusing a wedged Updater/dispatcher in place."
+      ],
+      "is_published": true,
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling stall confirmed (polling stall watchdog); handing off to the supervisor for an adapter rebuild. Error: getUpdates made no progress for 181s (generation 1; polling stall watchdog)",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling stall confirmed (getUpdates made no progress for 181s (generation 1; polling stall watchdog)); rebuilding the adapter instead of reusing a wedged Updater/dispatcher in place. (rebuilding adapter via supervisor)"
+      ]
+    }
   ],
   "recovery": [
-    [
-      [
+    {
+      "pauses": [
         20,
         30,
         40,
         50,
         60
       ],
-      "telegram_polling_conflict",
-      "Telegram polling could not recover after 5 retries (200s total wait). The previous gateway session is still held open on Telegram's servers, or another process is using the same bot token. Retrying in the background; it reconnects automatically once the competing getUpdates session expires. If it never recovers, check for another Hermes or OpenClaw instance using this token."
-    ],
-    [
-      [
+      "end": [
+        "telegram_polling_conflict",
+        "Telegram polling could not recover after 5 retries (200s total wait). The previous gateway session is still held open on Telegram's servers, or another process is using the same bot token. Retrying in the background; it reconnects automatically once the competing getUpdates session expires. If it never recovers, check for another Hermes or OpenClaw instance using this token."
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (1/5) — previous session still held open on Telegram's servers. Waiting 20s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 1/5; health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (2/5) — previous session still held open on Telegram's servers. Waiting 30s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 2/5; health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (3/5) — previous session still held open on Telegram's servers. Waiting 40s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 3/5; health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (4/5) — previous session still held open on Telegram's servers. Waiting 50s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 4/5; health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (5/5) — previous session still held open on Telegram's servers. Waiting 60s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 5/5; health pending getUpdates progress",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling could not recover after 5 retries (200s total wait). The previous gateway session is still held open on Telegram's servers, or another process is using the same bot token. Retrying in the background; it reconnects automatically once the competing getUpdates session expires. If it never recovers, check for another Hermes or OpenClaw instance using this token. Original error: conflict"
+      ]
+    },
+    {
+      "pauses": [
         5,
         10,
         20,
@@ -8058,70 +8443,323 @@
         60,
         60
       ],
-      "telegram_network_error",
-      "Telegram polling could not reconnect after 10 network error retries. Escalating to gateway recovery."
-    ],
-    [
-      [
+      "end": [
+        "telegram_network_error",
+        "Telegram polling could not reconnect after 10 network error retries. Escalating to gateway recovery."
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 2/10), reconnecting in 10s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 2); health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 3/10), reconnecting in 20s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 3); health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 4/10), reconnecting in 40s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 4); health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 5/10), reconnecting in 60s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 5); health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 6/10), reconnecting in 60s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 6); health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 7/10), reconnecting in 60s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 7); health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 8/10), reconnecting in 60s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 8); health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 9/10), reconnecting in 60s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 9); health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 10/10), reconnecting in 60s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 10); health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling could not reconnect after 10 network error retries. Escalating to gateway recovery. Last error: network"
+      ]
+    },
+    {
+      "pauses": [
         20,
         30
       ],
-      null,
-      null
-    ],
-    [
-      [
+      "end": [
+        null,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (1/5) — previous session still held open on Telegram's servers. Waiting 20s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 1/5; health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (2/5) — previous session still held open on Telegram's servers. Waiting 30s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 2/5; health pending getUpdates progress"
+      ]
+    },
+    {
+      "pauses": [
         20,
         20
       ],
-      null,
-      null
-    ],
-    [
-      [
+      "end": [
+        null,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (1/5) — previous session still held open on Telegram's servers. Waiting 20s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 1/5; health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (1/5) — previous session still held open on Telegram's servers. Waiting 20s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 1/5; health pending getUpdates progress"
+      ]
+    },
+    {
+      "pauses": [
         20,
         5,
         30
       ],
-      null,
-      null
-    ],
-    [
-      [
+      "end": [
+        null,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (1/5) — previous session still held open on Telegram's servers. Waiting 20s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 1/5; health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling recovered: getUpdates progressing (generation 3)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (2/5) — previous session still held open on Telegram's servers. Waiting 30s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 2/5; health pending getUpdates progress"
+      ]
+    },
+    {
+      "pauses": [
         20,
         5,
         20
       ],
-      null,
-      null
-    ],
-    [
-      [
+      "end": [
+        null,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (1/5) — previous session still held open on Telegram's servers. Waiting 20s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 1/5; health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling recovered: getUpdates progressing (generation 3)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (1/5) — previous session still held open on Telegram's servers. Waiting 20s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 1/5; health pending getUpdates progress"
+      ]
+    },
+    {
+      "pauses": [
         20,
         5,
         30
       ],
-      null,
-      null
-    ],
-    [
-      [
+      "end": [
+        null,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (1/5) — previous session still held open on Telegram's servers. Waiting 20s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 1/5; health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling recovered: getUpdates progressing (generation 3)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (2/5) — previous session still held open on Telegram's servers. Waiting 30s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 2/5; health pending getUpdates progress"
+      ]
+    },
+    {
+      "pauses": [
         5,
         10,
         5
       ],
-      null,
-      null
-    ],
-    [
-      [
+      "end": [
+        null,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 2/10), reconnecting in 10s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 2); health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling recovered: getUpdates progressing (generation 3)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress"
+      ]
+    },
+    {
+      "pauses": [
         20,
         30,
         40
       ],
-      null,
-      null
-    ]
+      "end": [
+        null,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (1/5) — previous session still held open on Telegram's servers. Waiting 20s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 1/5; health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (2/5) — previous session still held open on Telegram's servers. Waiting 30s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 2/5; health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 3)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (3/5) — previous session still held open on Telegram's servers. Waiting 40s for it to expire. Error: conflict",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 3/5; health pending getUpdates progress"
+      ]
+    },
+    {
+      "pauses": [
+        5
+      ],
+      "end": [
+        null,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling degraded (heartbeat probe); gateway stays alive and will retry. Error: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress"
+      ]
+    },
+    {
+      "pauses": [
+        5
+      ],
+      "end": [
+        null,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling degraded (polling bootstrap); gateway stays alive and will retry. Error: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling recovered: getUpdates progressing (generation 2)"
+      ]
+    },
+    {
+      "pauses": [
+        5,
+        5
+      ],
+      "end": [
+        null,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling degraded (polling progress verifier connectivity failure); gateway stays alive and will retry. Error: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling recovered: getUpdates progressing (generation 2)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress"
+      ]
+    },
+    {
+      "pauses": [
+        5
+      ],
+      "end": [
+        null,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] getUpdates consumer appears wedged (queue not draining); triggering polling restart",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: getUpdates consumer wedged: pending updates not draining",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress"
+      ]
+    },
+    {
+      "pauses": [
+        5,
+        10,
+        20,
+        5
+      ],
+      "end": [
+        null,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling reconnect failed: Bad Gateway",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 2/10), reconnecting in 10s. Error: Bad Gateway",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling reconnect failed: Bad Gateway",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 3/10), reconnecting in 20s. Error: Bad Gateway",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 3); health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling recovered: getUpdates progressing (generation 4)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress"
+      ]
+    },
+    {
+      "pauses": [
+        20,
+        30,
+        5
+      ],
+      "end": [
+        null,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (1/5) — previous session still held open on Telegram's servers. Waiting 20s for it to expire. Error: conflict",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling retry 1/5 failed: Bad Gateway. Scheduling next attempt.",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (2/5) — previous session still held open on Telegram's servers. Waiting 30s for it to expire. Error: Bad Gateway",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after conflict retry 2/5; health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 3)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: network",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: network",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress"
+      ]
+    },
+    {
+      "pauses": [
+        20,
+        30,
+        40,
+        50,
+        60
+      ],
+      "end": [
+        "telegram_polling_conflict",
+        "Telegram polling could not recover after 5 retries (200s total wait). The previous gateway session is still held open on Telegram's servers, or another process is using the same bot token. Retrying in the background; it reconnects automatically once the competing getUpdates session expires. If it never recovers, check for another Hermes or OpenClaw instance using this token."
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (1/5) — previous session still held open on Telegram's servers. Waiting 20s for it to expire. Error: conflict",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling retry 1/5 failed: Bad Gateway. Scheduling next attempt.",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (2/5) — previous session still held open on Telegram's servers. Waiting 30s for it to expire. Error: Bad Gateway",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling retry 2/5 failed: Bad Gateway. Scheduling next attempt.",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (3/5) — previous session still held open on Telegram's servers. Waiting 40s for it to expire. Error: Bad Gateway",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling retry 3/5 failed: Bad Gateway. Scheduling next attempt.",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (4/5) — previous session still held open on Telegram's servers. Waiting 50s for it to expire. Error: Bad Gateway",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling retry 4/5 failed: Bad Gateway. Scheduling next attempt.",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (5/5) — previous session still held open on Telegram's servers. Waiting 60s for it to expire. Error: Bad Gateway",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling retry 5/5 failed: Bad Gateway. Scheduling next attempt.",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling could not recover after 5 retries (200s total wait). The previous gateway session is still held open on Telegram's servers, or another process is using the same bot token. Retrying in the background; it reconnects automatically once the competing getUpdates session expires. If it never recovers, check for another Hermes or OpenClaw instance using this token. Original error: Bad Gateway"
+      ]
+    }
   ],
   "settlement": [
     {
@@ -8183,6 +8821,13 @@
         null,
         false,
         "211"
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: preserving Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: false)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 1)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
       ]
     },
     {
@@ -8242,6 +8887,13 @@
         true,
         true,
         "211"
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: preserving Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: false)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 1)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
       ]
     },
     {
@@ -8308,6 +8960,13 @@
         true,
         false,
         null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: preserving Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: false)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 1)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
       ]
     },
     {
@@ -8374,6 +9033,13 @@
         true,
         null,
         null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: preserving Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: false)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 1)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
       ]
     },
     {
@@ -8414,6 +9080,86 @@
         true,
         null,
         "211"
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: preserving Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: false)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Webhook server listening on 127.0.0.1:0/local",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (webhook mode)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
+      ]
+    },
+    {
+      "calls": [
+        [
+          "getMe",
+          {},
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ],
+        [
+          "getUpdates",
+          {
+            "timeout": "10",
+            "offset": "0",
+            "allowed_updates": "[\"message\", \"edited_message\", \"channel_post\", \"edited_channel_post\", \"inline_query\", \"chosen_inline_result\", \"callback_query\", \"shipping_query\", \"pre_checkout_query\", \"poll\", \"poll_answer\", \"my_chat_member\", \"chat_member\", \"chat_join_request\", \"chat_boost\", \"removed_chat_boost\", \"message_reaction\", \"message_reaction_count\", \"business_connection\", \"business_message\", \"edited_business_message\", \"deleted_business_messages\", \"purchased_paid_media\", \"managed_bot\", \"guest_message\"]"
+          },
+          {}
+        ],
+        [
+          "getUpdates",
+          {
+            "timeout": "0",
+            "offset": "0",
+            "allowed_updates": "[\"message\", \"edited_message\", \"channel_post\", \"edited_channel_post\", \"inline_query\", \"chosen_inline_result\", \"callback_query\", \"shipping_query\", \"pre_checkout_query\", \"poll\", \"poll_answer\", \"my_chat_member\", \"chat_member\", \"chat_join_request\", \"chat_boost\", \"removed_chat_boost\", \"message_reaction\", \"message_reaction_count\", \"business_connection\", \"business_message\", \"edited_business_message\", \"deleted_business_messages\", \"purchased_paid_media\", \"managed_bot\", \"guest_message\"]"
+          },
+          {}
+        ],
+        [
+          "deleteWebhook",
+          {
+            "drop_pending_updates": "false"
+          },
+          {}
+        ],
+        [
+          "getUpdates",
+          {
+            "timeout": "0",
+            "offset": "0",
+            "allowed_updates": "[\"message\", \"edited_message\", \"channel_post\", \"edited_channel_post\", \"inline_query\", \"chosen_inline_result\", \"callback_query\", \"shipping_query\", \"pre_checkout_query\", \"poll\", \"poll_answer\", \"my_chat_member\", \"chat_member\", \"chat_join_request\", \"chat_boost\", \"removed_chat_boost\", \"message_reaction\", \"message_reaction_count\", \"business_connection\", \"business_message\", \"edited_business_message\", \"deleted_business_messages\", \"purchased_paid_media\", \"managed_bot\", \"guest_message\"]"
+          },
+          {}
+        ]
+      ],
+      "result": [
+        true,
+        null,
+        null,
+        true,
+        true,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: preserving Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: false)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 1)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 3)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
       ]
     }
   ],
@@ -12882,5 +13628,91 @@
         null
       ]
     ]
+  ],
+  "polling": [
+    {
+      "pauses": [
+        1
+      ],
+      "recovery": [
+        "_handle_polling_network_error"
+      ],
+      "has_ended": false,
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: Bad Gateway"
+      ]
+    },
+    {
+      "pauses": [
+        1
+      ],
+      "recovery": [
+        "_handle_polling_conflict"
+      ],
+      "has_ended": false,
+      "log": []
+    },
+    {
+      "pauses": [
+        1
+      ],
+      "recovery": [
+        "_handle_polling_network_error"
+      ],
+      "has_ended": false,
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: Bad Gateway"
+      ]
+    },
+    {
+      "pauses": [
+        3.5,
+        5.25,
+        3.5
+      ],
+      "recovery": [],
+      "has_ended": false,
+      "log": [
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong"
+      ]
+    },
+    {
+      "pauses": [
+        1,
+        1.5,
+        2.25,
+        3.375,
+        5.0625,
+        7.59375,
+        11.390625,
+        17.0859375,
+        25.62890625,
+        30,
+        1
+      ],
+      "recovery": [],
+      "has_ended": false,
+      "log": [
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: no",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: Invalid server response",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong"
+      ]
+    },
+    {
+      "pauses": [],
+      "recovery": [],
+      "has_ended": true,
+      "log": [
+        "ERROR telegram.ext: Network Retry Loop (Polling Updates): Invalid token. Aborting retry loop."
+      ]
+    }
   ]
 }

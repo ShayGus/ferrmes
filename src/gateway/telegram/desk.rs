@@ -443,36 +443,13 @@ impl Desk {
     }
 
     /// Why no turn can start in this conversation now.
-    pub(super) async fn refusal(
-        &self,
-        gateway: &Gateway,
-        now: &Moment,
-        place: &Place,
-    ) -> Option<String> {
+    pub(super) async fn refusal(gateway: &Gateway, place: &Place) -> Option<String> {
         let home = gateway.home.path().to_owned();
         let paused = spawn_blocking(move || Paused::of(&home)).await;
         if let Ok(Some(paused)) = paused {
             return Some(paused.notice());
         }
-        self.busy_refusal(gateway, now, place)
-    }
-
-    fn busy_refusal(&self, gateway: &Gateway, now: &Moment, place: &Place) -> Option<String> {
-        if let Some(refusal) = refusal_at_the_end(gateway, false) {
-            return Some(refusal);
-        }
-        let most = most_at_once(&now.choices.settings)?;
-        let route = &place.route;
-        let running = self.talks.running();
-        let running: Vec<_> = running.iter().filter(|(other, _)| other != route).collect();
-        if running.len() < most {
-            return None;
-        }
-        info!(target: RUN, "Rejecting new active session {route}: max_concurrent_sessions reached");
-        Some(format!(
-            "ferrmes is at the active session limit ({}/{most}). Try again when another session finishes.",
-            running.len()
-        ))
+        refusal_at_the_end(gateway, false).or_else(|| gateway.active.refusal(&place.route))
     }
 
     /// Returns the conversation of the message, if it reached one.
@@ -595,17 +572,6 @@ impl Look {
     }
 }
 
-/// `max_concurrent_sessions`. `None`: no limit.
-fn most_at_once(settings: &Value) -> Option<usize> {
-    const KEY: &str = "max_concurrent_sessions";
-    let set = |value: &Value| (!value.is_null()).then(|| value.clone());
-    let most = set(&settings[KEY]).or_else(|| set(&settings["gateway"][KEY]))?;
-    let most = most
-        .as_u64()
-        .or_else(|| most.as_str()?.trim().parse().ok())?;
-    usize::try_from(most).ok().filter(|most| *most > 0)
-}
-
 fn refusal_at_the_end(gateway: &Gateway, beside_a_turn: bool) -> Option<String> {
     let action = if gateway.ownership.wants_restart() {
         "restarting"
@@ -641,6 +607,17 @@ fn plain(chat: &str, thread: Option<String>) -> Recipient {
         notify: None,
         telegram: None,
     }
+}
+
+/// Sends the answer to a message.
+pub(super) async fn respond(channel: Arc<TelegramChannel>, to: Recipient, text: String) {
+    info!(
+        target: "gateway.platforms.base",
+        "[{NAME}] Sending response ({} chars) to {}",
+        text.chars().count(),
+        to.chat_id
+    );
+    send(channel, to, text).await;
 }
 
 async fn send(channel: Arc<TelegramChannel>, to: Recipient, text: String) {
@@ -775,7 +752,7 @@ impl<'v> Visit<'v> {
         self.bot.desk.spawn(async move {
             channel.on_processing_start(&event).await;
             if !text.is_empty() {
-                send(Arc::clone(&channel), recipient(&event), text).await;
+                respond(Arc::clone(&channel), recipient(&event), text).await;
             }
             channel
                 .on_processing_complete(&event, ProcessingOutcome::Success, None)
@@ -889,7 +866,7 @@ impl<'v> Visit<'v> {
             let text = if may_remind { texts::LOBBY } else { "" };
             return self.say_as_turn(text.to_owned());
         }
-        if let Some(refusal) = desk.busy_refusal(self.gateway, &self.now, &self.place) {
+        if let Some(refusal) = refusal_at_the_end(self.gateway, false) {
             return self.say_as_turn(refusal);
         }
         let preclaimed_run = self.talk.wake_or_begin_drain();
@@ -949,10 +926,7 @@ impl<'v> Visit<'v> {
             Found::Renamed(notice) => return self.say_as_turn(notice),
             Found::Missing(name) => return self.say_as_turn(not_available(name)),
             Found::Unknown => {
-                let desk = &self.bot.desk;
-                if self.gateway.drain.is_cancelled()
-                    && let Some(refusal) = desk.busy_refusal(self.gateway, &self.now, &self.place)
-                {
+                if let Some(refusal) = refusal_at_the_end(self.gateway, false) {
                     return self.say_as_turn(refusal);
                 }
                 return self.say_as_turn(unknown(&line.name));
@@ -1007,7 +981,7 @@ impl<'v> Visit<'v> {
         if ![Command::Status, Command::Context].contains(&command)
             && let Some(refusal) = self.denial(command)
         {
-            return self.say(refusal);
+            return self.say_to_command(command, line, refusal);
         }
         let route = &self.place.route;
         let text = match command {
@@ -1077,6 +1051,20 @@ impl<'v> Visit<'v> {
                 command.name()
             ),
         };
+        self.say_to_command(command, line, text);
+    }
+
+    /// Hermes logs the answers to the commands that end a turn (`dispatch_active_session_command`).
+    fn say_to_command(&self, command: Command, line: &Line, text: String) {
+        if [Command::Stop, Command::New].contains(&command) && !text.is_empty() {
+            info!(
+                target: "gateway.platforms.base",
+                "[{NAME}] Sending command '/{}' response ({} chars) to {}",
+                line.name,
+                text.chars().count(),
+                self.event.source.chat_id
+            );
+        }
         self.say(text);
     }
 
@@ -1161,7 +1149,7 @@ impl<'v> Visit<'v> {
             let to = recipient(&event);
             if let Err(problem) = channel.send_slash_confirm(&to, &question).await {
                 debug!(target: RUN, "send_slash_confirm failed: {}", problem.text);
-                send(Arc::clone(&channel), to, question.text).await;
+                respond(Arc::clone(&channel), to, question.text).await;
             }
             channel
                 .on_processing_complete(&event, ProcessingOutcome::Success, None)

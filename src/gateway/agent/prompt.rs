@@ -24,7 +24,7 @@ pub(super) struct Facts<'a> {
     pub(super) first_part: &'a str,
     pub(super) started_at: f64,
     pub(super) cwd: Option<PathBuf>,
-    pub(super) context_length: Option<u64>,
+    pub(super) context_length: u64,
     pub(super) is_one_shot: bool,
     pub(super) tools: HashSet<String>,
 }
@@ -37,6 +37,15 @@ pub(super) fn is_on(agent: Option<&Yaml>, name: &str) -> bool {
 
 /// The time as the person has it.
 pub(super) fn now(settings: &Yaml, variable: Option<String>) -> (ZonedDateTime, Option<String>) {
+    let (zone, name) = zone(settings, variable);
+    (Timestamp::now().to_zoned_datetime(zone), name)
+}
+
+/// The time zone of the person, and its name if they chose one.
+pub(in crate::gateway) fn zone(
+    settings: &Yaml,
+    variable: Option<String>,
+) -> (TimeZone, Option<String>) {
     let named = variable.filter(|name| !name.trim().is_empty()).or_else(|| {
         match settings.get("timezone") {
             Some(Yaml::Text(name)) => Some(name.clone()),
@@ -53,8 +62,8 @@ pub(super) fn now(settings: &Yaml, variable: Option<String>) -> (ZonedDateTime, 
         }
     });
     match zone {
-        Some((zone, name)) => (Timestamp::now().to_zoned_datetime(zone), Some(name)),
-        None => (Timestamp::now().to_zoned_datetime(TimeZone::system()), None),
+        Some((zone, name)) => (zone, Some(name)),
+        None => (TimeZone::system(), None),
     }
 }
 
@@ -90,9 +99,7 @@ impl Agent {
         input.box_local_timezone = Some(TimeZone::system());
         input.configured_timezone_iana = zone_name;
         input.valid_tool_names = facts.tools;
-        input.context_length = facts
-            .context_length
-            .and_then(|length| usize::try_from(length).ok());
+        input.context_length = usize::try_from(facts.context_length).ok();
         input.is_oneshot = facts.is_one_shot;
         input.task_completion_guidance = is_on(agent, "task_completion_guidance");
         input.parallel_tool_call_guidance = is_on(agent, "parallel_tool_call_guidance");

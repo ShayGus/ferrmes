@@ -35,6 +35,7 @@ mod topics;
 mod turn;
 mod typing;
 mod variables;
+mod voices;
 mod wording;
 
 pub(crate) use pairing::{PairingError, PairingStore};

@@ -21,9 +21,10 @@ use ferrmes_prompt::settings_file::Leaf;
 use ferrmes_redact::{KnownSecrets, Redactor};
 use ferrmes_tools::{ToolContext, display::build_tool_preview};
 use ferrmes_types::{
-    AssistantMessage, MessageDetails, MessageId, MessageLinks, StoredMessage, Timestamp,
+    AssistantMessage, Json, MessageDetails, MessageId, MessageLinks, StoredMessage, Timestamp,
     UserMessage,
 };
+use jiff::tz::TimeZone;
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
@@ -36,7 +37,7 @@ use super::{
     confirm::Said,
     display::{Display, Heartbeat, Switch, Thoughts},
     live::LiveProfile,
-    message::{for_model, reply_pointer, shown_name, without_times},
+    message::{for_model, reply_pointer, shown_name, voice_clips},
     origin::with_origin,
     pairing::{PairingStore, TEST_CLOCK},
     progress::Style,
@@ -46,11 +47,20 @@ use super::{
     strangers::Entry,
     turn::OVERHEARD,
     variables::Variables,
+    voices,
     wording::{FooterFacts, Hider, explain_nothing, footer_of, reasoning},
 };
 use crate::gateway::{
-    agent::Notes, capture_logs, llm::Role, plugins::live_settings, saved::Past, session::EndOfTurn,
+    agent::Notes,
+    capture_logs,
+    llm::Role,
+    message_times::{Clock, without_times},
+    plugins::live_settings,
+    saved::Past,
+    session::EndOfTurn,
 };
+
+mod routes;
 
 mod brand {
     include!("../../../tests/common/mod.rs");
@@ -63,7 +73,11 @@ static SAVED: LazyLock<Value> = LazyLock::new(|| {
 
 /// Runs all cases of a part, and names each one that differs.
 fn compare(part: &str, answer: impl Fn(&Value) -> Value) {
-    let cases = SAVED[part].as_array().unwrap();
+    compare_all(&SAVED[part], answer);
+}
+
+fn compare_all(cases: &Value, answer: impl Fn(&Value) -> Value) {
+    let cases = cases.as_array().unwrap();
     let mut wrong = Vec::new();
     for case in cases {
         let (ours, expected) = (answer(case), &case["expected"]);
@@ -961,6 +975,7 @@ fn the_chat_shows_what_hermes_shows() {
         for switch in [
             Switch::ShowsReasoning,
             Switch::ShowsComments,
+            Switch::ShowsThoughts,
             Switch::HidesWarnings,
             Switch::ShowsBusyDetail,
             Switch::SaysThatItSteered,
@@ -995,6 +1010,67 @@ fn a_time_before_a_text_goes_as_on_hermes() {
     });
 }
 
+/// `gateway.message_timestamps`: the time stands before the new message and before the ones in the chat.
+#[test]
+fn the_times_of_the_messages_reach_the_model_as_on_hermes() {
+    compare("clocks", |case| {
+        let zone = || TimeZone::get(text_of(case, "zone")).unwrap();
+        let clock = Clock::of(&case["settings"], zone);
+        let time = |time: &Value| time.as_f64().map(Timestamp::from_secs_f64);
+        let chat = case["chat"].as_array().into_iter().flatten().zip(1..);
+        let chat = chat.map(|(row, id)| {
+            let text = text_of(row, "content");
+            let body = if row["role"] == "assistant" {
+                AssistantMessage::new(text).into()
+            } else {
+                UserMessage::new(text).into()
+            };
+            let metadata = Json::from(row["display_metadata"].clone());
+            StoredMessage {
+                id: MessageId::new(id).into(),
+                body,
+                timestamp: time(&row["timestamp"]),
+                uid: None,
+                details: MessageDetails {
+                    api_content: row["api_content"].as_str().map(str::to_owned),
+                    compressed_summary: row["_compressed_summary"] == true,
+                    display_metadata: metadata.to_object().unwrap_or_default(),
+                    ..MessageDetails::default()
+                },
+                links: MessageLinks::default(),
+                unusual: BTreeMap::new(),
+            }
+        });
+        let now = Timestamp::from_secs_f64(1_800_000_000.0);
+        let past = Past::new(chat.collect(), now, false, clock.as_ref());
+        let history = past.messages.iter();
+        let history = history.map(|message| json!([&*message.stored, &*message.content]));
+        let message = &case["message"];
+        let text = message[0].as_str().unwrap_or_default();
+        let stamped = clock
+            .as_ref()
+            .map(|clock| clock.stamp(text, time(&message[1])));
+        json!({
+            "is_on": clock.is_some(),
+            "history": history.collect::<Vec<_>>(),
+            "message": stamped.unwrap_or_else(|| text.to_owned()),
+        })
+    });
+}
+
+/// `stt.enabled: false`: the model reads where the clip is and how long it is.
+#[test]
+fn a_voice_message_that_stays_sound_reads_as_on_hermes() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    compare("voices", |case| {
+        let home = Home::of(case);
+        let clips = case["clips"].as_array().unwrap().iter();
+        let clips = clips.map(|clip| home.path().join(clip.as_str().unwrap()));
+        let note = runtime.block_on(voices::note(clips.collect(), false));
+        home.clean(&note.unwrap_or_default()).into()
+    });
+}
+
 /// A message that the bot only overheard is no question of the past.
 #[test]
 fn the_overheard_messages_stand_where_hermes_puts_them() {
@@ -1023,7 +1099,12 @@ fn the_overheard_messages_stand_where_hermes_puts_them() {
         let separates = case["prompt"]
             .as_str()
             .is_some_and(|text| text.contains(OVERHEARD));
-        let past = Past::new(chat.collect(), Timestamp::from_secs_f64(2.5), separates);
+        let past = Past::new(
+            chat.collect(),
+            Timestamp::from_secs_f64(2.5),
+            separates,
+            None,
+        );
         let history = past.messages.iter().map(|message| {
             let role = if message.role == Role::User {
                 "user"
@@ -1163,6 +1244,7 @@ fn a_turn_without_an_answer_says_why_as_on_hermes() {
             notice: None,
             thoughts: None,
             model: None,
+            served_model: None,
             context_tokens: 0,
             context_length: None,
             can_retry: false,
@@ -1192,6 +1274,7 @@ fn the_line_below_an_answer_is_the_one_of_hermes() {
             .collect();
         let facts = FooterFacts {
             model: facts["model"].as_str(),
+            served_model: facts["served_model"].as_str(),
             context_tokens: facts["context_tokens"].as_u64().unwrap(),
             context_length: facts["context_length"].as_u64(),
             folder: facts["cwd"].as_str().map(Path::new),
@@ -1288,9 +1371,12 @@ fn a_text_that_a_turn_left_over_gets_no_second_name() {
     let of = source(&of);
     let text = "[Ann] Also the tests";
     let event = |raw| MessageEvent::new(of.clone(), text, MessageKind::Text, raw);
-    assert_eq!(for_model(&event(RawMessage::None), &profile), text);
+    assert_eq!(for_model(&event(RawMessage::None), &profile, None), text);
     let of_telegram = event(RawMessage::Json(Value::Null));
-    assert_eq!(for_model(&of_telegram, &profile), format!("[Ann] {text}"));
+    assert_eq!(
+        for_model(&of_telegram, &profile, None),
+        format!("[Ann] {text}")
+    );
 }
 
 /// `/help` and the menu name `/verbose` only where it works (`display.tool_progress_command`).
@@ -1309,6 +1395,7 @@ fn a_command_that_is_off_stands_in_no_list() {
 #[test]
 fn the_model_reads_the_same_text_for_a_message_as_on_hermes() {
     let profile = profile_with(&json!({}), true, false);
+    let runtime = tokio::runtime::Runtime::new().unwrap();
     compare("messages", |case| {
         let given = &case["event"];
         let kinds = [
@@ -1348,6 +1435,8 @@ fn the_model_reads_the_same_text_for_a_message_as_on_hermes() {
                 is_own: given["reply_to_is_own_message"] == true,
                 ..RepliedMessage::default()
             });
-        for_model(&event, &profile).into()
+        let clips = voice_clips(&event);
+        let voices = runtime.block_on(voices::note(clips, true));
+        for_model(&event, &profile, voices).into()
     });
 }

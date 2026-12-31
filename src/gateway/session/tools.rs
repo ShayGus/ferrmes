@@ -9,7 +9,7 @@ use serde::Serialize;
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
-use super::{SIGN_OF_LIFE, Session, log_the_interrupt, log_unsaved, without_keys};
+use super::{SIGN_OF_LIFE, Session, log_unsaved, without_keys};
 use crate::gateway::{
     agent::{Asker, ChatBefore, ForTurn, Reviewer, ToolTurn},
     config::Route,
@@ -102,8 +102,9 @@ impl Session {
                 biased;
                 () = cancel.cancelled(), if !is_told => {
                     is_told = true;
-                    log_the_interrupt();
-                    interrupt.stop(Some(self.halt.reason()));
+                    let cause = self.stop_cause();
+                    cause.log();
+                    interrupt.stop(Some(cause.reason()));
                 }
                 verdict = &mut run => return verdict,
                 _ = signs.tick() => {
@@ -203,7 +204,7 @@ impl Session {
                 turn: running.turn.id().to_owned(),
                 model: route.model.clone(),
                 provider: route.provider.clone(),
-                context_length: route.context_length,
+                context_length: route.window.tokens,
                 tools: Arc::clone(&running.tools),
                 file: Arc::clone(&self.storage) as _,
                 asker: Asker {

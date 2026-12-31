@@ -65,7 +65,7 @@ pub(in crate::gateway) struct ForTurn {
     pub(in crate::gateway) turn: String,
     pub(in crate::gateway) model: String,
     pub(in crate::gateway) provider: String,
-    pub(in crate::gateway) context_length: Option<u64>,
+    pub(in crate::gateway) context_length: u64,
     /// The tools that each request names.
     pub(in crate::gateway) tools: Arc<[Value]>,
     pub(in crate::gateway) file: Arc<dyn ChatWriter>,
@@ -167,7 +167,7 @@ impl ChatAgent {
         &self,
         settings: &Value,
         at_the_start: &Value,
-        context_length: Option<u64>,
+        context_length: u64,
     ) -> ToolExecutorConfig {
         let timeouts = &settings["timeouts"]["tools"];
         let variable = "HERMES_CONCURRENT_TOOL_TIMEOUT_S";
@@ -185,7 +185,7 @@ impl ChatAgent {
         });
         let of_group = of_group.unwrap_or(USUAL_LIMIT);
         let of_call = limit_in(timeouts, "sequential_call").unwrap_or(of_group);
-        let context_length = context_length.and_then(|length| usize::try_from(length).ok());
+        let context_length = usize::try_from(context_length).ok();
         let of_servers = settings["tool_budget"]["mcp_result_size_chars"].as_u64();
         let of_servers = of_servers.and_then(|size| usize::try_from(size).ok());
         ToolExecutorConfig {

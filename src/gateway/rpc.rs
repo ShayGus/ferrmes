@@ -1106,7 +1106,7 @@ impl Client {
         }
         about.request = session::Request::Known(request);
         let turns = Default::default();
-        Ok(self.gateway.add_session(about, turns, Vec::new()))
+        Ok(self.gateway.add_local_session(about, turns, Vec::new()))
     }
 
     async fn submit(&self, request: &Request) -> Result<(Arc<Session>, Box<RawValue>), Refusal> {
@@ -1424,6 +1424,7 @@ pub(super) mod tests {
             agent: Arc::new(crate::gateway::Agent::new(path).unwrap()),
             storage: Arc::new(storage),
             sessions: Mutex::new(HashMap::new()),
+            local_since: std::sync::OnceLock::new(),
             creates: tokio::sync::Mutex::default(),
             connections: TaskTracker::new(),
             turns: TaskTracker::new(),
@@ -1441,6 +1442,9 @@ pub(super) mod tests {
             halt: Arc::default(),
             hang_up: CancellationToken::new(),
             loop_limits: None,
+            active: Arc::new(crate::gateway::active_sessions::ActiveSessions::new(
+                path, None,
+            )),
         })
     }
 

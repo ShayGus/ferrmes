@@ -168,7 +168,7 @@ pub(super) fn blocks_in(content: &Value) -> Option<Vec<String>> {
 }
 
 /// The thoughts of an answer as the server sends them.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct Received {
     /// `reasoning` of an answer that came at once.
     pub(super) text: Option<String>,
@@ -178,9 +178,26 @@ pub(super) struct Received {
     pub(super) signature: Option<String>,
     /// The blocks for thoughts in an answer whose text came as a list.
     pub(super) blocks: Option<Vec<String>>,
+    /// The server sent them as thoughts while they came.
+    pub(super) is_seen: bool,
 }
 
 impl Received {
+    /// The start of thoughts that did not come as thoughts in a stream, such as those between marks in the answer.
+    ///
+    /// Hermes: `_relay_thinking` in `agent/turn_response_intake.py`.
+    pub(super) fn unseen(&self, answer: &str) -> Option<String> {
+        const MOST: usize = 500;
+        if self.is_seen {
+            return None;
+        }
+        let trimmed = |text: String| text.trim_matches(is_space).to_owned();
+        let text = self.clone().into_thoughts(answer, false).text;
+        let text = text.map(trimmed).filter(|text| !text.is_empty());
+        let text = text.or_else(|| thoughts::between_any_marks(answer))?;
+        Some(text.chars().take(MOST).collect())
+    }
+
     /// Whether the server sent no thoughts beside the answer.
     pub(super) fn is_empty(&self) -> bool {
         let mut texts = [&self.text, &self.content].into_iter().flatten();
@@ -248,6 +265,7 @@ impl Received {
             mut details,
             signature,
             blocks,
+            is_seen: _,
         } = self;
         let of_details = details.iter().map(|detail| {
             let names = ["summary", "thinking", "content", "text"];

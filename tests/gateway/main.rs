@@ -1675,7 +1675,7 @@ async fn admin_overlay_applies_to_new_chat_and_model_request() {
     assert_eq!(receipt["outcome"], "completed");
 
     let requests = model.requests();
-    let authorizations = model.authorizations();
+    let authorizations = model.headers("authorization");
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0]["model"], "admin-model");
     assert_eq!(

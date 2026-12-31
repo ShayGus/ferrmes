@@ -31,8 +31,9 @@ A case of `context` gives the real handler a chat:
                 request and of the answer, and how many messages the request had, without those of `session_meta`),
                 "compression" (the tokens and the part of the window), "totals", and "cache" (how many seconds ago the last
                 request used it, and whether the model server is on this computer)
+    "used"      the tokens of the last turn, for a chat without "live" whose last turn was in an earlier run of the gateway
 
-"page" is what `session.context_breakdown` gives for the same chat, if it has "live" and its file works. A case of "saved" is
+"state" is what `/usage` says about the cache of a chat with "live". "page" is what `session.context_breakdown` gives for the same chat, if it has "live" and its file works. A case of "saved" is
 a chat that did not run since the gateway started. It has only the page:
 
     "prompt"    the system text in the file, or null
@@ -249,7 +250,7 @@ def context(case):
     async def aio(answer):
         return answer()
 
-    entry = SimpleNamespace(session_id="chat", last_prompt_tokens=0)
+    entry = SimpleNamespace(session_id="chat", last_prompt_tokens=case.get("used", 0))
     if "shown" in case:
         shown = [{"role": role} for role in case["shown"]]
         policy = SimpleNamespace(current_model=lambda _: case["model"])
@@ -273,10 +274,21 @@ def context(case):
         _session_key_for_source = _resident_agent_for = lambda self, _: agent
 
         async def _resolve_route_context(self, *_):
-            return None
+            if "used" not in case:
+                return None
+            source = {"known": "detected", "settings": "config", "fallback": "default"}[case["window_source"]]
+            return SimpleNamespace(model=case["model"], context_length=case["window"], context_source=source)
 
     event = SimpleNamespace(source=None, get_command_args=lambda: case["words"])
     return asyncio.run(Runner()._handle_context_command(event))
+
+
+def state(case):
+    """What `/usage` says about the cache of the model server."""
+    from agent.prompt_cache_clock import render_prompt_cache_state
+    from gateway.session_usage import safe_warm_until
+
+    return render_prompt_cache_state(safe_warm_until(running(case, [])))
 
 
 def page(case):
@@ -318,7 +330,7 @@ def contexts(hermes, path):
             mock.patch.object(system_prompt, "build_system_prompt_parts", lambda agent: agent.case["prompt"]), \
             mock.patch.object(context_file_sources, "context_file_sources_for_agent", files), \
             mock.patch.object(registry, "get_tool_to_toolset_map", lambda: toolsets):
-        cases = [{**case, "answer": context(case).split("\n"),
+        cases = [{**case, "answer": context(case).split("\n"), **({"state": state(case)} if case["live"] else {}),
                   **({"page": page(case)} if case["live"] and case["messages"] is not None else {})} for case in data["cases"]]
         return SOURCE | {"cases": cases, "saved": [{**case, "page": saved_page(case)} for case in data["saved"]]}
 

@@ -51,6 +51,8 @@ from gateway.config import PlatformConfig
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.platforms.base import utf16_len
 from telegram import Bot, Update
+from telegram.error import BadRequest, Conflict, Forbidden, InvalidToken, NetworkError, RetryAfter, TelegramError, TimedOut
+from telegram.ext import Updater
 from telegram.request import BaseRequest
 from plugins.platforms.telegram.adapter import TelegramAdapter
 from plugins.platforms.telegram.telegram_chunking import split_formatted_mdv2
@@ -371,7 +373,7 @@ async def connect(step):
                              shutdown=AsyncMock())
     with patch("gateway.status.publish_runtime_status"), patch(
         "telegram.ext._updater.WebhookServer", return_value=server
-    ):
+    ), recorded_log(TelegramAdapter.__module__) as log:
         connected = await asyncio.wait_for(
             adapter.connect(is_reconnect=step.get("reconnect", False)), 5)
         result = [connected, adapter.fatal_error_code, adapter.fatal_error_message,
@@ -386,6 +388,8 @@ async def connect(step):
                 elif action == "resume":
                     result.append(await adapter.resume_inbound_after_restart())
                     await asyncio.sleep(0.05)
+                elif action == "poll":
+                    await asyncio.sleep(0.25)
                 elif action == "send":
                     delivery = await adapter.send("42", "Drain notice")
                     result.append(delivery.message_id)
@@ -393,7 +397,7 @@ async def connect(step):
                     raise ValueError(action)
         if connected or getattr(adapter._app, "running", False):
             await asyncio.wait_for(adapter.disconnect(), 5)
-    return {"calls": api.calls, "result": result}
+    return {"calls": api.calls, "result": result, "log": log}
 
 
 async def held(step):
@@ -646,12 +650,18 @@ async def heartbeat(step):
     bot = SimpleNamespace(get_me=AsyncMock(), username="ExampleBot")
     adapter._app = SimpleNamespace(updater=SimpleNamespace(running=True), bot=bot)
     adapter._bot = bot
+    adapter._running = True
     calls = []
     failure = None
+    is_published = False
     position = 0
+    pause = asyncio.sleep
+    recover = adapter._handle_polling_network_error
 
     async def tick(delay):
         nonlocal position
+        # The recovery is a task of its own.
+        await pause(0)
         if position == len(step) or failure:
             adapter._polling_teardown_started = True
             return
@@ -664,31 +674,43 @@ async def heartbeat(step):
         bot.get_webhook_info = (AsyncMock(side_effect=OSError("probe failed")) if queued is None
                                 else AsyncMock(return_value=SimpleNamespace(pending_update_count=queued)))
 
-    def report(error, reason):
+    async def report(error):
         nonlocal failure
         failure = error
+        if isinstance(error, _PollingStallError):
+            await recover(error)
 
-    adapter._schedule_polling_recovery = report
-    adapter._escalate_stuck_consumer = lambda msg, reason: report(RuntimeError(reason), reason)
-    with patch("asyncio.sleep", new=tick):
+    def publish():
+        nonlocal is_published
+        is_published = True
+
+    adapter._handle_polling_network_error = report
+    adapter._handoff_polling_fatal_error = AsyncMock()
+    adapter._mark_degraded = publish
+    with patch("asyncio.sleep", new=tick), patch("gateway.status.publish_runtime_status"), recorded_log(
+        TelegramAdapter.__module__
+    ) as log:
         await adapter._polling_heartbeat_loop()
     if isinstance(failure, _PollingStallError):
-        adapter._handoff_polling_fatal_error = AsyncMock()
-        adapter._polling_teardown_started = False
-        await adapter._handle_polling_network_error(failure)
-        return [calls, adapter.fatal_error_code, adapter.fatal_error_message]
-    return [calls, "retry" if failure else None, str(failure) if failure else None]
+        end = [adapter.fatal_error_code, adapter.fatal_error_message]
+    else:
+        end = ["retry" if failure else None, str(failure) if failure else None]
+    return {"pauses": calls, "end": end, "is_published": is_published, "log": log}
 
 
 async def recovery(step):
+    """Each word of a step is a failure: of a request for messages, of a check of the connection, or of the restart
+    that follows the failure before it. A list has the seconds between answers of Telegram."""
     adapter = adapter_for({})
     adapter._webhook_mode = False
     adapter._app = SimpleNamespace(updater=None)
     adapter._stop_updater_or_go_fatal = AsyncMock(return_value=True)
-    adapter._start_polling_once = AsyncMock()
     adapter._drain_polling_connections = AsyncMock()
     adapter._handoff_polling_fatal_error = AsyncMock()
+    adapter._start_polling_resilient = AsyncMock(return_value=True)
+    await adapter._start_polling_mode(is_reconnect=True)
     calls = []
+    failures = []
     stamp = 1_000_000
 
     async def tick(seconds):
@@ -696,20 +718,91 @@ async def recovery(step):
         stamp += seconds
         calls.append(seconds)
 
-    with patch("asyncio.sleep", new=tick):
-        for op in step:
-            if op == "conflict":
-                await adapter._handle_polling_conflict(RuntimeError("conflict"))
-            elif op == "network":
-                await adapter._handle_polling_network_error(OSError("network"))
-            else:
-                adapter._begin_polling_generation()
+    async def restart(app, **options):
+        adapter._begin_polling_generation()
+        if failures:
+            raise failures.pop(0)
+
+    adapter._start_polling_once = restart
+    adapter._begin_polling_generation()
+    with patch("asyncio.sleep", new=tick), recorded_log(TelegramAdapter.__module__) as log:
+        for index, op in enumerate(step):
+            if isinstance(op, list):
                 for dt in op:
                     stamp += dt
                     with patch("time.monotonic", return_value=stamp):
                         adapter._record_polling_progress(adapter._polling_generation)
-    return [calls, adapter.fatal_error_code, adapter.fatal_error_message]
+                continue
+            if op == "restart":
+                continue
+            for following in step[index + 1:]:
+                if following != "restart":
+                    break
+                failures.append(NetworkError("Bad Gateway"))
+            if op == "conflict":
+                adapter._polling_error_callback_ref(Conflict("conflict"))
+            elif op == "network":
+                adapter._polling_error_callback_ref(NetworkError("network"))
+            elif op == "wedged":
+                adapter._escalate_stuck_consumer(
+                    "[%s] getUpdates consumer appears wedged (queue not draining); triggering polling restart",
+                    "getUpdates consumer wedged: pending updates not draining",
+                )
+            else:
+                adapter._schedule_polling_recovery(NetworkError("network"), reason=op)
+            while not adapter._polling_error_task.done():
+                await adapter._polling_error_task
+    return {"pauses": calls, "end": [adapter.fatal_error_code, adapter.fatal_error_message], "log": log}
 
+
+async def polling(step):
+    """The failures of requests for messages, one after another, as PTB hands them to Hermes. The answer has each wait
+    of PTB, the recovery that Hermes starts, whether PTB gave up, and the log."""
+    failures = {"network": NetworkError("Bad Gateway"), "timeout": TimedOut(), "flood": RetryAfter(3),
+                "conflict": Conflict("conflict"), "invalid": TelegramError("Invalid server response"),
+                "bad request": BadRequest("wrong"), "forbidden": Forbidden("no"), "token": InvalidToken("no")}
+    adapter = adapter_for({})
+    adapter._webhook_mode = False
+    adapter._start_polling_resilient = AsyncMock(return_value=True)
+    adapter._app = SimpleNamespace(updater=None)
+    await adapter._start_polling_mode(is_reconnect=True)
+    done = asyncio.Event()
+    recovered = []
+
+    def recover(loop, coro):
+        recovered.append(coro.__name__)
+        coro.close()
+        done.set()
+
+    remaining = iter(step)
+
+    async def get_updates(**options):
+        failure = next(remaining, None)
+        if failure:
+            raise failures[failure]
+        done.set()
+        await asyncio.Event().wait()
+
+    adapter._spawn_polling_recovery = recover
+    updater = Updater(SimpleNamespace(initialize=AsyncMock(), delete_webhook=AsyncMock(), get_updates=get_updates),
+                      asyncio.Queue())
+    await updater.initialize()
+    waits = []
+
+    async def tick(seconds):
+        waits.append(seconds)
+
+    with patch("telegram.ext._utils.networkloop.asyncio.sleep", new=tick), recorded_log(
+        TelegramAdapter.__module__
+    ) as log, recorded_log("telegram.ext") as library:
+        await updater.start_polling(error_callback=adapter._polling_error_callback_ref)
+        task = updater._Updater__polling_task
+        await asyncio.wait([asyncio.ensure_future(done.wait()), task], return_when=asyncio.FIRST_COMPLETED)
+        ended = task.done()
+        task.cancel()
+    # The rest of a record is the traceback of Python.
+    return {"pauses": waits, "recovery": recovered, "has_ended": ended,
+            "log": [line.split("\n")[0] for line in log + library]}
 
 
 def raster(step):
@@ -941,6 +1034,8 @@ async def compare(cases):
                     answer = await deferred(step)
             elif work == "recovery":
                 answer = await recovery(step)
+            elif work == "polling":
+                answer = await polling(step)
             elif work == "raster":
                 answer = raster(step)
             elif work == "stickers":

@@ -455,6 +455,7 @@ pub(super) fn reasoning(thoughts: &str, display: &Display) -> String {
 /// What the line below an answer can say.
 pub(super) struct FooterFacts<'f> {
     pub(super) model: Option<&'f str>,
+    pub(super) served_model: Option<&'f str>,
     pub(super) context_tokens: u64,
     pub(super) context_length: Option<u64>,
     pub(super) folder: Option<&'f Path>,
@@ -476,6 +477,14 @@ pub(super) fn footer_of(facts: &FooterFacts<'_>, fields: &[String]) -> String {
     let parts = fields.iter().filter_map(|field| {
         let part = match &**field {
             "model" => facts.model?.rsplit('/').next()?.to_owned(),
+            "served_model" => {
+                let (asked, served) = (facts.model.unwrap_or_default(), facts.served_model?);
+                let name = asked.rsplit('/').next()?;
+                if served.is_empty() || [asked, name].contains(&served) {
+                    return None;
+                }
+                format!("{name} → {served}")
+            }
             "context_pct" => {
                 let length = facts.context_length.filter(|length| *length > 0)?;
                 #[expect(

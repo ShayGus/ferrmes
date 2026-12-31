@@ -412,6 +412,12 @@ pub(super) enum Stop {
     NoRoute(String),
     /// Nobody can read the chat, so the turn did not begin.
     NoHistory,
+    /// Too many chats have a turn now, so this one did not begin.
+    Full {
+        refusal: String,
+        /// The client asks one question and ends, so it needs a failure to see that it got no answer.
+        is_finite: bool,
+    },
     Interrupted,
     /// A correction ended each request, so no answer came.
     TooManyCorrections,
@@ -495,6 +501,8 @@ pub(super) struct TurnEnd {
 /// What ran in a turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ran {
+    /// The turn got no place among those of the other chats.
+    NoPlace,
     /// The turn did not begin.
     Nothing,
     Model,
@@ -803,6 +811,11 @@ impl Turn {
             .recovery
             .network_is(is_reachable, address, place, route, health, now);
         self.go_on_or_fail(next, route)
+    }
+
+    /// See [`Recovery::network_wait`].
+    pub(super) fn network_wait(&self, route: &Route) -> Option<(Duration, Duration)> {
+        self.recovery.network_wait(route, Instant::now())
     }
 
     fn go_on_or_fail(
@@ -1207,7 +1220,18 @@ impl Turn {
                 ..end
             },
             Stop::NoHistory => TurnEnd {
+                response: NO_HISTORY.to_owned(),
                 ran: Ran::Nothing,
+                ..end
+            },
+            Stop::Full { refusal, is_finite } => TurnEnd {
+                response: refusal,
+                outcome: if is_finite {
+                    Outcome::Failed
+                } else {
+                    Outcome::Completed
+                },
+                ran: Ran::NoPlace,
                 ..end
             },
             Stop::Interrupted => self.interrupted(messages, has_result, end, now),
@@ -1640,7 +1664,7 @@ fn unsaved_because(cause: &str) -> &'static str {
 
 /// The tokens of the request and the space of the model, if the request took nearly all of it.
 fn full_context(usage: Option<TokenUsage>, route: &Route) -> Option<(u64, u64)> {
-    let (prompt, context) = (usage?.prompt_tokens, route.context_length?);
+    let (prompt, context) = (usage?.prompt_tokens, route.window.tokens);
     (prompt > 0 && context.saturating_sub(prompt) < SPACE_TO_GO_ON).then_some((prompt, context))
 }
 
@@ -1696,7 +1720,11 @@ impl TurnEnd {
 
     /// Whether the turn began at all.
     pub(super) fn has_run(&self) -> bool {
-        self.ran != Ran::Nothing
+        matches!(self.ran, Ran::Model | Ran::Tools)
+    }
+
+    pub(super) fn had_place(&self) -> bool {
+        self.ran != Ran::NoPlace
     }
 
     fn incomplete(self, why: &Incomplete, answer: &str, messages: Vec<Added>) -> Self {
@@ -1856,7 +1884,7 @@ impl TurnEnd {
     /// The text of the last event of the turn. It says when the request was not carried out.
     pub(super) fn closing_text(&self) -> String {
         if !self.has_run() {
-            NO_HISTORY.to_owned()
+            self.response.clone()
         } else if self.kept == Kept::Nothing {
             with_note(&self.response, NEW_CHAT)
         } else if let Some(note) = self.note_for_person() {
@@ -2299,6 +2327,7 @@ mod tests {
         assert_eq!(chat.len(), 1);
         assert_eq!(&*chat[0].content, "Api\n\nContinue.\n\nApi more?");
     }
+    use ferrmes_prompt::WindowSource;
     use reqwest::{
         StatusCode,
         header::{HeaderMap, HeaderValue, RETRY_AFTER},
@@ -2309,6 +2338,7 @@ mod tests {
         limits::{Limit, Words},
         llm::Break,
         reasoning::Received,
+        windows::Window,
     };
 
     const REPEATED: &str = "This repeated sentence is longer than thirty-two characters.";
@@ -2888,7 +2918,10 @@ mod tests {
     #[test]
     fn a_chat_that_fills_the_context_does_not_go_on() {
         let route = Route {
-            context_length: Some(32_768),
+            window: Window {
+                tokens: 32_768,
+                source: WindowSource::Settings,
+            },
             ..Route::example()
         };
         let cut = |prompt_tokens| {

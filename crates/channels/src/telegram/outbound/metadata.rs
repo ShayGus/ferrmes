@@ -3,6 +3,8 @@
 
 mod audio;
 
+pub use audio::wav_frames;
+
 use std::{process::Stdio, time::Duration};
 
 use serde_json::Value;

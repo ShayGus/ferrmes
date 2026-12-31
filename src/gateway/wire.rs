@@ -8,6 +8,7 @@ use super::{
         AdmissionId, Epoch, Generation, InstanceId, ProfileId, Revision, Sequence, SessionId,
         SubmissionId, SubscriptionId,
     },
+    rate_limits::RateLimits,
     saved::ShownRow,
     text::WireText,
     usage::TokenUsage,
@@ -392,8 +393,7 @@ pub(super) struct SessionUsage<'a> {
     pub(super) avg_latency_s: Option<f64>,
     pub(super) tokens_per_s: Option<f64>,
     pub(super) last_turn_tokens: u64,
-    /// This port does not read the limits that a model server sends with its answers.
-    pub(super) rate_limit: Option<()>,
+    pub(super) rate_limit: Option<&'a RateLimits>,
     /// This port has no other agents.
     pub(super) active_subagents: u32,
     pub(super) model: &'a str,

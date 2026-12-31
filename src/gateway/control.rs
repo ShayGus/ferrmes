@@ -533,7 +533,7 @@ fn handle(
         }
         Some("reload-plugins") => {
             let params = params.map_or_else(|| "{}".to_owned(), Value::to_string);
-            let answer = plugins.reload(&params, gateway.channels(), connection);
+            let answer = plugins.reload(&params, gateway.platforms().len(), connection);
             let answer = answer.ok_or(Failure::Unanswered)??;
             if serde_json::from_str(answer.get()).is_ok_and(|Reload { reloaded }| reloaded) {
                 gateway.reads.now(Moment::Reload);

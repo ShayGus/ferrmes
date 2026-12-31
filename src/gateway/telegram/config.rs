@@ -220,6 +220,8 @@ pub(crate) struct TelegramProfile {
     pub(crate) unauthorized_dm: UnauthorizedDm,
     /// The text of the owner for a refusal. Empty: the text of Hermes.
     pub(crate) decline_message: String,
+    /// Whether the owner wants the text of a voice message. The model reads another note without it.
+    pub(crate) hears_voices: bool,
 }
 
 /// How a load speaks. A running gateway reads the files again after each change.
@@ -283,6 +285,12 @@ impl TelegramProfile {
                 .get("unauthorized_dm_decline_message")
                 .filter(|text| is_truthy_value(text))
                 .map_or_default(|text| strip(&python_text(text)).to_owned()),
+            hears_voices: flag(
+                base.get("stt_enabled")
+                    .filter(|value| !value.is_null())
+                    .or_else(|| base.get("stt")?.get("enabled")),
+                true,
+            ),
             gateway_restart_notification: true,
             typing_indicator: true,
             // The variables decide later whether a relay is there at all.
@@ -463,6 +471,7 @@ impl TelegramProfile {
             "thread_sessions_per_user": self.thread_sessions_per_user,
             "unauthorized_dm_behavior": self.unauthorized_dm.as_str(),
             "unauthorized_dm_decline_message": self.decline_message,
+            "stt_enabled": self.hears_voices,
             "connected": self.is_connected(),
         })
     }
@@ -527,6 +536,11 @@ fn merge(
             value.clone()
         };
         base.insert(name.to_owned(), value);
+    }
+    if let Some(speech) = yaml.get("stt").or_else(|| gateway.get("stt"))
+        && speech.is_object()
+    {
+        base.insert("stt".to_owned(), speech.clone());
     }
     let dm_default = base.get(DM_BEHAVIOR).cloned().unwrap_or("pair".into());
 

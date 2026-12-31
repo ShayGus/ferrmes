@@ -52,6 +52,23 @@ const ALL_UPDATES: [&str; 25] = [
     "guest_message",
 ];
 
+const STARTUP_FAILED: &str = "Telegram startup failed: ";
+const REJECTED: &str = "Telegram bot token rejected: ";
+const NEEDS_TOKEN: &str = ". The token is invalid or was revoked — generate a new one with @BotFather and update \
+                           TELEGRAM_BOT_TOKEN.";
+
+/// The error inside a text of [`Error::fatal`]. The log of Hermes has it without the words for people.
+pub(super) fn cause(text: &str) -> &str {
+    let text = text.strip_prefix(STARTUP_FAILED).unwrap_or(text);
+    let token = text.strip_prefix(REJECTED);
+    let token = token.and_then(|text| text.strip_suffix(NEEDS_TOKEN));
+    token.unwrap_or(text)
+}
+
+const TIMED_OUT: &str = "Timed out";
+const POOL_TIMEOUT: &str = "Pool timeout: All connections in the connection pool are occupied. Request was *not* sent to Telegram. Consider adjusting the connection pool size or the pool timeout.";
+const INVALID_RESPONSE: &str = "Invalid server response";
+
 pub(super) struct Api {
     base: String,
     file: String,
@@ -180,18 +197,26 @@ impl Error {
             ConnectError::Fatal {
                 code: "telegram_auth_error",
                 is_retryable: false,
-                text: format!(
-                    "Telegram bot token rejected: {}. The token is invalid or was revoked — generate a new one with @BotFather and update TELEGRAM_BOT_TOKEN.",
-                    self.text
-                ),
+                text: format!("{REJECTED}{}{NEEDS_TOKEN}", self.text),
             }
         } else {
             ConnectError::Fatal {
                 code: "telegram_connect_error",
                 is_retryable: true,
-                text: format!("Telegram startup failed: {}", self.text),
+                text: format!("{STARTUP_FAILED}{}", self.text),
             }
         }
+    }
+
+    /// `TimedOut` of python-telegram-bot.
+    pub fn is_timeout(&self) -> bool {
+        self.text == TIMED_OUT || self.text == POOL_TIMEOUT
+    }
+
+    /// `_looks_like_network_error`: a new connection can help.
+    pub fn is_network(&self) -> bool {
+        matches!(self.kind, Kind::Unsent | Kind::Uncertain | Kind::Server)
+            && self.text != INVALID_RESPONSE
     }
 
     pub fn has(&self, words: &[&str]) -> bool {
@@ -327,10 +352,16 @@ fn transport_error(error: &HttpError, token: &str) -> Error {
     } else {
         Kind::Uncertain
     };
-    let text=match error.kind{
-        ErrorKind::PoolTimeout=>"Pool timeout: All connections in the connection pool are occupied. Request was *not* sent to Telegram. Consider adjusting the connection pool size or the pool timeout.".to_owned(),
-        ErrorKind::ConnectTimeout|ErrorKind::ReadTimeout|ErrorKind::WriteTimeout=>"Timed out".to_owned(),
-        _=>format!("httpx.{}: {}",error.kind.as_str(),sanitized(&error.text,token))
+    let text = match error.kind {
+        ErrorKind::PoolTimeout => POOL_TIMEOUT.to_owned(),
+        ErrorKind::ConnectTimeout | ErrorKind::ReadTimeout | ErrorKind::WriteTimeout => {
+            TIMED_OUT.to_owned()
+        }
+        _ => format!(
+            "httpx.{}: {}",
+            error.kind.as_str(),
+            sanitized(&error.text, token)
+        ),
     };
     Error::new(kind, text)
 }
@@ -341,7 +372,7 @@ fn decode(response: &Response, token: &str) -> Result<Value, Error> {
     if (200..300).contains(&status) {
         return parsed
             .map(|mut data| data["result"].take())
-            .map_err(|_| Error::new(Kind::Uncertain, "Invalid server response"));
+            .map_err(|_| Error::new(Kind::Uncertain, INVALID_RESPONSE));
     }
     let reason = StatusCode::from_u16(status)
         .ok()
@@ -471,7 +502,7 @@ impl Api {
         let result = match deadline {
             Some(deadline) => timeout(deadline, request)
                 .await
-                .map_err(|_| Error::new(Kind::Uncertain, "Timed out"))?,
+                .map_err(|_| Error::new(Kind::Uncertain, TIMED_OUT))?,
             None => request.await,
         }
         .map_err(|err| transport_error(&err, &self.token))?;
@@ -509,7 +540,7 @@ impl Api {
             }
         })?;
         let Some(id) = info["id"].as_u64() else {
-            return Err(Error::local("Invalid server response"));
+            return Err(Error::local(INVALID_RESPONSE));
         };
         Ok(super::entities::Bot::new(
             id,
@@ -524,7 +555,7 @@ impl Api {
         form.allow_updates();
         match self.call("getUpdates", &form).await? {
             Value::Array(messages) => Ok(messages),
-            _ => Err(Error::local("Invalid server response")),
+            _ => Err(Error::local(INVALID_RESPONSE)),
         }
     }
 

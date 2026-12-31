@@ -10,7 +10,7 @@ use ferrmes_approval::{
     commands::{approvals, approve, deny, yolo},
     toggle_session_yolo,
 };
-use ferrmes_prompt::{ContextPage, SavedContext, personality_answer};
+use ferrmes_prompt::{ContextPage, SavedContext, WindowSource, personality_answer};
 use ferrmes_storage::StoreError;
 use ferrmes_types::{ModelConfig, StoredMessage, Timestamp};
 use serde_json::{Value, json, value::to_raw_value};
@@ -322,13 +322,16 @@ impl Session {
             ModelConfig::Known(details) => details.get(name).map(to_value),
             ModelConfig::Damaged => None,
         };
+        let chat_app = self.chat_app();
+        let clock = chat_app.as_ref().and_then(|chat| chat.clock.as_ref());
         let last_answer = details("_usage_anchor").and_then(|anchor| {
-            let before = Past::new(messages.clone(), Timestamp::now(), false);
+            let before = Past::new(messages.clone(), Timestamp::now(), false, clock);
             counted_answer(&anchor, &before.messages)
         });
-        let window = route.and_then(|route| {
-            let of_last_turn = || known_window(&details("_context_route")?, route);
-            route.context_length.or_else(of_last_turn)
+        // What only the table of Hermes could guess is no answer here, but the last turn can have asked the server.
+        let window = route.and_then(|route| match route.window.source {
+            WindowSource::Fallback => known_window(&details("_context_route")?, route),
+            _ => Some(route.window.tokens),
         });
         let tools = agent.zip(pin).map(|(agent, pin)| agent.saved_tools(&pin));
         let page = ContextPage::of_saved(&SavedContext {

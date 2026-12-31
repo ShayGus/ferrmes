@@ -684,6 +684,26 @@
     [
       "dashboard and run `hermes setup`",
       "dashboard and run `ferrmes setup`"
+    ],
+    [
+      "Check 'hermes model' for available providers",
+      "Check 'ferrmes model' for available providers"
+    ],
+    [
+      "or run 'hermes doctor' to diagnose config issues",
+      "or run 'ferrmes doctor' to diagnose config issues"
+    ],
+    [
+      "Hermes is at the active session limit",
+      "ferrmes is at the active session limit"
+    ],
+    [
+      "This chat is open in another Hermes window/terminal.",
+      "This chat is open in another ferrmes window/terminal."
+    ],
+    [
+      "Hermes could not read the active-session registry at",
+      "ferrmes could not read the active-session registry at"
     ]
   ]
 }

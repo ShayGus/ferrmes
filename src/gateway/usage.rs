@@ -2,7 +2,8 @@
 
 use std::{collections::VecDeque, mem, ops::AddAssign, str::FromStr, time::Duration};
 
-use ferrmes_prompt::{CountedAnswer, SessionTotals};
+use ferrmes_prompt::{CountedAnswer, PromptCache, SessionTotals};
+use ferrmes_tools::is_local_endpoint;
 use ferrmes_types::Session;
 use jiff::Timestamp;
 use serde::Deserialize;
@@ -10,6 +11,7 @@ use serde_json::Value;
 
 use super::{
     config::Route,
+    rate_limits::RateLimits,
     wire::{ContextBar, SessionUsage, StatusBar, Usage},
 };
 
@@ -132,6 +134,8 @@ pub(super) struct ChatUsage {
     is_new_turn: bool,
     /// When the gateway sent the last request whose answer used the cache of the model server.
     cache_used_at: Option<Timestamp>,
+    /// What the server said last about its limits.
+    limits: Option<RateLimits>,
 }
 
 /// What `/context` shows about the answers of a chat.
@@ -139,7 +143,17 @@ pub(super) struct ContextUsage {
     pub(super) first_answer: Option<CountedAnswer>,
     pub(super) last_answer: Option<CountedAnswer>,
     pub(super) totals: SessionTotals,
-    pub(super) cache_used_at: Option<Timestamp>,
+    cache_used_at: Option<Timestamp>,
+}
+
+impl ContextUsage {
+    /// The cache of the server at `route`, if an answer used it.
+    pub(super) fn cache(&self, route: &Route) -> Option<PromptCache> {
+        Some(PromptCache {
+            used_at: self.cache_used_at?,
+            is_local: is_local_endpoint(&route.base_url),
+        })
+    }
 }
 
 impl ChatUsage {
@@ -149,6 +163,14 @@ impl ChatUsage {
 
     pub(super) fn has_answers(&self) -> bool {
         self.answers > 0
+    }
+
+    pub(super) fn has_limits(&mut self, limits: RateLimits) {
+        self.limits = Some(limits);
+    }
+
+    pub(super) fn limits(&self) -> Option<&RateLimits> {
+        self.limits.as_ref()
     }
 
     pub(super) fn start_turn(&mut self) {
@@ -200,16 +222,16 @@ impl ChatUsage {
         })
     }
 
-    pub(super) fn stats<'a>(&self, route: Option<&'a Route>) -> SessionUsage<'a> {
+    pub(super) fn stats<'a>(&'a self, route: Option<&'a Route>) -> SessionUsage<'a> {
         // Hermes retains session statistics only after a successful response.
         self.snapshot(route.filter(|_| self.answers > 0))
     }
 
     /// Live events know the route even when the first answer is refused.
-    pub(super) fn snapshot<'a>(&self, route: Option<&'a Route>) -> SessionUsage<'a> {
+    pub(super) fn snapshot<'a>(&'a self, route: Option<&'a Route>) -> SessionUsage<'a> {
         // Hermes does not know the model before the first turn.
         let route = route.filter(|_| self.has_run);
-        let context_length = route.and_then(|route| route.context_length);
+        let context_length = route.map(|route| route.window.tokens);
         let in_context = self.last_answer.total();
         let time: Duration = self.recent.iter().map(|(took, _)| took).sum();
         let tokens = self
@@ -227,13 +249,13 @@ impl ChatUsage {
             last_prompt_tokens: self.last_answer.prompt_tokens,
             context_tokens: context_length.map_or(in_context, |length| in_context.min(length)),
             context_length,
-            config_context_length: context_length,
+            config_context_length: route.and_then(|route| route.window.pinned()),
             context_source: route.map(|_| FROM_THE_MODEL_SERVER),
             compression_count: 0,
             avg_latency_s: speed(time.as_secs_f64() / to_f64(self.recent.len() as u64)),
             tokens_per_s: speed(tokens / time.as_secs_f64()),
             last_turn_tokens: self.completion_tokens_of_turn,
-            rate_limit: None,
+            rate_limit: self.limits.as_ref(),
             active_subagents: 0,
             model: route.map_or("", |route| &route.model),
             provider: route.map_or("", |route| &route.provider),
@@ -334,14 +356,19 @@ fn to_f64(count: u64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use ferrmes_prompt::WindowSource;
     use serde_json::json;
 
     use super::*;
+    use crate::gateway::windows::Window;
 
     fn route(context_length: u64) -> Route {
         Route {
             model: "fake-model".to_owned(),
-            context_length: Some(context_length),
+            window: Window {
+                tokens: context_length,
+                source: WindowSource::Settings,
+            },
             ..Route::example()
         }
     }

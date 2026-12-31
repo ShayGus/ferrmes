@@ -26,14 +26,8 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::{debug, error, info, warn};
 
 use super::{
-    access::Access,
-    chats::Place,
-    config::StartGate,
-    desk::Desk,
-    ledger,
-    live::LiveProfile,
-    port::{Port, Recovery},
-    queue, resume,
+    access::Access, chats::Place, config::StartGate, desk::Desk, ledger, live::LiveProfile,
+    port::Port, queue, resume,
 };
 use crate::gateway::{
     BotEnd, Gateway, Manner,
@@ -86,6 +80,8 @@ pub(in crate::gateway) struct Bot {
 #[derive(Default)]
 struct Slot {
     adapter: Option<Adapter>,
+    /// When the last connection became the one of the gateway.
+    connected_since: Option<Instant>,
     queued: Option<Queued>,
     /// How often another program took the messages, and when that was the last time.
     contention: Option<(usize, Instant)>,
@@ -322,8 +318,10 @@ impl Bot {
             .map(|adapter| Arc::clone(&adapter.channel))
     }
 
-    pub(in crate::gateway) fn is_connected(&self) -> bool {
-        self.slot().adapter.is_some()
+    pub(in crate::gateway) fn connected_since(&self) -> Option<std::time::Instant> {
+        let slot = self.slot();
+        slot.adapter.as_ref()?;
+        slot.connected_since.map(Instant::into_std)
     }
 
     /// Whether the gateway must not end without work: a message can come at any time.
@@ -379,7 +377,8 @@ impl Bot {
         }
     }
 
-    /// Connects, or ends the try when the gateway stops. `None`: the gateway stops.
+    /// Connects, or ends the try when the gateway stops. `None`: the gateway stops. After a failure, the caller writes
+    /// its log line first and then ends the connection, as Hermes does.
     async fn connect(
         &self,
         gateway: &Gateway,
@@ -401,7 +400,7 @@ impl Bot {
             () = gateway.drain.cancelled() => None,
             done = connect => Some(done),
         };
-        if !matches!(done, Some(Ok(()))) {
+        if done.is_none() {
             self.disconnect(adapter, "defensive").await;
         }
         done
@@ -486,12 +485,15 @@ impl Bot {
                 self.tasks.spawn(async move {
                     ledger::cleanup_boot_obligations_disconnected(&gw, &bot).await;
                 });
-                self.start_failed(gateway, adapter, failure);
+                self.start_failed(gateway, adapter, failure).await;
                 Vec::new()
             }
         };
         if gateway.bot_end.initialized() || gateway.drain.is_cancelled() {
             return None;
+        }
+        if self.slot().queued.is_some() {
+            info!(target: "gateway.run", "Starting reconnection watcher for 1 failed platform(s): {NAME}");
         }
         let (bot, gateway) = (Arc::clone(self), Arc::clone(gateway));
         self.tasks.spawn(async move { bot.watch(&gateway).await });
@@ -562,12 +564,13 @@ impl Bot {
         });
     }
 
-    fn start_failed(&self, gateway: &Gateway, adapter: Adapter, mut failure: Failure) {
+    async fn start_failed(&self, gateway: &Gateway, adapter: Adapter, mut failure: Failure) {
         if failure.is_unexpected {
             error!(target: RUN, "✗ {NAME} error: {}", failure.text);
         } else {
             warn!(target: RUN, "✗ {NAME} failed to connect");
         }
+        self.disconnect(&adapter, "defensive").await;
         let is_conflict = failure.is_conflict() && !failure.holds_our_lock;
         failure.is_retryable &= !is_conflict;
         write_state(gateway, &failure.change());
@@ -610,45 +613,33 @@ impl Bot {
             return None;
         }
         slot.adapter = Some(adapter.clone());
+        slot.connected_since = Some(Instant::now());
         slot.queued = None;
-        let recovery = adapter.port.recovery();
-        Self::write_connected(gateway, recovery);
-        Some(recovery.is_some())
+        Some(Self::write_connected(gateway, adapter))
     }
 
-    fn write_connected(gateway: &Gateway, recovery: Option<Recovery>) {
+    /// Returns whether the connection receives no messages yet.
+    fn write_connected(gateway: &Gateway, adapter: &Adapter) -> bool {
+        let is_degraded = adapter.port.is_degraded();
         write_state(
             gateway,
             &PlatformChange {
-                state: if recovery.is_some() {
-                    "retrying"
-                } else {
-                    "connected"
-                },
-                error: Some((
-                    recovery.map(|recovery| recovery.0),
-                    recovery.map(|_| DEGRADED),
-                )),
+                state: if is_degraded { "retrying" } else { "connected" },
+                error: Some((None, is_degraded.then_some(DEGRADED))),
                 needs_attention: Some(false),
                 retrying: Some(Retrying::No),
             },
         );
+        is_degraded
     }
 
     /// The connection `number` lost its messages, or gets them again.
-    pub(super) fn recovery_changed(
-        &self,
-        gateway: &Gateway,
-        number: u64,
-        recovery: Option<Recovery>,
-    ) {
+    pub(super) fn receiving_changed(&self, gateway: &Gateway, number: u64) {
         let slot = self.slot();
-        if slot
-            .adapter
-            .as_ref()
-            .is_some_and(|adapter| adapter.number == number)
+        if let Some(adapter) = &slot.adapter
+            && adapter.number == number
         {
-            Self::write_connected(gateway, recovery);
+            Self::write_connected(gateway, adapter);
         }
     }
 
@@ -861,7 +852,7 @@ impl Bot {
                     return self.disconnect(&adapter, "defensive").await;
                 };
                 if is_degraded {
-                    warn!(
+                    info!(
                         target: "gateway.run",
                         "⚠ {NAME} reconnected in degraded mode (receive path not yet confirmed)"
                     );
@@ -886,7 +877,7 @@ impl Bot {
                 "Reconnect {NAME}: non-retryable error ({}), removing from retry queue",
                 failure.text
             );
-            return;
+            return self.disconnect(&adapter, "defensive").await;
         }
         let pause = LONGEST_RETRY.min(FIRST_RETRY * 2_u32.pow((attempt - 1).min(8)));
         let seconds = pause.as_secs();
@@ -901,6 +892,9 @@ impl Bot {
         if let Some(queued) = &mut self.slot().queued {
             queued.attempts = attempt;
             queued.next_retry = Instant::now() + pause;
+        }
+        self.disconnect(&adapter, "defensive").await;
+        if let Some(queued) = &mut self.slot().queued {
             // It has the messages that nobody took yet.
             queued.predecessor = adapter;
         }
@@ -944,10 +938,6 @@ impl Bot {
         }
         self.tasks.close();
         within(limit, self.tasks.wait()).await;
-        info!(
-            target: "gateway.run",
-            "Shutdown phase: all adapters disconnected at +{:.2}s", began.elapsed().as_secs_f64()
-        );
     }
 }
 

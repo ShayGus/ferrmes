@@ -13,11 +13,28 @@ use axum::{
 };
 use subtle::ConstantTimeEq as _;
 
-use super::{Api, Duration, Error, Fetched, Form, Kind, Listener, mpsc, sleep};
-use crate::{telegram::settings::Webhook, web_client};
+use super::{Api, Duration, Error, Fetched, Form, Kind, Listener, drops_pending, mpsc, sleep};
+use crate::{
+    telegram::settings::{TelegramSettings, Webhook},
+    web_client,
+};
 
 // Hermes Agent v1.0.8, copyright 2025 Nous Research, MIT (test-kit/HERMES-LICENSE).
-const NO_SECRET: &str = "TELEGRAM_WEBHOOK_SECRET is required when TELEGRAM_WEBHOOK_URL is set. Without it, the webhook endpoint accepts forged updates from anyone who can reach it.\n\nGenerate a secret and set it in your .env:\n  export TELEGRAM_WEBHOOK_SECRET=*** rand -hex 32)\"\n\nThen register it with Telegram when setting the webhook via setWebhook's secret_token parameter.";
+macro_rules! no_secret {
+    ($link:literal) => {
+        concat!(
+            "TELEGRAM_WEBHOOK_SECRET is required when TELEGRAM_WEBHOOK_URL is set. Without it, the webhook endpoint accepts forged updates from anyone who can reach it",
+            $link,
+            ".\n\nGenerate a secret and set it in your .env:\n  export TELEGRAM_WEBHOOK_SECRET=*** rand -hex 32)\"\n\nThen register it with Telegram when setting the webhook via setWebhook's secret_token parameter."
+        )
+    };
+}
+
+pub(super) const NO_SECRET: &str = no_secret!("");
+/// The log keeps the words of Hermes, and people do not get this link.
+pub(super) const NO_SECRET_IN_THE_LOG: &str = no_secret!(
+    " — see https://github.com/NousResearch/hermes-agent/security/advisories/GHSA-3vpc-7q5r-276h"
+);
 const SECRET: &str = "x-telegram-bot-api-secret-token";
 const MAX_BODY: usize = 100 * 1024 * 1024;
 
@@ -94,7 +111,8 @@ async fn register(api: &Api, method: &str, form: &Form) -> Result<(), Error> {
 pub(super) async fn listen(
     api: &Api,
     hook: &Webhook,
-    drop_pending: bool,
+    settings: &TelegramSettings,
+    reconnect: bool,
     queue: mpsc::UnboundedSender<Fetched>,
 ) -> Result<Listener, Error> {
     if hook.secret.is_empty() {
@@ -126,6 +144,7 @@ pub(super) async fn listen(
     let listener = Listener::open(router, &hook.host, &hook.port.to_string())
         .await
         .map_err(|err| Error::local(err.to_string()))?;
+    let drop_pending = drops_pending(settings, reconnect);
     if drop_pending {
         let mut form = Form::new();
         form.set("drop_pending_updates", "true");

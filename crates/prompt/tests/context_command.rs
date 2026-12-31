@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use ferrmes_prompt::{
     CompressionStart, ContextChat, ContextFileSource, ContextFileStatus, ContextPage,
     CountedAnswer, LiveContext, PromptCache, PromptTiers, SavedContext, SessionTotals,
-    WindowSource, context_answer, context_answer_in_terminal,
+    WindowSource, context_answer, context_answer_in_terminal, context_answer_of_saved,
 };
 use ferrmes_types::{
     Json, MessageDetails, MessageId, MessageLinks, OtherMessage, ProviderJson, Reasoning,
@@ -34,7 +34,12 @@ fn the_answers_to_context_are_those_of_hermes() {
         let words = case["words"].as_str().unwrap();
         let found = with_chat(case, |chat| match case.get("shown") {
             Some(shown) => context_answer_in_terminal(chat, texts(shown), words),
-            None => context_answer(chat, words),
+            None => match case["used"].as_u64() {
+                Some(used) => {
+                    context_answer_of_saved(chat.model, chat.window, chat.window_source, used)
+                }
+                None => context_answer(chat, words),
+            },
         });
         assert_eq!(
             found,
@@ -43,6 +48,25 @@ fn the_answers_to_context_are_those_of_hermes() {
             case["name"]
         );
     }
+}
+
+/// The task: `/usage` says what Hermes says about the cache of the model server.
+#[test]
+fn the_state_of_the_cache_is_the_one_of_hermes() {
+    let file: Value = serde_json::from_str(include_str!("hermes/context_command.json")).unwrap();
+    let mut count = 0;
+    for case in file["cases"].as_array().unwrap() {
+        let Some(state) = case.get("state") else {
+            continue;
+        };
+        let found = with_chat(case, |chat| {
+            let live = chat.live.as_ref().unwrap();
+            live.cache.as_ref().and_then(|cache| cache.state(&live.now))
+        });
+        assert_eq!(found.as_deref(), state.as_str(), "{}", case["name"]);
+        count += 1;
+    }
+    assert_ne!(count, 0);
 }
 
 /// The task: `/context` in the typed chat, which draws its own page from these numbers.

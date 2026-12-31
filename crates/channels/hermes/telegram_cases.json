@@ -4417,6 +4417,81 @@
         "drop_pending_on_cold_boot": true
       },
       "reconnect": true
+    },
+    {
+      "errors": [
+        null,
+        [
+          502,
+          "Bad Gateway"
+        ]
+      ],
+      "reconnect": true
+    },
+    {
+      "errors": [
+        null,
+        [
+          502,
+          "Bad Gateway"
+        ],
+        [
+          502,
+          "Bad Gateway"
+        ]
+      ],
+      "reconnect": true
+    },
+    {
+      "errors": [
+        null,
+        null,
+        [
+          409,
+          "Conflict"
+        ]
+      ],
+      "reconnect": true
+    },
+    {
+      "errors": [
+        null,
+        [
+          400,
+          "Bad Request: wrong"
+        ]
+      ],
+      "reconnect": true
+    },
+    {
+      "errors": [
+        null,
+        null,
+        [
+          400,
+          "Bad Request: wrong"
+        ]
+      ],
+      "reconnect": true
+    },
+    {
+      "errors": [
+        null,
+        [
+          502,
+          "Bad Gateway"
+        ]
+      ]
+    },
+    {
+      "errors": [
+        null,
+        null,
+        [
+          502,
+          "Bad Gateway"
+        ]
+      ]
     }
   ],
   "rich": [
@@ -6066,6 +6141,50 @@
         30
       ],
       "conflict"
+    ],
+    [
+      "heartbeat probe"
+    ],
+    [
+      "polling bootstrap",
+      [
+        1
+      ]
+    ],
+    [
+      "polling progress verifier connectivity failure",
+      [
+        1
+      ],
+      "network"
+    ],
+    [
+      "wedged"
+    ],
+    [
+      "network",
+      "restart",
+      "restart",
+      [
+        1
+      ],
+      "network"
+    ],
+    [
+      "conflict",
+      "restart",
+      [
+        1
+      ],
+      "network"
+    ],
+    [
+      "conflict",
+      "restart",
+      "restart",
+      "restart",
+      "restart",
+      "restart"
     ]
   ],
   "settlement": [
@@ -6110,6 +6229,13 @@
         "TELEGRAM_WEBHOOK_PORT": "0",
         "TELEGRAM_WEBHOOK_SECRET": "test-only"
       }
+    },
+    {
+      "drain": [
+        "settle",
+        "resume",
+        "poll"
+      ]
     }
   ],
   "deferred": [
@@ -8738,5 +8864,40 @@
       "voice": true,
       "bytes": "AAAA"
     }
+  ],
+  "polling": [
+    [
+      "network"
+    ],
+    [
+      "conflict"
+    ],
+    [
+      "timeout",
+      "timeout",
+      "network"
+    ],
+    [
+      "flood",
+      "bad request",
+      "flood"
+    ],
+    [
+      "bad request",
+      "forbidden",
+      "invalid",
+      "bad request",
+      "bad request",
+      "bad request",
+      "bad request",
+      "bad request",
+      "bad request",
+      "bad request",
+      "timeout",
+      "bad request"
+    ],
+    [
+      "token"
+    ]
   ]
 }

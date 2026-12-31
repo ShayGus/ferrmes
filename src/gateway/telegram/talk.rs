@@ -19,10 +19,11 @@ use serde_json::Value;
 use tokio::time::Instant;
 use tracing::warn;
 
-use super::{confirm::Confirm, delivery::recipient};
+use super::{chats::Wanted, confirm::Confirm, delivery::recipient};
 use crate::gateway::{
+    active_sessions::Slot,
     agent::rounds::{repr, to_number},
-    session::Session,
+    session::{Session, StopCause},
 };
 
 /// The time between two notices that a message waits.
@@ -81,7 +82,7 @@ pub(super) struct Talk {
     /// The command that waits for a yes.
     pub(super) confirm: Mutex<Option<Confirm>>,
     /// The model of the next turn only (`/model --once`).
-    pub(super) once: Mutex<Option<String>>,
+    pub(super) once: Mutex<Option<Wanted>>,
     /// What the model must know at its next turn, and the chat does not keep.
     pub(super) note: Mutex<Option<String>>,
     /// A turn holds it while its chat works. After `/stop`, the next turn waits here until the old one let go.
@@ -187,6 +188,8 @@ struct Running {
     /// Set whenever a durable admission commits so the drain worker re-checks SQLite before exiting.
     rescan_queued: bool,
     phase: WorkPhase,
+    /// The place among the turns of all chats, from the start of the work to its end.
+    slot: Option<Slot>,
 }
 
 impl Running {
@@ -201,6 +204,7 @@ impl Running {
             has_pending_durable: false,
             rescan_queued: false,
             phase: WorkPhase::Working,
+            slot: None,
         }
     }
 
@@ -276,14 +280,32 @@ impl Talk {
         if state.run == run
             && let Some(running) = &mut state.running
         {
-            running.phase = if goes_on {
-                WorkPhase::Working
+            if goes_on {
+                running.phase = WorkPhase::Working;
             } else {
-                WorkPhase::Delivering
-            };
+                running.phase = WorkPhase::Delivering;
+                running.slot = None;
+            }
             running.session = None;
             running.tool = None;
             running.since = SystemTime::now();
+        }
+    }
+
+    /// Whether the turn needs a place among those of all chats. A text that came too late keeps the one of its turn.
+    pub(super) fn needs_slot(&self, run: Run) -> bool {
+        let state = self.state();
+        let running = state.running.as_ref().filter(|_| state.run == run);
+        running.is_some_and(|running| running.slot.is_none())
+    }
+
+    /// Gives the turn its place. A turn that somebody stopped before gives it free at once.
+    pub(super) fn take_slot(&self, run: Run, slot: Slot) {
+        let mut state = self.state();
+        if state.run == run
+            && let Some(running) = &mut state.running
+        {
+            running.slot = Some(slot);
         }
     }
 
@@ -344,8 +366,11 @@ impl Talk {
             .as_ref()
             .is_some_and(|running| running.rescan_queued);
         state.run.0 += 1;
+        // A text that came too late keeps the place of its turn. After each other turn, the place is free by now.
+        let slot = state.running.take().and_then(|running| running.slot);
         let mut next = Running::new(event);
         next.rescan_queued = rescan;
+        next.slot = slot;
         state.running = Some(next);
         Some(state.run)
     }
@@ -414,12 +439,16 @@ impl Talk {
 
     /// Whether the answer of this turn is stale: a newer message stopped it and waits for its own answer.
     pub(super) fn is_overtaken(&self, run: Run) -> bool {
+        self.stopped_by(run).is_some()
+    }
+
+    pub(super) fn stopped_by(&self, run: Run) -> Option<StopCause> {
         let state = self.state();
-        state.run != run
-            || state
-                .running
-                .as_ref()
-                .is_some_and(|running| running.interruption == Interruption::Overtaken)
+        if state.run != run {
+            return Some(StopCause::Person);
+        }
+        let running = state.running.as_ref()?;
+        (running.interruption == Interruption::Overtaken).then_some(StopCause::NewMessage)
     }
 
     /// Ends an internal turn (such as `resume_pending` auto-resume), or keeps the slot alive and
@@ -493,7 +522,7 @@ impl Talk {
             })
         };
         if let Some(session) = session {
-            session.stop_turn();
+            session.stop_turn(StopCause::NewMessage);
         }
     }
 
@@ -516,7 +545,7 @@ impl Talk {
             .as_ref()
             .and_then(|running| running.session.as_ref())
         {
-            session.stop_turn();
+            session.stop_turn(StopCause::Person);
         }
         running.is_some()
     }

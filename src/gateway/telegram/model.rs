@@ -3,20 +3,23 @@
 //! The rules and the texts are from `hermes_cli/model_switch_args.py` and `gateway/slash_commands_model.py` of Hermes
 //! Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
-use std::sync::PoisonError;
+use std::{sync::PoisonError, time::Duration};
 
-use ferrmes_prompt::{format_commas, settings_file::Leaf};
+use ferrmes_prompt::{WindowSource, format_commas, settings_file::Leaf};
 use ferrmes_storage::ChosenServer;
 use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
 use tracing::{debug, warn};
 
 use super::{
-    chats,
+    chats::{self, Wanted},
     commands::{CommandError, Order, saved_id},
     saving::{Change, save},
 };
-use crate::gateway::config::Route;
+use crate::gateway::{
+    config::{Choice, Config, RouteError},
+    servers::is_same_address,
+};
 
 const LOG: &str = "gateway.run";
 const EFFORTS: [&str; 9] = [
@@ -126,6 +129,78 @@ fn with_hyphens(word: &str) -> String {
     }
 }
 
+/// What the `model` section gets for a new choice (`model_selection_config_updates`). `None`: the setting belongs to the old
+/// model or to the old server, so it goes. A key must not go to another server.
+pub(super) fn saved_choice(old: &Value, choice: &Choice) -> Vec<(&'static str, Option<String>)> {
+    let text = |name: &str| old[name].as_str().unwrap_or_default().trim();
+    let (address, provider) = (text("base_url"), text("provider").to_lowercase());
+    let is_same_provider = provider == choice.provider.to_lowercase();
+    let is_same_address = is_same_address(address, &choice.base_url);
+    let configured = ["default", "model"].map(text);
+    let configured = configured.into_iter().find(|name| !name.is_empty());
+    let has_same_size = configured.is_none_or(|model| model == choice.model)
+        && if address.is_empty() {
+            provider.is_empty() || is_same_provider
+        } else {
+            is_same_address
+        };
+    let of_model = (!has_same_size).then_some("context_length");
+    let of_server = ["api_key", "api", "key_env", "api_key_env"];
+    let of_server = of_server
+        .into_iter()
+        .filter(|_| !(is_same_provider && is_same_address));
+    let stale = of_model.into_iter().chain(of_server);
+    let stale = stale.filter(|name| old.get(name).is_some());
+    let values = [
+        ("default", choice.model.clone()),
+        ("provider", choice.provider.clone()),
+        ("base_url", choice.base_url.clone()),
+        ("api_mode", "chat_completions".to_owned()),
+    ];
+    let values = values.map(|(name, value)| (name, Some(value)));
+    values
+        .into_iter()
+        .chain(stale.map(|name| (name, None)))
+        .collect()
+}
+
+/// `_auto_detect_local_model`: the model of a server that has only one.
+async fn only_model_at(address: &str) -> Option<String> {
+    let address = address.trim_end_matches('/');
+    let version = if address.ends_with("/v1") { "" } else { "/v1" };
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(2))
+        .read_timeout(Duration::from_secs(3))
+        .build()
+        .ok()?;
+    let answer = client.get(format!("{address}{version}/models")).send();
+    let models = async { answer.await?.error_for_status()?.json::<Value>().await };
+    let models = models.await.inspect_err(|problem| {
+        debug!(target: "hermes_cli.runtime_provider", "Auto-detect model from {address} failed: {problem}");
+    });
+    match &models.ok()?["data"].as_array()?[..] {
+        [model] => {
+            let name = model["id"].as_str().filter(|name| !name.is_empty())?;
+            Some(name.to_owned())
+        }
+        _ => None,
+    }
+}
+
+async fn choice(config: &Config, request: &Request, now: &Wanted) -> Result<Choice, RouteError> {
+    let choose = |model: &str| {
+        let (wanted, now, address) = (&request.provider, &now.provider, &now.base_url);
+        config.choose(model, wanted.as_deref(), now.as_deref(), address.as_deref())
+    };
+    let choice = choose(&request.model);
+    if let Err(RouteError::NoModelOfServer { address, .. }) = &choice
+        && let Some(model) = only_model_at(address).await
+    {
+        return choose(&model);
+    }
+    choice
+}
+
 impl Order<'_> {
     pub(super) async fn model(&self, words: &str) -> Result<String, CommandError> {
         let request = match Request::parse(words) {
@@ -140,50 +215,58 @@ impl Order<'_> {
         if request.is_reset() {
             return self.reset_model(&entry).await;
         }
-        let now = self.current_route(&entry).await;
-        if request.model.is_empty() && request.provider.is_none() {
-            let (model, provider) = match &now {
-                Ok(route) => (&*route.model, &*route.provider),
-                Err(_) => ("unknown", "unknown"),
-            };
-            return Ok(format!(
-                "Current: `{model}` on {provider}\n\n`/model <name>` — switch model\n`/model <name> --provider <slug>` — switch provider\n`/model <name> --global` — persist\n`/model reset` — clear this session's override"
-            ));
-        }
-        // Without a name, the provider of the chat stays.
-        let has_own = chats::own_model(&entry).is_some();
-        let of_room = || self.room().provider.filter(|_| !has_own);
-        let provider = request.provider.clone().or_else(of_room);
-        let wanted = Some(request.model.as_str()).filter(|model| !model.is_empty());
-        let route = match chats::route_for(self.gateway, wanted, provider.as_deref()).await {
-            Ok(route) => route,
+        let config = match self.gateway.read_settings().await {
+            Ok(config) => config,
             Err(problem) => return Ok(format!("Error: {problem}")),
         };
-        let before = now.map_or_default(|route| route.model);
-        self.switch(&request, &before, &route).await
+        let own = self.own_wanted(&entry);
+        let now = own.unwrap_or_else(|| {
+            let room = self.room();
+            let (model, provider) = config.shown_route(room.model, room.provider.as_deref());
+            Wanted {
+                model,
+                provider,
+                base_url: None,
+            }
+        });
+        let before = now.model.as_deref().unwrap_or("unknown");
+        if request.model.is_empty() && request.provider.is_none() {
+            let provider = now.provider.as_deref().unwrap_or("custom");
+            return Ok(format!(
+                "Current: `{before}` on {provider}\n\n`/model <name>` — switch model\n`/model <name> --provider <slug>` — switch provider\n`/model <name> --global` — persist\n`/model reset` — clear this session's override"
+            ));
+        }
+        match choice(&config, &request, &now).await {
+            Ok(choice) => self.switch(&request, before, &choice).await,
+            Err(problem) => Ok(format!("Error: {problem}")),
+        }
     }
 
     async fn switch(
         &self,
         request: &Request,
         before: &str,
-        route: &Route,
+        choice: &Choice,
     ) -> Result<String, CommandError> {
         let is_for_all = request.is_for_all(&self.now.choices.settings);
         let mut failure = None;
-        let server = (route.provider.clone(), Some(route.base_url.clone()));
-        self.note_model(&route.model, Some(server)).await?;
-        if is_for_all && let Err(problem) = self.save_model(route).await {
+        let server = (choice.provider.clone(), Some(choice.base_url.clone()));
+        self.note_model(&choice.model, Some(server)).await?;
+        if is_for_all && let Err(problem) = self.save_model(choice).await {
             warn!(target: LOG, "Failed to persist model switch: {problem}");
             failure = Some(problem);
         }
         let is_saved = is_for_all && failure.is_none();
-        let once = request.is_once.then(|| route.model.clone());
+        let wanted = Wanted {
+            model: Some(choice.model.clone()),
+            provider: Some(choice.provider.clone()),
+            base_url: Some(choice.base_url.clone()),
+        };
         *self
             .talk
             .once
             .lock()
-            .unwrap_or_else(PoisonError::into_inner) = once;
+            .unwrap_or_else(PoisonError::into_inner) = request.is_once.then_some(wanted);
         if request.is_once {
             // As in `keep_model`: the note about the model must reach the next turn.
             let change = |entry: &mut Map<String, Value>| {
@@ -194,7 +277,7 @@ impl Order<'_> {
             // A chat with settings of its own does not follow the model of all.
             let is_kept = !is_saved || self.room().is_known;
             self.keep_model(is_kept.then(|| {
-                json!({"model": route.model, "provider": route.provider, "base_url": route.base_url})
+                json!({"model": choice.model, "provider": choice.provider, "base_url": choice.base_url})
             }))
             .await?;
         }
@@ -205,15 +288,19 @@ impl Order<'_> {
         };
         self.tell_the_model(format!(
             "[Note: model was just switched from {before} to {} via {}. {only_once}Adjust your self-identification accordingly.]",
-            route.model, route.provider
+            choice.model, choice.label
         ));
+        let mark = match choice.window.source {
+            _ if choice.is_pinned => " (pinned)",
+            WindowSource::Fallback => " (fallback)",
+            _ => "",
+        };
+        let tokens = format_commas(choice.window.tokens);
         let mut lines = vec![
-            format!("Model switched to `{}`", route.model),
-            format!("Provider: {}", route.provider),
+            format!("Model switched to `{}`", choice.model),
+            format!("Provider: {}", choice.label),
+            format!("Context: {tokens} tokens{mark}"),
         ];
-        if let Some(tokens) = route.context_length {
-            lines.push(format!("Context: {} tokens", format_commas(tokens)));
-        }
         let session_only = "_(session only — add `--global` to persist)_";
         if let Some(problem) = failure {
             lines.push(format!("Warning: config.yaml not updated ({problem})"));
@@ -228,31 +315,16 @@ impl Order<'_> {
         Ok(lines.join("\n"))
     }
 
-    /// `persist_model_selection`: the model with its server. The size of the context belongs to the old model.
-    async fn save_model(&self, route: &Route) -> Result<(), String> {
-        let old = &self.now.choices.settings["model"];
-        let name = |key: &str| {
-            old[key]
-                .as_str()
-                .map(str::trim)
-                .filter(|name| !name.is_empty())
-        };
-        let configured = name("default").or_else(|| name("model"));
-        let is_other = configured.is_some_and(|model| model != route.model);
-        let has_size = old.get("context_length").is_some();
+    /// `persist_model_selection`: the model with its server.
+    async fn save_model(&self, choice: &Choice) -> Result<(), String> {
+        let values = saved_choice(&self.now.choices.settings["model"], choice);
         let home = self.gateway.home.path().to_owned();
-        let (model, provider) = (route.model.clone(), route.provider.clone());
-        let base_url = route.base_url.clone();
         let saved = spawn_blocking(move || {
-            let mut changes: Vec<Change<'_>> = vec![
-                (vec!["model", "default"], Leaf::Text(&model)),
-                (vec!["model", "provider"], Leaf::Text(&provider)),
-                (vec!["model", "base_url"], Leaf::Text(&base_url)),
-            ];
-            if is_other && has_size {
-                changes.push((vec!["model", "context_length"], Leaf::Absent));
-            }
-            save(&home, &changes)
+            let changes = values.iter().map(|(name, value)| {
+                let value = value.as_deref().map_or(Leaf::Absent, Leaf::Text);
+                (vec!["model", *name], value)
+            });
+            save(&home, &changes.collect::<Vec<Change<'_>>>())
         });
         let saved = saved.await;
         saved.unwrap_or_else(|problem| Err(problem.to_string()))
@@ -318,7 +390,7 @@ impl Order<'_> {
         if room.model.is_some() {
             return (room.model, room.provider);
         }
-        let usual = chats::route_for(self.gateway, None, None).await;
+        let usual = chats::route_for(self.gateway, &Wanted::default()).await;
         let provider = self.now.choices.settings["model"]["provider"].as_str();
         let provider = provider.filter(|name| !name.is_empty() && name.to_lowercase() != "auto");
         (
@@ -330,10 +402,10 @@ impl Order<'_> {
     async fn reset_model(&self, entry: &Value) -> Result<String, CommandError> {
         let once = self.talk.once.lock();
         let once = once.unwrap_or_else(PoisonError::into_inner).take();
-        let old = once.or_else(|| chats::own_model(entry).map(str::to_owned));
+        let old = once.or_else(|| Wanted::of_chat(entry));
         let (model, provider) = self.usual_model().await;
         let usual = model.as_deref().unwrap_or("unknown");
-        let Some(old) = old else {
+        let Some(old) = old.and_then(|old| old.model) else {
             return Ok(format!(
                 "No session model override is active — already using `{usual}` (the channel/global default)."
             ));

@@ -3,6 +3,7 @@
 
 use std::{
     collections::HashMap,
+    os::unix::fs::MetadataExt as _,
     path::{Path, PathBuf},
     thread::sleep,
     time::{Duration, Instant, SystemTime},
@@ -68,7 +69,8 @@ async fn play(case: &Value) -> Value {
     let folder = tempfile::tempdir().unwrap();
     let mut settings = case.clone();
     let agent = case.get("agent").cloned().unwrap_or(json!({}));
-    settings["config"] = format!("{}agent: {agent}\n", config_for(&model)).into();
+    let more = case["settings"].as_str().unwrap_or_default();
+    settings["config"] = format!("{}agent: {agent}\n{more}", config_for(&model)).into();
     let prepared = Case::prepare(&settings, folder.path());
     let options = json!(["--sessions-only"]);
     let process = prepared.command(Some(&options), None).spawn().unwrap();
@@ -312,6 +314,7 @@ impl Player<'_> {
                     self.found.push(end);
                 }
             }
+            "ask_beside" => self.ask_beside(step, value).await,
             "stop" => self.ask_and_stop(step, value).await,
             "end_in" => {
                 self.begin(step, value).await;
@@ -354,6 +357,34 @@ impl Player<'_> {
             }
             other => panic!("unknown step: {other}"),
         }
+    }
+
+    /// Asks a question while the turn of another chat waits for the model.
+    async fn ask_beside(&mut self, step: &Value, text: &Value) {
+        let requests = self.model.requests().len() + 1;
+        let request = json!({"request_id": "other", "source": "cli", "cwd": "/"});
+        let other = self.client.call("session.create", request).await;
+        let other = &other["result"]["session_id"];
+        let request = json!({"session_id": other, "input_id": "1", "text": step["other"]});
+        self.client.call("prompt.submit", request).await;
+        soon(async {
+            while self.model.requests().len() < requests {
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await;
+        let path = self.prepared.home.join("runtime/active_sessions.json");
+        let leases: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let mut leases = leases["entries"].clone();
+        for lease in leases.as_array_mut().unwrap() {
+            lease["pid"] = (lease["pid"] == self.gateway.process.id()).into();
+        }
+        let mode = std::fs::metadata(&path).unwrap().mode() & 0o777;
+        self.found
+            .push(json!({"leases": leases, "mode": format!("{mode:o}")}));
+        let answer = self.submit(step, text).await;
+        let end = self.end_of(&answer).await;
+        self.found.push(end);
     }
 
     /// Asks a question, and stops its turn.
