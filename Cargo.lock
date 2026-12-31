@@ -1478,6 +1478,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "command-fds",
+ "ferrmes-approval",
  "ferrmes-redact",
  "ferrmes-storage",
  "ferrmes-tools",

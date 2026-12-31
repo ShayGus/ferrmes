@@ -3,10 +3,10 @@
 //! The rules and the texts are copied from `tools/terminal_tool_guards.py` of Hermes Agent v1.0.8 (MIT, see
 //! `test-kit/HERMES-LICENSE`).
 
+use ferrmes_approval::detection::shell_heredoc::strip_inert_heredoc_bodies;
 use ferrmes_types::python_text::repr;
 use regex::Regex;
 
-use crate::heredoc::hide_harmless_bodies;
 use crate::text::{Pattern, is_python_space, python_words};
 
 static SHELL_BACKGROUND: Pattern =
@@ -200,7 +200,7 @@ fn asks_for_help(command: &str) -> bool {
 
 fn hide_quotes(command: &str) -> String {
     // The closing word of a heredoc can have quotes itself, so its body goes first.
-    let text = hide_harmless_bodies(command);
+    let text = strip_inert_heredoc_bodies(command, true);
     let text = SINGLE_QUOTED.replace_all(&text, "''");
     let text = DOUBLE_QUOTED.replace_all(&text, "\"\"");
     BACKTICKS.replace_all(&text, "``")

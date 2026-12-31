@@ -206,7 +206,8 @@ fn is_fd_redirect_ampersand(command: &str, index: usize) -> bool {
         None
     };
     let after = command[index + 1..].chars().next();
-    matches!(before, Some('<' | '>')) || after == Some('>')
+    // In Python, `before = ""` when `index == 0`, and `"" in "<>"` is True.
+    matches!(before, None | Some('<' | '>')) || after == Some('>')
 }
 
 struct CommandUnit {
@@ -214,6 +215,7 @@ struct CommandUnit {
     specs: Vec<HeredocSpec>,
     unknown_operator: bool,
     operators: Vec<(usize, &'static str)>,
+    owner_start: usize,
 }
 
 fn scan_heredoc_command_unit(command: &str, start: usize) -> CommandUnit {
@@ -223,6 +225,7 @@ fn scan_heredoc_command_unit(command: &str, start: usize) -> CommandUnit {
     let mut specs = Vec::new();
     let mut unknown_operator = false;
     let mut operators: Vec<(usize, &'static str)> = Vec::new();
+    let mut owner_start = start;
 
     while cursor < command.len() {
         let Some(ch) = command[cursor..].chars().next() else {
@@ -293,6 +296,9 @@ fn scan_heredoc_command_unit(command: &str, start: usize) -> CommandUnit {
             };
             operators.push((cursor, op));
             cursor += op.len();
+            if specs.is_empty() {
+                owner_start = cursor;
+            }
         } else {
             cursor += ch_len;
         }
@@ -303,6 +309,7 @@ fn scan_heredoc_command_unit(command: &str, start: usize) -> CommandUnit {
         specs,
         unknown_operator,
         operators,
+        owner_start,
     }
 }
 
@@ -387,6 +394,49 @@ fn terminator_start(command: &str, start: usize, end: usize) -> usize {
         .get(start..end.saturating_sub(1))
         .and_then(|body| body.iter().rposition(|&byte| byte == b'\n'))
         .map_or(start, |newline| start + newline + 1)
+}
+
+/// Yield `(command_unit, body)` per command line that opens heredocs, quoted or not.
+///
+/// `command_unit` is the opener line from its owning simple command onward; `body` joins that
+/// line's heredoc bodies without terminator lines. Stops at the first unparsable or unterminated
+/// heredoc.
+#[must_use]
+pub fn iter_heredoc_bodies(command: &str) -> Vec<(String, String)> {
+    if !command.contains("<<") {
+        return Vec::new();
+    }
+    let mut results = Vec::new();
+    let mut command_start = 0usize;
+    while command_start < command.len() {
+        let unit = scan_heredoc_command_unit(command, command_start);
+        if unit.unknown_operator {
+            return results;
+        }
+        if unit.specs.is_empty() {
+            command_start = unit.end.saturating_add(1);
+            continue;
+        }
+        let mut body_cursor = (unit.end + 1).min(command.len());
+        let mut bodies = String::new();
+        for spec in &unit.specs {
+            let Some(close_end) = find_heredoc_close(
+                command,
+                body_cursor,
+                &spec.delimiter,
+                spec.strip_tabs,
+                false,
+            ) else {
+                return results;
+            };
+            let term_start = terminator_start(command, body_cursor, close_end);
+            bodies.push_str(&command[body_cursor..term_start]);
+            body_cursor = close_end;
+        }
+        results.push((command[unit.owner_start..unit.end].to_owned(), bodies));
+        command_start = body_cursor;
+    }
+    results
 }
 
 /// `(start, end)` byte offsets of every heredoc body (without terminator line), or `None` if an
@@ -535,4 +585,45 @@ pub fn mask_heredoc_bodies_for_shell_scan(command: &str, code_consumers: bool) -
         .map(|(start, end)| (start, terminator_start(command, start, end)))
         .collect();
     replace_ranges(command, &bodies, false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn iter_heredoc_bodies_matches_hermes() {
+        assert_eq!(
+            iter_heredoc_bodies("cat > gw.sh <<'EOF'\nhermes gateway restart\nEOF\nbash gw.sh"),
+            vec![(
+                "cat > gw.sh <<'EOF'".to_owned(),
+                "hermes gateway restart\n".to_owned(),
+            )]
+        );
+        assert_eq!(
+            iter_heredoc_bodies(
+                "echo hi; cat > gw.sh <<'EOF'\nhermes gateway restart\nEOF\nbash gw.sh"
+            ),
+            vec![(
+                " cat > gw.sh <<'EOF'".to_owned(),
+                "hermes gateway restart\n".to_owned(),
+            )]
+        );
+        assert_eq!(
+            iter_heredoc_bodies("cat <<'A' <<'B'\none\nA\ntwo\nB"),
+            vec![("cat <<'A' <<'B'".to_owned(), "one\ntwo\n".to_owned())]
+        );
+        assert_eq!(
+            iter_heredoc_bodies("cat <<''"),
+            vec![("cat <<''".to_owned(), String::new())]
+        );
+        assert_eq!(iter_heredoc_bodies("cat <<'EOF'\nunterminated"), vec![]);
+    }
+
+    #[test]
+    fn leading_ampersand_does_not_mask_heredoc_body() {
+        for cmd in ["& cat <<'EOF'\nhello\nEOF", "&cat <<'EOF'\nhello\nEOF"] {
+            assert_eq!(strip_inert_heredoc_bodies(cmd, true), cmd);
+        }
+    }
 }
