@@ -27,7 +27,7 @@ MISSING_CONTEXT = frozenset("""
     current_cron_execution delegation_backends dispatch_tool emit emit_to_session fork_origin fork_session
     in_delegated_child inject_message llm media platform_actions post_card post_message redact_text
     register_approval_transport register_automation_blueprint register_auxiliary_task register_browser_page_backend
-    register_browser_provider register_cli_command register_command register_context_engine register_context_reference
+    register_browser_provider register_cli_command register_context_engine register_context_reference
     register_dashboard_auth_provider register_delegation_provider register_idle_task register_image_gen_provider
     register_locale register_locale_dir register_login_backend register_memory_provider register_platform
     register_platform_handler register_redaction_patterns register_rpc register_secret_source register_session_env

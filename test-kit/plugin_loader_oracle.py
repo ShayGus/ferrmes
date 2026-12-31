@@ -28,6 +28,10 @@ homes. `do` has the name of a function and its arguments, and `values` the argum
 `copy_of` copies the context of another turn. `in` is the home, or else `home`. `event` adds an object that is the same for each
 step with this name. Nobody can write in the folders of `closed`. The answer has the files and folders of `show`.
 
+`commands` has the answers for `commands.json`: the slash commands that the plugins of a home register, and what a chat gets when
+somebody calls one. A step changes files, then searches, reloads or unloads as in a life, or calls the command in `run`, a name
+and the text after it. `source` is the place and the writer of the message, and `session` the key and the number of the chat.
+
 `stops` has what the watchdog of a stop does, for one that ends in time and for one that takes too long: the exit code, the
 steps before the end, the lines in the log, the lines on stderr that name the process, and the first line of its record.
 
@@ -298,6 +302,63 @@ def files_below(place: Path, paths: list) -> list:
     return found
 
 
+def record_commands(place: Path, steps: list, start_of_plugins: str) -> list:
+    """Only what is there is in an answer. `commands` has the name, the description, the hint, and whether the command runs
+    beside a turn."""
+    from types import MethodType
+
+    from gateway.run import GatewayRunner
+    from gateway.session import SessionSource
+    from hermes_cli import plugins
+    from hermes_constants import set_hermes_home_override
+
+    set_hermes_home_override(place / "home")
+    log, ran, answers = place / "log", place / "ran", []
+    begin_log(log)
+
+    async def run(step: dict) -> str | None:
+        name, words = step["run"]
+        source, (key, number) = SessionSource.from_dict(step["source"]), step["session"]
+
+        async def lookup(_: str) -> SimpleNamespace:
+            return SimpleNamespace(session_key=key, session_id=number, created_at=None, updated_at=None)
+
+        runner = object.__new__(GatewayRunner)
+        runner.config = SimpleNamespace(get_connected_platforms=lambda: [], get_home_channel=lambda _: None)
+        runner.adapters = {}
+        runner.session_store, runner._running_agents = object(), {}
+        runner._async_session_store = SimpleNamespace(lookup_by_session_key=lookup)
+        type(runner).async_session_store = property(lambda self: self._async_session_store)
+        runner._session_key_for_source = MethodType(lambda self, _: key, runner)
+        event = SimpleNamespace(get_command_args=lambda: words)
+        return await runner._hm_run_plugin_handler(plugins.get_plugin_command_handler(name), event, source)
+
+    for step in steps:
+        change_the_files(place, step, start_of_plugins)
+        answer: dict = {}
+        try:
+            if "run" in step:
+                answer["says"] = asyncio.run(run(step))
+            else:
+                manager = plugins.get_plugin_manager()
+                if "unload" in step:
+                    manager.unload(step["unload"])
+                else:
+                    manager.discover_and_load(True)
+                answer["commands"] = [[name, one["description"], one["args_hint"], one["busy_policy"] == "dispatch"]
+                                      for name, one in manager._plugin_commands.items()]
+        except BaseException as raised:
+            answer["error"] = f"{type(raised).__name__}: {raised}"
+        if lines := [line for line in lines_in(log.read_text(encoding="utf-8")) if line[0] != "DEBUG"]:
+            answer["log"] = lines
+        if ran.exists():
+            answer["ran"] = ran.read_text().splitlines()
+            ran.unlink()
+        answers.append(answer)
+        log.write_text("")
+    return answers
+
+
 def record_moves(place: Path) -> list:
     """What a process does with a profile whose name leads to another folder than before."""
     from hermes_cli.plugins import get_plugin_manager
@@ -561,11 +622,13 @@ def main() -> None:
     hermes, cases = Path(sys.argv[1]).resolve(), json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
     with ThreadPoolExecutor(8) as pool:
         answers = dict(zip(cases, pool.map(lambda case: run_case(hermes, case), cases.values())))
-        lives, life, calls, start_of_calls = (Path(sys.argv[2]).with_name(name).read_text(encoding="utf-8")
-                                              for name in ("lives.json", "life.py", "calls.json", "calls.py"))
-        lives, calls = json.loads(lives), json.loads(calls)
+        lives, life, calls, start_of_calls, commands = (
+            Path(sys.argv[2]).with_name(name).read_text(encoding="utf-8")
+            for name in ("lives.json", "life.py", "calls.json", "calls.py", "commands.json"))
+        lives, calls, commands = json.loads(lives), json.loads(calls), json.loads(commands)
         lives = dict(zip(lives, pool.map(lambda steps: run_steps(hermes, "life", steps, life), lives.values())))
         calls = dict(zip(calls, pool.map(lambda steps: run_steps(hermes, "calls", steps, life + start_of_calls), calls.values())))
+        commands = dict(zip(commands, pool.map(lambda steps: run_steps(hermes, "commands", steps, life), commands.values())))
     with tempfile.TemporaryDirectory() as folder:
         place = Path(folder).resolve()
         environment = environment_of(hermes, place)
@@ -585,7 +648,7 @@ def main() -> None:
         no_threads = answer([__file__, "no_threads", str(place)], environment_of(hermes, place), place, "<place>/home")
     stops = {name: run_stop(hermes, name) for name in ("in time", "too late")}
     recorded = {"stops": stops, "no_threads": no_threads, "context": context, "moves": moves, "words": words, "notices": notices,
-                "lives": lives, "calls": calls, "hooks": hooks, "cases": answers}
+                "lives": lives, "calls": calls, "commands": commands, "hooks": hooks, "cases": answers}
     print(json.dumps(recorded, indent=1, ensure_ascii=False))
 
 
@@ -606,6 +669,9 @@ if sys.argv[1] == "life":
     os._exit(0)
 if sys.argv[1] == "calls":
     print(json.dumps(record_calls(Path(sys.argv[2]), json.loads(sys.argv[3]), sys.argv[4])), flush=True)
+    os._exit(0)
+if sys.argv[1] == "commands":
+    print(json.dumps(record_commands(Path(sys.argv[2]), json.loads(sys.argv[3]), sys.argv[4])), flush=True)
     os._exit(0)
 if sys.argv[1] == "moves":
     print(json.dumps(record_moves(Path(sys.argv[2]).resolve())), flush=True)

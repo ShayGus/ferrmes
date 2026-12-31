@@ -31,7 +31,7 @@ from ferrmes_library import MissingName
 from ferrmes_missing_names import MISSING_CONTEXT, missing_names
 from ferrmes_plugin_activation import activation_summaries, dependency_blocked_summaries
 from ferrmes_plugin_manager import (
-    LOADS, Key, LoadedPlugin, PluginManager, Table, discover_at_start, get_plugin_manager, home_scope, shown, with_home)
+    LOADS, Command, Key, LoadedPlugin, PluginManager, Table, discover_at_start, get_plugin_manager, home_scope, shown, with_home)
 from ferrmes_plugin_manifests import (  # noqa: F401 - Rust calls the first four
     check, entry_points, fit_error, winners, ENTRY_POINTS_GROUP, manifest_key)
 from hermes_cli import plugin_capabilities as capabilities
@@ -58,9 +58,14 @@ _BARE_MODULE_SCOPE: dict[str, str] = {}
 _MODULE_NAMESPACE_LOCK = threading.Lock()
 
 
-def connect(command: list[str]) -> None:
+# The names that no plugin can give to a command: those of ferrmes itself, and those that a command had before.
+_TAKEN_COMMANDS: set[str] = set()
+
+
+def connect(command: list[str], taken_commands: list[str]) -> None:
     """Gives this Python the command line and the streams of a gateway of Hermes. The log is there already."""
     sys.argv = command
+    _TAKEN_COMMANDS.update(taken_commands)
     # Hermes: tools/skills_sync.py, which the gateway imports at its start. A character without a UTF-8 form becomes `?`.
     for stream in (sys.stdout, sys.stderr):
         if stream is not None:
@@ -279,6 +284,35 @@ class PluginContext:
             self._is_abandoned(function)
             return None
         logger.debug("Plugin %s registered %s: %s", self.manifest.name, kind, name)
+        return registration
+
+    def register_command(self, name: str, handler: Callable, description: str = "", args_hint: str = "",
+                         argument_mode: str | None = None, busy_policy: str | None = None) -> PluginRegistration | None:
+        """`handler` answers `/name` in a chat. It gets the text after the name, and the values of the chat that its
+        parameters name: see `commands.py`. With `busy_policy="dispatch"` it also runs while a turn of the chat runs.
+
+        No client of ferrmes shows a field for the text after the name, so `argument_mode` changes nothing.
+        """
+        if self._is_abandoned("register_command"):
+            return None
+        clean = name.lower().strip().lstrip("/").replace(" ", "-")
+        if not clean:
+            logger.warning("Plugin '%s' tried to register a command with an empty name.", self.manifest.name)
+            return None
+        if clean.replace("_", "-") in _TAKEN_COMMANDS:
+            logger.warning("Plugin '%s' tried to register command '/%s' which conflicts with a built-in command. Skipping.",
+                           self.manifest.name, clean)
+            return None
+        command = Command(handler, description or "Plugin command", (args_hint or "").strip(), busy_policy == "dispatch")
+        manager, registration = self._home_manager, None
+        with manager.lock:
+            if not self._load_abandoned:  # Again, as in `_add_callback`.
+                registration = manager.track(self.manifest, "command", clean, lambda: manager.remove_command(clean, command))
+                manager.commands.setdefault(clean, []).append(command)
+        if registration is None:
+            self._is_abandoned("register_command")
+            return None
+        logger.debug("Plugin %s registered command: /%s", self.manifest.name, clean)
         return registration
 
     def _add(self, function: str, kind: str, key: str, release: Callable[[], object], *,

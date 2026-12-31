@@ -12,6 +12,7 @@ mod groups;
 mod replies;
 mod restarts;
 mod safety;
+mod talks;
 mod titles;
 mod topics;
 

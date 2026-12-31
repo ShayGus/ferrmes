@@ -22,6 +22,8 @@ Each part of the file is a list of cases, and each case gets `expected`:
   busy_modes the variables and the file of a start, then `/busy` commands and turns -> what a message and a text do during
              a turn, and if the bot says so; at the end also after a new start
   savings    a `config.yaml` and a new value of a command -> what the file says then
+  commands   -> the names of all commands: those for a chat app, those of the terminal and the old ones
+  menus      the commands of plugins, and `command_menu` -> the menu of the bot
   stores     calls of the pairing store -> their answers and the files
 Each case runs in a process of its own with a temporary home. The script opens no connection: the bot only notes what
 it would send. A random code becomes CODE. A file whose text starts with `hex:` holds those bytes. A message with
@@ -151,7 +153,7 @@ def profiles(home, case):
         "thread_sessions_per_user": config.thread_sessions_per_user,
         "unauthorized_dm_behavior": config.unauthorized_dm_behavior,
         "unauthorized_dm_decline_message": config.unauthorized_dm_decline_message,
-        "stt_enabled": config.stt_enabled,
+        "quick_commands": config.quick_commands,
         "connected": Platform.TELEGRAM in config.get_connected_platforms(),
         "variables": {name: value for name, value in sorted(os.environ.items())
                       if VARIABLES.fullmatch(name) and before.get(name) != value},
@@ -557,6 +559,21 @@ def savings(home, case):
     saved = Commands._save_gateway_config_key(SimpleNamespace(), case["key"], case["value"])
     text = file.read_text()
     return [saved, fast_safe_load(text), re.findall("#.*", text)]
+
+
+def commands(home, case):
+    start(home, case)
+    from hermes_cli import commands
+    terminal = {name for command in commands.COMMAND_REGISTRY for name in (command.name, *command.aliases)}
+    return {"chats": sorted(commands.GATEWAY_KNOWN_COMMANDS), "terminal": sorted(terminal - commands.GATEWAY_KNOWN_COMMANDS),
+            "retired": sorted(commands.RETIRED_COMMANDS)}
+
+
+def menus(home, case):
+    start(home, case)
+    from hermes_cli import commands_platforms, plugins
+    plugins.get_plugin_commands = lambda: case["commands"]
+    return commands_platforms.telegram_menu_commands(case.get("most", 100))[0]
 
 
 def stores(home, case):

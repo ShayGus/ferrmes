@@ -15,7 +15,10 @@ use ferrmes_channels::{
     yaml_layers,
 };
 use ferrmes_settings::os_error_class;
-use ferrmes_tools::{is_truthy_value, json_fmt::python_int};
+use ferrmes_tools::{
+    is_truthy_value,
+    json_fmt::{python_int, python_type_name},
+};
 use ferrmes_types::str_repr;
 use serde_json::{Map, Value};
 use tracing::{error, info, warn};
@@ -35,6 +38,7 @@ pub(super) const DM_BEHAVIOR: &str = "unauthorized_dm_behavior";
 const TOKEN: &str = "TELEGRAM_BOT_TOKEN";
 const REPLY_MODE: &str = "TELEGRAM_REPLY_TO_MODE";
 const HOME_CHANNEL: &str = "TELEGRAM_HOME_CHANNEL";
+const QUICK_COMMANDS: &str = "quick_commands";
 
 /// The settings of a platform block that are no settings of its adapter.
 const TYPED_KEYS: [&str; 10] = [
@@ -243,8 +247,8 @@ pub(crate) struct TelegramProfile {
     pub(crate) unauthorized_dm: UnauthorizedDm,
     /// The text of the owner for a refusal. Empty: the text of Hermes.
     pub(crate) decline_message: String,
-    /// Whether the owner wants the text of a voice message. The model reads another note without it.
-    pub(crate) hears_voices: bool,
+    /// The commands that the owner added. A change counts after a new start.
+    pub(super) quick_commands: Map<String, Value>,
 }
 
 /// What a wrong `config.yaml` means. A running gateway reads the files again after each change.
@@ -316,12 +320,7 @@ impl TelegramProfile {
                 .get("unauthorized_dm_decline_message")
                 .filter(|text| is_truthy_value(text))
                 .map_or_default(|text| strip(&python_text(text)).to_owned()),
-            hears_voices: flag(
-                base.get("stt_enabled")
-                    .filter(|value| !value.is_null())
-                    .or_else(|| base.get("stt")?.get("enabled")),
-                true,
-            ),
+            quick_commands: object(base.get(QUICK_COMMANDS).cloned().unwrap_or_default()),
             gateway_restart_notification: true,
             typing_indicator: true,
             // The variables decide later whether a relay is there at all.
@@ -539,7 +538,7 @@ impl TelegramProfile {
             "thread_sessions_per_user": self.thread_sessions_per_user,
             "unauthorized_dm_behavior": self.unauthorized_dm.as_str(),
             "unauthorized_dm_decline_message": self.decline_message,
-            "stt_enabled": self.hears_voices,
+            "quick_commands": self.quick_commands,
             "connected": self.is_connected(),
         })
     }
@@ -612,10 +611,15 @@ fn merge(
         };
         base.insert(name.to_owned(), value);
     }
-    if let Some(speech) = yaml.get("stt").or_else(|| gateway.get("stt"))
-        && speech.is_object()
-    {
-        base.insert("stt".to_owned(), speech.clone());
+    let quick_commands = [yaml, gateway].map(|place| place.get(QUICK_COMMANDS));
+    let quick_commands = quick_commands.into_iter().flatten();
+    if let Some(commands) = quick_commands.into_iter().find(|all| !all.is_null()) {
+        if commands.is_object() {
+            base.insert(QUICK_COMMANDS.to_owned(), commands.clone());
+        } else {
+            let kind = python_type_name(commands);
+            warn!(target: LOG, "Ignoring invalid quick_commands in config.yaml (expected mapping, got {kind})");
+        }
     }
     let dm_default = base.get(DM_BEHAVIOR).cloned().unwrap_or("pair".into());
 

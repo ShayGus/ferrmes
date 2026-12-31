@@ -5,7 +5,6 @@
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    mem,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
@@ -19,12 +18,12 @@ use ferrmes_channels::{
 use serde_json::Value;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
-use tracing::warn;
+use tracing::{debug, warn};
 
 use super::{
-    chats::Wanted,
     confirm::Confirm,
     delivery::recipient,
+    registry::Line,
     waiting::{Waiter, Waiting},
 };
 use crate::gateway::{
@@ -34,8 +33,14 @@ use crate::gateway::{
     session::Session,
 };
 
+/// The most commands that wait in one conversation (`_BUSY_QUEUE_MAX_PENDING`).
+pub(super) const MOST_WAITING: usize = 32;
 /// The time between two notices that a message waits.
 const BETWEEN_NOTICES: Duration = Duration::from_secs(30);
+
+/// So many turns with a command or a late text can follow a turn (`_MAX_INTERRUPT_DEPTH`). The next one of them goes the
+/// way of a new message.
+const MOST_FOLLOWING: u8 = 3;
 
 /// All conversations by their route.
 #[derive(Default)]
@@ -137,12 +142,77 @@ struct State {
     /// The number of the last turn. A stop raises it, so the work of an old turn sees that its answer is not wanted.
     run: Run,
     running: Option<Running>,
+    commands: Commands,
     held: Option<Held>,
-    /// What came after the messages in `held`, in one of their lanes, or after the commands in `parked`.
+    /// What came after the messages in `held`, in one of their lanes.
     behind: VecDeque<MessageEvent>,
-    /// The commands that work without a turn and can take long. The next message waits for them.
-    parked: usize,
-    end_of_commands: CancellationToken,
+    /// The end of the command that has the conversation without a turn.
+    parked: Option<CancellationToken>,
+    /// The last notice that a message waits.
+    noticed: Option<Instant>,
+    /// The turns with a command or a late text since the last one with a message of its own.
+    following: u8,
+}
+
+/// The commands of a plugin or the settings that came while the conversation was busy, and unknown ones. The next turn
+/// takes them before all other messages, as texts for the model.
+///
+/// As in Hermes, only the first one has a sure place (`_pending_messages`). When no turn takes the others
+/// (`queued_events`), they stay until a new message starts one.
+#[derive(Default)]
+struct Commands {
+    first: Option<MessageEvent>,
+    others: VecDeque<MessageEvent>,
+}
+
+impl Commands {
+    fn is_empty(&self) -> bool {
+        self.first.is_none() && self.others.is_empty()
+    }
+
+    fn put(&mut self, event: MessageEvent) {
+        if self.first.is_none() {
+            self.first = Some(event);
+        } else {
+            self.others.push_back(event);
+        }
+    }
+
+    /// Returns false if too many wait. The new one is lost then.
+    fn keep(&mut self, event: &MessageEvent) -> bool {
+        let count = usize::from(self.first.is_some()) + self.others.len();
+        let has_place = count < MOST_WAITING;
+        if has_place {
+            self.put(event.clone());
+        }
+        has_place
+    }
+
+    /// The next one after a turn (`_promote_queued_event`).
+    fn next(&mut self) -> Option<MessageEvent> {
+        let next = self.first.take();
+        if next.is_some() {
+            self.first = self.others.pop_front();
+        }
+        next.or_else(|| self.others.pop_front())
+    }
+
+    /// The one that `next` gave goes back to its place (`_requeue_event_at_front`).
+    fn put_back(&mut self, event: MessageEvent) {
+        if let Some(second) = self.first.replace(event) {
+            self.others.push_front(second);
+        }
+    }
+
+    /// The oldest one that no turn took (`_rescue_orphaned_overflow`).
+    fn orphan(&mut self) -> Option<MessageEvent> {
+        if self.first.is_some() {
+            return None;
+        }
+        let oldest = self.others.pop_front()?;
+        self.first = self.others.pop_front();
+        Some(oldest)
+    }
 }
 
 /// Photos, or texts that only wait, which came during a turn. They wait a moment for more of the same person.
@@ -201,6 +271,16 @@ impl Held {
     }
 }
 
+/// What a command gets that comes during a turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Waits {
+    /// Its own turn, after the others that wait.
+    Queued,
+    Full,
+    /// No turn runs, so nothing would ever take the command from the queue.
+    NoTurn,
+}
+
 /// Whether the active turn's work phase finished (so only delivery remains).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum WorkPhase {
@@ -222,7 +302,6 @@ struct Running {
     /// `None` while the chat opens.
     session: Option<Arc<Session>>,
     tool: Option<String>,
-    noticed: Option<Instant>,
     interruption: Interruption,
     /// At least one durable follow-up was admitted while this turn or its delivery ran.
     has_pending_durable: bool,
@@ -240,7 +319,6 @@ impl Running {
             since: SystemTime::now(),
             session: None,
             tool: None,
-            noticed: None,
             interruption: Interruption::None,
             has_pending_durable: false,
             rescan_queued: false,
@@ -263,6 +341,17 @@ impl Running {
 /// The number of a turn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Run(u64);
+
+/// What a drain worker does when `session_admissions` has no message for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Ended {
+    /// A message came in this moment, so it reads the table again.
+    Rescan,
+    Over,
+    /// No turn took the first command that waits, because too many followed each other. The command has the
+    /// conversation until `unpark` gives it out.
+    Command,
+}
 
 /// How a text joins the turn that runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -305,6 +394,7 @@ impl Talk {
             && self.waiting.is_empty()
             && !self.is_keyless.load(Relaxed)
             && !self.is_parked()
+            && self.state().commands.is_empty()
     }
 
     /// A new chat has nothing of what the person chose for the old one (`ConversationState.clear`).
@@ -316,36 +406,56 @@ impl Talk {
         clear(&self.note);
         clear(&self.thinking);
         self.is_keyless.store(false, Relaxed);
+        self.state().commands = Commands::default();
     }
 
-    /// Whether a command has the conversation, and no turn.
+    /// Whether a command has the conversation without a turn.
     pub(super) fn is_parked(&self) -> bool {
-        self.state().is_parked()
+        self.state().parked.is_some()
     }
 
-    /// Gives the conversation to a command until `unpark`.
-    pub(super) fn park(&self) {
-        self.state().parked += 1;
-    }
-
-    pub(super) fn unpark(&self) {
+    /// Gives the conversation to a command, until `unpark`. It ends early with the token. `None`: another command has
+    /// the conversation.
+    pub(super) fn park(&self) -> Option<CancellationToken> {
         let mut state = self.state();
-        state.parked = state.parked.saturating_sub(1);
+        if state.parked.is_some() {
+            return None;
+        }
+        let end = CancellationToken::new();
+        state.parked = Some(end.clone());
+        Some(end)
     }
 
-    /// The end of all commands that work now.
-    pub(super) fn end_of_commands(&self) -> CancellationToken {
-        self.state().end_of_commands.clone()
+    /// The command is done. Returns the first one that waits for it, if no turn began beside it.
+    ///
+    /// `interrupts`: a message stops the turn that runs. As in Hermes (`_hm_busy_interrupt`), the command that waited
+    /// does so too, and then no turn answers it.
+    pub(super) fn unpark(&self, interrupts: bool) -> Option<MessageEvent> {
+        let mut state = self.state();
+        state.parked = None;
+        let state = &mut *state;
+        let first = &mut state.commands.first;
+        let Some(running) = &mut state.running else {
+            return first.take();
+        };
+        let session = running.session.as_ref().filter(|_| interrupts)?;
+        let event = first.take_if(|event| event.kind != MessageKind::Photo)?;
+        running.interruption = Interruption::Overtaken;
+        session.stop_turn();
+        debug!(target: "gateway.run", "PRIORITY interrupt by a command that waited: {}", event.message_id);
+        None
     }
 
-    pub(super) fn stop_commands(&self) {
-        let end = mem::take(&mut self.state().end_of_commands);
-        end.cancel();
+    /// Ends the command that has the conversation.
+    pub(super) fn stop_command(&self) {
+        if let Some(end) = &self.state().parked {
+            end.cancel();
+        }
     }
 
-    /// Keeps a message until the commands before it are done.
-    pub(super) fn keep(&self, event: MessageEvent) {
-        self.state().behind.push_back(event);
+    /// Keeps a command until the one that has the conversation is done. Returns false if too many wait.
+    pub(super) fn keep(&self, event: &MessageEvent) -> bool {
+        self.state().commands.keep(event)
     }
 
     /// Whether a turn works, or the next one follows at once. Hermes gives the conversation free before it sends the
@@ -462,20 +572,23 @@ impl Talk {
     }
 
     /// Releases the conversation if no new admission raced in since `clear_rescan`.
-    /// Returns `true` if the drain worker must re-read `session_admissions`.
-    pub(super) fn finish_drain_or_rescan(&self, run: Run) -> bool {
+    pub(super) fn finish_drain_or_rescan(&self, run: Run) -> Ended {
         let mut state = self.state();
         if state.run != run {
-            return false;
+            return Ended::Over;
         }
         if let Some(running) = &mut state.running
             && running.rescan_queued
         {
             running.rescan_queued = false;
-            return true;
+            return Ended::Rescan;
         }
         state.running = None;
-        false
+        if state.commands.first.is_none() || state.parked.is_some() {
+            return Ended::Over;
+        }
+        state.parked = Some(CancellationToken::new());
+        Ended::Command
     }
 
     /// Releases the conversation when the drain worker stops early (for example on gateway shutdown)
@@ -530,25 +643,88 @@ impl Talk {
 
     pub(super) fn stopped_by(&self, run: Run) -> Option<StopCause> {
         let state = self.state();
-        if state.run != run {
-            return Some(StopCause::Person);
+        state.run != run
+            || state.has_waiting()
+                && state
+                    .running
+                    .as_ref()
+                    .is_some_and(|running| running.interruption == Interruption::Overtaken)
+    }
+
+    /// What follows a turn at once and is no message of the table: a text that the person gave to the turn too late, or
+    /// else the first command that waits.
+    pub(super) fn follows(
+        &self,
+        run: Run,
+        event: &MessageEvent,
+        unheard: Option<String>,
+        route: &str,
+    ) -> Option<MessageEvent> {
+        let mut state = self.state();
+        let is_current = state.run == run;
+        let running = state.running.as_ref().filter(|_| is_current);
+        let answered = running.map_or(event, |running| &running.event);
+        let late = unheard.map(|text| carry_over(answered, text));
+        if !is_current {
+            return late;
         }
-        let running = state.running.as_ref()?;
-        (running.interruption == Interruption::Overtaken).then_some(StopCause::NewMessage)
+        let mut next = late.or_else(|| state.commands.next());
+        if next.is_some() && state.following < MOST_FOLLOWING {
+            state.following += 1;
+            return next;
+        }
+        state.following = 0;
+        state.noticed = None;
+        if next.is_some() {
+            warn!(
+                target: "gateway.run",
+                "Interrupt recursion depth {MOST_FOLLOWING} reached for session {route} — queueing message instead of recursing."
+            );
+            if let Some(command) = next.take_if(|next| Line::of(next).is_some()) {
+                state.commands.put_back(command);
+            }
+        }
+        next
+    }
+
+    /// The oldest command that no turn took, when this message starts a turn. It goes first
+    /// (`_hm_rescue_orphaned_fifo`).
+    pub(super) fn orphan_before(&self, event: &MessageEvent, route: &str) -> Option<MessageEvent> {
+        if Line::of(event).is_some() {
+            return None;
+        }
+        let mut state = self.state();
+        let oldest = state.commands.orphan()?;
+        warn!(
+            target: "gateway.run",
+            "Rescued orphaned FIFO overflow event for idle session {route} — it was queued during a busy window but the post-turn drain never promoted it (#99882)"
+        );
+        let left = state.commands.others.len();
+        if left > 0 {
+            warn!(
+                target: "gateway.run",
+                "{left} overflow event(s) still queued for session {route} after rescue staging (will drain via normal promotion)"
+            );
+        }
+        Some(oldest)
+    }
+
+    /// The gateway ends before the turn of this command.
+    pub(super) fn put_back(&self, command: MessageEvent) {
+        self.state().commands.put_back(command);
     }
 
     /// Ends an internal turn (such as `resume_pending` auto-resume), or keeps the slot alive and
-    /// returns `true` when durable admissions arrived during the internal turn so the caller hands
-    /// off directly to `Turns::drain` instead of stranding queued rows.
-    pub(super) fn end_internal_or_drain(&self, run: Run) -> bool {
+    /// returns `true` when something `follows` it or durable admissions arrived during the internal
+    /// turn, so the caller hands off directly to `Turns::drain` instead of stranding queued rows.
+    pub(super) fn end_internal_or_drain(&self, run: Run, follows: bool) -> bool {
         let mut state = self.state();
         if state.run != run {
             return false;
         }
-        if state
-            .running
-            .as_ref()
-            .is_some_and(|running| running.rescan_queued || running.has_pending_durable)
+        let running = state.running.as_ref();
+        if follows
+            || running.is_some_and(|running| running.rescan_queued || running.has_pending_durable)
         {
             if let Some(running) = &mut state.running {
                 running.rescan_queued = false;
@@ -593,19 +769,28 @@ impl Talk {
         Some(running.event.clone())
     }
 
+    /// Stops the turn for a command, which waits. The turn ends soon, and then the command gets its own.
+    pub(super) fn interrupt_with(&self, event: &MessageEvent) -> Waits {
+        let (waits, session) = {
+            let mut state = self.state();
+            let waits = state.wait(event);
+            (waits, state.overtake())
+        };
+        if let Some(session) = session {
+            session.stop_turn();
+        }
+        waits
+    }
+
     /// Stops the turn for a newer message already admitted into `session_admissions`.
     pub(super) fn interrupt_running(&self) {
         let session = {
             let mut state = self.state();
-            state.running.as_mut().and_then(|running| {
-                // The answer of a turn that has worked is not stale.
-                if running.session.is_some() {
-                    running.interruption = Interruption::Overtaken;
-                }
+            if let Some(running) = &mut state.running {
                 running.has_pending_durable = true;
                 running.rescan_queued = true;
-                running.session.clone()
-            })
+            }
+            state.overtake()
         };
         if let Some(session) = session {
             session.stop_turn(StopCause::NewMessage);
@@ -616,17 +801,20 @@ impl Talk {
         self.admit_epoch.load(Relaxed)
     }
 
-    /// Stops the turn for good and clears any in-memory burst hold (`/stop` and `/new`).
-    /// Durable queued rows in `session_admissions` are cancelled by the caller.
-    /// Returns whether a turn ran.
+    /// Stops the turn or the command for good and clears any in-memory burst hold (`/stop` and `/new`). As in Hermes,
+    /// the commands after the first one that waits stay. Durable queued rows in `session_admissions` are cancelled by
+    /// the caller. Returns whether a turn ran.
     pub(super) fn stop(&self) -> bool {
-        self.stop_commands();
+        self.stop_command();
         self.admit_epoch.fetch_add(1, Relaxed);
         self.waiting.clear();
         let running = {
             let mut state = self.state();
             state.run.0 += 1;
             state.held = None;
+            state.commands.first = None;
+            state.noticed = None;
+            state.following = 0;
             state.running.take()
         };
         if let Some(session) = running
@@ -647,6 +835,11 @@ impl Talk {
         }
         out.extend(state.behind.drain(..));
         out
+    }
+
+    /// Lets a command wait for the end of the turn.
+    pub(super) fn wait(&self, event: &MessageEvent) -> Waits {
+        self.state().wait(event)
     }
 
     pub(super) fn holds(&self) -> bool {
@@ -677,9 +870,6 @@ impl Talk {
     /// The first message whose lane is free again.
     pub(super) fn next_behind(&self) -> Option<MessageEvent> {
         let mut state = self.state();
-        if state.is_parked() {
-            return None;
-        }
         let State { held, behind, .. } = &mut *state;
         let held = held.as_ref();
         let place = behind
@@ -719,14 +909,11 @@ impl Talk {
     /// Whether the conversation gets a notice now. It gets one in 30 seconds.
     pub(super) fn may_notice(&self) -> bool {
         let mut state = self.state();
-        let Some(running) = &mut state.running else {
-            return false;
-        };
-        let is_due = running
+        let is_due = state
             .noticed
             .is_none_or(|last| last.elapsed() >= BETWEEN_NOTICES);
         if is_due {
-            running.noticed = Some(Instant::now());
+            state.noticed = Some(Instant::now());
         }
         is_due
     }
@@ -735,13 +922,32 @@ impl Talk {
 impl State {
     fn is_running(&self) -> bool {
         let running = self.running.as_ref();
-        running.is_some_and(|running| {
-            running.phase == WorkPhase::Working || running.has_pending_durable
-        })
+        running.is_some_and(|running| running.phase == WorkPhase::Working || self.has_waiting())
     }
 
-    fn is_parked(&self) -> bool {
-        self.parked > 0 && self.running.is_none()
+    fn has_waiting(&self) -> bool {
+        let running = self.running.as_ref();
+        !self.commands.is_empty() || running.is_some_and(|running| running.has_pending_durable)
+    }
+
+    /// Marks the turn as stopped by something newer. The caller stops the chat that this returns.
+    fn overtake(&mut self) -> Option<Arc<Session>> {
+        let running = self.running.as_mut()?;
+        // The answer of a turn that has worked is not stale.
+        if running.session.is_some() {
+            running.interruption = Interruption::Overtaken;
+        }
+        running.session.clone()
+    }
+
+    fn wait(&mut self, event: &MessageEvent) -> Waits {
+        if self.running.is_none() {
+            Waits::NoTurn
+        } else if self.commands.keep(event) {
+            Waits::Queued
+        } else {
+            Waits::Full
+        }
     }
 }
 

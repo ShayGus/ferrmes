@@ -587,7 +587,7 @@ fn open_from(
 }
 
 /// `SessionSource.to_dict`.
-fn origin_of(source: &SessionSource) -> Map<String, Value> {
+pub(super) fn origin_of(source: &SessionSource) -> Map<String, Value> {
     let mut origin = json!({
         "platform": PLATFORM,
         "chat_id": source.chat_id,

@@ -55,11 +55,7 @@ agent.session_client_env:_BOUND agent.subagent_lifecycle:_ACTIVE_PARENT_AGENT ag
 approval.context:_approval_session_id approval.context:_approval_session_key approval.context:_approval_tool_call_id
 approval.context:_approval_turn_id approval.context:_hermes_interactive_ctx approval.notify_lease:_current
 cron.execution_identity:_CURRENT cron.jobs:_cron_store_override gateway.session_api_turn:api_execution
-
-gateway.session_context:_SESSION_ASYNC_DELIVERY
-gateway.session_context:_SESSION_HISTORY_DELIVERY gateway.session_context:_SESSION_TURN_EVENT
-gateway.session_context:_SESSION_VARS gateway.session_context:_VAR_MAP
-gateway.session_context:_session_context_engaged gateway.session_cron:_execution
+gateway.session_context:_runtime_cwd gateway.session_cron:_execution
 gateway.session_finite:_finite_turn gateway.session_finite:_hermes_launched_turn
 gateway.session_finite:_unattended_turn gateway.session_history_mount:LISTED_BINDINGS
 gateway.session_ingress:admission_author gateway.session_ingress:viewer_turn gateway.session_policy:_ACTIVE_POLICY
@@ -116,7 +112,11 @@ names = "tools.registry:discover_builtin_tools"
 
 [[live]]
 reason = "It counts or remembers what the code that reads and writes config.yaml did. In ferrmes a part of this code is Rust."
-names = "hermes_cli.config_backend:config_write_generation hermes_cli.config_read_errors:get_active_config_parse_failure"
+names = """
+hermes_cli.config:_RAW_CONFIG_CACHE hermes_cli.config_backend:config_write_generation
+hermes_cli.config_effective:_LAST_GOOD_USER_RAW hermes_cli.config_effective:_RAW_RECOVERED
+hermes_cli.config_read_errors:get_active_config_parse_failure
+"""
 
 [[live]]
 reason = "It tells the log what to hide. The log is in Rust."
@@ -217,6 +217,15 @@ hermes_constants:_bound_terminal_home_mode
 
 # ----------------------------------------------------------------------------------------------------------------------
 # same: the script asked, and a copy gives the same answer as Hermes.
+
+[[same]]
+reason = "ferrmes sets it before it calls code of a plugin, for the time of the call, as Hermes does."
+names = """
+gateway.session_context:_CRON_AUTO_DELIVER_CHAT_ID gateway.session_context:_CRON_AUTO_DELIVER_PLATFORM
+gateway.session_context:_CRON_AUTO_DELIVER_THREAD_ID gateway.session_context:_SESSION_ASYNC_DELIVERY
+gateway.session_context:_SESSION_HISTORY_DELIVERY gateway.session_context:_SESSION_TURN_EVENT
+gateway.session_context:_SESSION_VARS gateway.session_context:_VAR_MAP gateway.session_context:_session_context_engaged
+"""
 
 [[same]]
 reason = "It makes a fixed value one time, at the import."

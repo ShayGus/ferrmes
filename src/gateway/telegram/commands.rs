@@ -167,14 +167,8 @@ impl Order<'_> {
                 return Reply::Nothing;
             }
         };
-        let text = done.unwrap_or_else(|problem| {
-            warn!(target: LOG, "/{} failed: {problem}", command.name());
-            match problem {
-                CommandError::Text(text) => format!("Error: {text}"),
-                CommandError::History => NO_HISTORY.to_owned(),
-            }
-        });
-        text.into()
+        done.unwrap_or_else(|problem| problem.answer(command))
+            .into()
     }
 
     fn answerer(&self) -> Answerer<'_> {
@@ -1073,6 +1067,17 @@ pub(super) enum CommandError {
     Text(String),
     #[error("the history of the chat is not readable")]
     History,
+}
+
+impl CommandError {
+    /// What the person reads.
+    pub(super) fn answer(self, command: Command) -> String {
+        warn!(target: LOG, "/{} failed: {self}", command.name());
+        match self {
+            Self::Text(text) => format!("Error: {text}"),
+            Self::History => NO_HISTORY.to_owned(),
+        }
+    }
 }
 
 impl From<JoinError> for CommandError {

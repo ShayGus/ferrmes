@@ -65,6 +65,19 @@ impl PluginError {
         }
     }
 
+    /// `str(error)`: the message without the kind of the error.
+    #[must_use]
+    pub fn message(&self) -> String {
+        Python::attach(|python| {
+            let error = self.for_python(python);
+            let text = error.value(python).str();
+            text.map_or_else(
+                |_| self.to_string(),
+                |text| text.to_string_lossy().into_owned(),
+            )
+        })
+    }
+
     /// Whether Hermes goes on after it: `except Exception`. `KeyboardInterrupt` and `SystemExit` end the program.
     #[must_use]
     pub fn is_exception(&self) -> bool {
@@ -115,6 +128,9 @@ pub struct Surroundings {
     pub home: Option<PathBuf>,
     /// The lowest level that some log takes, as a number of `logging`: 10 for DEBUG, 20 for INFO, 30 for WARNING.
     pub log_level: u8,
+    /// The names that no plugin can give to a command, in small letters and with `-` in place of `_`: those that the
+    /// program answers itself, and those that a command of it had before.
+    pub taken_commands: Vec<String>,
 }
 
 /// A line that code in Python writes with `logging`.
@@ -137,6 +153,8 @@ pub struct Loader {
     pub(crate) module: Arc<Py<PyModule>>,
     /// `hooks.py`.
     pub(crate) hooks: Arc<Py<PyModule>>,
+    /// `commands.py`.
+    pub(crate) commands: Arc<Py<PyModule>>,
     /// `loop_watchdog.py`.
     pub(crate) loop_watchdog: Arc<Py<PyModule>>,
     read_rules: Arc<ReadRules>,
@@ -257,6 +275,7 @@ impl Loader {
                 command,
                 home,
                 log_level,
+                taken_commands,
             } = surroundings;
             prepare_environment(python, folder, home.as_deref().map(Path::as_os_str))?;
             connect_log(python, log_level, write)?;
@@ -287,11 +306,16 @@ impl Loader {
                 c"ferrmes_plugin_loader",
             )?;
             module(include_str!("turn.py"), c"turn.py", c"ferrmes_plugin_turn")?;
-            loader.call_method1("connect", (command,))?;
+            loader.call_method1("connect", (command, taken_commands))?;
             let hooks = module(
                 include_str!("hooks.py"),
                 c"hooks.py",
                 c"ferrmes_gateway_hooks",
+            )?;
+            let commands = module(
+                include_str!("commands.py"),
+                c"commands.py",
+                c"ferrmes_plugin_commands",
             )?;
             let loop_watchdog = module(
                 include_str!("loop_watchdog.py"),
@@ -301,6 +325,7 @@ impl Loader {
             let loader = Self {
                 module: Arc::new(loader.unbind()),
                 hooks: Arc::new(hooks.unbind()),
+                commands: Arc::new(commands.unbind()),
                 loop_watchdog: Arc::new(loop_watchdog.unbind()),
                 read_rules: Arc::new(read_rules),
             };
@@ -739,7 +764,7 @@ impl Loader {
 }
 
 /// The error of `threading.Thread.start` when the system gives no thread.
-fn no_new_thread() -> PyErr {
+pub(crate) fn no_new_thread() -> PyErr {
     PyRuntimeError::new_err("can't start new thread")
 }
 

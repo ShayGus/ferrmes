@@ -692,6 +692,10 @@
     [
       "has known pricing above Hermes' safety threshold.",
       "has known pricing above ferrmes' safety threshold."
+    ],
+    [
+      "A home channel is where Hermes delivers cron job results",
+      "A home channel is where ferrmes delivers cron job results"
     ]
   ]
 }

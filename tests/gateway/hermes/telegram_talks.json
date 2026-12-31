@@ -1,0 +1,2144 @@
+{
+ "config": "plugins: {enabled: [sidecar]}\nquick_commands: {\"hi\": {\"type\": \"exec\", \"command\": \"echo hello $0; echo err >&2\"}, \"empty\": {\"type\": \"exec\", \"command\": \"\"}, \"list\": {\"type\": \"exec\", \"command\": [\"echo a $0 $1\", \"b\", \"c\"]}, \"num\": {\"type\": \"exec\", \"command\": 5}, \"bad\": {\"type\": \"exec\", \"command\": \"echo bad >&2; exit 3\"}, \"silent\": {\"type\": \"exec\", \"command\": \"true\"}, \"null\": null, \"words\": \"text\", \"al\": {\"type\": \"alias\", \"target\": \"/whoami\"}, \"al2\": {\"type\": \"alias\", \"target\": \"whoami\"}, \"alnone\": {\"type\": \"alias\"}, \"alnum\": {\"type\": \"alias\", \"target\": 5}, \"alold\": {\"type\": \"alias\", \"target\": \"/bell\"}, \"alplug\": {\"type\": \"alias\", \"target\": \"/side-look one\"}, \"alquick\": {\"type\": \"alias\", \"target\": \"/hi\"}, \"alself\": {\"type\": \"alias\", \"target\": \"/alself x\"}, \"alunknown\": {\"type\": \"alias\", \"target\": \"/nowhere to\"}, \"other\": {\"type\": \"zzz\"}, \"notype\": {\"command\": \"echo x\"}, \"My_Cmd\": {\"type\": \"exec\", \"command\": \"echo My_Cmd\"}, \"my-cmd\": {\"type\": \"exec\", \"command\": \"echo my-cmd\"}, \"MY-CMD\": {\"type\": \"exec\", \"command\": \"echo MY-CMD\"}, \"bytes\": {\"type\": \"exec\", \"command\": \"printf 'ab\\\\377'\"}, \"whoami\": {\"type\": \"exec\", \"command\": \"echo not me\"}, \"config\": {\"type\": \"exec\", \"command\": \"echo my config\"}, \"keys\": {\"type\": \"exec\", \"command\": \"echo \\\"$TELEGRAM_BOT_TOKEN|$HERMES_SESSION_KEY|$HERMES_TURN_LINEAGE|$HERMES_GATEWAY_SESSION|\\\"\"}, \"key\": {\"type\": \"exec\", \"command\": \"echo sk-proj-SYNTHETIC-KEY-FOR-A-TEST-0000-ABCD\"}, \"slow\": {\"type\": \"exec\", \"command\": \"until [ -e \\\"$HERMES_HOME/../end\\\" ]; do sleep 0.05; done; rm \\\"$HERMES_HOME/../end\\\"; echo slow is done\"}, \"spaces\": {\"type\": \"exec\", \"command\": \"printf '  \\\\n a \\\\n\\\\n'\"}}\n",
+ "plugin": "\"\"\"A plugin with slash commands for the talks in `telegram_talks.json`.\"\"\"\nimport asyncio\nimport os\nfrom pathlib import Path\nimport time\n\nfrom gateway.session_context import get_session_env\n\nNAMES = [\"PLATFORM\", \"SOURCE\", \"CHAT_ID\", \"CHAT_TYPE\", \"CHAT_NAME\", \"THREAD_ID\", \"USER_ID\", \"USER_ID_ALT\", \"USER_NAME\",\n         \"SCOPE_ID\", \"KEY\", \"ID\", \"MESSAGE_ID\", \"PROFILE\", \"PARENT_CHAT_ID\", \"ACTOR_ID\", \"ACTOR_NAME\"]\nEND = Path(os.environ[\"HERMES_HOME\"]).parent / \"end\"\n\n\ndef names(raw):\n    return \"\\n\".join(f\"{name}={get_session_env('HERMES_SESSION_' + name, 'unset')!r}\" for name in NAMES)\n\n\ndef all_of(raw, **context):\n    return repr(raw) + \"\\n\" + \"\\n\".join(f\"{name}={value!r}\" for name, value in sorted(context.items()))\n\n\ndef named(source, session_id=\"none\", *, platform):\n    return f\"{source.chat_id!r} {session_id!r} {platform!r}\"\n\n\nasync def later(raw):\n    await asyncio.sleep(0.01)\n    return \"later \" + raw + \" \" + get_session_env(\"HERMES_SESSION_CHAT_ID\", \"unset\")\n\n\ndef fails(raw):\n    raise ValueError(\"no luck\")\n\n\nclass Odd:\n    def __str__(self):\n        return \"odd text\"\n\n\ndef waits(raw):\n    while not END.exists():\n        time.sleep(0.01)\n    END.unlink()\n    return \"waited\"\n\n\nasync def awaits(raw):\n    while not END.exists():\n        await asyncio.sleep(0.01)\n    END.unlink()\n    return \"awaited\"\n\n\ndef leaves(raw):\n    raise SystemExit(3)\n\n\ndef register(ctx):\n    ctx.register_command(\"waits\", waits)\n    ctx.register_command(\"awaits\", awaits)\n    ctx.register_command(\"leaves\", leaves)\n    ctx.register_command(\"names\", names)\n    ctx.register_command(\"all of\", all_of, \"All of it\", \"<words>\")\n    ctx.register_command(\"named\", named)\n    ctx.register_command(\"Later\", later)\n    ctx.register_command(\"gives\", lambda raw: later(raw))\n    ctx.register_command(\"fails\", fails)\n    ctx.register_command(\"odd\", lambda raw: Odd())\n    ctx.register_command(\"number\", lambda raw: 5)\n    ctx.register_command(\"nothing\", lambda raw: None)\n    ctx.register_command(\"zero\", lambda raw: 0)\n    ctx.register_command(\"my_tool\", lambda raw: \"snake \" + raw)\n    ctx.register_command(\"my-tool\", lambda raw: \"hyphen \" + raw)\n    ctx.register_command(\"snake_only\", lambda raw: \"snake only \" + raw)\n    ctx.register_command(\"side-look\", lambda raw: \"side: \" + raw, busy_policy=\"dispatch\")\n    ctx.register_command(\"side_snake\", lambda raw: \"side snake: \" + raw, busy_policy=\"dispatch\")\n    ctx.register_command(\"hi\", lambda raw: \"from the plugin\")\n    ctx.register_command(\"status\", lambda raw: \"never\")\n    ctx.register_command(\"config\", lambda raw: \"never\")\n    ctx.register_command(\"bell\", lambda raw: \"never\")\n    ctx.register_command(\"  \", lambda raw: \"never\")\n    ctx.register_command(\"a-very-long-command-name-that-has-more-than-32\", lambda raw: \"long\")\n",
+ "talks": [
+  {
+   "name": "a command of the settings",
+   "steps": [
+    "/hi",
+    "/hi there",
+    "/empty",
+    "/list",
+    "/num",
+    "/bad",
+    "/silent",
+    "/null",
+    "/words",
+    "/al",
+    "/al2",
+    "/alnone",
+    "/alnum"
+   ],
+   "expected": [
+    {
+     "says": [
+      "hello /bin/sh"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "hello /bin/sh"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Quick command '/empty' has no command defined\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "a b c"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Quick command error: 'int' object is not iterable"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "bad"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Command returned no output\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Unknown command `/null`\\. Type /help to see what's available, or resend without the leading slash to send as a regular message\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "⚠️ Something went wrong and I couldn't finish this reply\\. Use /retry to try again, or /new to start a fresh conversation\\. Technical details are in the gateway log \\(`hermes logs`\\)\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Quick command '/alnone' has no target defined\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "⚠️ Something went wrong and I couldn't finish this reply\\. Use /retry to try again, or /new to start a fresh conversation\\. Technical details are in the gateway log \\(`hermes logs`\\)\\."
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "WARNING gateway.run: Unrecognized slash command /null from telegram — replying with unknown-command notice",
+    "ERROR gateway.platforms.base: [Telegram] Error handling message: 'str' object has no attribute 'get'",
+    "ERROR gateway.platforms.base: [Telegram] Error handling message: 'int' object has no attribute 'strip'"
+   ]
+  },
+  {
+   "name": "the names of the settings",
+   "steps": [
+    "/alplug two",
+    "/alquick",
+    "/alself",
+    "/alunknown",
+    "/alold",
+    "/other",
+    "/notype",
+    "/my_cmd",
+    "/My-Cmd",
+    "/bytes",
+    "/whoami",
+    "/config",
+    "/keys",
+    "/key",
+    "/spaces",
+    "/nothing_here",
+    "/HI"
+   ],
+   "expected": [
+    {
+     "says": [
+      "side: one two"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "hello /bin/sh"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Unknown command `/alself`\\. Type /help to see what's available, or resend without the leading slash to send as a regular message\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Unknown command `/nowhere`\\. Type /help to see what's available, or resend without the leading slash to send as a regular message\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "never"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Quick command '/other' has unsupported type \\(supported: 'exec', 'alias'\\)\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Quick command '/notype' has unsupported type \\(supported: 'exec', 'alias'\\)\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "My\\_Cmd"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "my\\-cmd"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Quick command error: 'utf\\-8' codec can't decode byte 0xff in position 2: invalid start byte"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "my config"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "\\|\\|\\|\\|"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "sk\\-pro\\.\\.\\.ABCD"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "a"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Unknown command `/nothing_here`\\. Type /help to see what's available, or resend without the leading slash to send as a regular message\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "hello /bin/sh"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "WARNING gateway.run: Unrecognized slash command /alself from telegram — replying with unknown-command notice",
+    "WARNING gateway.run: Unrecognized slash command /nowhere from telegram — replying with unknown-command notice",
+    "WARNING gateway.run: Unrecognized slash command /nothing_here from telegram — replying with unknown-command notice"
+   ]
+  },
+  {
+   "name": "a command of a plugin",
+   "steps": [
+    "/names",
+    "/all_of a b",
+    "/all-of",
+    "/named",
+    "/later x",
+    "/LATER y",
+    "/gives z",
+    "/fails",
+    "/odd",
+    "/number",
+    "/nothing",
+    "/zero",
+    "/whoami"
+   ],
+   "expected": [
+    {
+     "says": [
+      "PLATFORM\\='telegram'\nSOURCE\\=''\nCHAT\\_ID\\='42'\nCHAT\\_TYPE\\='dm'\nCHAT\\_NAME\\='Ada'\nTHREAD\\_ID\\=''\nUSER\\_ID\\='42'\nUSER\\_ID\\_ALT\\=''\nUSER\\_NAME\\='Ada'\nSCOPE\\_ID\\=''\nKEY\\='agent:main:telegram:dm:42'\nID\\=''\nMESSAGE\\_ID\\='1'\nPROFILE\\=''\nPARENT\\_CHAT\\_ID\\=''\nACTOR\\_ID\\='42'\nACTOR\\_NAME\\='Ada'"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "'a b'\nplatform\\='telegram'\nsession\\_id\\=''\nsession\\_key\\='agent:main:telegram:dm:42'\nsource\\=SessionSource\\(platform\\=<Platform\\.TELEGRAM: 'telegram'\\>, chat\\_id\\='42', chat\\_name\\='Ada', chat\\_type\\='dm', user\\_id\\='42', user\\_name\\='Ada', thread\\_id\\=None, chat\\_topic\\=None, user\\_id\\_alt\\=None, chat\\_id\\_alt\\=None, is\\_bot\\=False, scope\\_id\\=None, guild\\_id\\=None, parent\\_chat\\_id\\=None, message\\_id\\='2', role\\_authorized\\=False, profile\\=None, auto\\_thread\\_created\\=False, auto\\_thread\\_initial\\_name\\=None, prospective\\_thread\\_id\\=None, shared\\_session\\=False, delivered\\_via\\_upstream\\_relay\\=False\\)"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "''\nplatform\\='telegram'\nsession\\_id\\=''\nsession\\_key\\='agent:main:telegram:dm:42'\nsource\\=SessionSource\\(platform\\=<Platform\\.TELEGRAM: 'telegram'\\>, chat\\_id\\='42', chat\\_name\\='Ada', chat\\_type\\='dm', user\\_id\\='42', user\\_name\\='Ada', thread\\_id\\=None, chat\\_topic\\=None, user\\_id\\_alt\\=None, chat\\_id\\_alt\\=None, is\\_bot\\=False, scope\\_id\\=None, guild\\_id\\=None, parent\\_chat\\_id\\=None, message\\_id\\='3', role\\_authorized\\=False, profile\\=None, auto\\_thread\\_created\\=False, auto\\_thread\\_initial\\_name\\=None, prospective\\_thread\\_id\\=None, shared\\_session\\=False, delivered\\_via\\_upstream\\_relay\\=False\\)"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Unknown command `/named`\\. Type /help to see what's available, or resend without the leading slash to send as a regular message\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "later x 42"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "later y 42"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "later z 42"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Unknown command `/fails`\\. Type /help to see what's available, or resend without the leading slash to send as a regular message\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "odd text"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "5"
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "WARNING gateway.run: Plugin command dispatch failed: 'str' object has no attribute 'chat_id'",
+    "WARNING gateway.run: Unrecognized slash command /named from telegram — replying with unknown-command notice",
+    "WARNING gateway.run: Plugin command dispatch failed: no luck",
+    "WARNING gateway.run: Unrecognized slash command /fails from telegram — replying with unknown-command notice"
+   ]
+  },
+  {
+   "name": "the names of a plugin",
+   "steps": [
+    "/my_tool 1",
+    "/my-tool 2",
+    "/snake-only 3",
+    "/snake_only 4",
+    "/hi",
+    "/bell",
+    "/skin",
+    "/side_look —x",
+    "/a_very_long_command_name_that_ha",
+    "/a_very_long_command_name_that_has_more_than_32"
+   ],
+   "expected": [
+    {
+     "says": [
+      "snake 1"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "hyphen 2"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "snake only 3"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "snake only 4"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "hello /bin/sh"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "never"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Unknown command `/skin`\\. Type /help to see what's available, or resend without the leading slash to send as a regular message\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "side: \\-\\-x"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Unknown command `/a_very_long_command_name_that_ha`\\. Type /help to see what's available, or resend without the leading slash to send as a regular message\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "long"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "WARNING gateway.run: Unrecognized slash command /skin from telegram — replying with unknown-command notice",
+    "WARNING gateway.run: Unrecognized slash command /a_very_long_command_name_that_ha from telegram — replying with unknown-command notice"
+   ]
+  },
+  {
+   "name": "a plugin knows the chat",
+   "steps": [
+    "hello",
+    "/named"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Fine"
+     ],
+     "model": [
+      "hello"
+     ]
+    },
+    {
+     "says": [
+      "Unknown command `/named`\\. Type /help to see what's available, or resend without the leading slash to send as a regular message\\."
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "WARNING gateway.run: Plugin command dispatch failed: 'str' object has no attribute 'chat_id'",
+    "WARNING gateway.run: Unrecognized slash command /named from telegram — replying with unknown-command notice"
+   ]
+  },
+  {
+   "name": "a command that ends Python",
+   "steps": [
+    "/leaves"
+   ],
+   "expected": [
+    {
+     "says": [
+      "⚠️ Something went wrong and I couldn't finish this reply\\. Use /retry to try again, or /new to start a fresh conversation\\. Technical details are in the gateway log \\(`hermes logs`\\)\\."
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "ERROR gateway.platforms.base: [Telegram] Error handling message: 3"
+   ]
+  },
+  {
+   "name": "what answers beside a turn",
+   "holds": [
+    "work long"
+   ],
+   "steps": [
+    "work long",
+    "/config x",
+    "/skin",
+    "/tools",
+    "/side-look a",
+    "/side_look b",
+    "/side_snake c",
+    "/side-snake d",
+    "/bell",
+    "/al",
+    {
+     "model": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [
+      "⏳ Agent is running — `/config` can't run mid\\-turn\\. Wait for the current response or `/stop` first\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "⏳ Agent is running — `/skin` can't run mid\\-turn\\. Wait for the current response or `/stop` first\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "⏳ Agent is running — `/tools` can't run mid\\-turn\\. Wait for the current response or `/stop` first\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "side: a"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "side: b"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "side snake: c"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "side snake: d"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "Fine"
+     ],
+     "model": [
+      "/bell"
+     ]
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a setting during a turn",
+   "holds": [
+    "work long"
+   ],
+   "steps": [
+    "work long",
+    "/hi"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "Fine"
+     ],
+     "model": [
+      "/hi"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a plugin during a turn",
+   "holds": [
+    "work long"
+   ],
+   "steps": [
+    "work long",
+    "/later e"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "Fine"
+     ],
+     "model": [
+      "/later e"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "an unknown name during a turn",
+   "holds": [
+    "work long"
+   ],
+   "steps": [
+    "work long",
+    "/unknown_one",
+    "/alplug x"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "Fine"
+     ],
+     "model": [
+      "/unknown_one"
+     ]
+    },
+    {
+     "says": [
+      "side: one x"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "two commands stop two turns",
+   "holds": [
+    "work long",
+    "/bell a",
+    "/hi b",
+    "/unknown_one c",
+    "/bell d",
+    "/hi e"
+   ],
+   "steps": [
+    "work long",
+    "/bell a",
+    "/hi b",
+    "/unknown_one c",
+    "/bell d",
+    "/hi e",
+    "/whoami"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+     ],
+     "model": [
+      "/bell a"
+     ]
+    },
+    {
+     "says": [],
+     "model": [
+      "/hi b"
+     ]
+    },
+    {
+     "says": [],
+     "model": [
+      "/unknown_one c"
+     ]
+    },
+    {
+     "says": [
+      "never"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "hello /bin/sh"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "WARNING gateway.run: Interrupt recursion depth 3 reached for session agent:main:telegram:dm:42 — queueing message instead of recursing."
+   ]
+  },
+  {
+   "name": "commands go before messages",
+   "holds": [
+    "work long"
+   ],
+   "config": "display: {busy_input_mode: queue}\n",
+   "steps": [
+    "work long",
+    "two",
+    "/queue three",
+    "/bell four",
+    "five",
+    "/hi six",
+    {
+     "model": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "Queued for the next turn\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "done",
+      "Fine",
+      "Fine",
+      "Fine",
+      "Fine",
+      "Fine"
+     ],
+     "model": [
+      "/bell four",
+      "/hi six",
+      "two",
+      "three",
+      "five"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a stop keeps the later commands",
+   "holds": [
+    "work long"
+   ],
+   "config": "display: {busy_input_mode: queue}\n",
+   "steps": [
+    "work long",
+    "two",
+    "/bell a",
+    "/hi b",
+    "/stop",
+    "hello"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⚡ Stopped\\. You can continue this session\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Fine",
+      "Fine"
+     ],
+     "model": [
+      "/hi b",
+      "hello"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "WARNING gateway.run: Rescued orphaned FIFO overflow event for idle session agent:main:telegram:dm:42 — it was queued during a busy window but the post-turn drain never promoted it (#99882)"
+   ]
+  },
+  {
+   "name": "a new chat drops all commands",
+   "holds": [
+    "work long"
+   ],
+   "config": "display: {busy_input_mode: queue}\n",
+   "steps": [
+    "work long",
+    "/bell a",
+    "/hi b",
+    "/new",
+    "hello"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [
+      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "✨ Session reset\\! Starting fresh\\.\n\n◆ Model: `small`\n◆ Provider: custom\n◆ Context: 200K tokens \\(config\\)\n◆ Endpoint: http://127\\.0\\.0\\.1:PORT/v1"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Fine"
+     ],
+     "model": [
+      "hello"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a message beside a command",
+   "steps": [
+    "/slow",
+    "hello",
+    {
+     "command": "ends"
+    }
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Fine"
+     ],
+     "model": [
+      "hello"
+     ]
+    },
+    {
+     "says": [
+      "slow is done"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a command behind a command",
+   "steps": [
+    "/slow",
+    "/hi",
+    "/whoami",
+    {
+     "command": "ends"
+    }
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "slow is done",
+      "hello /bin/sh"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a stop ends a command",
+   "steps": [
+    "/slow",
+    "/stop",
+    "/whoami"
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "No active task to stop\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a stop ends a command of a plugin",
+   "steps": [
+    "/awaits",
+    "/stop",
+    "/whoami"
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "No active task to stop\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a blocked thread of a plugin",
+   "steps": [
+    "/waits",
+    "/stop",
+    "/new",
+    {
+     "tap": "Approve Once"
+    },
+    {
+     "command": "ends"
+    }
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "No active task to stop\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "⚠️ *Confirm /new*\n\nThis starts a fresh session and discards the current conversation history\\.\n\nChoose:\n• *Approve Once* — proceed this time only\n• *Always Approve* — proceed and silence this prompt permanently\n• *Cancel* — keep current conversation\n\n\\_Text fallback: reply `/approve`, `/always`, or `/cancel`\\.\\_"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "✨ Session reset\\! Starting fresh\\.\n\n◆ Model: `small`\n◆ Provider: custom\n◆ Context: 200K tokens \\(config\\)\n◆ Endpoint: http://127\\.0\\.0\\.1:PORT/v1"
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a switch beside a command",
+   "steps": [
+    "/slow",
+    "/model small",
+    "/whoami",
+    {
+     "command": "ends"
+    }
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "Model switched to `small`\nProvider: Custom endpoint\nContext: 200,000 tokens \\(pinned\\)\nWarning: Note: could not reach this custom endpoint's model listing at `http://127.0.0.1:PORT/v1/models`\\. `small` was accepted without verification — if this endpoint does not serve it, inference will fail; check the provider's model catalog or the model name\\.\n  If this server expects `/v1`, try base URL: `http://127.0.0.1:PORT`\n\\_\\(session only — add `--global` to persist\\)\\_"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "slow is done"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a stop drops the command that waits",
+   "steps": [
+    "/slow",
+    "/hi",
+    "/stop",
+    "/whoami"
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "No active task to stop\\.",
+      "hello /bin/sh"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "only the first command follows",
+   "steps": [
+    "/slow",
+    "/side-look a",
+    "/bell x",
+    "/hi",
+    "/unknown_one",
+    {
+     "command": "ends"
+    },
+    "/whoami"
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "side: a"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "slow is done",
+      "never"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "queue mode behind a command",
+   "config": "display: {busy_input_mode: queue}\n",
+   "steps": [
+    "/slow",
+    "/hi",
+    "/my_tool 1",
+    {
+     "command": "ends"
+    }
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "slow is done",
+      "hello /bin/sh"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "steer mode behind a command",
+   "config": "display: {busy_input_mode: steer}\n",
+   "steps": [
+    "/slow",
+    "/hi",
+    {
+     "command": "ends"
+    }
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "slow is done",
+      "hello /bin/sh"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a message and a command behind it",
+   "steps": [
+    "/slow",
+    "/hi",
+    "hello",
+    {
+     "command": "ends"
+    }
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Fine",
+      "Fine"
+     ],
+     "model": [
+      "hello",
+      "/hi"
+     ]
+    },
+    {
+     "says": [
+      "slow is done"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a turn beside a command",
+   "holds": [
+    "work long"
+   ],
+   "steps": [
+    "/slow",
+    "work long",
+    "/bell x",
+    {
+     "command": "ends"
+    }
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "Fine"
+     ],
+     "model": [
+      "/bell x"
+     ]
+    },
+    {
+     "says": [
+      "slow is done"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a message takes the commands left",
+   "steps": [
+    "/slow",
+    "/bell x",
+    "/hi",
+    "/unknown_one",
+    {
+     "command": "ends"
+    },
+    "hello",
+    "again"
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "slow is done",
+      "never"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Fine",
+      "Fine",
+      "Fine"
+     ],
+     "model": [
+      "/hi",
+      "/unknown_one",
+      "hello"
+     ]
+    },
+    {
+     "says": [
+      "Fine"
+     ],
+     "model": [
+      "again"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "WARNING gateway.run: Rescued orphaned FIFO overflow event for idle session agent:main:telegram:dm:42 — it was queued during a busy window but the post-turn drain never promoted it (#99882)"
+   ]
+  },
+  {
+   "name": "a command leaves the commands left",
+   "steps": [
+    "/slow",
+    "/bell x",
+    "/hi",
+    {
+     "command": "ends"
+    },
+    "/whoami",
+    "/my_cmd",
+    "/slow",
+    "/my_tool 1",
+    {
+     "command": "ends"
+    },
+    "hello"
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "slow is done",
+      "never"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "My\\_Cmd"
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "slow is done",
+      "snake 1"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Fine",
+      "Fine"
+     ],
+     "model": [
+      "/hi",
+      "hello"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "WARNING gateway.run: Rescued orphaned FIFO overflow event for idle session agent:main:telegram:dm:42 — it was queued during a busy window but the post-turn drain never promoted it (#99882)"
+   ]
+  },
+  {
+   "name": "a new chat drops the commands left",
+   "steps": [
+    "/slow",
+    "/bell x",
+    "/hi",
+    {
+     "command": "ends"
+    },
+    "/new",
+    "hello"
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "slow is done",
+      "never"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "⚠️ *Confirm /new*\n\nThis starts a fresh session and discards the current conversation history\\.\n\nChoose:\n• *Approve Once* — proceed this time only\n• *Always Approve* — proceed and silence this prompt permanently\n• *Cancel* — keep current conversation\n\n\\_Text fallback: reply `/approve`, `/always`, or `/cancel`\\.\\_"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Fine",
+      "Fine"
+     ],
+     "model": [
+      "/hi",
+      "hello"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "WARNING gateway.run: Rescued orphaned FIFO overflow event for idle session agent:main:telegram:dm:42 — it was queued during a busy window but the post-turn drain never promoted it (#99882)"
+   ]
+  },
+  {
+   "name": "a stop leaves the commands left",
+   "steps": [
+    "/slow",
+    "/bell x",
+    "/hi",
+    {
+     "command": "ends"
+    },
+    "/stop",
+    "hello"
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "slow is done",
+      "never"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "No active task to stop\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Fine",
+      "Fine"
+     ],
+     "model": [
+      "/hi",
+      "hello"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "WARNING gateway.run: Rescued orphaned FIFO overflow event for idle session agent:main:telegram:dm:42 — it was queued during a busy window but the post-turn drain never promoted it (#99882)"
+   ]
+  },
+  {
+   "name": "the end of a command stops the turn",
+   "holds": [
+    "work long"
+   ],
+   "steps": [
+    "/slow",
+    "/bell a",
+    "work long",
+    {
+     "command": "ends"
+    },
+    "/whoami"
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [
+      "slow is done"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "the end of a command in queue mode",
+   "holds": [
+    "work long"
+   ],
+   "config": "display: {busy_input_mode: queue}\n",
+   "steps": [
+    "/slow",
+    "/bell a",
+    "/hi b",
+    "work long",
+    "two",
+    {
+     "command": "ends"
+    },
+    {
+     "model": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "slow is done"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "done",
+      "Fine",
+      "Fine",
+      "Fine"
+     ],
+     "model": [
+      "/bell a",
+      "/hi b",
+      "two"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "the end of a command in steer mode",
+   "holds": [
+    "work long"
+   ],
+   "config": "display: {busy_input_mode: steer}\n",
+   "steps": [
+    "/slow",
+    "/bell a",
+    "work long",
+    {
+     "command": "ends"
+    },
+    {
+     "model": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [
+      "slow is done"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "done",
+      "Fine"
+     ],
+     "model": [
+      "/bell a"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "a command of the terminal beside a command",
+   "steps": [
+    "/slow",
+    "/config x",
+    "/bell a",
+    {
+     "command": "ends"
+    },
+    "hello"
+   ],
+   "expected": [
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "my config"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "slow is done",
+      "never"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Fine"
+     ],
+     "model": [
+      "hello"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ]
+  },
+  {
+   "name": "the end of a long chain",
+   "holds": [
+    "work long"
+   ],
+   "config": "display: {busy_input_mode: queue}\n",
+   "steps": [
+    "work long",
+    "/bell a",
+    "/bell b",
+    "/bell c",
+    "/bell d",
+    "text e",
+    "/bell f",
+    "/hi g",
+    "text h",
+    {
+     "model": "answers"
+    },
+    "/whoami"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [
+      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "done",
+      "Fine",
+      "Fine",
+      "Fine",
+      "Fine",
+      "Fine",
+      "Fine",
+      "Fine",
+      "Fine"
+     ],
+     "model": [
+      "/bell a",
+      "/bell b",
+      "/bell c",
+      "text e",
+      "/bell d",
+      "/bell f",
+      "/hi g",
+      "text h"
+     ]
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "WARNING gateway.run: Interrupt recursion depth 3 reached for session agent:main:telegram:dm:42 — queueing message instead of recursing."
+   ]
+  },
+  {
+   "name": "a chain with a command at its end",
+   "holds": [
+    "work long"
+   ],
+   "config": "display: {busy_input_mode: queue}\n",
+   "steps": [
+    "work long",
+    "/bell a",
+    "/bell b",
+    "/bell c",
+    "/slow",
+    "text e",
+    {
+     "model": "answers"
+    },
+    "/hi g",
+    {
+     "command": "ends"
+    },
+    "/whoami"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "work long"
+     ]
+    },
+    {
+     "says": [
+      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "done",
+      "Fine",
+      "Fine",
+      "Fine",
+      "Fine",
+      "Fine"
+     ],
+     "model": [
+      "/bell a",
+      "/bell b",
+      "/bell c",
+      "text e",
+      "/slow"
+     ]
+    },
+    {
+     "says": [
+      "hello /bin/sh"
+     ],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available"
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
+    "WARNING gateway.run: Interrupt recursion depth 3 reached for session agent:main:telegram:dm:42 — queueing message instead of recursing."
+   ]
+  }
+ ]
+}

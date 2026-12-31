@@ -1,0 +1,653 @@
+{
+ "names, texts and refusals": [
+  {
+   "plugins": {
+    "home/names": "def register(ctx):\n    def command(name, *rest, **named):\n        ctx.register_command(name, print, *rest, **named)\n    command(\" /Two Words \", \"Says it\", \"  <words> \")\n    command(\"plain\")\n    command(\"under_score\", \"\")\n    command(\"under-score\", \"The other one\", None)\n    command(\"mid\", busy_policy=\"dispatch\")\n    command(\"mode\", argument_mode=\"options\", busy_policy=\"queue\")\n    command(\"\", \"nothing\")\n    command(\" / \", \"nothing\")\n    command(\"status\")\n    command(\"Set_Home\")\n    command(\"reload-mcp\")\n    command(\"config\")\n    command(\"bell\")\n"
+   },
+   "files": {
+    "home/config.yaml": "plugins: {enabled: [names]}\n"
+   }
+  }
+ ],
+ "the last plugin has the name, and the one before gets it back": [
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    say(\"a\")\n    ctx.register_command(\"shared\", lambda raw: \"a says \" + raw, \"From a\")\n    ctx.register_command(\"only-a\", print)\n",
+    "home/b": "def register(ctx):\n    say(\"b\")\n    ctx.register_command(\"shared\", lambda raw: \"b says \" + raw, \"From b\")\n    ctx.register_command(\"only-b\", print)\n"
+   },
+   "files": {
+    "home/config.yaml": "plugins: {enabled: [a, b]}\n"
+   }
+  },
+  {
+   "run": [
+    "shared",
+    "one"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "unload": "b"
+  },
+  {
+   "run": [
+    "shared",
+    "two"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "unload": "a"
+  }
+ ],
+ "one plugin registers a name twice": [
+  {
+   "plugins": {
+    "home/twice": "def register(ctx):\n    ctx.register_command(\"again\", lambda raw: \"first\", \"First\")\n    ctx.register_command(\"other\", print)\n    ctx.register_command(\"again\", lambda raw: \"second\", \"Second\", \"[x]\", busy_policy=\"dispatch\")\n"
+   },
+   "files": {
+    "home/config.yaml": "plugins: {enabled: [twice]}\n"
+   }
+  },
+  {
+   "run": [
+    "again",
+    ""
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "unload": "twice"
+  }
+ ],
+ "a reload": [
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    say(\"a\")\n    ctx.register_command(\"shared\", lambda raw: \"a says \" + raw, \"From a\")\n    ctx.register_command(\"only-a\", print)\n"
+   },
+   "files": {
+    "home/config.yaml": "plugins: {enabled: [a]}\n"
+   }
+  },
+  {
+   "plugins": {
+    "home/a": "def register(ctx):\n    say(\"a\")\n    ctx.register_command(\"shared\", lambda raw: \"a says \" + raw, \"From a\")\n    ctx.register_command(\"new-a\", print)\n"
+   }
+  },
+  {
+   "run": [
+    "shared",
+    "again"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  }
+ ],
+ "a plugin that fails after a registration": [
+  {
+   "plugins": {
+    "home/broken": "def register(ctx):\n    ctx.register_command(\"half\", print)\n    raise ValueError(\"broken\")\n"
+   },
+   "files": {
+    "home/config.yaml": "plugins: {enabled: [broken]}\n"
+   }
+  }
+ ],
+ "a call": [
+  {
+   "plugins": {
+    "home/calls": "import asyncio\nimport threading\n\nfrom gateway.session_context import get_session_env\n\nNAMES = (\"PLATFORM\", \"SOURCE\", \"CHAT_ID\", \"CHAT_TYPE\", \"CHAT_NAME\", \"THREAD_ID\", \"USER_ID\", \"USER_ID_ALT\", \"USER_NAME\", \"SCOPE_ID\",\n         \"KEY\", \"ID\", \"MESSAGE_ID\", \"PROFILE\", \"PARENT_CHAT_ID\", \"ACTOR_ID\", \"ACTOR_NAME\")\n\n\ndef variables(raw):\n    return \" \".join(f\"{name}={get_session_env('HERMES_SESSION_' + name, 'unset')}\" for name in NAMES)\n\n\ndef everything(raw, **context):\n    return repr(raw) + \" \" + \" \".join(f\"{name}={value!r}\" for name, value in sorted(context.items()))\n\n\ndef some(first, session_id=\"none\", *, platform, other=\"default\"):\n    return f\"{first!r} {session_id!r} {platform!r} {other!r}\"\n\n\ndef takes_its_name(platform):\n    return platform\n\n\ndef only_named(*, platform):\n    return platform\n\n\ndef by_position(raw, /, session_key):\n    return f\"{raw} {session_key}\"\n\n\ndef everything_else(*words, **context):\n    return f\"{words} {sorted(context)}\"\n\n\ndef side_question(raw, side_question_token=\"none\"):\n    return repr(side_question_token)\n\n\ndef nothing():\n    return \"never\"\n\n\nasync def later(raw):\n    await asyncio.sleep(0)\n    return f\"later {raw} {get_session_env('HERMES_SESSION_CHAT_ID')}\"\n\n\ndef gives_a_coroutine(raw):\n    return later(raw)\n\n\ndef gives_a_future(raw):\n    async def of_a_task():\n        return await asyncio.ensure_future(later(raw))\n    return of_a_task()\n\n\ndef the_home(raw):\n    say(\"runs\", raw)\n    return \"main\" if threading.current_thread() is threading.main_thread() else \"a thread\"\n\n\ndef fails(raw):\n    raise ValueError(\"no luck\")\n\n\nasync def fails_later(raw):\n    await asyncio.sleep(0)\n    raise ValueError(\"no luck either\")\n\n\ndef leaves(raw):\n    raise SystemExit(3)\n\n\nclass Odd:\n    def __init__(self, text, counts=True):\n        self.text, self.counts = text, counts\n\n    def __str__(self):\n        return self.text\n\n    def __bool__(self):\n        return self.counts\n\n\ndef register(ctx):\n    for function in (variables, everything, some, takes_its_name, only_named, by_position, everything_else, side_question, nothing,\n                     later, gives_a_coroutine, gives_a_future, the_home, fails, fails_later, leaves):\n        ctx.register_command(function.__name__, function)\n    ctx.register_command(\"text\", str)\n    for name, value in {\"number\": 5, \"zero\": 0, \"none\": None, \"empty\": \"\", \"list\": [\"a\", 1], \"odd\": Odd(\"odd\"), \"off\": Odd(\"off\", False)}.items():\n        ctx.register_command(name, lambda raw, value=value: value)\n"
+   },
+   "files": {
+    "home/config.yaml": "plugins: {enabled: [calls]}\n"
+   }
+  },
+  {
+   "run": [
+    "variables",
+    ""
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "variables",
+    ""
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "-1009",
+    "chat_type": "group",
+    "chat_name": "Team",
+    "user_id": "5",
+    "user_name": "Bo",
+    "thread_id": "12",
+    "chat_topic": "Plans",
+    "scope_id": null,
+    "message_id": "8"
+   },
+   "session": [
+    "agent:main:telegram:group:-1009:12:5",
+    ""
+   ]
+  },
+  {
+   "run": [
+    "everything",
+    "a  b"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "everything",
+    ""
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "-1009",
+    "chat_type": "group",
+    "chat_name": "Team",
+    "user_id": "5",
+    "user_name": "Bo",
+    "thread_id": "12",
+    "chat_topic": "Plans",
+    "scope_id": null,
+    "message_id": "8"
+   },
+   "session": [
+    "agent:main:telegram:group:-1009:12:5",
+    ""
+   ]
+  },
+  {
+   "run": [
+    "some",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "takes_its_name",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "only_named",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "by_position",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "everything_else",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "side_question",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "nothing",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "later",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "gives_a_coroutine",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "gives_a_future",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "the_home",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "fails",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "fails_later",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "leaves",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "text",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "number",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "zero",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "none",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "empty",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "list",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "odd",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  },
+  {
+   "run": [
+    "off",
+    "x y"
+   ],
+   "source": {
+    "platform": "telegram",
+    "chat_id": "42",
+    "chat_type": "dm",
+    "chat_name": "Ada",
+    "user_id": "42",
+    "user_name": "Ada L",
+    "message_id": "7"
+   },
+   "session": [
+    "agent:main:telegram:dm:42",
+    "20260101_000000_abcd"
+   ]
+  }
+ ]
+}

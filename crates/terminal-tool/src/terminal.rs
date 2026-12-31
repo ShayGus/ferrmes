@@ -68,10 +68,10 @@ type HostSource = Arc<dyn Fn(Option<&ToolContext>) -> Host + Send + Sync>;
 /// session: `/new` gives a chat a new id and keeps its exports. All calls without a key share one shell. The folder of a
 /// chat, `ToolContext::cwd`, must follow the same key, and without a key the id of the session.
 pub struct TerminalTool {
-    host: HostSource,
+    pub(crate) host: HostSource,
     max_foreground: i64,
     typed_passwords: Arc<TypedPasswords>,
-    passthrough: Passthrough,
+    pub(crate) passthrough: Passthrough,
     shells: Shells,
     programs: Arc<Programs>,
     sweep_pause: Duration,

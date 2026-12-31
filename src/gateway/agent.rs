@@ -42,6 +42,7 @@ use self::{
     toolsets::PLATFORM,
 };
 pub(super) use self::{
+    commands::of_chat,
     context::ForContext,
     launch::Launch,
     permissions::Asker,
@@ -71,6 +72,7 @@ pub(super) struct Agent {
     /// Shared across all turns of this profile so secrets such as `SUDO_PASSWORD` stay redacted in later turns.
     known_secrets: Arc<KnownSecrets>,
     approvals: Arc<ApprovalState>,
+    terminal: Arc<TerminalTool>,
     turns: Turns,
 }
 
@@ -120,6 +122,7 @@ impl Agent {
             redactor: Arc::new(Redactor::new(hides_keys(home))),
             known_secrets: Arc::new(KnownSecrets::new()),
             approvals: permissions::state(home),
+            terminal,
             turns,
         })
     }
@@ -131,6 +134,10 @@ impl Agent {
 
     pub(super) const fn approvals(&self) -> &Arc<ApprovalState> {
         &self.approvals
+    }
+
+    pub(super) const fn terminal(&self) -> &Arc<TerminalTool> {
+        &self.terminal
     }
 
     pub(super) const fn redactor(&self) -> &Arc<Redactor> {

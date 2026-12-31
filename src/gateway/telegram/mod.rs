@@ -17,6 +17,7 @@ mod message;
 mod model;
 mod mute;
 mod origin;
+mod own_commands;
 mod pairing;
 mod pause;
 mod platform_changes;
@@ -50,6 +51,11 @@ pub(super) use resume::{
 pub(super) use runner::Bot;
 
 use super::text::strip;
+
+/// The names of the commands that no plugin can have.
+pub(super) fn taken_commands() -> Vec<String> {
+    registry::taken().map(str::to_owned).collect()
+}
 
 #[cfg(test)]
 mod tests;

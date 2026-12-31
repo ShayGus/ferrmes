@@ -391,7 +391,11 @@ fn clean_env_name(raw: &str) -> String {
 /// The names of the chat for its commands. An empty one hides the variable of a chat around this gateway.
 ///
 /// Hermes: `set_session_vars` in `gateway/session_context.py`.
-pub(super) fn of_chat(chat: &str, part: &str, asker: &Asker) -> BTreeMap<String, Option<String>> {
+pub(in crate::gateway) fn of_chat(
+    chat: &str,
+    part: &str,
+    asker: &Asker,
+) -> BTreeMap<String, Option<String>> {
     let app = asker.chat_app.as_deref();
     let of_app = |field: fn(&ChatApp) -> &str| app.map_or("", field);
     let named = [

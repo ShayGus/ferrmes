@@ -3,7 +3,7 @@
 //! pairing store, session key and session context as Hermes.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     os::unix::fs::PermissionsExt as _,
     path::{Path, PathBuf},
@@ -17,6 +17,7 @@ use ferrmes_channels::{
     Attachment, ChatKind, MessageEvent, MessageKind, Platform, RawMessage, RelaySource,
     RepliedMessage, SessionSource, env_values,
 };
+use ferrmes_plugins::PluginCommand;
 use ferrmes_prompt::settings_file::Leaf;
 use ferrmes_redact::{KnownSecrets, Redactor};
 use ferrmes_tools::{ToolContext, display::build_tool_preview};
@@ -41,7 +42,7 @@ use super::{
     origin::with_origin,
     pairing::{PairingStore, TEST_CLOCK},
     progress::Style,
-    registry,
+    registry::{self, Found, Line},
     saving::save,
     session_context::SessionContext,
     strangers::Entry,
@@ -1388,11 +1389,68 @@ fn a_command_that_is_off_stands_in_no_list() {
     let policy = SlashAccessPolicy::default();
     for has_verbose in [false, true] {
         let help = registry::help("", "1", &policy, has_verbose);
-        let (menu, _) = registry::menu(&json!({}), 100, has_verbose);
+        let (menu, _) = registry::menu(&json!({}), 100, has_verbose, &[]);
         assert_eq!(help.contains("`/verbose"), has_verbose, "{help}");
         assert_eq!(menu.iter().any(|(name, _)| name == "verbose"), has_verbose);
         assert!(menu.iter().any(|(name, _)| name == "status"));
     }
+}
+
+/// A plugin can take no name of Hermes, also if ferrmes does not have the command yet (`resolve_command`).
+#[test]
+fn each_command_of_hermes_has_its_place() {
+    compare("commands", |_| {
+        let names: BTreeSet<_> = registry::taken().collect();
+        let mut places = json!({"chats": [], "terminal": [], "retired": []});
+        for name in names {
+            let place = match Line::of_setting(name.to_owned(), "").find() {
+                Found::Command(_) | Found::Missing(_) => "chats",
+                Found::OnlyInTerminal(_) => "terminal",
+                Found::Renamed(_) => "retired",
+                Found::Unknown => "nowhere",
+            };
+            assert_eq!(registry::is_for_chats(name), place == "chats", "{name}");
+            places[place].as_array_mut().unwrap().push(name.into());
+        }
+        places
+    });
+}
+
+/// The menu has no commands that ferrmes does not have yet, and its texts are those of ferrmes.
+#[test]
+fn a_command_of_a_plugin_has_the_same_place_in_the_menu_as_on_hermes() {
+    compare("menus", |case| {
+        let commands: Vec<_> = case["commands"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(name, command)| PluginCommand {
+                name: name.clone(),
+                description: command["description"].as_str().map(str::to_owned),
+                args_hint: text_of(command, "args_hint").to_owned(),
+                runs_beside_turn: false,
+            })
+            .collect();
+        let live = Home::of(case).live(case).unwrap();
+        let extra = Value::Object(live.now().profile.extra.clone());
+        let (menu, _) = registry::menu(&extra, 100, false, &commands);
+        let mut menu = menu.into_iter().peekable();
+        let wanted = case["expected"].as_array().unwrap().iter();
+        let rows = wanted.filter_map(|row| {
+            let name = row[0].as_str().unwrap();
+            let found = Line::of_setting(name.to_owned(), "").find();
+            if matches!(found, Found::Missing(_)) {
+                return Some(row.clone());
+            }
+            let (ours, text) = menu.next()?;
+            let is_own = matches!(found, Found::Command(_));
+            let text = if is_own { row[1].clone() } else { text.into() };
+            Some(json!([ours, text]))
+        });
+        let rows = rows.collect();
+        assert_eq!(menu.next(), None);
+        rows
+    });
 }
 
 #[test]

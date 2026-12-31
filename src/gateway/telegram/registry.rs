@@ -3,10 +3,11 @@
 //! The names, texts and rules are from `hermes_cli/commands.py`, `hermes_cli/commands_platforms.py` and
 //! `gateway/platforms/base.py` of Hermes Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, iter};
 
 use ferrmes_approval::SlashAccessPolicy;
-use ferrmes_channels::{MessageEvent, command_text};
+use ferrmes_channels::{MessageEvent, command_text, python_text};
+use ferrmes_plugins::PluginCommand;
 use serde_json::Value;
 
 /// A command that ferrmes runs.
@@ -270,52 +271,105 @@ const RETIRED: [(&str, &str); 27] = [
     ("proactive", "loop"),
 ];
 
-/// The commands of Hermes for a chat app that ferrmes does not have, with their other names.
-const MISSING: [&str; 43] = [
-    "save",
-    "branch",
-    "fork",
-    "compress",
-    "compact",
-    "rollback",
-    "discard",
-    "bg",
-    "btw",
-    "agents",
-    "tasks",
-    "goal",
-    "refine",
-    "review",
-    "loop",
-    "plan",
-    "moa",
-    "resume",
-    "diff",
-    "fast",
-    "voice",
-    "autoprune",
-    "skills",
-    "memory",
-    "bundles",
-    "learn",
-    "init",
-    "suggestions",
-    "suggest",
-    "blueprint",
-    "bp",
-    "curator",
-    "kanban",
-    "reload",
-    "restart",
-    "login",
-    "billing",
-    "insights",
-    "platforms",
-    "update",
-    "version",
-    "v",
-    "debug",
+/// The commands of Hermes for a chat app that ferrmes does not have, each with its other names.
+const MISSING: [&[&str]; 37] = [
+    &["save"],
+    &["branch", "fork"],
+    &["compress", "compact"],
+    &["rollback"],
+    &["discard"],
+    &["bg"],
+    &["btw"],
+    &["agents", "tasks"],
+    &["goal"],
+    &["refine"],
+    &["review"],
+    &["loop"],
+    &["plan"],
+    &["moa"],
+    &["resume"],
+    &["diff"],
+    &["fast"],
+    &["voice"],
+    &["autoprune"],
+    &["skills"],
+    &["memory"],
+    &["bundles"],
+    &["learn"],
+    &["init"],
+    &["suggestions", "suggest"],
+    &["blueprint", "bp"],
+    &["curator"],
+    &["kanban"],
+    &["reload"],
+    &["restart"],
+    &["login"],
+    &["billing"],
+    &["insights"],
+    &["platforms"],
+    &["update"],
+    &["version", "v"],
+    &["debug"],
 ];
+
+/// The commands that Hermes has only in its terminal, each with its other names.
+const ONLY_IN_TERMINAL: [&[&str]; 26] = [
+    &["clear"],
+    &["redraw"],
+    &["history"],
+    &["prompt", "compose"],
+    &["rewind"],
+    &["handoff"],
+    &["worktree"],
+    &["backup"],
+    &["journey", "learning", "memory-graph"],
+    &["config"],
+    &["statusbar", "sb"],
+    &["timestamps", "ts"],
+    &["skin"],
+    &["wake"],
+    &["tools"],
+    &["mcp"],
+    &["toolsets"],
+    &["pet"],
+    &["cron"],
+    &["browser"],
+    &["plugins"],
+    &["palette"],
+    &["copy"],
+    &["paste"],
+    &["image"],
+    &["quit", "exit"],
+];
+
+/// All names that belong to a command of ferrmes or Hermes. No plugin can take one of them.
+pub(in crate::gateway) fn taken() -> impl Iterator<Item = &'static str> {
+    let retired = RETIRED.iter().map(|(old, _)| *old);
+    let only_in_terminal = ONLY_IN_TERMINAL.iter().copied().flatten().copied();
+    for_chats().chain(only_in_terminal).chain(retired)
+}
+
+/// The names of the commands for a chat app (`GATEWAY_KNOWN_COMMANDS`).
+fn for_chats() -> impl Iterator<Item = &'static str> {
+    let own = ALL.iter().flat_map(|entry| {
+        [entry.name]
+            .into_iter()
+            .chain(entry.aliases.iter().copied())
+    });
+    own.chain(MISSING.iter().copied().flatten().copied())
+}
+
+/// Whether a chat app has a command of this name. Its letters have to be small.
+pub(super) fn is_for_chats(name: &str) -> bool {
+    let name = name.replace('_', "-");
+    for_chats().any(|known| known == name)
+}
+
+/// The first name of the command with this name.
+fn first_name(commands: &[&'static [&'static str]], name: &str) -> Option<&'static str> {
+    let names = commands.iter().find(|names| names.contains(&name))?;
+    names.first().copied()
+}
 
 impl Command {
     fn entry(self) -> &'static Entry {
@@ -361,9 +415,10 @@ impl Command {
     }
 }
 
-/// A command as a person wrote it.
+/// A command as a person wrote it, or as a setting of theirs names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Line {
+    /// In small letters, if a person wrote it.
     pub(super) name: String,
     pub(super) args: String,
 }
@@ -381,26 +436,42 @@ impl Line {
         if name.is_empty() || name.contains('/') {
             return None;
         }
-        // Phones write two hyphens as one long line.
-        let args = args.trim_start().replace("——", "--");
-        let args = args.replace('—', "--").replace('–', "-");
-        Some(Self { name, args })
+        Some(Self {
+            name,
+            args: repaired(args),
+        })
+    }
+
+    /// The command that a setting puts in the place of another one: `text` is now the text of the message.
+    pub(super) fn of_setting(name: String, text: &str) -> Self {
+        let (_, args) = command_text(text)
+            .split_once(char::is_whitespace)
+            .unwrap_or_default();
+        Self {
+            name,
+            args: repaired(args),
+        }
     }
 
     pub(super) fn find(&self) -> Found {
-        let name = self.name.replace('_', "-");
+        let name = self.name.to_lowercase().replace('_', "-");
         if let Some((_, now)) = RETIRED.iter().find(|(old, _)| *old == name) {
-            return Found::Renamed(format!("`/{}` is now `/{now}`.", self.name));
+            return Found::Renamed(format!("`/{name}` is now `/{now}`."));
         }
         if let Some(command) = Command::of(&name) {
             return Found::Command(command);
         }
-        let missing = ["cron"].iter().chain(&MISSING);
-        match missing.copied().find(|missing| *missing == name) {
-            Some(name) => Found::Missing(name),
-            None => Found::Unknown,
+        if let Some(name) = first_name(&MISSING, &name) {
+            return Found::Missing(name);
         }
+        first_name(&ONLY_IN_TERMINAL, &name).map_or(Found::Unknown, Found::OnlyInTerminal)
     }
+}
+
+/// Phones write two hyphens as one long line.
+fn repaired(args: &str) -> String {
+    let args = args.trim_start().replace("——", "--");
+    args.replace('—', "--").replace('–', "-")
 }
 
 /// What a command line stands for.
@@ -411,6 +482,8 @@ pub(super) enum Found {
     Renamed(String),
     /// Hermes has this command, and ferrmes does not.
     Missing(&'static str),
+    /// Hermes has this command only in its terminal. A chat app finds a command of the person with this name.
+    OnlyInTerminal(&'static str),
     Unknown,
 }
 
@@ -512,43 +585,118 @@ const FIRST_IN_MENU: [&str; 21] = [
     "whoami",
 ];
 
+/// A command that can stand in the menu.
+struct Candidate {
+    name: String,
+    description: String,
+    /// The name before Telegram's limit cut it, for the settings.
+    whole_name: String,
+    is_built_in: bool,
+}
+
 /// The menu of Telegram, and how many commands it has no room for. `extra` are the settings of the platform.
 pub(super) fn menu(
     extra: &Value,
     most: usize,
     has_verbose: bool,
+    of_plugins: &[PluginCommand],
 ) -> (Vec<(String, String)>, usize) {
     let settings = &extra["command_menu"];
     let own: Vec<String> = match &settings["priority"] {
-        Value::Array(names) => names
-            .iter()
-            .filter_map(|name| Some(clean(name.as_str()?)))
-            .collect(),
+        Value::Array(names) => names.iter().map(|name| clean(&python_text(name))).collect(),
         Value::String(name) => vec![clean(name)],
         _ => Vec::new(),
     };
     let own: Vec<&str> = own.iter().map(String::as_str).collect();
     let mode = settings["priority_mode"].as_str().unwrap_or_default();
     let mode = mode.trim().to_lowercase();
-    let tiers: Vec<&[&str]> = match &*mode {
-        "append" => vec![&FIRST_IN_MENU, &own],
-        "replace" => vec![&own],
-        _ => vec![&own, &FIRST_IN_MENU],
+    let own_first = [(&*own, true), (&FIRST_IN_MENU, false)];
+    let tiers = match &*mode {
+        "append" => vec![own_first[1], own_first[0]],
+        "replace" => vec![own_first[0]],
+        _ => own_first.to_vec(),
     };
-    let mut entries: Vec<&Entry> = offered(has_verbose).collect();
+    let built_in = offered(has_verbose).map(|entry| Candidate {
+        name: entry.name.to_owned(),
+        description: entry.description.to_owned(),
+        whole_name: entry.name.to_owned(),
+        is_built_in: true,
+    });
+    let mut all: Vec<_> = built_in.collect();
+    all.extend(plugin_candidates(of_plugins, has_verbose));
     // The sort keeps the order of Hermes for commands with the same rank.
-    entries.sort_by_key(|entry| {
-        let rank = |(tier, names): (usize, &&[&str])| {
-            let at = names.iter().position(|name| *name == entry.name)?;
-            Some((tier, at))
+    all.sort_by_key(|candidate| {
+        let rank = |(tier, (names, is_own)): (usize, &(&[&str], bool))| {
+            let place = |wanted: &str| names.iter().position(|name| *name == wanted);
+            let at = if *is_own {
+                place(&candidate.whole_name).or_else(|| place(&candidate.name))
+            } else {
+                place(&candidate.name).filter(|_| candidate.is_built_in)
+            };
+            Some((tier, at?))
         };
         let found = tiers.iter().enumerate().find_map(rank);
         found.unwrap_or((tiers.len(), 0))
     });
-    let hidden = entries.len().saturating_sub(most);
-    let rows = entries.into_iter().take(most);
-    let rows = rows.map(|entry| (entry.name.to_owned(), entry.description.to_owned()));
+    let hidden = all.len().saturating_sub(most);
+    let rows = all.into_iter().take(most);
+    let rows = rows.map(|row| {
+        // Telegram refuses a description with another dash (`_normalize_telegram_desc`).
+        let dashes = ['\u{2012}', '\u{2013}', '\u{2014}', '\u{2015}', '\u{2212}'];
+        (row.name, row.description.replace(dashes, "-"))
+    });
     (rows.collect(), hidden)
+}
+
+/// The commands of the plugins in the order of their names (`_collect_gateway_skill_entries`). A command that says nothing
+/// without a text after it is not one of them.
+fn plugin_candidates(commands: &[PluginCommand], has_verbose: bool) -> Vec<Candidate> {
+    const LONGEST_NAME: usize = 32;
+    const LONGEST_DESCRIPTION: usize = 40;
+    let mut commands: Vec<_> = commands.iter().collect();
+    commands.sort_by(|one, other| one.name.cmp(&other.name));
+    let of_ferrmes = offered(has_verbose).map(|entry| entry.name);
+    let others = ALL.iter().flat_map(|entry| entry.aliases);
+    let others = others.chain(MISSING.iter().copied().flatten()).copied();
+    let retired = RETIRED.iter().map(|(old, _)| *old);
+    let mut taken: BTreeSet<String> = of_ferrmes.chain(others).chain(retired).map(clean).collect();
+    let mut candidates = Vec::new();
+    for command in commands {
+        let whole_name = clean(&command.name);
+        if command.args_hint.trim().starts_with('<') || whole_name.is_empty() {
+            continue;
+        }
+        // Hermes gives up its list of plugins at a description that is no text.
+        let Some(description) = &command.description else {
+            break;
+        };
+        // Now the name has only letters of one byte.
+        let shorter = (0..10).map(|digit| format!("{}{digit}", &whole_name[..LONGEST_NAME - 1]));
+        let name = match whole_name.get(..LONGEST_NAME) {
+            Some(start) if whole_name.len() > LONGEST_NAME => iter::once(start.to_owned())
+                .chain(shorter)
+                .find(|name| !taken.contains(name)),
+            _ => Some(whole_name.clone()).filter(|name| !taken.contains(name)),
+        };
+        let Some(name) = name else {
+            continue;
+        };
+        taken.insert(name.clone());
+        let cut = description.char_indices().nth(LONGEST_DESCRIPTION - 3);
+        let description = match cut {
+            Some((end, _)) if description.chars().count() > LONGEST_DESCRIPTION => {
+                format!("{}...", &description[..end])
+            }
+            _ => description.clone(),
+        };
+        candidates.push(Candidate {
+            name,
+            description,
+            whole_name,
+            is_built_in: false,
+        });
+    }
+    candidates
 }
 
 /// `_sanitize_telegram_name`: Telegram takes only these signs in a command. A name that would lose letters is no

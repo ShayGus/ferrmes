@@ -46,10 +46,12 @@ use super::{
     message,
     progress::{Bubble, Heartbeat, Traces, Way},
     queue::{self, Preflight},
-    reconcile, resume,
+    reconcile,
+    registry::Line,
+    resume,
     rooms::Room,
     runner::Bot,
-    talk::{self, Run, Talk},
+    talk::{Ended, Run, Talk},
     topics::{self, Area},
     typing::Typing,
     voices,
@@ -301,18 +303,8 @@ impl Turns {
         let mut retries = 0;
         loop {
             if self.gateway.drain.is_cancelled() {
-                if let Some(late) = late.take()
-                    && let Err(problem) = queue::admit_telegram_message(
-                        &self.gateway,
-                        &self.bot,
-                        &self.place,
-                        &late.event,
-                        Some(&channel),
-                        AdmissionIntent::Queue,
-                    )
-                    .await
-                {
-                    warn!(target: RUN, "Persisting late Telegram carry-over at shutdown failed: {problem}");
+                if let Some(late) = late.take() {
+                    self.keep_at_the_end(&channel, late.event).await;
                 }
                 self.talk.finish_drain_aborted(current_run);
                 return;
@@ -333,11 +325,7 @@ impl Turns {
                     waiter.as_ref(),
                 ))
                 .await;
-                let answered = self.talk.answered(current_run).unwrap_or(event);
-                late = unheard.map(|text| Late {
-                    event: talk::carry_over(&answered, text),
-                    waiter,
-                });
+                late = self.follows(current_run, &event, unheard, waiter);
                 continue;
             }
             match Box::pin(self.drain_one_queued(&channel, current_run, &initial_owner)).await {
@@ -363,6 +351,48 @@ impl Turns {
         }
     }
 
+    fn follows(
+        &self,
+        run: Run,
+        event: &MessageEvent,
+        unheard: Option<String>,
+        waiter: Option<Waiter>,
+    ) -> Option<Late> {
+        let route = &self.place.route;
+        let event = self.talk.follows(run, event, unheard, route)?;
+        // A command answers its own sender.
+        let waiter = waiter.filter(|_| Line::of(&event).is_none());
+        Some(Late { event, waiter })
+    }
+
+    /// Keeps what no turn takes any more, because the gateway ends.
+    async fn keep_at_the_end(&self, channel: &Arc<TelegramChannel>, late: MessageEvent) {
+        if Line::of(&late).is_some() {
+            return self.talk.put_back(late);
+        }
+        let (gateway, bot) = (&self.gateway, &self.bot);
+        let intent = AdmissionIntent::Queue;
+        let sender = Some(channel);
+        let kept =
+            queue::admit_telegram_message(gateway, bot, &self.place, &late, sender, intent).await;
+        if let Err(problem) = kept {
+            warn!(target: RUN, "Persisting late Telegram carry-over at shutdown failed: {problem}");
+        }
+    }
+
+    /// Gives the conversation free, unless a message came in this moment.
+    fn end_drain(&self, channel: &Arc<TelegramChannel>, run: Run) -> DrainStep {
+        match self.talk.finish_drain_or_rescan(run) {
+            Ended::Rescan => return DrainStep::Retry,
+            Ended::Over => {}
+            Ended::Command => {
+                let desk = &self.bot.desk;
+                desk.release(Arc::clone(channel), Arc::clone(&self.talk));
+            }
+        }
+        DrainStep::Stop
+    }
+
     async fn drain_one_queued(
         &self,
         channel: &Arc<TelegramChannel>,
@@ -373,15 +403,14 @@ impl Turns {
         let owner = self.current_owner(initial_owner).await;
         let _ = queue::settle_unknown_chat_turns(&self.gateway, &self.bot, &owner).await;
         let Some((head, event)) = self.next_ready_head(current_run, &owner).await else {
-            return if self.talk.finish_drain_or_rescan(current_run) {
-                DrainStep::Retry
-            } else {
-                DrainStep::Stop
-            };
+            return self.end_drain(channel, current_run);
         };
         if !self.talk.is_current(current_run) || self.gateway.drain.is_cancelled() {
             self.talk.finish_drain_aborted(current_run);
             return DrainStep::Stop;
+        }
+        if let Some(older) = self.talk.orphan_before(&event, &self.place.route) {
+            return DrainStep::Continue(current_run, Some(Box::new(older)));
         }
         self.claim_and_run_head(channel, current_run, &owner, &head.admission_id, event)
             .await
@@ -503,11 +532,7 @@ impl Turns {
             Ok(Ok(ClaimOutcome::Claimed(row))) => *row,
             Ok(Ok(ClaimOutcome::HeadChanged)) => return DrainStep::Retry,
             Ok(Ok(ClaimOutcome::Empty | ClaimOutcome::Busy)) => {
-                return if self.talk.finish_drain_or_rescan(current_run) {
-                    DrainStep::Retry
-                } else {
-                    DrainStep::Stop
-                };
+                return self.end_drain(channel, current_run);
             }
             Ok(Err(AdmissionError::UnknownExecution)) => {
                 if queue::settle_unknown_chat_turns(&self.gateway, &self.bot, owner).await {
@@ -563,12 +588,8 @@ impl Turns {
             queue::settle_claimed_fallback(&self.gateway, &admission_id, generation, outcome).await;
         }
         let _ = queue::release_admission_media(&self.gateway, &admission_id).await;
-        let answered = self.talk.answered(next_run).unwrap_or(event);
-        let late = unheard.map(|text| {
-            let event = talk::carry_over(&answered, text);
-            Box::new(Late { event, waiter })
-        });
-        DrainStep::Continue(next_run, late)
+        let late = self.follows(next_run, &event, unheard, waiter);
+        DrainStep::Continue(next_run, late.map(Box::new))
     }
 
     /// Runs a single internal synthetic turn (such as `resume_pending` auto-resume) without
@@ -595,13 +616,8 @@ impl Turns {
             Some(&waiter),
         ))
         .await;
-        let answered = self.talk.answered(run).unwrap_or(event);
-        let late = unheard.map(|text| Late {
-            event: talk::carry_over(&answered, text),
-            waiter: Some(waiter),
-        });
-        let keep_draining = self.talk.end_internal_or_drain(run);
-        if keep_draining || late.is_some() {
+        let late = self.follows(run, &event, unheard, Some(waiter));
+        if self.talk.end_internal_or_drain(run, late.is_some()) {
             if let Ok(Some(entry)) = chats::entry(&self.gateway, &self.place).await
                 && let Some(sid) = entry["session_id"]
                     .as_str()
@@ -612,19 +628,10 @@ impl Turns {
                     .read(move |reader| reader.logical_owner(&sid))
                     .await
             {
-                let drain_run = if keep_draining {
-                    Some(run)
-                } else {
-                    self.talk.wake_or_begin_drain()
-                };
-                if let Some(drain_run) = drain_run {
-                    self.drain_with_late(channel, drain_run, owner, late).await;
-                    return;
-                }
+                self.drain_with_late(channel, run, owner, late).await;
+                return;
             }
-            if keep_draining {
-                self.talk.finish_drain_aborted(run);
-            }
+            self.talk.finish_drain_aborted(run);
         }
     }
 
@@ -701,7 +708,7 @@ impl Turns {
                 error!(target: BASE, "[Telegram] Error handling message: {problem}");
                 self.talk.has_worked(run, false);
                 if self.talk.is_current(run) && !turn.is_cut() {
-                    self.tell_of_error(channel, &to).await;
+                    tell_of_error(&self.gateway, channel, &to).await;
                 }
                 (ProcessingOutcome::Failure, None, false)
             }
@@ -712,17 +719,18 @@ impl Turns {
         }
         (unheard, settled)
     }
+}
 
-    async fn tell_of_error(&self, channel: &TelegramChannel, to: &Recipient) {
-        let settings = live_settings().all(self.gateway.home.path()).to_json();
-        let text = if Display::new(settings).shows_warnings() {
-            GENERIC_FAILURE
-        } else {
-            TURN_ERROR
-        };
-        if let Err(problem) = channel.send(to, text).await {
-            error!(target: BASE, "[Telegram] Failed to send error notification to user: {}", problem.text);
-        }
+/// Tells the chat that its message failed.
+pub(super) async fn tell_of_error(gateway: &Gateway, channel: &TelegramChannel, to: &Recipient) {
+    let settings = live_settings().all(gateway.home.path()).to_json();
+    let text = if Display::new(settings).shows_warnings() {
+        GENERIC_FAILURE
+    } else {
+        TURN_ERROR
+    };
+    if let Err(problem) = channel.send(to, text).await {
+        error!(target: BASE, "[Telegram] Failed to send error notification to user: {}", problem.text);
     }
 }
 
