@@ -43,6 +43,10 @@ pub(super) fn send_delay(attempt: usize) -> Option<Duration> {
 
 const SPLIT_CAP: usize = 8;
 
+pub(super) fn cuts_off(text: &str) -> bool {
+    markdown::chunks(&markdown::format(text), LIMIT).len() > SPLIT_CAP
+}
+
 pub(super) struct Outbound {
     pub options: Output,
     pub gateway: Arc<dyn crate::Gateway>,

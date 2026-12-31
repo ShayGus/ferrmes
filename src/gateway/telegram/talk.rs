@@ -30,6 +30,10 @@ pub(super) struct Talks(Mutex<HashMap<String, Arc<Talk>>>);
 impl Talks {
     pub(super) fn of(&self, route: &str) -> Arc<Talk> {
         let mut talks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(talk) = talks.get(route) {
+            return Arc::clone(talk);
+        }
+        talks.retain(|_, talk| Arc::strong_count(talk) > 1 || !talk.is_blank());
         Arc::clone(talks.entry(route.to_owned()).or_default())
     }
 
@@ -115,6 +119,23 @@ pub(super) struct Doing {
 impl Talk {
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether nothing is lost when nobody keeps this conversation.
+    fn is_blank(&self) -> bool {
+        fn is_free<T>(value: &Mutex<Option<T>>) -> bool {
+            value
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .is_none()
+        }
+        let known_files = self.known_files.lock();
+        let known_files = known_files.unwrap_or_else(PoisonError::into_inner);
+        !self.is_running()
+            && known_files.is_empty()
+            && is_free(&self.confirm)
+            && is_free(&self.once)
+            && is_free(&self.note)
     }
 
     pub(super) fn is_running(&self) -> bool {
@@ -232,19 +253,21 @@ impl Talk {
         Some(running.event.clone())
     }
 
-    /// Stops the turn for a newer message. The turn ends soon, and the message runs after it.
-    pub(super) fn interrupt(&self) {
+    /// Stops the turn for a newer message, which waits. The turn ends soon, and the message runs after it.
+    pub(super) fn interrupt_with(&self, route: &str, event: MessageEvent) -> Waits<()> {
         let session = {
             let mut state = self.state();
-            let Some(running) = &mut state.running else {
-                return;
-            };
-            running.is_interrupted = true;
-            running.session.clone()
+            state.wait(route, event)?;
+            let running = state.running.as_mut();
+            running.and_then(|running| {
+                running.is_interrupted = true;
+                running.session.clone()
+            })
         };
         if let Some(session) = session {
             session.stop_turn();
         }
+        Ok(())
     }
 
     /// Stops the turn for good and drops what waits (`/stop` and `/new`). Returns whether a turn ran.
@@ -265,53 +288,22 @@ impl Talk {
     }
 
     /// `_queue_or_replace_pending_event`: photos come together, each other message gets its own turn.
-    pub(super) fn wait(&self, route: &str, event: MessageEvent) {
-        let mut state = self.state();
-        if let Some(first) = state.waiting.front_mut() {
-            let kinds = [first.kind, event.kind];
-            let is_burst = kinds.contains(&MessageKind::Photo)
-                && kinds
-                    .iter()
-                    .all(|kind| [MessageKind::Photo, MessageKind::Text].contains(kind));
-            if is_burst
-                && first.allow_gateway_control == event.allow_gateway_control
-                && !answers_another(first, &event)
-            {
-                join(first, event);
-                return;
-            }
-        }
-        if state.waiting.len() >= MOST_WAITING {
-            warn!(
-                target: RUN,
-                "Dropping busy-mode follow-up for session {route} — pending queue at cap ({MOST_WAITING})."
-            );
-            return;
-        }
-        state.waiting.push_back(event);
+    pub(super) fn wait(&self, route: &str, event: MessageEvent) -> Waits<()> {
+        self.state().wait(route, event)
     }
 
     /// `merge_pending_message_event`: a message of the first seconds belongs to the one before.
-    pub(super) fn join_waiting(&self, event: MessageEvent) {
-        let mut state = self.state();
-        let Some(first) = state.waiting.front_mut() else {
-            state.waiting.push_back(event);
-            return;
-        };
-        let is_text = |event: &MessageEvent| event.kind == MessageKind::Text;
-        let has_files = !first.attachments.is_empty() || !event.attachments.is_empty();
-        if has_files || is_text(first) && is_text(&event) {
-            join(first, event);
-        } else {
-            *first = event;
-        }
+    pub(super) fn join_waiting(&self, event: MessageEvent) -> Waits<()> {
+        self.state().join_waiting(event)
     }
 
     /// Adds a message that gets its own turn after all others (`/queue`). Returns how many wait.
-    pub(super) fn line_up(&self, event: MessageEvent) -> usize {
+    pub(super) fn line_up(&self, event: MessageEvent) -> Waits<usize> {
         let mut state = self.state();
-        state.waiting.push_back(event);
-        state.waiting.len()
+        state.needs_turn(event).map(|event| {
+            state.waiting.push_back(event);
+            state.waiting.len()
+        })
     }
 
     pub(super) fn count_waiting(&self) -> usize {
@@ -331,6 +323,62 @@ impl Talk {
             running.noticed = Some(Instant::now());
         }
         is_due
+    }
+}
+
+/// A message that waits. The error is the message itself: no turn runs, so nothing would ever take it from the queue.
+pub(super) type Waits<T> = Result<T, Box<MessageEvent>>;
+
+impl State {
+    fn needs_turn(&self, event: MessageEvent) -> Waits<MessageEvent> {
+        if self.running.is_some() {
+            Ok(event)
+        } else {
+            Err(Box::new(event))
+        }
+    }
+
+    fn wait(&mut self, route: &str, event: MessageEvent) -> Waits<()> {
+        let event = self.needs_turn(event)?;
+        if let Some(first) = self.waiting.front_mut() {
+            let kinds = [first.kind, event.kind];
+            let is_burst = kinds.contains(&MessageKind::Photo)
+                && kinds
+                    .iter()
+                    .all(|kind| [MessageKind::Photo, MessageKind::Text].contains(kind));
+            if is_burst
+                && first.allow_gateway_control == event.allow_gateway_control
+                && !answers_another(first, &event)
+            {
+                join(first, event);
+                return Ok(());
+            }
+        }
+        if self.waiting.len() >= MOST_WAITING {
+            warn!(
+                target: RUN,
+                "Dropping busy-mode follow-up for session {route} — pending queue at cap ({MOST_WAITING})."
+            );
+            return Ok(());
+        }
+        self.waiting.push_back(event);
+        Ok(())
+    }
+
+    fn join_waiting(&mut self, event: MessageEvent) -> Waits<()> {
+        let event = self.needs_turn(event)?;
+        let Some(first) = self.waiting.front_mut() else {
+            self.waiting.push_back(event);
+            return Ok(());
+        };
+        let is_text = |event: &MessageEvent| event.kind == MessageKind::Text;
+        let has_files = !first.attachments.is_empty() || !event.attachments.is_empty();
+        if has_files || is_text(first) && is_text(&event) {
+            join(first, event);
+        } else {
+            *first = event;
+        }
+        Ok(())
     }
 }
 

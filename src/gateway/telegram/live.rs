@@ -11,6 +11,10 @@ use std::{
 use ferrmes_channels::TelegramSettings;
 use ferrmes_tools::is_truthy_value;
 use serde_json::Value;
+use tokio::{
+    runtime::{Handle, RuntimeFlavor},
+    task::block_in_place,
+};
 use tracing::warn;
 
 use super::{
@@ -178,20 +182,24 @@ impl LiveProfile {
 
     /// The settings of this moment. A changed list of `config.yaml` counts at once.
     pub(crate) fn now(&self) -> Moment {
-        let mut state = self.state();
-        self.refresh(&mut state);
-        Moment {
-            profile: Arc::clone(&state.profile),
-            choices: Choices::of(&self.home),
-            variables: Arc::clone(&state.variables),
-        }
+        reading(|| {
+            let mut state = self.state();
+            self.refresh(&mut state);
+            Moment {
+                profile: Arc::clone(&state.profile),
+                choices: Choices::of(&self.home),
+                variables: Arc::clone(&state.variables),
+            }
+        })
     }
 
     /// Reads `.env` again. Hermes does it when a turn starts and at no other time, so a changed list in this file counts
     /// from the message after that turn.
     pub(crate) fn read_variables(&self) -> io::Result<()> {
-        let mut state = self.state();
-        Arc::make_mut(&mut state.variables).read_files(&self.home, self.managed.as_deref())
+        reading(|| {
+            let mut state = self.state();
+            Arc::make_mut(&mut state.variables).read_files(&self.home, self.managed.as_deref())
+        })
     }
 
     /// The folder of the profile.
@@ -206,6 +214,18 @@ impl LiveProfile {
 
     pub(crate) fn profile(&self) -> Arc<TelegramProfile> {
         Arc::clone(&self.state().profile)
+    }
+}
+
+/// Reads files, also for a caller that cannot wait: the connection asks for the settings in functions that are not
+/// `async`. The other tasks of this thread go to another one for that time.
+fn reading<T>(read: impl FnOnce() -> T) -> T {
+    let has_other_threads = Handle::try_current()
+        .is_ok_and(|runtime| runtime.runtime_flavor() == RuntimeFlavor::MultiThread);
+    if has_other_threads {
+        block_in_place(read)
+    } else {
+        read()
     }
 }
 

@@ -197,9 +197,7 @@ pub(super) fn folder_of(now: &Moment) -> Option<String> {
     let set = match now.choices.settings.pointer("/terminal/cwd") {
         None | Some(Value::Null) => None,
         Some(Value::String(folder)) if is_a_word(strip(folder)) => None,
-        Some(Value::String(folder)) => home
-            .as_deref()
-            .map(|home| expanduser(folder, home, OsFamily::current())),
+        Some(Value::String(folder)) => Some(folder.clone()),
         Some(other) => Some(other.to_string()),
     };
     // An empty setting also hides the variable.
@@ -208,6 +206,10 @@ pub(super) fn folder_of(now: &Moment) -> Option<String> {
         .or_else(|| {
             let folder = strip(now.variable("MESSAGING_CWD")?);
             (!folder.is_empty()).then(|| folder.to_owned())
+        })
+        .map(|folder| match &home {
+            Some(home) => expanduser(&folder, home, OsFamily::current()),
+            None => folder,
         })
         .or(home)
 }

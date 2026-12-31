@@ -221,6 +221,12 @@ impl TelegramChannel {
         self.core.output.draft(&api, to, draft_id, text).await
     }
 
+    /// Whether `send` puts a notice in the place of the end of this text, because it needs too many messages.
+    #[must_use]
+    pub fn cuts_off(text: &str) -> bool {
+        outbound::cuts_off(text)
+    }
+
     /// Resume only the unsubmitted tail of a partial delivery. An uncertain
     /// part is never retried. Returns `None` if no tail is safe to send.
     pub async fn resume_partial_send(

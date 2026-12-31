@@ -182,6 +182,13 @@ impl Talk {
             .map(|confirm| confirm.event.source.chat_kind)
     }
 
+    /// `/stop` ends a question that this person may answer. Returns whether the question still counted.
+    pub(super) fn revoke_question(&self, actor: &str, policy: &SlashAccessPolicy) -> bool {
+        let mut waiting = self.confirm.lock().unwrap_or_else(PoisonError::into_inner);
+        let revoked = waiting.take_if(|confirm| confirm.refusal(actor, policy).is_none());
+        revoked.is_some_and(|confirm| !confirm.is_stale())
+    }
+
     pub(super) fn drop_question(&self) {
         *self.confirm.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }

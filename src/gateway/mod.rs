@@ -270,6 +270,14 @@ impl Ending {
         }
     }
 
+    /// Set only when the chat app is what ended the gateway, and not when it failed during another end.
+    fn bot_end(&self) -> Option<&BotEnd> {
+        match self {
+            Self::Bot(end) => Some(end),
+            Self::Signal | Self::Takeover | Self::Restart | Self::Python | Self::Idle(_) => None,
+        }
+    }
+
     /// The text for `gateway_state.json`, as in Hermes.
     fn exit_reason(&self) -> Option<String> {
         match self {
@@ -793,7 +801,8 @@ impl Gateway {
         control.stop_accepting();
         let wants_restart = self.ownership.wants_restart();
         let was_unexpected = requests.was_unexpected() && !wants_restart;
-        let last_state = if let Some(end) = self.bot_end.get() {
+        let bot_end = self.ending.get().and_then(Ending::bot_end);
+        let last_state = if let Some(end) = bot_end {
             end.state
         } else if was_unexpected {
             "running"
@@ -827,7 +836,7 @@ impl Gateway {
         if let Some(end) = python_end.or_else(|| python_ends.try_recv().ok()) {
             return Ok(end_by_python(end).await);
         }
-        if let Some(end) = self.bot_end.get().filter(|_| !wants_restart) {
+        if let Some(end) = bot_end.filter(|_| !wants_restart) {
             return Ok(end.exit_code);
         }
         Ok(exit_code(wants_restart, was_unexpected))
@@ -1301,12 +1310,21 @@ impl Gateway {
                         && self.turns.is_empty()
                         && !self.tickets.any_open()
                         && !has_queue()
-                        && !self.bot.as_ref().is_some_and(|bot| bot.holds_the_gateway())
+                        && !self.a_chat_app_holds_it()
                     {
                         return window;
                     }
                 }
             }
+        }
+    }
+
+    /// Nobody knows if a bot with settings that cannot be read should run, so it holds the gateway, as each unreadable
+    /// source does in `busy_reason` of Hermes.
+    fn a_chat_app_holds_it(&self) -> bool {
+        match &self.bot {
+            Some(bot) => bot.holds_the_gateway(),
+            None => !self.is_only_for_chats,
         }
     }
 
@@ -1363,7 +1381,8 @@ impl Gateway {
         self.halt.end_turns(self.ownership.wants_restart());
         self.turns.wait().await;
         if let Some(bot) = &self.bot {
-            bot.stop().await;
+            bot.stop(self.patience.drain.saturating_sub(began.elapsed()))
+                .await;
         }
         self.hang_up.cancel();
         self.connections.close();

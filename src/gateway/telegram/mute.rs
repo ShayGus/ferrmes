@@ -38,6 +38,11 @@ impl Interval {
     }
 }
 
+/// The name of a chat of Telegram in the file.
+pub(super) fn key(chat: &str) -> String {
+    format!("telegram:{chat}")
+}
+
 /// The mutes of all chats of a profile. Each call reads the file. A file that nobody can read mutes nobody.
 pub(super) struct Mutes(PathBuf);
 

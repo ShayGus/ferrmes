@@ -719,6 +719,11 @@ fn is_a_live_gateway(record: &Value, is_for_home: impl Fn(i64, &str) -> bool) ->
     starts_a_gateway(&command) && is_for_home(pid, &command)
 }
 
+/// Whether the command of a process is the one of a gateway. Some systems do not show it, and then the files decide.
+pub(super) fn runs_a_gateway(pid: i64) -> bool {
+    command_of(pid).is_none_or(|command| starts_a_gateway(&command))
+}
+
 /// Whether the command of a gateway is for this home. A gateway of a named profile must name it, and the one of the default
 /// profile must name no other. The rules are those of `_command_line_belongs_to_profile` of Hermes.
 fn is_command_of(command: &str, home: &ProfileHome) -> bool {

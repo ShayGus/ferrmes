@@ -96,8 +96,21 @@ impl Asker {
                 warn!(target: RUN, "Button-based approval failed (send returned error), falling back to text");
             }
         }
-        let text = question(&request, &shown);
-        let sent = timeout(TIME_TO_SEND, self.channel.send(&self.to, &text)).await;
+        let mut text = question(&request, &shown);
+        if TelegramChannel::cuts_off(&text) {
+            let (short, is_deny_only) = short_question(&request, &shown);
+            text = short;
+            if is_deny_only {
+                self.state
+                    .restrict_gateway_approval_text_to_deny(&self.route, id);
+            }
+        }
+        // Telegram makes no sound for a message in the middle of a turn, and nobody would see that a command waits.
+        let to = Recipient {
+            notify: Some(true),
+            ..self.to.clone()
+        };
+        let sent = timeout(TIME_TO_SEND, self.channel.send(&to, &text)).await;
         self.log_text(id, sent.as_ref().ok());
         self.watch(id, shown, None);
     }
@@ -176,14 +189,17 @@ fn answers(request: &GatewayApprovalRequest) -> Vec<ApprovalAnswer> {
     offered.map(|(_, answer)| answer).collect()
 }
 
-/// The question without buttons. The command is whole, because nobody must allow a part that they did not read.
-pub(super) fn question(request: &GatewayApprovalRequest, shown: &Shown) -> String {
-    let heading = if request.smart_denied {
+fn heading(request: &GatewayApprovalRequest) -> String {
+    if request.smart_denied {
         SMART_DENY.to_owned()
     } else {
         format!("⚠️ **{HEADER}**")
-    };
-    let choices: Vec<&str> = answers(request)
+    }
+}
+
+/// The ways to say yes in words.
+fn ways(request: &GatewayApprovalRequest) -> String {
+    let ways: Vec<&str> = answers(request)
         .into_iter()
         .filter_map(|answer| match answer {
             ApprovalAnswer::Once => Some("Reply `/approve` to run it once"),
@@ -194,13 +210,73 @@ pub(super) fn question(request: &GatewayApprovalRequest, shown: &Shown) -> Strin
             ApprovalAnswer::Deny => None,
         })
         .collect();
+    ways.join(", ")
+}
+
+/// The question without buttons. The command is whole, because nobody must allow a part that they did not read.
+pub(super) fn question(request: &GatewayApprovalRequest, shown: &Shown) -> String {
     format!(
-        "{heading}\n```\n{}\n```\n{REASON}: {}\n\n{}, or `/deny` to cancel.\nIf you don't answer within {} it will NOT run.",
+        "{}\n```\n{}\n```\n{REASON}: {}\n\n{}, or `/deny` to cancel.\nIf you don't answer within {} it will NOT run.",
+        heading(request),
         shown.command,
         shown.reason,
-        choices.join(", "),
+        ways(request),
         format_approval_window(shown.timeout),
     )
+}
+
+/// The question where `question` has too many messages for Telegram (`_cutting_text_prompt`). It fits in one message.
+/// Returns true if it does not show the whole command beside each answer: then a person can only say no.
+pub(super) fn short_question(request: &GatewayApprovalRequest, shown: &Shown) -> (String, bool) {
+    const ONLY_DENY: &str = "`/deny` to cancel.\n";
+    let whole = &shown.command;
+    let prompt = |choices: &str, command: &str, fence: &str| {
+        format!(
+            "{}\n\n{choices}If you don't answer within {} it will NOT run.\n\n{REASON}: {}\n{fence}\n{command}\n{fence}",
+            heading(request),
+            format_approval_window(shown.timeout),
+            shown.reason,
+        )
+    };
+    let all = format!("{}, or {ONLY_DENY}", ways(request));
+    let text = prompt(&all, whole, &fence(whole));
+    if units(&text) <= LONGEST {
+        return (text, false);
+    }
+    let deny = format!(
+        "{ONLY_DENY}The full approval prompt is too long for this platform, so only Deny is offered. Review it in the CLI or Desktop app.\n"
+    );
+    let text = prompt(&deny, whole, &fence(whole));
+    if units(&text) <= LONGEST {
+        return (text, true);
+    }
+    let deny = format!(
+        "{ONLY_DENY}Preview shortened ({} characters) and the full command could not be shown here, so only Deny is offered. Review it in the CLI or Desktop app.\n",
+        whole.chars().count()
+    );
+    let start = |ticks: usize| {
+        let around = units(&prompt(&deny, "", &"`".repeat(ticks))) + units("...");
+        let room = LONGEST.saturating_sub(around);
+        fitted(whole, room.min(units(whole).saturating_sub(1)))
+    };
+    // A longer fence leaves less room, and the start that fits beside it can have fewer backticks.
+    let (mut least, mut most) = (3, fence(whole).len());
+    while least < most {
+        let middle = usize::midpoint(least, most);
+        if fence(&start(middle)).len() <= middle {
+            most = middle;
+        } else {
+            least = middle + 1;
+        }
+    }
+    let command = start(least);
+    (prompt(&deny, &command, &fence(&command)), true)
+}
+
+/// Backticks that the command cannot close: more than it has in a row.
+fn fence(command: &str) -> String {
+    let runs = command.split(|sign| sign != '`').map(str::len);
+    "`".repeat(runs.max().map_or(3, |longest| (longest + 1).max(3)))
 }
 
 /// The card is now the only record of the question, so it keeps the reason and the command. All of it must fit in one

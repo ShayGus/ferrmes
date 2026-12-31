@@ -16,7 +16,7 @@ use serde_json::json;
 use super::{
     home::ProfileHome,
     ids::ProfileId,
-    ownership::{ProcessStat, RunningGateway, process_stat, prove_the_gateway, replace_file},
+    ownership::{ProcessStat, RunningGateway, process_stat, prove_the_gateway, replace_file, runs_a_gateway},
     stopping::TAKEOVER,
 };
 
@@ -44,7 +44,12 @@ pub(super) fn end_holder(owner: &ScopedLockOwner, replacer: &ProfileId) -> bool 
         start_time: Some(owner.start_time),
         gives_way: false,
     };
-    prove_the_gateway(old.pid, &home).is_ok() && end_with_note(&old, &home, replacer, true)
+    // The lock, the process file and the process must all name the same start. Else a new process has the number.
+    let is_proven = owner.pid != std::process::id()
+        && old.is_the_same()
+        && runs_a_gateway(old.pid)
+        && prove_the_gateway(old.pid, &home).is_ok();
+    is_proven && end_with_note(&old, &home, replacer, true)
 }
 
 /// `needs_note`: without the note, the service manager of the other profile starts it again, and the two take the bot

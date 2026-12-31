@@ -763,7 +763,7 @@ impl Order<'_> {
     }
 
     async fn mute(&self, args: &str) -> Result<String, CommandError> {
-        let chat = self.event.source.chat_id.clone();
+        let chat = mute::key(&self.event.source.chat_id);
         let at = seconds_of(self.event.received_at);
         let (home, args) = (self.gateway.home.path().to_owned(), args.to_owned());
         let done = spawn_blocking(move || {

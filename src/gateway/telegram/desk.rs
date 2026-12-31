@@ -16,6 +16,7 @@ use ferrmes_channels::{
     Channel as _, ChatKind, MessageEvent, MessageKind, ProcessingOutcome, Recipient, SlashConfirm,
     TelegramChannel, send_with_retry,
 };
+use ferrmes_tools::json_fmt::python_int;
 use ferrmes_types::{Content, NewMessage, PlatformMessageId, UserMessage};
 use regex::Regex;
 use serde_json::{Map, Value, json};
@@ -31,13 +32,13 @@ use super::{
     delivery::recipient,
     display::{Display, Switch},
     live::Moment,
-    mute::Mutes,
+    mute::{self, Mutes},
     origin::with_origin,
     pause::Paused,
     registry::{self, Command, Found, Line},
     runner::Bot,
     strangers::Entry,
-    talk::{Doing, Talk, Talks, Way},
+    talk::{Doing, Talk, Talks, Waits, Way},
     topics::{self, Area, Cooldowns, texts},
     turn::Turns,
 };
@@ -72,7 +73,7 @@ const APPROVAL_WORDS: [(&[&str], Command, &str); 4] = [
 /// A person who asks the bot in plain words to start itself again. The model must not do it from inside a turn.
 #[expect(clippy::expect_used, reason = "the pattern is part of the program")]
 static ASKS_FOR_RESTART: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(?:please\s+)?restart\s+(?:(?:the\s+)?(?:hermes\s+)?gateway|hermes)[.!?\s]*$")
+    Regex::new(r"(?i)^(?:please\s+)?restart\s+(?:(?:the\s+)?(?:(?:hermes|ferrmes)\s+)?gateway|hermes|ferrmes)[.!?\s]*$")
         .expect("the pattern is right")
 });
 
@@ -211,7 +212,9 @@ impl Desk {
         channel: Arc<TelegramChannel>,
         mut event: MessageEvent,
     ) {
-        coerce_restart(&mut event);
+        if event.allow_gateway_control {
+            coerce_restart(&mut event);
+        }
         let look = {
             let (gateway, bot, event) = (Arc::clone(gateway), Arc::clone(bot), event.clone());
             spawn_blocking(move || Look::of(&gateway, &bot, &event)).await
@@ -259,7 +262,7 @@ impl Look {
         let entry = bot.access.admit(event);
         let home = gateway.home.path();
         let is_muted = Line::of(event).is_none()
-            && Mutes::of(home).is_muted(&event.source.chat_id, seconds_of(event.received_at));
+            && Mutes::of(home).is_muted(&mute::key(&event.source.chat_id), seconds_of(event.received_at));
         Self {
             entry,
             now: bot.live.now(),
@@ -504,7 +507,7 @@ impl<'v> Visit<'v> {
     }
 
     /// Starts a turn with the message, or says why none can start.
-    fn start_turn(self) {
+    fn start_turn(mut self) {
         let desk = &self.bot.desk;
         if self.area == Area::Lobby {
             let may_remind = desk.cooldowns.may_remind(&self.event.source.chat_id);
@@ -514,10 +517,15 @@ impl<'v> Visit<'v> {
         if let Some(refusal) = desk.busy_refusal(self.gateway, &self.now, &self.place) {
             return self.say_as_turn(refusal);
         }
-        let Some(run) = self.talk.begin(&self.event) else {
-            // A turn of a message that waited began in this moment.
-            self.talk.wait(&self.place.route, self.event);
-            return;
+        let run = loop {
+            if let Some(run) = self.talk.begin(&self.event) {
+                break run;
+            }
+            // A turn of a message that waited began in this moment, and it can end before this one waits.
+            match self.talk.wait(&self.place.route, self.event) {
+                Ok(()) => return,
+                Err(event) => self.event = *event,
+            }
         };
         let turns = Turns {
             gateway: Arc::clone(self.gateway),
@@ -526,6 +534,12 @@ impl<'v> Visit<'v> {
             talk: self.talk,
         };
         desk.spawn(turns.run(Arc::clone(self.channel), run, self.event));
+    }
+
+    /// Starts a turn with a message that could not wait, because the turn before it is over.
+    fn start_with(mut self, event: Box<MessageEvent>) {
+        self.event = *event;
+        self.start_turn();
     }
 
     // Commands.
@@ -567,7 +581,7 @@ impl<'v> Visit<'v> {
             Command::New => return self.confirm_first(Destructive::New).await,
             Command::Undo => {
                 return self
-                    .confirm_first(Destructive::Undo(count_of(&line.args)))
+                    .confirm_first(Destructive::Undo(count_of(&line.args).unwrap_or(1)))
                     .await;
             }
             Command::Stop => self.stop_without_a_turn().into(),
@@ -597,7 +611,7 @@ impl<'v> Visit<'v> {
         }
     }
 
-    async fn command_beside_a_turn(mut self, line: &Line, found: Found) {
+    async fn command_beside_a_turn(self, line: &Line, found: Found) {
         let command = match found {
             Found::Command(command) => command,
             Found::Renamed(notice) => return self.say(notice),
@@ -617,7 +631,7 @@ impl<'v> Visit<'v> {
                 return;
             }
             Command::Stop => {
-                self.talk.drop_question();
+                self.talk.revoke_question(&self.user, &self.policy);
                 self.stop()
             }
             Command::New => {
@@ -648,7 +662,10 @@ impl<'v> Visit<'v> {
                 let mut turn = self.event.clone();
                 turn.text = payload;
                 turn.kind = kind_of(&turn);
-                let depth = self.talk.line_up(turn);
+                let depth = match self.talk.line_up(turn) {
+                    Ok(depth) => depth,
+                    Err(event) => return self.start_with(event),
+                };
                 match (command, has_files, is_starting) {
                     (Command::Steer, false, true) => {
                         "Agent still starting — /steer queued for the next turn.".to_owned()
@@ -668,8 +685,9 @@ impl<'v> Visit<'v> {
                     Reply::Text(text) => text,
                     Reply::Nothing => return,
                     Reply::Turn(event) => {
-                        self.event = *event;
-                        self.talk.line_up(self.event);
+                        if let Err(event) = self.talk.line_up(*event) {
+                            self.start_with(event);
+                        }
                         return;
                     }
                 }
@@ -701,8 +719,7 @@ impl<'v> Visit<'v> {
 
     /// `/stop` where no turn runs. A turn of another person or topic of the same chat ends too.
     fn stop_without_a_turn(&self) -> String {
-        let had_question = self.talk.has_question();
-        self.talk.drop_question();
+        let had_question = self.talk.revoke_question(&self.user, &self.policy);
         let route = &self.place.route;
         let thread = self.event.source.thread_id.as_deref();
         let running = self.bot.desk.talks.running();
@@ -711,7 +728,7 @@ impl<'v> Visit<'v> {
             .filter(|(other, _)| is_same_chat(route, other, &self.event.source.chat_id, thread));
         let mut stopped = Vec::new();
         for (other, talk) in others {
-            talk.drop_question();
+            talk.revoke_question(&self.user, &self.policy);
             talk.stop();
             self.gateway.agent.approvals().clear_session(&other);
             stopped.push(other);
@@ -773,7 +790,16 @@ impl<'v> Visit<'v> {
                 let title = line.map_or_default(|line| line.args);
                 self.order().start_new(&title).await
             }
-            Destructive::Undo(turns) => self.order().undo(turns).await,
+            Destructive::Undo(_) => {
+                let line = Line::of(event);
+                let args = line.map_or_default(|line| line.args);
+                match count_of(&args) {
+                    Ok(turns) => self.order().undo(turns).await,
+                    Err(word) => {
+                        format!("Invalid count \"{word}\" — use /undo or /undo N.")
+                    }
+                }
+            }
         }
     }
 
@@ -849,7 +875,7 @@ impl<'v> Visit<'v> {
         let kind = self.event.kind;
         if kind == MessageKind::Photo {
             debug!(target: RUN, "PRIORITY photo follow-up for session {route} — queueing without interrupt");
-            return self.talk.wait(&route, self.event);
+            return self.wait_beside(|talk, event| talk.wait(&route, event));
         }
         if doing.is_starting {
             let waited = doing.since.elapsed().unwrap_or_default();
@@ -859,17 +885,17 @@ impl<'v> Visit<'v> {
                     waited.as_secs() / 60
                 ));
             }
-            return self.talk.join_waiting(self.event);
+            return self.wait_beside(Talk::join_waiting);
         }
         if kind == MessageKind::Text
             && mode != BusyMode::Steer
             && BusyMode::only_queues_text(&self.now)
         {
-            return self.talk.wait(&route, self.event);
+            return self.wait_beside(|talk, event| talk.wait(&route, event));
         }
         if mode == BusyMode::Interrupt && self.belongs_to_the_last(&doing) {
             debug!(target: RUN, "Telegram follow-up arrived just after run start for {route} — queueing without interrupt");
-            return self.talk.join_waiting(self.event);
+            return self.wait_beside(Talk::join_waiting);
         }
         let done = self.join_the_turn(mode);
         if (done != Joined::Steered || self.shows_steer_acks())
@@ -881,10 +907,18 @@ impl<'v> Visit<'v> {
         if matches!(done, Joined::Steered | Joined::Redirected) {
             return;
         }
-        let talk = Arc::clone(&self.talk);
-        talk.wait(&route, self.event);
-        if done == Joined::Interrupts {
-            talk.interrupt();
+        self.wait_beside(|talk, event| {
+            if done == Joined::Interrupts {
+                talk.interrupt_with(&route, event)
+            } else {
+                talk.wait(&route, event)
+            }
+        });
+    }
+
+    fn wait_beside(self, wait: impl FnOnce(&Talk, MessageEvent) -> Waits<()>) {
+        if let Err(event) = wait(&self.talk, self.event.clone()) {
+            self.start_with(event);
         }
     }
 
@@ -1016,20 +1050,23 @@ fn not_available(name: &str) -> String {
     format!("`/{name}` is not available in ferrmes yet.")
 }
 
-/// How many turns `/undo` takes back.
-fn count_of(args: &str) -> usize {
-    let first = args.split_whitespace().next();
-    let count = first.and_then(|word| word.parse::<i64>().ok());
-    count.map_or(1, |count| usize::try_from(count.max(1)).unwrap_or(1))
+/// How many turns `/undo` takes back, or the word that is no number.
+fn count_of(args: &str) -> Result<usize, &str> {
+    let Some(word) = args.split_whitespace().next() else {
+        return Ok(1);
+    };
+    let count = python_int(word).ok_or(word)?;
+    Ok(usize::try_from(count.max(1)).unwrap_or(usize::MAX))
 }
 
+/// `approvals.approvers`. Without it, each person who may write can answer.
 fn approvers_of(list: &Value) -> Vec<String> {
     let text = |value: &Value| match value {
         Value::String(text) => text.trim().to_owned(),
         value => value.to_string(),
     };
     let all: Vec<String> = match list {
-        Value::Null => Vec::new(),
+        Value::Null => vec!["*".to_owned()],
         Value::Array(all) => all.iter().map(text).collect(),
         Value::String(all) => all.split(',').map(|one| one.trim().to_owned()).collect(),
         other => vec![text(other)],
@@ -1050,9 +1087,9 @@ fn is_same_chat(own: &str, other: &str, chat: &str, thread: Option<&str>) -> boo
     if others.next() != Some(chat) {
         return false;
     }
-    let mut tail = others.peekable();
-    match thread.filter(|thread| !thread.is_empty()) {
-        Some(thread) if tail.peek().is_some() => tail.any(|part| part == thread),
+    // The part after the topic can be a person, and the number of a person can be the one of a topic.
+    match (thread.filter(|thread| !thread.is_empty()), others.next()) {
+        (Some(thread), Some(other)) => other == thread,
         _ => true,
     }
 }
