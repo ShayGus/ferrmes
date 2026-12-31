@@ -175,7 +175,7 @@ oracle read HOME ID    # what Hermes reads from a Rust-created HOME/state.db
 test-kit/venv/bin/python -B test-kit/sessions_cli_oracle.py test-kit/hermes tests/sessions/core_cases.json > tests/sessions/core_answers.json
 ```
 
-`prompt_commands_oracle.py` records what Hermes answers to the commands about the system text of a chat. The part `size` runs `hermes prompt-size` in homes that it makes itself, at most 4 at the same time, and `tests/cli_prompt_size.rs` does the same with ferrmes. The part `hints` saves the texts of the channel plugins of Hermes. The part `context` gives the messages and the counted tokens of each case to `/context` of the real gateway code, and `crates/prompt/tests/context_command.rs` compares the answers. The part `personality` does the same for `/personality`, with a `config.yaml` for each case, and `crates/prompt/tests/personality_command.rs` also compares the file after the command. From the repository root, with `HERMES_HOME` set to an empty folder:
+`prompt_commands_oracle.py` records what Hermes answers to the commands about the system text of a chat. The part `size` runs `hermes prompt-size` in homes that it makes itself, at most 4 at the same time, and `tests/cli_prompt_size.rs` does the same with ferrmes. The part `hints` saves the texts of the channel plugins of Hermes. The part `context` gives the messages and the counted tokens of each case to `/context` of the real gateway code. `used` stands for a chat of an earlier run, and `state` in an answer is the line of `/usage` about the prompt cache. `crates/prompt/tests/context_command.rs` compares the answers. The part `personality` does the same for `/personality`, with a `config.yaml` for each case, and `crates/prompt/tests/personality_command.rs` also compares the file after the command. From the repository root, with `HERMES_HOME` set to an empty folder:
 
 ```sh
 oracle() { test-kit/venv/bin/python -B test-kit/prompt_commands_oracle.py test-kit/hermes "$@"; }
@@ -213,9 +213,15 @@ record() { test-kit/venv/bin/python -B "test-kit/$1" test-kit/hermes "$2" > "$2"
 record telegram_access_oracle.py tests/gateway/hermes/telegram_access.json
 record pairing_cli_oracle.py tests/fixtures/pairing_cli.json
 record telegram_routes_oracle.py tests/gateway/hermes/telegram_routes.json
+record model_routes_oracle.py tests/gateway/hermes/model_routes.json
+record active_sessions_oracle.py tests/gateway/hermes/active_sessions.json
 ```
 
 `telegram_routes_oracle.py` records which saved chat the gateway of Hermes goes on in after a new start, and what it does to the routes, the rows of `sessions` and the log. The test in `src/gateway/telegram/chats/tests.rs` compares with the file.
+
+`model_routes_oracle.py` records which model server the gateway of Hermes takes for a chat of Telegram, what `/model` does with the name of a server, how many tokens a model can read, and what `/usage` says about the limits of a server. The tests in `src/gateway/telegram/tests/routes.rs` compare with the file.
+
+`active_sessions_oracle.py` records how `max_concurrent_sessions` counts the chats that work at the same time: the refusals, the file `runtime/active_sessions.json` after each step, and its rights. A test in `src/gateway/active_sessions.rs` compares with the file.
 
 ### Random steps
 
@@ -255,8 +261,8 @@ At the first difference, Proptest tries to simplify the failing case and prints 
 | `answers` | `answers.json` | Answers of the model that end too early, with and without a person who sees the parts, answers that repeat themselves, and answers with thoughts between marks |
 | `settings` | `settings.json` | One question with a mistake in `config.yaml` or `.env` |
 | `outages` | `outages.json` | A model server with problems: each request, each notice, and the time between them |
-| `chats` | `chats.json` | Whole chats with restarts, stops, errors, files that another program changed, and chats of an older Hermes: what a client sees, the rows in `state.db`, what the model gets, and some log lines. The list `OF_OTHER_PARTS` in the script has the values that belong to parts that ferrmes does not have yet. A case with `needs` waits for the task in Beads that it names, and the Rust test leaves it out |
-| `logs` | `logs.json` | The files of the log and stderr after one question, with different settings and options, and after a stop with a state file that does not answer or that cannot be written, or with a full disk. The list `EVENTS` in the script has the lines for the parts that ferrmes has. The answers have only these lines, and ferrmes must write no other line |
+| `chats` | `chats.json` | Whole chats with restarts, stops, errors, files that another program changed, and chats of an older Hermes: what a client sees, the rows in `state.db`, what the model gets, and some log lines. The list `OF_OTHER_PARTS` in the script has the values that belong to parts that ferrmes does not have yet. A case with `needs` waits for the task in Beads that it names, and the Rust test leaves it out. The step `ask_beside` asks in another chat while the first one waits for the model, and `settings` has more lines for `config.yaml` |
+| `logs` | `logs.json` | The files of the log and stderr after one question, with different settings and options, and after a stop with a state file that does not answer or that cannot be written, or with a full disk. The list `EVENTS` in the script has the lines for the parts that ferrmes has. The answers have only these lines, and ferrmes must write no other line. With `stop`, the answer also has the lines of the stop, and with `still_runs` a turn runs at that time. The script puts words in the place of times, and of the length of a text that contains a time |
 | `rotations` | `rotations.json` | A log file that is full, or that another program renames or removes |
 | `notes` | `notes.json` | Notes in the home that announce a stop |
 | `records` | `records.json` | Records of the first gateway of a user: does it still run? |

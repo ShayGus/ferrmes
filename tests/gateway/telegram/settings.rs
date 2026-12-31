@@ -173,9 +173,16 @@ async fn the_chat_shows_what_the_model_thinks_if_the_settings_say_so() {
 async fn a_silent_turn_ends_and_the_log_says_why() {
     let model = Model::start([Reply::Stuck("Never")]).await;
     let api = BotApi::start().await;
-    let gateway = start(&model, &api, "agent:\n  gateway_timeout: 2\n").await;
+    let more = "agent:\n  gateway_timeout: 2\n  max_turns: 7\n";
+    let gateway = start(&model, &api, more).await;
     api.write(OWNER, "Hi");
-    api.says("Agent inactive for").await;
+    api.says("Last activity: receiving stream response (2s ago, iteration 1/7).")
+        .await;
+    logs(
+        &gateway,
+        " | last_activity=receiving stream response | iteration=1/7 | tool=none\n",
+    )
+    .await;
     logs(
         &gateway,
         " INFO run_agent: Interrupt requested (hard): gateway inactivity watchdog\n",

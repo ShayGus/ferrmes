@@ -7,7 +7,7 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicU64, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
     },
     time::{Duration, SystemTime},
 };
@@ -83,6 +83,9 @@ pub(super) struct Talk {
     pub(super) confirm: Mutex<Option<Confirm>>,
     /// The model of the next turn only (`/model --once`).
     pub(super) once: Mutex<Option<Wanted>>,
+    /// The next turn has another model than the last one. Hermes lets the agent of the last turn go then, so the texts
+    /// about the chat show the new model at once.
+    pub(super) has_new_model: AtomicBool,
     /// What the model must know at its next turn, and the chat does not keep.
     pub(super) note: Mutex<Option<String>>,
     /// A turn holds it while its chat works. After `/stop`, the next turn waits here until the old one let go.
@@ -259,6 +262,7 @@ impl Talk {
             && known_files.is_empty()
             && is_free(&self.confirm)
             && is_free(&self.once)
+            && !self.has_new_model.load(Relaxed)
             && is_free(&self.note)
     }
 

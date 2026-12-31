@@ -4,6 +4,7 @@
 
 Each part of the file is a list of cases, and each case gets `expected`:
   rooms      a `config.yaml`, a `.env` and the settings of one chat -> the server for a turn, and the lines after `/new`
+  kept       the same files after a restart and the choice of `/model` that the chat had saved -> the server for a turn
   switches   the same files, then the words of `/model` -> the server, its name and what `config.yaml` gets
   windows    a `config.yaml` and a model -> the size of its context window, and where the size comes from
   limits     the headers of an answer -> the line about the limits of the server in `/usage`
@@ -53,7 +54,8 @@ lines = []
 
 class Keep(logging.Handler):
     def emit(self, record):
-        if record.name.startswith(LOGGERS) and record.levelno >= logging.WARNING:
+        level = logging.INFO if record.name == "hermes_cli.runtime_provider" else logging.WARNING
+        if record.name.startswith(LOGGERS) and record.levelno >= level:
             line = f"{record.levelname} {record.getMessage()}"
             if line not in lines:  # the same line comes once for each reader of the file
                 lines.append(line)
@@ -70,12 +72,14 @@ def start(home, case):
 
 
 def server(model, runtime, requested):
+    from agent.custom_entry_pool import custom_header_name
     from hermes_cli.config_providers import get_custom_provider_extra_headers
     key = runtime.get("api_key")
+    name = custom_header_name(runtime.get("provider"), requested, runtime.get("base_url"), key)
     return {
         "model": model, "provider": runtime.get("provider"), "base_url": runtime.get("base_url"),
         "api_key": "a command" if callable(key) else key, "api_mode": runtime.get("api_mode"),
-        "headers": get_custom_provider_extra_headers(runtime.get("base_url"), provider_name=requested),
+        "headers": get_custom_provider_extra_headers(runtime.get("base_url"), provider_name=name),
         "body": (runtime.get("request_overrides") or {}).get("extra_body") or {},
     }
 
@@ -101,6 +105,18 @@ def rooms(home, case):
     logs = lines[:]
     return {**server(model, runtime, runtime.get("requested_provider")), "logs": logs,
             "about": runner._format_session_info(CHAT)}
+
+
+def kept(home, case):
+    start(home, case)
+    runner = object.__new__(gateway.run.GatewayRunner)
+    runner.session_store = SimpleNamespace(get_model_override=lambda key: dict(case["saved"]))
+    warnings = []
+    gateway.run.logger.warning = lambda text, *values, **more: warnings.append(values)
+    model, runtime = runner._resolve_session_agent_runtime(session_key="chat")
+    if warnings:
+        return {"error": str(warnings[0][1])}
+    return server(model, runtime, runtime.get("requested_provider"))
 
 
 def switches(home, case):

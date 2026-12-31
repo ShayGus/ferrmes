@@ -1704,5 +1704,209 @@
         "config.yaml: unsupported model."
       ]
     }
+  },
+  {
+    "name": "a model of an unknown size",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "sizes": [
+      "WARNING agent.model_metadata: Could not determine context length for model 'small' (base_url=http://127.0.0.1:PORT/v1) — falling back to 256,000 tokens. Set model.context_length in config.yaml to override."
+    ],
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING agent.model_metadata: Could not determine context length for model 'small'",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING agent.model_metadata: Could not determine context length for model 'small'",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING agent.model_metadata: Could not determine context length for model 'small'",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "another size than the known one of the model",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "sizes": [
+      "WARNING agent.context_pin: model.context_length pins gpt-5.3-codex-spark at 100,000 tokens but the provider advertises 128,000; the pin wins. Remove model.context_length from config.yaml to use the advertised window."
+    ],
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING agent.context_pin: model.context_length pins gpt-",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING agent.context_pin: model.context_length pins gpt-",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING agent.context_pin: model.context_length pins gpt-",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "another size in the settings of the server",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "sizes": [
+      "WARNING agent.context_pin: model.context_length pins gpt-5.3-codex-spark at 90,000 tokens but the provider advertises 128,000; the pin wins. Remove model.context_length from config.yaml to use the advertised window."
+    ],
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING agent.context_pin: model.context_length pins gpt-",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING agent.context_pin: model.context_length pins gpt-",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING agent.context_pin: model.context_length pins gpt-",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
   }
 ]

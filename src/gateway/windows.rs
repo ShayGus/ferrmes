@@ -3,13 +3,17 @@
 //! The table and the order of the sources are from `agent/model_metadata.py`, `agent/models_dev.py` and `gateway/run.py`
 //! (`_resolve_gateway_model_context`) of Hermes Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::{
+    collections::BTreeSet,
+    sync::{LazyLock, Mutex, PoisonError},
+};
 
-use ferrmes_prompt::WindowSource;
+use ferrmes_prompt::{WindowSource, format_commas};
 use ferrmes_types::str_repr;
 use ferrmes_yaml::Yaml;
 use regex::Regex;
 use reqwest::Url;
+use tracing::warn;
 
 use super::servers::{Server, is_same_address, is_vendor};
 
@@ -90,6 +94,48 @@ pub(super) fn window(
     }
 }
 
+/// Says in the log once for each model that nobody knows its size, or that the size of the person is not the known one
+/// (`_warn_context_length_fallback` and `warn_once_on_pin_disagreement`).
+pub(super) fn tell_of_window(model: &str, base_url: &str, window: Window) {
+    static TOLD: Mutex<BTreeSet<(String, String)>> = Mutex::new(BTreeSet::new());
+
+    let is_new = |detail: &str| {
+        let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
+        told.insert((model.to_owned(), detail.to_owned()))
+    };
+    let tokens = format_commas(window.tokens);
+    match window.source {
+        WindowSource::Fallback if is_new(base_url) => {
+            let shown = if base_url.is_empty() {
+                "default"
+            } else {
+                base_url
+            };
+            warn!(
+                target: "agent.model_metadata",
+                parent: None,
+                "Could not determine context length for model {} (base_url={shown}) — falling back to {tokens} tokens. \
+                 Set model.context_length in config.yaml to override.",
+                str_repr(model)
+            );
+        }
+        WindowSource::Settings => {
+            if let Some(known) = of_name(model).filter(|known| *known != window.tokens)
+                && is_new(&tokens)
+            {
+                warn!(
+                    target: "agent.context_pin",
+                    parent: None,
+                    "model.context_length pins {model} at {tokens} tokens but the provider advertises {}; the pin wins. \
+                     Remove model.context_length from config.yaml to use the advertised window.",
+                    format_commas(known)
+                );
+            }
+        }
+        WindowSource::Fallback | WindowSource::Known => {}
+    }
+}
+
 /// `model_overrides.custom.<model>.context_window`.
 fn overridden(model: &str, overrides: Option<&Yaml>) -> Option<u64> {
     // The settings are read for each message, and one mistake needs one line.
@@ -119,7 +165,7 @@ fn overridden(model: &str, overrides: Option<&Yaml>) -> Option<u64> {
         };
         let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
         if !told.contains(&shown) {
-            tracing::warn!(
+            warn!(
                 target: "agent.models_dev",
                 "model_overrides: ignoring invalid context_window value {shown} (expected a positive integer)"
             );

@@ -9,7 +9,7 @@ mod webhook;
 use drain::Polling;
 
 use heartbeat::{Failure, Progress};
-use recovery::{Outage, Recovery, fetch};
+use recovery::{Outage, Phase, Recovery, fetch};
 
 use std::{
     sync::{Arc, Mutex, atomic::Ordering},
@@ -36,12 +36,16 @@ use crate::{ConnectError, Connected, Platform, listener::Listener, platform_lock
 pub(super) const LOG: &str = "plugins.platforms.telegram.adapter";
 const INITIAL: Duration = Duration::from_secs(60);
 const STALE: Duration = Duration::from_secs(150);
+const STOP: Duration = Duration::from_secs(15);
 pub(super) const IDENTITY_TTL: Duration = Duration::from_secs(300);
 pub(super) const IDENTITY_TIMEOUT: Duration = Duration::from_secs(15);
 
 // Hermes Agent v1.0.8 diagnostic strings, copyright 2025 Nous Research, MIT
 // (test-kit/HERMES-LICENSE).
 const NO_PROGRESS: &str = "Telegram getUpdates made no progress within 60s during initial connect — failing startup so the gateway retries with a fresh adapter (#67498)";
+
+// The log line of python-telegram-bot (`_get_updates_cleanup`).
+const UNREAD: &str = "Error while calling `get_updates` one more time to mark all fetched updates. Suppressing error to ensure graceful shutdown. When polling for updates is restarted, updates may be fetched again. Please adjust timeouts via `ApplicationBuilder` or the parameter `get_updates_request` of `Bot`.";
 
 #[derive(Clone, Default)]
 pub(super) enum Link {
@@ -104,10 +108,7 @@ async fn initialize(core: &Core) -> Result<(Arc<Api>, Bot), Error> {
                 Err(error) => {
                     api.close().await;
                     let Some(wait) = startup_delay(attempt).filter(|_| {
-                        matches!(
-                            error.kind,
-                            Kind::Unsent | Kind::Uncertain | Kind::Server | Kind::BadRequest
-                        )
+                        matches!(error.kind, Kind::Unsent | Kind::Uncertain | Kind::Server)
                     }) else {
                         return Err(error);
                     };
@@ -162,7 +163,8 @@ async fn bootstrap(
         return Ok((Vec::new(), outage));
     }
     started?;
-    let updates = timeout(INITIAL, fetch(|| api.poll(0, 10), true)).await
+    let mut pause = 0.0;
+    let updates = timeout(INITIAL, fetch(|| api.poll(0, 10), Phase::Start, &mut pause)).await
         .map_err(|_|Error::new(Kind::Uncertain,NO_PROGRESS))?
         .map_err(|err|Error::new(Kind::Uncertain,format!("Telegram polling errored before first getUpdates success during initial connect: {err}")))?;
     recovery.progress(Instant::now());
@@ -193,9 +195,20 @@ struct Poller {
     received: u64,
     offset: i64,
     recovery: Recovery,
+    /// The seconds before the next request for messages.
+    pause: f64,
     /// What the start of the connection left to recover from.
     outage: Option<Outage>,
     acknowledge: bool,
+}
+
+impl Core {
+    /// Telegram answered a request for messages, so answers can go out again.
+    fn confirm_send_path(&self) {
+        if self.degraded.swap(false, Ordering::AcqRel) {
+            self.gateway.set_degraded(Platform::Telegram, None);
+        }
+    }
 }
 
 impl Poller {
@@ -206,20 +219,27 @@ impl Poller {
             self.shutdown.cancel();
             self.live.send_replace(Link::Offline);
             self.core.gateway.notify_fatal_error(error);
-        } else if self.acknowledge {
-            // Acknowledge only updates already handed to our owned queue.
-            match timeout(Duration::from_secs(10), self.api.poll(self.offset, 0)).await {
-                Ok(Ok(_)) => {}
-                Ok(Err(e)) => warn!("Telegram final update acknowledgement failed: {}", e.text),
-                Err(_) => warn!("Telegram final update acknowledgement timed out"),
-            }
+        } else if self.acknowledge && !self.mark_read().await {
+            warn!(target:LOG,"[Telegram] updater.stop() timed out after {:.1}s during disconnect; continuing teardown",STOP.as_secs_f64());
         }
         self
     }
 
+    /// Tells Telegram which messages arrived, as python-telegram-bot does at the end of polling. False: no answer in
+    /// time.
+    async fn mark_read(&self) -> bool {
+        let answer = timeout(STOP, self.api.poll(self.offset, 0)).await;
+        if let Ok(Err(_)) = answer {
+            error!(target:"telegram.ext.Updater","{UNREAD}");
+        }
+        answer.is_ok()
+    }
+
     fn begin_generation(&mut self) {
         self.recovery.begin_generation();
+        self.pause = 0.0;
         self.received = 0;
+        self.core.degraded.store(true, Ordering::Release);
         self.core.inbox.dispatched.store(0, Ordering::Release);
     }
 
@@ -236,20 +256,32 @@ impl Poller {
             let verify = self.core.degraded.load(Ordering::Acquire);
             let updates = tokio::select! {
                 problem=&mut watch=>return problem,
-                result=heartbeat::updates(&self.api,self.offset,verify)=>match result{
+                result=heartbeat::updates(&self.api,self.offset,verify,&mut self.pause)=>match result{
                     Ok(updates)=>updates,
                     Err(error)=>return error,
                 }
             };
             let now = Instant::now();
-            self.recovery.progress(now);
             progress.record(updates.len(), now);
-            if self.core.degraded.swap(false, Ordering::AcqRel) {
-                self.core.gateway.set_degraded(Platform::Telegram, None);
-            }
+            self.recovery.progress(now);
+            self.core.confirm_send_path();
             if !enqueue(updates, &mut self.offset, &self.queue) {
                 return Failure::Stall("update queue", "Telegram update queue closed".to_owned());
             }
+        }
+    }
+
+    /// The library of Hermes goes on with the requests for messages until the restart, and Hermes ignores a failure of
+    /// them while a restart is due. So messages arrive and answers go out before it.
+    async fn stream_until_restart(&mut self) {
+        loop {
+            let ask = || self.api.poll(self.offset, 10);
+            let Ok(updates) = fetch(ask, Phase::Outage, &mut self.pause).await else {
+                continue;
+            };
+            self.recovery.progress(Instant::now());
+            self.core.confirm_send_path();
+            enqueue(updates, &mut self.offset, &self.queue);
         }
     }
 
@@ -266,7 +298,10 @@ impl Poller {
                 let Some(failure) = stop.run_until_cancelled(stream).await else {
                     return Ok(());
                 };
-                self.core.degraded.store(true, Ordering::Release);
+                // In a conflict only the messages stay away, so answers go out until the restart.
+                if !failure.is_conflict() {
+                    self.core.degraded.store(true, Ordering::Release);
+                }
                 if failure.is_published() {
                     self.core.gateway.set_degraded(
                         Platform::Telegram,
@@ -276,25 +311,24 @@ impl Poller {
                 Recovery::begin(failure)?
             };
             let delay = self.recovery.delay(&outage)?;
-            self.acknowledge = false;
             // A transport failure must not issue a final read through the
             // broken polling pool. A conflict can still acknowledge its offset.
-            if outage.is_conflict
-                && was_polling
-                && timeout(Duration::from_secs(15), self.api.poll(self.offset, 0))
-                    .await
-                    .is_err()
-            {
+            self.acknowledge = was_polling && !outage.is_conflict;
+            if outage.is_conflict && was_polling && !self.mark_read().await {
                 let text = "Telegram updater.stop() did not finish before the conflict-retry deadline; rebuilding the adapter instead of reusing an Updater whose lifecycle lock may still be held.";
                 error!(target:LOG,"[Telegram] {text} (likely CLOSE-WAIT socket)");
                 return Err(fatal("telegram_network_error", text, true));
             }
             let error = &outage.error;
+            let is_full = error.kind == Kind::Unsent && error.has(&["pool timeout"]);
             let restart = async {
-                sleep(delay).await;
-                self.api
-                    .reset_polling(error.kind == Kind::Unsent && error.has(&["pool timeout"]))
-                    .await;
+                if self.acknowledge {
+                    let _due = timeout(delay, Box::pin(self.stream_until_restart())).await;
+                    self.acknowledge = false;
+                } else {
+                    sleep(delay).await;
+                }
+                self.api.reset_polling(is_full).await;
             };
             if stop.run_until_cancelled(restart).await.is_none() {
                 return Ok(());
@@ -377,6 +411,7 @@ impl Running {
                 stop: stop.child_token(),
                 shutdown: stop.clone(),
                 recovery,
+                pause: 0.0,
                 outage,
                 acknowledge: true,
                 live: live.clone(),

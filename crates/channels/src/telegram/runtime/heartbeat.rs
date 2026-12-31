@@ -6,8 +6,8 @@
 use std::sync::{Mutex, PoisonError, atomic::AtomicU64};
 
 use super::{
-    Api, Bot, Duration, Error, Form, INITIAL, Instant, Kind, LOG, Ordering, STALE, Value, fetch,
-    sleep, timeout, warn,
+    Api, Bot, Duration, Error, Form, INITIAL, Instant, Kind, LOG, Ordering, Phase, STALE, Value,
+    fetch, sleep, timeout, warn,
 };
 
 const NORMAL: Duration = Duration::from_secs(90);
@@ -35,6 +35,10 @@ impl Failure {
         }
     }
 
+    pub fn is_conflict(&self) -> bool {
+        matches!(self, Self::Poll(error) if error.kind == Kind::Conflict)
+    }
+
     /// Whether the state of the gateway says it. As in Hermes, it stays "connected" when only a request for messages
     /// failed, and when messages wait at Telegram.
     pub fn is_published(&self) -> bool {
@@ -55,14 +59,25 @@ impl Heartbeat {
         if self.confirm { CONFIRM } else { NORMAL }
     }
 
+    /// `answer` has the number of messages that wait at Telegram. An error that is no outage ends the check.
     fn check(
         &mut self,
         generation: u64,
-        queued: Option<u64>,
+        answer: Result<Option<u64>, Error>,
         received: u64,
         dispatched: u64,
         age: Duration,
     ) -> Result<(), Failure> {
+        let queued = match answer {
+            Ok(queued) => queued,
+            Err(error) if error.is_network() => {
+                return Err(Failure::Probe("heartbeat probe", error));
+            }
+            Err(_) => {
+                self.confirm = false;
+                return Ok(());
+            }
+        };
         let full = !self.confirm;
         self.confirm = false;
         if let Some(count) = queued.filter(|&n| n > 0) {
@@ -137,19 +152,7 @@ impl Progress {
         let mut heart = Heartbeat::default();
         loop {
             sleep(heart.delay()).await;
-            match timeout(PROBE, api.identify()).await {
-                Ok(Ok(identity)) => *bot.lock().unwrap_or_else(PoisonError::into_inner) = identity,
-                Ok(Err(error)) if !error.is_network() => {
-                    heart.confirm = false;
-                    continue;
-                }
-                Ok(Err(error)) => return Failure::Probe("heartbeat probe", error),
-                Err(_) => return Failure::Probe("heartbeat probe", timed_out()),
-            }
-            let queued = match timeout(PROBE, api.call("getWebhookInfo", &Form::new())).await {
-                Ok(Ok(info)) => Some(info["pending_update_count"].as_u64().unwrap_or(0)),
-                _ => None,
-            };
+            let queued = probe(api, bot).await;
             let age = self
                 .last
                 .lock()
@@ -168,6 +171,18 @@ impl Progress {
     }
 }
 
+/// Asks for the bot, and for the number of messages that wait at Telegram. Without an answer in time to the second
+/// question, nobody knows that number.
+async fn probe(api: &Api, bot: &Mutex<Bot>) -> Result<Option<u64>, Error> {
+    let identity = timeout(PROBE, api.identify()).await;
+    *bot.lock().unwrap_or_else(PoisonError::into_inner) =
+        identity.unwrap_or_else(|_| Err(timed_out()))?;
+    let Ok(info) = timeout(PROBE, api.call("getWebhookInfo", &Form::new())).await else {
+        return Ok(None);
+    };
+    Ok(Some(info?["pending_update_count"].as_u64().unwrap_or(0)))
+}
+
 /// The deadline of a check has no text of its own, so the log of Hermes has the name of the class.
 fn timed_out() -> Error {
     Error::new(Kind::Uncertain, "<TimeoutError>")
@@ -175,8 +190,14 @@ fn timed_out() -> Error {
 
 /// Keep the original poll alive while checking the general path. An
 /// intervening success wins and disarms the reconnect verifier.
-pub(super) async fn updates(api: &Api, offset: i64, verify: bool) -> Result<Vec<Value>, Failure> {
-    let mut poll = Box::pin(fetch(|| api.poll(offset, 10), false));
+pub(super) async fn updates(
+    api: &Api,
+    offset: i64,
+    verify: bool,
+    pause: &mut f64,
+) -> Result<Vec<Value>, Failure> {
+    let ask = || api.poll(offset, 10);
+    let mut poll = Box::pin(fetch(ask, Phase::Steady, pause));
     if verify {
         if let Ok(result) = timeout(INITIAL, &mut poll).await {
             return result.map_err(Failure::Poll);
@@ -211,14 +232,14 @@ pub(super) async fn updates(api: &Api, offset: i64, verify: bool) -> Result<Vec<
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{super::Recovery, Duration, Heartbeat};
+    use super::{super::Recovery, Duration, Error, Heartbeat, Kind};
     use crate::{ConnectError, telegram::tests::cases, testing::Log};
 
     /// The answers of Hermes hold the pauses between the checks, what follows a failure, whether the state of the
     /// gateway tells of it, and the log. A short pause never counts against the dispatcher.
     #[test]
     fn pending_updates_need_confirmation_and_short_probes_never_age_the_dispatcher() {
-        type Probe = (Option<u64>, u64, u64, u64);
+        type Probe = (Value, u64, u64, u64);
         for (rounds, expected) in cases::<Vec<Probe>, Value>("heartbeat") {
             Log::start();
             let mut beat = Heartbeat::default();
@@ -228,6 +249,12 @@ mod tests {
             for (pending, received, dispatched, age) in rounds {
                 delays.push(beat.delay().as_secs());
                 let age = Duration::from_secs(age);
+                let pending = match pending.as_str() {
+                    None => Ok(pending.as_u64()),
+                    Some("network") => Err(Error::new(Kind::Server, "Bad Gateway")),
+                    Some("refused") => Err(Error::new(Kind::Forbidden, "no")),
+                    Some(other) => panic!("{other}"),
+                };
                 if let Err(failure) = beat.check(1, pending, received, dispatched, age) {
                     is_published = failure.is_published();
                     end = match Recovery::begin(failure) {
@@ -253,8 +280,10 @@ mod tests {
     fn hermes_wedged_queue_logs_both_probes_before_restart() {
         Log::start();
         let mut beat = Heartbeat::default();
-        beat.check(1, Some(3), 0, 0, Duration::ZERO).unwrap();
-        let failure = beat.check(1, Some(4), 0, 0, Duration::ZERO).unwrap_err();
+        beat.check(1, Ok(Some(3)), 0, 0, Duration::ZERO).unwrap();
+        let failure = beat
+            .check(1, Ok(Some(4)), 0, 0, Duration::ZERO)
+            .unwrap_err();
         assert!(
             !failure.is_published(),
             "`_escalate_stuck_consumer` in `telegram_polling_probe.py` does not call `_mark_degraded`"

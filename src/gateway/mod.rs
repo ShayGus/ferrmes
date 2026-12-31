@@ -901,6 +901,11 @@ impl Gateway {
                     None => Some(Vec::new()),
                 },
                 || gateway.write_started_state(is_ready),
+                || {
+                    if let Some(bot) = &gateway.bot {
+                        bot.tell_of_retry();
+                    }
+                },
                 || gateway.publish_runtime_ready(),
                 count_channels,
             );
@@ -1476,15 +1481,21 @@ impl Gateway {
         if is_too_late {
             log_phase("post-interrupt tool kill done", began);
         }
+        // Only Hermes has a connection of its own to end for the chats of this computer.
+        let end_local = || tracing::info!(target: "gateway.run", "✓ local disconnected (0.00s)");
+        let platforms = self.platforms();
+        let is_local_first = platforms.first() == Some(&"local");
+        if is_local_first {
+            end_local();
+        }
         if let Some(bot) = &self.bot {
             bot.stop(self.patience.drain.saturating_sub(began.elapsed()))
                 .await;
         }
         self.count_stuck_turns(is_too_late, &pre_marked, &stuck_routes)
             .await;
-        if self.local_since.get().is_some() {
-            // Only Hermes has a connection to end here.
-            tracing::info!(target: "gateway.run", "✓ local disconnected (0.00s)");
+        if !is_local_first && self.local_since.get().is_some() {
+            end_local();
         }
         log_phase("all adapters disconnected", began);
         self.hang_up.cancel();

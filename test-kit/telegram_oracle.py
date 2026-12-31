@@ -400,6 +400,57 @@ async def connect(step):
     return {"calls": api.calls, "result": result, "log": log}
 
 
+class Outage(BotApi):
+    """Answers each request for messages from a list: messages, an error, or nothing until the connection ends it."""
+
+    async def do_request(self, url, method, request_data=None, **kwargs):
+        name = url.rsplit("/", 1)[-1]
+        if name != "getUpdates":
+            return await super().do_request(url, method, request_data, **kwargs)
+        fields = request_data.json_parameters
+        self.calls.append([name, fields["timeout"], fields["offset"]])
+        self.polls += 1
+        answer = self.step["polls"].pop(0) if self.step["polls"] else None
+        if answer is None and fields["timeout"] == "0":
+            answer = []
+        # A failure during the start of the connection ends the connection.
+        await asyncio.sleep(0.05 if answer is not None else 3600)
+        if isinstance(answer, int):
+            return answer, json.dumps({"ok": False, "error_code": answer, "description": "outage"}).encode()
+        return 200, json.dumps({"ok": True, "result": answer}).encode()
+
+
+async def outage(step):
+    """What happens between a failed request for messages and the restart. `until` is the number of requests before
+    the connection sends a message, and `end` the number before it ends."""
+    api = BotApi({})
+    adapter = adapter_for(step)
+    polling = adapter._instrument_polling_request(Outage({"polls": list(step["polls"])}))
+    polling.calls = api.calls
+    adapter._build_ptb_requests = AsyncMock(return_value=(api, polling))
+    adapter._start_post_connect_housekeeping = lambda: None
+    received = []
+
+    async def handle(event):
+        received.append(event.text)
+
+    adapter.handle_message = handle
+    with patch("gateway.status.publish_runtime_status"), patch.dict(os.environ, TELEGRAM_ALLOWED_USERS="7"), \
+            recorded_log(TelegramAdapter.__module__) as log, recorded_log("telegram.ext.Updater") as library:
+        assert await asyncio.wait_for(adapter.connect(), 5)
+        while polling.polls < step["until"]:
+            await asyncio.sleep(0.01)
+        # The answer to the last request arrives, and the short wait for more parts of a message ends.
+        await asyncio.sleep(0.5)
+        delivery = await adapter.send("7", "Answer")
+        while polling.polls < step["end"]:
+            await asyncio.sleep(0.01)
+        await asyncio.wait_for(adapter.disconnect(), 5)
+    # The rest of a record is the traceback of Python.
+    return {"calls": [call[:3] if call[0] == "getUpdates" else call[0] for call in api.calls],
+            "received": received, "sent": [delivery.success, delivery.error], "log": [line.split("\n")[0] for line in log + library if "Flushing" not in line]}
+
+
 async def held(step):
     adapter = adapter_for({})
     adapter._text_batch_delay_seconds = 60
@@ -671,7 +722,8 @@ async def heartbeat(step):
         adapter._polling_last_progress_monotonic = time.monotonic() - age
         adapter._updates_received_total = received
         adapter._updates_dispatched_total = dispatched
-        bot.get_webhook_info = (AsyncMock(side_effect=OSError("probe failed")) if queued is None
+        failures = {None: OSError("probe failed"), "network": NetworkError("Bad Gateway"), "refused": Forbidden("no")}
+        bot.get_webhook_info = (AsyncMock(side_effect=failures[queued]) if queued in failures
                                 else AsyncMock(return_value=SimpleNamespace(pending_update_count=queued)))
 
     async def report(error):
@@ -1083,6 +1135,11 @@ async def compare(cases):
                     HERMES_GATEWAY_LOCK_DIR=state
                 ):
                     answer = await (outgoing(step) if work == "outgoing" else connect(step))
+            elif work == "outage":
+                with tempfile.TemporaryDirectory(dir=home.name) as state, patch.dict(
+                    os.environ, HERMES_HOME=state, HERMES_GATEWAY_LOCK_DIR=state
+                ):
+                    answer = await outage(step)
             else:
                 raise ValueError(work)
             answers.append(answer)

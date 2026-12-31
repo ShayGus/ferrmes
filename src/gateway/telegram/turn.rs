@@ -20,10 +20,11 @@ use ferrmes_channels::{
 use ferrmes_storage::{
     AdmissionError, AdmissionIntent, AdmissionStatus, ClaimOutcome, ExpectedHead, TurnOutcome,
 };
+use ferrmes_tools::NO_TURN_LIMIT;
 use ferrmes_types::{SessionId as SavedId, StoredMessage, Wtf8};
 use ferrmes_yaml::Yaml;
 use futures_util::{FutureExt as _, future::join_all};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::{
     sync::mpsc,
     task::{JoinError, JoinHandle, spawn_blocking},
@@ -34,7 +35,7 @@ use tracing::{debug, error, info, warn};
 use super::{
     approvals::Asker,
     bot_loops,
-    chats::{self, Chat, ChatError, Place},
+    chats::{self, Chat, ChatError, Missing, Place},
     commands::about_route,
     config::TELEGRAM,
     delivery::{Delivered, Delivery, LedgerBracket, recipient},
@@ -63,7 +64,7 @@ use crate::gateway::{
     outbox::{Frame, Outbox},
     plugins::live_settings,
     root_of,
-    session::{EndOfTurn, MessageOptions, NewMessage, Session, StopCause, TurnAdmission},
+    session::{EndOfTurn, MessageOptions, NewMessage, Session, StopCause, TurnAdmission, Work},
     stream_consumer::{
         StreamConsumer, StreamConsumerConfig, StreamHandle, StreamOutcome, StreamingConfig,
         is_intentional_silence_response,
@@ -186,17 +187,24 @@ struct GaveUp {
     limit: Duration,
     silent: Duration,
     tool: Option<String>,
+    work: Work,
 }
 
 impl GaveUp {
-    fn text(&self, calls: u64) -> String {
+    fn text(&self) -> String {
         let (minutes, seconds) = (minutes(self.limit), self.silent.as_secs());
+        let Work { last, calls, most } = &self.work;
+        // `format_iteration_progress`
+        let iteration = match *most {
+            NO_TURN_LIMIT => format!("iteration {calls}"),
+            most => format!("iteration {calls}/{most}"),
+        };
         let reason = match &self.tool {
             Some(tool) => format!(
-                "The agent appears stuck on tool `{tool}` ({seconds}s since last activity, iteration {calls})."
+                "The agent appears stuck on tool `{tool}` ({seconds}s since last activity, {iteration})."
             ),
             None => format!(
-                "Last activity: waiting for the model ({seconds}s ago, iteration {calls}). The agent may have been waiting on an API response."
+                "Last activity: {last} ({seconds}s ago, {iteration}). The agent may have been waiting on an API response."
             ),
         };
         format!(
@@ -678,6 +686,7 @@ impl OneTurn<'_> {
         if !self.all.talk.has_opened(self.run, &chat.session) {
             return Ok((ProcessingOutcome::Cancelled, None, false));
         }
+        self.all.talk.has_new_model.store(false, Relaxed);
         let mut turn_token = self.mark_turn_active().await;
         let outcome = Box::pin(self.work_with_chat(&chat, &look, floor, &mut turn_token)).await;
         if let Some(token) = turn_token.take() {
@@ -694,6 +703,12 @@ impl OneTurn<'_> {
         turn_token: &mut Option<String>,
     ) -> Result<(ProcessingOutcome, Option<String>, bool), TurnError> {
         let began = Instant::now();
+        if let Some(Missing {
+            provider, problem, ..
+        }) = &chat.missing
+        {
+            warn!(target: RUN, "Session /model override provider {provider} unavailable: {problem}");
+        }
         self.complete_chat_app(look, &chat.session);
         if chat.entry["was_auto_reset"] == true {
             self.start_after_stop(look).await;
@@ -707,15 +722,7 @@ impl OneTurn<'_> {
         let growing = self.grow(look, bubble.as_ref());
         let session = &chat.session;
         let mut end = self
-            .run_in(
-                session,
-                look,
-                chat,
-                raw_messages,
-                growing.as_ref(),
-                bubble,
-                &traces,
-            )
+            .run_in(look, chat, raw_messages, growing.as_ref(), bubble, &traces)
             .await?;
         drop(floor);
         let shown = match growing {
@@ -966,13 +973,8 @@ impl OneTurn<'_> {
     }
 
     /// Gives the message to the model and shows what the turn does until it ends.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "turn execution needs chat, look, raw history, stream, and progress handles"
-    )]
     async fn run_in(
         &self,
-        session: &Arc<Session>,
         look: &Look,
         chat: &Chat,
         raw_messages: Option<Vec<StoredMessage>>,
@@ -980,7 +982,7 @@ impl OneTurn<'_> {
         bubble: Option<Bubble>,
         traces: &Traces,
     ) -> Result<EndOfTurn, TurnError> {
-        let gateway = &self.all.gateway;
+        let (gateway, session) = (&self.all.gateway, &chat.session);
         let outbox = Outbox::default();
         session.watch(&outbox).await.map_err(TurnError::Refused)?;
         let submission = SubmissionId::from(random_hex());
@@ -1005,6 +1007,9 @@ impl OneTurn<'_> {
             keeps_phone_numbers: look.display.keeps_phone_numbers(),
             is_stopped: false,
         };
+        if let Some(notice) = chat.missing.as_ref().and_then(|gone| gone.notice.as_ref()) {
+            show.status(&json!({"kind": "fallback", "text": notice}));
+        }
         let heartbeat = self.heartbeat(look, traces);
         let mut gave_up = None;
         {
@@ -1030,6 +1035,9 @@ impl OneTurn<'_> {
             show.frames(frames);
         }
         session.forget(&outbox);
+        if self.is_once.load(Relaxed) {
+            self.all.talk.has_new_model.store(true, Relaxed);
+        }
         drop(heartbeat);
         let Show {
             bubble, errands, ..
@@ -1041,7 +1049,7 @@ impl OneTurn<'_> {
         }
         let mut end = session.end_of(&submission).ok_or(TurnError::NoEnd)?;
         if let Some(gave_up) = gave_up.filter(|_| end.is_interrupted) {
-            end.response = gave_up.text(end.calls);
+            end.response = gave_up.text();
             end.is_failed = true;
             end.is_interrupted = false;
             end.has_run = true;
@@ -1084,16 +1092,18 @@ impl OneTurn<'_> {
         if silent >= limit {
             let route = &self.all.place.route;
             let tool = self.all.talk.doing().and_then(|doing| doing.tool);
+            let work = session.work_so_far()?;
             error!(
                 target: RUN,
-                "Agent idle for {}s (timeout {}s) in session {route} | tool={}",
-                silent.as_secs(), limit.as_secs(), tool.as_deref().unwrap_or("none"),
+                "Agent idle for {}s (timeout {}s) in session {route} | last_activity={} | iteration={}/{} | tool={}",
+                silent.as_secs(), limit.as_secs(), work.last, work.calls, work.most, tool.as_deref().unwrap_or("none"),
             );
             session.stop_turn(StopCause::Silence);
             return Some(GaveUp {
                 limit,
                 silent,
                 tool,
+                work,
             });
         }
         let warning = silence

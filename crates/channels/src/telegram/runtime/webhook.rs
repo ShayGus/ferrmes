@@ -141,9 +141,6 @@ pub(super) async fn listen(
         .route("/", post(push))
         .route("/{*path}", post(push))
         .with_state(state);
-    let listener = Listener::open(router, &hook.host, &hook.port.to_string())
-        .await
-        .map_err(|err| Error::local(err.to_string()))?;
     let drop_pending = drops_pending(settings, reconnect);
     if drop_pending {
         let mut form = Form::new();
@@ -157,6 +154,9 @@ pub(super) async fn listen(
     form.set("drop_pending_updates", drop_pending.to_string());
     form.set("secret_token", &hook.secret);
     register(api, "setWebhook", &form).await?;
+    let listener = Listener::open(router, &hook.host, &hook.port.to_string())
+        .await
+        .map_err(|err| Error::local(err.to_string()))?;
     tracing::info!(target:super::LOG,"[Telegram] Webhook server listening on {}:{}{}",if hook.host.is_empty(){"* (all interfaces, IPv4+IPv6)"}else{&hook.host},hook.port,path);
     Ok(listener)
 }

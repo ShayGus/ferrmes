@@ -79,6 +79,8 @@ EVENTS = {
     ("agent.conversation_loop", "Repeated empty response detected"),
     ("agent.conversation_loop", "Retrying API call in"),
     ("agent.conversation_loop", "Turn ended"),
+    ("agent.context_pin", "model.context_length pins gpt-"),
+    ("agent.model_metadata", "Could not determine context length for model 'small'"),
     ("agent.stream_diag", "Stream drop on attempt"),
     ("agent.stream_diag", "Stream exhausted on attempt"),
     ("agent.turn_context", "conversation turn"),
@@ -1239,6 +1241,13 @@ def lines_of_the_stop(text):
     return [re.sub("local-[0-9a-f]+", "CHAT", one) for one in found]
 
 
+def lines_about_sizes(text, port):
+    """The warnings about the size of the model. The other lines are about asking the server, which ferrmes does not do."""
+    line = re.compile(r"[-\d]+ [:,\d]+ (WARNING(?: \[[^]]+\])? agent\.(?:context_pin|model_metadata): .*)")
+    found = [match[1] for match in map(line.fullmatch, text.splitlines()) if match]
+    return [one.replace(f":{port}", ":PORT") for one in found]
+
+
 async def ask_for_the_log(run, case, outage):
     client = await Client.connect(run)
     made = await client.call("session.create", request_id="1", source=case.get("source", "cli"), cwd="/")
@@ -1299,6 +1308,8 @@ def in_logs(cases):
             texts = {name: (logs / name).read_text() for name in files} | {"stderr": run.errors.read_text()}
             if case.get("stop"):
                 found["stop"] = lines_of_the_stop(texts["agent.log"])
+            if case.get("sizes"):
+                found["sizes"] = lines_about_sizes(texts["agent.log"], outage.server.server_port)
             return found | {"events": {name: events_of(text) for name, text in texts.items()}}
 
     return at_the_same_time(answer, cases)

@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use super::{BotApi, OWNER, TOKEN, requests, start, start_with};
+use super::{BotApi, OWNER, TOKEN, logs, requests, start, start_with};
 use crate::kit::{A_MOMENT, Gateway, Model, Reply, soon};
 
 fn settings(gateway: &Gateway) -> Value {
@@ -154,6 +154,57 @@ async fn a_reset_goes_back_to_the_model_and_the_provider_of_the_place() {
         ("roomy", &json!("openrouter"))
     );
     assert_eq!(noted.get("base_url"), None, "{noted}");
+}
+
+/// `_resolve_session_agent_runtime` in `gateway/run.py`: without the server that a person chose, a turn goes to the usual
+/// one, and the chat says so once. The choice stays, so the turn after the server is back goes to it.
+#[tokio::test]
+async fn a_turn_goes_elsewhere_while_the_chosen_server_is_gone() {
+    let usual = [Reply::Text(&["Usual one"]), Reply::Text(&["Usual two"])];
+    let model = Model::start(usual).await;
+    let own = Model::start([Reply::Text(&["Own one"]), Reply::Text(&["Own two"])]).await;
+    let api = BotApi::start().await;
+    let server = format!(
+        "providers:\n  my-server: {{base_url: '{}', api_key: own-key}}\n",
+        own.base_url()
+    );
+    let mut gateway = start(&model, &api, &server).await;
+    api.write(OWNER, "/model large --provider my-server");
+    api.says("Model switched to `large`").await;
+    api.write(OWNER, "/status");
+    let status = api.says("Model:").await;
+    let status = status["text"].as_str().unwrap().replace('\\', "");
+    assert!(status.contains("`large` (my-server)\n"), "{status}");
+    api.write(OWNER, "First");
+    api.says("Own one").await;
+
+    gateway.send_signal(rustix::process::Signal::TERM);
+    gateway.wait().await;
+    let file = gateway.home().join("config.yaml");
+    let with_server = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, with_server.replace(&server, "")).unwrap();
+    gateway.process = super::command(gateway.home()).spawn().unwrap();
+    gateway.wait_for_the_start().await;
+    let notice =
+        "Provider fallback: my-server/large unavailable; using custom/small for this response.";
+    for (question, answer) in [("Second", "Usual one"), ("Third", "Usual two")] {
+        api.write(OWNER, question);
+        api.says(answer).await;
+    }
+    let texts = api.texts().into_iter().map(|text| text.replace('\\', ""));
+    let notices: Vec<_> = texts.filter(|text| text.contains("unavailable")).collect();
+    assert_eq!(notices, [format!("⚠️ {notice}")]);
+    logs(
+        &gateway,
+        " WARNING gateway.run: Session /model override provider my-server unavailable: ",
+    )
+    .await;
+
+    std::fs::write(&file, with_server).unwrap();
+    api.write(OWNER, "Fourth");
+    api.says("Own two").await;
+    assert_eq!(models(&own), ["large", "large"]);
+    assert_eq!(models(&model), ["small", "small"]);
 }
 
 /// The answer of the person counts at once and until the end of the gateway, also over the variable.

@@ -24,7 +24,7 @@ pub(super) fn recorder() -> Arc<Recorder> {
 fn lines() -> Vec<String> {
     let mut lines = Log::lines();
     lines.retain(|line| {
-        line.contains(crate::telegram::runtime::LOG)
+        (line.contains(crate::telegram::runtime::LOG) || line.contains(" telegram.ext"))
             && !line.contains("Using custom Telegram base_url")
             && !line.contains("fallback-IP transport disabled via env")
     });
@@ -284,6 +284,60 @@ async fn startup_and_final_offset_ack_match_telegram() {
             log.sort();
         }
         assert_eq!(log, expected, "{input}");
+        peer.close().await;
+    }
+}
+
+/// Between a failed request for messages and the restart, messages still arrive and answers go out.
+#[tokio::test]
+async fn messages_arrive_before_the_restart_as_in_hermes() {
+    for (input, answer) in cases::<Value, Value>("outage") {
+        Log::start();
+        let peer = Peer::new(&input).await;
+        let gateway = recorder();
+        let channel = peer.channel(&input, gateway.clone());
+        channel.connect(false).await.unwrap();
+        let asked = async |key: &str| {
+            let count = input[key].as_u64().unwrap();
+            timeout(Duration::from_secs(15), async {
+                while (peer.state.lock().unwrap().polls as u64) < count {
+                    sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+        };
+        asked("until").await;
+        timeout(Duration::from_secs(3), async {
+            while gateway.events.lock().unwrap().is_empty() {
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let sent = channel.send(&Recipient::chat("7"), "Answer").await;
+        asked("end").await;
+        channel.disconnect().await;
+        let mut calls = peer.take();
+        for call in &mut calls {
+            if call[0] != "getUpdates" {
+                *call = call[0].take();
+            }
+        }
+        assert_eq!(json!(calls), answer["calls"], "{input}");
+        let received: Vec<_> = gateway
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|e| e.text.clone())
+            .collect();
+        assert_eq!(json!(received), answer["received"], "{input}");
+        assert_eq!(json!([sent.is_ok(), null]), answer["sent"], "{input}");
+        let mut log = lines();
+        log.retain(|line| !line.contains("Flushing"));
+        log.sort_by_key(|line| line.contains(" telegram.ext"));
+        assert_eq!(json!(log), answer["log"], "{input}");
         peer.close().await;
     }
 }

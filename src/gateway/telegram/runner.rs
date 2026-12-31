@@ -492,9 +492,6 @@ impl Bot {
         if gateway.bot_end.initialized() || gateway.drain.is_cancelled() {
             return None;
         }
-        if self.slot().queued.is_some() {
-            info!(target: "gateway.run", "Starting reconnection watcher for 1 failed platform(s): {NAME}");
-        }
         let (bot, gateway) = (Arc::clone(self), Arc::clone(gateway));
         self.tasks.spawn(async move { bot.watch(&gateway).await });
         Some(platforms)
@@ -562,6 +559,13 @@ impl Bot {
             bot.desk.finish_restore();
             let _ = queue::recover_telegram_native_sessions(&gw, &bot).await;
         });
+    }
+
+    /// Says at the end of the start that the bot connects later.
+    pub(in crate::gateway) fn tell_of_retry(&self) {
+        if self.slot().queued.is_some() {
+            info!(target: "gateway.run", "Starting reconnection watcher for 1 failed platform(s): {NAME}");
+        }
     }
 
     async fn start_failed(&self, gateway: &Gateway, adapter: Adapter, mut failure: Failure) {
@@ -881,12 +885,7 @@ impl Bot {
         }
         let pause = LONGEST_RETRY.min(FIRST_RETRY * 2_u32.pow((attempt - 1).min(8)));
         let seconds = pause.as_secs();
-        if failure.is_unexpected {
-            warn!(
-                target: "gateway.run",
-                "Reconnect {NAME} error: {}, next retry in {seconds}s", failure.text
-            );
-        } else {
+        if !failure.is_unexpected {
             info!(target: "gateway.run", "Reconnect {NAME} failed, next retry in {seconds}s");
         }
         if let Some(queued) = &mut self.slot().queued {
@@ -894,6 +893,12 @@ impl Bot {
             queued.next_retry = Instant::now() + pause;
         }
         self.disconnect(&adapter, "defensive").await;
+        if failure.is_unexpected {
+            warn!(
+                target: "gateway.run",
+                "Reconnect {NAME} error: {}, next retry in {seconds}s", failure.text
+            );
+        }
         if let Some(queued) = &mut self.slot().queued {
             // It has the messages that nobody took yet.
             queued.predecessor = adapter;

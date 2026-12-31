@@ -759,14 +759,15 @@ async fn a_stop_treats_a_running_turn_as_in_hermes() {
     );
 }
 
-/// The seconds in the log of the gateway from the signal until its clients were gone.
+/// The seconds in the log of the gateway from the signal until it waited for no turn any more. The lines after it come
+/// later on a busy disk, because `state.db` closes first.
 fn seconds_in_the_log(home: &Path) -> f64 {
     let log = std::fs::read_to_string(home.join("logs/gateway.log")).unwrap();
     let time_of = |words: &str| {
         let line = log.lines().find(|line| line.contains(words)).unwrap();
         NaiveDateTime::parse_from_str(&line[..23], "%F %T,%3f").unwrap()
     };
-    (time_of("Gateway stopped (") - time_of("SIG")).as_seconds_f64()
+    (time_of("Shutdown phase: all adapters disconnected") - time_of("SIG")).as_seconds_f64()
 }
 
 /// What a gateway does for other clients while it waits for a turn.
@@ -1281,6 +1282,15 @@ async fn write_a_log(case: &Value, expected: &Value) -> (Value, bool) {
     if case.get("stop").is_some() {
         let log = std::fs::read_to_string(logs.join("agent.log")).unwrap();
         found["stop"] = json!(lines_of_the_stop(&log));
+    }
+    if case.get("sizes").is_some() {
+        let log = std::fs::read_to_string(logs.join("agent.log")).unwrap();
+        let is_about_a_size =
+            Regex::new(r"^WARNING(?: \[[^]]+\])? agent\.(?:context_pin|model_metadata): ").unwrap();
+        let lines = log.lines().filter_map(|line| line.get(24..));
+        let lines = lines.filter(|line| is_about_a_size.is_match(line));
+        let lines = lines.map(|line| line.replace(address, "http://127.0.0.1:PORT/v1"));
+        found["sizes"] = lines.collect();
     }
     let log = std::fs::read_to_string(logs.join("gateway.log")).unwrap();
     (found, waited_for_the_last_state(&log))

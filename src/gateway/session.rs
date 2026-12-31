@@ -65,6 +65,7 @@ use super::{
         Added, GATEWAY_RESTARTS, GATEWAY_STOPS, Joins, Kept, Life, Places, Stop, Turn, TurnEnd,
     },
     usage::{self, ChatUsage, TokenUsage},
+    windows::tell_of_window,
     wire::{
         self, CallBegins, Event, EventParams, EventSource, ExecutionHandle, Line, Now, OfWholeTurn,
         Outcome, PendingMessage, Printed, QueueInfo, Receipt, ReceiptWithResult, SavedTurn,
@@ -254,6 +255,14 @@ struct State {
     activity: Activity,
     /// The last client closed the chat, and it did not end yet.
     close: Option<Arc<Close>>,
+}
+
+/// What the running turn did, as in `get_activity_summary` in `run_agent.py`.
+pub(super) struct Work {
+    pub(super) last: String,
+    pub(super) calls: i64,
+    /// The most requests of the turn.
+    pub(super) most: i64,
 }
 
 /// What the model server refused in the requests of the chat.
@@ -603,6 +612,18 @@ impl Session {
         let state = self.state();
         let running = state.running.as_ref()?;
         Some((running.began.elapsed(), running.heard.elapsed()))
+    }
+
+    pub(super) fn work_so_far(&self) -> Option<Work> {
+        let state = self.state();
+        let (calls, most) = state.running.as_ref()?.turn.use_of_limit();
+        let last = state.activity.last.clone();
+        Some(Work { last, calls, most })
+    }
+
+    /// Whether a turn ran since the chat is open here.
+    pub(super) fn has_run(&self) -> bool {
+        self.state().usage.context().is_some()
     }
 
     pub(super) fn model(&self) -> Option<&str> {
@@ -1520,6 +1541,7 @@ impl Session {
         };
         let id = part.id.clone();
         let gateway = Arc::clone(&self.about.gateway);
+        tell_of_window(&route.model, &route.base_url, route.window);
         let (model, provider) = (route.model.clone(), route.provider.clone());
         let (context_length, agent_of_task) = (route.window.tokens, Arc::clone(agent));
         let chat_app = self.chat_app();
@@ -1877,6 +1899,7 @@ impl Session {
         }
         drop(state);
         self.does(|| format!("starting API call #{iteration}"));
+        self.does(|| "waiting for provider response (streaming)".to_owned());
         self.show_notices();
         Some(Question {
             system,

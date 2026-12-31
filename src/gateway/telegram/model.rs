@@ -3,7 +3,10 @@
 //! The rules and the texts are from `hermes_cli/model_switch_args.py` and `gateway/slash_commands_model.py` of Hermes
 //! Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
-use std::{sync::PoisonError, time::Duration};
+use std::{
+    sync::{PoisonError, atomic::Ordering::Relaxed},
+    time::Duration,
+};
 
 use ferrmes_prompt::{WindowSource, format_commas, settings_file::Leaf};
 use ferrmes_storage::ChosenServer;
@@ -267,6 +270,7 @@ impl Order<'_> {
             .once
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = request.is_once.then_some(wanted);
+        self.talk.has_new_model.store(true, Relaxed);
         if request.is_once {
             // As in `keep_model`: the note about the model must reach the next turn.
             let change = |entry: &mut Map<String, Value>| {
@@ -390,13 +394,12 @@ impl Order<'_> {
         if room.model.is_some() {
             return (room.model, room.provider);
         }
-        let usual = chats::route_for(self.gateway, &Wanted::default()).await;
-        let provider = self.now.choices.settings["model"]["provider"].as_str();
-        let provider = provider.filter(|name| !name.is_empty() && name.to_lowercase() != "auto");
-        (
-            usual.ok().map(|route| route.model),
-            provider.map(str::to_owned),
-        )
+        let config = self.gateway.read_settings().await;
+        let (model, provider) = config
+            .map(|config| config.usual_model())
+            .unwrap_or_default();
+        let provider = provider.filter(|name| name.to_lowercase() != "auto");
+        (model, provider)
     }
 
     async fn reset_model(&self, entry: &Value) -> Result<String, CommandError> {
@@ -411,6 +414,7 @@ impl Order<'_> {
             ));
         };
         self.keep_model(None).await?;
+        self.talk.has_new_model.store(true, Relaxed);
         let server = provider.map(|provider| (provider, None));
         self.note_model(model.as_deref().unwrap_or_default(), server)
             .await?;

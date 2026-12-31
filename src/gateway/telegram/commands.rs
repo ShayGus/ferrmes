@@ -6,7 +6,7 @@
 
 use std::{
     env,
-    sync::{Arc, PoisonError},
+    sync::{Arc, PoisonError, atomic::Ordering::Relaxed},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -66,6 +66,23 @@ pub(super) enum Reply {
     Nothing,
     /// The conversation goes on with this message.
     Turn(Box<MessageEvent>),
+}
+
+/// What `/status` says about the model.
+struct Shown {
+    model: Option<String>,
+    provider: Option<String>,
+    window: Option<Window>,
+}
+
+impl Shown {
+    fn of_agent(route: &Route) -> Self {
+        Self {
+            model: Some(route.model.clone()),
+            provider: Some(route.provider.clone()),
+            window: Some(route.window),
+        }
+    }
 }
 
 impl From<String> for Reply {
@@ -414,23 +431,23 @@ impl Order<'_> {
         let id = saved_id(&entry)?;
         let running = self.talk.session();
         let is_running = running.is_some();
-        let route = match &running {
-            // The turn that runs can have a model only for itself.
-            Some(session) => session.server().clone().ok(),
-            None => self.current_route(&entry).await.ok(),
-        };
         let wait = running.as_ref().and_then(|session| session.network_wait());
         let session = running.or_else(|| self.gateway.any_session(&id.to_string().into()));
         let (of_read, storage) = (id.clone(), &self.gateway.storage);
         let read =
             storage.read(move |reader| Ok((reader.title(&of_read)?, reader.session(&of_read)?)));
         let (title, saved) = read.await?;
-        let usage = session.map(|session| usage_of(&session)).transpose()?;
+        let usage = session.as_deref().map(usage_of).transpose()?;
         let usage = usage.unwrap_or_default();
         let number = |value: &Value| value.as_u64().unwrap_or_default();
         let of_chat = number(&usage["last_prompt_tokens"]);
-        // Hermes knows the window of each model that it has in memory. For a chat without a turn there is none.
-        let has_agent = is_running || of_chat > 0;
+        // Hermes has an agent in memory from the first turn until the next model.
+        let has_agent = is_running || of_chat > 0 && !self.talk.has_new_model.load(Relaxed);
+        let of_agent = || Some(Shown::of_agent(session.as_ref()?.server().as_ref().ok()?));
+        let shown = match of_agent().filter(|_| has_agent) {
+            Some(shown) => shown,
+            None => self.next_model(&entry, &id).await?,
+        };
         let used = if of_chat > 0 {
             of_chat
         } else {
@@ -449,21 +466,15 @@ impl Order<'_> {
             "**Last Activity:** {}",
             minute_of(&entry["updated_at"])
         ));
-        if let Some(route) = &route {
-            let chosen = self.own_wanted(&entry).filter(|_| !has_agent);
-            let chosen = chosen.and_then(|wanted| wanted.provider);
-            let provider = chosen.as_ref().unwrap_or(&route.provider);
-            lines.push(format!("**Model:** `{}` ({provider})", route.model));
+        if let Some(model) = &shown.model {
+            let provider = shown.provider.as_ref();
+            let provider = provider.map_or_default(|provider| format!(" ({provider})"));
+            lines.push(format!("**Model:** `{model}`{provider}"));
         }
-        let window = route.map(|route| {
-            if has_agent {
-                route.window
-            } else {
-                route.shown_window
-            }
-        });
         // Hermes tells no guess about a model that has no turn yet.
-        let window = window.filter(|window| has_agent || window.source != WindowSource::Fallback);
+        let window = shown
+            .window
+            .filter(|window| has_agent || window.source != WindowSource::Fallback);
         if let Some(window) = window {
             let source = if has_agent { window.source.mark() } else { "" };
             lines.push(format!(
@@ -495,6 +506,46 @@ impl Order<'_> {
         let platforms = self.gateway.platforms().join(", ");
         lines.push(format!("**Connected Platforms:** {platforms}"));
         Ok(lines.join("\n"))
+    }
+
+    /// The model for `/status` when no agent is in memory (`_status_model_route`): the choice of a person, or the one that
+    /// the next turn gets. If the settings lead to no server, it is the last one of the chat or what they name.
+    async fn next_model(&self, entry: &Value, id: &SavedId) -> Result<Shown, CommandError> {
+        let config = self.gateway.read_settings().await;
+        let config = config.map_err(|problem| CommandError::Text(problem.to_string()))?;
+        let own = self.own_wanted(entry);
+        if let Some(Wanted {
+            model: Some(model),
+            provider: Some(provider),
+            base_url,
+        }) = own
+        {
+            let window = match base_url {
+                Some(base_url) => Some(config.window_at(&model, &base_url)),
+                None => config.shown_window(Some(&model)).map(|(_, window)| window),
+            };
+            return Ok(Shown {
+                model: Some(model),
+                provider: Some(provider),
+                window,
+            });
+        }
+        let (model, provider) = match self.current_route(entry).await {
+            Ok(route) => (Some(route.model), Some(route.provider)),
+            Err(_) => {
+                let id = id.clone();
+                let storage = &self.gateway.storage;
+                let last = storage.read(move |reader| reader.last_server(&id)).await?;
+                let usual = config.usual_model();
+                (last.0.or(usual.0), last.1.or(usual.1))
+            }
+        };
+        let window = config.shown_window(model.as_deref());
+        Ok(Shown {
+            window: window.map(|(_, window)| window).filter(|_| model.is_some()),
+            model,
+            provider,
+        })
     }
 
     /// The model server that the next turn uses.

@@ -33,6 +33,7 @@ const ORPHAN_REASONS: [&str; 2] = ["ws_orphan_reap", "startup_orphan_reap"];
 #[derive(Default)]
 pub(super) struct Activity {
     stamped: Option<Instant>,
+    pub(super) last: String,
     task: Option<JoinHandle<()>>,
 }
 
@@ -136,13 +137,15 @@ impl Session {
     /// Hermes: `_touch_activity` in `agent/activity_tracking.py`.
     pub(in crate::gateway) fn does(&self, what: impl FnOnce() -> String) {
         let mut state = self.state();
+        let what = what();
+        state.activity.last.clone_from(&what);
         let now = Instant::now();
         let is_too_soon = |last: Instant| now.duration_since(last) < BETWEEN_STAMPS;
         if state.activity.stamped.is_some_and(is_too_soon) {
             return;
         }
         state.activity.stamped = Some(now);
-        let (part, at, what) = (state.part.id.clone(), Timestamp::now(), what());
+        let (part, at) = (state.part.id.clone(), Timestamp::now());
         let storage = Arc::clone(&self.storage);
         state.activity.task = Some(tokio::spawn(async move {
             let stamp = move |store: &mut Store| store.stamp_activity(&part, at, &what);

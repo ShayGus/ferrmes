@@ -31,6 +31,8 @@ pub(super) struct Outage {
 pub(super) struct Recovery {
     conflicts: u32,
     network: u32,
+    /// The last outage of the network. An answer of Telegram before the restart resets only the count.
+    attempt: u32,
     last_progress: Option<Instant>,
     quiet: Duration,
     generation: u64,
@@ -77,22 +79,22 @@ impl Recovery {
 
     /// Decides whether polling can come back in this connection.
     pub fn begin(failure: Failure) -> Result<Outage, ConnectError> {
-        let (is_conflict, error) = match failure {
+        let is_conflict = failure.is_conflict();
+        let error = match failure {
             Failure::Poll(error) => {
-                let is_conflict = error.kind == Kind::Conflict;
                 if !is_conflict {
                     warn!(target: LOG, "[Telegram] Telegram network error, scheduling reconnect: {error}");
                 }
-                (is_conflict, error)
+                error
             }
             Failure::Probe(check, error) => {
                 degraded(check, &error);
-                (false, error)
+                error
             }
             Failure::Wedged => {
                 warn!(target: LOG, "[Telegram] getUpdates consumer appears wedged (queue not draining); triggering polling restart");
                 let text = "getUpdates consumer wedged: pending updates not draining";
-                (false, Error::new(Kind::Uncertain, text))
+                Error::new(Kind::Uncertain, text)
             }
             Failure::Stall(check, reason) => {
                 warn!(target: LOG, "[Telegram] Telegram polling stall confirmed ({check}); handing off to the supervisor for an adapter rebuild. Error: {reason}");
@@ -108,10 +110,9 @@ impl Recovery {
 
     /// Counts the outage and gives the time before the restart.
     pub fn delay(&mut self, outage: &Outage) -> Result<Duration, ConnectError> {
-        // Backoff and restart downtime earn no conflict-free progress.
-        self.last_progress = None;
         let error = &outage.error;
         if outage.is_conflict {
+            self.last_progress = None;
             self.quiet = Duration::ZERO;
             self.conflicts += 1;
             if self.conflicts > MOST_CONFLICTS {
@@ -126,6 +127,7 @@ impl Recovery {
             error!(target: LOG, "[Telegram] {NETWORK} Last error: {error}");
             return Err(fatal("telegram_network_error", NETWORK, true));
         }
+        self.attempt = self.network;
         let pause = (5 << (self.network - 1)).min(60);
         warn!(target: LOG, "[Telegram] Telegram network error (attempt {}/{MOST_LOSSES}), reconnecting in {pause}s. Error: {error}", self.network);
         Ok(Duration::from_secs(pause))
@@ -135,7 +137,7 @@ impl Recovery {
         if outage.is_conflict {
             info!(target: LOG, "[Telegram] Telegram polling restarted after conflict retry {}/{MOST_CONFLICTS}; health pending getUpdates progress", self.conflicts);
         } else {
-            info!(target: LOG, "[Telegram] Telegram polling restarted after network error (attempt {}); health pending getUpdates progress", self.network);
+            info!(target: LOG, "[Telegram] Telegram polling restarted after network error (attempt {}); health pending getUpdates progress", self.attempt);
         }
     }
 
@@ -193,39 +195,62 @@ fn conflicts_end(error: &Error) -> ConnectError {
 /// python-telegram-bot (`network_retry_loop`) deals with the rest: it says nothing about a timeout or a flood, and it
 /// stops for good after a refused token, which only the checks of the connection find out.
 ///
-/// `is_strict` is the start of a connection, which every failure that Hermes hears of ends.
+/// `pause` has the seconds before the next request. It outlives a failure, because Hermes lets the library go on.
 pub(super) async fn fetch<F>(
     mut ask: impl FnMut() -> F,
-    is_strict: bool,
+    phase: Phase,
+    pause: &mut f64,
 ) -> Result<Vec<Value>, Error>
 where
     F: Future<Output = Result<Vec<Value>, Error>>,
 {
-    let mut pause = 0.0_f64;
     loop {
+        if *pause > 0.0 {
+            sleep(Duration::from_secs_f64(*pause)).await;
+        }
         let error = match ask().await {
-            Ok(updates) => return Ok(updates),
+            Ok(updates) => {
+                *pause = 0.0;
+                return Ok(updates);
+            }
             Err(error) => error,
         };
         if let Kind::Flood(wait) = error.kind {
-            pause = wait.as_secs_f64() + 0.5;
-        } else if error.is_timeout() {
-            pause = 0.0;
-        } else if error.kind == Kind::InvalidToken {
+            *pause = wait.as_secs_f64() + 0.5;
+            continue;
+        }
+        if error.is_timeout() {
+            *pause = 0.0;
+            continue;
+        }
+        if error.kind == Kind::InvalidToken {
             error!(target: "telegram.ext", "Network Retry Loop (Polling Updates): Invalid token. Aborting retry loop.");
             return std::future::pending().await;
-        } else if is_strict || error.kind == Kind::Conflict || error.is_network() {
-            return Err(error);
-        } else {
-            error!(target: LOG, "[Telegram] Telegram polling error: {error}");
-            pause = if pause == 0.0 {
-                1.0
-            } else {
-                (pause * 1.5).min(30.0)
-            };
         }
-        sleep(Duration::from_secs_f64(pause)).await;
+        *pause = if *pause == 0.0 {
+            1.0
+        } else {
+            (*pause * 1.5).min(30.0)
+        };
+        match phase {
+            Phase::Outage => (),
+            Phase::Start => return Err(error),
+            Phase::Steady if error.kind == Kind::Conflict || error.is_network() => {
+                return Err(error);
+            }
+            Phase::Steady => error!(target: LOG, "[Telegram] Telegram polling error: {error}"),
+        }
     }
+}
+
+/// Who hears of a failed request for messages.
+#[derive(Clone, Copy)]
+pub(super) enum Phase {
+    /// The start of a connection, which every failure ends.
+    Start,
+    Steady,
+    /// A restart of polling is due, so nobody does.
+    Outage,
 }
 
 #[cfg(test)]
@@ -312,6 +337,7 @@ mod tests {
             Log::start();
             let count = failures.len();
             let mut failures = failures.into_iter();
+            let mut pause = 0.0;
             let mut asked = Vec::new();
             let ask = || {
                 asked.push(Instant::now());
@@ -333,7 +359,11 @@ mod tests {
                     })
                 }
             };
-            let end = tokio::time::timeout(Duration::from_secs(3600), fetch(ask, false)).await;
+            let end = tokio::time::timeout(
+                Duration::from_secs(3600),
+                fetch(ask, Phase::Steady, &mut pause),
+            )
+            .await;
             let recovery = match end {
                 Ok(Err(error)) => {
                     let outage = Recovery::begin(Failure::Poll(error)).unwrap();
@@ -352,7 +382,7 @@ mod tests {
             let mut pauses: Vec<f64> = pauses.filter(|pause| *pause > 0.0).collect();
             if recovery != json!([]) {
                 // Hermes hands the failure over while the library still waits.
-                pauses.push(1.0);
+                pauses.push(pause);
             }
             let has_ended = recovery == json!([]) && asked.len() == count;
             let waits = expected["pauses"].as_array().unwrap();

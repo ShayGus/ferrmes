@@ -42,6 +42,21 @@ pub(super) struct Secret {
     pub(super) is_from_a_command: bool,
 }
 
+impl Secret {
+    /// Whether the settings of the server say where its key is.
+    pub(super) fn is_declared(&self) -> bool {
+        self.text.is_some() || self.variable.is_some() || self.is_from_a_command
+    }
+
+    /// The key that Hermes keeps in its store of keys. A word that cannot be a key counts only if the settings have no
+    /// other place for one.
+    pub(super) fn stored(&self) -> Option<&str> {
+        let is_alone = self.variable.is_none() && !self.is_from_a_command;
+        let text = self.text.as_deref();
+        text.filter(|key| is_alone || super::config::is_key(key))
+    }
+}
+
 impl std::fmt::Debug for Secret {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Secret(..)")
@@ -89,7 +104,7 @@ impl Server {
                 variable: text(&["key_env", "api_key_env"]),
                 is_from_a_command: first(&["key_cmd"]).is_some(),
             },
-            api_mode: first(&["api_mode", "transport"]).and_then(api_mode),
+            api_mode: first(&["api_mode", "transport"]).and_then(api_mode_of),
             headers: headers(entry),
             body: body(entry),
             context_length: size(entry),
@@ -142,7 +157,7 @@ impl Server {
             api_mode: ["api_mode", "transport"]
                 .iter()
                 .find_map(|name| filled(get(name)))
-                .and_then(api_mode),
+                .and_then(api_mode_of),
             headers: headers(entry),
             body: body(entry),
             context_length: get("context_length")
@@ -255,31 +270,81 @@ pub(super) fn of_key(file: &Yaml, wanted: &str) -> Option<Server> {
     Server::as_written(key, entry)
 }
 
+/// Whether `name` is the key of an entry in `providers:` that has no address.
+pub(super) fn has_no_address(file: &Yaml, name: &str) -> bool {
+    let mut entries = entries(file).iter();
+    let entry = entries.find(|(key, _)| matches!(key, Yaml::Text(key) if key == name));
+    entry.is_some_and(|(key, entry)| Server::as_written(key, entry).is_none())
+}
+
 /// The servers whose settings name the model, each with the name that `/model` gives it and the model as it is written
-/// (`_configured_provider_matches`).
+/// (`_configured_provider_matches`). An entry of `providers:` counts also without an address.
 pub(super) fn with_model(file: &Yaml, all: &[Server], model: &str) -> Vec<(String, String)> {
-    let rows: Vec<_> = entries(file)
-        .iter()
-        .filter(|(key, _)| matches!(key, Yaml::Text(_)))
-        .filter_map(|(key, entry)| Some((key.to_text(), Server::checked(Some(key), entry)?)))
-        .collect();
     let mut found: Vec<(String, String)> = Vec::new();
-    let mut add = |name: String, server: &Server| {
+    let mut add = |name: String, model: Option<&str>| {
         let is_new = found.iter().all(|(known, _)| *known != name);
-        if let Some(model) = server.declared(model).filter(|_| is_new) {
+        if let Some(model) = model.filter(|_| is_new) {
             found.push((name, model.to_owned()));
         }
     };
-    for (key, server) in &rows {
-        add(key.clone(), server);
+    let mut rows = Vec::new();
+    for (key, entry) in entries(file) {
+        let (Yaml::Text(key_text), Yaml::Map(_)) = (key, entry) else {
+            continue;
+        };
+        add(
+            key_text.clone(),
+            declared_as_written(entry, model).as_deref(),
+        );
+        if let Some(row) = Server::checked(Some(key), entry) {
+            rows.push((key_text, row));
+        }
     }
     for server in all {
         let same = rows.iter().find(|(_, row)| row.is_same(server));
-        let name = same.map_or_else(|| format!("custom:{}", server.name), |(key, _)| key.clone());
-        add(name, server);
+        let name = same.map_or_else(
+            || format!("custom:{}", server.name),
+            |(key, _)| (*key).clone(),
+        );
+        add(name, server.declared(model));
     }
     found.sort();
     found
+}
+
+/// The model in `models`, `model` or `default_model` of an entry, as the entry writes it.
+fn declared_as_written(entry: &Yaml, model: &str) -> Option<String> {
+    let of_list = models(entry.get("models"))
+        .into_iter()
+        .map(|(name, _)| name);
+    let usual = ["model", "default_model"].map(|name| match entry.get(name) {
+        Some(Yaml::Text(name)) => name.trim().to_owned(),
+        _ => String::new(),
+    });
+    let wanted = model.trim().to_lowercase();
+    of_list
+        .chain(usual)
+        .find(|name| !name.is_empty() && name.to_lowercase() == wanted)
+}
+
+/// The model of the server `provider` that a person wrote as `<server>/<model>` (`_resolve_named_custom_model_id`).
+pub(super) fn listed(all: &[Server], provider: &str, model: &str) -> Option<String> {
+    let (server_name, wanted) = model.split_once('/')?;
+    let (server_name, wanted) = (server_name.trim().to_lowercase(), wanted.trim());
+    if server_name.is_empty() || wanted.is_empty() {
+        return None;
+    }
+    let is_meant = |server: &&Server| {
+        server.is_named(provider) && server.is_named(&format!("custom:{server_name}"))
+    };
+    let models = all
+        .iter()
+        .filter(is_meant)
+        .flat_map(|server| &server.models);
+    let mut names = models.map(|(name, _)| name);
+    names
+        .find(|name| name.to_lowercase() == wanted.to_lowercase())
+        .cloned()
 }
 
 impl Server {
@@ -383,11 +448,15 @@ fn above_zero(size: &Yaml) -> Option<i64> {
     size.to_integer().filter(|size| *size > 0)
 }
 
+fn api_mode_of(setting: &Yaml) -> Option<String> {
+    match setting {
+        Yaml::Text(name) => api_mode(name),
+        _ => None,
+    }
+}
+
 /// `_parse_api_mode`: the name that Hermes uses for a way to talk to a server. A name that nobody knows is none.
-fn api_mode(name: &Yaml) -> Option<String> {
-    let Yaml::Text(name) = name else {
-        return None;
-    };
+pub(super) fn api_mode(name: &str) -> Option<String> {
     let name = name.trim().to_lowercase();
     let name = match &*name {
         "openai" | "openai_chat" | "openai-chat" | "chat-completions" | "chatcompletions" => {

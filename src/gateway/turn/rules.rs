@@ -93,7 +93,7 @@ impl Turn {
         (self.asked_at.is_none() && calls >= limit).then_some((calls, limit))
     }
 
-    pub(super) fn use_of_limit(&self) -> (i64, i64) {
+    pub(in crate::gateway) fn use_of_limit(&self) -> (i64, i64) {
         let calls = i64::try_from(self.calls).unwrap_or(i64::MAX);
         (calls, self.rules.limit)
     }

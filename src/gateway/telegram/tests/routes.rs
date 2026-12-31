@@ -30,7 +30,19 @@ fn compare(part: &str, answer: impl Fn(&Value) -> Value) {
 const NO_MODEL: &str = "no model is set. Set `model.default` in config.yaml";
 
 /// Where ferrmes says something else. It cannot use each server of Hermes yet, and it sends no request without a model.
-const OTHERS: [(&str, &str); 5] = [
+const OTHERS: [(&str, &str); 8] = [
+    (
+        "the way of OpenAI beside a server with a key",
+        "ferrmes cannot use `api_mode: codex_responses` yet. It can use only `chat_completions`",
+    ),
+    (
+        "a command gives the key",
+        "ferrmes cannot use `key_cmd` of the provider `box` yet. It can use only `api_key` and `key_env`",
+    ),
+    (
+        "no address but the one of the variable",
+        "ferrmes cannot use the provider `auto` yet. It can use only `provider: custom` with a `base_url`, or a server of your own from `providers:` in config.yaml",
+    ),
     (
         "a server with another protocol",
         "ferrmes cannot use `api_mode: anthropic_messages` yet. It can use only `chat_completions`",
@@ -86,6 +98,22 @@ fn server(route: &Route) -> Value {
     })
 }
 
+/// The names of headers are the same in all letters, so the answer gets the letters of Hermes.
+fn with_names_of(expected: &Value, mut answer: Value) -> Value {
+    if let Some(headers) = expected["headers"].as_object() {
+        let ours = answer["headers"].take();
+        let same = headers.iter().map(|(name, _)| {
+            let value = ours[name.to_lowercase()].clone();
+            (name.clone(), value)
+        });
+        let count = ours.as_object().map(serde_json::Map::len);
+        if count == Some(headers.len()) {
+            answer["headers"] = same.collect();
+        }
+    }
+    answer
+}
+
 #[test]
 fn a_chat_with_a_server_of_its_own_goes_where_hermes_sends_it() {
     let chat: SessionSource = source(&json!({"chat_id": "-1001", "chat_type": "group"}));
@@ -105,16 +133,28 @@ fn a_chat_with_a_server_of_its_own_goes_where_hermes_sends_it() {
         }
         let mut answer = answer;
         answer["logs"] = logs.into();
-        // The names of headers are the same in all letters.
-        if let Some(headers) = case["expected"]["headers"].as_object() {
-            let ours = answer["headers"].take();
-            let same = headers.iter().map(|(name, _)| {
-                let value = ours[name.to_lowercase()].clone();
-                (name.clone(), value)
-            });
-            let count = ours.as_object().map(serde_json::Map::len);
-            if count == Some(headers.len()) {
-                answer["headers"] = same.collect();
+        with_names_of(&case["expected"], answer)
+    });
+}
+
+/// A choice of `/model` stays at its address after a restart. A key goes only to the host that the settings name for it.
+#[test]
+fn a_saved_choice_goes_after_a_restart_where_hermes_sends_it() {
+    compare("kept", |case| {
+        let saved = &case["saved"];
+        let (provider, address) = (saved["provider"].as_str(), saved["base_url"].as_str());
+        let (answer, _) = with_config(case, |config, _| {
+            match config.route_to(saved["model"].as_str(), provider, address) {
+                Ok(route) => server(&route),
+                Err(error) => json!({"error": error.to_string()}),
+            }
+        });
+        let mut answer = with_names_of(&case["expected"], answer);
+        if let Some(answer) = answer.as_object_mut() {
+            // The chat shows the name of the choice, and only a new chat tells about its server.
+            answer.remove("about");
+            if let Some(shown) = answer.get_mut("provider") {
+                *shown = saved["provider"].clone();
             }
         }
         answer
