@@ -184,7 +184,13 @@ impl Order<'_> {
             .once
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = once;
-        if !request.is_once {
+        if request.is_once {
+            // As in `keep_model`: the note about the model must reach the next turn.
+            let change = |entry: &mut Map<String, Value>| {
+                entry.insert("was_auto_reset".to_owned(), false.into());
+            };
+            chats::change_entry(self.gateway, self.place, change).await?;
+        } else {
             // A chat with settings of its own does not follow the model of all.
             let is_kept = !is_saved || self.room().is_known;
             self.keep_model(is_kept.then(|| {
@@ -281,6 +287,8 @@ impl Order<'_> {
             let model = model.clone();
             move |entry: &mut Map<String, Value>| {
                 entry.insert("model_override".to_owned(), model.unwrap_or_default());
+                // The person set the new chat up, so the next turn does not say that it is new.
+                entry.insert("was_auto_reset".to_owned(), false.into());
             }
         };
         let is_kept = chats::change_entry(self.gateway, self.place, change).await?;

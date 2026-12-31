@@ -7,6 +7,7 @@ mod choices;
 mod connection;
 mod groups;
 mod replies;
+mod restarts;
 mod safety;
 mod topics;
 

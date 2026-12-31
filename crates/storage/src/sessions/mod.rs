@@ -9,6 +9,7 @@ pub(crate) mod orphans;
 mod permissions;
 mod profile;
 mod read;
+mod route_recovery;
 pub(crate) mod routing;
 pub(crate) mod titles;
 pub(crate) mod topics;

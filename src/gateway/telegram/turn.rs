@@ -32,6 +32,7 @@ use super::{
     approvals::Asker,
     bot_loops,
     chats::{self, Chat, ChatError, Place},
+    commands::about_route,
     delivery::{Delivered, Delivery, recipient},
     display::{self, Display, Switch, ToolMode},
     live::Moment,
@@ -64,6 +65,8 @@ const RUN: &str = "gateway.run";
 const BASE: &str = "gateway.platforms.base";
 /// The next model reads the note about the model of one turn in the history, so it gets this one too.
 const END_OF_ONCE: &str = "[Note: the one-turn model override has ended. The temporary model no longer applies; use the current model and provider in your instructions.]";
+const AFTER_STOP: &str = "[System note: The user's previous session was stopped and suspended. This is a fresh conversation with no prior context.]";
+const STOPPED_BEFORE: &str = "◐ Session reset after being stopped. Conversation history cleared.\nUse /resume to browse and restore a previous session.\n";
 const TURN_ERROR: &str = "Sorry, I encountered an error.";
 /// The channel says this in a group where the bot overhears (`_TELEGRAM_OBSERVED_CONTEXT_PROMPT_MARKER`).
 pub(super) const OVERHEARD: &str = "observed Telegram group context";
@@ -357,6 +360,9 @@ impl OneTurn<'_> {
             return Ok((ProcessingOutcome::Cancelled, None));
         }
         self.complete_chat_app(&look.now, &chat.session);
+        if chat.entry["was_auto_reset"] == true {
+            self.start_after_stop(&look).await;
+        }
         if chat.is_empty {
             self.offer_a_home(&look).await;
         }
@@ -451,6 +457,34 @@ impl OneTurn<'_> {
         }
         let text = "📬 No home channel is set for Telegram. A home channel is where ferrmes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.";
         self.say(self.channel, text).await;
+    }
+
+    /// Tells the model and the person that a new chat replaced the one that the person stopped.
+    async fn start_after_stop(&self, look: &Look) {
+        let all = self.all;
+        let (gateway, place) = (&all.gateway, &all.place);
+        gateway.agent.approvals().clear_session(&place.route);
+        let told = chats::change_entry(gateway, place, |entry| {
+            entry.insert("was_auto_reset".to_owned(), false.into());
+            entry.insert("auto_reset_reason".to_owned(), Value::Null);
+        });
+        if let Err(problem) = told.await {
+            warn!(target: "gateway.session", "Session store save failed: {}", problem.log_message());
+        }
+        let talk = &all.talk;
+        let note = Some(AFTER_STOP.to_owned());
+        *talk.note.lock().unwrap_or_else(PoisonError::into_inner) = note;
+        let files = talk.known_files.lock();
+        files.unwrap_or_else(PoisonError::into_inner).clear();
+        if self.is_for_bot() {
+            return;
+        }
+        let room = Room::of(&look.now.choices.settings, &self.event.source);
+        let (model, provider) = (room.model.as_deref(), room.provider.as_deref());
+        let route = chats::route_for(gateway, model, provider).await;
+        let about = route.map_or_default(|route| format!("\n\n{}", about_route(&route)));
+        self.say(self.channel, &format!("{STOPPED_BEFORE}{about}"))
+            .await;
     }
 
     async fn say(&self, channel: &TelegramChannel, text: &str) {
