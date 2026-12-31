@@ -58,6 +58,10 @@ const CONNECTION_ERRORS: [&str; 13] = [
     r"could\s+not\s+connect",
 ];
 
+#[expect(
+    clippy::expect_used,
+    reason = "the patterns are part of the program, and the tests use them"
+)]
 fn pattern(text: &str) -> Regex {
     Regex::new(&format!("(?i){text}")).expect("the patterns of this file are right")
 }

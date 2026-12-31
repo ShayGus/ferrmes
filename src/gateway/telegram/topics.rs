@@ -15,7 +15,7 @@ use std::{
 use ferrmes_channels::{
     Channel as _, ChatKind, MessageEvent, Platform, SessionSource, TelegramChannel,
 };
-use ferrmes_storage::{Bound, StoreError, Topic, TopicOwner};
+use ferrmes_storage::{Bound, Reader, Store, StoreError, Topic, TopicOwner};
 use ferrmes_types::{Content, Message, SessionId as SavedId};
 use serde_json::Value;
 use tokio::task::spawn_blocking;
@@ -59,10 +59,10 @@ impl Area {
         }
         let chat = source.chat_id.clone();
         let user = source.user_id.clone().unwrap_or_default();
-        let uses = gateway
+        let has_topics = gateway
             .storage
             .read(move |reader| reader.uses_topics(PROFILE, &chat, &user));
-        match uses.await {
+        match has_topics.await {
             Ok(false) => Self::Plain,
             Ok(true) => topic_of(source).map_or(Self::Lobby, Self::Topic),
             Err(problem) => {
@@ -135,8 +135,8 @@ fn has_passed(times: &Mutex<HashMap<String, Instant>>, chat: &str, pause: Durati
 pub(super) async fn prepare(gateway: &Gateway) {
     let storage = &gateway.storage;
     let done = async {
-        if storage.read(|reader| reader.has_old_topics()).await? {
-            storage.write(|store| store.update_topics()).await?;
+        if storage.read(Reader::has_old_topics).await? {
+            storage.write(Store::update_topics).await?;
         }
         Ok::<_, StorageError>(())
     };
@@ -646,10 +646,7 @@ fn title_or_none(title: Option<&str>) -> &str {
         .unwrap_or(texts::UNTITLED)
 }
 
-fn last_answer(
-    reader: &ferrmes_storage::Reader,
-    session: &SavedId,
-) -> Result<Option<String>, StoreError> {
+fn last_answer(reader: &Reader, session: &SavedId) -> Result<Option<String>, StoreError> {
     let messages = reader.active_messages(session)?.unwrap_or_default();
     Ok(messages
         .into_iter()

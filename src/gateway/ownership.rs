@@ -139,6 +139,13 @@ pub(super) struct Ownership {
     has_parked_platform: AtomicBool,
 }
 
+/// Whether a chat app tries to connect again.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Retrying {
+    Since(DateTime<Utc>),
+    No,
+}
+
 /// A change of the connection of a chat app. A field that is `None` keeps its old value.
 #[derive(Debug, Default)]
 pub(super) struct PlatformChange<'a> {
@@ -146,7 +153,7 @@ pub(super) struct PlatformChange<'a> {
     /// The code and the text of a mistake.
     pub(super) error: Option<(Option<&'a str>, Option<&'a str>)>,
     pub(super) needs_attention: Option<bool>,
-    pub(super) retrying_since: Option<Option<DateTime<Utc>>>,
+    pub(super) retrying: Option<Retrying>,
 }
 
 impl Ownership {
@@ -238,8 +245,11 @@ impl Ownership {
         if let Some(needs) = change.needs_attention.or(is_connected.then_some(false)) {
             platform["needs_attention"] = needs.into();
         }
-        if let Some(since) = change.retrying_since.or(is_connected.then_some(None)) {
-            platform["retrying_since"] = json!(since);
+        if let Some(retrying) = change.retrying.or(is_connected.then_some(Retrying::No)) {
+            platform["retrying_since"] = match retrying {
+                Retrying::Since(since) => json!(since),
+                Retrying::No => Value::Null,
+            };
         }
         platform["updated_at"] = json!(Utc::now());
         platform["writer_pid"] = self.process.pid.into();

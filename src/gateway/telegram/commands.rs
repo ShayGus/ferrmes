@@ -22,7 +22,7 @@ use ferrmes_prompt::{
 use ferrmes_storage::{RewindError, Rewound, TitleError, clean_title};
 use ferrmes_types::SessionId as SavedId;
 use serde_json::{Value, json};
-use tokio::task::spawn_blocking;
+use tokio::task::{JoinError, spawn_blocking};
 use tracing::{info, warn};
 
 use super::{
@@ -212,13 +212,12 @@ impl Order<'_> {
             .unwrap_or_else(PoisonError::into_inner)
             .clear();
         let was_there = fresh.is_some();
-        let id = match fresh {
-            Some((_, id)) => id,
-            None => {
-                let id = saved_id(&self.chat().await?.entry)?;
-                topics::follow_new_chat(self.gateway, self.place, source, &id).await;
-                id
-            }
+        let id = if let Some((_, id)) = fresh {
+            id
+        } else {
+            let id = saved_id(&self.chat().await?.entry)?;
+            topics::follow_new_chat(self.gateway, self.place, source, &id).await;
+            id
         };
         let mut head = if matches!(self.area, Area::Topic(_)) {
             texts::NEW_HEADER.to_owned()
@@ -508,7 +507,7 @@ impl Order<'_> {
             };
             session.command_of(name, &args, &answerer)
         });
-        let answer = answer.await.map_err(CommandError::text)?;
+        let answer = answer.await.map_err(CommandError::from)?;
         let answer = answer.unwrap_or(Err(Refusal::Unavailable));
         answer.map_err(|refusal| CommandError::Text(format!("{refusal:?}")))
     }
@@ -635,7 +634,7 @@ impl Order<'_> {
             }
             Ok::<_, String>(())
         });
-        if let Err(problem) = saved.await.map_err(CommandError::text)? {
+        if let Err(problem) = saved.await.map_err(CommandError::from)? {
             return Ok(format!("Failed to save home channel: {problem}"));
         }
         self.bot.live.set_home_channel(HomeChannel {
@@ -689,15 +688,14 @@ impl Order<'_> {
         let mode = if word.is_empty() {
             display.saved_tool_mode().next()
         } else {
-            match ToolMode::ALL.into_iter().find(|mode| mode.name() == word) {
-                Some(mode) => mode,
-                None => {
-                    let modes = ToolMode::ALL.map(ToolMode::name).join("|");
-                    return Ok(format!(
-                        "Usage: `/verbose` cycles tool progress; `/verbose {modes}` sets it."
-                    ));
-                }
-            }
+            let named = ToolMode::ALL.into_iter().find(|mode| mode.name() == word);
+            let Some(mode) = named else {
+                let modes = ToolMode::ALL.map(ToolMode::name).join("|");
+                return Ok(format!(
+                    "Usage: `/verbose` cycles tool progress; `/verbose {modes}` sets it."
+                ));
+            };
+            mode
         };
         let path = vec!["display", "platforms", "telegram", "tool_progress"];
         let saved = self.save(path, mode.name().into()).await;
@@ -791,8 +789,8 @@ impl Order<'_> {
                 None => "🔇 Muted. I'll ignore messages in this chat until you send `/mute` again — slash commands still work.".to_owned(),
             })
         });
-        let done: std::io::Result<String> = done.await.map_err(CommandError::text)?;
-        done.map_err(CommandError::text)
+        let done: std::io::Result<String> = done.await.map_err(CommandError::from)?;
+        done.map_err(CommandError::from)
     }
 
     async fn busy(&self, args: &str) -> Result<String, CommandError> {
@@ -890,15 +888,21 @@ pub(super) enum CommandError {
     History,
 }
 
-impl CommandError {
-    pub(super) fn text(problem: impl ToString) -> Self {
+impl From<JoinError> for CommandError {
+    fn from(problem: JoinError) -> Self {
+        Self::Text(problem.to_string())
+    }
+}
+
+impl From<std::io::Error> for CommandError {
+    fn from(problem: std::io::Error) -> Self {
         Self::Text(problem.to_string())
     }
 }
 
 impl From<ChatError> for CommandError {
     fn from(problem: ChatError) -> Self {
-        Self::text(problem)
+        Self::Text(problem.to_string())
     }
 }
 
@@ -909,7 +913,7 @@ impl From<crate::gateway::storage::StorageError> for CommandError {
 }
 
 async fn blocking(work: impl FnOnce() -> String + Send + 'static) -> Result<String, CommandError> {
-    spawn_blocking(work).await.map_err(CommandError::text)
+    spawn_blocking(work).await.map_err(CommandError::from)
 }
 
 pub(super) fn saved_id(entry: &Value) -> Result<SavedId, CommandError> {
@@ -977,7 +981,7 @@ fn about_route(route: &Route) -> String {
 fn usage_of(session: &Session) -> Result<Value, CommandError> {
     let stats = session.stats();
     let stats = stats.map_err(|refusal| CommandError::Text(format!("{refusal:?}")))?;
-    serde_json::from_str(stats.get()).map_err(CommandError::text)
+    serde_json::from_str(stats.get()).map_err(|problem| CommandError::Text(problem.to_string()))
 }
 
 /// `_usage_agent_stats_lines`.

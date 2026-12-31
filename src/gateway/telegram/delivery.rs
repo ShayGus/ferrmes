@@ -358,8 +358,11 @@ impl Delivery<'_> {
 fn ending(path: &str) -> String {
     Path::new(path)
         .extension()
-        .map(|ending| ending.to_string_lossy().to_lowercase())
-        .unwrap_or_default()
+        .map_or_default(|ending| ending.to_string_lossy().to_lowercase())
+}
+
+fn digit(number: u8) -> char {
+    char::from_digit(number.into(), 16).map_or('0', |digit| digit.to_ascii_uppercase())
 }
 
 /// `file://` and the path, with the signs that an address cannot have as `%XX`.
@@ -369,7 +372,7 @@ fn file_address(path: &str) -> String {
         if byte.is_ascii_alphanumeric() || b"/_.-~".contains(&byte) {
             address.push(char::from(byte));
         } else {
-            address.push_str(&format!("%{byte:02X}"));
+            address.extend(['%', digit(byte >> 4), digit(byte & 15)]);
         }
     }
     address

@@ -68,13 +68,7 @@ impl Notices {
     /// The texts in a language of Hermes, or in English.
     #[must_use]
     pub fn in_language_or_english(code: &str) -> &'static Self {
-        #[expect(
-            clippy::expect_used,
-            reason = "the file is part of the program, and the tests read it"
-        )]
-        Self::in_language(code)
-            .or_else(|| Self::in_language("en"))
-            .expect("notices.json has English")
+        Self::in_language(code).unwrap_or_else(|| &LANGUAGES["en"])
     }
 
     pub(crate) fn media_failed(&self, kind: &str, file_name: Option<&str>) -> String {

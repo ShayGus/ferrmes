@@ -41,6 +41,7 @@ pub(super) enum Command {
     Usage,
 }
 
+#[derive(Clone, Copy)]
 struct Entry {
     command: Command,
     name: &'static str,

@@ -58,10 +58,10 @@ pub(super) fn command(home: &Path, args: &str) -> String {
     let suffix = |reason: &str| format!(" (reason: {reason})");
     let args = args.trim();
     if OFF.contains(&&*args.to_lowercase()) {
-        let was_paused = files(home).iter().fold(false, |lifted, path| {
-            fs::remove_file(path).is_ok() || lifted
-        });
-        return if was_paused {
+        // `filter` before `count` goes over every file. A search that ends at the first one leaves the others.
+        let gone = files(home).into_iter();
+        let gone = gone.filter(|path| fs::remove_file(path).is_ok()).count();
+        return if gone > 0 {
             "▶️ Resumed — new work is accepted again.".to_owned()
         } else {
             "ferrmes wasn't paused.".to_owned()
@@ -180,6 +180,8 @@ mod tests {
         fs::create_dir_all(&home).unwrap();
         fs::write(folder.path().join(FILE), r#"{"reason": "all"}"#).unwrap();
         assert_eq!(Paused::of(&home).unwrap().0.as_deref(), Some("all"));
+        engage(&home, "mine");
+        assert_eq!(Paused::of(&home).unwrap().0.as_deref(), Some("mine"));
         assert_eq!(
             command(&home, "resume"),
             "▶️ Resumed — new work is accepted again."

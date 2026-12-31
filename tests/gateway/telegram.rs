@@ -136,7 +136,7 @@ impl BotApi {
         .await
     }
 
-    /// All texts that the bot sent, without the marks of MarkdownV2 before the signs.
+    /// All texts that the bot sent, without the marks of `MarkdownV2` before the signs.
     fn texts(&self) -> Vec<String> {
         let calls = self.calls("sendMessage").into_iter();
         calls
@@ -287,7 +287,7 @@ async fn without_a_token_no_call_goes_to_telegram() {
     let api = BotApi::start().await;
     let gateway = start_with(&model, &api, "", "").await;
     gateway.wait_for_the_log(LAST_LINE).await;
-    assert!(api.script.lock().unwrap().calls.is_empty());
+    assert_eq!(api.script.lock().unwrap().calls.len(), 0);
 }
 
 /// With a list of people, a stranger gets no turn and no answer.
@@ -304,7 +304,8 @@ async fn a_stranger_gets_no_turn() {
         .await;
     assert_eq!(model.requests().len(), 1);
     let to_stranger = api.calls("sendMessage").into_iter();
-    let to_stranger = to_stranger.filter(|call| call["chat_id"] == STRANGER.to_string());
+    let stranger = json!(STRANGER.to_string());
+    let to_stranger = to_stranger.filter(|call| call["chat_id"] == stranger);
     assert_eq!(to_stranger.count(), 0);
 }
 

@@ -695,12 +695,7 @@ line ', 2), ('old', 'user', '{long}', 1);"
         store.bind_topic(&topic("7"), &owner("new"), None).unwrap();
         assert_eq!(list(&store), [old]);
         let reader = store.reader().unwrap();
-        assert!(
-            reader
-                .unlinked_chats("default", "8", 10)
-                .unwrap()
-                .is_empty()
-        );
+        assert_eq!(reader.unlinked_chats("default", "8", 10).unwrap(), []);
         assert_eq!(reader.unlinked_chats("work", "9", 10).unwrap().len(), 1);
     }
 

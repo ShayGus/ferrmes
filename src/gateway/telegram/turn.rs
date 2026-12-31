@@ -135,12 +135,12 @@ impl Look {
             warning: self.time(
                 "gateway_timeout_warning",
                 "HERMES_AGENT_TIMEOUT_WARNING",
-                Duration::from_secs(900),
+                Duration::from_mins(15),
             ),
             limit: self.time(
                 "gateway_timeout",
                 "HERMES_AGENT_TIMEOUT",
-                Duration::from_secs(1800),
+                Duration::from_mins(30),
             ),
             is_warned: false,
         }
@@ -240,7 +240,7 @@ impl Turns {
         while let Some((run, event)) = next {
             // A new connection takes the place of the one that the message came from.
             channel = self.bot.channel().unwrap_or(channel);
-            let unheard = self.answer(&channel, run, &event).await;
+            let unheard = Box::pin(self.answer(&channel, run, &event)).await;
             if self.gateway.drain.is_cancelled() {
                 if self.talk.is_current(run) {
                     self.talk.stop();
@@ -270,7 +270,7 @@ impl Turns {
             event,
             typing: &typing,
         };
-        let (outcome, unheard) = match turn.work().await {
+        let (outcome, unheard) = match Box::pin(turn.work()).await {
             Ok(done) => done,
             Err(problem) => {
                 error!(target: BASE, "[Telegram] Error handling message: {problem}");
@@ -349,9 +349,8 @@ impl OneTurn<'_> {
             Some(growing) => self.finish_growing(growing, &end).await,
             None => None,
         };
-        let outcome = self
-            .deliver(&chat, &look, &end, shown.as_ref(), began.elapsed())
-            .await;
+        let deliver = self.deliver(&chat, &look, &end, shown.as_ref(), began.elapsed());
+        let outcome = Box::pin(deliver).await;
         if look.display.is_on("cleanup_progress", false) && !end.is_failed {
             self.remove(&traces).await;
         }
@@ -490,7 +489,7 @@ impl OneTurn<'_> {
             keeps_phone_numbers: look.display.keeps_phone_numbers(),
             is_stopped: false,
         };
-        let heartbeat = self.heartbeat(look, &traces);
+        let heartbeat = self.heartbeat(look, traces);
         let mut gave_up = None;
         {
             let mut silence = look.silence();
@@ -892,17 +891,17 @@ impl Show<'_> {
             match serde_json::from_str::<Value>(&frame.text) {
                 Ok(frame) => self.frame(&frame),
                 Err(problem) => {
-                    warn!(target: RUN, "An event of the turn is not readable: {problem}")
+                    warn!(target: RUN, "An event of the turn is not readable: {problem}");
                 }
             }
         }
     }
 
     fn frame(&mut self, frame: &Value) {
+        const NOBODY_ANSWERS: i64 = 4404;
         if frame["method"] == "sudo" {
             // Nobody can type a password in a chat, so the command goes on without one.
             let id = frame["id"].as_str().unwrap_or_default();
-            const NOBODY_ANSWERS: i64 = 4404;
             self.session
                 .answer_sudo(self.outbox, id, String::new(), Some(NOBODY_ANSWERS));
             return;

@@ -145,7 +145,7 @@ impl Desk {
         while let Some(Some(arrived)) = desk.is_closed.run_until_cancelled(waiting.recv()).await {
             match arrived {
                 Arrived::Message(channel, event) => {
-                    Self::handle(gateway, bot, channel, *event).await;
+                    Box::pin(Self::handle(gateway, bot, channel, *event)).await;
                 }
                 Arrived::Observed(event) => observe(gateway, bot, &event).await,
                 Arrived::Confirmed(channel, confirm, said) => {
@@ -244,7 +244,7 @@ impl Desk {
         let Some(visit) = Visit::new(gateway, bot, &channel, look.now, event).await else {
             return;
         };
-        visit.work(look.paused.as_ref(), look.is_muted).await;
+        Box::pin(visit.work(look.paused.as_ref(), look.is_muted)).await;
     }
 }
 
@@ -496,8 +496,10 @@ impl<'v> Visit<'v> {
             return;
         }
         match (line.zip(found), is_running) {
-            (Some((line, found)), true) => self.command_beside_a_turn(&line, found).await,
-            (Some((line, found)), false) => self.command(&line, found).await,
+            (Some((line, found)), true) => {
+                Box::pin(self.command_beside_a_turn(&line, found)).await;
+            }
+            (Some((line, found)), false) => Box::pin(self.command(&line, found)).await,
             (None, true) => self.message_beside_a_turn(),
             (None, false) => self.start_turn(),
         }
@@ -770,7 +772,7 @@ impl<'v> Visit<'v> {
             Destructive::New => {
                 self.talk.stop();
                 let line = Line::of(event);
-                let title = line.map(|line| line.args).unwrap_or_default();
+                let title = line.map_or_default(|line| line.args);
                 self.order().start_new(&title).await
             }
             Destructive::Undo(turns) => self.order().undo(turns).await,
@@ -872,10 +874,11 @@ impl<'v> Visit<'v> {
             return self.talk.join_waiting(self.event);
         }
         let done = self.join_the_turn(mode);
-        if done != Joined::Steered || self.shows_steer_acks() {
-            if self.shows_acks() && self.talk.may_notice() {
-                self.notice(self.ack(done, &doing));
-            }
+        if (done != Joined::Steered || self.shows_steer_acks())
+            && self.shows_acks()
+            && self.talk.may_notice()
+        {
+            self.notice(self.ack(done, &doing));
         }
         if matches!(done, Joined::Steered | Joined::Redirected) {
             return;

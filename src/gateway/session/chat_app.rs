@@ -102,6 +102,10 @@ impl Session {
 
 /// How a turn ended, for a chat app. It makes its own text of it.
 #[derive(Clone, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Hermes gives these as separate values, and more than one can be true"
+)]
 pub(in crate::gateway) struct EndOfTurn {
     pub(in crate::gateway) response: String,
     pub(in crate::gateway) is_failed: bool,

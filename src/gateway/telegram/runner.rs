@@ -27,7 +27,10 @@ use super::{
     port::{Port, Recovery},
 };
 use crate::gateway::{
-    BotEnd, Gateway, ownership::PlatformChange, plugins::live_settings, privacy, takeover,
+    BotEnd, Gateway, Manner,
+    ownership::{PlatformChange, Retrying},
+    plugins::live_settings,
+    privacy, takeover,
 };
 
 const NAME: &str = "telegram";
@@ -43,7 +46,7 @@ const FIRST_RETRY: Duration = Duration::from_secs(30);
 const LONGEST_RETRY: Duration = Duration::from_secs(300);
 /// The pauses while another program reads the messages of the same bot.
 const CONTENTION_PAUSES: [u64; 3] = [120, 300, 600];
-const CONTENTION_EPISODE: Duration = Duration::from_secs(1800);
+const CONTENTION_EPISODE: Duration = Duration::from_mins(30);
 const HELD_ELSEWHERE: &str = "token_in_use_elsewhere";
 /// The exit code of a mistake that a new start does not repair.
 pub(in crate::gateway) const WRONG_SETTINGS: u8 = 78;
@@ -55,6 +58,8 @@ pub(in crate::gateway) struct Bot {
     pub(super) desk: Desk,
     /// `--sessions-only`: no chat app runs.
     is_only_for_chats: bool,
+    /// Whether this gateway ends another one that uses the same bot.
+    can_take_over: bool,
     slot: Mutex<Slot>,
     /// Each connection has its own number, so a late message of an old one changes nothing.
     numbers: AtomicU64,
@@ -146,10 +151,7 @@ impl Failure {
 
 impl Bot {
     /// `None`: the settings of Telegram cannot be read. The log says why.
-    pub(in crate::gateway) fn new(
-        home: &std::path::Path,
-        is_only_for_chats: bool,
-    ) -> Option<Arc<Self>> {
+    pub(in crate::gateway) fn new(home: &std::path::Path, manner: Manner) -> Option<Arc<Self>> {
         let live = match LiveProfile::load(home) {
             Ok(live) => Arc::new(live),
             Err(problem) => {
@@ -168,7 +170,8 @@ impl Bot {
             live,
             access,
             desk: Desk::new(),
-            is_only_for_chats,
+            is_only_for_chats: manner.is_only_for_chats,
+            can_take_over: manner.replaces,
             slot: Mutex::default(),
             numbers: AtomicU64::new(1),
             has_queue: Notify::new(),
@@ -292,11 +295,7 @@ impl Bot {
     }
 
     /// Connects the bot if its settings ask for it. The gateway is ready after that.
-    pub(in crate::gateway) async fn start(
-        self: &Arc<Self>,
-        gateway: &Arc<Gateway>,
-        can_take_over: bool,
-    ) {
+    pub(in crate::gateway) async fn start(self: &Arc<Self>, gateway: &Arc<Gateway>) {
         if self.live.profile().start_gate(self.is_only_for_chats) == StartGate::Off {
             if !self.is_only_for_chats {
                 warn!(target: RUN, "No messaging platforms enabled.");
@@ -308,9 +307,9 @@ impl Bot {
         {
             let (bot, gateway) = (Arc::clone(self), Arc::clone(gateway));
             self.tasks
-                .spawn(async move { Desk::work(&gateway, &bot).await });
+                .spawn(async move { Box::pin(Desk::work(&gateway, &bot)).await });
         }
-        self.write(
+        write_state(
             gateway,
             &PlatformChange {
                 state: "connecting",
@@ -319,7 +318,7 @@ impl Bot {
             },
         );
         let adapter = self.adapter(gateway);
-        if can_take_over {
+        if self.can_take_over {
             let ours = gateway.home.id().clone();
             adapter
                 .channel
@@ -349,7 +348,7 @@ impl Bot {
         }
         let is_conflict = failure.is_conflict() && !failure.holds_our_lock;
         failure.is_retryable &= !is_conflict;
-        self.write(gateway, &failure.change());
+        write_state(gateway, &failure.change());
         let reason = format!("{NAME}: {}", failure.text);
         if failure.is_retryable {
             self.queue(adapter, Duration::ZERO);
@@ -381,24 +380,18 @@ impl Bot {
         }
     }
 
-    /// Writes the state of the connection for `gateway_state.json`.
-    fn write(&self, gateway: &Gateway, change: &PlatformChange<'_>) {
-        gateway.ownership.set_platform(NAME, change);
-        gateway.turns_changed.notify_one();
-    }
-
     /// Makes a connection the one of the gateway. Returns whether it does not receive messages yet.
     fn publish(&self, gateway: &Gateway, adapter: &Adapter) -> bool {
         let mut slot = self.slot();
         slot.adapter = Some(adapter.clone());
         slot.queued = None;
         let recovery = adapter.port.recovery();
-        self.write_connected(gateway, recovery);
+        Self::write_connected(gateway, recovery);
         recovery.is_some()
     }
 
-    fn write_connected(&self, gateway: &Gateway, recovery: Option<Recovery>) {
-        self.write(
+    fn write_connected(gateway: &Gateway, recovery: Option<Recovery>) {
+        write_state(
             gateway,
             &PlatformChange {
                 state: if recovery.is_some() {
@@ -411,7 +404,7 @@ impl Bot {
                     recovery.map(|_| DEGRADED),
                 )),
                 needs_attention: Some(false),
-                retrying_since: Some(None),
+                retrying: Some(Retrying::No),
             },
         );
     }
@@ -429,7 +422,7 @@ impl Bot {
             .as_ref()
             .is_some_and(|adapter| adapter.number == number)
         {
-            self.write_connected(gateway, recovery);
+            Self::write_connected(gateway, recovery);
         }
     }
 
@@ -493,7 +486,7 @@ impl Bot {
                 ..failure
             };
         }
-        self.write(
+        write_state(
             gateway,
             &PlatformChange {
                 needs_attention: pause.is_none().then_some(true),
@@ -608,12 +601,12 @@ impl Bot {
             waited.as_secs_f64() / 3600.0,
             queued.attempts
         );
-        self.write(
+        write_state(
             gateway,
             &PlatformChange {
                 state: "retrying",
                 needs_attention: Some(true),
-                retrying_since: Some(Some(
+                retrying: Some(Retrying::Since(
                     Utc::now() - TimeDelta::from_std(waited).unwrap_or_default(),
                 )),
                 ..PlatformChange::default()
@@ -650,7 +643,7 @@ impl Bot {
             }
             Some(Err(failure)) => failure,
         };
-        self.write(gateway, &failure.change());
+        write_state(gateway, &failure.change());
         if !failure.is_retryable {
             self.slot().queued = None;
             warn!(
@@ -727,4 +720,10 @@ async fn within(limit: Option<Duration>, work: impl Future<Output = ()>) -> bool
 /// The two ends that a connection needs from its gateway.
 pub(super) fn both(gateway: &Weak<Gateway>, bot: &Weak<Bot>) -> Option<(Arc<Gateway>, Arc<Bot>)> {
     Some((gateway.upgrade()?, bot.upgrade()?))
+}
+
+/// Writes the state of the connection for `gateway_state.json`.
+fn write_state(gateway: &Gateway, change: &PlatformChange<'_>) {
+    gateway.ownership.set_platform(NAME, change);
+    gateway.turns_changed.notify_one();
 }

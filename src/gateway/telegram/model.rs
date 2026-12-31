@@ -30,6 +30,10 @@ const EFFORTS: [&str; 9] = [
 
 /// What a person asks for with `/model`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each field is an option of the command, and the message for two at once names both"
+)]
 struct Request {
     model: String,
     provider: Option<String>,

@@ -60,7 +60,13 @@ fn quoted(text: &str) -> String {
         }
         let mut units = [0; 2];
         for unit in sign.encode_utf16(&mut units) {
-            quoted.push_str(&format!("\\u{unit:04x}"));
+            quoted.push_str("\\u");
+            let digits = [12, 8, 4, 0].map(|shift| u32::from(*unit >> shift) & 15);
+            quoted.extend(
+                digits
+                    .iter()
+                    .filter_map(|digit| char::from_digit(*digit, 16)),
+            );
         }
     }
     quoted

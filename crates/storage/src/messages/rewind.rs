@@ -199,7 +199,6 @@ mod tests {
         for (number, question) in questions.iter().enumerate() {
             let question = UserMessage {
                 content: question.clone(),
-                ..UserMessage::new("")
             };
             store.append(&chat, &question.into()).unwrap();
             let answer = AssistantMessage::new(format!("answer {number}"));

@@ -452,9 +452,7 @@ async fn serve(
     open_gateway_log(&home, &ownership, &mut log)?;
     plugins::live_settings().reset_expanded_cache(home.path());
     ferrmes_settings::reset_managed_warning();
-    if let Some(mistake) = mistake {
-        warn_of_mistake(&home, &mistake);
-    }
+    mistake.inspect(|mistake| warn_of_mistake(&home, mistake));
     if idle_exit {
         announce_idle_exit(supervisor, window);
     }
@@ -463,12 +461,7 @@ async fn serve(
     let (instance_id, epoch) = begin_epoch(&storage, &home).await?;
     let agent = Agent::new(home.path()).map_err(Problem::Tools)?;
     agent.warm_up();
-    let bot = {
-        let (home, is_only_for_chats) = (home.path().to_owned(), manner.is_only_for_chats);
-        tokio::task::spawn_blocking(move || Bot::new(&home, is_only_for_chats))
-            .await
-            .map_err(Problem::HomeTask)?
-    };
+    let bot = open_bot(&home, manner).await?;
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
         supervisor,
@@ -500,15 +493,15 @@ async fn serve(
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
     gateway
-        .run(
-            listener,
-            role,
-            requests,
-            (window, manner.replaces),
-            plugins,
-            from_python.ends,
-        )
+        .run(listener, role, requests, window, plugins, from_python.ends)
         .await
+}
+
+async fn open_bot(home: &ProfileHome, manner: Manner) -> Result<Option<Arc<Bot>>, Problem> {
+    let home = home.path().to_owned();
+    tokio::task::spawn_blocking(move || Bot::new(&home, manner))
+        .await
+        .map_err(Problem::HomeTask)
 }
 
 /// The exit code when nobody can use the folder of the hooks.
@@ -739,7 +732,7 @@ impl Gateway {
         listener: TcpListener,
         mut role: Option<HostRole>,
         mut requests: StopRequests,
-        (window, replaces): (Option<Duration>, bool),
+        window: Option<Duration>,
         plugins: Arc<Plugins>,
         mut python_ends: UnboundedReceiver<PythonEnd>,
     ) -> Result<u8, Problem> {
@@ -765,30 +758,7 @@ impl Gateway {
         self.say_that_it_starts();
         let hook_events = TaskTracker::new();
         let loop_guard = LoopGuard::new(&self);
-        let (start, events, gateway) =
-            (Arc::clone(&plugins), hook_events.clone(), Arc::clone(&self));
-        let guard = Arc::clone(&loop_guard);
-        let bot_of = Arc::clone(&self);
-        let start_the_hooks = move || {
-            gateway.reads.now(Moment::Starting);
-            guard.start(&start, gateway.loop_limits);
-            // Python keeps the function until the process ends.
-            let channels = Arc::downgrade(&gateway);
-            let count_channels = move || channels.upgrade().map_or(0, |gateway| gateway.channels());
-            start.start(
-                &events,
-                || gateway.write_started_state(is_ready),
-                || gateway.publish_runtime_ready(),
-                count_channels,
-            );
-        };
-        tokio::spawn(async move {
-            // As in Hermes, the hooks of the start see a bot that is connected.
-            if let Some(bot) = &bot_of.bot {
-                bot.start(&bot_of, replaces).await;
-            }
-            tokio::task::spawn_blocking(start_the_hooks).await.ok();
-        });
+        self.start_the_bot_and_the_hooks(&plugins, &hook_events, &loop_guard, is_ready);
 
         let mut python_end = None;
         let end = async {
@@ -861,6 +831,39 @@ impl Gateway {
             return Ok(end.exit_code);
         }
         Ok(exit_code(wants_restart, was_unexpected))
+    }
+
+    /// As in Hermes, the hooks of the start see a bot that is connected.
+    fn start_the_bot_and_the_hooks(
+        self: &Arc<Self>,
+        plugins: &Arc<Plugins>,
+        hook_events: &TaskTracker,
+        loop_guard: &Arc<LoopGuard>,
+        is_ready: oneshot::Receiver<()>,
+    ) {
+        let gateway = Arc::clone(self);
+        let (plugins, events) = (Arc::clone(plugins), hook_events.clone());
+        let guard = Arc::clone(loop_guard);
+        tokio::spawn(async move {
+            if let Some(bot) = &gateway.bot {
+                bot.start(&gateway).await;
+            }
+            let start_the_hooks = move || {
+                gateway.reads.now(Moment::Starting);
+                guard.start(&plugins, gateway.loop_limits);
+                // Python keeps the function until the process ends.
+                let channels = Arc::downgrade(&gateway);
+                let count_channels =
+                    move || channels.upgrade().map_or(0, |gateway| gateway.channels());
+                plugins.start(
+                    &events,
+                    || gateway.write_started_state(is_ready),
+                    || gateway.publish_runtime_ready(),
+                    count_channels,
+                );
+            };
+            tokio::task::spawn_blocking(start_the_hooks).await.ok();
+        });
     }
 
     /// Ends the gateway because of its chat app.

@@ -63,7 +63,7 @@ async fn the_main_chat_only_takes_commands() {
     api.says("Multi-session topic mode is now OFF").await;
     api.write(OWNER, "/topic off");
     api.says("is not currently enabled for this chat").await;
-    assert!(model.requests().is_empty());
+    assert_eq!(model.requests().len(), 0);
 }
 
 /// Each topic is a chat of its own. A text in the main chat goes on in the last topic.

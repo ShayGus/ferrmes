@@ -98,12 +98,12 @@ impl Asker {
         }
         let text = question(&request, &shown);
         let sent = timeout(TIME_TO_SEND, self.channel.send(&self.to, &text)).await;
-        self.log_text(id, sent.ok());
+        self.log_text(id, sent.as_ref().ok());
         self.watch(id, shown, None);
     }
 
-    fn log_text(&self, id: &str, sent: Option<SendResult>) {
-        let (success, outcome, message, error) = match &sent {
+    fn log_text(&self, id: &str, sent: Option<&SendResult>) {
+        let (success, outcome, message, error) = match sent {
             Some(Ok(sent)) => ("True", "sent", sent.message_id.as_deref(), None),
             Some(Err(problem)) => ("False", "failed", None, Some(&*problem.text)),
             None => ("None", "ambiguous", None, None),
@@ -185,21 +185,20 @@ fn question(request: &GatewayApprovalRequest, shown: &Shown) -> String {
     };
     let choices: Vec<&str> = answers(request)
         .into_iter()
-        .map(|answer| match answer {
-            ApprovalAnswer::Once => "Reply `/approve` to run it once",
+        .filter_map(|answer| match answer {
+            ApprovalAnswer::Once => Some("Reply `/approve` to run it once"),
             ApprovalAnswer::Session => {
-                "`/approve session` to allow this pattern for the rest of this session"
+                Some("`/approve session` to allow this pattern for the rest of this session")
             }
-            ApprovalAnswer::Always => "`/approve always` to allow it permanently",
-            ApprovalAnswer::Deny => "`/deny` to cancel",
+            ApprovalAnswer::Always => Some("`/approve always` to allow it permanently"),
+            ApprovalAnswer::Deny => None,
         })
         .collect();
-    let (last, first) = choices.split_last().expect("Deny is always there");
     format!(
-        "{heading}\n```\n{}\n```\n{REASON}: {}\n\n{}, or {last}.\nIf you don't answer within {} it will NOT run.",
+        "{heading}\n```\n{}\n```\n{REASON}: {}\n\n{}, or `/deny` to cancel.\nIf you don't answer within {} it will NOT run.",
         shown.command,
         shown.reason,
-        first.join(", "),
+        choices.join(", "),
         format_approval_window(shown.timeout),
     )
 }

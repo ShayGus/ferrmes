@@ -268,7 +268,7 @@ impl List {
         for part in split(&text) {
             let sent = self.channel.send(&self.to, &part).await;
             note(&self.way.traces, &sent);
-            self.log_failure(&sent);
+            log_failure(&sent);
         }
         self.type_again().await;
     }
@@ -277,20 +277,19 @@ impl List {
     async fn show(&mut self) {
         self.is_owed = false;
         self.last_edit = Some(Instant::now());
-        let mut groups = groups(mem::take(&mut self.lines));
+        let mut groups = groups(&mem::take(&mut self.lines));
         while !groups.is_empty() {
             let group = groups.remove(0);
             let text = group.join("\n");
             let is_edit = self.message.is_some();
-            let shown = match &self.message {
-                Some(id) => self.channel.edit_in_topic(&self.to, id, &text, false).await,
-                None => {
-                    let sent = self.channel.send(&self.to, &text).await;
-                    note(&self.way.traces, &sent);
-                    sent
-                }
+            let shown = if let Some(id) = &self.message {
+                self.channel.edit_in_topic(&self.to, id, &text, false).await
+            } else {
+                let sent = self.channel.send(&self.to, &text).await;
+                note(&self.way.traces, &sent);
+                sent
             };
-            self.log_failure(&shown);
+            log_failure(&shown);
             match shown {
                 Ok(sent) => {
                     if !is_edit {
@@ -315,7 +314,7 @@ impl List {
                         let last = group.last().cloned().unwrap_or_default();
                         let sent = self.channel.send(&self.to, &last).await;
                         note(&self.way.traces, &sent);
-                        self.log_failure(&sent);
+                        log_failure(&sent);
                         return;
                     }
                 }
@@ -335,17 +334,17 @@ impl List {
             self.channel.send_typing(&self.to).await;
         }
     }
+}
 
-    fn log_failure(&self, sent: &SendResult) {
-        match sent {
-            Err(problem) if is_flood(problem) => {
-                info!(target: "gateway.run", "[Telegram] Progress edit flood control, backing off");
-            }
-            Err(problem) => {
-                debug!(target: "gateway.run", "Progress message error: {}", problem.text);
-            }
-            Ok(_) => {}
+fn log_failure(sent: &SendResult) {
+    match sent {
+        Err(problem) if is_flood(problem) => {
+            info!(target: "gateway.run", "[Telegram] Progress edit flood control, backing off");
         }
+        Err(problem) => {
+            debug!(target: "gateway.run", "Progress message error: {}", problem.text);
+        }
+        Ok(_) => {}
     }
 }
 
@@ -467,7 +466,7 @@ fn split(text: &str) -> Vec<String> {
 }
 
 /// The lines as messages that Telegram takes.
-fn groups(lines: Vec<String>) -> Vec<Vec<String>> {
+fn groups(lines: &[String]) -> Vec<Vec<String>> {
     let mut groups: Vec<Vec<String>> = Vec::new();
     let mut length = 0;
     for part in lines.iter().flat_map(|line| split(line)) {
