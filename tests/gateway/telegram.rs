@@ -48,6 +48,8 @@ struct Script {
     me: Value,
     /// A method that fails, and how.
     refused: Option<(&'static str, StatusCode)>,
+    /// A text that Telegram has, but does not confirm yet.
+    unconfirmed: Option<&'static str>,
 }
 
 /// The Bot API: it gives the messages of a test and keeps all calls.
@@ -244,13 +246,25 @@ async fn receive(
         let updates: Vec<_> = update.into_iter().collect();
         return axum::Json(json!({"ok": true, "result": updates})).into_response();
     }
-    let mut script = script.lock().unwrap();
-    if matches!(&*method, "sendMessage" | "editMessageText") {
+    let result = answer(&mut script.lock().unwrap(), &method, &mut fields);
+    let is_unconfirmed = || {
+        let text = script.lock().unwrap().unconfirmed;
+        method == "sendMessage" && text.is_some_and(|text| fields["text"] == text)
+    };
+    while is_unconfirmed() {
+        tokio::time::sleep(A_MOMENT).await;
+    }
+    axum::Json(json!({"ok": true, "result": result})).into_response()
+}
+
+/// Keeps the call, and gives what Telegram says to it.
+fn answer(script: &mut Script, method: &str, fields: &mut Value) -> Value {
+    if matches!(method, "sendMessage" | "editMessageText") {
         script.sent += 1;
         fields["sent"] = (1000 + script.sent).into();
     }
-    script.calls.push((method.clone(), fields.clone()));
-    let result = match &*method {
+    script.calls.push((method.to_owned(), fields.clone()));
+    match method {
         "getMe" => {
             let mut me = json!({"id": 123_456, "is_bot": true, "first_name": "Example", "username": "ExampleBot"});
             for (name, value) in script.me.as_object().into_iter().flatten() {
@@ -280,8 +294,7 @@ async fn receive(
             json!({"file_id": id, "file_unique_id": "1", "file_path": path, "file_size": 8})
         }
         _ => json!(true),
-    };
-    axum::Json(json!({"ok": true, "result": result})).into_response()
+    }
 }
 
 /// A gateway whose bot the owner may use. `more` is more of `config.yaml`.

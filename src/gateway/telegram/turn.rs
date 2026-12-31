@@ -282,6 +282,7 @@ impl Turns {
             Ok(done) => done,
             Err(problem) => {
                 error!(target: BASE, "[Telegram] Error handling message: {problem}");
+                self.talk.has_worked(run);
                 if self.talk.is_current(run) {
                     self.tell_of_error(channel, &to).await;
                 }
@@ -371,12 +372,17 @@ impl OneTurn<'_> {
             Some(growing) => self.finish_growing(growing, &end).await,
             None => None,
         };
+        self.note(session, &end).await;
+        // A text that came too late for this turn is a turn of its own at once, so the conversation stays busy.
+        if end.unheard.is_none() {
+            self.all.talk.has_worked(self.run);
+        }
         let deliver = self.deliver(&chat, &look, &end, shown.as_ref(), began.elapsed());
         let (outcome, is_answered) = Box::pin(deliver).await;
         if look.display.is_on(Switch::CleansUp) && !end.is_failed {
             self.remove(&traces).await;
         }
-        self.settle(&look, session, &end, is_answered).await;
+        self.settle(&look, &end, is_answered);
         Ok((outcome, end.unheard.take()))
     }
 
@@ -836,8 +842,7 @@ impl OneTurn<'_> {
     }
 
     /// What the turn leaves behind for the next one.
-    async fn settle(&self, look: &Look, session: &Session, end: &EndOfTurn, is_answered: bool) {
-        let (gateway, place) = (&self.all.gateway, &self.all.place);
+    fn settle(&self, look: &Look, end: &EndOfTurn, is_answered: bool) {
         let source = &self.event.source;
         let (guard, settings) = (&self.all.bot.access.bot_loops, &look.now.choices.bot_loops);
         if source.is_bot
@@ -847,12 +852,18 @@ impl OneTurn<'_> {
             guard.note_reply(settings, &source.chat_id, bot);
         }
         guard.settle(settings, &source.chat_id, &end_for_bots(end));
+    }
+
+    /// Notes the turn in the saved route. This comes before the conversation is free, because a command can change
+    /// the same route.
+    async fn note(&self, session: &Session, end: &EndOfTurn) {
+        let (gateway, place) = (&self.all.gateway, &self.all.place);
         if !self.all.talk.is_current(self.run) {
             return;
         }
         chats::note_turn(gateway, place, end.context_tokens).await;
         if end.is_exhausted {
-            chats::reset_exhausted(gateway, place, source, session).await;
+            chats::reset_exhausted(gateway, place, &self.event.source, session).await;
         }
     }
 }

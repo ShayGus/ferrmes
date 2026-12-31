@@ -156,6 +156,8 @@ struct Running {
     tool: Option<String>,
     noticed: Option<Instant>,
     is_interrupted: bool,
+    /// The work is done, and only the answer still goes to the chat.
+    is_done: bool,
 }
 
 impl Running {
@@ -167,6 +169,7 @@ impl Running {
             tool: None,
             noticed: None,
             is_interrupted: false,
+            is_done: false,
         }
     }
 }
@@ -203,15 +206,32 @@ impl Talk {
         }
         let known_files = self.known_files.lock();
         let known_files = known_files.unwrap_or_else(PoisonError::into_inner);
-        !self.is_running()
+        !self.has_turn()
             && known_files.is_empty()
             && is_free(&self.confirm)
             && is_free(&self.once)
             && is_free(&self.note)
     }
 
+    /// Whether a turn works, or the next one follows at once. Hermes gives the conversation free before it sends the
+    /// answer (`_release_running_agent_state`), so a command that comes with the answer finds no turn.
     pub(super) fn is_running(&self) -> bool {
+        self.state().is_running()
+    }
+
+    /// Whether a turn has the conversation. It has it until its answer is sent, so that answers keep their order.
+    pub(super) fn has_turn(&self) -> bool {
         self.state().running.is_some()
+    }
+
+    /// The work of the turn is done. What is left is to send its answer.
+    pub(super) fn has_worked(&self, run: Run) {
+        let mut state = self.state();
+        if state.run == run
+            && let Some(running) = &mut state.running
+        {
+            running.is_done = true;
+        }
     }
 
     pub(super) fn is_current(&self, run: Run) -> bool {
@@ -260,7 +280,9 @@ impl Talk {
 
     /// The chat of the turn that runs.
     pub(super) fn session(&self) -> Option<Arc<Session>> {
-        self.state().running.as_ref()?.session.clone()
+        let state = self.state();
+        let running = state.running.as_ref().filter(|_| state.is_running())?;
+        running.session.clone()
     }
 
     /// Whether the answer of this turn is stale: a newer message stopped it and waits for its own answer.
@@ -445,6 +467,11 @@ impl Talk {
 }
 
 impl State {
+    fn is_running(&self) -> bool {
+        let running = self.running.as_ref();
+        running.is_some_and(|running| !running.is_done || !self.waiting.is_empty())
+    }
+
     fn wait(&mut self, event: &MessageEvent) -> Waits {
         if self.running.is_none() {
             return Waits::NoTurn;

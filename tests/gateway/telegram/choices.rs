@@ -6,7 +6,7 @@
 use serde_json::{Value, json};
 
 use super::{BotApi, OWNER, TOKEN, requests, start, start_with};
-use crate::kit::{Gateway, Model, Reply};
+use crate::kit::{A_MOMENT, Gateway, Model, Reply, soon};
 
 fn settings(gateway: &Gateway) -> Value {
     let text = std::fs::read_to_string(gateway.home().join("config.yaml")).unwrap();
@@ -65,6 +65,35 @@ async fn a_model_for_one_turn_ends_with_it() {
         ("user".to_owned(), "Third".to_owned())
     );
     assert_eq!(models(&model), ["big", "small", "small"]);
+}
+
+/// Parity with Hermes, `_release_running_agent_state` in `gateway/run_inbound.py`: a turn is over for commands before its
+/// answer is sent. While the next turn works, a command sees it.
+#[tokio::test]
+async fn a_command_that_comes_with_the_answer_finds_no_turn() {
+    let model = Model::start([Reply::Text(&["One"]), Reply::Held(vec!["Two".to_owned()])]).await;
+    let api = BotApi::start().await;
+    api.script.lock().unwrap().unconfirmed = Some("One");
+    let gateway = start(&model, &api, "").await;
+    api.write(OWNER, "First");
+    api.says("One").await;
+    api.write(OWNER, "/model big");
+    // The bot sends one text at a time to a chat, so only the saved chat shows that the command has worked.
+    soon(async {
+        while saved_chat(&gateway).0 != "big" {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
+    api.script.lock().unwrap().unconfirmed = None;
+    api.write(OWNER, "Second");
+    requests(&model, 2).await;
+    api.write(OWNER, "/model large");
+    api.says("Agent is running").await;
+    model.go_on();
+    api.says("Two").await;
+    assert_eq!(models(&model), ["small", "big"]);
+    assert_eq!(saved_chat(&gateway).0, "big");
 }
 
 /// `/model --global` saves the model with its server, and the size of the context goes, because it belongs to the old

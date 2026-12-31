@@ -255,7 +255,7 @@ impl Desk {
         let visit = Visit::new(gateway, bot, channel, look.now, event).await?;
         let talk = Arc::clone(&visit.talk);
         let is_message = Line::of(&visit.event).is_none();
-        if is_message && (talk.is_running() || talk.holds()) {
+        if is_message && (talk.has_turn() || talk.holds()) {
             let can_wait = visit.waits_for_more();
             if can_wait && talk.keeps_behind(&visit.event) {
                 return Some(talk);
