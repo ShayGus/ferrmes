@@ -4,7 +4,6 @@ use std::{path::Path, sync::Arc, time::Duration};
 
 pub(super) use ferrmes_settings::{
     file_backend, managed_config, managed_dir, merged_section, owner_of_setting,
-    read_managed_config,
 };
 use ferrmes_storage::disk_space::Reserve;
 use ferrmes_yaml::Yaml;

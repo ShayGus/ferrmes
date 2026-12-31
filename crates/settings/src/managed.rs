@@ -89,12 +89,10 @@ pub fn managed_config(folder: Option<&Path>) -> Option<Yaml> {
     };
     match layer {
         Ok(layer) => {
-            if has_log_subscriber() {
-                REPORTED
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .remove(&path);
-            }
+            REPORTED
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&path);
             if matches!(layer, Yaml::Map(_)) {
                 Some(layer)
             } else {

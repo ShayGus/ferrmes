@@ -1689,9 +1689,10 @@ async fn admin_overlay_applies_to_new_chat_and_model_request() {
 
 /// Intent: `ferrmes-l3j.38` — matches Hermes v1.0.8 warning emission across startup and two new
 /// chats: bare `stderr` lines before logging starts (including the once-per-process discarded
-/// nested model key warning), formatted `hermes_cli.config` lines in `agent.log` on the first chat,
-/// and zero additional `Config ref` lines when a second chat opens (Hermes v1.0.8 measured delta
-/// between chat 1 and chat 2 is 0; plain unset `${NAME}` emits 0 lines).
+/// nested model key warning), one formatted `hermes_cli.config` line on `stderr` after the log
+/// opens, and no new line for the first or the second chat (Hermes v1.0.8 measured delta between
+/// chat 1 and chat 2 is 0; plain unset `${NAME}` emits 0 lines; the lines in `agent.log` are
+/// checked by `the_log_has_the_lines_of_hermes`).
 #[tokio::test]
 async fn config_ref_warnings_log_once_across_two_new_chats() {
     let model = Model::start([Reply::Text(&["One."]), Reply::Text(&["Two."])]).await;
