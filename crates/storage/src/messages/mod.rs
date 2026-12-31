@@ -9,6 +9,7 @@ mod insert;
 pub(crate) mod links;
 pub(crate) mod read;
 mod repair;
+pub(crate) mod rewind;
 pub(crate) mod tool_rows;
 pub(crate) mod turn;
 pub(crate) mod view;

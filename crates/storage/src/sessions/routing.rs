@@ -161,6 +161,32 @@ impl Store {
         self.write(|tx| open_channel(tx, open, &home, profile.as_deref()))
     }
 
+    /// Starts the chat of a route new. The chat `old` ends and keeps its messages, and `open.id` is its child.
+    ///
+    /// # Errors
+    ///
+    /// If the route or its text is empty, if the new chat is there or was deleted, or if the file does not work.
+    pub fn reset_channel_session(
+        &mut self,
+        open: &ChannelOpen,
+        old: &SessionId,
+    ) -> Result<OpenedChannel, StoreError> {
+        let profile = self.profile_for_new_chat(open.profile_name.as_deref());
+        self.write(|tx| {
+            let ended = tx
+                .prepare_cached(
+                    "UPDATE sessions SET ended_at = ?, end_reason = 'session_reset'
+                     WHERE id = ? AND ended_at IS NULL",
+                )?
+                .execute((open.updated_at, old.as_str()))?;
+            if ended > 0 {
+                tx.prepare_cached(super::local::COUNT_RESET)?
+                    .execute([old.as_str()])?;
+            }
+            create_channel(tx, open, profile.as_deref(), Some(old))
+        })
+    }
+
     fn home_dir(&self) -> PathBuf {
         self.options
             .home
@@ -258,6 +284,15 @@ fn open_channel(
         );
     }
     // A missing or ended row stays gone. The caller starts the next chat under its own id.
+    create_channel(tx, open, profile, None)
+}
+
+fn create_channel(
+    tx: &Transaction<'_>,
+    open: &ChannelOpen,
+    profile: Option<&str>,
+    parent: Option<&SessionId>,
+) -> Result<OpenedChannel, StoreError> {
     let id = open.id.clone();
     if session_id_of(&open.entry_json).as_deref() != Some(id.as_str()) {
         return Err(StoreError::NotWritable(
@@ -285,7 +320,7 @@ fn open_channel(
         ":model": None::<String>,
         ":model_config": None::<String>,
         ":system_prompt_hash": None::<String>,
-        ":parent": None::<String>,
+        ":parent": parent.map(SessionId::as_str),
         ":cwd": None::<String>,
         ":profile_name": profile,
         ":transport_profile": open.transport_profile,
@@ -1466,5 +1501,42 @@ mod tests {
         assert_eq!(route_namespace("agent:work:telegram:dm:1"), "work");
         assert_eq!(route_namespace("telegram:dm:1"), "main");
         assert_eq!(route_namespace("agent:"), "main");
+    }
+
+    /// `/new` of Hermes: the old chat ends with `session_reset` and stays in the file, and the route leads to its child.
+    #[test]
+    fn a_reset_ends_the_chat_and_leads_the_route_to_a_new_one() {
+        const NEXT: &str = "20260101_130000_fedcba";
+        let (_folder, mut store) = home();
+        store
+            .open_channel_session(&open_for(SESSION, ROUTE, &entry(false, None)))
+            .unwrap();
+        let old = SessionId::new(SESSION).unwrap();
+        let text = entry(false, None).replace(SESSION, NEXT);
+        let made = store
+            .reset_channel_session(&open_for(NEXT, ROUTE, &text), &old)
+            .unwrap();
+        assert_eq!(made.id.as_str(), NEXT);
+        let conn = rusqlite::Connection::open(store.path()).unwrap();
+        let row = |id: &str| {
+            conn.query_row(
+                "SELECT end_reason, parent_session_id FROM sessions WHERE id = ?",
+                [id],
+                |row| {
+                    Ok((
+                        row.get::<_, Option<String>>(0)?,
+                        row.get::<_, Option<String>>(1)?,
+                    ))
+                },
+            )
+            .unwrap()
+        };
+        assert_eq!(row(SESSION), (Some("session_reset".to_owned()), None));
+        assert_eq!(row(NEXT), (None, Some(SESSION.to_owned())));
+        // The next message of the conversation goes on in the new chat.
+        let again = store
+            .open_channel_session(&open_for("20260101_140000_aaaaaa", ROUTE, &text))
+            .unwrap();
+        assert_eq!(again.id.as_str(), NEXT);
     }
 }
