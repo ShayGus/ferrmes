@@ -2,16 +2,16 @@
 //! profile. See test-kit/HERMES-LICENSE for the upstream setup message.
 
 use super::{
-    super::{
-        pattern,
-        value::{text, truth},
-    },
+    super::value::{text, truth},
     display::display_home,
 };
-use crate::python::strip;
 use ferrmes_yaml::safe_load;
 use serde_json::Value;
-use std::{collections::HashMap, env, fs, path::Path, sync::LazyLock};
+use std::{
+    collections::{BTreeMap, HashMap},
+    env,
+    path::Path,
+};
 
 fn setup(home: &Path) -> String {
     let home = display_home(home);
@@ -41,24 +41,21 @@ fn setup(home: &Path) -> String {
 }
 
 fn dotenv(home: &Path) -> HashMap<String, String> {
-    let Ok(bytes) = fs::read(home.join(".env")) else {
-        // An absent or unreadable profile file leaves process variables active.
-        return HashMap::new();
-    };
-    let contents = String::from_utf8(bytes)
-        .unwrap_or_else(|e| e.into_bytes().into_iter().map(char::from).collect());
-    // Like python-dotenv, skip individual assignments which cannot be parsed.
-    dotenvy::from_read_iter(contents.as_bytes())
-        .filter_map(Result::ok)
+    let outer: BTreeMap<String, String> = env::vars_os()
+        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+        .collect();
+    ferrmes_settings::env_values(home, &outer)
+        .unwrap_or_default()
+        .into_iter()
         .collect()
 }
 
 fn effective(home: &Path, managed: Option<&Path>) -> Value {
-    static REF: LazyLock<regex::Regex> = LazyLock::new(|| pattern(r"\$\{([^}]+)\}"));
     let file = std::cell::LazyCell::new(|| dotenv(home));
     let layer = |dir: &Path, user: bool| {
-        let mut data = fs::read_to_string(dir.join("config.yaml"))
+        let mut data = ferrmes_settings::read_optional_utf8(&dir.join("config.yaml"))
             .ok()
+            .flatten()
             .and_then(|raw| safe_load(&raw).ok())
             .map_or(Value::Null, |config| config.to_json());
         for path in [
@@ -67,16 +64,11 @@ fn effective(home: &Path, managed: Option<&Path>) -> Value {
             "/platforms/webhook/extra/host",
             "/platforms/webhook/extra/port",
         ] {
-            if let Some(Value::String(s)) = data.pointer_mut(path) {
-                *s = REF
-                    .replace_all(s, |captures: &regex::Captures<'_>| {
-                        let raw = strip(&captures[1]);
-                        let name = raw.strip_prefix("env:").map_or(raw, strip);
-                        (if user { file.get(name).cloned() } else { None })
-                            .or_else(|| env::var(name).ok())
-                            .unwrap_or_else(|| captures[0].to_owned())
-                    })
-                    .into_owned();
+            if let Some(value) = data.pointer_mut(path) {
+                ferrmes_settings::expand_json(value, &|name| {
+                    (if user { file.get(name).cloned() } else { None })
+                        .or_else(|| env::var(name).ok())
+                });
             }
         }
         data
@@ -85,14 +77,14 @@ fn effective(home: &Path, managed: Option<&Path>) -> Value {
     if let Some(dir) = managed {
         let policy = layer(dir, false);
         if policy.is_object() {
-            crate::python::overlay(&mut config, &policy);
+            ferrmes_settings::overlay_json(&mut config, &policy);
         }
     }
     config
 }
 
 pub(super) fn settings(home: &Path) -> Value {
-    let managed = crate::python::managed_dir();
+    let managed = ferrmes_settings::managed_dir();
     let dir = managed.as_deref();
     effective(home, dir)
 }
@@ -157,6 +149,7 @@ pub(super) fn proxies(home: &Path) -> Proxies {
 
 #[test]
 fn hermes_managed_webhook_overrides_expanded_user_configuration() {
+    use std::fs;
     let home = tempfile::tempdir().unwrap();
     let admin = tempfile::tempdir().unwrap();
     let resolve = || base_url(home.path(), &effective(home.path(), Some(admin.path())));
@@ -181,6 +174,7 @@ fn hermes_managed_webhook_overrides_expanded_user_configuration() {
 /// Rule YAML-001, with the answers of `test-kit/yaml_oracle.py`.
 #[test]
 fn each_form_of_a_port_is_the_one_of_hermes() {
+    use std::fs;
     let answers = include_str!("../../../hermes/config_port_answers.json");
     let answers: Vec<Value> = serde_json::from_str(answers).unwrap();
     assert_ne!(answers.len(), 0);
@@ -199,4 +193,20 @@ fn each_form_of_a_port_is_the_one_of_hermes() {
             assert!(url.is_err(), "{port}");
         }
     }
+}
+
+/// Intent: FERR-177 / FERR-89 — webhook settings read `.env` with python-dotenv rules so
+/// unquoted `$` values are never truncated.
+#[test]
+fn webhook_dotenv_keeps_unquoted_dollar_values() {
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    fs::write(home.path().join(".env"), "WH_HOST=host$part\n").unwrap();
+    fs::write(
+        home.path().join("config.yaml"),
+        "platforms: {webhook: {enabled: true, extra: {host: '${WH_HOST}', port: 8644}}}\n",
+    )
+    .unwrap();
+    let url = base_url(home.path(), &effective(home.path(), None)).unwrap();
+    assert_eq!(url, "http://host$part:8644");
 }

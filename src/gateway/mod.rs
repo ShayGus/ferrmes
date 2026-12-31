@@ -352,11 +352,23 @@ pub(crate) async fn run(
         .map_err(|problem| GatewayError { problem, home })
 }
 
-/// The settings, and the mistake if the file has one. Then there are no settings.
-async fn read_config(home: &ProfileHome) -> (Config, Option<ConfigError>) {
+/// The settings, and the mistake if the file has one. When the file has a mistake and a newest good
+/// copy exists in `backups/config/`, the gateway uses that copy (as Hermes v1.0.8 does).
+async fn read_config(
+    home: &ProfileHome,
+    fallback: Option<&ferrmes_yaml::Yaml>,
+) -> (Config, Option<ConfigError>) {
     match Config::read(home.path()).await {
         Ok(config) => (config, None),
-        Err(mistake) => (Config::without_files(), Some(mistake)),
+        Err(mistake) => {
+            let config = match fallback {
+                Some(good) => Config::from_fallback(home.path(), good.clone())
+                    .await
+                    .unwrap_or_else(|_| Config::without_files()),
+                None => Config::without_files(),
+            };
+            (config, Some(mistake))
+        }
     }
 }
 
@@ -370,11 +382,11 @@ async fn serve(
     let home = tokio::task::spawn_blocking(move || ProfileHome::open(sources))
         .await
         .map_err(Problem::HomeTask)??;
-    let (config, mistake) = read_config(&home).await;
+    let fallback = plugins::live_settings().read_before_the_log(home.path());
+    let (config, mistake) = read_config(&home, fallback.as_deref()).await;
     let is_managed = privacy::is_managed(home.path(), |name| env::var(name).ok());
-    plugins::live_settings().read_before_the_log(home.path());
     let mut log = Log::start(home.path(), is_managed, config.log(), level_of_stderr);
-    let env = Arc::new(Environment::read(home.path()).await?);
+    let env = Arc::new(config::read_env(home.path()).await?);
     let level = log.level_for_python();
     let (search, from_python, mut interrupts) =
         prepare_plugins_and_interrupts(names, &home, &env, level, is_managed).await?;

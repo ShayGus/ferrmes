@@ -12,7 +12,7 @@ use ferrmes_yaml::Yaml;
 
 use super::{
     command::{CommandHome, options_for},
-    config::{Environment, is_no, is_standalone, is_yes, settings_alone},
+    config::{Environment, is_no, is_standalone, is_yes, read_env, settings_alone},
     home::{DEFAULT_PROFILE, ProfileHome, named_profile, root_of},
     ownership::{RunningGateway, read_state},
 };
@@ -30,7 +30,7 @@ impl Profiles {
         let root = root_of(&home.given);
         let profiles = root.join("profiles");
         let named = named_homes(&profiles, &home.given, live_profiles(&profiles))?;
-        let env = Environment::read(&home.given).await.unwrap_or_default();
+        let env = read_env(&home.given).await.unwrap_or_default();
         let is_shared = is_shared(&root, &env);
         let mut all = Vec::with_capacity(named.len() + 1);
         all.push(Profile {

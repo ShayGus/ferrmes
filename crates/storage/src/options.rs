@@ -157,6 +157,21 @@ impl DatabaseSettings {
         Self::parse(yaml, expand).unwrap_or_else(Self::unreadable)
     }
 
+    /// Reads the settings from an already parsed `config.yaml` value (such as a last-known-good copy).
+    #[must_use]
+    pub fn from_yaml(file: &Yaml, expand: impl Fn(String) -> String) -> Self {
+        match file {
+            Yaml::Map(_) => Self {
+                provider: provider_in(file, &expand),
+                literal_provider: provider_in(file, &|text| text),
+                search_slow_ms: search_slow_ms_in(file, &expand),
+                ..Self::from_section(file, &expand)
+            },
+            Yaml::Null => Self::default(),
+            _ => Self::unreadable(),
+        }
+    }
+
     /// Reads the settings again from this `config.yaml` for each new connection, as Hermes does. While nobody can read
     /// the file, the last settings stay. `variables` gives what looks up a `${NAME}` in the file. It runs at most one time
     /// for each look at the file, and only if the file has such a name. `None` means that nobody can read the variables now, and
@@ -296,43 +311,7 @@ impl DatabaseSettings {
     }
 }
 
-/// Replaces `${NAME}` and `${env:NAME}` with the value as it is, also an empty one. A name that has no value stays, and so
-/// does a name from another source, such as `${vault:NAME}`.
-///
-/// The rules are those of `_env_expand_match` in `hermes_cli/config.py` of Hermes.
-#[must_use]
-pub fn expand_variables(text: &str, variable: impl Fn(&str) -> Option<String>) -> String {
-    let mut expanded = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some((before, after)) = rest.split_once("${") {
-        let Some((name, after)) = after.split_once('}') else {
-            break;
-        };
-        expanded.push_str(before);
-        match name_of_variable(name).and_then(&variable) {
-            Some(value) => expanded.push_str(&value),
-            None => expanded.extend(["${", name, "}"]),
-        }
-        rest = after;
-    }
-    expanded + rest
-}
-
-fn name_of_variable(name: &str) -> Option<&str> {
-    let name = name.trim_matches(is_whitespace);
-    let name = match name.split_once(':') {
-        Some(("env", name)) => name.trim_matches(is_whitespace),
-        Some((source, _)) if is_source(source) => return None,
-        _ => name,
-    };
-    (!name.is_empty()).then_some(name)
-}
-
-/// The form of a name for a store of secrets.
-fn is_source(name: &str) -> bool {
-    let is_part = |sign: char| matches!(sign, 'a'..='z' | '0'..='9' | '_' | '-');
-    name.starts_with(|sign: char| sign.is_ascii_lowercase()) && name.chars().all(is_part)
-}
+pub use ferrmes_settings::{expand_texts, expand_variables};
 
 fn provider_in(file: &Yaml, expand: &impl Fn(String) -> String) -> Option<String> {
     let provider = expand_texts(file.get("persistence")?.get("provider")?, expand);
@@ -374,28 +353,6 @@ pub(crate) fn to_integer(value: &Yaml) -> Option<String> {
         Yaml::Integer(digits) => Some(digits.clone()),
         Yaml::Text(text) => parse_integer(text),
         _ => None,
-    }
-}
-
-/// Gives each text of a value to `expand`, but not the names in a map.
-///
-/// Hermes: `_expand_env_vars` in `hermes_cli/config.py`.
-#[must_use]
-pub fn expand_texts(value: &Yaml, expand: &impl Fn(String) -> String) -> Yaml {
-    match value {
-        Yaml::Text(text) => Yaml::Text(expand(text.clone())),
-        Yaml::List(values) => Yaml::List(
-            values
-                .iter()
-                .map(|value| expand_texts(value, expand))
-                .collect(),
-        ),
-        Yaml::Map(pairs) => {
-            let pairs = pairs.iter();
-            let pairs = pairs.map(|(key, value)| (key.clone(), expand_texts(value, expand)));
-            Yaml::Map(pairs.collect())
-        }
-        other => other.clone(),
     }
 }
 

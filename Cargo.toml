@@ -21,6 +21,7 @@ ferrmes-open-file-lock = { path = "crates/open-file-lock" }
 ferrmes-plugin-library = { path = "crates/plugin-library" }
 ferrmes-prompt = { path = "crates/prompt" }
 ferrmes-redact = { path = "crates/redact" }
+ferrmes-settings = { path = "crates/settings" }
 ferrmes-storage = { path = "crates/storage" }
 ferrmes-terminal-tool = { path = "crates/terminal-tool" }
 ferrmes-tools = { path = "crates/tools" }
@@ -32,7 +33,6 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "toki
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.23.1"
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
-dotenvy = "0.15.7"
 fancy-regex = "0.22.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 hmac = "0.13.0"
@@ -114,11 +114,11 @@ axum = { workspace = true, features = ["ws"] }
 base16ct.workspace = true
 chrono = { workspace = true, features = ["serde"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
-dotenvy.workspace = true
 fancy-regex.workspace = true
 ferrmes-approval.workspace = true
 ferrmes-file-tools.workspace = true
 ferrmes-prompt.workspace = true
+ferrmes-settings.workspace = true
 ferrmes-storage.workspace = true
 ferrmes-terminal-tool.workspace = true
 ferrmes-tools.workspace = true

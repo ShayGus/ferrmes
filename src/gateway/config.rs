@@ -1,20 +1,17 @@
 //! Reads the settings that this part of the gateway uses from `config.yaml` and `.env`.
 
 use std::{
-    collections::HashMap,
-    env,
-    ffi::OsString,
     fmt, fs, io,
     num::NonZeroU32,
     path::{Path, PathBuf},
-    string::FromUtf8Error,
     time::Duration,
 };
 
 use ferrmes_plugins::LoopLimits;
+pub(super) use ferrmes_settings::{Environment, settings_alone};
 use ferrmes_storage::DatabaseSettings;
 use ferrmes_tools::is_truthy_value;
-use ferrmes_yaml::{Yaml, YamlError, safe_load};
+use ferrmes_yaml::{Yaml, safe_load};
 use reqwest::Url;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -339,9 +336,23 @@ impl Config {
         };
         let text = String::from_utf8(text).map_err(|error| invalid(error.to_string()))?;
         let file = parse_yaml(&text).map_err(invalid)?;
-        let env = Environment::read(home).await?;
-        let database = DatabaseSettings::from_config(&text, |value| env.expand(&value));
+        let env = read_env(home).await?;
+        let file = with_managed_overlay(file, &env);
+        let database = DatabaseSettings::from_yaml(&file, |value| env.expand(&value));
         let config = Self::new(file, env).map_err(|error| invalid(error.to_string()))?;
+        Ok(Self { database, ..config })
+    }
+
+    /// Builds settings from a last-known-good `config.yaml` copy when the active file has a mistake.
+    pub(super) async fn from_fallback(home: &Path, fallback: Yaml) -> Result<Self, ConfigError> {
+        let path = home.join("config.yaml");
+        let env = read_env(home).await?;
+        let file = with_managed_overlay(fallback, &env);
+        let database = DatabaseSettings::from_yaml(&file, |value| env.expand(&value));
+        let config = Self::new(file, env).map_err(|error| ConfigError::Invalid {
+            path,
+            reason: error.to_string(),
+        })?;
         Ok(Self { database, ..config })
     }
 
@@ -472,7 +483,7 @@ impl Config {
                     Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
                     text => text.ok()?,
                 };
-                let env = Environment::from_bytes(text);
+                let env = Environment::from_bytes(&text);
                 Some(move |name: &str| env.value(name))
             })
     }
@@ -585,7 +596,7 @@ impl Config {
         let key = setting(&settings.api_key)
             .filter(|key| !key.contains("${"))
             .or_else(|| self.env.get(&setting(&settings.key_env)?))
-            .or_else(|| self.env.key_for(&url, &base_url))
+            .or_else(|| key_for(&self.env, &url, &base_url))
             .unwrap_or_else(|| NO_KEY.to_owned());
         Ok(Route {
             provider: "custom".to_owned(),
@@ -635,50 +646,6 @@ impl Config {
         let count = self.setting("agent", name)?.to_integer()?.max(0);
         Some(u32::try_from(count).unwrap_or(u32::MAX))
     }
-}
-
-/// Why nobody can read the settings in `config.yaml`.
-#[derive(Debug, thiserror::Error)]
-pub(super) enum Mistake {
-    #[error(transparent)]
-    Read(#[from] io::Error),
-    #[error(transparent)]
-    Text(#[from] FromUtf8Error),
-    /// The line of the mistake, if it has one.
-    #[error("{0}")]
-    Yaml(#[source] YamlError, Option<usize>),
-}
-
-impl Mistake {
-    /// The kind of the problem, as the log of Hermes names it.
-    pub(super) fn class(&self) -> &'static str {
-        match self {
-            Self::Read(error) => match error.kind() {
-                io::ErrorKind::PermissionDenied => "PermissionError",
-                io::ErrorKind::IsADirectory => "IsADirectoryError",
-                _ => "OSError",
-            },
-            Self::Text(_) => "UnicodeDecodeError",
-            Self::Yaml(..) => "YAMLError",
-        }
-    }
-}
-
-/// The settings in `config.yaml`, also if other parts of them have a mistake. A missing file has none.
-pub(super) fn settings_alone(home: &Path) -> Result<Yaml, Mistake> {
-    match fs::read(home.join("config.yaml")) {
-        Ok(text) => settings_in(text),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Yaml::Null),
-        Err(error) => Err(error.into()),
-    }
-}
-
-pub(super) fn settings_in(text: Vec<u8>) -> Result<Yaml, Mistake> {
-    let text = String::from_utf8(text)?;
-    safe_load(&text).map_err(|error| {
-        let line = error.line(&text);
-        Mistake::Yaml(error, line)
-    })
 }
 
 /// See [`Config::is_standalone`].
@@ -746,98 +713,47 @@ fn chat_completions(base_url: &str) -> Option<Url> {
     Some(url)
 }
 
-/// The variables from `.env`, and then those of the process. Hermes uses the same order.
-#[derive(Default)]
-pub(super) struct Environment {
-    file: HashMap<String, String>,
+pub(super) async fn read_env(home: &Path) -> Result<Environment, ConfigError> {
+    let text = read_if_present(&home.join(".env")).await?;
+    Ok(Environment::from_bytes(&text.unwrap_or_default()))
 }
 
-impl Environment {
-    pub(super) async fn read(home: &Path) -> Result<Self, ConfigError> {
-        let text = read_if_present(&home.join(".env")).await?;
-        Ok(Self::from_bytes(text.unwrap_or_default()))
-    }
-
-    pub(super) fn from_bytes(text: Vec<u8>) -> Self {
-        match String::from_utf8(text) {
-            Ok(text) => Self::parse(&text),
-            // Hermes reads it as Latin-1 then, where each byte is one letter.
-            Err(error) => {
-                let bytes = error.into_bytes().into_iter();
-                Self::parse(&bytes.map(char::from).collect::<String>())
-            }
+fn with_managed_overlay(file: Yaml, env: &Environment) -> Yaml {
+    let Some(managed) = ferrmes_settings::read_managed_config() else {
+        return file;
+    };
+    let expand = |text: String| {
+        if text.contains("${") {
+            env.expand(&text)
+        } else {
+            text
         }
-    }
+    };
+    let file = ferrmes_settings::expand_texts(&file, &expand);
+    let managed = ferrmes_settings::expand_texts(&managed, &expand);
+    ferrmes_settings::merged_section(Some(&file), Some(&managed)).unwrap_or(Yaml::Null)
+}
 
-    fn parse(text: &str) -> Self {
-        let mut file = HashMap::new();
-        for line in dotenvy::from_read_iter(text.as_bytes()) {
-            match line {
-                Ok((name, value)) => {
-                    file.insert(name, value);
-                }
-                // The line can hold a key, so the log has only its number.
-                Err(error) => {
-                    let is_wrong = |line| matches!(&error, dotenvy::Error::LineParse(wrong, _) if wrong == line);
-                    let number = text.lines().position(is_wrong).map(|before| before + 1);
-                    tracing::warn!(
-                        target: "dotenv.main",
-                        "python-dotenv could not parse statement starting at line {}",
-                        number.unwrap_or_default()
-                    );
-                }
-            }
-        }
-        Self { file }
-    }
-
-    pub(super) fn get(&self, name: &str) -> Option<String> {
-        Some(self.value(name)?.trim().to_owned()).filter(|value| !value.is_empty())
-    }
-
-    /// The value as it is, also an empty one.
-    pub(super) fn value(&self, name: &str) -> Option<String> {
-        let value = self.file.get(name).cloned();
-        value.or_else(|| env::var(name).ok())
-    }
-
-    /// The names that the file defines.
-    pub(super) fn names(&self) -> impl Iterator<Item = &str> {
-        self.file.keys().map(String::as_str)
-    }
-
-    /// Every variable of the process, and then those of the file, which replace them.
-    pub(super) fn all(&self) -> impl Iterator<Item = (OsString, OsString)> {
-        let file = self.file.iter();
-        env::vars_os().chain(file.map(|(name, value)| (name.into(), value.into())))
-    }
-
-    /// Replaces `${NAME}` and `${env:NAME}`. A name that has no value stays as it is.
-    pub(super) fn expand(&self, text: &str) -> String {
-        ferrmes_storage::expand_variables(text, |name| self.value(name))
-    }
-
-    /// A key that belongs to the host of the address. A key never goes to another host.
-    fn key_for(&self, url: &Url, base_url: &str) -> Option<String> {
-        let host = url.host_str()?.trim_end_matches('.');
-        let is_host = |domain: &str| {
-            host.strip_suffix(domain)
-                .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
-        };
-        let own_server = self
-            .get("OPENAI_BASE_URL")
-            .is_some_and(|own| own.trim_end_matches('/') == base_url.trim_end_matches('/'));
-        let is_openai = is_host("openai.com") || is_host("openai.azure.com") || own_server;
-        [
-            (is_host("ollama.com"), "OLLAMA_API_KEY"),
-            (is_openai, "OPENAI_API_KEY"),
-            (is_host("openrouter.ai"), "OPENROUTER_API_KEY"),
-        ]
-        .into_iter()
-        .filter(|(belongs, _)| *belongs)
-        .find_map(|(_, name)| self.get(name))
-        .or_else(|| self.get(&vendor_key(host)?))
-    }
+/// A key that belongs to the host of the address. A key never goes to another host.
+fn key_for(env: &Environment, url: &Url, base_url: &str) -> Option<String> {
+    let host = url.host_str()?.trim_end_matches('.');
+    let is_host = |domain: &str| {
+        host.strip_suffix(domain)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+    };
+    let own_server = env
+        .get("OPENAI_BASE_URL")
+        .is_some_and(|own| own.trim_end_matches('/') == base_url.trim_end_matches('/'));
+    let is_openai = is_host("openai.com") || is_host("openai.azure.com") || own_server;
+    [
+        (is_host("ollama.com"), "OLLAMA_API_KEY"),
+        (is_openai, "OPENAI_API_KEY"),
+        (is_host("openrouter.ai"), "OPENROUTER_API_KEY"),
+    ]
+    .into_iter()
+    .filter(|(belongs, _)| *belongs)
+    .find_map(|(_, name)| env.get(name))
+    .or_else(|| env.get(&vendor_key(host)?))
 }
 
 /// The variable for the key of a host: `api.deepseek.com` gives `DEEPSEEK_API_KEY`.
@@ -1415,5 +1331,39 @@ unknown_section: {a: [1, 2]}
         let key = ApiKey("secret-1".to_owned());
         assert_eq!(format!("{key:?}"), "ApiKey(..)");
         assert_eq!(key.redact("bad key secret-1"), "bad key [key]");
+    }
+
+    /// Intent: `ferrmes-l3j.42` — when `config.yaml` has a mistake at startup, the gateway
+    /// takes its settings (drain time, idle exit, loop watchdog, log level) from the newest
+    /// good copy in `backups/config/`.
+    #[tokio::test]
+    async fn broken_startup_config_takes_gateway_settings_from_newest_good_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        let backups = home.join("backups/config");
+        fs::create_dir_all(&backups).unwrap();
+        fs::write(home.join("config.yaml"), "agent: [\n").unwrap();
+        fs::write(
+            backups.join("config.yaml.good.20260101-000001"),
+            "agent:\n  restart_drain_timeout: 10\ngateway:\n  unmanaged_idle_exit_seconds: 60\n",
+        )
+        .unwrap();
+        fs::write(
+            backups.join("config.yaml.good.20260101-000002"),
+            "agent:\n  restart_drain_timeout: 42\ngateway:\n  unmanaged_idle_exit_seconds: 120\n  loop_watchdog_max_strikes: 7\nlogging:\n  level: debug\n",
+        )
+        .unwrap();
+
+        let live = ferrmes_settings::LiveSettings::new(|_| ());
+        let fallback = live.read_before_the_log(home).unwrap();
+        assert!(Config::read(home).await.is_err());
+
+        let config = Config::from_fallback(home, (*fallback).clone())
+            .await
+            .unwrap();
+        assert_eq!(config.drain_time(), Duration::from_secs(42));
+        assert_eq!(config.idle_exit(), Some(Duration::from_secs(120)));
+        assert_eq!(config.loop_limits(None).unwrap().max_strikes, 7);
+        assert_eq!(config.log().level, LevelFilter::DEBUG);
     }
 }

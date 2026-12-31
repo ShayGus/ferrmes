@@ -13,7 +13,7 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use ferrmes_channels::{env_values, tidy_env_file};
+use ferrmes_settings::{env_values, tidy_env_file};
 use ferrmes_types::str_repr;
 use tracing::{info, warn};
 
