@@ -3,12 +3,15 @@
 //! The rules are those of the Telegram gateway of Hermes v1.0.8: `gateway/run_inbound.py`, `gateway/run_busy.py`,
 //! `gateway/slash_commands.py` and `plugins/platforms/telegram/adapter.py`. The texts name ferrmes.
 
+mod connection;
 mod groups;
+mod replies;
 mod topics;
 
 use std::{
     collections::VecDeque,
-    path::PathBuf,
+    path::{Path, PathBuf},
+    process::Command,
     sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -17,9 +20,9 @@ use axum::{
     Router,
     body::Bytes,
     extract::State,
-    http::Uri,
+    http::{HeaderMap, StatusCode, Uri},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::any,
 };
 use rustix::process::Signal;
 use serde_json::{Value, json};
@@ -40,6 +43,8 @@ struct Script {
     sent: i64,
     /// More of what Telegram says about the bot.
     me: Value,
+    /// A method that fails, and how.
+    refused: Option<(&'static str, StatusCode)>,
 }
 
 /// The Bot API: it gives the messages of a test and keeps all calls.
@@ -56,7 +61,7 @@ impl BotApi {
         let base_url = format!("http://{}/bot", listener.local_addr().unwrap());
         let script = Arc::<Mutex<Script>>::default();
         let router = Router::new()
-            .route("/{*operation}", post(receive))
+            .route("/{*operation}", any(receive))
             .with_state(Arc::clone(&script));
         tokio::spawn(async move { axum::serve(listener, router).await });
         Self {
@@ -102,12 +107,12 @@ impl BotApi {
         self.put("message", message);
     }
 
-    /// Somebody presses the button with this name under the message that `call` sent.
+    /// Somebody presses the button with this name under the message that `call` sent to the owner.
     fn press(&self, user: i64, call: &Value, name: &str) {
         let data = Self::button(call, name);
         let message = json!({
             "message_id": call["sent"], "date": now(), "text": "question",
-            "chat": {"id": user, "type": "private", "first_name": "Ada"},
+            "chat": {"id": OWNER, "type": "private", "first_name": "Ada"},
         });
         self.put(
             "callback_query",
@@ -180,12 +185,33 @@ fn now() -> u64 {
     now.as_secs()
 }
 
-async fn receive(State(script): State<Arc<Mutex<Script>>>, uri: Uri, body: Bytes) -> Response {
+async fn receive(
+    State(script): State<Arc<Mutex<Script>>>,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     let method = uri.path().rsplit('/').next().unwrap().to_owned();
+    if uri.path().contains("/documents/") {
+        return "Buy milk".into_response();
+    }
     let mut fields = json!({});
-    let form = format!("http://form/?{}", String::from_utf8_lossy(&body));
-    for (key, value) in reqwest::Url::parse(&form).unwrap().query_pairs() {
-        fields[key.as_ref()] = json!(value);
+    let body = String::from_utf8_lossy(&body);
+    let kind = headers.get("content-type");
+    if kind.is_some_and(|kind| kind.as_bytes().starts_with(b"multipart/")) {
+        fields["parts"] = json!(body);
+    } else {
+        let form = format!("http://form/?{body}");
+        for (key, value) in reqwest::Url::parse(&form).unwrap().query_pairs() {
+            fields[key.as_ref()] = json!(value);
+        }
+    }
+    let refused = script.lock().unwrap().refused;
+    if let Some((_, status)) = refused.filter(|(refused, _)| *refused == method) {
+        script.lock().unwrap().calls.push((method, fields));
+        let answer =
+            json!({"ok": false, "error_code": status.as_u16(), "description": status.as_str()});
+        return (status, axum::Json(answer)).into_response();
     }
     if method == "getUpdates" {
         let until = tokio::time::Instant::now() + Duration::from_millis(500);
@@ -219,6 +245,14 @@ async fn receive(State(script): State<Arc<Mutex<Script>>>, uri: Uri, body: Bytes
         "createForumTopic" => {
             json!({"message_thread_id": 9, "name": fields["name"], "icon_color": 7_322_096})
         }
+        "sendDocument" => {
+            let chat = json!({"id": OWNER, "type": "private", "first_name": "Ada"});
+            let file = json!({"file_id": "1", "file_unique_id": "1"});
+            json!({"message_id": 900, "chat": chat, "date": now(), "document": file})
+        }
+        "getFile" => {
+            json!({"file_id": "1", "file_unique_id": "1", "file_path": "documents/a", "file_size": 8})
+        }
         _ => json!(true),
     };
     axum::Json(json!({"ok": true, "result": result})).into_response()
@@ -233,6 +267,16 @@ async fn start(model: &Model, api: &BotApi, more: &str) -> Gateway {
 }
 
 async fn start_with(model: &Model, api: &BotApi, variables: &str, more: &str) -> Gateway {
+    start_with_options(model, api, variables, more, &[]).await
+}
+
+async fn start_with_options(
+    model: &Model,
+    api: &BotApi,
+    variables: &str,
+    more: &str,
+    options: &[&str],
+) -> Gateway {
     let folder = tempfile::tempdir().unwrap();
     let home = folder.path().join("home");
     std::fs::create_dir_all(&home).unwrap();
@@ -245,15 +289,19 @@ async fn start_with(model: &Model, api: &BotApi, variables: &str, more: &str) ->
     std::fs::write(home.join("config.yaml"), config).unwrap();
     std::fs::write(home.join(".env"), variables).unwrap();
     *api.log.lock().unwrap() = home.join("logs/gateway.log");
-    let process = kit::command(&home)
-        .env("HERMES_GATEWAY_LOCK_DIR", folder.path().join("locks"))
-        // Without this, the bot asks real servers for more addresses of Telegram.
-        .env("HERMES_TELEGRAM_DISABLE_FALLBACK_IPS", "1")
-        .spawn()
-        .unwrap();
+    let process = command(&home).args(options).spawn().unwrap();
     let gateway = Gateway::of(folder, home, process);
     gateway.wait_for_the_start().await;
     gateway
+}
+
+fn command(home: &Path) -> Command {
+    let mut command = kit::command(home);
+    command
+        .env("HERMES_GATEWAY_LOCK_DIR", home.with_file_name("locks"))
+        // Without this, the bot asks real servers for more addresses of Telegram.
+        .env("HERMES_TELEGRAM_DISABLE_FALLBACK_IPS", "1");
+    command
 }
 
 /// The way of one message: the bot marks it, the model gets it, and the chat gets the answer. The next message goes on
@@ -298,6 +346,7 @@ async fn a_stranger_gets_no_turn() {
     let api = BotApi::start().await;
     let gateway = start(&model, &api, "").await;
     api.write(STRANGER, "Let me in");
+    api.write(STRANGER, "/status");
     api.write(OWNER, "Hi");
     api.says("For the owner").await;
     gateway
@@ -419,6 +468,10 @@ async fn a_dangerous_command_runs_only_after_a_yes() {
     let _gateway = start(&model, &api, &more).await;
     api.write(OWNER, "Remove one");
     let question = api.says("rm -rf one").await;
+    api.press(STRANGER, &question, "Once");
+    let refusal = api.call("answerCallbackQuery").await;
+    let refusal = refusal["text"].as_str().unwrap();
+    assert!(refusal.starts_with("This bot is private"), "{refusal}");
     assert!(place("one").exists());
     api.press(OWNER, &question, "Once");
     api.says("Gone one").await;

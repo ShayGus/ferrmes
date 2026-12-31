@@ -297,7 +297,7 @@ impl<'a> Run<'a> {
     fn show_notices(&mut self, turn: &mut Turn) {
         for notice in turn.take_notices() {
             self.write_down(match notice {
-                Notice::Line(text) => format!("status.update: {text}"),
+                Notice::Line(text) | Notice::LastLine(text) => format!("status.update: {text}"),
                 Notice::Now(text) => format!("thinking.delta: {text}"),
                 // The saved answers of Hermes have no `agent.print`. The chats of `tests/gateway/agent.rs` have it.
                 Notice::Print(_) => continue,

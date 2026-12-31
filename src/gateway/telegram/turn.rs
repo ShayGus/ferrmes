@@ -964,7 +964,8 @@ impl Show<'_> {
     fn status(&self, payload: &Value) {
         let turn = self.turn;
         let kind = payload["kind"].as_str().unwrap_or("lifecycle").to_owned();
-        if turn.is_for_bot() || kind == "warn" && !self.shows_warnings {
+        // Each line that a turn of ferrmes shows is a warning (`_emit_diagnostic_status`).
+        if turn.is_for_bot() || !self.shows_warnings {
             return;
         }
         let agent = &turn.all.gateway.agent;

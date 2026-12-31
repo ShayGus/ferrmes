@@ -1768,6 +1768,11 @@ impl Session {
         for notice in running.turn.take_notices() {
             match notice {
                 Notice::Line(text) => self.publish_line(state, place, &text),
+                // A chat app shows each line as a message, so the person would read the failure two times.
+                Notice::LastLine(text) if self.is_of_a_chat_app() => {
+                    self.publish(state, place, "agent.print", &Printed { text: &text });
+                }
+                Notice::LastLine(text) => self.publish_line(state, place, &text),
                 Notice::Now(text) => {
                     self.publish(state, place, "thinking.delta", &Now { text: &text });
                 }
