@@ -8,7 +8,7 @@ use super::{BotApi, OWNER, TOKEN, command, start, start_with, start_with_options
 use crate::kit::{A_MOMENT, Gateway, LAST_LINE, Model, Reply, soon};
 
 impl BotApi {
-    fn refuse(&self, refused: Option<(&'static str, StatusCode)>) {
+    pub(super) fn refuse(&self, refused: Option<(&'static str, StatusCode)>) {
         self.script.lock().unwrap().refused = refused;
     }
 }
@@ -38,15 +38,8 @@ async fn a_bot_that_is_off_calls_nobody() {
         let api = BotApi::start().await;
         let gateway = start_with_options(&model, &api, &variables, more, options).await;
         gateway.wait_for_the_log(LAST_LINE).await;
-        assert_eq!(
-            api.script.lock().unwrap().calls.len(),
-            0,
-            "{more}{options:?}"
-        );
-        assert_ne!(
-            gateway.state()["platforms"]["telegram"]["state"],
-            "connected"
-        );
+        assert_eq!(api.all_calls(), 0, "{more}{options:?}");
+        assert_eq!(gateway.state()["platforms"], json!({}), "{more}{options:?}");
     }
 }
 

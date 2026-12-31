@@ -5,7 +5,7 @@
 
 use std::{borrow::Cow, path::Path, sync::LazyLock};
 
-use ferrmes_channels::{MessageEvent, MessageKind};
+use ferrmes_channels::{MessageEvent, MessageKind, RawMessage};
 use regex::Regex;
 use serde_json::Value;
 use unicode_general_category::{GeneralCategory, get_general_category};
@@ -80,8 +80,17 @@ pub(super) fn without_times(text: &str) -> &str {
     times.map_or(text, |times| &text[times.end()..])
 }
 
+/// Whether the text is one that a turn left over. No update of Telegram brought it.
+fn is_carried_over(event: &MessageEvent) -> bool {
+    event.message_id.is_empty() && matches!(event.raw, RawMessage::None)
+}
+
 /// The whole message for the model (`_prepare_inbound_message_text`).
 pub(super) fn for_model(event: &MessageEvent, profile: &TelegramProfile) -> String {
+    if is_carried_over(event) {
+        // It already names its sender and its place.
+        return event.text.clone();
+    }
     let mut text = profile.with_sender(&event.source, &event.text);
     let set = |text: &Option<String>| text.clone().filter(|text| !text.is_empty());
     if let Some(context) = set(&event.channel_context) {

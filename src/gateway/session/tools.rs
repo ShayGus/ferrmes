@@ -193,6 +193,7 @@ impl Session {
         let agent = agent.ok_or("the chat has no tools")?;
         let questions = self.take_questions().await;
         let chat_app = self.chat_app();
+        let is_in_chat_app = chat_app.is_some();
         let facts = {
             let state = self.state();
             let running = state.running.as_ref().ok_or("no turn runs")?;
@@ -224,6 +225,9 @@ impl Session {
                 ),
                 sudo_user: if options.is_finite == Some(true) {
                     SudoUser::Absent
+                } else if is_in_chat_app {
+                    // Nobody can type a password in a chat (`sudo_prompt_scope`).
+                    SudoUser::Unreachable
                 } else {
                     SudoUser::Present(Arc::new(super::questions::GatewaySudoPrompt {
                         session: Arc::clone(self),

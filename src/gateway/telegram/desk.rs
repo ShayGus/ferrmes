@@ -13,8 +13,8 @@ use std::{
 
 use ferrmes_approval::SlashAccessPolicy;
 use ferrmes_channels::{
-    Channel as _, ChatKind, MessageEvent, MessageKind, ProcessingOutcome, Recipient, SlashConfirm,
-    TelegramChannel, send_with_retry,
+    Channel as _, ChatKind, MessageEvent, MessageKind, ProcessingOutcome, RawMessage, Recipient,
+    SlashConfirm, TelegramChannel, send_with_retry,
 };
 use ferrmes_tools::json_fmt::python_int;
 use ferrmes_types::{Content, NewMessage, PlatformMessageId, UserMessage};
@@ -977,10 +977,15 @@ impl<'v> Visit<'v> {
         const USUAL: f64 = 3.0;
         let set = self.now.variable("HERMES_TELEGRAM_FOLLOWUP_GRACE_SECONDS");
         let grace = set.map_or(USUAL, |text| text.trim().parse().unwrap_or(USUAL));
-        let is_words = self.event.kind == MessageKind::Voice
-            || self.event.kind == MessageKind::Text && self.event.attachments.is_empty();
+        let is_words = matches!(self.event.kind, MessageKind::Text | MessageKind::Voice);
+        // An edited message keeps the time of the first one, and its change has a time of its own.
+        let changed = match &self.event.raw {
+            RawMessage::Json(update) => update["edit_date"].as_f64(),
+            _ => None,
+        };
+        let sent = changed.unwrap_or_else(|| seconds_of(self.event.timestamp));
         // Telegram gives the time in whole seconds, so a message can seem to be older than the turn.
-        let after = seconds_of(self.event.timestamp) - seconds_of(doing.since);
+        let after = sent - seconds_of(doing.since);
         is_words && grace > 0.0 && (-1.0..=grace).contains(&after)
     }
 

@@ -145,7 +145,12 @@ async fn a_failure_of_the_model_server_comes_one_time() {
     let _gateway = start(&model, &api, "").await;
     api.write(OWNER, "Hi");
     api.says("custom rejected your API key").await;
-    let texts = api.texts().join("\n");
+    api.write(OWNER, "/status");
+    api.says("Session").await;
+    let texts = api.texts();
+    let failures = texts.iter().filter(|text| text.contains("API key"));
+    assert_eq!(failures.count(), 1, "{texts:?}");
+    let texts = texts.join("\n");
     assert!(!texts.contains("secret-1"), "{texts}");
     assert!(!texts.contains("retrying won't help"), "{texts}");
 }
@@ -187,13 +192,16 @@ async fn a_picture_during_a_turn_waits() {
     ])
     .await;
     let api = BotApi::start().await;
-    let _gateway = start_without_grace(&model, &api, "").await;
+    let gateway = start_without_grace(&model, &api, "").await;
     api.write(OWNER, "Long");
     requests(&model, 1).await;
-    let photo =
-        json!([{"file_id": "1", "file_unique_id": "1", "width": 9, "height": 9, "file_size": 8}]);
+    let photo = json!([{"file_id": "photo", "file_unique_id": "1", "width": 9, "height": 9, "file_size": 8}]);
     api.write_with("photo", &photo, "What is this?");
-    api.call("getFile").await;
+    gateway.wait_for_the_log("Flushing photo batch").await;
+    // The gateway takes its messages one after the other, so now it knows the picture.
+    api.write(OWNER, "/status");
+    api.says("Session").await;
+    assert_eq!(model.requests().len(), 1);
     model.go_on();
     api.says("Long answer").await;
     api.says("A cat").await;

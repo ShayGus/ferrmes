@@ -30,7 +30,7 @@ use super::{
     bot_loops,
     chats::{self, Chat, ChatError, Place},
     delivery::{Delivered, Delivery, recipient},
-    display::{self, Display, Switch},
+    display::{self, Display, Switch, ToolMode},
     live::Moment,
     message,
     progress::{Bubble, Heartbeat, Traces, Way},
@@ -340,11 +340,12 @@ impl OneTurn<'_> {
         if chat.is_empty {
             self.offer_a_home(&look).await;
         }
-        let growing = self.grow(&look);
-        let session = &chat.session;
         let traces = Traces::default();
+        let bubble = self.bubble(&look, &traces);
+        let growing = self.grow(&look, bubble.as_ref());
+        let session = &chat.session;
         let mut end = self
-            .run_in(session, &look, growing.as_ref(), &traces)
+            .run_in(session, &look, growing.as_ref(), bubble, &traces)
             .await?;
         drop(floor);
         let shown = match growing {
@@ -373,6 +374,13 @@ impl OneTurn<'_> {
         if failed > 0 {
             info!(target: RUN, "Temp bubble cleanup for session {}: {failed} of {} deletes failed", self.all.place.route, ids.len());
         }
+    }
+
+    /// The place of a message about the turn. It answers no message.
+    fn beside(&self) -> Recipient {
+        let mut to = self.to.clone();
+        to.reply_to = None;
+        to
     }
 
     fn is_for_bot(&self) -> bool {
@@ -424,13 +432,13 @@ impl OneTurn<'_> {
     }
 
     async fn say(&self, channel: &TelegramChannel, text: &str) {
-        if let Err(problem) = channel.send(self.to, text).await {
+        if let Err(problem) = channel.send(&self.beside(), text).await {
             warn!(target: RUN, "Telegram notice failed: {}", problem.text);
         }
     }
 
     /// Starts the text that grows in the chat, if the settings want one.
-    fn grow(&self, look: &Look) -> Option<Growing> {
+    fn grow(&self, look: &Look, bubble: Option<&Bubble>) -> Option<Growing> {
         let settings = StreamingConfig::from_yaml(look.yaml.get("streaming"));
         let display = &look.display;
         let takes_parts = settings.enabled_for_platform(Some(&look.yaml), "telegram")
@@ -451,7 +459,10 @@ impl OneTurn<'_> {
             Arc::clone(agent.known_secrets()),
             look.policy.clone(),
         );
-        let consumer = consumer.with_run_still_current(self.is_current());
+        let mut consumer = consumer.with_run_still_current(self.is_current());
+        if let Some(bubble) = bubble {
+            consumer = consumer.with_on_new_message(bubble.closer());
+        }
         Some(Growing {
             handle,
             task: tokio::spawn(consumer.run()),
@@ -465,6 +476,7 @@ impl OneTurn<'_> {
         session: &Arc<Session>,
         look: &Look,
         growing: Option<&Growing>,
+        bubble: Option<Bubble>,
         traces: &Traces,
     ) -> Result<EndOfTurn, TurnError> {
         let gateway = &self.all.gateway;
@@ -485,7 +497,7 @@ impl OneTurn<'_> {
             outbox: &outbox,
             growing,
             errands,
-            bubble: self.bubble(look, traces),
+            bubble,
             shows_warnings: look.display.shows_warnings(),
             keeps_phone_numbers: look.display.keeps_phone_numbers(),
             is_stopped: false,
@@ -549,7 +561,7 @@ impl OneTurn<'_> {
         )?;
         Some(Heartbeat::start(
             Arc::clone(self.channel),
-            self.to.clone(),
+            self.beside(),
             pause,
             kind == display::Heartbeat::General,
             (Arc::clone(&self.all.talk), self.run),
@@ -593,7 +605,7 @@ impl OneTurn<'_> {
             minutes(warning),
             minutes(limit.saturating_sub(warning)),
         );
-        let (channel, to) = (Arc::clone(self.channel), self.to.clone());
+        let (channel, to) = (Arc::clone(self.channel), self.beside());
         show.send(async move {
             if let Err(problem) = channel.send(&to, &text).await {
                 debug!(target: RUN, "Inactivity warning send error: {}", problem.text);
@@ -603,10 +615,10 @@ impl OneTurn<'_> {
     }
 
     fn bubble(&self, look: &Look, traces: &Traces) -> Option<Bubble> {
-        if self.is_for_bot() {
+        let mode = look.now.variable("HERMES_TOOL_PROGRESS_MODE");
+        if self.is_for_bot() && look.display.tool_mode(mode) != ToolMode::Log {
             return None;
         }
-        let mode = look.now.variable("HERMES_TOOL_PROGRESS_MODE");
         let logs = self.all.gateway.home.path().join("logs");
         let agent = &self.all.gateway.agent;
         let (redactor, known) = (
@@ -624,7 +636,7 @@ impl OneTurn<'_> {
         };
         Bubble::start(
             Arc::clone(self.channel),
-            self.to.clone(),
+            self.beside(),
             &look.display,
             mode,
             &logs,
@@ -681,8 +693,11 @@ impl OneTurn<'_> {
                 None
             }
             Err(_) => {
-                growing.task.abort();
-                None
+                growing.handle.cancel();
+                growing.task.await.ok().map(|outcome| Shown {
+                    outcome,
+                    took_parts: growing.takes_parts,
+                })
             }
         }
     }
@@ -907,14 +922,6 @@ impl Show<'_> {
     }
 
     fn frame(&mut self, frame: &Value) {
-        const NOBODY_ANSWERS: i64 = 4404;
-        if frame["method"] == "sudo" {
-            // Nobody can type a password in a chat, so the command goes on without one.
-            let id = frame["id"].as_str().unwrap_or_default();
-            self.session
-                .answer_sudo(self.outbox, id, String::new(), Some(NOBODY_ANSWERS));
-            return;
-        }
         let payload = &frame["params"]["payload"];
         let text = payload["text"].as_str();
         let talk = &self.turn.all.talk;
@@ -949,9 +956,6 @@ impl Show<'_> {
 
     /// What the model says between two tools.
     fn comment(&self, text: &str, payload: &Value) {
-        if let Some(bubble) = &self.bubble {
-            bubble.content_came();
-        }
         let Some(growing) = self.growing else {
             return;
         };
@@ -978,7 +982,7 @@ impl Show<'_> {
         let Some(text) = hider.status(payload["text"].as_str().unwrap_or_default()) else {
             return;
         };
-        let (channel, to) = (Arc::clone(turn.channel), turn.to.clone());
+        let (channel, to) = (Arc::clone(turn.channel), turn.beside());
         let key = format!("{}:run:{:?}:{kind}", turn.all.place.route, turn.run);
         let is_current = turn.is_current();
         self.send(async move {
@@ -1004,7 +1008,7 @@ impl Show<'_> {
         turn.typing.pause(true);
         let asker = Arc::new(Asker {
             channel: Arc::clone(turn.channel),
-            to: turn.to.clone(),
+            to: turn.beside(),
             route: route.clone(),
             state: Arc::clone(state),
             known: Arc::clone(agent.known_secrets()),

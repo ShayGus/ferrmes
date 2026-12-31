@@ -17,7 +17,8 @@ use std::{
 };
 
 use ferrmes_channels::{
-    ChatKind, Recipient, SendError, SendResult, Sent, TelegramChannel, TelegramRoute, TextUnit,
+    ChatKind, DeliveryIds, Recipient, SendError, SendResult, Sent, TelegramChannel, TelegramRoute,
+    TextUnit,
 };
 use ferrmes_redact::{KnownSecrets, Redactor};
 use ferrmes_yaml::Yaml;
@@ -26,6 +27,7 @@ use tokio::{
     sync::{mpsc, oneshot},
     time::{Instant, sleep},
 };
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 use unicode_general_category::{GeneralCategory, get_general_category};
 use uuid::Uuid;
@@ -831,6 +833,15 @@ pub trait StreamAdapter: Send + Sync {
         async { false }
     }
 
+    /// Delete a message whose place a whole answer takes: `true` only once it is gone.
+    fn delete_message_confirmed(
+        &self,
+        chat_id: &str,
+        message_id: &str,
+    ) -> impl Future<Output = bool> + Send {
+        self.delete_message(chat_id, message_id)
+    }
+
     /// Whether `delete_message` is genuinely supported (gates first-word fragment replacement).
     fn supports_delete(&self) -> bool {
         false
@@ -951,6 +962,14 @@ impl StreamAdapter for TelegramChannel {
         ferrmes_channels::Channel::delete_message(self, chat_id, message_id).await
     }
 
+    fn delete_message_confirmed(
+        &self,
+        chat_id: &str,
+        message_id: &str,
+    ) -> impl Future<Output = bool> + Send {
+        Self::delete_message_confirmed(self, chat_id, message_id)
+    }
+
     fn supports_delete(&self) -> bool {
         true
     }
@@ -1014,6 +1033,7 @@ pub struct StreamHandle {
     tx: mpsc::UnboundedSender<QueueItem>,
     native_active: Arc<AtomicBool>,
     reopen_pending: Arc<AtomicBool>,
+    cancelled: CancellationToken,
 }
 
 impl StreamHandle {
@@ -1096,6 +1116,11 @@ impl StreamHandle {
             self.tx.send(QueueItem::FinalText(text)).ok();
         }
         self.tx.send(QueueItem::Done).ok();
+    }
+
+    /// Ends the stream now. A last edit shows what came so far, and [`StreamConsumer::run`] still returns its outcome.
+    pub fn cancel(&self) {
+        self.cancelled.cancel();
     }
 }
 
@@ -1288,6 +1313,8 @@ pub struct StreamConsumer<A: StreamAdapter> {
     media_policy: MediaPolicy,
     turn_id: String,
     run_still_current: Arc<dyn Fn() -> bool + Send + Sync>,
+    on_new_message: Arc<dyn Fn() + Send + Sync>,
+    cancelled: CancellationToken,
     rx: mpsc::UnboundedReceiver<QueueItem>,
     native_active_flag: Arc<AtomicBool>,
     reopen_pending_flag: Arc<AtomicBool>,
@@ -1358,8 +1385,10 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         let native_active_flag = Arc::new(AtomicBool::new(false));
         let reopen_pending_flag = Arc::new(AtomicBool::new(false));
         let edit_interval = cfg.edit_interval;
+        let cancelled = CancellationToken::new();
         let handle = StreamHandle {
             tx,
+            cancelled: cancelled.clone(),
             native_active: Arc::clone(&native_active_flag),
             reopen_pending: Arc::clone(&reopen_pending_flag),
         };
@@ -1372,6 +1401,8 @@ impl<A: StreamAdapter> StreamConsumer<A> {
             media_policy,
             turn_id: Uuid::new_v4().to_string(),
             run_still_current: Arc::new(|| true),
+            on_new_message: Arc::new(|| ()),
+            cancelled,
             rx,
             native_active_flag,
             reopen_pending_flag,
@@ -1432,8 +1463,39 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         self
     }
 
-    /// Drive the streaming loop until `finish()` or channel close, returning [`StreamOutcome`].
+    /// Hears of each new message with a text of the model, so that a list of tool calls goes on below it.
+    #[must_use]
+    pub fn with_on_new_message(mut self, hear: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_new_message = Arc::new(hear);
+        self
+    }
+
+    /// Drive the streaming loop until `finish()`, `cancel()` or channel close, returning [`StreamOutcome`].
     pub async fn run(mut self) -> StreamOutcome {
+        let cancelled = self.cancelled.clone();
+        if cancelled.run_until_cancelled(self.stream()).await.is_none() {
+            self.on_cancelled().await;
+        }
+        self.wake_flush_waiters();
+        self.into_outcome()
+    }
+
+    /// Only an edit that worked confirms the delivery: a part of an answer may be just "Let me search…".
+    async fn on_cancelled(&mut self) {
+        if self.message_id.is_none() {
+            self.abandon_native_stream().await;
+            return;
+        }
+        if self.accumulated.is_empty() {
+            return;
+        }
+        let shown = self.accumulated.clone();
+        if self.send_or_edit(&shown, true, false, false).await && !self.final_response_sent {
+            self.mark_final_delivered(Some(&shown));
+        }
+    }
+
+    async fn stream(&mut self) {
         let raw_limit = self.adapter.max_message_length(&self.recipient.chat_id);
         let raw_limit = raw_limit.max(self.adapter.streaming_overflow_limit().unwrap_or(0));
         let cursor_len = length(&self.cfg.cursor, self.adapter.text_unit());
@@ -1516,9 +1578,6 @@ impl<A: StreamAdapter> StreamConsumer<A> {
 
             sleep(Duration::from_millis(50)).await;
         }
-
-        self.wake_flush_waiters();
-        self.into_outcome()
     }
 
     fn into_outcome(self) -> StreamOutcome {
@@ -2310,6 +2369,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                     self.enter_fallback_mode(&visible);
                     self.message_id = Some(NO_EDIT_SENTINEL.to_owned());
                 }
+                (self.on_new_message)();
                 true
             }
             Err(err) => {
@@ -2364,6 +2424,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                     self.turn_split_delivery = true;
                     self.adopt_message_id(Some(new_id));
                     self.last_sent_text.clear();
+                    (self.on_new_message)();
                 } else {
                     text.clone_into(&mut self.last_sent_text);
                 }
@@ -2474,6 +2535,10 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                 let visible = self.visible_prefix();
                 self.enter_fallback_mode(&visible);
             }
+            let has_more = |ids: &DeliveryIds| !ids.continuation_message_ids.is_empty();
+            if err.ids.as_deref().is_some_and(has_more) {
+                (self.on_new_message)();
+            }
             return false;
         }
 
@@ -2557,6 +2622,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                     self.track_preview_ids_from_sent(&sent);
                     self.already_sent = true;
                     self.last_sent_text = cleaned;
+                    (self.on_new_message)();
                     Some(id)
                 } else {
                     self.edit_supported = false;
@@ -2663,6 +2729,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                     if sent.message_id.is_some() {
                         last_message_id = sent.message_id;
                     }
+                    (self.on_new_message)();
                 }
                 Err(err) => {
                     if self.uncertain_send_fully_shown(&err).await {
@@ -2773,6 +2840,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                 final_text.clone_into(&mut self.last_sent_text);
                 self.fallback_prefix.clear();
                 self.fallback_preserve_partial_messages = false;
+                (self.on_new_message)();
                 EmptyFallbackOutcome::Delivered
             }
             Err(err) => {
@@ -2902,7 +2970,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
             }
             if self
                 .adapter
-                .delete_message(&self.recipient.chat_id, message_id)
+                .delete_message_confirmed(&self.recipient.chat_id, message_id)
                 .await
             {
                 self.preview_message_ids.remove(message_id);
@@ -2923,6 +2991,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
             to.reply_to = None;
             if self.adapter.send(&to, &cleaned).await.is_ok() {
                 self.delivered_commentary_texts.push(cleaned);
+                (self.on_new_message)();
             }
         }
         self.last_edit_time = Some(Instant::now());

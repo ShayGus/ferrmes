@@ -38,6 +38,8 @@ const STRANGER: i64 = 77;
 struct Script {
     updates: VecDeque<Value>,
     calls: Vec<(String, Value)>,
+    /// How often the bot asked for messages.
+    polls: usize,
     /// The number of the last update, message and answer.
     updated: i64,
     sent: i64,
@@ -129,6 +131,12 @@ impl BotApi {
         calls.map(|(_, fields)| fields.clone()).collect()
     }
 
+    /// How many calls of any kind came.
+    fn all_calls(&self) -> usize {
+        let script = self.script.lock().unwrap();
+        script.calls.len() + script.polls
+    }
+
     /// Waits for the first call of this method.
     async fn call(&self, method: &str) -> Value {
         soon(async {
@@ -195,6 +203,9 @@ async fn receive(
     if uri.path().contains("/documents/") {
         return "Buy milk".into_response();
     }
+    if uri.path().contains("/photos/") {
+        return b"\x89PNG\r\n\x1a\n".as_slice().into_response();
+    }
     let mut fields = json!({});
     let body = String::from_utf8_lossy(&body);
     let kind = headers.get("content-type");
@@ -205,6 +216,9 @@ async fn receive(
         for (key, value) in reqwest::Url::parse(&form).unwrap().query_pairs() {
             fields[key.as_ref()] = json!(value);
         }
+    }
+    if method == "getUpdates" {
+        script.lock().unwrap().polls += 1;
     }
     let refused = script.lock().unwrap().refused;
     if let Some((_, status)) = refused.filter(|(refused, _)| *refused == method) {
@@ -251,7 +265,13 @@ async fn receive(
             json!({"message_id": 900, "chat": chat, "date": now(), "document": file})
         }
         "getFile" => {
-            json!({"file_id": "1", "file_unique_id": "1", "file_path": "documents/a", "file_size": 8})
+            let id = &fields["file_id"];
+            let path = if id == "photo" {
+                "photos/a.png"
+            } else {
+                "documents/a"
+            };
+            json!({"file_id": id, "file_unique_id": "1", "file_path": path, "file_size": 8})
         }
         _ => json!(true),
     };
@@ -336,8 +356,8 @@ async fn without_a_token_no_call_goes_to_telegram() {
     let api = BotApi::start().await;
     let gateway = start_with(&model, &api, "", "").await;
     gateway.wait_for_the_log(LAST_LINE).await;
-    assert_eq!(api.script.lock().unwrap().calls.len(), 0);
-    assert_eq!(gateway.state()["platforms"]["telegram"], json!(null));
+    assert_eq!(api.all_calls(), 0);
+    assert_eq!(gateway.state()["platforms"], json!({}));
 }
 
 /// With a list of people, a stranger gets no turn and no answer.
@@ -370,6 +390,7 @@ async fn a_stranger_gets_a_code_when_nobody_is_on_a_list() {
     api.write(STRANGER, "Hi");
     let answer = api.says("Your pairing code").await;
     assert_eq!(answer["chat_id"], STRANGER.to_string());
+    assert_eq!(model.requests().len(), 0);
 }
 
 #[tokio::test]
@@ -391,6 +412,7 @@ async fn a_command_gets_its_answer_without_the_model() {
     api.says("Session").await;
     api.write(OWNER, "/model");
     api.says("Current: `small` on custom").await;
+    assert_eq!(model.requests().len(), 0);
 }
 
 /// `/new` asks first. Then the next message starts without the messages from before.
@@ -608,6 +630,9 @@ async fn a_steer_that_comes_too_late_is_the_next_message() {
     let chat = model.last_chat();
     assert_eq!(chat.len(), 3);
     assert!(chat[2].1.ends_with("\n\n/help me"), "{chat:?}");
+    let answers = api.texts().into_iter();
+    let answers: Vec<_> = answers.filter(|text| text.ends_with("answer")).collect();
+    assert_eq!(answers, ["First answer", "Second answer"]);
 }
 
 /// `/new` during a turn ends the turn and drops its answer.
@@ -665,6 +690,11 @@ async fn stop_ends_the_turn_and_the_next_message_goes_on() {
     api.says("Stopped. You can continue this session.").await;
     api.write(OWNER, "Go on");
     api.says("Back").await;
+    let texts = api.texts();
+    assert!(
+        !texts.iter().any(|text| text.contains("Never")),
+        "{texts:?}"
+    );
 }
 
 /// The bot ends with the gateway, after the last answer.
@@ -675,25 +705,60 @@ async fn the_bot_ends_with_the_gateway() {
     let mut gateway = start(&model, &api, "").await;
     api.write(OWNER, "Hi");
     api.says("Last").await;
+    let claim = gateway.home().join("gateway.pid");
+    assert!(claim.exists());
     gateway.send_signal(Signal::TERM);
-    gateway.wait().await;
+    // Nobody announced the end, so the program says that it failed, and a supervisor starts it again.
+    assert_eq!(gateway.wait().await.code(), Some(1));
+    assert!(!claim.exists());
     gateway.wait_for_the_log("✓ telegram disconnected").await;
+    let polls = api.script.lock().unwrap().polls;
+    assert!(polls > 0);
 }
 
-/// No text of the bot and no line of the log has the token or the key of the model server.
+/// No text of the bot, no log and no state has the token or a key, also when a server refuses a call and says the key.
 #[tokio::test]
-async fn a_secret_in_an_answer_does_not_reach_the_chat() {
-    let model = Model::start([Reply::Text(&[
-        "The key is sk-proj-",
-        "abcdefghijklmnopqrstuvwxyz123456",
-    ])])
+async fn a_secret_reaches_no_chat_and_no_log() {
+    const SECRETS: [&str; 3] = [TOKEN, "secret-1", "abcdefghijklmnopqrstuvwxyz"];
+    let model = Model::start([
+        Reply::Text(&["The key is sk-proj-", "abcdefghijklmnopqrstuvwxyz123456"]),
+        Reply::Refused(
+            StatusCode::UNAUTHORIZED,
+            "Incorrect API key provided: secret-1",
+        ),
+    ])
     .await;
     let api = BotApi::start().await;
-    let gateway = start(&model, &api, "").await;
+    api.refuse(Some(("getMe", StatusCode::BAD_GATEWAY)));
+    let variables = format!("TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER}\n");
+    let first_call_fails = async {
+        api.call("getMe").await;
+        api.refuse(None);
+    };
+    let (mut gateway, ()) =
+        tokio::join!(start_with(&model, &api, &variables, ""), first_call_fails);
+    gateway
+        .wait_for_the_log("[Telegram] Connect attempt 1/8 failed")
+        .await;
     api.write(OWNER, "Tell me");
     api.says("The key is").await;
+    api.write(OWNER, "And now?");
+    api.says("rejected your API key").await;
     let texts = api.texts().join("\n");
-    assert!(!texts.contains("abcdefghijklmnopqrstuvwxyz"), "{texts}");
-    let log = std::fs::read_to_string(gateway.home().join("logs/gateway.log")).unwrap();
-    assert!(!log.contains(TOKEN), "the log has the token");
+    let state = gateway.state().to_string();
+    gateway.send_signal(Signal::TERM);
+    gateway.wait().await;
+    let read = |name: &str| std::fs::read_to_string(gateway.home().join(name)).unwrap();
+    for (name, text) in [
+        ("the chat", texts),
+        ("the state", state),
+        ("the last state", read("gateway_state.json")),
+        ("gateway.log", read("logs/gateway.log")),
+        ("agent.log", read("logs/agent.log")),
+        ("errors.log", read("logs/errors.log")),
+    ] {
+        for secret in SECRETS {
+            assert!(!text.contains(secret), "{name} has {secret}:\n{text}");
+        }
+    }
 }

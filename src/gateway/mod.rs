@@ -457,6 +457,8 @@ async fn serve(
         }
     };
     config.configure_watchdog(home.path(), &env);
+    // Hermes reads the settings of the chat apps before it opens this log, so its warnings about them are not in it.
+    let bot = open_bot(&home, manner).await?;
     open_gateway_log(&home, &ownership, &mut log)?;
     plugins::live_settings().reset_expanded_cache(home.path());
     ferrmes_settings::reset_managed_warning();
@@ -469,7 +471,6 @@ async fn serve(
     let (instance_id, epoch) = begin_epoch(&storage, &home).await?;
     let agent = Agent::new(home.path()).map_err(Problem::Tools)?;
     agent.warm_up();
-    let bot = open_bot(&home, manner).await?;
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
         supervisor,

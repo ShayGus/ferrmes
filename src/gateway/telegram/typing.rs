@@ -17,6 +17,7 @@ use tokio::{
 const PAUSE: Duration = Duration::from_secs(2);
 /// A slow answer must not hold up the next one.
 const TIME_TO_SEND: Duration = Duration::from_millis(1500);
+const TIME_TO_END: Duration = Duration::from_millis(500);
 
 pub(super) struct Typing {
     channel: Arc<TelegramChannel>,
@@ -56,6 +57,8 @@ impl Typing {
     pub(super) async fn stop(mut self) {
         if let Some(task) = self.task.take() {
             task.abort();
+            // A call that is under way ends first, or it would show the line again.
+            timeout(TIME_TO_END, task).await.ok();
             self.channel.stop_typing(&self.to).await;
         }
     }

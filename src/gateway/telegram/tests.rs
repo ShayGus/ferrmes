@@ -1199,7 +1199,7 @@ fn the_model_reads_the_same_text_for_a_message_as_on_hermes() {
             source(&given["source"]),
             text_of(given, "text"),
             kind.unwrap_or(MessageKind::Text),
-            RawMessage::None,
+            RawMessage::Json(Value::Null),
         );
         event.channel_context = given["channel_context"].as_str().map(str::to_owned);
         let paths = given["media_urls"].as_array().into_iter().flatten();

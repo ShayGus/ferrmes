@@ -4,6 +4,7 @@
 //! test-kit/HERMES-LICENSE).
 
 use std::{
+    collections::VecDeque,
     fs::{self, OpenOptions},
     io::{self, Write as _},
     mem,
@@ -40,6 +41,8 @@ const LONGEST: usize = 4096 - 64;
 const USUAL_PREVIEW: usize = 40;
 const LARGEST_LOG: u64 = 5 * 1024 * 1024;
 const OLD_LOGS: usize = 3;
+/// `_OWED_SEND_ATTEMPTS`.
+const MOST_TRIES: usize = 5;
 const NO_EMOJI: &str = "⚙️";
 
 /// Hides keys.
@@ -75,7 +78,7 @@ enum Event {
         preview: String,
         args: Value,
     },
-    /// The model wrote a text, so the next call goes into a new list below it.
+    /// A text of the model is in the chat, so the next call goes into a new list below it.
     Content,
 }
 
@@ -131,6 +134,8 @@ impl Bubble {
                     repeats: 1,
                     was_command: false,
                     is_owed: false,
+                    owed_lists: VecDeque::new(),
+                    carried: None,
                     closed_until: None,
                     last_edit: None,
                 };
@@ -149,8 +154,15 @@ impl Bubble {
         self.events.send(event).ok();
     }
 
-    pub(super) fn content_came(&self) {
-        self.events.send(Event::Content).ok();
+    /// Closes the list at each text of the model that lands in the chat.
+    pub(super) fn closer(&self) -> impl Fn() + Send + Sync + 'static {
+        // The list ends when its last sender goes, and the text of the model may live longer.
+        let events = self.events.downgrade();
+        move || {
+            if let Some(events) = events.upgrade() {
+                events.send(Event::Content).ok();
+            }
+        }
     }
 
     /// Shows what is still missing.
@@ -178,6 +190,10 @@ struct List {
     was_command: bool,
     /// The chat does not show the last lines yet.
     is_owed: bool,
+    /// Lists above a text that still lack their last change: the message and its text.
+    owed_lists: VecDeque<(String, String)>,
+    /// How often a send of lines from a list above failed. `None`: there are no such lines.
+    carried: Option<usize>,
     /// Telegram wants no message until then.
     closed_until: Option<Instant>,
     last_edit: Option<Instant>,
@@ -186,11 +202,15 @@ struct List {
 impl List {
     async fn run(mut self, mut events: UnboundedReceiver<Event>) {
         loop {
-            let due = self.is_owed.then(|| self.next_edit());
+            let is_due = self.is_owed || !self.owed_lists.is_empty();
+            let due = is_due.then(|| self.next_edit());
             let event = tokio::select! {
                 event = events.recv() => event,
                 () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => {
-                    self.show().await;
+                    if !(self.way.is_current)() {
+                        return;
+                    }
+                    self.catch_up().await;
                     continue;
                 }
             };
@@ -207,9 +227,37 @@ impl List {
                 }) => self.add(&name, &preview, &args).await,
             }
         }
-        if self.is_owed && self.closed_until.is_none_or(|end| end <= Instant::now()) {
+        if self.is_owed && !self.must_wait() && (self.way.is_current)() {
             self.show().await;
         }
+    }
+
+    /// Whether Telegram wants no message now.
+    fn must_wait(&self) -> bool {
+        self.closed_until.is_some_and(|end| end > Instant::now())
+    }
+
+    async fn catch_up(&mut self) {
+        let Some((id, text)) = self.owed_lists.front() else {
+            self.show().await;
+            return;
+        };
+        let shown = self.channel.edit_in_topic(&self.to, id, text, true).await;
+        self.last_edit = Some(Instant::now());
+        log_failure(&shown);
+        let is_kept =
+            shown.is_err_and(|problem| self.waits_for_flood(&problem) || problem.is_retryable);
+        if !is_kept {
+            self.owed_lists.pop_front();
+        }
+    }
+
+    fn waits_for_flood(&mut self, problem: &SendError) -> bool {
+        let is_flood = is_flood(problem);
+        if is_flood {
+            self.closed_until = Some(Instant::now() + problem.retry_after.unwrap_or(USUAL_FLOOD));
+        }
+        is_flood
     }
 
     fn next_edit(&self) -> Instant {
@@ -223,16 +271,26 @@ impl List {
     }
 
     async fn close(&mut self) {
-        if self.is_owed && self.next_edit() <= Instant::now() + BETWEEN_EDITS {
+        if self.is_owed && !self.must_wait() {
             self.show().await;
         }
+        let mut lines = mem::take(&mut self.lines);
+        if !self.is_owed || self.message.is_none() && self.carried.is_none() {
+            lines.clear();
+        } else if let Some(id) = self.message.take() {
+            // The list above gets one more change. What does not fit into it goes into the next list.
+            let mut groups = groups(&lines).into_iter();
+            if let Some(first) = groups.next() {
+                self.owed_lists.push_back((id, first.join("\n")));
+            }
+            lines = groups.flatten().collect();
+        }
+        self.is_owed = !lines.is_empty();
+        self.carried = self.is_owed.then(|| self.carried.unwrap_or_default());
+        self.lines = lines;
         self.message = None;
         self.last_line = None;
         self.repeats = 1;
-        // Lines that Telegram refused go into the next list.
-        if !self.is_owed {
-            self.lines.clear();
-        }
     }
 
     async fn add(&mut self, name: &str, preview: &str, args: &Value) {
@@ -241,11 +299,11 @@ impl List {
         }
         name.clone_into(&mut self.last_tool);
         let line = (self.way.hide)(&self.style.line(name, preview, args, &mut self.was_command));
-        let is_again = self.style.mode != ToolMode::Verbose
-            && self.last_line.as_ref() == Some(&line)
-            && !self.lines.is_empty();
+        let is_again =
+            self.style.mode != ToolMode::Verbose && self.last_line.as_ref() == Some(&line);
         if is_again {
             self.repeats += 1;
+            // Without a list, the line is already a message of its own.
             self.lines.pop();
             self.lines.push(with_count(&line, self.repeats));
         } else {
@@ -259,25 +317,64 @@ impl List {
         }
         let text = self.lines.pop().unwrap_or_default();
         self.lines.clear();
-        for part in split(&text) {
+        if self.must_wait() {
+            // Without a list, only the newest line comes later.
+            self.lines.push(text);
+            self.is_owed = true;
+            return;
+        }
+        self.send_alone(&text).await;
+        self.type_again().await;
+    }
+
+    async fn send_alone(&mut self, line: &str) {
+        self.is_owed = false;
+        self.last_edit = Some(Instant::now());
+        for part in split(line) {
             let sent = self.channel.send(&self.to, &part).await;
             note(&self.way.traces, &sent);
             log_failure(&sent);
+            if sent.is_err_and(|problem| self.waits_for_flood(&problem)) {
+                self.lines = vec![line.to_owned()];
+                self.is_owed = true;
+                return;
+            }
         }
-        self.type_again().await;
+    }
+
+    /// Lines from a list above are nowhere else in the chat, so a failed send of them comes again, but not for ever.
+    fn tries_again(&mut self) -> bool {
+        let Some(failures) = &mut self.carried else {
+            return false;
+        };
+        *failures += 1;
+        if *failures < MOST_TRIES {
+            return true;
+        }
+        warn!(target: "gateway.run", "Progress: gave up on carried tool-progress lines after {MOST_TRIES} failed sends");
+        self.carried = None;
+        false
     }
 
     /// Brings the list in the chat up to date.
     async fn show(&mut self) {
+        if !self.can_edit {
+            if let Some(line) = self.lines.pop() {
+                self.send_alone(&line).await;
+                self.type_again().await;
+            }
+            return;
+        }
         self.is_owed = false;
         self.last_edit = Some(Instant::now());
-        let mut groups = groups(&mem::take(&mut self.lines));
+        let lines = mem::take(&mut self.lines);
+        let mut groups = groups(&lines);
         while !groups.is_empty() {
             let group = groups.remove(0);
             let text = group.join("\n");
             let is_edit = self.message.is_some();
             let shown = if let Some(id) = &self.message {
-                self.channel.edit_in_topic(&self.to, id, &text, false).await
+                self.channel.edit_in_topic(&self.to, id, &text, true).await
             } else {
                 let sent = self.channel.send(&self.to, &text).await;
                 note(&self.way.traces, &sent);
@@ -288,15 +385,14 @@ impl List {
                 Ok(sent) => {
                     if !is_edit {
                         self.message = sent.message_id;
+                        self.carried = None;
                     }
                 }
                 Err(problem) => {
-                    let is_flood = is_flood(&problem);
-                    if is_flood || is_edit && problem.is_retryable {
-                        if is_flood {
-                            let wait = problem.retry_after.unwrap_or(USUAL_FLOOD);
-                            self.closed_until = Some(Instant::now() + wait);
-                        }
+                    if self.waits_for_flood(&problem)
+                        || is_edit && problem.is_retryable
+                        || !is_edit && self.tries_again()
+                    {
                         self.is_owed = true;
                         self.lines = [group].into_iter().chain(groups).flatten().collect();
                         return;
@@ -305,10 +401,9 @@ impl List {
                         // The message cannot change any more, so each next call comes as a message.
                         self.can_edit = false;
                         self.message = None;
-                        let last = group.last().cloned().unwrap_or_default();
-                        let sent = self.channel.send(&self.to, &last).await;
-                        note(&self.way.traces, &sent);
-                        log_failure(&sent);
+                        self.send_alone(lines.last().map_or("", String::as_str))
+                            .await;
+                        self.type_again().await;
                         return;
                     }
                 }
