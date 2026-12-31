@@ -265,6 +265,20 @@ impl Reader {
         })
     }
 
+    pub(crate) fn database_path(&self) -> &Path {
+        match &self.source {
+            Source::Store { store, .. } => store.path(),
+            Source::Alone { alone, .. } => &alone.path,
+        }
+    }
+
+    pub(crate) fn home(&self) -> Option<&Path> {
+        match &self.source {
+            Source::Store { store, .. } => store.options.home.as_deref(),
+            Source::Alone { live, .. } => live.as_ref().and_then(|live| live.home.as_deref()),
+        }
+    }
+
     pub(crate) fn read<T>(
         &self,
         work: impl FnMut(&Connection) -> Result<T, StoreError>,

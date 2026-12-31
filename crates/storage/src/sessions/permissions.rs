@@ -113,18 +113,22 @@ impl Reader {
     /// If the file does not work.
     pub fn yolo(&self, route: &str, scope: &str) -> Result<Option<bool>, StoreError> {
         let entry = self.read(|conn| Ok(entry_of(conn, route, scope)?))?;
-        let entry: Option<serde_json::Value> =
-            entry.and_then(|entry| serde_json::from_str(&entry.text).ok());
-        let Some(entry) = entry else {
-            return Ok(None);
-        };
-        Ok(match entry.get("yolo_toggle") {
-            Some(toggle) => toggle.as_bool(),
-            None => entry
-                .get("yolo")
-                .and_then(serde_json::Value::as_bool)
-                .filter(|is_on| *is_on),
-        })
+        let entry = entry.as_ref().map(|entry| yolo_state(&entry.text));
+        Ok(entry.flatten())
+    }
+}
+
+/// `SessionEntry.from_dict` of Hermes: `yolo_toggle` decides, and in an older entry only `true` is a choice.
+pub(super) fn yolo_state(entry: &str) -> Option<bool> {
+    let Ok(entry) = serde_json::from_str::<serde_json::Value>(entry) else {
+        return None;
+    };
+    match entry.get("yolo_toggle") {
+        Some(toggle) => toggle.as_bool(),
+        None => entry
+            .get("yolo")
+            .and_then(serde_json::Value::as_bool)
+            .filter(|is_on| *is_on),
     }
 }
 
