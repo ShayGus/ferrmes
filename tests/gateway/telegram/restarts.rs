@@ -158,3 +158,40 @@ async fn a_model_for_one_turn_on_a_suspended_chat_keeps_its_note() {
         "{texts:?}"
     );
 }
+
+/// `_hmwa_open_session` in Hermes: the first message after a stopped chat takes away what the person chose for the old
+/// one, here the model from a card and `/reasoning`.
+#[tokio::test]
+async fn a_choice_on_a_suspended_chat_goes_with_its_next_message() {
+    let model = Model::start([Reply::Text(&["One"]), Reply::Text(&["Two"])]).await;
+    model.has_models(&["small", "big"]);
+    let api = BotApi::start().await;
+    let mut gateway = start(&model, &api, "").await;
+    api.write(OWNER, "First");
+    api.says("One").await;
+    let suspended =
+        "UPDATE gateway_routing SET entry_json = json_set(entry_json, '$.suspended', json('true'))";
+    start_again_after(&mut gateway, Signal::KILL, suspended).await;
+    api.write(OWNER, "/reasoning high");
+    api.says("Reasoning effort set to `high`").await;
+    api.write(OWNER, "/model");
+    let mut card = api.says("Model Configuration").await;
+    let sent = card["sent"].take();
+    for (taps, name) in ["Custom endpoint", "big"].into_iter().enumerate() {
+        card["sent"] = sent.clone();
+        api.press(OWNER, &card, name);
+        soon(async {
+            while api.calls("editMessageText").len() <= taps {
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await;
+        card = api.calls("editMessageText").remove(taps);
+    }
+    assert!(card["text"].as_str().unwrap().contains("big"), "{card}");
+    api.write(OWNER, "Second");
+    api.says("Two").await;
+    assert_eq!(model.requests()[1]["model"], "small");
+    api.write(OWNER, "/reasoning");
+    api.says("medium (default)").await;
+}

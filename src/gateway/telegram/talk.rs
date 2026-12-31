@@ -5,6 +5,7 @@
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
+    mem,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
@@ -99,6 +100,16 @@ impl Talks {
             }
         }
         out
+    }
+
+    /// The commands of all conversations that no turn took, in their order.
+    pub(super) fn drain_commands(&self) -> Vec<(String, Vec<MessageEvent>)> {
+        let talks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let waiting = talks.iter().map(|(route, talk)| {
+            let Commands { first, others } = mem::take(&mut talk.state().commands);
+            (route.clone(), first.into_iter().chain(others).collect())
+        });
+        waiting.collect()
     }
 }
 
@@ -707,11 +718,6 @@ impl Talk {
             );
         }
         Some(oldest)
-    }
-
-    /// The gateway ends before the turn of this command.
-    pub(super) fn put_back(&self, command: MessageEvent) {
-        self.state().commands.put_back(command);
     }
 
     /// Ends an internal turn (such as `resume_pending` auto-resume), or keeps the slot alive and

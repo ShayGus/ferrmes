@@ -3,10 +3,11 @@
 //! The rules are those of `gateway/run_topics.py`, `gateway/slash_commands_session.py` and
 //! `gateway/run_turn_prepare.py` of Hermes v1.0.8.
 
+use rusqlite::{Connection, Row};
 use serde_json::json;
 
 use super::{BotApi, OWNER, start};
-use crate::kit::{Gateway, Model, Reply};
+use crate::kit::{A_MOMENT, Gateway, Model, Reply, soon};
 
 /// The owner of the bot turned on topics with `@BotFather`.
 async fn with_topics() -> BotApi {
@@ -108,6 +109,16 @@ async fn a_refusal_of_files_comes_outside_the_topic() {
     let refusal = api.says("@ context injection refused").await;
     assert_eq!(refusal.get("message_thread_id"), None);
     assert_eq!(model.requests().len(), 0);
+    let file = Connection::open(gateway.home().join("state.db")).unwrap();
+    let ended = "SELECT status, outcome FROM session_admissions";
+    soon(async {
+        let read = |row: &Row<'_>| Ok((row.get(0)?, row.get(1)?));
+        let done = ("terminal".to_owned(), Some("completed".to_owned()));
+        while file.query_row(ended, [], read).unwrap() != done {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
 }
 
 /// `/title` also names the topic. `/new` gives the topic a new chat, and the next message goes to that one.

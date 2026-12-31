@@ -30,8 +30,16 @@ use tokio_util::{
 use tracing::{debug, error, info, warn};
 
 use super::{
-    access::Access, chats::Place, config::StartGate, desk::Desk, ledger, live::LiveProfile,
-    platform_changes::Changes, port::Port, queue, resume, waiting::Waiter,
+    access::Access,
+    chats::{self, Place},
+    config::StartGate,
+    desk::Desk,
+    ledger,
+    live::LiveProfile,
+    platform_changes::Changes,
+    port::{Port, Recovery},
+    queue, resume,
+    waiting::Waiter,
 };
 use crate::gateway::{
     BotEnd, Gateway, Manner,
@@ -299,6 +307,23 @@ impl Bot {
                         target: RUN,
                         "Persisting held Telegram burst message at shutdown failed: {problem}"
                     );
+                }
+            }
+        }
+    }
+
+    /// Puts the commands that no turn took into their chats. Hermes does it at its next start, from the files of
+    /// `gateway/shutdown_flush.py`.
+    pub(in crate::gateway) async fn save_waiting_commands(&self, gateway: &Arc<Gateway>) {
+        let scope = scope_in(gateway.home.path());
+        for (route, commands) in self.desk.talks.drain_commands() {
+            let place = Place {
+                route,
+                scope: scope.clone(),
+            };
+            for command in commands {
+                if let Err(problem) = chats::append_text(gateway, &place, &command).await {
+                    warn!(target: RUN, "Failed to recover pending message for {}: {problem}", place.route);
                 }
             }
         }

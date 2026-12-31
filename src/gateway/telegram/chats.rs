@@ -6,9 +6,11 @@ use std::sync::Arc;
 
 use chrono::Local;
 use ferrmes_approval::{OsFamily, python_path::expanduser};
-use ferrmes_channels::SessionSource;
+use ferrmes_channels::{MessageEvent, SessionSource};
 use ferrmes_storage::{ChannelOpen, OpenedChannel, Store, StoreError};
-use ferrmes_types::{JsonObject, SessionId as SavedId, Source, Timestamp};
+use ferrmes_types::{
+    Content, JsonObject, NewMessage, SessionId as SavedId, Source, Timestamp, UserMessage,
+};
 use serde_json::{Map, Value, json};
 use tracing::{info, warn};
 
@@ -201,6 +203,23 @@ pub(super) async fn route(
     let made = found(gateway, place, source).await?;
     let entry = entry_of(&made);
     Ok((made.id, entry))
+}
+
+/// Puts the text of a message into its chat, without a turn.
+pub(super) async fn append_text(
+    gateway: &Gateway,
+    place: &Place,
+    event: &MessageEvent,
+) -> Result<(), ChatError> {
+    let (id, _) = route(gateway, place, &event.source).await?;
+    let message = NewMessage::from(UserMessage {
+        content: Content::Text(event.text.clone()),
+    });
+    let storage = &gateway.storage;
+    storage
+        .write(move |store| store.append(&id, &message))
+        .await?;
+    Ok(())
 }
 
 /// Leads a conversation from the chat `old` to the chat `to`. What the person chose for the conversation stays.

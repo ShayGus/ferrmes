@@ -1502,6 +1502,7 @@ impl Gateway {
         if let Some(bot) = &self.bot {
             bot.stop(self.patience.drain.saturating_sub(began.elapsed()))
                 .await;
+            bot.save_waiting_commands(self).await;
         }
         if !is_local_first && self.local_since.get().is_some() {
             end_local();

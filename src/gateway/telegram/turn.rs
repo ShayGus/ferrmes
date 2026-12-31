@@ -369,7 +369,11 @@ impl Turns {
     /// Keeps what no turn takes any more, because the gateway ends.
     async fn keep_at_the_end(&self, channel: &Arc<TelegramChannel>, late: MessageEvent) {
         if Line::of(&late).is_some() {
-            return self.talk.put_back(late);
+            let route = &self.place.route;
+            let restarts = self.gateway.ownership.wants_restart();
+            let action = if restarts { "restart" } else { "shutdown" };
+            info!(target: RUN, "Discarding pending follow-up for session {route} during gateway {action}");
+            return;
         }
         let (gateway, bot) = (&self.gateway, &self.bot);
         let intent = AdmissionIntent::Queue;
