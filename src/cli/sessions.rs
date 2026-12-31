@@ -34,14 +34,14 @@ const HELP: &str = include_str!("sessions/help/sessions.txt");
 
 macro_rules! command {
     ($name:literal, [$($option:expr),* $(,)?]) => {
-        command!($name, None, [$($option),*])
+        command!($name, &[], [$($option),*])
     };
-    ($name:literal, $word:expr, [$($option:expr),* $(,)?]) => {
+    ($name:literal, $words:expr, [$($option:expr),* $(,)?]) => {
         Command {
             name: concat!("ferrmes sessions ", $name),
             help: include_str!(concat!("sessions/help/", $name, ".txt")),
             options: &[$($option),*],
-            word: $word,
+            words: $words,
         }
     };
 }
@@ -93,7 +93,7 @@ const CLEAN_MARKERS: Command = command!(
 );
 const SET_JOURNAL_MODE: Command = command!(
     "set-journal-mode",
-    Some(("mode", &["delete", "wal"])),
+    &[("mode", &["delete", "wal"])],
     [Flag::with("--db", Takes::Text), Flag::plain("--force")]
 );
 const PORTED: [Command; 8] = [
@@ -217,7 +217,7 @@ fn parse(words: Vec<OsString>) -> Result<Action, Stop> {
         name: "ferrmes sessions",
         help: HELP,
         options: &[],
-        word: None,
+        words: &[],
     };
     let is_action = |word: &OsString| !word.to_string_lossy().starts_with('-');
     let at = words.iter().position(is_action).unwrap_or(words.len());

@@ -19,8 +19,8 @@ pub(super) struct Command {
     pub(super) name: &'static str,
     pub(super) help: &'static str,
     pub(super) options: &'static [Flag],
-    /// The word that must stand without an option: its name, and the values that it can have.
-    pub(super) word: Option<(&'static str, &'static [&'static str])>,
+    /// The words that must stand without an option, in their order: the name of each, and the values that it can have.
+    pub(super) words: &'static [(&'static str, &'static [&'static str])],
 }
 
 pub(super) struct Flag {
@@ -86,12 +86,17 @@ const HELP: Flag = Flag::plain("--help").short("-h");
 pub(super) struct Arguments {
     /// The options with their values. The last one of a name counts.
     options: Vec<(&'static str, Option<OsString>)>,
-    pub(super) word: Option<String>,
+    pub(super) words: Vec<String>,
     /// The words that nobody knows.
     pub(super) unknown: Vec<OsString>,
 }
 
 impl Arguments {
+    /// A word that the command must have, by its place.
+    pub(super) fn word(&self, at: usize) -> &str {
+        self.words.get(at).map_or("", String::as_str)
+    }
+
     pub(super) fn has(&self, name: &str) -> bool {
         self.options.iter().any(|(known, _)| *known == name)
     }
@@ -160,18 +165,17 @@ impl Command {
             let text = word.to_string_lossy();
             if !only_words && text == "--" {
                 only_words = true;
-                if self.word.is_none() {
+                if self.words.is_empty() {
                     arguments.unknown.push(word);
                 }
                 continue;
             }
             if only_words || self.is_value(&word)? {
-                match self.word {
-                    Some((name, values)) if arguments.word.is_none() => {
-                        self.check_choice(name, values, &text)?;
-                        arguments.word = Some(text.into_owned());
-                    }
-                    _ => arguments.unknown.push(word),
+                if let Some((name, values)) = self.words.get(arguments.words.len()) {
+                    self.check_choice(name, values, &text)?;
+                    arguments.words.push(text.into_owned());
+                } else {
+                    arguments.unknown.push(word);
                 }
                 continue;
             }
@@ -350,10 +354,9 @@ impl Command {
             .iter()
             .filter(|option| option.is_required && !arguments.has(option.name))
             .map(Flag::label);
-        let word = self.word.filter(|_| arguments.word.is_none());
-        let missing: Vec<_> = word
-            .map(|(name, _)| name.to_owned())
-            .into_iter()
+        let words = self.words.iter().skip(arguments.words.len());
+        let missing: Vec<_> = words
+            .map(|(name, _)| (*name).to_owned())
             .chain(options)
             .collect();
         if missing.is_empty() {
@@ -457,7 +460,7 @@ mod tests {
             Flag::with("--source", Takes::Text).short("-s"),
             Flag::plain("--yes").short("-y"),
         ],
-        word: None,
+        words: &[],
     };
 
     /// `argparse` of Python gives the words of the system to Hermes, also when they are no text.

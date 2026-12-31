@@ -8,6 +8,7 @@ use unicode_general_category::{GeneralCategory, get_general_category};
 
 use super::{
     WhatsAppSettings,
+    session::legacy_or,
     settings::{Policy, list},
 };
 use crate::python;
@@ -75,8 +76,8 @@ fn normalize(jid: &str) -> String {
         .to_owned()
 }
 
-async fn mapping(path: &Path) -> Option<String> {
-    let text = match tokio::fs::read_to_string(path).await {
+fn mapping(path: &Path) -> Option<String> {
+    let text = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(error) => {
             if error.kind() != io::ErrorKind::NotFound {
@@ -96,6 +97,27 @@ async fn mapping(path: &Path) -> Option<String> {
 }
 
 pub(super) async fn aliases(session: &Path, jid: &str) -> BTreeSet<String> {
+    let (session, jid) = (session.to_owned(), jid.to_owned());
+    match tokio::task::spawn_blocking(move || aliases_in(&session, &jid)).await {
+        Ok(ids) => ids,
+        Err(error) => std::panic::resume_unwind(error.into_panic()),
+    }
+}
+
+/// The id without its device and domain, as the pairing files of a home have it.
+#[must_use]
+pub fn whatsapp_id(jid: &str) -> String {
+    normalize(jid)
+}
+
+/// Every id of the same person that the `WhatsApp` session in the home knows. It reads files.
+#[must_use]
+pub fn whatsapp_aliases(home: &Path, jid: &str) -> BTreeSet<String> {
+    let session = legacy_or(home, "whatsapp/session", "platforms/whatsapp/session");
+    aliases_in(&session, jid)
+}
+
+fn aliases_in(session: &Path, jid: &str) -> BTreeSet<String> {
     let mut queue = vec![normalize(jid)];
     let mut seen = BTreeSet::new();
     while let Some(id) = queue.pop() {
@@ -109,7 +131,7 @@ pub(super) async fn aliases(session: &Path, jid: &str) -> BTreeSet<String> {
         }
         for suffix in ["", "_reverse"] {
             let name = session.join(format!("lid-mapping-{id}{suffix}.json"));
-            if let Some(next) = mapping(&name).await {
+            if let Some(next) = mapping(&name) {
                 queue.push(next);
             }
         }

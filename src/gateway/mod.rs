@@ -41,6 +41,14 @@ mod stopping;
 mod storage;
 pub mod stream_consumer;
 mod takeover;
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the server does not start the Telegram channel yet"
+    )
+)]
+mod telegram;
 mod text;
 mod thoughts;
 mod tickets;
@@ -83,6 +91,7 @@ pub(crate) use ownership::replace_lifecycle_file;
 pub use plugins::end_gateway;
 pub(crate) use plugins::program_folder;
 pub(crate) use profiles::Profiles;
+pub(crate) use telegram::{PairingError, PairingStore};
 
 use agent::{Agent, ChatAgent, Start};
 use config::{Config, ConfigError, Environment};

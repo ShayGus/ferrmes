@@ -48,6 +48,15 @@ pub(crate) fn managed(home: &Path, setting: Option<String>) -> Option<String> {
     }
 }
 
+/// Replaces the file in one step. Only its owner can read it, also while it is written.
+///
+/// # Errors
+///
+/// If the folder does not exist or the system refuses the write.
+pub fn publish_private(path: &Path, data: &[u8]) -> io::Result<()> {
+    publish(path, data, true)
+}
+
 pub(crate) fn publish(path: &Path, data: &[u8], private: bool) -> io::Result<()> {
     publish_if(path, data, private, || Ok(true)).map(|_| ())
 }

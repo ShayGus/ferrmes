@@ -214,7 +214,8 @@ pub(crate) fn truth(value: &Value) -> bool {
 }
 
 /// `str(value)`.
-pub(crate) fn json_str(value: &Value) -> String {
+#[must_use]
+pub fn json_str(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),
         _ => json_repr(value),
@@ -308,7 +309,8 @@ fn is_printable(ch: char) -> bool {
         )
 }
 
-pub(crate) fn overlay(target: &mut Value, source: &Value) {
+/// Puts `source` over `target`. Two mappings become one, and any other value replaces the old one.
+pub fn overlay(target: &mut Value, source: &Value) {
     if let (Some(dst), Some(src)) = (target.as_object_mut(), source.as_object()) {
         for (name, value) in src {
             overlay(dst.entry(name.clone()).or_insert(Value::Null), value);

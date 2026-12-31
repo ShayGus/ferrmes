@@ -89,7 +89,7 @@ fn file_backend(backend: &str) -> bool {
     backend.is_empty() || backend.eq_ignore_ascii_case("file")
 }
 
-fn managed_dir() -> Option<PathBuf> {
+pub(super) fn managed_dir() -> Option<PathBuf> {
     let override_dir = std::env::var("HERMES_MANAGED_DIR").unwrap_or_default();
     let path = if !override_dir.trim().is_empty() {
         override_dir.trim().into()

@@ -41,7 +41,12 @@ use crate::{
     channel::send_question_default, python, rich_sent::SentIndex, split,
 };
 
-pub use self::{inbound::WhatsAppTranscriber, settings::WhatsAppSettings};
+pub use self::{
+    identity::{whatsapp_aliases, whatsapp_id},
+    inbound::WhatsAppTranscriber,
+    session::legacy_or,
+    settings::WhatsAppSettings,
+};
 
 const LOG: &str = "hermes_plugins.platforms__whatsapp.adapter";
 
