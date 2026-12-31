@@ -132,7 +132,10 @@ pub(super) async fn open(
             gateway.add_session(about, turns, Vec::new())
         }
     };
-    session.set_chat_app(chat_app(gateway, now, place, source));
+    // A turn that runs keeps the person and the text that it began with.
+    if !session.has_work(|_| false) {
+        session.set_chat_app(chat_app(gateway, now, place, source));
+    }
     Ok(Chat {
         session,
         entry,
@@ -416,7 +419,12 @@ fn origin_of(source: &SessionSource) -> Map<String, Value> {
     }
 }
 
-fn chat_app(gateway: &Gateway, now: &Moment, place: &Place, source: &SessionSource) -> ChatApp {
+pub(super) fn chat_app(
+    gateway: &Gateway,
+    now: &Moment,
+    place: &Place,
+    source: &SessionSource,
+) -> ChatApp {
     let home = crate::gateway::shown_path(gateway.home.path());
     let homes: Vec<_> = now
         .profile

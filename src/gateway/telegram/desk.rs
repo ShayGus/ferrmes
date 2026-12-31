@@ -26,7 +26,7 @@ use tracing::{debug, error, info, warn};
 
 use super::{
     chats::{self, Place},
-    commands::{BusyMode, Order, Reply, saved_id, seconds_of},
+    commands::{BusyMode, Order, Reply, seconds_of},
     config::HomeChannel,
     confirm::{Answered, Confirm, Destructive, Said},
     delivery::recipient,
@@ -262,7 +262,10 @@ impl Look {
         let entry = bot.access.admit(event);
         let home = gateway.home.path();
         let is_muted = Line::of(event).is_none()
-            && Mutes::of(home).is_muted(&mute::key(&event.source.chat_id), seconds_of(event.received_at));
+            && Mutes::of(home).is_muted(
+                &mute::key(&event.source.chat_id),
+                seconds_of(event.received_at),
+            );
         Self {
             entry,
             now: bot.live.now(),
@@ -328,7 +331,7 @@ async fn tell_owner(channel: Arc<TelegramChannel>, owner: HomeChannel, text: Str
 async fn observe(gateway: &Arc<Gateway>, bot: &Arc<Bot>, event: &MessageEvent) {
     let now = bot.live.now();
     let place = Place::of(gateway, &now, &event.source, false);
-    match save_observed(gateway, &now, &place, event).await {
+    match save_observed(gateway, &place, event).await {
         Ok(()) => info!(
             target: "hermes_plugins.platforms__telegram.adapter",
             "[{NAME}] Telegram group message observed (no bot trigger): chat={} from={}",
@@ -344,13 +347,11 @@ async fn observe(gateway: &Arc<Gateway>, bot: &Arc<Bot>, event: &MessageEvent) {
 
 async fn save_observed(
     gateway: &Arc<Gateway>,
-    now: &Moment,
     place: &Place,
     event: &MessageEvent,
 ) -> Result<(), String> {
-    let chat = chats::open(gateway, now, place, &event.source, None).await;
-    let chat = chat.map_err(|problem| problem.to_string())?;
-    let id = saved_id(&chat.entry).map_err(|problem| problem.to_string())?;
+    let route = chats::route(gateway, place, &event.source).await;
+    let (id, _) = route.map_err(|problem| problem.to_string())?;
     let mut message = NewMessage::from(UserMessage {
         content: Content::Text(event.text.clone()),
     });

@@ -16,7 +16,9 @@ use serde_json::json;
 use super::{
     home::ProfileHome,
     ids::ProfileId,
-    ownership::{ProcessStat, RunningGateway, process_stat, prove_the_gateway, replace_file, runs_a_gateway},
+    ownership::{
+        ProcessStat, RunningGateway, process_stat, prove_the_gateway, replace_file, runs_a_gateway,
+    },
     stopping::TAKEOVER,
 };
 

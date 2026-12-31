@@ -4,21 +4,14 @@ use std::path::Path;
 
 use ferrmes_prompt::settings_file::{Leaf, Setting, change_settings};
 
-use crate::gateway::{
-    agent::choices::{IGNORED, is_managed},
-    disk,
-    live_settings::is_ignored,
-};
+use crate::gateway::{agent::choices::IGNORED, disk, live_settings::is_ignored};
 
 /// One changed value, with the names that lead to it.
 pub(super) type Change<'c> = (Vec<&'c str>, Leaf<'c>);
 
-/// Writes the values, all or none. With a home that a package manager owns, nothing changes. The error is for the
-/// person. It reads and writes files.
+/// Writes the values, all or none. As in Hermes, a home that a package manager owns takes these changes too. The error
+/// is for the person. It reads and writes files.
 pub(super) fn save(home: &Path, changes: &[Change<'_>]) -> Result<(), String> {
-    if is_managed(home) {
-        return Ok(());
-    }
     for (path, _) in changes {
         let Some((section, below)) = path.split_first() else {
             continue;

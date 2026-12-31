@@ -413,6 +413,8 @@ pub(super) enum Stop {
     /// Nobody can read the chat, so the turn did not begin.
     NoHistory,
     Interrupted,
+    /// A correction ended each request, so no answer came.
+    TooManyCorrections,
     /// The calls went in a circle. The text says so, and the chat has it.
     Halted(String),
     /// The model gave no calls that can run.
@@ -1236,9 +1238,10 @@ impl Turn {
         stop: Stop,
         text: String,
         mut messages: Vec<Added>,
-        end: TurnEnd,
+        mut end: TurnEnd,
         route: Option<&Route>,
     ) -> TurnEnd {
+        let is_answered = !matches!(stop, Stop::TooManyCorrections);
         let (calls, limit) = self.use_of_limit();
         let row = |text: &str| Some(Added::new(Role::Assistant, text, None));
         let (response, last, reason) = match stop {
@@ -1283,6 +1286,12 @@ impl Turn {
                 (summary, last, limit_exit_reason(calls, limit).into())
             }
             Stop::Halted(response) => (response, None, Cow::Borrowed("guardrail_halt")),
+            Stop::TooManyCorrections => {
+                // The chat gets the note of a failed turn, so the next question does not follow this one.
+                messages.append(&mut end.added);
+                let reason = "redirect_restart_limit_exceeded";
+                (String::new(), None, Cow::Borrowed(reason))
+            }
             // `Self::end` handles all others itself.
             _ => (String::new(), None, Cow::default()),
         };
@@ -1294,7 +1303,7 @@ impl Turn {
             added: messages,
             failure_reason: failure.map(|failure| failure.code),
             can_retry: failure.is_some_and(|failure| failure.is_retryable),
-            is_complete: calls < limit || reason.starts_with("text_response("),
+            is_complete: is_answered && (calls < limit || reason.starts_with("text_response(")),
             exit_reason: Some(reason),
             ..end
         };

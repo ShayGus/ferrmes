@@ -117,15 +117,30 @@ impl Session {
         if !may_go_on {
             // The text is from Hermes (MIT, see test-kit/HERMES-LICENSE).
             tracing::warn!(
-                target: "agent.turn_iteration_prep",
+                target: "agent.conversation_loop",
                 "Redirected-message restart limit ({most}) exceeded; ending turn instead of refunding the iteration budget indefinitely."
             );
         }
         may_go_on
     }
 
-    pub(super) fn has_answer(&self) {
-        self.with_guide(|guide| guide.restarts = 0);
+    /// From here on, a correction ends the request that starts.
+    pub(super) fn starts_request(&self) {
+        self.with_guide(|guide| guide.stage = Stage::Asks);
+    }
+
+    /// The model server answered, so a later correction cannot end this request. `None`: a correction came before the
+    /// answer, and the answer is old.
+    pub(super) fn answer_in_time<T, E>(&self, answered: Result<T, E>) -> Option<Result<T, E>> {
+        let is_old = self.with_guide(|guide| {
+            guide.stage = Stage::Between;
+            let is_old = !guide.corrections.is_empty();
+            if !is_old && answered.is_ok() {
+                guide.restarts = 0;
+            }
+            is_old
+        });
+        (!is_old.unwrap_or_default()).then_some(answered)
     }
 
     /// Puts what the person said into the chat before the next request.

@@ -336,7 +336,7 @@ impl OneTurn<'_> {
         if !self.all.talk.has_opened(self.run, &chat.session) {
             return Ok((ProcessingOutcome::Cancelled, None));
         }
-        self.complete_chat_app(&chat.session);
+        self.complete_chat_app(&look.now, &chat.session);
         if chat.is_empty {
             self.offer_a_home(&look).await;
         }
@@ -352,11 +352,11 @@ impl OneTurn<'_> {
             None => None,
         };
         let deliver = self.deliver(&chat, &look, &end, shown.as_ref(), began.elapsed());
-        let outcome = Box::pin(deliver).await;
+        let (outcome, is_answered) = Box::pin(deliver).await;
         if look.display.is_on(Switch::CleansUp) && !end.is_failed {
             self.remove(&traces).await;
         }
-        self.settle(&look, session, &end).await;
+        self.settle(&look, session, &end, is_answered).await;
         Ok((outcome, end.unheard.take()))
     }
 
@@ -385,11 +385,9 @@ impl OneTurn<'_> {
     }
 
     /// Adds what the chat has from this message: its text for the channel, and who wrote it.
-    fn complete_chat_app(&self, session: &Session) {
-        let Some(app) = session.chat_app() else {
-            return;
-        };
-        let mut app = (*app).clone();
+    fn complete_chat_app(&self, now: &Moment, session: &Session) {
+        let all = self.all;
+        let mut app = chats::chat_app(&all.gateway, now, &all.place, &self.event.source);
         let prompt = self.event.channel_prompt.as_deref();
         if let Some(prompt) = prompt.filter(|prompt| !prompt.trim().is_empty()) {
             app.context = format!("{}\n\n{prompt}", app.context);
@@ -706,7 +704,7 @@ impl OneTurn<'_> {
         }
     }
 
-    /// Sends the answer, or what is still missing of it.
+    /// Sends the answer, or what is still missing of it. Returns whether there was one.
     async fn deliver(
         &self,
         chat: &Chat,
@@ -714,12 +712,12 @@ impl OneTurn<'_> {
         end: &EndOfTurn,
         shown: Option<&Shown>,
         took: Duration,
-    ) -> ProcessingOutcome {
+    ) -> (ProcessingOutcome, bool) {
         let talk = &self.all.talk;
         let route = &self.all.place.route;
         if talk.is_overtaken(self.run) {
             info!(target: BASE, "[Telegram] Suppressing stale response for interrupted session {route}");
-            return ProcessingOutcome::Cancelled;
+            return (ProcessingOutcome::Cancelled, false);
         }
         // A message that joined the turn can have moved the place of the answer.
         let answered = talk.answered(self.run);
@@ -739,7 +737,7 @@ impl OneTurn<'_> {
         let place = &self.event.source.chat_id;
         let reply = wording::reply(end, reader, &hider, &look.display, place);
         if reply.is_silent {
-            return ProcessingOutcome::Success;
+            return (ProcessingOutcome::Success, false);
         }
         let is_model_text = !end.is_failed && is_answer(&end.response);
         let mut channel = self.all.bot.channel();
@@ -757,7 +755,7 @@ impl OneTurn<'_> {
                 .has_arrived(&shown.outcome, &end.response, &reply.text)
                 .await;
             if !talk.is_current(self.run) {
-                return ProcessingOutcome::Cancelled;
+                return (ProcessingOutcome::Cancelled, false);
             }
         }
         let folder = chat.session.folder().map(Path::new);
@@ -773,6 +771,8 @@ impl OneTurn<'_> {
             },
             &look.display,
         );
+        // The name of a model or a folder can hold a key.
+        let footer = hider.hide(&footer);
         let has_footer = !end.is_failed && !reply.text.is_empty() && !self.is_for_bot();
         let delivery = Delivery {
             channel,
@@ -791,15 +791,17 @@ impl OneTurn<'_> {
                 !is_model_text,
             )
             .await;
-        outcome_of(delivered, &reply.text)
+        let is_answered = is_shown || !reply.text.is_empty();
+        (outcome_of(delivered, &reply.text), is_answered)
     }
 
     /// What the turn leaves behind for the next one.
-    async fn settle(&self, look: &Look, session: &Session, end: &EndOfTurn) {
+    async fn settle(&self, look: &Look, session: &Session, end: &EndOfTurn, is_answered: bool) {
         let (gateway, place) = (&self.all.gateway, &self.all.place);
         let source = &self.event.source;
         let (guard, settings) = (&self.all.bot.access.bot_loops, &look.now.choices.bot_loops);
         if source.is_bot
+            && is_answered
             && let Some(bot) = &source.user_id
         {
             guard.note_reply(settings, &source.chat_id, bot);

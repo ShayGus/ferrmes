@@ -1230,13 +1230,10 @@ impl Session {
             if is_request && self.has_correction() {
                 self.show_notices();
                 if !self.restart_request(route.attempts.get()) {
-                    return self.interrupted();
+                    return Stop::TooManyCorrections;
                 }
                 now = Step::Ask;
                 continue;
-            }
-            if is_request {
-                self.has_answer();
             }
             self.show_notices();
             now = match next {
@@ -1484,7 +1481,11 @@ impl Session {
             let at = Instant::now();
             let body = to_body(&question, route)?;
             let size = body.len();
+            self.starts_request();
             let answered = llm.answer(route, body, on_part).await;
+            let Some(answered) = self.answer_in_time(answered) else {
+                return ControlFlow::Continue(Step::Ask);
+            };
             if self
                 .leaves_fields_out(&answered, &mut question, route)
                 .await
@@ -1615,7 +1616,11 @@ impl Session {
         let mut refusals = 0;
         let answered = loop {
             let body = to_body(&question, route)?;
+            self.starts_request();
             let answered = llm.whole_answer(route, body, on_text).await;
+            let Some(answered) = self.answer_in_time(answered) else {
+                return ControlFlow::Continue(Step::Ask);
+            };
             if self
                 .leaves_fields_out(&answered, &mut question, route)
                 .await
@@ -2046,6 +2051,12 @@ impl Session {
         let Some(agent) = &self.about.agent else {
             return;
         };
+        for note in added
+            .iter_mut()
+            .filter_map(|added| added.display_metadata.as_mut())
+        {
+            agent.hide_keys_in_note(note);
+        }
         let said = added.iter_mut().filter(|added| added.is_text_of_model());
         let (messages, said): (Vec<_>, Vec<_>) = said
             .map(|added| {

@@ -232,6 +232,28 @@ impl ChatAgent {
     pub(in crate::gateway) fn hide_keys_in_result(&self, result: &mut Value) {
         hide_keys(&self.agent.redactor, &self.agent.known_secrets, result);
     }
+
+    /// The same for the note of an error that a chat keeps (`_redact_display_metadata`). The error came from a provider
+    /// or a tool, so it hides keys also if the person turned the search for keys off.
+    pub(in crate::gateway) fn hide_keys_in_note(&self, note: &mut Value) {
+        match note {
+            Value::String(text) => {
+                let options = Options {
+                    always: true,
+                    ..Options::default()
+                };
+                let known = self.agent.known_secrets.redact(text);
+                *text = self.agent.redactor.redact(&known, options);
+            }
+            Value::Array(items) => items
+                .iter_mut()
+                .for_each(|item| self.hide_keys_in_note(item)),
+            Value::Object(fields) => fields
+                .values_mut()
+                .for_each(|field| self.hide_keys_in_note(field)),
+            _ => {}
+        }
+    }
 }
 
 fn hide_keys(redactor: &Redactor, known_secrets: &KnownSecrets, value: &mut Value) {
