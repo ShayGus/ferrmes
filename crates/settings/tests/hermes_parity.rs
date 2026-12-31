@@ -366,7 +366,7 @@ fn apply_managed_overlay_normalizes_and_promotes_model_sections() {
 }
 
 /// Intent: `ferrmes-l3j.42` — broken `config.yaml` recovers the newest good copy from
-/// `backups/config/`, whereas a list-only `config.yaml` reads as empty under `read_effective_startup`
+/// `backups/config/`, whereas a list-only `config.yaml` reads as empty under `LiveSettings::read_root`
 /// (`load_user_config_effective`) and takes no copy.
 #[test]
 fn broken_config_recovers_newest_good_backup_copy_and_list_takes_none() {
