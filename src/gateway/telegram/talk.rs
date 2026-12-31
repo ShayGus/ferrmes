@@ -606,8 +606,6 @@ mod tests {
         event
     }
 
-    /// `absorb_turn_input` in `gateway/platforms/event.py` of Hermes: a turn with the texts of two people has no person
-    /// who can say yes for it, and an answer that one message needs is needed.
     /// Parity with Hermes, `_release_running_agent_state` in `gateway/run_agent_cache.py`: nothing of a turn that has
     /// worked is left for `/status` and the notices.
     #[test]
@@ -628,6 +626,8 @@ mod tests {
         assert!(talk.is_running());
     }
 
+    /// `absorb_turn_input` in `gateway/platforms/event.py` of Hermes: a turn with the texts of two people has no person
+    /// who can say yes for it, and an answer that one message needs is needed.
     #[test]
     fn a_turn_with_two_people_has_no_single_actor() {
         let mut turn = from("1");
