@@ -1730,13 +1730,15 @@ async fn config_ref_warnings_log_once_across_two_new_chats() {
     let stderr_after_1 = std::fs::read_to_string(&stderr_path).unwrap();
     let env_after_1 = stderr_after_1.matches(&fmt_env).count();
     let vault_after_1 = stderr_after_1.matches(&fmt_vault).count();
+    // Hermes v1.0.8 warns in each of its loaders. ferrmes has two: `load_gateway_config` reads the settings of the
+    // chat apps one time, and `load_user_config_effective` keeps its result.
     assert_eq!(
-        env_after_1, 1,
-        "expected 1 formatted env-ref warning on stderr after chat 1:\n{stderr_after_1}"
+        env_after_1, 2,
+        "expected 2 formatted env-ref warnings on stderr after chat 1:\n{stderr_after_1}"
     );
     assert_eq!(
-        vault_after_1, 1,
-        "expected 1 formatted vault-ref warning on stderr after chat 1:\n{stderr_after_1}"
+        vault_after_1, 2,
+        "expected 2 formatted vault-ref warnings on stderr after chat 1:\n{stderr_after_1}"
     );
 
     let _second = client.new_chat().await;

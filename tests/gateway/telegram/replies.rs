@@ -10,7 +10,7 @@ use super::{BotApi, OWNER, command, now, requests, start, start_without_grace};
 use crate::kit::{A_MOMENT, Model, Reply, soon};
 
 impl BotApi {
-    fn write_with(&self, name: &str, value: Value, text: &str) {
+    fn write_with(&self, name: &str, value: &Value, text: &str) {
         self.put(
             "message",
             json!({
@@ -55,7 +55,7 @@ async fn a_file_of_the_person_reaches_the_model() {
     let file = json!({
         "file_id": "1", "file_unique_id": "1", "file_name": "list.txt", "mime_type": "text/plain", "file_size": 8,
     });
-    api.write_with("document", file, "What do I need?");
+    api.write_with("document", &file, "What do I need?");
     api.says("Milk").await;
     let text = model.last_chat()[0].1.clone();
     assert!(
@@ -192,7 +192,7 @@ async fn a_picture_during_a_turn_waits() {
     requests(&model, 1).await;
     let photo =
         json!([{"file_id": "1", "file_unique_id": "1", "width": 9, "height": 9, "file_size": 8}]);
-    api.write_with("photo", photo, "What is this?");
+    api.write_with("photo", &photo, "What is this?");
     api.call("getFile").await;
     model.go_on();
     api.says("Long answer").await;

@@ -328,6 +328,7 @@ pub(crate) fn strip(text: &str) -> &str {
 }
 
 /// `int(text)`, for a number with the digits 0 to 9.
+#[must_use]
 pub fn python_int(text: &str) -> Option<i128> {
     let digits = strip(text);
     let unsigned = digits.strip_prefix(['+', '-']).unwrap_or(digits);

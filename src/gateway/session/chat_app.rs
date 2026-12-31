@@ -133,6 +133,7 @@ pub(in crate::gateway) struct EndOfTurn {
     pub(in crate::gateway) calls: u64,
     pub(in crate::gateway) error: Option<String>,
     pub(in crate::gateway) failure_reason: Option<&'static str>,
+    pub(in crate::gateway) is_unsaved_after_tools: bool,
     /// What the person can do after a turn that did not work.
     pub(in crate::gateway) notice: Option<&'static str>,
     pub(in crate::gateway) thoughts: Option<String>,
@@ -173,6 +174,7 @@ impl Session {
             calls: end.calls,
             error: end.error.clone(),
             failure_reason: end.failure_reason,
+            is_unsaved_after_tools: end.is_unsaved_after_tools,
             notice: end.note_for_person(),
             thoughts: end.last_thoughts().map(str::to_owned),
             model,

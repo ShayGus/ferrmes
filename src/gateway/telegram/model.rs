@@ -15,7 +15,7 @@ use super::{
 };
 use crate::gateway::config::Route;
 
-const LOG: &str = "gateway.slash_commands_model";
+const LOG: &str = "gateway.run";
 const EFFORTS: [&str; 9] = [
     "none",
     "minimal",

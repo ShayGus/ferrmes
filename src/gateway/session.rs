@@ -1168,8 +1168,8 @@ impl Session {
         let for_model = with_notes.as_deref().or(for_model);
         let chat_app = self.chat_app();
         let inbound = chat_app.as_ref().and_then(|chat| chat.inbound.as_ref());
-        let asked = inbound.map_or_else(
-            || Asked::ByClient {
+        let asked = inbound.map_or(
+            Asked::ByClient {
                 chat: &self.about.id,
                 admission: id,
                 submission: &message.submission_id,
@@ -1767,12 +1767,13 @@ impl Session {
         let place = Some(running.admission);
         for notice in running.turn.take_notices() {
             match notice {
-                Notice::Line(text) => self.publish_line(state, place, &text),
                 // A chat app shows each line as a message, so the person would read the failure two times.
                 Notice::LastLine(text) if self.is_of_a_chat_app() => {
                     self.publish(state, place, "agent.print", &Printed { text: &text });
                 }
-                Notice::LastLine(text) => self.publish_line(state, place, &text),
+                Notice::Line(text) | Notice::LastLine(text) => {
+                    self.publish_line(state, place, &text);
+                }
                 Notice::Now(text) => {
                     self.publish(state, place, "thinking.delta", &Now { text: &text });
                 }

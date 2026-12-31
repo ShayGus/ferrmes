@@ -143,7 +143,7 @@ impl ferrmes_channels::Gateway for Port {
         }
         let count = approvals.resolve_gateway_approval(session_key, choice, false, None, Some(&id));
         info!(
-            target: "hermes_plugins.telegram_platform.adapter",
+            target: "hermes_plugins.platforms__telegram.adapter",
             "Telegram button resolved {count} approval(s) for session {session_key} (choice={choice}, user={actor})"
         );
         Ok(count > 0)

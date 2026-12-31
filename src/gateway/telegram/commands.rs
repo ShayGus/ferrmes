@@ -47,7 +47,7 @@ use crate::gateway::{
     session::Session,
 };
 
-const LOG: &str = "gateway.slash_commands";
+const LOG: &str = "gateway.run";
 const NO_HISTORY: &str = "⚠️ I can't read this conversation's history right now (your earlier messages exist but cannot be loaded). Run `ferrmes doctor --fix` on the host, or use /new to start fresh.";
 
 /// What comes of a command.

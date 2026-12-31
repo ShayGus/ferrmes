@@ -1,9 +1,10 @@
 //! When the bot runs, and what it does when Telegram does not answer (`gateway/run_adapters.py` of Hermes).
 
 use axum::http::StatusCode;
+use rustix::process::Signal;
 use serde_json::{Value, json};
 
-use super::{BotApi, OWNER, TOKEN, start, start_with, start_with_options};
+use super::{BotApi, OWNER, TOKEN, command, start, start_with, start_with_options};
 use crate::kit::{A_MOMENT, Gateway, LAST_LINE, Model, Reply, soon};
 
 impl BotApi {
@@ -47,6 +48,45 @@ async fn a_bot_that_is_off_calls_nobody() {
             "connected"
         );
     }
+}
+
+/// `gateway:startup` names the chat apps that are connected, and the hooks load before them (`_start_recover_previous_run`
+/// and `_start_post_connect_services` in `gateway/run_startup.py`).
+#[tokio::test]
+async fn a_hook_of_the_start_knows_the_bot() {
+    let model = Model::start([]).await;
+    let api = BotApi::start().await;
+    let mut gateway = start(&model, &api, "").await;
+    gateway.send_signal(Signal::TERM);
+    gateway.wait().await;
+    let hook = gateway.home().join("hooks/a");
+    std::fs::create_dir_all(&hook).unwrap();
+    std::fs::write(
+        hook.join("HOOK.yaml"),
+        "name: a\nevents: [gateway:startup]\n",
+    )
+    .unwrap();
+    let handler = "import json, pathlib\n\nWHERE = pathlib.Path(__file__).parent\nlog = WHERE.parents[1] / 'logs/agent.log'\n\
+                   connections = log.read_text().count('Connecting to telegram')\n\n\n\
+                   def handle(event, context):\n    (WHERE / 'seen').write_text(json.dumps([connections, context['platforms']]))\n";
+    std::fs::write(hook.join("handler.py"), handler).unwrap();
+    gateway.process = command(gateway.home()).spawn().unwrap();
+    let seen = soon(async {
+        loop {
+            if let Ok(text) = std::fs::read_to_string(hook.join("seen"))
+                && let Ok(seen) = serde_json::from_str::<Value>(&text)
+            {
+                return seen;
+            }
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
+    // The one connection is that of the first start.
+    assert_eq!(seen, json!([1, ["telegram"]]));
+    gateway
+        .wait_for_the_log("Gateway running with 1 platform(s)")
+        .await;
 }
 
 /// The bot tries again until Telegram answers, and then the messages come.

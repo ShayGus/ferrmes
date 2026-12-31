@@ -460,6 +460,10 @@ pub(super) enum Kept {
 }
 
 /// The end of a turn as the clients see it.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Hermes gives these as separate values, and more than one can be true"
+)]
 pub(super) struct TurnEnd {
     pub(super) outcome: Outcome,
     /// The text for the person.
@@ -480,6 +484,8 @@ pub(super) struct TurnEnd {
     pub(super) calls: u64,
     pub(super) usage: TokenUsage,
     ran: Ran,
+    /// A tool may have changed something, and the file does not know it.
+    pub(super) is_unsaved_after_tools: bool,
     /// Whether the turn ended in its usual way, and before its last request.
     pub(super) is_complete: bool,
 }
@@ -1658,6 +1664,7 @@ impl TurnEnd {
             calls,
             usage,
             ran,
+            is_unsaved_after_tools: false,
             is_complete: false,
         }
     }

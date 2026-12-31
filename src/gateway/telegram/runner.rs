@@ -214,7 +214,7 @@ impl Bot {
             Ok(seconds) if seconds.is_nan() || seconds <= 0.0 => None,
             Ok(seconds) => Some(Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX)),
             Err(_) => {
-                warn!(target: "gateway.run_adapters", "Ignoring invalid {name}='{raw}'");
+                warn!(target: "gateway.run", "Ignoring invalid {name}='{raw}'");
                 Some(usual)
             }
         }
@@ -287,21 +287,23 @@ impl Bot {
         if !within(limit, adapter.channel.disconnect()).await {
             let seconds = limit.unwrap_or_default().as_secs_f64();
             warn!(
-                target: "gateway.run_adapters",
+                target: "gateway.run",
                 "Timed out after {seconds:.1}s while disconnecting {NAME} adapter; continuing shutdown"
             );
-            debug!(target: "gateway.run_adapters", "The {what_for} disconnect did not end");
+            debug!(target: "gateway.run", "The {what_for} disconnect did not end");
         }
     }
 
-    /// Connects the bot if its settings ask for it. The gateway is ready after that.
-    pub(in crate::gateway) async fn start(self: &Arc<Self>, gateway: &Arc<Gateway>) {
+    /// Connects the bot if its settings ask for it. Returns the chat apps that are connected, or `None` when the gateway
+    /// ends.
+    pub(in crate::gateway) async fn start(
+        self: &Arc<Self>,
+        gateway: &Arc<Gateway>,
+    ) -> Option<Vec<&'static str>> {
         if self.live.profile().start_gate(self.is_only_for_chats) == StartGate::Off {
-            if !self.is_only_for_chats {
-                warn!(target: RUN, "No messaging platforms enabled.");
-                info!(target: RUN, "Gateway will continue running for cron job execution.");
-            }
-            return;
+            warn!(target: RUN, "No messaging platforms enabled.");
+            info!(target: RUN, "Gateway will continue running for cron job execution.");
+            return Some(Vec::new());
         }
         info!(target: RUN, "Connecting to {NAME}...");
         {
@@ -325,19 +327,21 @@ impl Bot {
                 .allow_takeover(move |owner| takeover::end_holder(owner, &ours));
         }
         let limit = self.time_to_connect(TIME_TO_START);
-        let Some(done) = self.connect(gateway, &adapter, limit, false).await else {
-            return;
-        };
-        match done {
+        let platforms = match self.connect(gateway, &adapter, limit, false).await? {
             Ok(()) => {
                 let is_degraded = self.publish(gateway, &adapter);
                 info!(target: RUN, "✓ {NAME} connected{}", if is_degraded { " (degraded)" } else { "" });
-                info!(target: RUN, "Gateway running with 1 platform(s)");
+                vec!["telegram"]
             }
-            Err(failure) => self.start_failed(gateway, adapter, failure),
-        }
+            Err(failure) => {
+                self.start_failed(gateway, adapter, failure);
+                Vec::new()
+            }
+        };
         let (bot, gateway) = (Arc::clone(self), Arc::clone(gateway));
+        let has_ended = gateway.bot_end.initialized();
         self.tasks.spawn(async move { bot.watch(&gateway).await });
+        (!has_ended).then_some(platforms)
     }
 
     fn start_failed(&self, gateway: &Gateway, adapter: Adapter, mut failure: Failure) {
@@ -458,12 +462,12 @@ impl Bot {
             .take_if(|adapter| adapter.number == number);
         let Some(adapter) = taken else {
             debug!(
-                target: "gateway.run_adapters",
+                target: "gateway.run",
                 "Ignoring stale fatal error from a superseded {NAME} adapter instance: {code}"
             );
             return;
         };
-        error!(target: "gateway.run_adapters", "Fatal {NAME} adapter error ({code}): {}", failure.text);
+        error!(target: "gateway.run", "Fatal {NAME} adapter error ({code}): {}", failure.text);
         let is_contention = failure.is_retryable && code.ends_with("_polling_conflict");
         let pause = if is_contention {
             self.pause_of_contention()
@@ -478,7 +482,7 @@ impl Bot {
                      kept polling it through {tries} reconnects. Stop that poller, then run '{name} gateway restart'."
                 )
             };
-            error!(target: "gateway.run_adapters", "{NAME}: {}", text("hermes"));
+            error!(target: "gateway.run", "{NAME}: {}", text("hermes"));
             failure = Failure {
                 code: Some(HELD_ELSEWHERE),
                 text: text("ferrmes"),
@@ -495,7 +499,7 @@ impl Bot {
         );
         if let Some(pause) = pause.filter(|_| failure.is_retryable) {
             self.queue(adapter.clone(), pause);
-            info!(target: "gateway.run_adapters", "{NAME} queued for background reconnection");
+            info!(target: "gateway.run", "{NAME} queued for background reconnection");
         }
         self.disconnect(&adapter, "fatal").await;
         if gateway.drain.is_cancelled() {
@@ -506,14 +510,14 @@ impl Bot {
             // always is.
             if self.slot().adapter.is_none() {
                 warn!(
-                    target: "gateway.run_adapters",
+                    target: "gateway.run",
                     "No connected messaging platforms remain, but 1 platform(s) queued for reconnection — gateway \
                      staying alive, watcher will retry in background."
                 );
             }
         } else if failure.is_conflict() {
             error!(
-                target: "gateway.run_adapters",
+                target: "gateway.run",
                 "No connected messaging platforms remain. Shutting down gateway cleanly."
             );
             gateway.end_for_the_bot(BotEnd {
@@ -548,7 +552,7 @@ impl Bot {
             return None;
         };
         warn!(
-            target: "gateway.run_adapters",
+            target: "gateway.run",
             "{NAME}: bot token still polled elsewhere; reconnect {count}/{} in {pause}s",
             CONTENTION_PAUSES.len()
         );
@@ -594,7 +598,7 @@ impl Bot {
         }
         queued.is_flagged = true;
         warn!(
-            target: "gateway.run_adapters",
+            target: "gateway.run",
             "{NAME} has been failing/reconnecting continuously for {:.1} hours ({} attempts) — flagging \
              NEEDS_ATTENTION. Retries continue, but this usually means a permanent problem (revoked credentials, \
              missing intents, broken sidecar). Check `hermes status` / `/platforms list`.",
@@ -623,7 +627,7 @@ impl Bot {
         let Some((attempt, predecessor)) = waiting else {
             return;
         };
-        info!(target: "gateway.run_adapters", "Reconnecting {NAME} (attempt {attempt})...");
+        info!(target: "gateway.run", "Reconnecting {NAME} (attempt {attempt})...");
         let adapter = self.adapter(gateway);
         // Telegram does not send a confirmed message again, so the new connection must have it before it starts.
         adapter.channel.adopt_held_inbound(&predecessor.channel);
@@ -633,11 +637,11 @@ impl Bot {
             Some(Ok(())) => {
                 if self.publish(gateway, &adapter) {
                     warn!(
-                        target: "gateway.run_adapters",
+                        target: "gateway.run",
                         "⚠ {NAME} reconnected in degraded mode (receive path not yet confirmed)"
                     );
                 } else {
-                    info!(target: "gateway.run_adapters", "✓ {NAME} reconnected successfully");
+                    info!(target: "gateway.run", "✓ {NAME} reconnected successfully");
                 }
                 return;
             }
@@ -647,7 +651,7 @@ impl Bot {
         if !failure.is_retryable {
             self.slot().queued = None;
             warn!(
-                target: "gateway.run_adapters",
+                target: "gateway.run",
                 "Reconnect {NAME}: non-retryable error ({}), removing from retry queue",
                 failure.text
             );
@@ -657,11 +661,11 @@ impl Bot {
         let seconds = pause.as_secs();
         if failure.is_unexpected {
             warn!(
-                target: "gateway.run_adapters",
+                target: "gateway.run",
                 "Reconnect {NAME} error: {}, next retry in {seconds}s", failure.text
             );
         } else {
-            info!(target: "gateway.run_adapters", "Reconnect {NAME} failed, next retry in {seconds}s");
+            info!(target: "gateway.run", "Reconnect {NAME} failed, next retry in {seconds}s");
         }
         if let Some(queued) = &mut self.slot().queued {
             queued.attempts = attempt;
@@ -687,12 +691,12 @@ impl Bot {
         if let Some(adapter) = adapter {
             if within(limit, adapter.channel.disconnect()).await {
                 info!(
-                    target: "gateway.run_adapters",
+                    target: "gateway.run",
                     "✓ {NAME} disconnected ({:.2}s)", began.elapsed().as_secs_f64()
                 );
             } else {
                 warn!(
-                    target: "gateway.run_adapters",
+                    target: "gateway.run",
                     "✗ {NAME} disconnect timed out after {:.1}s - forcing continue",
                     limit.unwrap_or_default().as_secs_f64()
                 );
@@ -701,7 +705,7 @@ impl Bot {
         self.tasks.close();
         within(limit, self.tasks.wait()).await;
         info!(
-            target: "gateway.run_shutdown",
+            target: "gateway.run",
             "Shutdown phase: all adapters disconnected at +{:.2}s", began.elapsed().as_secs_f64()
         );
     }

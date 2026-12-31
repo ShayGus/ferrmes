@@ -107,8 +107,7 @@ impl Display {
         };
         let words: &[&str] = match switch {
             // Only an open yes may hide a warning.
-            Switch::HidesWarnings => &YES,
-            Switch::CleansUp => &YES,
+            Switch::HidesWarnings | Switch::CleansUp => &YES,
             Switch::HasFriendlyLabels => return is_true(value),
             _ => &YES_OR_RAW,
         };

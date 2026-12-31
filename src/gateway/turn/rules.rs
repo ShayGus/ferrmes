@@ -363,7 +363,22 @@ impl Turn {
             ..end
         };
         self.explain(&mut end, route, cause);
-        end
+        let error = if !end.response.is_empty() {
+            Some(end.response.clone())
+        } else if self.may_have_acted {
+            text()
+        } else {
+            Some(format!(
+                "session storage could not be written — check the state database health (`ferrmes {}doctor`), then \
+                 send your message again",
+                self.places.profile_option
+            ))
+        };
+        TurnEnd {
+            error,
+            is_unsaved_after_tools: self.may_have_acted,
+            ..end
+        }
     }
 
     fn facts<'a>(&'a self, route: Option<&'a Route>, storage_cause: &'a str) -> ExitFacts<'a> {

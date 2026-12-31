@@ -699,11 +699,10 @@ impl OneTurn<'_> {
         }
         match room.may_be_silent {
             Some(true) => MayBeSilent::Yes,
-            Some(false) => MayBeSilent::No,
             None if source.chat_kind != ChatKind::Direct && !look.display.shows_warnings() => {
                 MayBeSilent::InPlaceOfAWarning
             }
-            None => MayBeSilent::No,
+            _ => MayBeSilent::No,
         }
     }
 

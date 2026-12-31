@@ -520,9 +520,15 @@ async fn wait_for_the_file(path: &Path) {
 /// has the same function.
 fn lines_of_plugins(text: &str, loggers: &[String], counts: bool) -> Vec<String> {
     let mut found = Vec::new();
+    let is_stderr = counts;
     let (mut counts, mut is_known) = (counts, true);
     for line in text.lines() {
         let mut line = line;
+        if line.ends_with(" WARNING gateway.run: No messaging platforms enabled.") {
+            // As in the oracle: it never has more lines. An error that Python prints below it is one of its own.
+            counts = is_stderr;
+            continue;
+        }
         if let Some((event, logger)) = event_of(line) {
             let start = START_LINES.iter().find(|start| event.starts_with(**start));
             counts = start.is_some()

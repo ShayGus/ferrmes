@@ -1033,7 +1033,11 @@ fn a_turn_without_an_answer_says_why_as_on_hermes() {
     compare("nothings", |case| {
         let end = &case["end"];
         let is = |name: &str| end[name] == true;
-        let reasons = ["truncated"];
+        let reasons = [
+            "truncated",
+            "session_persistence_failed:disk",
+            "session_persistence_failed:locked",
+        ];
         let end = EndOfTurn {
             response: String::new(),
             is_failed: is("failed"),
@@ -1046,6 +1050,7 @@ fn a_turn_without_an_answer_says_why_as_on_hermes() {
             failure_reason: reasons
                 .into_iter()
                 .find(|reason| end["failure_reason"] == *reason),
+            is_unsaved_after_tools: is("tools_may_have_run"),
             notice: None,
             thoughts: None,
             model: None,

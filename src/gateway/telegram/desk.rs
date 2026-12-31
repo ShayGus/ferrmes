@@ -44,8 +44,6 @@ use super::{
 use crate::gateway::Gateway;
 
 const RUN: &str = "gateway.run";
-const INBOUND: &str = "gateway.run_inbound";
-const BUSY: &str = "gateway.run_busy";
 const NAME: &str = "Telegram";
 /// The words that answer a question about a dangerous command, with the command that they stand for.
 const APPROVAL_WORDS: [(&[&str], Command, &str); 4] = [
@@ -329,13 +327,13 @@ async fn observe(gateway: &Arc<Gateway>, bot: &Arc<Bot>, event: &MessageEvent) {
     let place = Place::of(gateway, &now, &event.source, false);
     match save_observed(gateway, &now, &place, event).await {
         Ok(()) => info!(
-            target: "hermes_plugins.telegram_platform.adapter",
+            target: "hermes_plugins.platforms__telegram.adapter",
             "[{NAME}] Telegram group message observed (no bot trigger): chat={} from={}",
             event.source.chat_id,
             event.user_id.as_deref().unwrap_or("unknown")
         ),
         Err(problem) => warn!(
-            target: "hermes_plugins.telegram_platform.adapter",
+            target: "hermes_plugins.platforms__telegram.adapter",
             "[{NAME}] Failed to observe Telegram group message: {problem}"
         ),
     }
@@ -468,7 +466,7 @@ impl<'v> Visit<'v> {
         {
             if !is_muted {
                 let chat = &self.event.source.chat_id;
-                info!(target: INBOUND, "Gateway turn paused by global emergency stop (platform=telegram chat={chat})");
+                info!(target: RUN, "Gateway turn paused by global emergency stop (platform=telegram chat={chat})");
                 self.say_as_turn(paused.notice());
             }
             return;
@@ -539,7 +537,7 @@ impl<'v> Visit<'v> {
             return None;
         }
         info!(
-            target: "gateway.slash_access",
+            target: RUN,
             "Slash command /{name} denied for telegram:{} (not admin, not in user_allowed_commands)",
             self.user
         );
@@ -693,7 +691,7 @@ impl<'v> Visit<'v> {
             .approvals()
             .clear_session(&self.place.route);
         let route = &self.place.route;
-        info!(target: BUSY, "STOP for session {route} — agent interrupted, session lock released");
+        info!(target: RUN, "STOP for session {route} — agent interrupted, session lock released");
         if is_starting {
             "⚡ Force-stopped. The agent was still starting — session unlocked.".to_owned()
         } else {
@@ -720,7 +718,7 @@ impl<'v> Visit<'v> {
         }
         if !stopped.is_empty() {
             info!(
-                target: "gateway.slash_commands",
+                target: "gateway.run",
                 "STOP (stop_command_chat_scope) by {route} — interrupted {} run(s): {}",
                 stopped.len(), stopped.join(", ")
             );
@@ -758,7 +756,7 @@ impl<'v> Visit<'v> {
             channel.on_processing_start(&event).await;
             let to = recipient(&event);
             if let Err(problem) = channel.send_slash_confirm(&to, &question).await {
-                debug!(target: BUSY, "send_slash_confirm failed: {}", problem.text);
+                debug!(target: RUN, "send_slash_confirm failed: {}", problem.text);
                 send(Arc::clone(&channel), to, question.text).await;
             }
             channel
@@ -788,13 +786,13 @@ impl<'v> Visit<'v> {
         let mut note = "";
         if said == Said::Always {
             let route = &self.place.route;
-            info!(target: BUSY, "User opted out of destructive slash confirm (session={route})");
+            info!(target: RUN, "User opted out of destructive slash confirm (session={route})");
             let path = vec!["approvals", "destructive_slash_confirm"];
             note = if self.order().save(path, false.into()).await.is_ok() {
                 "\n\nℹ️ Future /clear, /new, /reset, and /undo will run without confirmation. Re-enable via `approvals.destructive_slash_confirm: true` in config.yaml."
             } else {
                 warn!(
-                    target: BUSY,
+                    target: RUN,
                     "approvals.destructive_slash_confirm=false was not saved (config.yaml unwritable or ignored); the prompt stays on"
                 );
                 "\n\n⚠️ Could not save that preference (config.yaml is not writable), so /clear, /new, /reset, and /undo will ask again next time. To silence it permanently, set `approvals.destructive_slash_confirm: false` in config.yaml."
@@ -825,7 +823,7 @@ impl<'v> Visit<'v> {
         };
         let text = self.order().decide(*command, args);
         info!(
-            target: BUSY,
+            target: RUN,
             "Approval response via plain text: session={} verb={} args='{args}'",
             self.place.route, command.name()
         );
@@ -870,7 +868,7 @@ impl<'v> Visit<'v> {
             return self.talk.wait(&route, self.event);
         }
         if mode == BusyMode::Interrupt && self.belongs_to_the_last(&doing) {
-            debug!(target: INBOUND, "Telegram follow-up arrived just after run start for {route} — queueing without interrupt");
+            debug!(target: RUN, "Telegram follow-up arrived just after run start for {route} — queueing without interrupt");
             return self.talk.join_waiting(self.event);
         }
         let done = self.join_the_turn(mode);
@@ -1008,7 +1006,7 @@ fn kind_of(event: &MessageEvent) -> MessageKind {
 }
 
 fn unknown(name: &str) -> String {
-    warn!(target: INBOUND, "Unrecognized slash command /{name} from telegram — replying with unknown-command notice");
+    warn!(target: RUN, "Unrecognized slash command /{name} from telegram — replying with unknown-command notice");
     format!(
         "Unknown command `/{name}`. Type /help to see what's available, or resend without the leading slash to send as a regular message."
     )

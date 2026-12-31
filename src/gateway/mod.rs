@@ -758,7 +758,7 @@ impl Gateway {
         self.say_that_it_starts();
         let hook_events = TaskTracker::new();
         let loop_guard = LoopGuard::new(&self);
-        self.start_the_bot_and_the_hooks(&plugins, &hook_events, &loop_guard, is_ready);
+        self.start_the_hooks_and_the_bot(&plugins, &hook_events, &loop_guard, is_ready);
 
         let mut python_end = None;
         let end = async {
@@ -833,8 +833,7 @@ impl Gateway {
         Ok(exit_code(wants_restart, was_unexpected))
     }
 
-    /// As in Hermes, the hooks of the start see a bot that is connected.
-    fn start_the_bot_and_the_hooks(
+    fn start_the_hooks_and_the_bot(
         self: &Arc<Self>,
         plugins: &Arc<Plugins>,
         hook_events: &TaskTracker,
@@ -844,25 +843,23 @@ impl Gateway {
         let gateway = Arc::clone(self);
         let (plugins, events) = (Arc::clone(plugins), hook_events.clone());
         let guard = Arc::clone(loop_guard);
-        tokio::spawn(async move {
-            if let Some(bot) = &gateway.bot {
-                bot.start(&gateway).await;
-            }
-            let start_the_hooks = move || {
-                gateway.reads.now(Moment::Starting);
-                guard.start(&plugins, gateway.loop_limits);
-                // Python keeps the function until the process ends.
-                let channels = Arc::downgrade(&gateway);
-                let count_channels =
-                    move || channels.upgrade().map_or(0, |gateway| gateway.channels());
-                plugins.start(
-                    &events,
-                    || gateway.write_started_state(is_ready),
-                    || gateway.publish_runtime_ready(),
-                    count_channels,
-                );
-            };
-            tokio::task::spawn_blocking(start_the_hooks).await.ok();
+        let runtime = tokio::runtime::Handle::current();
+        tokio::task::spawn_blocking(move || {
+            gateway.reads.now(Moment::Starting);
+            guard.start(&plugins, gateway.loop_limits);
+            // Python keeps the function until the process ends.
+            let channels = Arc::downgrade(&gateway);
+            let count_channels = move || channels.upgrade().map_or(0, |gateway| gateway.channels());
+            plugins.start(
+                &events,
+                || match &gateway.bot {
+                    Some(bot) => runtime.block_on(bot.start(&gateway)),
+                    None => Some(Vec::new()),
+                },
+                || gateway.write_started_state(is_ready),
+                || gateway.publish_runtime_ready(),
+                count_channels,
+            );
         });
     }
 

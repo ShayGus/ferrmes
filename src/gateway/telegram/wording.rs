@@ -20,6 +20,8 @@ const RUN: &str = "gateway.run";
 
 pub(super) const NO_HISTORY: &str = "⚠️ This session's history is temporarily unavailable, so this message was not processed. Ask the operator to inspect state.db, then resend after it is healthy. Use /reset only if you intentionally want to start a new conversation.";
 pub(super) const GENERIC_FAILURE: &str = "⚠️ Something went wrong and I couldn't finish this reply. Use /retry to try again, or /new to start a fresh conversation. Technical details are in the gateway log (`ferrmes logs`).";
+const STORAGE_FAILED: &str = "⚠️ Session storage was temporarily unavailable, so this turn was stopped to protect your conversation history. Your message should already be saved — please send it again in a moment.";
+const STORAGE_FAILED_ON_DISK: &str = "⚠️ Session storage was temporarily unavailable, so this turn was stopped to protect your conversation history. Please check available disk space, then send your message again.";
 const CONTEXT_OVERFLOW: &str = "⚠️ This conversation has grown too long for me to read all at once. Use /compress to shorten the history, or /new to start a fresh conversation.";
 const INTERRUPTED_BEFORE_START: &str = "⚠️ Your message was interrupted before processing started (likely by a recent /stop). Please send it again.";
 const NO_RESPONSE: &str = "⚠️ Processing completed but no response was generated. This may be a transient error — try sending your message again.";
@@ -314,6 +316,9 @@ pub(super) fn explain_nothing(end: &EndOfTurn, text: String) -> String {
     }
     let start = |text: &str, length| text.chars().take(length).collect::<String>();
     if end.is_failed {
+        if let Some(text) = explain_storage(end) {
+            return text;
+        }
         if end.is_exhausted {
             return CONTEXT_OVERFLOW.to_owned();
         }
@@ -354,6 +359,23 @@ pub(super) fn explain_nothing(end: &EndOfTurn, text: String) -> String {
         };
     }
     stopped(&format!(": {}", start(error, 200)))
+}
+
+/// `storage_failure_reply`.
+fn explain_storage(end: &EndOfTurn) -> Option<String> {
+    let reason = end.failure_reason.unwrap_or_default();
+    let error = end.error.as_deref().unwrap_or_default();
+    let words = error.to_lowercase();
+    if !reason.starts_with("session_persistence_failed") && !words.contains("session storage") {
+        return None;
+    }
+    Some(if end.is_unsaved_after_tools {
+        error.to_owned()
+    } else if reason.ends_with(":disk") || words.contains("disk") {
+        STORAGE_FAILED_ON_DISK.to_owned()
+    } else {
+        STORAGE_FAILED.to_owned()
+    })
 }
 
 fn stopped(reason: &str) -> String {

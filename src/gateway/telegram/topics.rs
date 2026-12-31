@@ -29,9 +29,7 @@ use super::{
 };
 use crate::gateway::{Gateway, storage::StorageError};
 
-const LOG: &str = "gateway.run_topics";
-const COMMANDS: &str = "gateway.slash_commands_session";
-const PREPARE: &str = "gateway.run_turn_prepare";
+const LOG: &str = "gateway.run";
 /// The tables have a column for the profile, because Hermes can serve several bots with one file.
 const PROFILE: &str = "default";
 const BETWEEN_REMINDERS: Duration = Duration::from_secs(30);
@@ -159,7 +157,7 @@ pub(super) async fn follow(
     topic: Topic,
 ) {
     if let Err(problem) = try_to_follow(gateway, place, source, topic).await {
-        debug!(target: PREPARE, "Failed to record Telegram topic binding: {problem}");
+        debug!(target: LOG, "Failed to record Telegram topic binding: {problem}");
     }
 }
 
@@ -191,7 +189,7 @@ async fn try_to_follow(
                 "no sessions row"
             };
             warn!(
-                target: PREPARE,
+                target: LOG,
                 "Telegram topic binding for {} points at session {newest} with {row}; keeping the current session and rebinding",
                 place.route
             );
@@ -228,7 +226,7 @@ async fn bind(
         .write(move |store| store.bind_topic(&topic, &owner, expected.as_deref()))
         .await?;
     if bound == Bound::Elsewhere {
-        debug!(target: PREPARE, "Failed to record Telegram topic binding: the session has another topic");
+        debug!(target: LOG, "Failed to record Telegram topic binding: the session has another topic");
     }
     Ok(())
 }
@@ -320,12 +318,12 @@ pub(super) async fn forget(gateway: Arc<Gateway>, chat: String, thread: String) 
         .write(move |store| store.unbind_topic(&topic));
     match removed.await {
         Ok(true) => info!(
-            target: "hermes_plugins.telegram_platform.adapter",
+            target: "hermes_plugins.platforms__telegram.adapter",
             "[Telegram] Pruned stale Telegram DM topic binding chat={chat} thread={thread} (Bot API: thread not found)"
         ),
         Ok(false) => {}
         Err(problem) => debug!(
-            target: "hermes_plugins.telegram_platform.adapter",
+            target: "hermes_plugins.platforms__telegram.adapter",
             "[Telegram] Failed to prune stale topic binding chat={chat} thread={thread}: {}",
             problem.log_message()
         ),
@@ -484,7 +482,7 @@ impl Request<'_> {
         let enabled = storage
             .write(move |store| store.enable_topics(PROFILE, &chat, &user, has_topics, may_create));
         if let Err(problem) = enabled.await {
-            error!(target: COMMANDS, "Failed to enable Telegram topic mode: {}", problem.log_message());
+            error!(target: LOG, "Failed to enable Telegram topic mode: {}", problem.log_message());
             return Ok(format!("Failed to enable Telegram topic mode: {problem}"));
         }
         let Some(thread) = thread else {
@@ -506,7 +504,7 @@ impl Request<'_> {
             ),
             Ok(None) => texts::READY.to_owned(),
             Err(problem) => {
-                debug!(target: COMMANDS, "Failed to read Telegram topic binding: {}", problem.log_message());
+                debug!(target: LOG, "Failed to read Telegram topic binding: {}", problem.log_message());
                 texts::READY.to_owned()
             }
         })
