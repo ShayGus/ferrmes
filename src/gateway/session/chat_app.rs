@@ -152,6 +152,8 @@ pub(in crate::gateway) struct EndOfTurn {
     pub(in crate::gateway) resets_at: Option<f64>,
     /// What the person said to the turn after its last request. It is the next message.
     pub(in crate::gateway) unheard: Option<String>,
+    /// Whether the turn's admission was durably settled in `state.db`.
+    pub(in crate::gateway) admission_settled: bool,
 }
 
 impl Session {
@@ -188,6 +190,7 @@ impl Session {
             can_retry: end.can_retry,
             resets_at: end.resets_at,
             unheard: ended.unheard.clone(),
+            admission_settled: ended.admission_settled,
         })
     }
 }

@@ -17,7 +17,10 @@ use std::{
 use ferrmes_channels::{
     Channel as _, ChatKind, MessageEvent, ProcessingOutcome, Recipient, TelegramChannel,
 };
-use ferrmes_types::Wtf8;
+use ferrmes_storage::{
+    AdmissionError, AdmissionIntent, AdmissionStatus, ClaimOutcome, ExpectedHead, TurnOutcome,
+};
+use ferrmes_types::{SessionId as SavedId, StoredMessage, Wtf8};
 use ferrmes_yaml::Yaml;
 use futures_util::{FutureExt as _, future::join_all};
 use serde_json::Value;
@@ -33,15 +36,16 @@ use super::{
     bot_loops,
     chats::{self, Chat, ChatError, Place},
     commands::about_route,
-    delivery::{Delivered, Delivery, recipient},
+    delivery::{Delivered, Delivery, LedgerBracket, recipient},
     display::{self, Display, Switch, ToolMode},
     live::Moment,
     message,
     progress::{Bubble, Heartbeat, Traces, Way},
-    reconcile,
+    queue::{self, Preflight},
+    reconcile, resume,
     rooms::Room,
     runner::Bot,
-    talk::{Run, Talk},
+    talk::{self, Run, Talk},
     topics::{self, Area},
     typing::Typing,
     wording::{self, FooterFacts, GENERIC_FAILURE, Hider, MayBeSilent, Reader},
@@ -53,7 +57,7 @@ use crate::gateway::{
     outbox::{Frame, Outbox},
     plugins::live_settings,
     root_of,
-    session::{EndOfTurn, MessageOptions, NewMessage, Session},
+    session::{EndOfTurn, MessageOptions, NewMessage, Session, TurnAdmission},
     stream_consumer::{
         StreamConsumer, StreamConsumerConfig, StreamHandle, StreamOutcome, StreamingConfig,
         is_intentional_silence_response,
@@ -238,36 +242,331 @@ pub(super) struct Turns {
     pub(super) talk: Arc<Talk>,
 }
 
+/// One step of [`Turns::drain`] after reading `session_admissions`.
+enum DrainStep {
+    Continue(Run, Option<Box<MessageEvent>>),
+    Retry,
+    Stop,
+}
+
 impl Turns {
-    /// Answers this message and then each one that waits.
-    pub(super) async fn run(
+    /// Drains durable `session_admissions` rows for this Telegram conversation in FIFO order.
+    pub(super) async fn drain(
+        self,
+        channel: Arc<TelegramChannel>,
+        current_run: Run,
+        initial_owner: SavedId,
+    ) {
+        self.drain_with_late(channel, current_run, initial_owner, None)
+            .await;
+    }
+
+    async fn drain_with_late(
         self,
         mut channel: Arc<TelegramChannel>,
-        run: Run,
-        event: MessageEvent,
+        mut current_run: Run,
+        initial_owner: SavedId,
+        mut late_event: Option<MessageEvent>,
     ) {
-        let mut next = Some((run, event));
-        while let Some((run, event)) = next {
-            // A new connection takes the place of the one that the message came from.
-            channel = self.bot.channel().unwrap_or(channel);
-            let unheard = Box::pin(self.answer(&channel, run, &event)).await;
+        const MAX_CONSECUTIVE_RETRIES: usize = 8;
+        let mut retries = 0;
+        loop {
             if self.gateway.drain.is_cancelled() {
-                if self.talk.is_current(run) {
-                    self.talk.stop();
+                if let Some(late) = late_event.take()
+                    && let Err(problem) = queue::admit_telegram_message(
+                        &self.gateway,
+                        &self.bot,
+                        &self.place,
+                        &late,
+                        AdmissionIntent::Queue,
+                    )
+                    .await
+                {
+                    warn!(target: RUN, "Persisting late Telegram carry-over at shutdown failed: {problem}");
                 }
+                self.talk.finish_drain_aborted(current_run);
                 return;
             }
-            next = self.talk.end(run, unheard);
+            // A new connection takes the place of the one that the message came from.
+            channel = self.bot.channel().unwrap_or(channel);
+            if let Some(late) = late_event.take() {
+                let Some(next_run) = self.talk.advance_drain(current_run, &late) else {
+                    return;
+                };
+                current_run = next_run;
+                retries = 0;
+                let (unheard, _) = Box::pin(self.answer(
+                    &channel,
+                    current_run,
+                    &late,
+                    TurnAdmission::InternalNoLedger,
+                ))
+                .await;
+                let answered = self.talk.answered(current_run).unwrap_or(late);
+                late_event = unheard.map(|text| talk::carry_over(&answered, text));
+                continue;
+            }
+            match Box::pin(self.drain_one_queued(&channel, current_run, &initial_owner)).await {
+                DrainStep::Continue(next_run, late) => {
+                    retries = 0;
+                    current_run = next_run;
+                    late_event = late.map(|event| *event);
+                }
+                DrainStep::Retry => {
+                    retries += 1;
+                    if retries >= MAX_CONSECUTIVE_RETRIES {
+                        warn!(
+                            target: RUN,
+                            "Telegram drain for {} hit {retries} consecutive head-change retries; pausing drain",
+                            self.place.route
+                        );
+                        self.talk.finish_drain_aborted(current_run);
+                        return;
+                    }
+                }
+                DrainStep::Stop => return,
+            }
         }
     }
 
-    /// Returns what the person said to the turn too late.
+    async fn drain_one_queued(
+        &self,
+        channel: &Arc<TelegramChannel>,
+        current_run: Run,
+        initial_owner: &SavedId,
+    ) -> DrainStep {
+        self.talk.clear_rescan(current_run);
+        let owner = self.current_owner(initial_owner).await;
+        let _ = queue::settle_unknown_chat_turns(&self.gateway, &self.bot, &owner).await;
+        let Some((head, event)) = self.next_ready_head(current_run, &owner).await else {
+            return if self.talk.finish_drain_or_rescan(current_run) {
+                DrainStep::Retry
+            } else {
+                DrainStep::Stop
+            };
+        };
+        if !self.talk.is_current(current_run) || self.gateway.drain.is_cancelled() {
+            self.talk.finish_drain_aborted(current_run);
+            return DrainStep::Stop;
+        }
+        self.claim_and_run_head(channel, current_run, &owner, &head.admission_id, event)
+            .await
+    }
+
+    async fn next_ready_head(
+        &self,
+        current_run: Run,
+        owner: &SavedId,
+    ) -> Option<(ferrmes_storage::AdmissionRow, MessageEvent)> {
+        let owner_q = owner.clone();
+        let rows = match self
+            .gateway
+            .storage
+            .read(move |reader| reader.list_session_admissions(&owner_q, true))
+            .await
+        {
+            Ok(rows) => rows,
+            Err(problem) => {
+                warn!(target: RUN, "Reading pending Telegram admissions failed: {problem}");
+                self.talk.finish_drain_aborted(current_run);
+                return None;
+            }
+        };
+        if rows
+            .iter()
+            .any(|row| row.status == AdmissionStatus::Unknown)
+        {
+            self.talk.finish_drain_aborted(current_run);
+            return None;
+        }
+        let head = queue::select_fifo_head(&rows)
+            .filter(|row| queue::is_self_settling_chat_turn(row))?
+            .clone();
+        match queue::preflight_head(&self.gateway, &self.bot, &self.place, owner, &head).await {
+            Preflight::Ready(event) => Some((head, *event)),
+            Preflight::Unauthorized => {
+                info!(
+                    target: RUN,
+                    "Telegram admission {} paused: sender is no longer authorized (kept queued)",
+                    head.admission_id
+                );
+                None
+            }
+            Preflight::RouteMoved => {
+                info!(
+                    target: RUN,
+                    "Telegram admission {} cancelled: conversation route moved",
+                    head.admission_id
+                );
+                queue::cancel_fenced_admission(&self.gateway, &head.admission_id).await;
+                None
+            }
+            Preflight::BrokenMedia(reason) => {
+                warn!(
+                    target: RUN,
+                    "Telegram admission {} paused: {reason}",
+                    head.admission_id
+                );
+                None
+            }
+        }
+    }
+
+    async fn claim_and_run_head(
+        &self,
+        channel: &Arc<TelegramChannel>,
+        current_run: Run,
+        owner: &SavedId,
+        expected_admission: &str,
+        event: MessageEvent,
+    ) -> DrainStep {
+        let epoch: i64 = self.gateway.identity.epoch.into();
+        let owner_claim = owner.clone();
+        let expected_id = expected_admission.to_owned();
+        let claim = self
+            .gateway
+            .storage
+            .write(move |store| {
+                Ok(store.claim_session_input(
+                    epoch,
+                    &owner_claim,
+                    ExpectedHead::Admission(&expected_id),
+                ))
+            })
+            .await;
+        let claimed = match claim {
+            Ok(Ok(ClaimOutcome::Claimed(row))) => *row,
+            Ok(Ok(ClaimOutcome::HeadChanged)) => return DrainStep::Retry,
+            Ok(Ok(ClaimOutcome::Empty | ClaimOutcome::Busy)) => {
+                return if self.talk.finish_drain_or_rescan(current_run) {
+                    DrainStep::Retry
+                } else {
+                    DrainStep::Stop
+                };
+            }
+            Ok(Err(AdmissionError::UnknownExecution)) => {
+                if queue::settle_unknown_chat_turns(&self.gateway, &self.bot, owner).await {
+                    return DrainStep::Retry;
+                }
+                self.talk.finish_drain_aborted(current_run);
+                return DrainStep::Stop;
+            }
+            Ok(Err(err)) => {
+                warn!(target: RUN, "Claiming Telegram admission {expected_admission} failed: {err}");
+                self.talk.finish_drain_aborted(current_run);
+                return DrainStep::Stop;
+            }
+            Err(err) => {
+                warn!(target: RUN, "Claiming Telegram admission {expected_admission} failed: {err}");
+                self.talk.finish_drain_aborted(current_run);
+                return DrainStep::Stop;
+            }
+        };
+        let admission_id = claimed.admission_id;
+        let generation = claimed.generation.unwrap_or(1);
+        let Some(next_run) = self.talk.advance_drain(current_run, &event) else {
+            queue::settle_claimed_fallback(
+                &self.gateway,
+                &admission_id,
+                generation,
+                TurnOutcome::Interrupted,
+            )
+            .await;
+            let _ = queue::release_admission_media(&self.gateway, &admission_id).await;
+            return DrainStep::Stop;
+        };
+        let (unheard, settled_by_session) = Box::pin(self.answer(
+            channel,
+            next_run,
+            &event,
+            TurnAdmission::PreClaimed {
+                admission_id: admission_id.clone(),
+                generation,
+            },
+        ))
+        .await;
+        if !settled_by_session {
+            let outcome = if !self.talk.is_current(next_run) || self.gateway.drain.is_cancelled() {
+                TurnOutcome::Interrupted
+            } else {
+                TurnOutcome::Failed
+            };
+            queue::settle_claimed_fallback(&self.gateway, &admission_id, generation, outcome).await;
+        }
+        let _ = queue::release_admission_media(&self.gateway, &admission_id).await;
+        let answered = self.talk.answered(next_run).unwrap_or(event);
+        let late = unheard.map(|text| Box::new(talk::carry_over(&answered, text)));
+        DrainStep::Continue(next_run, late)
+    }
+
+    /// Runs a single internal synthetic turn (such as `resume_pending` auto-resume) without
+    /// writing a row to `session_admissions`. If queued messages or late steers arrived while it
+    /// ran, hands off directly into `drain_with_late` so nothing is stranded.
+    pub(super) async fn run_internal(
+        self,
+        channel: Arc<TelegramChannel>,
+        run: Run,
+        event: MessageEvent,
+    ) {
+        let channel = self.bot.channel().unwrap_or(channel);
+        let (unheard, _) =
+            Box::pin(self.answer(&channel, run, &event, TurnAdmission::InternalNoLedger)).await;
+        let answered = self.talk.answered(run).unwrap_or(event);
+        let late = unheard.map(|text| talk::carry_over(&answered, text));
+        let keep_draining = self.talk.end_internal_or_drain(run);
+        if keep_draining || late.is_some() {
+            if let Ok(Some(entry)) = chats::entry(&self.gateway, &self.place).await
+                && let Some(sid) = entry["session_id"]
+                    .as_str()
+                    .and_then(|id| SavedId::new(id).ok())
+                && let Ok(owner) = self
+                    .gateway
+                    .storage
+                    .read(move |reader| reader.logical_owner(&sid))
+                    .await
+            {
+                let drain_run = if keep_draining {
+                    Some(run)
+                } else {
+                    self.talk.wake_or_begin_drain()
+                };
+                if let Some(drain_run) = drain_run {
+                    self.drain_with_late(channel, drain_run, owner, late).await;
+                    return;
+                }
+            }
+            if keep_draining {
+                self.talk.finish_drain_aborted(run);
+            }
+        }
+    }
+
+    async fn current_owner(&self, fallback: &SavedId) -> SavedId {
+        let Ok(Some(entry)) = chats::entry(&self.gateway, &self.place).await else {
+            return fallback.clone();
+        };
+        let Some(sid) = entry["session_id"]
+            .as_str()
+            .and_then(|id| SavedId::new(id).ok())
+        else {
+            return fallback.clone();
+        };
+        self.gateway
+            .storage
+            .read(move |reader| reader.logical_owner(&sid))
+            .await
+            .unwrap_or_else(|_| fallback.clone())
+    }
+
+    /// Returns what the person said to the turn too late, and whether `Session::end_turn` settled
+    /// the admission.
     async fn answer(
         &self,
         channel: &Arc<TelegramChannel>,
         run: Run,
         event: &MessageEvent,
-    ) -> Option<String> {
+        admission: TurnAdmission,
+    ) -> (Option<String>, bool) {
         let to = recipient(event);
         let shows_typing = self.bot.live.profile().typing_indicator;
         let typing = Typing::start(Arc::clone(channel), to.clone(), shows_typing);
@@ -278,10 +577,11 @@ impl Turns {
             to: &to,
             run,
             event,
+            admission,
             typing: &typing,
             is_once: AtomicBool::new(false),
         };
-        let (outcome, unheard) = match Box::pin(turn.work()).await {
+        let (outcome, unheard, settled) = match Box::pin(turn.work()).await {
             Ok(done) => done,
             Err(problem) => {
                 error!(target: BASE, "[Telegram] Error handling message: {problem}");
@@ -289,12 +589,12 @@ impl Turns {
                 if self.talk.is_current(run) {
                     self.tell_of_error(channel, &to).await;
                 }
-                (ProcessingOutcome::Failure, None)
+                (ProcessingOutcome::Failure, None, false)
             }
         };
         typing.stop().await;
         channel.on_processing_complete(event, outcome, None).await;
-        unheard
+        (unheard, settled)
     }
 
     async fn tell_of_error(&self, channel: &TelegramChannel, to: &Recipient) {
@@ -316,6 +616,7 @@ struct OneTurn<'t> {
     to: &'t Recipient,
     run: Run,
     event: &'t MessageEvent,
+    admission: TurnAdmission,
     typing: &'t Typing,
     /// Whether the model is only for this turn.
     is_once: AtomicBool,
@@ -329,9 +630,8 @@ struct Growing {
 }
 
 impl OneTurn<'_> {
-    async fn work(&self) -> Result<(ProcessingOutcome, Option<String>), TurnError> {
+    async fn work(&self) -> Result<(ProcessingOutcome, Option<String>, bool), TurnError> {
         let gateway = &self.all.gateway;
-        let began = Instant::now();
         let look = {
             let (gateway, bot) = (Arc::clone(gateway), Arc::clone(&self.all.bot));
             spawn_blocking(move || Look::of(&gateway, &bot)).await?
@@ -357,21 +657,46 @@ impl OneTurn<'_> {
         }
         let chat = chat?;
         if !self.all.talk.has_opened(self.run, &chat.session) {
-            return Ok((ProcessingOutcome::Cancelled, None));
+            return Ok((ProcessingOutcome::Cancelled, None, false));
         }
+        let mut turn_token = self.mark_turn_active().await;
+        let outcome = Box::pin(self.work_with_chat(&chat, &look, floor, &mut turn_token)).await;
+        if let Some(token) = turn_token.take() {
+            self.release_turn_active(token).await;
+        }
+        outcome
+    }
+
+    async fn work_with_chat(
+        &self,
+        chat: &Chat,
+        look: &Look,
+        floor: tokio::sync::MutexGuard<'_, ()>,
+        turn_token: &mut Option<String>,
+    ) -> Result<(ProcessingOutcome, Option<String>, bool), TurnError> {
+        let began = Instant::now();
         self.complete_chat_app(&look.now, &chat.session);
         if chat.entry["was_auto_reset"] == true {
-            self.start_after_stop(&look).await;
+            self.start_after_stop(look).await;
         }
         if chat.is_empty {
-            self.offer_a_home(&look).await;
+            self.offer_a_home(look).await;
         }
+        let raw_messages = self.load_raw_messages(chat).await;
         let traces = Traces::default();
-        let bubble = self.bubble(&look, &traces);
-        let growing = self.grow(&look, bubble.as_ref());
+        let bubble = self.bubble(look, &traces);
+        let growing = self.grow(look, bubble.as_ref());
         let session = &chat.session;
         let mut end = self
-            .run_in(session, &look, growing.as_ref(), bubble, &traces)
+            .run_in(
+                session,
+                look,
+                chat,
+                raw_messages,
+                growing.as_ref(),
+                bubble,
+                &traces,
+            )
             .await?;
         drop(floor);
         let shown = match growing {
@@ -380,13 +705,73 @@ impl OneTurn<'_> {
         };
         self.note(session, &end).await;
         self.all.talk.has_worked(self.run, end.unheard.is_some());
-        let deliver = self.deliver(&chat, &look, &end, shown.as_ref(), began.elapsed());
+        let deliver = self.deliver(
+            chat,
+            look,
+            &end,
+            shown.as_ref(),
+            began.elapsed(),
+            turn_token,
+        );
         let (outcome, is_answered) = Box::pin(deliver).await;
         if look.display.is_on(Switch::CleansUp) && !end.is_failed {
             self.remove(&traces).await;
         }
-        self.settle(&look, &end, is_answered);
-        Ok((outcome, end.unheard.take()))
+        self.settle(look, &end, is_answered);
+        Ok((outcome, end.unheard.take(), end.admission_settled))
+    }
+
+    async fn mark_turn_active(&self) -> Option<String> {
+        let key = self.all.place.route.clone();
+        let scope = self.all.place.scope.clone();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs_f64();
+        match self
+            .all
+            .gateway
+            .storage
+            .write(move |store| store.mark_turn_active(&key, &scope, now))
+            .await
+        {
+            Ok(token) => token,
+            Err(problem) => {
+                debug!(target: RUN, "mark_turn_active failed for {}: {problem}", self.all.place.route);
+                None
+            }
+        }
+    }
+
+    async fn release_turn_active(&self, token: String) {
+        let key = self.all.place.route.clone();
+        let scope = self.all.place.scope.clone();
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs_f64();
+        if let Err(problem) = self
+            .all
+            .gateway
+            .storage
+            .write(move |store| store.clear_turn_active(&key, &scope, &token, now))
+            .await
+        {
+            debug!(target: RUN, "clear_turn_active failed for {}: {problem}", self.all.place.route);
+        }
+    }
+
+    async fn load_raw_messages(&self, chat: &Chat) -> Option<Vec<StoredMessage>> {
+        let sid = chat.entry["session_id"]
+            .as_str()
+            .and_then(|id| SavedId::new(id).ok())?;
+        self.all
+            .gateway
+            .storage
+            .read(move |reader| reader.active_messages(&sid))
+            .await
+            .ok()
+            .flatten()
     }
 
     /// Deletes the messages that told of the work.
@@ -527,10 +912,16 @@ impl OneTurn<'_> {
     }
 
     /// Gives the message to the model and shows what the turn does until it ends.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "turn execution needs chat, look, raw history, stream, and progress handles"
+    )]
     async fn run_in(
         &self,
         session: &Arc<Session>,
         look: &Look,
+        chat: &Chat,
+        raw_messages: Option<Vec<StoredMessage>>,
         growing: Option<&Growing>,
         bubble: Option<Bubble>,
         traces: &Traces,
@@ -539,7 +930,7 @@ impl OneTurn<'_> {
         let outbox = Outbox::default();
         session.watch(&outbox).await.map_err(TurnError::Refused)?;
         let submission = SubmissionId::from(random_hex());
-        let message = self.new_message(look, submission.clone());
+        let message = self.new_message(look, submission.clone(), chat, raw_messages.as_deref());
         let submitted = session.submit(&outbox, message).await;
         if let Err(problem) = submitted {
             session.forget(&outbox);
@@ -704,7 +1095,13 @@ impl OneTurn<'_> {
         )
     }
 
-    fn new_message(&self, look: &Look, submission_id: SubmissionId) -> NewMessage {
+    fn new_message(
+        &self,
+        look: &Look,
+        submission_id: SubmissionId,
+        chat: &Chat,
+        raw_messages: Option<&[StoredMessage]>,
+    ) -> NewMessage {
         let mut whole = message::for_model(self.event, &look.now.profile);
         let mut saved = message::for_history(self.event, &whole);
         let noted = {
@@ -718,6 +1115,55 @@ impl OneTurn<'_> {
             let noted = format!("{note}\n\n{whole}");
             saved.get_or_insert(mem::replace(&mut whole, noted));
         }
+
+        let resume_pending = chat.entry["resume_pending"].as_bool() == Some(true);
+        let window = resume::auto_continue_freshness_window(&look.yaml, |name| {
+            look.now.variable(name).map(str::to_owned)
+        });
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs_f64();
+        let (last_msg_ts, last_is_tool) =
+            raw_messages.map_or((None, false), resume::last_message_info);
+        let mark_val = chat.entry.get("last_resume_marked_at");
+        let mark_is_fresh = resume::is_fresh_interruption(mark_val, now, window);
+        let interruption_is_fresh =
+            last_msg_ts.is_none_or(|ts| window <= 0.0 || now - ts <= window);
+        let separates_overheard = self
+            .event
+            .channel_prompt
+            .as_deref()
+            .is_some_and(|prompt| prompt.contains(OVERHEARD));
+
+        if resume_pending && (interruption_is_fresh || mark_is_fresh) {
+            let had_text = !whole.trim().is_empty();
+            let unanswered =
+                resume::unanswered_tool_calls_record(raw_messages, separates_overheard);
+            let reason = chat.entry["resume_reason"].as_str();
+            let (for_model, for_history) =
+                resume::prepare_resume_pending_message(reason, &whole, true, &unanswered);
+            if had_text {
+                saved.get_or_insert(for_history);
+                whole = for_model;
+            } else {
+                whole = for_model;
+                saved = Some(for_history);
+            }
+        } else if !resume_pending && last_is_tool && interruption_is_fresh {
+            let wrapped = resume::wrap_fresh_tool_tail(&whole);
+            saved.get_or_insert(mem::replace(&mut whole, wrapped));
+        } else if whole.trim().is_empty() && resume_pending {
+            let unanswered =
+                resume::unanswered_tool_calls_record(raw_messages, separates_overheard);
+            let note = resume::build_resume_recovery_note(
+                chat.entry["resume_reason"].as_str(),
+                "",
+                true,
+                &unanswered,
+            );
+            whole = note;
+        }
         let wire = |text: &str| WireText::from(Wtf8::new(text));
         NewMessage {
             submission_id,
@@ -729,6 +1175,7 @@ impl OneTurn<'_> {
                 is_from_hermes: false,
                 takes_many_questions: false,
                 surface: None,
+                admission: self.admission.clone(),
             },
         }
     }
@@ -789,6 +1236,7 @@ impl OneTurn<'_> {
         end: &EndOfTurn,
         shown: Option<&Shown>,
         took: Duration,
+        turn_token: &mut Option<String>,
     ) -> (ProcessingOutcome, bool) {
         let talk = &self.all.talk;
         let route = &self.all.place.route;
@@ -851,14 +1299,26 @@ impl OneTurn<'_> {
         // The name of a model or a folder can hold a key.
         let footer = hider.hide(&footer);
         let has_footer = !end.is_failed && !reply.text.is_empty() && !self.is_for_bot();
-        let delivery = Delivery {
+        let mut delivery = Delivery {
             channel,
             to: to.clone(),
             policy: &look.policy,
             known_files: &talk.known_files,
             shows_warnings: look.display.shows_warnings(),
             pause: look.pause,
+            ledger: Some(LedgerBracket {
+                gateway: &self.all.gateway,
+                bot: &self.all.bot,
+                yaml: &look.yaml,
+                route,
+                scope: &self.all.place.scope,
+                event: answered,
+                is_ephemeral: false,
+                turn_token: turn_token.take(),
+            }),
         };
+        let delivery_uncertain =
+            is_shown && is_model_text && shown.is_some_and(|s| s.outcome.delivery_uncertain);
         self.typing.pause(true);
         let delivered = delivery
             .send(
@@ -866,8 +1326,12 @@ impl OneTurn<'_> {
                 if has_footer { &footer } else { "" },
                 is_shown,
                 !is_model_text,
+                delivery_uncertain,
             )
             .await;
+        if let Some(remaining) = delivery.ledger.and_then(|ctx| ctx.turn_token) {
+            *turn_token = Some(remaining);
+        }
         let is_answered = is_shown || !reply.text.is_empty();
         (outcome_of(delivered, &reply.text), is_answered)
     }
@@ -891,6 +1355,22 @@ impl OneTurn<'_> {
         let (gateway, place) = (&self.all.gateway, &self.all.place);
         if !self.all.talk.is_current(self.run) {
             return;
+        }
+        if resume::should_clear_resume_pending(end) {
+            let key = place.route.clone();
+            let scope = place.scope.clone();
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs_f64();
+            if let Err(problem) = gateway
+                .storage
+                .write(move |store| store.clear_resume_pending(&key, &scope, now))
+                .await
+            {
+                debug!(target: RUN, "clear_resume_pending failed for {}: {problem}", place.route);
+            }
+            resume::clear_restart_failure_count(gateway.home.path(), &place.route);
         }
         chats::note_turn(gateway, place, end.context_tokens).await;
         if end.is_exhausted {

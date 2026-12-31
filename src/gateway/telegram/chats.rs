@@ -12,7 +12,7 @@ use ferrmes_types::{JsonObject, SessionId as SavedId, Source, Timestamp};
 use serde_json::{Map, Value, json};
 use tracing::{info, warn};
 
-use super::{live::Moment, rooms::Room, session_context::SessionContext, strip, topics};
+use super::{live::Moment, queue, rooms::Room, session_context::SessionContext, strip, topics};
 use crate::gateway::{
     Gateway,
     agent::Start,
@@ -350,8 +350,14 @@ pub(super) async fn reset_exhausted(
     session: &Session,
 ) {
     info!(target: RUN, "Auto-resetting session {} after compression exhaustion.", session.id());
-    if let Err(problem) = reset(gateway, place, source, false).await {
-        warn!(target: RUN, "Auto-resetting session failed: {problem}");
+    match reset(gateway, place, source, false).await {
+        Ok(Some((old, new))) => {
+            let _ = queue::rehome_queued_after_reset(gateway, &old, &new).await;
+        }
+        Ok(None) => {}
+        Err(problem) => {
+            warn!(target: RUN, "Auto-resetting session failed: {problem}");
+        }
     }
 }
 

@@ -13,12 +13,13 @@ use ferrmes_channels::{
     Channel as _, ChatKind, MessageEvent, MessageKind, ProcessingOutcome, RawMessage, Recipient,
     SlashConfirm, TelegramChannel, send_with_retry,
 };
+use ferrmes_storage::AdmissionIntent;
 use ferrmes_tools::json_fmt::python_int;
 use ferrmes_types::{Content, NewMessage, PlatformMessageId, UserMessage};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use tokio::{
-    sync::mpsc,
+    sync::{SetOnce, mpsc},
     task::spawn_blocking,
     time::{Instant, sleep_until},
 };
@@ -36,12 +37,15 @@ use super::{
     mute::{self, Mutes},
     origin::with_origin,
     pause::Paused,
+    queue::{self, AdmitOutcome},
     registry::{self, Command, Found, Line},
     runner::Bot,
     strangers::Entry,
-    talk::{Doing, MOST_WAITING, Talk, Talks, Waits, Way},
+    talk::{Doing, Run, Talk, Talks, Way},
     topics::{self, Area, Cooldowns, texts},
     turn::Turns,
+    typing::Typing,
+    wording::GENERIC_FAILURE,
 };
 use crate::gateway::Gateway;
 
@@ -78,6 +82,192 @@ static ASKS_FOR_RESTART: LazyLock<Regex> = LazyLock::new(|| {
         .expect("the pattern is right")
 });
 
+/// One durable admission waiting in a conversation's per-`Talk` FIFO pipeline so `Desk::work`
+/// stays responsive even while `state.db` is busy or locked.
+pub(super) struct PendingAdmit {
+    gateway: Arc<Gateway>,
+    bot: Arc<Bot>,
+    channel: Arc<TelegramChannel>,
+    place: Place,
+    talk: Arc<Talk>,
+    event: MessageEvent,
+    admit_epoch: u64,
+    preclaimed_run: Option<Run>,
+    as_turn_reply: bool,
+    shows_warnings: bool,
+    ack: Option<String>,
+    interrupt: bool,
+}
+
+/// Runs all pending durable admissions for one `Talk` in strict arrival order.
+async fn run_admit_pipeline(talk: Arc<Talk>, mut rx: mpsc::UnboundedReceiver<PendingAdmit>) {
+    loop {
+        let item = match rx.try_recv() {
+            Ok(item) => item,
+            Err(mpsc::error::TryRecvError::Empty) => {
+                let mut slot = talk
+                    .admit_queue
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                let Ok(item) = rx.try_recv() else {
+                    *slot = None;
+                    return;
+                };
+                item
+            }
+            Err(mpsc::error::TryRecvError::Disconnected) => return,
+        };
+        process_pending_admit(item).await;
+    }
+}
+
+async fn process_pending_admit(item: PendingAdmit) {
+    let PendingAdmit {
+        gateway,
+        bot,
+        channel,
+        place,
+        talk,
+        event,
+        admit_epoch,
+        preclaimed_run,
+        as_turn_reply,
+        shows_warnings,
+        ack,
+        interrupt,
+    } = item;
+    if talk.admit_epoch() != admit_epoch {
+        if let Some(run) = preclaimed_run {
+            talk.finish_drain_aborted(run);
+        }
+        return;
+    }
+    let typing = preclaimed_run.map(|_| {
+        let to = recipient(&event);
+        let shows_typing = bot.live.profile().typing_indicator;
+        Typing::start(Arc::clone(&channel), to, shows_typing)
+    });
+    let admitted =
+        queue::admit_telegram_message(&gateway, &bot, &place, &event, AdmissionIntent::Queue).await;
+    if let Some(typing) = typing {
+        typing.stop().await;
+    }
+    match admitted {
+        Ok(AdmitOutcome::Admitted {
+            owner,
+            admission_id,
+        }) => {
+            if talk.admit_epoch() != admit_epoch {
+                queue::cancel_fenced_admission(&gateway, &admission_id).await;
+                if let Some(run) = preclaimed_run {
+                    talk.finish_drain_aborted(run);
+                }
+                return;
+            }
+            if let Some(text) = ack {
+                let to = recipient(&event);
+                bot.desk.spawn(send(Arc::clone(&channel), to, text));
+            }
+            if interrupt {
+                talk.interrupt_running();
+            }
+            let drain_run = preclaimed_run.or_else(|| talk.wake_or_begin_drain());
+            if let Some(run) = drain_run {
+                let turns = Turns {
+                    gateway,
+                    bot: Arc::clone(&bot),
+                    place,
+                    talk,
+                };
+                bot.desk.spawn(turns.drain(channel, run, owner));
+            }
+        }
+        Ok(AdmitOutcome::Reply(text)) => {
+            send_admit_reply(&bot, &channel, &event, text, as_turn_reply);
+            if let Some(run) = preclaimed_run {
+                release_unused_drain(&gateway, &bot, &channel, &place, &talk, run).await;
+            }
+        }
+        Ok(AdmitOutcome::AlreadyTerminal | AdmitOutcome::UnknownSettled) => {
+            if preclaimed_run.is_some() {
+                channel.on_processing_start(&event).await;
+                channel
+                    .on_processing_complete(&event, ProcessingOutcome::Success, None)
+                    .await;
+            }
+            if let Some(run) = preclaimed_run {
+                release_unused_drain(&gateway, &bot, &channel, &place, &talk, run).await;
+            }
+        }
+        Err(problem) => {
+            error!(target: "gateway.platforms.base", "[{NAME}] Error admitting message: {problem}");
+            let text = if shows_warnings {
+                GENERIC_FAILURE
+            } else {
+                "Sorry, I encountered an error."
+            };
+            send_admit_reply(&bot, &channel, &event, text.to_owned(), as_turn_reply);
+            if let Some(run) = preclaimed_run {
+                release_unused_drain(&gateway, &bot, &channel, &place, &talk, run).await;
+            }
+        }
+    }
+}
+
+fn send_admit_reply(
+    bot: &Bot,
+    channel: &Arc<TelegramChannel>,
+    event: &MessageEvent,
+    text: String,
+    as_turn_reply: bool,
+) {
+    if text.is_empty() {
+        return;
+    }
+    let channel = Arc::clone(channel);
+    let event = event.clone();
+    if as_turn_reply {
+        bot.desk.spawn(async move {
+            channel.on_processing_start(&event).await;
+            send(Arc::clone(&channel), recipient(&event), text).await;
+            channel
+                .on_processing_complete(&event, ProcessingOutcome::Success, None)
+                .await;
+        });
+    } else {
+        let to = recipient(&event);
+        bot.desk.spawn(send(channel, to, text));
+    }
+}
+
+async fn release_unused_drain(
+    gateway: &Arc<Gateway>,
+    bot: &Arc<Bot>,
+    channel: &Arc<TelegramChannel>,
+    place: &Place,
+    talk: &Arc<Talk>,
+    run: Run,
+) {
+    if talk.finish_drain_or_rescan(run)
+        && let Ok(Some(entry)) = chats::entry(gateway, place).await
+        && let Some(sid) = entry["session_id"]
+            .as_str()
+            .and_then(|id| ferrmes_types::SessionId::new(id).ok())
+        && let Ok(owner) = gateway
+            .storage
+            .read(move |reader| reader.logical_owner(&sid))
+            .await
+    {
+        let turns = Turns {
+            gateway: Arc::clone(gateway),
+            bot: Arc::clone(bot),
+            place: place.clone(),
+            talk: Arc::clone(talk),
+        };
+        bot.desk.spawn(turns.drain(Arc::clone(channel), run, owner));
+    }
+}
+
 /// Something that the connection gives to the desk.
 enum Arrived {
     Message(Arc<TelegramChannel>, Box<MessageEvent>),
@@ -87,6 +277,8 @@ enum Arrived {
     Held(Arc<TelegramChannel>, Arc<Talk>),
     /// Somebody pressed a button below the question of a command.
     Confirmed(Arc<TelegramChannel>, Box<Confirm>, Said),
+    /// Startup restore finished (or timed out); drain any queued live inbound messages.
+    RestoreFinished,
 }
 
 /// The place where all messages of the bot come together.
@@ -94,6 +286,10 @@ pub(super) struct Desk {
     inbox: mpsc::UnboundedSender<Arrived>,
     /// The desk takes it when it starts.
     waiting: Mutex<Option<mpsc::UnboundedReceiver<Arrived>>>,
+    /// Set once `topics::prepare` and `chats::restore` complete.
+    ready: SetOnce<()>,
+    /// Routes of authorized human inbound messages queued while startup restore is running.
+    queued_restore_routes: Mutex<std::collections::HashSet<String>>,
     pub(super) talks: Talks,
     /// The numbers of the questions before a command.
     questions: AtomicU64,
@@ -109,12 +305,29 @@ impl Desk {
         Self {
             inbox,
             waiting: Mutex::new(Some(waiting)),
+            ready: SetOnce::new(),
+            queued_restore_routes: Mutex::default(),
             talks: Talks::default(),
             questions: AtomicU64::new(1),
             cooldowns: Cooldowns::default(),
             work: TaskTracker::new(),
             is_closed: CancellationToken::new(),
         }
+    }
+
+    pub(super) async fn wait_ready(&self) {
+        self.ready.wait().await;
+    }
+
+    pub(super) fn finish_restore(&self) {
+        self.put(Arrived::RestoreFinished);
+    }
+
+    pub(super) fn has_queued_inbound_for_route(&self, route: &str) -> bool {
+        self.queued_restore_routes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(route)
     }
 
     pub(super) fn take(&self, channel: Arc<TelegramChannel>, event: MessageEvent) {
@@ -145,12 +358,52 @@ impl Desk {
         };
         topics::prepare(gateway).await;
         chats::restore(gateway).await;
+        desk.ready.set(()).ok();
+        let mut restore_queue: Vec<(Arc<TelegramChannel>, MessageEvent)> = Vec::new();
         while let Some(Some(arrived)) = desk.is_closed.run_until_cancelled(waiting.recv()).await {
             match arrived {
                 Arrived::Message(channel, event) => {
+                    if bot.is_startup_restore_in_progress() {
+                        info!(
+                            target: RUN,
+                            "Queued inbound message during gateway startup restore: platform=telegram chat={}",
+                            event.source.chat_id
+                        );
+                        if bot.access.may_use(&event.source) {
+                            let now = bot.live.now();
+                            let area = Area::of(gateway, &event.source).await;
+                            let place =
+                                Place::of(gateway, &now, &event.source, area.splits_threads());
+                            desk.queued_restore_routes
+                                .lock()
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .insert(place.route);
+                        }
+                        restore_queue.push((channel, *event));
+                        continue;
+                    }
                     let talk = Box::pin(Self::handle(gateway, bot, &channel, *event)).await;
                     if let Some(talk) = talk {
                         Self::go_on(gateway, bot, &channel, &talk).await;
+                    }
+                }
+                Arrived::RestoreFinished => {
+                    desk.queued_restore_routes
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .clear();
+                    let drained = restore_queue.len();
+                    for (channel, event) in restore_queue.drain(..) {
+                        let talk = Box::pin(Self::handle(gateway, bot, &channel, event)).await;
+                        if let Some(talk) = talk {
+                            Self::go_on(gateway, bot, &channel, &talk).await;
+                        }
+                    }
+                    if drained > 0 {
+                        info!(
+                            target: RUN,
+                            "Drained {drained} inbound message(s) queued during startup restore"
+                        );
                     }
                 }
                 Arrived::Held(channel, talk) => {
@@ -583,6 +836,51 @@ impl<'v> Visit<'v> {
         }
     }
 
+    /// Enqueues `self.event` onto this conversation's FIFO durable-admission pipeline without
+    /// blocking `Desk::work` on SQLite.
+    fn enqueue_admit(
+        &self,
+        preclaimed_run: Option<Run>,
+        as_turn_reply: bool,
+        ack: Option<String>,
+        interrupt: bool,
+    ) {
+        let item = PendingAdmit {
+            gateway: Arc::clone(self.gateway),
+            bot: Arc::clone(self.bot),
+            channel: Arc::clone(self.channel),
+            place: self.place.clone(),
+            talk: Arc::clone(&self.talk),
+            event: self.event.clone(),
+            admit_epoch: self.talk.admit_epoch(),
+            preclaimed_run,
+            as_turn_reply,
+            shows_warnings: Display::new(self.now.choices.settings.clone()).shows_warnings(),
+            ack,
+            interrupt,
+        };
+        let mut slot = self
+            .talk
+            .admit_queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let item = if let Some(tx) = slot.as_ref() {
+            match tx.send(item) {
+                Ok(()) => return,
+                Err(mpsc::error::SendError(returned)) => returned,
+            }
+        } else {
+            item
+        };
+        let (tx, rx) = mpsc::unbounded_channel();
+        tx.send(item).ok();
+        *slot = Some(tx);
+        drop(slot);
+        self.bot
+            .desk
+            .spawn(run_admit_pipeline(Arc::clone(&self.talk), rx));
+    }
+
     /// Starts a turn with the message, or says why none can start.
     fn start_turn(self) {
         let desk = &self.bot.desk;
@@ -594,43 +892,8 @@ impl<'v> Visit<'v> {
         if let Some(refusal) = desk.busy_refusal(self.gateway, &self.now, &self.place) {
             return self.say_as_turn(refusal);
         }
-        let run = loop {
-            if let Some(run) = self.talk.begin(&self.event) {
-                break run;
-            }
-            // A turn of a message that waited began in this moment, and it can end before this one waits.
-            match self.talk.wait(&self.event) {
-                Waits::Queued => return,
-                Waits::Full => return self.refuse_when_full(),
-                Waits::NoTurn => {}
-            }
-        };
-        let turns = Turns {
-            gateway: Arc::clone(self.gateway),
-            bot: Arc::clone(self.bot),
-            place: self.place,
-            talk: self.talk,
-        };
-        desk.spawn(turns.run(Arc::clone(self.channel), run, self.event));
-    }
-
-    /// The answer to a message that has no place among those that wait (`QUEUE_FULL_REPLY`).
-    fn refuse_when_full(&self) {
-        let source = &self.event.source;
-        let principal = json!([
-            null,
-            "telegram",
-            source.chat_id,
-            source.thread_id,
-            source.user_id
-        ]);
-        let session = self.talk.session();
-        let id = session.map_or_else(|| self.place.route.clone(), |chat| chat.id().to_string());
-        warn!(
-            target: "hermes_state",
-            "Admission refused (queue_full) for session {id}: {MOST_WAITING}/{MOST_WAITING} queued (principal=messaging:{principal})"
-        );
-        self.say("⏳ Too many messages are already waiting in this conversation; send this again after the current reply.".to_owned());
+        let preclaimed_run = self.talk.wake_or_begin_drain();
+        self.enqueue_admit(preclaimed_run, true, None, false);
     }
 
     /// `_kind` in `gateway/session_ingress_burst.py`.
@@ -706,7 +969,7 @@ impl<'v> Visit<'v> {
                     .confirm_first(Destructive::Undo(count_of(&line.args).unwrap_or(1)))
                     .await;
             }
-            Command::Stop => self.stop_without_a_turn().into(),
+            Command::Stop => self.stop_without_a_turn().await.into(),
             Command::Queue | Command::Steer => {
                 let payload = super::strip(&line.args);
                 if payload.is_empty() && self.event.attachments.is_empty() {
@@ -754,11 +1017,11 @@ impl<'v> Visit<'v> {
             }
             Command::Stop => {
                 self.talk.revoke_question(&self.user, &self.policy);
-                self.stop()
+                self.stop().await
             }
             Command::New => {
                 self.talk.drop_question();
-                self.stop();
+                let _ = self.stop().await;
                 self.order().start_new(&line.args).await
             }
             Command::Queue | Command::Steer => {
@@ -783,12 +1046,7 @@ impl<'v> Visit<'v> {
                 }
                 self.event.text = payload;
                 self.event.kind = kind_of(&self.event);
-                match self.talk.wait(&self.event) {
-                    Waits::Queued => {}
-                    Waits::Full => return self.refuse_when_full(),
-                    Waits::NoTurn => return self.start_turn(),
-                }
-                match (command, has_files, is_starting) {
+                let reply_text = match (command, has_files, is_starting) {
                     (Command::Steer, false, true) => {
                         "Agent still starting — /steer queued for the next turn.".to_owned()
                     }
@@ -796,7 +1054,9 @@ impl<'v> Visit<'v> {
                         "No active agent — /steer queued for the next turn.".to_owned()
                     }
                     _ => "Queued for the next turn.".to_owned(),
-                }
+                };
+                self.enqueue_admit(None, false, Some(reply_text), false);
+                return;
             }
             Command::Model => {
                 "Agent is running — wait or /stop first, then switch models.".to_owned()
@@ -807,11 +1067,8 @@ impl<'v> Visit<'v> {
                     Reply::Nothing => return,
                     Reply::Turn(event) => {
                         self.event = *event;
-                        return match self.talk.wait(&self.event) {
-                            Waits::Queued => {}
-                            Waits::Full => self.refuse_when_full(),
-                            Waits::NoTurn => self.start_turn(),
-                        };
+                        self.enqueue_admit(None, false, None, false);
+                        return;
                     }
                 }
             }
@@ -824,9 +1081,10 @@ impl<'v> Visit<'v> {
     }
 
     /// Ends the turn of this conversation and drops what waits.
-    fn stop(&self) -> String {
+    async fn stop(&self) -> String {
         let is_starting = self.talk.doing().is_some_and(|doing| doing.is_starting);
         self.talk.stop();
+        let _ = queue::cancel_queued_for_route(self.gateway, &self.place).await;
         self.gateway
             .agent
             .approvals()
@@ -841,8 +1099,9 @@ impl<'v> Visit<'v> {
     }
 
     /// `/stop` where no turn runs. A turn of another person or topic of the same chat ends too.
-    fn stop_without_a_turn(&self) -> String {
+    async fn stop_without_a_turn(&self) -> String {
         let had_question = self.talk.revoke_question(&self.user, &self.policy);
+        let cancelled_own = queue::cancel_queued_for_route(self.gateway, &self.place).await;
         let route = &self.place.route;
         let thread = self.event.source.thread_id.as_deref();
         let running = self.bot.desk.talks.running();
@@ -853,6 +1112,11 @@ impl<'v> Visit<'v> {
         for (other, talk) in others {
             talk.revoke_question(&self.user, &self.policy);
             talk.stop();
+            let other_place = Place {
+                route: other.clone(),
+                scope: self.place.scope.clone(),
+            };
+            let _ = queue::cancel_queued_for_route(self.gateway, &other_place).await;
             self.gateway.agent.approvals().clear_session(&other);
             stopped.push(other);
         }
@@ -863,7 +1127,7 @@ impl<'v> Visit<'v> {
                 stopped.len(), stopped.join(", ")
             );
         }
-        if had_question || !stopped.is_empty() {
+        if had_question || cancelled_own > 0 || !stopped.is_empty() {
             "⚡ Stopped. You can continue this session.".to_owned()
         } else {
             "No active task to stop.".to_owned()
@@ -909,6 +1173,7 @@ impl<'v> Visit<'v> {
         match command {
             Destructive::New => {
                 self.talk.stop();
+                let _ = queue::cancel_queued_for_route(self.gateway, &self.place).await;
                 let line = Line::of(event);
                 let title = line.map_or_default(|line| line.args);
                 self.order().start_new(&title).await
@@ -999,26 +1264,25 @@ impl<'v> Visit<'v> {
             || is_only_queued
             || mode == BusyMode::Interrupt && self.belongs_to_the_last(&doing);
         let done = (!is_quiet).then(|| self.join_the_turn(mode));
-        if let Some(done) = done {
-            if (done != Joined::Steered || self.shows_steer_acks())
+        if matches!(done, Some(Joined::Steered | Joined::Redirected)) {
+            if let Some(done) = done
+                && (done != Joined::Steered || self.shows_steer_acks())
                 && Busy::is_told(&self.now)
                 && self.talk.may_notice()
             {
                 self.notice(self.ack(done, &doing));
             }
+            return;
+        }
+        let mut ack = None;
+        if let Some(done) = done {
+            if Busy::is_told(&self.now) && !self.event.source.is_bot && self.talk.may_notice() {
+                ack = Some(self.ack(done, &doing));
+            }
         } else if doing.is_starting {
             self.tell_of_a_slow_start(&doing);
         }
-        let waits = match done {
-            Some(Joined::Steered | Joined::Redirected) => return,
-            Some(Joined::Interrupts) => self.talk.interrupt_with(&self.event),
-            Some(Joined::Queued) | None => self.talk.wait(&self.event),
-        };
-        match waits {
-            Waits::Queued => {}
-            Waits::Full => self.refuse_when_full(),
-            Waits::NoTurn => self.start_turn(),
-        }
+        self.enqueue_admit(None, false, ack, done == Some(Joined::Interrupts));
     }
 
     /// `pending_setup_busy_notice` in `gateway/run_turn_setup_guard.py`.

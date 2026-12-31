@@ -3,34 +3,45 @@
 //! The log lines and the texts are from Hermes (MIT, see test-kit/HERMES-LICENSE).
 
 use std::{
+    path::Path,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError, Weak,
-        atomic::{AtomicU64, Ordering::Relaxed},
+        atomic::{
+            AtomicBool, AtomicU64,
+            Ordering::{Acquire, Relaxed, Release},
+        },
     },
     time::Duration,
 };
 
 use chrono::{TimeDelta, Utc};
 use ferrmes_channels::{Channel as _, ConnectError, FileCache, TelegramChannel};
+use ferrmes_yaml::Yaml;
+use futures_util::future::join_all;
 use tokio::{
     sync::Notify,
     time::{Instant, sleep, timeout},
 };
-use tokio_util::task::TaskTracker;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::{debug, error, info, warn};
 
 use super::{
     access::Access,
+    chats::Place,
     config::StartGate,
     desk::Desk,
+    ledger,
     live::LiveProfile,
     port::{Port, Recovery},
+    queue, resume,
 };
 use crate::gateway::{
     BotEnd, Gateway, Manner,
     ownership::{PlatformChange, Retrying},
     plugins::live_settings,
-    privacy, takeover,
+    privacy,
+    session::scope_in,
+    takeover,
 };
 
 const NAME: &str = "telegram";
@@ -64,6 +75,11 @@ pub(in crate::gateway) struct Bot {
     /// Each connection has its own number, so a late message of an old one changes nothing.
     numbers: AtomicU64,
     has_queue: Notify,
+    redelivery: Mutex<Option<ledger::RedeliverySlot>>,
+    redelivery_cancel: CancellationToken,
+    resume_claims: Mutex<resume::ResumeClaims>,
+    startup_restore_in_progress: AtomicBool,
+    lost_turn_notices: TaskTracker,
     tasks: TaskTracker,
 }
 
@@ -177,8 +193,121 @@ impl Bot {
             slot: Mutex::default(),
             numbers: AtomicU64::new(1),
             has_queue: Notify::new(),
+            redelivery: Mutex::default(),
+            redelivery_cancel: CancellationToken::new(),
+            resume_claims: Mutex::default(),
+            startup_restore_in_progress: AtomicBool::new(false),
+            lost_turn_notices: TaskTracker::new(),
             tasks: TaskTracker::new(),
         }))
+    }
+
+    pub(super) fn is_startup_restore_in_progress(&self) -> bool {
+        self.startup_restore_in_progress.load(Acquire)
+    }
+
+    pub(super) fn claim_resume_interruption(&self, session_key: &str, token: &str) -> bool {
+        self.resume_claims
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .claim(session_key, token)
+    }
+
+    pub(super) fn check_restart_loop_tripped(&self, home: &Path, yaml: &Yaml) -> bool {
+        self.resume_claims
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .check_restart_loop(home, yaml)
+    }
+
+    /// Routes of Telegram conversations that currently have an active turn.
+    pub(in crate::gateway) fn active_telegram_routes(&self) -> Vec<String> {
+        self.desk
+            .talks
+            .running()
+            .into_iter()
+            .map(|(route, _)| route)
+            .collect()
+    }
+
+    /// True if any Telegram conversation currently has a turn opening, working, or delivering.
+    pub(in crate::gateway) fn has_in_flight_turns(&self) -> bool {
+        self.desk.talks.has_in_flight()
+    }
+
+    /// Tracks a best-effort lost-chat-turn notice so shutdown can give it a bounded 5s grace
+    /// window before disconnecting the Telegram channel.
+    pub(super) fn spawn_lost_turn_notice(&self, work: impl Future<Output = ()> + Send + 'static) {
+        self.lost_turn_notices.spawn(work);
+    }
+
+    /// Persists any in-memory burst-debounced messages (`held` and `behind`) into `session_admissions`
+    /// during graceful shutdown so they survive restart.
+    pub(in crate::gateway) async fn flush_held_bursts(self: &Arc<Self>, gateway: &Arc<Gateway>) {
+        let pending = self.desk.talks.drain_all_held();
+        if pending.is_empty() {
+            return;
+        }
+        let scope = scope_in(gateway.home.path());
+        for (route, events) in pending {
+            let place = Place {
+                route,
+                scope: scope.clone(),
+            };
+            for event in events {
+                if let Err(problem) = queue::admit_telegram_message(
+                    gateway,
+                    self,
+                    &place,
+                    &event,
+                    ferrmes_storage::AdmissionIntent::Queue,
+                )
+                .await
+                {
+                    warn!(
+                        target: RUN,
+                        "Persisting held Telegram burst message at shutdown failed: {problem}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Wakes or spawns the deadline-driven delivery-ledger retry worker for Telegram.
+    pub(super) fn schedule_redelivery(self: &Arc<Self>, gateway: &Arc<Gateway>) {
+        if self.redelivery_cancel.is_cancelled() || gateway.drain.is_cancelled() {
+            return;
+        }
+        let mut slot = self
+            .redelivery
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(existing) = slot.as_ref() {
+            existing.dirty.store(true, Release);
+            existing.wake.notify_one();
+            return;
+        }
+        let wake = Arc::new(Notify::new());
+        let dirty = Arc::new(AtomicBool::new(false));
+        *slot = Some(ledger::RedeliverySlot {
+            wake: Arc::clone(&wake),
+            dirty: Arc::clone(&dirty),
+        });
+        drop(slot);
+        let bot = Arc::clone(self);
+        let gateway = Arc::clone(gateway);
+        let cancel = self.redelivery_cancel.clone();
+        self.tasks.spawn(async move {
+            ledger::run_redelivery_worker(
+                gateway,
+                Arc::clone(&bot),
+                &bot.redelivery,
+                wake,
+                dirty,
+                cancel,
+            )
+            .await;
+        });
     }
 
     fn slot(&self) -> MutexGuard<'_, Slot> {
@@ -332,16 +461,31 @@ impl Bot {
                 .allow_takeover(move |owner| takeover::end_holder(owner, &ours));
         }
         let limit = self.time_to_connect(TIME_TO_START);
-        let platforms = match self.connect(gateway, &adapter, limit, false).await? {
+        self.startup_restore_in_progress.store(true, Release);
+        let Some(connected) = self.connect(gateway, &adapter, limit, false).await else {
+            self.startup_restore_in_progress.store(false, Release);
+            self.desk.finish_restore();
+            return None;
+        };
+        let platforms = match connected {
             Ok(()) => {
                 let Some(is_degraded) = self.publish(gateway, &adapter) else {
+                    self.startup_restore_in_progress.store(false, Release);
+                    self.desk.finish_restore();
                     self.disconnect(&adapter, "defensive").await;
                     return None;
                 };
                 info!(target: RUN, "✓ {NAME} connected{}", if is_degraded { " (degraded)" } else { "" });
+                self.run_startup_restore(gateway).await;
                 vec!["telegram"]
             }
             Err(failure) => {
+                self.startup_restore_in_progress.store(false, Release);
+                self.desk.finish_restore();
+                let (gw, bot) = (Arc::clone(gateway), Arc::clone(self));
+                self.tasks.spawn(async move {
+                    ledger::cleanup_boot_obligations_disconnected(&gw, &bot).await;
+                });
                 self.start_failed(gateway, adapter, failure);
                 Vec::new()
             }
@@ -352,6 +496,70 @@ impl Bot {
         let (bot, gateway) = (Arc::clone(self), Arc::clone(gateway));
         self.tasks.spawn(async move { bot.watch(&gateway).await });
         Some(platforms)
+    }
+
+    /// Runs the ordered boot restore sequence (matching Hermes `run_startup.py`) while live
+    /// inbound messages stay queued in `Desk`:
+    /// 1. Wait for `topics::prepare` and `chats::restore`.
+    /// 2. Inline claim of boot delivery obligations (clears `resume_pending` on those sessions).
+    /// 3. Spawn boot obligation redelivery and schedule fresh authorized `resume_pending` turns.
+    /// 4. Bounded wait (default 30s), then open the inbound gate, drain queued inbound, and run
+    ///    canonical Telegram `session_admissions` recovery.
+    async fn run_startup_restore(self: &Arc<Self>, gateway: &Arc<Gateway>) {
+        self.desk.wait_ready().await;
+        let claimed = ledger::claim_boot_obligations(gateway).await;
+        let boot_sends = if claimed.is_empty() {
+            let (gw, bot) = (Arc::clone(gateway), Arc::clone(self));
+            tokio::spawn(async move {
+                ledger::arm_redelivery_timers(&gw, &bot).await;
+            })
+        } else {
+            let (gw, bot) = (Arc::clone(gateway), Arc::clone(self));
+            tokio::spawn(async move {
+                let _ = ledger::redeliver_claimed_obligations(&gw, &bot, claimed).await;
+            })
+        };
+        let yaml = live_settings().all(gateway.home.path());
+        let now_moment = self.live.now();
+        let drain_limit = resume::startup_restore_drain_timeout(&yaml, |name| {
+            now_moment.variable(name).map(str::to_owned)
+        });
+        let (gw, bot) = (Arc::clone(gateway), Arc::clone(self));
+        self.tasks.spawn(async move {
+            let started = Instant::now();
+            match drain_limit {
+                Some(limit) => {
+                    timeout(limit, boot_sends).await.ok();
+                }
+                None => {
+                    boot_sends.await.ok();
+                }
+            }
+            let resume_handles = resume::schedule_resume_pending_sessions(&gw, &bot).await;
+            let resume_count = resume_handles.len();
+            if resume_count > 0 {
+                match drain_limit {
+                    Some(limit) => {
+                        let remaining = limit.saturating_sub(started.elapsed());
+                        if timeout(remaining, join_all(resume_handles)).await.is_err() {
+                            warn!(
+                                target: RUN,
+                                "Startup-restore gate released after {:.0}s with {resume_count} boot auto-resume \
+                                 turn(s) still running; draining inbound queue now (resume slots already claimed, \
+                                 so no duplicate agents). Slow turn(s) continue in the background.",
+                                limit.as_secs_f64()
+                            );
+                        }
+                    }
+                    None => {
+                        let _ = join_all(resume_handles).await;
+                    }
+                }
+            }
+            bot.startup_restore_in_progress.store(false, Release);
+            bot.desk.finish_restore();
+            let _ = queue::recover_telegram_native_sessions(&gw, &bot).await;
+        });
     }
 
     fn start_failed(&self, gateway: &Gateway, adapter: Adapter, mut failure: Failure) {
@@ -660,6 +868,12 @@ impl Bot {
                 } else {
                     info!(target: "gateway.run", "✓ {NAME} reconnected successfully");
                 }
+                let (gw, bot) = (Arc::clone(gateway), Arc::clone(self));
+                self.tasks.spawn(async move {
+                    let _ = ledger::redeliver_failed_for_telegram(&gw, &bot).await;
+                    let _ = resume::schedule_resume_pending_sessions(&gw, &bot).await;
+                    let _ = queue::recover_telegram_native_sessions(&gw, &bot).await;
+                });
                 return;
             }
             Some(Err(failure)) => failure,
@@ -695,11 +909,19 @@ impl Bot {
     /// Ends the connection after the last turn. The answers on their way have the rest of the time for the turns.
     pub(in crate::gateway) async fn stop(&self, rest: Duration) {
         let began = Instant::now();
+        self.redelivery_cancel.cancel();
         let limit = self.limit(
             "HERMES_GATEWAY_ADAPTER_DISCONNECT_TIMEOUT",
             TIME_TO_DISCONNECT,
         );
         within(limit.map(|limit| limit.max(rest)), self.desk.close()).await;
+        self.lost_turn_notices.close();
+        if timeout(queue::NOTICE_SHUTDOWN_GRACE, self.lost_turn_notices.wait())
+            .await
+            .is_err()
+        {
+            debug!(target: RUN, "Timed out waiting for lost-chat-turn notices during shutdown");
+        }
         let adapter = {
             let mut slot = self.slot();
             slot.queued = None;

@@ -180,6 +180,8 @@ enum Problem {
     Llm(#[from] reqwest::Error),
     #[error("cannot prepare the tools")]
     Tools(#[source] ferrmes_tools::RegistryError),
+    #[error("{0}")]
+    Recovery(String),
 }
 
 impl GatewayError {
@@ -468,7 +470,7 @@ async fn serve(
     }
     reads.at(Moment::Runtime).await;
     let storage = open_storage(&home, &config, &ownership).await?;
-    let (instance_id, epoch) = begin_epoch(&storage, &home).await?;
+    let (instance_id, epoch) = begin_epoch(&storage, &home, &env, &ownership).await?;
     let agent = Agent::new(home.path()).map_err(Problem::Tools)?;
     agent.warm_up();
     let gateway = Arc::new(Gateway {
@@ -604,6 +606,8 @@ async fn open_storage(
 async fn begin_epoch(
     storage: &Storage,
     home: &ProfileHome,
+    env: &Environment,
+    ownership: &Ownership,
 ) -> Result<(InstanceId, Epoch), Problem> {
     let id = random_hex();
     let instance_id = InstanceId::from(id.clone());
@@ -628,6 +632,10 @@ async fn begin_epoch(
         .await
         .unwrap_or_else(|problem| session::warn_unsaved(&problem));
     session::warn_about_lost_turns(storage, &home.id().to_string()).await;
+    if let Err(problem) = telegram::startup_recovery(storage, home.path(), env).await {
+        ownership.remove_process();
+        return Err(Problem::Recovery(problem));
+    }
     Ok((instance_id, epoch.into()))
 }
 
@@ -1332,6 +1340,10 @@ impl Gateway {
 
     fn has_claims(&self) -> bool {
         self.sessions().iter().any(|session| session.has_claim())
+            || self
+                .bot
+                .as_ref()
+                .is_some_and(|bot| bot.has_in_flight_turns())
     }
 
     /// Returns when no chat has a claim. The task of a chat ends a moment later.
@@ -1342,7 +1354,7 @@ impl Gateway {
     }
 
     /// Gives the turns some time, ends them, lets the clients see how they ended, and closes the connections.
-    async fn stop(&self, ending: Ending, server: impl Future<Output = ()>) {
+    async fn stop(self: &Arc<Self>, ending: Ending, server: impl Future<Output = ()>) {
         let began = Instant::now();
         if matches!(ending, Ending::Idle(_))
             && let Some(reason) = ending.exit_reason()
@@ -1361,6 +1373,21 @@ impl Gateway {
         self.drain.cancel();
         self.ownership.drain();
         self.turns_changed.notify_one();
+        if let Some(bot) = &self.bot {
+            bot.flush_held_bursts(self).await;
+        }
+        let active_telegram = self
+            .bot
+            .as_ref()
+            .map_or_default(|bot| bot.active_telegram_routes());
+        let resume_reason = if self.ownership.wants_restart() {
+            "restart_timeout"
+        } else {
+            "shutdown_timeout"
+        };
+        let pre_marked =
+            telegram::mark_active_sessions_resume_pending(self, &active_telegram, resume_reason)
+                .await;
         self.turns.close();
         if sends_a_message {
             // A new file gets its copy from Python, which a plugin can hold.
@@ -1372,7 +1399,9 @@ impl Gateway {
         tokio::time::timeout(self.patience.drain, self.turns_settled())
             .await
             .ok();
-        if self.has_claims() {
+        let drain_timed_out = self.has_claims();
+        let mut stuck_routes = Vec::new();
+        if drain_timed_out {
             tracing::warn!(
                 target: "gateway.run",
                 "Gateway drain timed out after {:.1}s with {} active agent(s), 0 in-flight cron job(s), \
@@ -1380,6 +1409,13 @@ impl Gateway {
                 began.elapsed().as_secs_f64(),
                 self.running_turns()
             );
+            stuck_routes = self
+                .bot
+                .as_ref()
+                .map_or_default(|bot| bot.active_telegram_routes());
+            let _ =
+                telegram::mark_active_sessions_resume_pending(self, &stuck_routes, resume_reason)
+                    .await;
         }
         // Also without a claim: from here on, no task of a chat may hold up the end.
         self.halt.end_turns(self.ownership.wants_restart());
@@ -1388,6 +1424,8 @@ impl Gateway {
             bot.stop(self.patience.drain.saturating_sub(began.elapsed()))
                 .await;
         }
+        self.finish_stop_markers(drain_timed_out, &pre_marked, &stuck_routes)
+            .await;
         self.hang_up.cancel();
         self.connections.close();
         // A client that does not close its connection does not hold up the end.
@@ -1402,6 +1440,37 @@ impl Gateway {
             "Gateway stopped (total teardown {:.2}s)",
             began.elapsed().as_secs_f64()
         );
+    }
+
+    async fn finish_stop_markers(
+        &self,
+        drain_timed_out: bool,
+        pre_marked: &[String],
+        stuck_routes: &[String],
+    ) {
+        if drain_timed_out {
+            tracing::info!(
+                target: "gateway.run",
+                "Skipping .clean_shutdown marker — drain timed out with interrupted agents; \
+                 next startup will recover their interrupted turns."
+            );
+            telegram::record_shutdown_stuck_strikes(self, stuck_routes).await;
+            return;
+        }
+        telegram::clear_pre_drain_resume_pending(self, pre_marked).await;
+        let marker = telegram::clean_shutdown_marker_path(self.home.path());
+        if let Err(problem) = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&marker)
+        {
+            tracing::debug!(
+                target: "gateway.run",
+                "Failed to write .clean_shutdown marker: {problem}"
+            );
+        }
+        telegram::record_shutdown_stuck_strikes(self, &[]).await;
     }
 }
 

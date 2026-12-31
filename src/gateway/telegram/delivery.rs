@@ -6,7 +6,7 @@ use std::{
     collections::HashSet,
     mem,
     path::Path,
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
@@ -14,14 +14,20 @@ use ferrmes_channels::{
     Channel as _, ChatKind, Image, MessageEvent, Recipient, SendError, SendResult, SessionSource,
     TelegramChannel, TelegramRoute, send_with_retry,
 };
+use ferrmes_yaml::Yaml;
 use percent_encoding::percent_decode_str;
 use serde_json::Value;
 use tokio::time::sleep;
 use tracing::{debug, error, info, warn};
 
-use crate::gateway::media_extract::{
-    ExtractedImage, MediaItem, MediaPolicy, extract_images, extract_local_files, extract_media,
-    filter_local_delivery_paths, filter_media_delivery_paths, strip_media_directives_for_display,
+use super::{ledger, runner::Bot};
+use crate::gateway::{
+    Gateway,
+    media_extract::{
+        ExtractedImage, MediaItem, MediaPolicy, extract_images, extract_local_files, extract_media,
+        filter_local_delivery_paths, filter_media_delivery_paths,
+        strip_media_directives_for_display,
+    },
 };
 
 const BASE: &str = "gateway.platforms.base";
@@ -83,15 +89,28 @@ impl Delivered {
     }
 }
 
+/// Optional delivery-ledger context for a turn's final response.
+pub(super) struct LedgerBracket<'d> {
+    pub(super) gateway: &'d Arc<Gateway>,
+    pub(super) bot: &'d Arc<Bot>,
+    pub(super) yaml: &'d Yaml,
+    pub(super) route: &'d str,
+    pub(super) scope: &'d str,
+    pub(super) event: &'d MessageEvent,
+    pub(super) is_ephemeral: bool,
+    pub(super) turn_token: Option<String>,
+}
+
 /// How the answers of one turn go out.
 pub(super) struct Delivery<'d> {
-    pub(super) channel: &'d TelegramChannel,
+    pub(super) channel: &'d Arc<TelegramChannel>,
     pub(super) to: Recipient,
     pub(super) policy: &'d MediaPolicy,
     /// The files that this conversation already got. An answer that names one again does not send it again.
     pub(super) known_files: &'d Mutex<HashSet<String>>,
     pub(super) shows_warnings: bool,
     pub(super) pause: Duration,
+    pub(super) ledger: Option<LedgerBracket<'d>>,
 }
 
 /// The text of an answer and what goes with it.
@@ -120,14 +139,17 @@ struct Captioned {
 impl Delivery<'_> {
     /// `is_shown` says that the chat has the text already, because it grew there.
     pub(super) async fn send(
-        &self,
+        &mut self,
         answer: &str,
         footer: &str,
         is_shown: bool,
         is_notice: bool,
+        delivery_uncertain: bool,
     ) -> Delivered {
         if is_shown {
-            return self.send_after_the_stream(answer, footer).await;
+            return self
+                .send_after_the_stream(answer, footer, delivery_uncertain)
+                .await;
         }
         let mut delivered = Delivered::default();
         let mut parts = self.take_apart(answer, is_notice);
@@ -148,8 +170,31 @@ impl Delivery<'_> {
                 ..self.to.clone()
             };
             self.channel.stop_typing(&to).await;
+            let obligation_id = if let Some(ctx) = &mut self.ledger {
+                let id = ledger::record_final(
+                    ctx.gateway,
+                    ctx.yaml,
+                    ctx.route,
+                    ctx.event,
+                    &text,
+                    ctx.is_ephemeral,
+                )
+                .await;
+                if id.is_some()
+                    && let Some(token) = ctx.turn_token.take()
+                {
+                    release_turn_marker(ctx.gateway, ctx.route, ctx.scope, token).await;
+                }
+                id
+            } else {
+                None
+            };
             info!(target: BASE, "[Telegram] Sending response ({} chars) to {}", text.chars().count(), to.chat_id);
-            delivered.note(&send_with_retry(self.channel, &to, &text).await);
+            let sent = send_with_retry(self.channel.as_ref(), &to, &text).await;
+            if let (Some(ctx), Some(id)) = (&self.ledger, obligation_id) {
+                ledger::finalize_final(ctx.gateway, ctx.bot, &id, &sent, self.channel).await;
+            }
+            delivered.note(&sent);
         }
         self.send_files(parts, captioned, &mut delivered).await;
         if !delivered.was_tried && !answer.trim().is_empty() {
@@ -165,7 +210,12 @@ impl Delivery<'_> {
 
     /// The files that the model names on purpose, and the footer (`_deliver_media_from_response`). A bare path in a text
     /// that grew is only text, and a file that fails is only in the log.
-    async fn send_after_the_stream(&self, answer: &str, footer: &str) -> Delivered {
+    async fn send_after_the_stream(
+        &mut self,
+        answer: &str,
+        footer: &str,
+        delivery_uncertain: bool,
+    ) -> Delivered {
         let media = extract_media(answer, self.policy);
         let (files, _) = filter_media_delivery_paths(&media.items, self.policy);
         let (images, _) = extract_images(&media.cleaned);
@@ -196,6 +246,26 @@ impl Delivery<'_> {
                 Ok(_) => self.remember(&file.path),
                 Err(problem) => {
                     warn!(target: "gateway.run", "[Telegram] Post-stream media delivery failed: {}", problem.text);
+                }
+            }
+        }
+        if delivery_uncertain && !answer.is_empty() && self.ledger.is_some() {
+            let extracted = self.take_apart(answer, false).text;
+            if !extracted.is_empty()
+                && let Some(ctx) = &mut self.ledger
+            {
+                let saved = ledger::ledger_attempted_final(
+                    ctx.gateway,
+                    ctx.bot,
+                    ctx.yaml,
+                    ctx.route,
+                    ctx.event,
+                    &extracted,
+                    "Timed out: the streamed send may not have landed",
+                )
+                .await;
+                if saved && let Some(token) = ctx.turn_token.take() {
+                    release_turn_marker(ctx.gateway, ctx.route, ctx.scope, token).await;
                 }
             }
         }
@@ -372,7 +442,7 @@ impl Delivery<'_> {
             self.tell_of_loss("", "image", problem, is_told).await;
         }
         if let Some(captioned) = captioned.filter(|captioned| !captioned.has_landed(&sent)) {
-            delivered.note(&send_with_retry(self.channel, &to, &captioned.footer).await);
+            delivered.note(&send_with_retry(self.channel.as_ref(), &to, &captioned.footer).await);
         }
     }
 
@@ -417,6 +487,19 @@ impl Captioned {
     /// `caption_landed`. A photo that comes later or as a link has the footer too.
     fn has_landed(&self, sent: &SendResult) -> bool {
         has_landed(&self.address, sent)
+    }
+}
+
+async fn release_turn_marker(gateway: &Gateway, route: &str, scope: &str, token: String) {
+    let route = route.to_owned();
+    let scope = scope.to_owned();
+    let now = ledger::now_epoch();
+    if let Err(problem) = gateway
+        .storage
+        .write(move |store| store.clear_turn_active(&route, &scope, &token, now))
+        .await
+    {
+        debug!(target: BASE, "clear_turn_active failed: {problem}");
     }
 }
 

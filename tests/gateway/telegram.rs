@@ -5,6 +5,7 @@
 
 mod choices;
 mod connection;
+mod durability;
 mod groups;
 mod replies;
 mod restarts;
@@ -50,6 +51,10 @@ struct Script {
     me: Value,
     /// A method that fails, and how.
     refused: Option<(&'static str, StatusCode)>,
+    /// A `sendMessage` containing this substring returns HTTP 429 with `retry_after`.
+    flood_on_text: Option<(String, u64)>,
+    /// A `sendMessage` or `editMessageText` containing this substring returns this HTTP status.
+    status_on_text: Option<(String, StatusCode)>,
     /// A text that Telegram has, but does not confirm yet.
     unconfirmed: Option<&'static str>,
 }
@@ -230,8 +235,41 @@ async fn receive(
     if method == "getUpdates" {
         script.lock().unwrap().polls += 1;
     }
-    let refused = script.lock().unwrap().refused;
+    let (refused, flood_on, status_on) = {
+        let guard = script.lock().unwrap();
+        (
+            guard.refused,
+            guard.flood_on_text.clone(),
+            guard.status_on_text.clone(),
+        )
+    };
     if let Some((_, status)) = refused.filter(|(refused, _)| *refused == method) {
+        script.lock().unwrap().calls.push((method, fields));
+        let answer =
+            json!({"ok": false, "error_code": status.as_u16(), "description": status.as_str()});
+        return (status, axum::Json(answer)).into_response();
+    }
+    if method == "sendMessage"
+        && let Some((needle, wait)) = flood_on
+        && fields["text"]
+            .as_str()
+            .is_some_and(|text| text.replace('\\', "").contains(&needle))
+    {
+        script.lock().unwrap().calls.push((method, fields));
+        let answer = json!({
+            "ok": false,
+            "error_code": 429,
+            "description": format!("Too Many Requests: retry after {wait}"),
+            "parameters": {"retry_after": wait},
+        });
+        return (StatusCode::TOO_MANY_REQUESTS, axum::Json(answer)).into_response();
+    }
+    if matches!(method.as_str(), "sendMessage" | "editMessageText")
+        && let Some((needle, status)) = status_on
+        && fields["text"]
+            .as_str()
+            .is_some_and(|text| text.replace('\\', "").contains(&needle))
+    {
         script.lock().unwrap().calls.push((method, fields));
         let answer =
             json!({"ok": false, "error_code": status.as_u16(), "description": status.as_str()});

@@ -14,13 +14,18 @@ use ferrmes_types::{Json, JsonObject, SessionId, Source};
 use rusqlite::{OptionalExtension, Transaction, named_params};
 
 use super::{
-    CREATE, RETIRED_PREFIX, local::WAIT, permissions::yolo_state, route_recovery::end_on_purpose,
+    CREATE, RETIRED_PREFIX,
+    local::{WAIT, iso_local},
+    permissions::yolo_state,
+    route_recovery::end_on_purpose,
 };
 use crate::{
     Reader, Store, StoreError,
     files::{folder_of, resolved},
     hermes_format::json,
 };
+use chrono::{DateTime, Local, NaiveDateTime, SecondsFormat, TimeZone, Utc};
+use uuid::Uuid;
 
 /// How long a sweep fence keeps a route out. `RETRY_HORIZON_S` in Hermes.
 const FENCE_HORIZON_SECS: f64 = 7.0 * 86_400.0;
@@ -205,6 +210,315 @@ impl Store {
         })
     }
 
+    /// Marks a route as owning an active agent turn (`mark_turn_active` in Hermes), returning the
+    /// opaque token for [`Self::clear_turn_active`]. Returns `None` when the route does not exist.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn mark_turn_active(
+        &mut self,
+        route: &str,
+        scope: &str,
+        now_epoch: f64,
+    ) -> Result<Option<String>, StoreError> {
+        if route.is_empty() {
+            return Ok(None);
+        }
+        let home = self.home_dir();
+        let token = Uuid::new_v4().simple().to_string();
+        let started_utc = iso_utc(now_epoch);
+        let touched_local = iso_local(now_epoch);
+        self.write_for(WAIT, |tx| {
+            let Some((existing, _)) = routing_entry(tx, route, scope, &home, now_epoch)? else {
+                return Ok(None);
+            };
+            let Ok(serde_json::Value::Object(mut obj)) = serde_json::from_str(&existing.entry_json)
+            else {
+                return Ok(None);
+            };
+            obj.insert("active_turn_token".to_owned(), token.as_str().into());
+            obj.insert(
+                "active_turn_started_at".to_owned(),
+                started_utc.as_str().into(),
+            );
+            obj.insert("updated_at".to_owned(), touched_local.as_str().into());
+            let encoded = serde_json::Value::Object(obj).to_string();
+            let wrote = upsert_route(tx, route, scope, &encoded, now_epoch)?;
+            Ok(wrote.then(|| token.clone()))
+        })
+    }
+
+    /// Compare-and-swap clears `active_turn_token` and `active_turn_started_at` when the route still
+    /// holds `expected_token` (`clear_turn_active` in Hermes).
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn clear_turn_active(
+        &mut self,
+        route: &str,
+        scope: &str,
+        expected_token: &str,
+        now_epoch: f64,
+    ) -> Result<bool, StoreError> {
+        if route.is_empty() || expected_token.is_empty() {
+            return Ok(false);
+        }
+        let home = self.home_dir();
+        self.write_for(WAIT, |tx| {
+            let Some((existing, _)) = routing_entry(tx, route, scope, &home, now_epoch)? else {
+                return Ok(false);
+            };
+            let Ok(serde_json::Value::Object(mut obj)) = serde_json::from_str(&existing.entry_json)
+            else {
+                return Ok(false);
+            };
+            if obj
+                .get("active_turn_token")
+                .and_then(serde_json::Value::as_str)
+                != Some(expected_token)
+            {
+                return Ok(false);
+            }
+            obj.insert("active_turn_token".to_owned(), serde_json::Value::Null);
+            obj.insert("active_turn_started_at".to_owned(), serde_json::Value::Null);
+            let encoded = serde_json::Value::Object(obj).to_string();
+            upsert_route(tx, route, scope, &encoded, now_epoch)
+        })
+    }
+
+    /// Marks a non-suspended route as `resume_pending` (`mark_resume_pending` in Hermes). Never
+    /// overrides `suspended = true`.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn mark_resume_pending(
+        &mut self,
+        route: &str,
+        scope: &str,
+        reason: &str,
+        now_epoch: f64,
+    ) -> Result<bool, StoreError> {
+        if route.is_empty() {
+            return Ok(false);
+        }
+        let home = self.home_dir();
+        let marked_local = iso_local(now_epoch);
+        self.write_for(WAIT, |tx| {
+            let Some((existing, _)) = routing_entry(tx, route, scope, &home, now_epoch)? else {
+                return Ok(false);
+            };
+            let Ok(serde_json::Value::Object(mut obj)) = serde_json::from_str(&existing.entry_json)
+            else {
+                return Ok(false);
+            };
+            if obj.get("suspended") == Some(&serde_json::Value::Bool(true)) {
+                return Ok(false);
+            }
+            obj.insert("resume_pending".to_owned(), true.into());
+            obj.insert("resume_reason".to_owned(), reason.into());
+            obj.insert(
+                "last_resume_marked_at".to_owned(),
+                marked_local.as_str().into(),
+            );
+            let encoded = serde_json::Value::Object(obj).to_string();
+            upsert_route(tx, route, scope, &encoded, now_epoch)
+        })
+    }
+
+    /// Clears `resume_pending`, `resume_reason`, and `last_resume_marked_at` (`clear_resume_pending`
+    /// in Hermes).
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn clear_resume_pending(
+        &mut self,
+        route: &str,
+        scope: &str,
+        now_epoch: f64,
+    ) -> Result<bool, StoreError> {
+        if route.is_empty() {
+            return Ok(false);
+        }
+        let home = self.home_dir();
+        self.write_for(WAIT, |tx| {
+            let Some((existing, _)) = routing_entry(tx, route, scope, &home, now_epoch)? else {
+                return Ok(false);
+            };
+            let Ok(serde_json::Value::Object(mut obj)) = serde_json::from_str(&existing.entry_json)
+            else {
+                return Ok(false);
+            };
+            if obj.get("resume_pending") != Some(&serde_json::Value::Bool(true)) {
+                return Ok(false);
+            }
+            obj.insert("resume_pending".to_owned(), false.into());
+            obj.insert("resume_reason".to_owned(), serde_json::Value::Null);
+            obj.insert("last_resume_marked_at".to_owned(), serde_json::Value::Null);
+            let encoded = serde_json::Value::Object(obj).to_string();
+            upsert_route(tx, route, scope, &encoded, now_epoch)
+        })
+    }
+
+    /// Clears orphan `active_turn_token` / `active_turn_started_at` markers across `scope` after a
+    /// verified clean shutdown (`discard_active_turn_markers` in Hermes).
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn discard_active_turn_markers(
+        &mut self,
+        scope: &str,
+        now_epoch: f64,
+    ) -> Result<usize, StoreError> {
+        let home = self.home_dir();
+        self.write_for(WAIT, |tx| {
+            let mut cleared = 0;
+            for (route, _) in routes_of(tx, scope, &home, now_epoch)? {
+                let Ok(serde_json::Value::Object(mut obj)) =
+                    serde_json::from_str(&route.entry_json)
+                else {
+                    continue;
+                };
+                let has_token = obj
+                    .get("active_turn_token")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|token| !token.is_empty());
+                let has_started = obj
+                    .get("active_turn_started_at")
+                    .is_some_and(|value| !value.is_null());
+                if !has_token && !has_started {
+                    continue;
+                }
+                obj.insert("active_turn_token".to_owned(), serde_json::Value::Null);
+                obj.insert("active_turn_started_at".to_owned(), serde_json::Value::Null);
+                let encoded = serde_json::Value::Object(obj).to_string();
+                if upsert_route(tx, &route.session_key, scope, &encoded, now_epoch)? {
+                    cleared += 1;
+                }
+            }
+            Ok(cleared)
+        })
+    }
+
+    /// Promotes crash-left active-turn markers in `scope` into `resume_pending` on unclean startup
+    /// (`recover_interrupted_turns` in Hermes). Old or suspended markers are cleared without
+    /// promoting. Returns the number of newly promoted sessions.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn recover_interrupted_turns(
+        &mut self,
+        scope: &str,
+        max_age_seconds: i64,
+        now_epoch: f64,
+    ) -> Result<usize, StoreError> {
+        let home = self.home_dir();
+        let now_local = iso_local(now_epoch);
+        self.write_for(WAIT, |tx| {
+            let mut promoted = 0;
+            for (route, _) in routes_of(tx, scope, &home, now_epoch)? {
+                let Ok(serde_json::Value::Object(mut obj)) =
+                    serde_json::from_str(&route.entry_json)
+                else {
+                    continue;
+                };
+                let has_token = obj
+                    .get("active_turn_token")
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|token| !token.is_empty());
+                if !has_token {
+                    continue;
+                }
+                let suspended = obj.get("suspended") == Some(&serde_json::Value::Bool(true));
+                let started_epoch = obj
+                    .get("active_turn_started_at")
+                    .and_then(coerce_started_epoch);
+                let is_live = !suspended
+                    && started_epoch.is_some_and(|started| {
+                        max_age_seconds <= 0
+                            || now_epoch - started
+                                <= f64::from(i32::try_from(max_age_seconds).unwrap_or(i32::MAX))
+                    });
+                if is_live {
+                    if obj.get("resume_pending") == Some(&serde_json::Value::Bool(true)) {
+                        if obj
+                            .get("last_resume_marked_at")
+                            .is_none_or(serde_json::Value::is_null)
+                        {
+                            obj.insert(
+                                "last_resume_marked_at".to_owned(),
+                                now_local.as_str().into(),
+                            );
+                        }
+                    } else {
+                        obj.insert("resume_pending".to_owned(), true.into());
+                        obj.insert("resume_reason".to_owned(), "restart_interrupted".into());
+                        obj.insert(
+                            "last_resume_marked_at".to_owned(),
+                            now_local.as_str().into(),
+                        );
+                        promoted += 1;
+                    }
+                }
+                obj.insert("active_turn_token".to_owned(), serde_json::Value::Null);
+                obj.insert("active_turn_started_at".to_owned(), serde_json::Value::Null);
+                let encoded = serde_json::Value::Object(obj).to_string();
+                let _ = upsert_route(tx, &route.session_key, scope, &encoded, now_epoch)?;
+            }
+            Ok(promoted)
+        })
+    }
+
+    /// Suspends each non-suspended route in `session_keys`, returning the newly suspended keys
+    /// (`suspend_sessions` in Hermes).
+    ///
+    /// # Errors
+    ///
+    /// If the database cannot be written.
+    pub fn suspend_sessions(
+        &mut self,
+        scope: &str,
+        session_keys: &[String],
+        now_epoch: f64,
+    ) -> Result<Vec<String>, StoreError> {
+        if session_keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let home = self.home_dir();
+        self.write_for(WAIT, |tx| {
+            let mut suspended = Vec::new();
+            for key in session_keys {
+                let Some((existing, _)) = routing_entry(tx, key, scope, &home, now_epoch)? else {
+                    continue;
+                };
+                let Ok(serde_json::Value::Object(mut obj)) =
+                    serde_json::from_str(&existing.entry_json)
+                else {
+                    continue;
+                };
+                if obj.get("suspended") == Some(&serde_json::Value::Bool(true)) {
+                    continue;
+                }
+                obj.insert("suspended".to_owned(), true.into());
+                obj.insert("resume_pending".to_owned(), false.into());
+                obj.insert("resume_reason".to_owned(), serde_json::Value::Null);
+                obj.insert("last_resume_marked_at".to_owned(), serde_json::Value::Null);
+                obj.insert("active_turn_token".to_owned(), serde_json::Value::Null);
+                obj.insert("active_turn_started_at".to_owned(), serde_json::Value::Null);
+                let encoded = serde_json::Value::Object(obj).to_string();
+                if upsert_route(tx, key, scope, &encoded, now_epoch)? {
+                    suspended.push(key.clone());
+                }
+            }
+            Ok(suspended)
+        })
+    }
+
     pub(super) fn home_dir(&self) -> PathBuf {
         self.options
             .home
@@ -214,6 +528,84 @@ impl Store {
 }
 
 impl Reader {
+    /// All routes of one scope (including legacy `sessions/sessions.json` entries not yet copied to
+    /// `state.db`).
+    ///
+    /// # Errors
+    ///
+    /// If the database file does not work.
+    pub fn routing_entries(&self, scope: &str) -> Result<Vec<RoutingEntry>, StoreError> {
+        let home = self.home().map_or_else(
+            || folder_of(self.database_path()).to_owned(),
+            Path::to_owned,
+        );
+        self.read(|conn| {
+            let routes = routes_of(
+                conn,
+                scope,
+                &home,
+                ferrmes_types::Timestamp::now().as_secs_f64(),
+            )?;
+            Ok(routes.into_iter().map(|(entry, _)| entry).collect())
+        })
+    }
+
+    /// Live crash-left active-turn strikes within `max_age_seconds` (`turn_strikes` in Hermes):
+    /// maps `session_key` to `(conversation_stamp, active_turn_token)`.
+    ///
+    /// # Errors
+    ///
+    /// If the database file does not work.
+    pub fn turn_strikes(
+        &self,
+        scope: &str,
+        max_age_seconds: i64,
+        now_epoch: f64,
+    ) -> Result<std::collections::HashMap<String, (String, Option<String>)>, StoreError> {
+        let home = self.home().map_or_else(
+            || folder_of(self.database_path()).to_owned(),
+            Path::to_owned,
+        );
+        self.read(|conn| {
+            let mut out = std::collections::HashMap::new();
+            for (route, _) in routes_of(conn, scope, &home, now_epoch)? {
+                let Ok(serde_json::Value::Object(obj)) = serde_json::from_str(&route.entry_json)
+                else {
+                    continue;
+                };
+                if obj.get("suspended") == Some(&serde_json::Value::Bool(true)) {
+                    continue;
+                }
+                let Some(token) = obj
+                    .get("active_turn_token")
+                    .and_then(serde_json::Value::as_str)
+                    .filter(|t| !t.is_empty())
+                else {
+                    continue;
+                };
+                let is_live = obj
+                    .get("active_turn_started_at")
+                    .and_then(coerce_started_epoch)
+                    .is_some_and(|started| {
+                        max_age_seconds <= 0
+                            || now_epoch - started
+                                <= f64::from(i32::try_from(max_age_seconds).unwrap_or(i32::MAX))
+                    });
+                if !is_live {
+                    continue;
+                }
+                let conv = obj
+                    .get("created_at")
+                    .and_then(serde_json::Value::as_str)
+                    .or_else(|| obj.get("session_id").and_then(serde_json::Value::as_str))
+                    .unwrap_or_default()
+                    .to_owned();
+                out.insert(route.session_key, (conv, Some(token.to_owned())));
+            }
+            Ok(out)
+        })
+    }
+
     /// The route text of one key in one scope. A key that `state.db` does not have is read from
     /// `sessions/sessions.json` when `scope` is that folder. The file is not changed. A list that
     /// cannot be read is no route, as the load of that file in Hermes is.
@@ -241,6 +633,28 @@ impl Reader {
             .map(|found| found.map(|(entry, _source)| entry))
         })
     }
+}
+
+fn coerce_started_epoch(val: &serde_json::Value) -> Option<f64> {
+    if val.is_boolean() || val.is_null() {
+        return None;
+    }
+    if let Some(num) = val.as_f64() {
+        return Some(if num > 10_000_000_000.0 {
+            num / 1000.0
+        } else {
+            num
+        });
+    }
+    let text = val.as_str()?.trim();
+    if let Ok(num) = text.parse::<f64>() {
+        return Some(if num > 10_000_000_000.0 {
+            num / 1000.0
+        } else {
+            num
+        });
+    }
+    parse_iso_epoch(text)
 }
 
 /// Where a route text was read. A file route is copied into `state.db` when its chat is still live.
@@ -647,6 +1061,63 @@ fn legacy_entry(
         entry_json,
         updated_at: 0.0,
     }))
+}
+
+/// Parses an aware RFC3339/ISO-8601 timestamp or legacy naive local ISO timestamp into Unix epoch
+/// seconds, matching `_parse_iso` + `.timestamp()` in Hermes `gateway/session_lifecycle.py`.
+#[must_use]
+pub fn parse_iso_epoch(value: &str) -> Option<f64> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Ok(aware) = DateTime::parse_from_rfc3339(trimmed) {
+        return Some(datetime_epoch(aware.with_timezone(&Utc)));
+    }
+    let naive = NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%dT%H:%M:%S%.f")
+        .or_else(|_| NaiveDateTime::parse_from_str(trimmed, "%Y-%m-%d %H:%M:%S%.f"))
+        .ok()?;
+    let local = Local
+        .from_local_datetime(&naive)
+        .earliest()
+        .or_else(|| Local.from_local_datetime(&naive).latest())?;
+    Some(datetime_epoch(local.with_timezone(&Utc)))
+}
+
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "Unix timestamps fit within f64 microsecond precision as in Python time.time()"
+)]
+fn datetime_epoch(dt: DateTime<Utc>) -> f64 {
+    dt.timestamp() as f64 + f64::from(dt.timestamp_subsec_nanos()) / 1_000_000_000.0
+}
+
+fn iso_utc(seconds: f64) -> String {
+    let whole = seconds.floor();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "Unix epoch seconds fit in i64"
+    )]
+    let secs = whole as i64;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "subsecond fraction is strictly below 1_000_000"
+    )]
+    #[expect(clippy::cast_sign_loss, reason = "subsecond fraction is non-negative")]
+    let micros = ((seconds - whole) * 1_000_000.0).round() as u32;
+    let (secs, micros) = if micros >= 1_000_000 {
+        (secs.saturating_add(1), 0)
+    } else {
+        (secs, micros)
+    };
+    let utc = DateTime::from_timestamp(secs, micros.saturating_mul(1_000))
+        .unwrap_or(DateTime::UNIX_EPOCH);
+    let precision = if utc.timestamp_subsec_micros() == 0 {
+        SecondsFormat::Secs
+    } else {
+        SecondsFormat::Micros
+    };
+    utc.to_rfc3339_opts(precision, false)
 }
 
 #[cfg(test)]
@@ -1628,5 +2099,206 @@ mod tests {
             .open_channel_session(&open_for("20260101_140000_aaaaaa", ROUTE, &text))
             .unwrap();
         assert_eq!(again.id.as_str(), TARGET);
+    }
+
+    #[test]
+    fn active_turn_and_resume_pending_markers_follow_hermes_lifecycle() {
+        let (_folder, mut store) = home();
+        let text = entry(false, None);
+        seed_session(&store, false);
+        seed_route(&store, SCOPE, ROUTE, &text);
+
+        // mark_turn_active / CAS clear_turn_active
+        let token1 = store
+            .mark_turn_active(ROUTE, SCOPE, 1_700_000_100.0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(token1.len(), 32);
+        assert!(
+            !store
+                .clear_turn_active(ROUTE, SCOPE, "wrong-token", 1_700_000_101.0)
+                .unwrap()
+        );
+        let token2 = store
+            .mark_turn_active(ROUTE, SCOPE, 1_700_000_105.0)
+            .unwrap()
+            .unwrap();
+        assert_ne!(token1, token2);
+        assert!(
+            !store
+                .clear_turn_active(ROUTE, SCOPE, &token1, 1_700_000_106.0)
+                .unwrap()
+        );
+        assert!(
+            store
+                .clear_turn_active(ROUTE, SCOPE, &token2, 1_700_000_106.0)
+                .unwrap()
+        );
+
+        // Unclean startup promotes fresh active_turn_token to resume_pending.
+        let read_json = |s: &Store| -> serde_json::Value {
+            let entry = s
+                .reader()
+                .unwrap()
+                .routing_entry(ROUTE, SCOPE)
+                .unwrap()
+                .unwrap();
+            serde_json::from_str(&entry.entry_json).unwrap()
+        };
+        let _ = store
+            .mark_turn_active(ROUTE, SCOPE, 1_700_000_200.0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            store
+                .recover_interrupted_turns(SCOPE, 3600, 1_700_000_250.0)
+                .unwrap(),
+            1
+        );
+        let parsed = read_json(&store);
+        assert_eq!(parsed["resume_pending"], true);
+        assert_eq!(parsed["resume_reason"], "restart_interrupted");
+        assert!(parsed["active_turn_token"].is_null());
+        assert!(parsed["last_resume_marked_at"].is_string());
+
+        // clear_resume_pending clears it; second clear returns false.
+        assert!(
+            store
+                .clear_resume_pending(ROUTE, SCOPE, 1_700_000_260.0)
+                .unwrap()
+        );
+        assert!(
+            !store
+                .clear_resume_pending(ROUTE, SCOPE, 1_700_000_261.0)
+                .unwrap()
+        );
+
+        // Stale active_turn_token is discarded without promoting.
+        let _ = store
+            .mark_turn_active(ROUTE, SCOPE, 1_700_000_000.0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            store
+                .recover_interrupted_turns(SCOPE, 3600, 1_700_010_000.0)
+                .unwrap(),
+            0
+        );
+        let parsed = read_json(&store);
+        assert_eq!(parsed["resume_pending"], false);
+        assert!(parsed["active_turn_token"].is_null());
+
+        // Clean shutdown discards active_turn_token without promoting.
+        let _ = store
+            .mark_turn_active(ROUTE, SCOPE, 1_700_010_100.0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            store
+                .discard_active_turn_markers(SCOPE, 1_700_010_105.0)
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            store
+                .reader()
+                .unwrap()
+                .routing_entries(SCOPE)
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn resume_pending_preserves_drain_reason_and_respects_suspended() {
+        let (_folder, mut store) = home();
+        let text = entry(false, None);
+        seed_session(&store, false);
+        seed_route(&store, SCOPE, ROUTE, &text);
+
+        // Pre-existing drain-timeout resume_pending keeps its more specific reason during recovery.
+        assert!(
+            store
+                .mark_resume_pending(ROUTE, SCOPE, "restart_timeout", 1_700_010_200.0)
+                .unwrap()
+        );
+        let _ = store
+            .mark_turn_active(ROUTE, SCOPE, 1_700_010_201.0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            store
+                .recover_interrupted_turns(SCOPE, 3600, 1_700_010_210.0)
+                .unwrap(),
+            0
+        );
+        let parsed: serde_json::Value = serde_json::from_str(
+            &store
+                .reader()
+                .unwrap()
+                .routing_entry(ROUTE, SCOPE)
+                .unwrap()
+                .unwrap()
+                .entry_json,
+        )
+        .unwrap();
+        assert_eq!(parsed["resume_pending"], true);
+        assert_eq!(parsed["resume_reason"], "restart_timeout");
+
+        // Suspended routes refuse mark_resume_pending.
+        let suspended_text = parsed.to_string().replace(
+            r#""resume_pending":true"#,
+            r#""resume_pending":false,"suspended":true"#,
+        );
+        store
+            .upsert_routing_entry(ROUTE, SCOPE, &suspended_text, 1_700_010_300.0)
+            .unwrap();
+        assert!(
+            !store
+                .mark_resume_pending(ROUTE, SCOPE, "shutdown_timeout", 1_700_010_301.0)
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn turn_strikes_and_suspend_sessions_track_live_markers() {
+        let (_folder, mut store) = home();
+        let text = entry(false, None);
+        seed_session(&store, false);
+        seed_route(&store, SCOPE, ROUTE, &text);
+
+        let tok = store
+            .mark_turn_active(ROUTE, SCOPE, 1_700_020_000.0)
+            .unwrap()
+            .unwrap();
+        let strikes = store
+            .reader()
+            .unwrap()
+            .turn_strikes(SCOPE, 3600, 1_700_020_100.0)
+            .unwrap();
+        assert_eq!(strikes.len(), 1);
+        assert_eq!(strikes[ROUTE].1.as_deref(), Some(tok.as_str()));
+
+        let suspended = store
+            .suspend_sessions(SCOPE, &[ROUTE.to_owned()], 1_700_020_101.0)
+            .unwrap();
+        assert_eq!(suspended, vec![ROUTE.to_owned()]);
+        // Idempotent second suspend returns empty.
+        assert_eq!(
+            store
+                .suspend_sessions(SCOPE, &[ROUTE.to_owned()], 1_700_020_102.0)
+                .unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            store
+                .reader()
+                .unwrap()
+                .turn_strikes(SCOPE, 3600, 1_700_020_105.0)
+                .unwrap()
+                .len(),
+            0
+        );
     }
 }

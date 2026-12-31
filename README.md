@@ -61,7 +61,7 @@ These things are not ported:
 - Hooks in `config.yaml`. The gateway does not run them. A `pre_tool_call` hook that stops a tool in Hermes stops nothing here. With `--accept-hooks`, the gateway refuses a chat that has hooks. Without it, the chat starts and the hooks do not run.
 - Most of what a plugin can add. The gateway [loads plugins](#the-loader-for-plugins), but nothing calls their hooks yet, and they cannot add tools or commands.
 - Chats from before the gateway of Hermes, and going back to Hermes with a chat that ferrmes made. Migration is one-way: ferrmes opens compatible local chats from Hermes v1.0.8, and does not save Hermes settings for Hermes to continue chats that ferrmes created. The messages are in `state.db`.
-- Some parts of a saved chat: its title and the numbers for each model. A message that waits while the gateway stops is lost. ferrmes cannot make a chat shorter. A chat that Hermes made shorter goes on, but not if Hermes went on in a new chat.
+- Some parts of a saved chat: its title and the numbers for each model. A local message that waits while the gateway stops is lost. ferrmes cannot make a chat shorter. A chat that Hermes made shorter goes on, but not if Hermes went on in a new chat.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Backup providers (`hermes fallback add`). Some texts of ferrmes name this command, because they are those of Hermes.
@@ -125,12 +125,13 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 - Each private chat, group, topic and person has its own chat, as `group_sessions_per_user` and `thread_sessions_per_user` say. It goes on after a restart.
 - These commands work: `/start`, `/help`, `/new`, `/topic`, `/retry`, `/undo`, `/title`, `/stop`, `/pause`, `/approve`, `/deny`, `/queue`, `/steer`, `/status`, `/context`, `/whoami`, `/profile`, `/sethome`, `/model`, `/personality`, `/verbose`, `/footer`, `/mute`, `/yolo`, `/approvals`, `/busy` and `/usage`. The menu of Telegram lists them. The bot says so when a command of Hermes is not in ferrmes yet.
 - When a command needs a permission, the bot asks with buttons. `/approve` and `/deny` do the same as text.
-- A message during a turn stops it, waits for its end or goes into it, as `display.busy_input_mode` says.
+- A message during a turn stops it, waits for its end or goes into it, as `display.busy_input_mode` says. Waiting messages and their retained files survive a stop or crash and run in order after restart.
+- Interrupted Telegram turns continue after a restart, crash-left replies are delivered once, and flood-refused or uncertain replies are tracked and completed.
 - `streaming.enabled` makes an answer grow in the chat. It is off by default. The `display` settings, for all apps and below `display.platforms.telegram`, say what else the chat shows: the calls of tools, the thoughts, the line below the answer and the warnings.
 - The model gets the path of a file that the person sends. A line `MEDIA:<path>` in an answer sends that file, except for the paths that Hermes refuses.
 - Each text passes the [search for keys](#keys-in-the-log) before it goes to Telegram. The raw error of a model server does not go there.
 
-These parts of Hermes are missing for Telegram: skills, memory, voice, timed jobs, commands from plugins and settings, and `@file` in a message. A message that waits when the gateway stops is lost. A `/steer` or a new message does not move a running terminal command to the background.
+These parts of Hermes are missing for Telegram: skills, memory, voice, timed jobs, commands from plugins and settings, and `@file` in a message. A `/steer` or a new message does not move a running terminal command to the background.
 
 ## The database today
 
