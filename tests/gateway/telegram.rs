@@ -5,6 +5,7 @@
 
 use std::{
     collections::VecDeque,
+    path::PathBuf,
     sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -19,9 +20,9 @@ use axum::{
 };
 use rustix::process::Signal;
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, time::timeout};
 
-use crate::kit::{self, A_MOMENT, Gateway, LAST_LINE, Model, Reply, soon};
+use crate::kit::{self, A_MOMENT, Gateway, LAST_LINE, Model, PATIENCE, Reply, soon};
 
 const TOKEN: &str = "123456:made-up-token";
 const OWNER: i64 = 42;
@@ -40,6 +41,8 @@ struct Script {
 struct BotApi {
     base_url: String,
     script: Arc<Mutex<Script>>,
+    /// The log of the gateway, for the message of a test that fails.
+    log: Mutex<PathBuf>,
 }
 
 impl BotApi {
@@ -51,7 +54,11 @@ impl BotApi {
             .route("/{*operation}", post(receive))
             .with_state(Arc::clone(&script));
         tokio::spawn(async move { axum::serve(listener, router).await });
-        Self { base_url, script }
+        Self {
+            base_url,
+            script,
+            log: Mutex::default(),
+        }
     }
 
     fn put(&self, kind: &str, mut update: Value) {
@@ -81,10 +88,11 @@ impl BotApi {
         self.put("message", message);
     }
 
-    /// Somebody presses a button of the message that `call` sent.
-    fn press(&self, user: i64, data: &str) {
+    /// Somebody presses the button with this name under the message that `call` sent.
+    fn press(&self, user: i64, call: &Value, name: &str) {
+        let data = Self::button(call, name);
         let message = json!({
-            "message_id": 1, "date": now(), "text": "question",
+            "message_id": call["sent"], "date": now(), "text": "question",
             "chat": {"id": user, "type": "private", "first_name": "Ada"},
         });
         self.put(
@@ -112,20 +120,21 @@ impl BotApi {
 
     /// Waits for a text of the bot, and gives the call that sent it.
     async fn says(&self, part: &str) -> Value {
-        soon(async {
+        let shown = |call: &Value| call["text"].as_str().unwrap().replace('\\', "");
+        let found = timeout(PATIENCE, async {
             loop {
                 let calls = self.calls("sendMessage");
-                let found = calls.into_iter().find(|call| {
-                    let text = call["text"].as_str().unwrap();
-                    text.replace('\\', "").contains(part)
-                });
-                if let Some(call) = found {
+                if let Some(call) = calls.into_iter().find(|call| shown(call).contains(part)) {
                     return call;
                 }
                 tokio::time::sleep(A_MOMENT).await;
             }
+        });
+        let found = found.await;
+        found.unwrap_or_else(|_| {
+            let log = std::fs::read_to_string(&*self.log.lock().unwrap()).unwrap_or_default();
+            panic!("nobody said {part}, only {:#?}\n{log}", self.texts())
         })
-        .await
     }
 
     /// The data of the button with this name.
@@ -163,15 +172,18 @@ async fn receive(State(script): State<Arc<Mutex<Script>>>, uri: Uri, body: Bytes
         return axum::Json(json!({"ok": true, "result": updates})).into_response();
     }
     let mut script = script.lock().unwrap();
+    if matches!(&*method, "sendMessage" | "editMessageText") {
+        script.sent += 1;
+        fields["sent"] = (1000 + script.sent).into();
+    }
     script.calls.push((method.clone(), fields.clone()));
     let result = match &*method {
         "getMe" => {
             json!({"id": 123_456, "is_bot": true, "first_name": "Example", "username": "ExampleBot"})
         }
         "sendMessage" | "editMessageText" => {
-            script.sent += 1;
             let chat = json!({"id": OWNER, "type": "private", "first_name": "Ada"});
-            json!({"message_id": 1000 + script.sent, "chat": chat, "date": now(), "text": fields["text"]})
+            json!({"message_id": fields["sent"], "chat": chat, "date": now(), "text": fields["text"]})
         }
         _ => json!(true),
     };
@@ -198,8 +210,11 @@ async fn start_with(model: &Model, api: &BotApi, variables: &str, more: &str) ->
     );
     std::fs::write(home.join("config.yaml"), config).unwrap();
     std::fs::write(home.join(".env"), variables).unwrap();
+    *api.log.lock().unwrap() = home.join("logs/gateway.log");
     let process = kit::command(&home)
         .env("HERMES_GATEWAY_LOCK_DIR", folder.path().join("locks"))
+        // Without this, the bot asks real servers for more addresses of Telegram.
+        .env("HERMES_TELEGRAM_DISABLE_FALLBACK_IPS", "1")
         .spawn()
         .unwrap();
     let gateway = Gateway::of(folder, home, process);
@@ -242,7 +257,7 @@ async fn without_a_token_no_call_goes_to_telegram() {
     assert!(api.script.lock().unwrap().calls.is_empty());
 }
 
-/// Nobody is let in by chance: a stranger gets no turn. With a list of people, they also get no answer.
+/// With a list of people, a stranger gets no turn and no answer.
 #[tokio::test]
 async fn a_stranger_gets_no_turn() {
     let model = Model::start([Reply::Text(&["For the owner"])]).await;
@@ -252,7 +267,7 @@ async fn a_stranger_gets_no_turn() {
     api.write(OWNER, "Hi");
     api.says("For the owner").await;
     gateway
-        .wait_for_the_log("Unauthorized user (ignored)")
+        .wait_for_the_log("Blocked unauthorized user 77 in chat 77")
         .await;
     assert_eq!(model.requests().len(), 1);
     let to_stranger = api.calls("sendMessage").into_iter();
@@ -260,7 +275,7 @@ async fn a_stranger_gets_no_turn() {
     assert_eq!(to_stranger.count(), 0);
 }
 
-/// Without a list of people, a stranger gets a code, and the owner lets them in with it.
+/// Without a list of people, a stranger gets a code.
 #[tokio::test]
 async fn a_stranger_gets_a_code_when_nobody_is_on_a_list() {
     let model = Model::start([]).await;
@@ -303,7 +318,7 @@ async fn new_starts_a_chat_after_a_yes() {
     api.says("One").await;
     api.write(OWNER, "/new");
     let question = api.says("Confirm /new").await;
-    api.press(OWNER, &BotApi::button(&question, "Once"));
+    api.press(OWNER, &question, "Once");
     api.says("Starting fresh").await;
     api.write(OWNER, "Second");
     api.says("Two").await;
@@ -362,12 +377,15 @@ async fn a_dangerous_command_runs_only_after_a_yes() {
     for name in ["one", "two", "three"] {
         std::fs::create_dir(place(name)).unwrap();
     }
-    let more = format!("terminal:\n  cwd: {}\n", folder.path().display());
+    let more = format!(
+        "approvals:\n  mode: manual\nterminal:\n  cwd: {}\n",
+        folder.path().display()
+    );
     let _gateway = start(&model, &api, &more).await;
     api.write(OWNER, "Remove one");
     let question = api.says("rm -rf one").await;
     assert!(place("one").exists());
-    api.press(OWNER, &BotApi::button(&question, "Once"));
+    api.press(OWNER, &question, "Once");
     api.says("Gone one").await;
     assert!(!place("one").exists());
     api.write(OWNER, "Remove two");
@@ -382,7 +400,7 @@ async fn a_dangerous_command_runs_only_after_a_yes() {
     assert!(place("three").exists());
 }
 
-/// A message during a turn waits or ends the turn, as `display.busy_input_mode` says.
+/// A message during a turn waits for the end of the turn, if `display.busy_input_mode` says so.
 #[tokio::test]
 async fn a_message_during_a_turn_waits_in_the_queue_mode() {
     let model = Model::start([
@@ -397,10 +415,45 @@ async fn a_message_during_a_turn_waits_in_the_queue_mode() {
     requests(&model, 1).await;
     api.write(OWNER, "Short");
     api.says("Queued for the next turn").await;
-    api.write(OWNER, "/new");
-    // The first answer is still on its way, so the word of a command that must wait gets a notice.
     model.go_on();
-    drop(api.says("New session started").await);
+    api.says("Long answer").await;
+    api.says("Short answer").await;
+    assert_eq!(model.requests().len(), 2);
+}
+
+/// `/new` during a turn ends the turn and drops its answer.
+#[tokio::test]
+async fn new_ends_a_turn_that_goes_on() {
+    let model = Model::start([Reply::Stuck("Never"), Reply::Text(&["Fresh"])]).await;
+    let api = BotApi::start().await;
+    let _gateway = start(&model, &api, "").await;
+    api.write(OWNER, "Long");
+    requests(&model, 1).await;
+    api.write(OWNER, "/new");
+    api.says("Session reset!").await;
+    api.write(OWNER, "Next");
+    api.says("Fresh").await;
+    assert_eq!(model.last_chat(), [("user".to_owned(), "Next".to_owned())]);
+    assert!(!api.texts().iter().any(|text| text.contains("Never")));
+}
+
+/// The owner can have a list of people and still answer strangers.
+#[tokio::test]
+async fn a_stranger_gets_a_refusal_once_when_the_owner_wants_it() {
+    let model = Model::start([Reply::Text(&["For the owner"])]).await;
+    let api = BotApi::start().await;
+    let more = "unauthorized_dm_behavior: decline\nunauthorized_dm_decline_message: Not for you.\n";
+    let _gateway = start(&model, &api, more).await;
+    api.write(STRANGER, "Let me in");
+    let answer = api.says("Not for you.").await;
+    assert_eq!(answer["chat_id"], STRANGER.to_string());
+    api.write(STRANGER, "Please");
+    api.write(OWNER, "Hi");
+    api.says("For the owner").await;
+    let texts = api.texts();
+    let refusals = texts.iter().filter(|text| *text == "Not for you.");
+    assert_eq!(refusals.count(), 1);
+    assert_eq!(model.requests().len(), 1);
 }
 
 async fn requests(model: &Model, count: usize) {

@@ -171,6 +171,12 @@ pub trait Gateway: Send + Sync {
         self.is_sender_authorized(user, kind, chat)
     }
 
+    /// Whether a stranger who writes directly gets an answer, such as a pairing code. `None`: only the settings of the
+    /// channel decide.
+    fn telegram_answers_strangers(&self) -> Option<bool> {
+        None
+    }
+
     fn telegram_topic_transfer<'a>(
         &'a self,
         _source: &'a crate::SessionSource,

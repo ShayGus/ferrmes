@@ -5,13 +5,14 @@
 use std::sync::Arc;
 
 use chrono::Local;
+use ferrmes_approval::{OsFamily, python_path::expanduser};
 use ferrmes_channels::SessionSource;
 use ferrmes_storage::{ChannelOpen, OpenedChannel, Store};
 use ferrmes_types::{JsonObject, SessionId as SavedId, Source, Timestamp};
 use serde_json::{Map, Value, json};
 use tracing::{info, warn};
 
-use super::{live::Moment, rooms::Room, session_context::SessionContext};
+use super::{live::Moment, rooms::Room, session_context::SessionContext, strip};
 use crate::gateway::{
     Gateway,
     agent::Start,
@@ -96,7 +97,7 @@ pub(super) async fn open(
         Some(session) if session.goes_to(&route) || session.has_work(|_| false) => session,
         _ => {
             gateway.remove_session(&id);
-            let cwd = home_of_the_person();
+            let cwd = folder_of(now);
             let start = Start::New {
                 wanted: None,
                 has_named_folder: false,
@@ -130,6 +131,28 @@ pub(super) async fn open(
         entry,
         is_empty: count == 0,
     })
+}
+
+/// Where a chat works: `terminal.cwd`, or the variable for all commands, or the one for chat apps, or the home folder.
+pub(super) fn folder_of(now: &Moment) -> Option<String> {
+    let home = home_of_the_person();
+    let is_a_word = |text: &str| [".", "auto", "cwd"].contains(&text);
+    let set = match now.choices.settings.pointer("/terminal/cwd") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(folder)) if is_a_word(strip(folder)) => None,
+        Some(Value::String(folder)) => home
+            .as_deref()
+            .map(|home| expanduser(folder, home, OsFamily::current())),
+        Some(other) => Some(other.to_string()),
+    };
+    // An empty setting also hides the variable.
+    let set = set.or_else(|| now.variable("TERMINAL_CWD").map(str::to_owned));
+    set.filter(|folder| !folder.is_empty() && !is_a_word(folder))
+        .or_else(|| {
+            let folder = strip(now.variable("MESSAGING_CWD")?);
+            (!folder.is_empty()).then(|| folder.to_owned())
+        })
+        .or(home)
 }
 
 /// The model that a person chose for the chat with `/model`.

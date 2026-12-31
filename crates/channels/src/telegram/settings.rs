@@ -196,6 +196,13 @@ impl super::Core {
                 _ => {}
             }
         }
+        if let Some(answers) = self.gateway.telegram_answers_strangers()
+            && live.gates.senders.pass_private != answers
+        {
+            std::sync::Arc::make_mut(&mut live.gates)
+                .senders
+                .pass_private = answers;
+        }
         live.gates.clone()
     }
 

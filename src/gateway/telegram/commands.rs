@@ -723,7 +723,7 @@ impl Order<'_> {
         let entry = chats::entry(self.gateway, self.place).await;
         let entry = entry.ok().flatten().unwrap_or_default();
         let route = self.current_route(&entry).await.ok();
-        let (folder, user_home) = (crate::gateway::home_of_the_person(), env::home_dir());
+        let (folder, user_home) = (chats::folder_of(self.now), env::home_dir());
         let facts = FooterFacts {
             model: route.as_ref().map(|route| &*route.model),
             context_tokens: 0,

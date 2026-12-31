@@ -12,6 +12,8 @@ use serde_json::Value;
 use tracing::info;
 
 use super::{
+    access::Access,
+    config::UnauthorizedDm,
     confirm::Answered,
     display::{Display, is_true},
     registry,
@@ -226,6 +228,11 @@ impl ferrmes_channels::Gateway for Port {
         _allow_bots: bool,
     ) -> Option<bool> {
         Some(self.bot.upgrade()?.access.may_press(user, kind, chat, bot))
+    }
+
+    fn telegram_answers_strangers(&self) -> Option<bool> {
+        let now = self.bot.upgrade()?.live.now();
+        Some(Access::for_strangers(&now) != UnauthorizedDm::Ignore)
     }
 
     fn notify_fatal_error(&self, error: ConnectError) {
