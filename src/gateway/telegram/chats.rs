@@ -12,7 +12,7 @@ use ferrmes_types::{JsonObject, SessionId as SavedId, Source, Timestamp};
 use serde_json::{Map, Value, json};
 use tracing::{info, warn};
 
-use super::{live::Moment, rooms::Room, session_context::SessionContext, strip};
+use super::{live::Moment, rooms::Room, session_context::SessionContext, strip, topics};
 use crate::gateway::{
     Gateway,
     agent::Start,
@@ -45,10 +45,17 @@ pub(super) struct Place {
 }
 
 impl Place {
-    pub(super) fn of(gateway: &Gateway, now: &Moment, source: &SessionSource) -> Self {
+    pub(super) fn of(
+        gateway: &Gateway,
+        now: &Moment,
+        source: &SessionSource,
+        splits_threads: bool,
+    ) -> Self {
         let profile = gateway.home.name();
         Self {
-            route: now.profile.session_key(source, Some(profile), || false),
+            route: now
+                .profile
+                .session_key(source, Some(profile), || splits_threads),
             scope: scope_in(gateway.home.path()),
         }
     }
@@ -133,6 +140,56 @@ pub(super) async fn open(
     })
 }
 
+/// The chat of a conversation and what `state.db` has of its route. A conversation without a chat gets one.
+pub(super) async fn route(
+    gateway: &Gateway,
+    place: &Place,
+    source: &SessionSource,
+) -> Result<(SavedId, Value), ChatError> {
+    let wanted = new_open(place, source, None)?;
+    let made = gateway
+        .storage
+        .write(move |store| store.open_channel_session(&wanted))
+        .await?;
+    let entry = entry_of(&made);
+    Ok((made.id, entry))
+}
+
+/// Leads a conversation from the chat `old` to the chat `to`. What the person chose for the conversation stays.
+/// Returns `false` if it has another chat by now.
+pub(super) async fn switch(
+    gateway: &Gateway,
+    place: &Place,
+    source: &SessionSource,
+    entry: &Value,
+    old: SavedId,
+    to: SavedId,
+) -> Result<bool, ChatError> {
+    let mut wanted = new_open(place, source, None)?;
+    let mut new: Value = serde_json::from_str(&wanted.entry_json).unwrap_or_default();
+    new["session_id"] = to.to_string().into();
+    for kept in ["origin", "display_name", "model_override", "yolo"] {
+        if let Some(value) = entry.get(kept) {
+            new[kept] = value.clone();
+        }
+    }
+    if let Some(folder) = entry.pointer("/metadata/terminal_cwd") {
+        new["metadata"]["terminal_cwd"] = folder.clone();
+    }
+    wanted.entry_json = new.to_string();
+    wanted.id = to;
+    let left = old.clone();
+    let switched = gateway
+        .storage
+        .write(move |store| store.switch_channel_session(&wanted, &left))
+        .await?;
+    if switched.is_none() {
+        return Ok(false);
+    }
+    gateway.remove_session(&old.to_string().into());
+    Ok(true)
+}
+
 /// Where a chat works: `terminal.cwd`, or the variable for all commands, or the one for chat apps, or the home folder.
 pub(super) fn folder_of(now: &Moment) -> Option<String> {
     let home = home_of_the_person();
@@ -212,6 +269,7 @@ pub(super) async fn reset(
         .await?;
     gateway.remove_session(&old.to_string().into());
     gateway.agent.approvals().clear_session(&place.route);
+    topics::follow_new_chat(gateway, place, source, &made.id).await;
     Ok(Some((old, made.id)))
 }
 

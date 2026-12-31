@@ -14,6 +14,7 @@ use serde_json::Value;
 pub(super) enum Command {
     Start,
     New,
+    Topic,
     Retry,
     Undo,
     Title,
@@ -68,7 +69,7 @@ const fn known_as(aliases: &'static [&'static str], entry: Entry) -> Entry {
 }
 
 /// In the order of Hermes.
-const ALL: [Entry; 26] = [
+const ALL: [Entry; 27] = [
     entry(
         Command::Start,
         "start",
@@ -83,6 +84,12 @@ const ALL: [Entry; 26] = [
             "[name]",
             "Start a new session (fresh session ID + history)",
         ),
+    ),
+    entry(
+        Command::Topic,
+        "topic",
+        "[off|help|session-id]",
+        "Enable or inspect Telegram DM topic sessions",
     ),
     entry(
         Command::Retry,
@@ -256,8 +263,7 @@ const RETIRED: [(&str, &str); 27] = [
 ];
 
 /// The commands of Hermes for a chat app that ferrmes does not have, with their other names.
-const MISSING: [&str; 45] = [
-    "topic",
+const MISSING: [&str; 44] = [
     "save",
     "branch",
     "fork",

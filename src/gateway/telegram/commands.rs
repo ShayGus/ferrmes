@@ -36,6 +36,7 @@ use super::{
     runner::Bot,
     saving::{Change, save},
     talk::Talk,
+    topics::{self, Area, texts},
     wording::{self, FooterFacts},
 };
 use crate::gateway::{
@@ -68,6 +69,7 @@ pub(super) struct Order<'o> {
     pub(super) gateway: &'o Arc<Gateway>,
     pub(super) bot: &'o Arc<Bot>,
     pub(super) now: &'o Moment,
+    pub(super) area: &'o Area,
     pub(super) place: &'o Place,
     pub(super) talk: &'o Arc<Talk>,
     pub(super) event: &'o MessageEvent,
@@ -85,6 +87,15 @@ impl Order<'_> {
                 return Reply::Nothing;
             }
             Command::Retry => return self.retry().await,
+            Command::Topic => {
+                let request = topics::Request {
+                    gateway: self.gateway,
+                    bot: self.bot,
+                    place: self.place,
+                    event: self.event,
+                };
+                request.answer(args).await.map_err(CommandError::from)
+            }
             Command::Title => self.title(args).await,
             Command::Pause => {
                 let (home, args) = (self.gateway.home.path().to_owned(), args.to_owned());
@@ -203,9 +214,15 @@ impl Order<'_> {
         let was_there = fresh.is_some();
         let id = match fresh {
             Some((_, id)) => id,
-            None => saved_id(&self.chat().await?.entry)?,
+            None => {
+                let id = saved_id(&self.chat().await?.entry)?;
+                topics::follow_new_chat(self.gateway, self.place, source, &id).await;
+                id
+            }
         };
-        let mut head = if was_there {
+        let mut head = if matches!(self.area, Area::Topic(_)) {
+            texts::NEW_HEADER.to_owned()
+        } else if was_there {
             "✨ Session reset! Starting fresh.".to_owned()
         } else {
             "✨ New session started!".to_owned()
@@ -362,11 +379,18 @@ impl Order<'_> {
             }
             Ok(Some(title)) => title,
         };
-        match self.save_title(id, &title).await? {
+        match self.save_title(id.clone(), &title).await? {
             Err(problem) => return Ok(format!("⚠️ {problem}")),
             Ok(false) => return Ok("Session not found in database.".to_owned()),
             Ok(true) => {}
         }
+        self.bot.desk.spawn(topics::rename(
+            Arc::clone(self.gateway),
+            Arc::clone(self.bot),
+            self.event.source.clone(),
+            id.to_string(),
+            title.clone(),
+        ));
         Ok(format!("✏️ Session title set: **{title}**"))
     }
 

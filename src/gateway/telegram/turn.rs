@@ -38,6 +38,7 @@ use super::{
     rooms::Room,
     runner::Bot,
     talk::{Run, Talk},
+    topics::{self, Area},
     typing::Typing,
     wording::{self, FooterFacts, GENERIC_FAILURE, Hider, Reader},
 };
@@ -326,6 +327,9 @@ impl OneTurn<'_> {
         let once = self.all.talk.once.lock();
         let once = once.unwrap_or_else(PoisonError::into_inner).take();
         let place = &self.all.place;
+        if let Area::Topic(topic) = Area::of(gateway, source).await {
+            topics::follow(gateway, place, source, topic).await;
+        }
         let chat = chats::open(gateway, &look.now, place, source, once.as_deref()).await?;
         if !self.all.talk.has_opened(self.run, &chat.session) {
             return Ok((ProcessingOutcome::Cancelled, None));

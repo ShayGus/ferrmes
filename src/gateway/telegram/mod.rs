@@ -28,6 +28,7 @@ mod session_context;
 mod session_key;
 mod strangers;
 mod talk;
+mod topics;
 mod turn;
 mod typing;
 mod variables;

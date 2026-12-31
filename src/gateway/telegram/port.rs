@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use ferrmes_approval::{AnswerPolicy, Answerer, SlashAccessPolicy, answer_refusal};
 use ferrmes_channels::{
     ApprovalAnswer, ChannelSettings, ChatKind, ConnectError, MessageEvent, Notices, Platform,
-    Proxies, TelegramChannel,
+    Proxies, SessionSource, TelegramChannel,
 };
+use ferrmes_tools::BoxFuture;
 
 use serde_json::Value;
 use tracing::info;
@@ -18,6 +19,7 @@ use super::{
     display::{Display, is_true},
     registry,
     runner::{Bot, both},
+    topics,
 };
 use crate::gateway::Gateway;
 
@@ -178,6 +180,34 @@ impl ferrmes_channels::Gateway for Port {
 
     fn try_await_typed_answer(&self, _id: &str) -> bool {
         false
+    }
+
+    fn telegram_topic_recovery<'a>(
+        &'a self,
+        source: &'a SessionSource,
+    ) -> BoxFuture<'a, Option<String>> {
+        Box::pin(async move {
+            let gateway = self.gateway.upgrade()?;
+            topics::last_topic(&gateway, source).await
+        })
+    }
+
+    fn telegram_topic_transfer<'a>(
+        &'a self,
+        source: &'a SessionSource,
+    ) -> BoxFuture<'a, Option<(String, bool)>> {
+        Box::pin(async move {
+            let (gateway, bot) = both(&self.gateway, &self.bot)?;
+            let channel = self.channel()?;
+            topics::topic_for_message(&gateway, &bot, &channel, source).await
+        })
+    }
+
+    fn prune_telegram_topic(&self, chat: &str, thread: &str, _profile: Option<&str>) {
+        if let Some((gateway, bot)) = both(&self.gateway, &self.bot) {
+            let forget = topics::forget(gateway, chat.to_owned(), thread.to_owned());
+            bot.desk.spawn(forget);
+        }
     }
 
     fn telegram_menu(&self, limit: usize) -> Option<(Vec<(String, String)>, usize)> {

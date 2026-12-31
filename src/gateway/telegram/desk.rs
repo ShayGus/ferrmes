@@ -38,6 +38,7 @@ use super::{
     runner::Bot,
     strangers::Entry,
     talk::{Doing, Talk, Talks, Way},
+    topics::{self, Area, Cooldowns, texts},
     turn::Turns,
 };
 use crate::gateway::Gateway;
@@ -94,6 +95,7 @@ pub(super) struct Desk {
     pub(super) talks: Talks,
     /// The numbers of the questions before a command.
     questions: AtomicU64,
+    pub(super) cooldowns: Cooldowns,
     /// The turns and the answers on their way.
     work: TaskTracker,
     is_closed: CancellationToken,
@@ -107,6 +109,7 @@ impl Desk {
             waiting: Mutex::new(Some(waiting)),
             talks: Talks::default(),
             questions: AtomicU64::new(1),
+            cooldowns: Cooldowns::default(),
             work: TaskTracker::new(),
             is_closed: CancellationToken::new(),
         }
@@ -138,6 +141,7 @@ impl Desk {
         let Some(mut waiting) = waiting else {
             return;
         };
+        topics::prepare(gateway).await;
         while let Some(Some(arrived)) = desk.is_closed.run_until_cancelled(waiting.recv()).await {
             match arrived {
                 Arrived::Message(channel, event) => {
@@ -147,7 +151,7 @@ impl Desk {
                 Arrived::Confirmed(channel, confirm, said) => {
                     let now = bot.live.now();
                     let event = confirm.event.clone();
-                    if let Some(visit) = Visit::new(gateway, bot, &channel, now, event) {
+                    if let Some(visit) = Visit::new(gateway, bot, &channel, now, event).await {
                         let text = visit.run_confirmed(&confirm, said).await;
                         visit.say(text);
                     }
@@ -237,7 +241,7 @@ impl Desk {
                 return;
             }
         }
-        let Some(visit) = Visit::new(gateway, bot, &channel, look.now, event) else {
+        let Some(visit) = Visit::new(gateway, bot, &channel, look.now, event).await else {
             return;
         };
         visit.work(look.paused.as_ref(), look.is_muted).await;
@@ -322,7 +326,7 @@ async fn tell_owner(channel: Arc<TelegramChannel>, owner: HomeChannel, text: Str
 /// A message of a group that nobody sent to the bot goes into the chat, for the next question there.
 async fn observe(gateway: &Arc<Gateway>, bot: &Arc<Bot>, event: &MessageEvent) {
     let now = bot.live.now();
-    let place = Place::of(gateway, &now, &event.source);
+    let place = Place::of(gateway, &now, &event.source, false);
     match save_observed(gateway, &now, &place, event).await {
         Ok(()) => info!(
             target: "hermes_plugins.telegram_platform.adapter",
@@ -371,6 +375,7 @@ struct Visit<'v> {
     bot: &'v Arc<Bot>,
     channel: &'v Arc<TelegramChannel>,
     now: Moment,
+    area: Area,
     place: Place,
     talk: Arc<Talk>,
     event: MessageEvent,
@@ -380,14 +385,15 @@ struct Visit<'v> {
 
 impl<'v> Visit<'v> {
     /// `None`: nobody can say who may run a command here. The log says why.
-    fn new(
+    async fn new(
         gateway: &'v Arc<Gateway>,
         bot: &'v Arc<Bot>,
         channel: &'v Arc<TelegramChannel>,
         now: Moment,
         event: MessageEvent,
     ) -> Option<Self> {
-        let place = Place::of(gateway, &now, &event.source);
+        let area = Area::of(gateway, &event.source).await;
+        let place = Place::of(gateway, &now, &event.source, area.splits_threads());
         let policy = match bot.access.commands(event.source.chat_kind) {
             Ok(policy) => policy,
             Err(problem) => {
@@ -403,6 +409,7 @@ impl<'v> Visit<'v> {
             channel,
             now,
             talk: bot.desk.talks.of(&place.route),
+            area,
             place,
             event,
             user: user.unwrap_or_default(),
@@ -415,6 +422,7 @@ impl<'v> Visit<'v> {
             gateway: self.gateway,
             bot: self.bot,
             now: &self.now,
+            area: &self.area,
             place: &self.place,
             talk: &self.talk,
             event: &self.event,
@@ -498,6 +506,11 @@ impl<'v> Visit<'v> {
     /// Starts a turn with the message, or says why none can start.
     fn start_turn(self) {
         let desk = &self.bot.desk;
+        if self.area == Area::Lobby {
+            let may_remind = desk.cooldowns.may_remind(&self.event.source.chat_id);
+            let text = if may_remind { texts::LOBBY } else { "" };
+            return self.say_as_turn(text.to_owned());
+        }
         if let Some(refusal) = desk.busy_refusal(self.gateway, &self.now, &self.place) {
             return self.say_as_turn(refusal);
         }
@@ -550,6 +563,7 @@ impl<'v> Visit<'v> {
             return self.say_as_turn(refusal);
         }
         let reply = match command {
+            Command::New if self.area == Area::Lobby => texts::LOBBY_NEW.to_owned().into(),
             Command::New => return self.confirm_first(Destructive::New).await,
             Command::Undo => {
                 return self

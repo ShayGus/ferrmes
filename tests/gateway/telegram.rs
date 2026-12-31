@@ -3,6 +3,8 @@
 //! The rules are those of the Telegram gateway of Hermes v1.0.8: `gateway/run_inbound.py`, `gateway/run_busy.py`,
 //! `gateway/slash_commands.py` and `plugins/platforms/telegram/adapter.py`. The texts name ferrmes.
 
+mod topics;
+
 use std::{
     collections::VecDeque,
     path::PathBuf,
@@ -35,6 +37,8 @@ struct Script {
     /// The number of the last update, message and answer.
     updated: i64,
     sent: i64,
+    /// More of what Telegram says about the bot.
+    me: Value,
 }
 
 /// The Bot API: it gives the messages of a test and keeps all calls.
@@ -75,6 +79,11 @@ impl BotApi {
 
     /// Somebody writes to the bot in private.
     fn write(&self, user: i64, text: &str) {
+        self.write_in(user, None, text);
+    }
+
+    /// `None`: outside the topics of the chat.
+    fn write_in(&self, user: i64, topic: Option<i64>, text: &str) {
         let mut message = json!({
             "date": now(),
             "chat": {"id": user, "type": "private", "first_name": "Ada"},
@@ -84,6 +93,10 @@ impl BotApi {
         if text.starts_with('/') {
             let length = text.split_whitespace().next().unwrap().len();
             message["entities"] = json!([{"type": "bot_command", "offset": 0, "length": length}]);
+        }
+        if let Some(topic) = topic {
+            message["message_thread_id"] = topic.into();
+            message["is_topic_message"] = true.into();
         }
         self.put("message", message);
     }
@@ -108,6 +121,19 @@ impl BotApi {
         let script = self.script.lock().unwrap();
         let calls = script.calls.iter().filter(|(name, _)| name == method);
         calls.map(|(_, fields)| fields.clone()).collect()
+    }
+
+    /// Waits for the first call of this method.
+    async fn call(&self, method: &str) -> Value {
+        soon(async {
+            loop {
+                if let Some(call) = self.calls(method).into_iter().next() {
+                    return call;
+                }
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await
     }
 
     /// All texts that the bot sent, without the marks of MarkdownV2 before the signs.
@@ -179,11 +205,18 @@ async fn receive(State(script): State<Arc<Mutex<Script>>>, uri: Uri, body: Bytes
     script.calls.push((method.clone(), fields.clone()));
     let result = match &*method {
         "getMe" => {
-            json!({"id": 123_456, "is_bot": true, "first_name": "Example", "username": "ExampleBot"})
+            let mut me = json!({"id": 123_456, "is_bot": true, "first_name": "Example", "username": "ExampleBot"});
+            for (name, value) in script.me.as_object().into_iter().flatten() {
+                me[name] = value.clone();
+            }
+            me
         }
         "sendMessage" | "editMessageText" => {
             let chat = json!({"id": OWNER, "type": "private", "first_name": "Ada"});
             json!({"message_id": fields["sent"], "chat": chat, "date": now(), "text": fields["text"]})
+        }
+        "createForumTopic" => {
+            json!({"message_thread_id": 9, "name": fields["name"], "icon_color": 7_322_096})
         }
         _ => json!(true),
     };

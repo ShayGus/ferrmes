@@ -47,7 +47,7 @@ use runtime::{Link, Running};
 
 pub use route::TelegramRoute;
 pub use settings::TelegramSettings;
-pub use topics::TelegramTarget;
+pub use topics::{TelegramTarget, TopicAbilities};
 
 struct Core {
     live_gates: tokio::sync::Mutex<settings::LiveGates>,
