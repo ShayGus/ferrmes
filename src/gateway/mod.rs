@@ -7,6 +7,7 @@ mod active_sessions;
 mod agent;
 #[cfg(test)]
 mod bridge;
+mod catalog;
 mod command;
 mod config;
 mod control;
@@ -93,6 +94,7 @@ pub(crate) use telegram::{PairingError, PairingStore};
 
 use active_sessions::ActiveSessions;
 use agent::{Agent, ChatAgent, Start};
+use catalog::Catalog;
 use config::{Config, ConfigError, Environment};
 use control::{ControlError, ControlSocket};
 use home::{HomeError, ProfileHome};
@@ -332,6 +334,7 @@ struct Gateway {
     host: String,
     tickets: Tickets,
     llm: Arc<LlmClient>,
+    catalog: Arc<Catalog>,
     agent: Arc<Agent>,
     storage: Arc<Storage>,
     sessions: Mutex<HashMap<SessionId, Arc<Session>>>,
@@ -487,7 +490,7 @@ async fn serve(
         supervisor,
         identity: Arc::new(Identity::new(&home, instance_id, epoch)),
         ownership,
-        active: Arc::new(ActiveSessions::new(home.path(), config.most_sessions())),
+        catalog: Arc::new(Catalog::new(home.path(), Arc::clone(&llm))),
         home,
         host: address,
         tickets: Tickets::default(),

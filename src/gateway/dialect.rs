@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 use super::text::pattern;
 
 /// From the weakest to the strongest.
-const LEVELS: [&str; 9] = [
+pub(super) const LEVELS: [&str; 9] = [
     "none",
     "minimal",
     "low",
@@ -44,6 +44,11 @@ pub(super) enum Thinking {
 impl Thinking {
     /// `resolve_reasoning_config`: the setting for this model, or the one for all models.
     pub(super) fn from_settings(agent: Option<&Yaml>, model: &str) -> Self {
+        Self::set_in(agent, model).unwrap_or_else(|| Self::Level(DEFAULT_LEVEL.to_owned()))
+    }
+
+    /// `None`: the settings say nothing about it.
+    pub(super) fn set_in(agent: Option<&Yaml>, model: &str) -> Option<Self> {
         let setting = |name| agent?.get(name);
         let of_model = setting("reasoning_overrides").and_then(|all| for_model(all, model));
         let of_all = || {
@@ -58,9 +63,7 @@ impl Thinking {
             }
             thinking
         };
-        of_model
-            .or_else(of_all)
-            .unwrap_or_else(|| Self::Level(DEFAULT_LEVEL.to_owned()))
+        of_model.or_else(of_all)
     }
 
     /// `parse_reasoning_effort`. `None` is no setting, or a wrong one.
@@ -231,6 +234,16 @@ fn nearest<'a>(level: &'a str, levels: &[&'a str]) -> &'a str {
     let nearest = weaker.max_by_key(|level| strength(level));
     let weakest = || levels.min_by_key(|level| strength(level));
     nearest.or_else(weakest).unwrap_or(level)
+}
+
+/// `effort_display_label`: the level, and what the server gets for one that is only for this program.
+pub(super) fn label(level: &str) -> String {
+    let level = level.trim().to_lowercase();
+    let sent = nearest(&level, &LEVELS[..=LAST_LEVEL_OF_SERVERS]);
+    if sent == level {
+        return level;
+    }
+    format!("{level} (sends {sent} on this route)")
 }
 
 /// `rejection_listed_efforts`: the levels that the server says it takes.

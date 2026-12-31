@@ -3,6 +3,7 @@
 mod access;
 mod approvals;
 mod bot_loops;
+mod cards;
 mod chats;
 mod commands;
 mod config;
@@ -22,6 +23,7 @@ mod platform_changes;
 mod port;
 mod progress;
 mod queue;
+mod reasoning;
 mod reconcile;
 mod registry;
 mod resume;

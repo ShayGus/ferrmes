@@ -5,6 +5,7 @@
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
+    mem,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
@@ -17,6 +18,7 @@ use ferrmes_channels::{
 };
 use serde_json::Value;
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 use tracing::warn;
 
 use super::{
@@ -28,7 +30,8 @@ use super::{
 use crate::gateway::{
     active_sessions::Slot,
     agent::rounds::{repr, to_number},
-    session::{Session, StopCause},
+    dialect::Thinking,
+    session::Session,
 };
 
 /// The time between two notices that a message waits.
@@ -103,10 +106,12 @@ pub(super) struct Talk {
     /// The command that waits for a yes.
     pub(super) confirm: Mutex<Option<Confirm>>,
     /// The model of the next turn only (`/model --once`).
-    pub(super) once: Mutex<Option<Wanted>>,
-    /// The next turn has another model than the last one. Hermes lets the agent of the last turn go then, so the texts
-    /// about the chat show the new model at once.
-    pub(super) has_new_model: AtomicBool,
+    pub(super) once: Mutex<Option<Once>>,
+    /// The person took the model from the card or named its provider. A later card then checks a name without the key
+    /// of the settings, as in Hermes.
+    pub(super) is_keyless: AtomicBool,
+    /// How long the model of this conversation thinks (`/reasoning`), until a new chat or a restart.
+    pub(super) thinking: Mutex<Option<Thinking>>,
     /// What the model must know at its next turn, and the chat does not keep.
     pub(super) note: Mutex<Option<String>>,
     /// A turn holds it while its chat works. After `/stop`, the next turn waits here until the old one let go.
@@ -120,14 +125,24 @@ pub(super) struct Talk {
         Mutex<Option<tokio::sync::mpsc::UnboundedSender<super::desk::PendingAdmit>>>,
 }
 
+/// The model of one turn.
+#[derive(Clone)]
+pub(super) struct Once {
+    pub(super) model: String,
+    pub(super) provider: String,
+}
+
 #[derive(Default)]
 struct State {
     /// The number of the last turn. A stop raises it, so the work of an old turn sees that its answer is not wanted.
     run: Run,
     running: Option<Running>,
     held: Option<Held>,
-    /// What came after the messages in `held`, in one of their lanes.
+    /// What came after the messages in `held`, in one of their lanes, or after the commands in `parked`.
     behind: VecDeque<MessageEvent>,
+    /// The commands that work without a turn and can take long. The next message waits for them.
+    parked: usize,
+    end_of_commands: CancellationToken,
 }
 
 /// Photos, or texts that only wait, which came during a turn. They wait a moment for more of the same person.
@@ -285,9 +300,52 @@ impl Talk {
             && known_files.is_empty()
             && is_free(&self.confirm)
             && is_free(&self.once)
-            && !self.has_new_model.load(Relaxed)
+            && is_free(&self.thinking)
             && is_free(&self.note)
             && self.waiting.is_empty()
+            && !self.is_keyless.load(Relaxed)
+            && !self.is_parked()
+    }
+
+    /// A new chat has nothing of what the person chose for the old one (`ConversationState.clear`).
+    pub(super) fn forget_choices(&self) {
+        fn clear<T>(value: &Mutex<Option<T>>) {
+            *value.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        }
+        clear(&self.once);
+        clear(&self.note);
+        clear(&self.thinking);
+        self.is_keyless.store(false, Relaxed);
+    }
+
+    /// Whether a command has the conversation, and no turn.
+    pub(super) fn is_parked(&self) -> bool {
+        self.state().is_parked()
+    }
+
+    /// Gives the conversation to a command until `unpark`.
+    pub(super) fn park(&self) {
+        self.state().parked += 1;
+    }
+
+    pub(super) fn unpark(&self) {
+        let mut state = self.state();
+        state.parked = state.parked.saturating_sub(1);
+    }
+
+    /// The end of all commands that work now.
+    pub(super) fn end_of_commands(&self) -> CancellationToken {
+        self.state().end_of_commands.clone()
+    }
+
+    pub(super) fn stop_commands(&self) {
+        let end = mem::take(&mut self.state().end_of_commands);
+        end.cancel();
+    }
+
+    /// Keeps a message until the commands before it are done.
+    pub(super) fn keep(&self, event: MessageEvent) {
+        self.state().behind.push_back(event);
     }
 
     /// Whether a turn works, or the next one follows at once. Hermes gives the conversation free before it sends the
@@ -562,6 +620,7 @@ impl Talk {
     /// Durable queued rows in `session_admissions` are cancelled by the caller.
     /// Returns whether a turn ran.
     pub(super) fn stop(&self) -> bool {
+        self.stop_commands();
         self.admit_epoch.fetch_add(1, Relaxed);
         self.waiting.clear();
         let running = {
@@ -618,6 +677,9 @@ impl Talk {
     /// The first message whose lane is free again.
     pub(super) fn next_behind(&self) -> Option<MessageEvent> {
         let mut state = self.state();
+        if state.is_parked() {
+            return None;
+        }
         let State { held, behind, .. } = &mut *state;
         let held = held.as_ref();
         let place = behind
@@ -676,6 +738,10 @@ impl State {
         running.is_some_and(|running| {
             running.phase == WorkPhase::Working || running.has_pending_durable
         })
+    }
+
+    fn is_parked(&self) -> bool {
+        self.parked > 0 && self.running.is_none()
     }
 }
 

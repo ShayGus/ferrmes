@@ -1162,7 +1162,7 @@ fn reply_mode(value: &Value) -> Option<&'static str> {
 }
 
 /// The opposite of `has_usable_secret`: a text that stands for a token in an example.
-fn is_placeholder(token: &str) -> bool {
+pub(super) fn is_placeholder(token: &str) -> bool {
     let token = strip(token);
     let lower = token.to_lowercase();
     let is_crossed = |text: &str| !text.is_empty() && text.chars().all(|sign| sign == 'x');

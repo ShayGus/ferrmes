@@ -163,6 +163,11 @@ pub(in crate::gateway) struct EndOfTurn {
 }
 
 impl Session {
+    /// The size of the last request. Zero in a chat without one since it is open.
+    pub(in crate::gateway) fn size_of_last_request(&self) -> u64 {
+        self.usage(&self.state()).last_prompt_tokens
+    }
+
     /// The end of the turn for this message. `None` until the turn ended.
     pub(in crate::gateway) fn end_of(&self, submission: &SubmissionId) -> Option<EndOfTurn> {
         let model = self.model().map(str::to_owned);

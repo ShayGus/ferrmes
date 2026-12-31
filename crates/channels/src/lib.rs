@@ -49,7 +49,7 @@ pub use api_server::{
 pub use atomic::publish_private;
 pub use channel::{
     Admission, ApprovalAnswer, Channel, ChannelSettings, ChatInfo, CommandApproval, Gateway, Image,
-    ProcessingOutcome, Question, RelayAnswerPolicy, RelayPromptAuthority, RelayPromptKind,
+    Picker, ProcessingOutcome, Question, RelayAnswerPolicy, RelayPromptAuthority, RelayPromptKind,
     SlashConfirm,
 };
 pub use connect::{ConnectError, Connected};

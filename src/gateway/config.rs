@@ -46,8 +46,7 @@ const DEFAULT_LOOP_LIMITS: LoopLimits = LoopLimits {
     max_strikes: 3,
 };
 /// Hermes sends this text to a server that needs no key.
-const NO_KEY: &str = "no-key-required";
-const PROVIDER_VARIABLE: &str = "HERMES_INFERENCE_PROVIDER";
+pub(super) const NO_KEY: &str = "no-key-required";
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ConfigError {
@@ -458,6 +457,11 @@ impl ApiKey {
         &self.0
     }
 
+    /// `None`: the settings have no key for this server.
+    pub(super) fn known(&self) -> Option<&str> {
+        Some(self.secret()).filter(|key| *key != NO_KEY)
+    }
+
     /// Removes the key from a text that another program wrote.
     pub(super) fn redact(&self, text: &str) -> String {
         if self.0 == NO_KEY {
@@ -806,6 +810,18 @@ impl Config {
         };
         let number = Yaml::Text(text).to_float();
         number.map(seconds)
+    }
+
+    /// The provider that the settings name, in lower case.
+    pub(super) fn provider(&self) -> Option<String> {
+        let provider = self.model.provider.as_deref()?.trim().to_lowercase();
+        Some(provider).filter(|provider| !provider.is_empty())
+    }
+
+    /// How long `model` thinks, or the usual model. `None`: the settings do not say it.
+    pub(super) fn thinking(&self, model: Option<&str>) -> Option<Thinking> {
+        let model = model.or(self.model.name.as_deref()).unwrap_or_default();
+        Thinking::set_in(self.file.get("agent"), model)
     }
 
     /// Finds the model server for a new chat. `model` is the choice of the client, if it made one.

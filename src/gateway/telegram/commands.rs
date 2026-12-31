@@ -27,11 +27,13 @@ use tokio::task::{JoinError, spawn_blocking};
 use tracing::{info, warn};
 
 use super::{
-    chats::{self, Chat, ChatError, Place, Wanted},
+    cards::Card,
+    chats::{self, Chat, ChatError, Chosen, Place},
     config::HomeChannel,
     desk::Desk,
     display::{Display, ToolMode},
     live::Moment,
+    model::Question,
     mute::{self, Mutes, Span},
     pause,
     registry::{self, Command},
@@ -64,6 +66,9 @@ const NO_HISTORY: &str = "⚠️ I can't read this conversation's history right 
 pub(super) enum Reply {
     Text(String),
     Nothing,
+    /// A card with buttons.
+    Card(Box<Card>),
+    Question(Question),
     /// The conversation goes on with this message.
     Turn(Box<MessageEvent>),
 }
@@ -134,13 +139,23 @@ impl Order<'_> {
             Command::Whoami => return self.whoami().into(),
             Command::Profile => return self.profile().into(),
             Command::SetHome => self.set_home().await,
-            Command::Model => self.model(args).await,
             Command::Personality => self.personality(args).await,
             Command::Verbose => self.verbose(args).await,
             Command::Footer => self.footer(args).await,
             Command::Mute => self.mute(args).await,
             Command::Yolo => self.yolo().await,
             Command::Approvals => self.approvals(args).await,
+            Command::Model | Command::Reasoning => {
+                let reply = if command == Command::Model {
+                    self.model(args).await
+                } else {
+                    self.reasoning(args).await
+                };
+                match reply {
+                    Ok(reply) => return reply,
+                    Err(problem) => Err(problem),
+                }
+            }
             Command::Busy => self.busy(args).await,
             Command::Help => {
                 let has_verbose = self.display().allows_verbose();
@@ -184,8 +199,14 @@ impl Order<'_> {
     pub(super) async fn chat(&self) -> Result<Chat, ChatError> {
         let once = self.talk.once.lock();
         let once = once.unwrap_or_else(PoisonError::into_inner).clone();
+        let thinking = self.talk.thinking.lock();
+        let thinking = thinking.unwrap_or_else(PoisonError::into_inner).clone();
+        let chosen = Chosen {
+            once: once.as_ref().map(|once| &*once.model),
+            thinking,
+        };
         let source = &self.event.source;
-        chats::open(self.gateway, self.now, self.place, source, once.as_ref()).await
+        chats::open(self.gateway, self.now, self.place, source, chosen).await
     }
 
     /// The chat for a command that only reads it. The chat of a turn that runs stays as the turn made it.
@@ -231,16 +252,7 @@ impl Order<'_> {
     }
 
     async fn try_start_new(&self, title: &str) -> Result<String, CommandError> {
-        *self
-            .talk
-            .once
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = None;
-        *self
-            .talk
-            .note
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = None;
+        self.talk.forget_choices();
         let source = &self.event.source;
         let fresh = chats::reset(self.gateway, self.place, source, true).await?;
         self.talk
@@ -558,7 +570,12 @@ impl Order<'_> {
     pub(super) fn own_wanted(&self, entry: &Value) -> Option<Wanted> {
         let once = self.talk.once.lock();
         let once = once.unwrap_or_else(PoisonError::into_inner).clone();
-        once.or_else(|| Wanted::of_chat(entry))
+        let own = || chats::own_model(entry).map(str::to_owned);
+        let room = self.room();
+        let own = once.map(|once| once.model).or_else(own);
+        let provider = room.provider.filter(|_| own.is_none());
+        let model = own.or(room.model);
+        chats::route_for(self.gateway, model.as_deref(), provider.as_deref()).await
     }
 
     async fn context(&self, args: &str) -> Result<String, CommandError> {

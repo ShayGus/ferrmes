@@ -36,7 +36,7 @@ use tracing::{debug, error, info, warn};
 use super::{
     approvals::Asker,
     bot_loops,
-    chats::{self, Chat, ChatError, Missing, Place},
+    chats::{self, Chat, ChatError, Chosen, Place},
     commands::about_route,
     config::TELEGRAM,
     delivery::{Delivered, Delivery, LedgerBracket, recipient},
@@ -763,14 +763,23 @@ impl OneTurn<'_> {
         };
         let source = &self.event.source;
         let floor = self.all.talk.floor.lock().await;
-        let once = self.all.talk.once.lock();
-        let once = once.unwrap_or_else(PoisonError::into_inner).take();
         let place = &self.all.place;
         if let Area::Topic(topic) = Area::of(gateway, source).await {
             topics::follow(gateway, place, source, topic).await;
         }
+        if chats::forget_model_after_stop(gateway, place).await {
+            self.all.talk.forget_choices();
+        }
+        let once = self.all.talk.once.lock();
+        let once = once.unwrap_or_else(PoisonError::into_inner).take();
+        let thinking = self.all.talk.thinking.lock();
+        let thinking = thinking.unwrap_or_else(PoisonError::into_inner).clone();
         self.is_once.store(once.is_some(), Relaxed);
-        let chat = chats::open(gateway, &look.now, place, source, once.as_ref()).await;
+        let chosen = Chosen {
+            once: once.as_ref().map(|once| &*once.model),
+            thinking,
+        };
+        let chat = chats::open(gateway, &look.now, place, source, chosen).await;
         if once.is_some() && chat.is_err() {
             let mut note = self
                 .all
@@ -1544,6 +1553,7 @@ impl OneTurn<'_> {
         chats::note_turn(gateway, place, end.context_tokens).await;
         if end.is_exhausted {
             chats::reset_exhausted(gateway, place, &self.event.source, session).await;
+            self.all.talk.forget_choices();
         }
     }
 }

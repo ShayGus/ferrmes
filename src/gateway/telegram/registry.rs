@@ -36,6 +36,7 @@ pub(super) enum Command {
     Mute,
     Yolo,
     Approvals,
+    Reasoning,
     Busy,
     Help,
     Usage,
@@ -70,7 +71,7 @@ const fn known_as(aliases: &'static [&'static str], entry: Entry) -> Entry {
 }
 
 /// In the order of Hermes.
-const ALL: [Entry; 27] = [
+const ALL: [Entry; 28] = [
     entry(
         Command::Start,
         "start",
@@ -223,6 +224,12 @@ const ALL: [Entry; 27] = [
         "Show or set the persistent dangerous-command approval mode",
     ),
     entry(
+        Command::Reasoning,
+        "reasoning",
+        "[level|show|hide|full|clamp] [--global]",
+        "Manage reasoning effort and display",
+    ),
+    entry(
         Command::Busy,
         "busy",
         "[queue|steer|interrupt|status]",
@@ -264,7 +271,7 @@ const RETIRED: [(&str, &str); 27] = [
 ];
 
 /// The commands of Hermes for a chat app that ferrmes does not have, with their other names.
-const MISSING: [&str; 44] = [
+const MISSING: [&str; 43] = [
     "save",
     "branch",
     "fork",
@@ -284,7 +291,6 @@ const MISSING: [&str; 44] = [
     "moa",
     "resume",
     "diff",
-    "reasoning",
     "fast",
     "voice",
     "autoprune",

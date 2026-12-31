@@ -16,7 +16,8 @@ use super::{live::Moment, queue, rooms::Room, session_context::SessionContext, s
 use crate::gateway::{
     Gateway,
     agent::Start,
-    config::Route,
+    config::{Route, RouteError},
+    dialect::Thinking,
     home_of_the_person,
     ids::random_hex,
     session::{About, ChatApp, Part, Request, Session, scope_in},
@@ -82,13 +83,21 @@ pub(super) struct Missing {
     pub(super) notice: Option<String>,
 }
 
-/// Opens the chat of a conversation, or makes one. `once` is the model for the next turn only.
+/// What the person chose for the next turn, and the saved route does not have.
+#[derive(Default)]
+pub(super) struct Chosen<'c> {
+    /// The model for this turn only.
+    pub(super) once: Option<&'c str>,
+    pub(super) thinking: Option<Thinking>,
+}
+
+/// Opens the chat of a conversation, or makes one.
 pub(super) async fn open(
     gateway: &Arc<Gateway>,
     now: &Moment,
     place: &Place,
     source: &SessionSource,
-    once: Option<&Wanted>,
+    chosen: Chosen<'_>,
 ) -> Result<Chat, ChatError> {
     let made = found(gateway, place, source).await?;
     let entry = entry_of(&made);
@@ -106,7 +115,12 @@ pub(super) async fn open(
     let saved = saved.ok_or(ChatError::Gone)?;
     let own = once.cloned().or_else(|| Wanted::of_chat(&entry));
     let room = Room::of(&now.choices.settings, source);
-    let (route, mut missing) = next_route(gateway, room, own).await;
+    let own = chosen.once.or(own_model(&entry));
+    let provider = room.provider.as_deref().filter(|_| own.is_none());
+    let mut route = route_for(gateway, own.or(room.model.as_deref()), provider).await;
+    if let (Ok(route), Some(thinking)) = (&mut route, chosen.thinking) {
+        route.thinking = thinking;
+    }
     let id = made.id.to_string().into();
     let session = match gateway.any_session(&id) {
         Some(session) if session.goes_to(&route) || session.has_work(|_| false) => {
@@ -455,6 +469,26 @@ pub(super) async fn change_entry(
         .write(move |store: &mut Store| store.upsert_routing_entry(&route, &scope, &text, when))
         .await?;
     Ok(true)
+}
+
+/// Whether the next turn starts new after a chat that the person stopped. Such a turn also takes away what the person
+/// chose since then (`_hmwa_open_session`); here goes the model of the route.
+pub(super) async fn forget_model_after_stop(gateway: &Gateway, place: &Place) -> bool {
+    let found = entry(gateway, place).await.ok().flatten();
+    let is_new = found.as_ref().is_some_and(|entry| {
+        ["suspended", "was_auto_reset"]
+            .iter()
+            .any(|mark| entry[*mark] == true)
+    });
+    if is_new && found.as_ref().and_then(own_model).is_some() {
+        let changed = change_entry(gateway, place, |entry| {
+            entry.insert("model_override".to_owned(), Value::Null);
+        });
+        if let Err(problem) = changed.await {
+            warn!(target: "gateway.session", "Session store save failed: {}", problem.log_message());
+        }
+    }
+    is_new
 }
 
 /// The size of the last request, and the time of the last message.

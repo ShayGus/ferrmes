@@ -15,7 +15,7 @@ use std::{
 use serde_json::{Value, json};
 
 use crate::{
-    ApprovalAnswer, CommandApproval, Question, Recipient, SendError, SendResult, Sent,
+    ApprovalAnswer, CommandApproval, Picker, Question, Recipient, SendError, SendResult, Sent,
     SlashConfirm, text::first_characters,
 };
 
@@ -61,8 +61,9 @@ struct Card {
 
 enum Action {
     Picker {
-        session: String,
+        picker: Arc<dyn Picker>,
         items: Vec<Value>,
+        /// The provider whose models the card showed last.
         provider: Option<usize>,
         provider_page: usize,
         heading: String,
@@ -249,7 +250,18 @@ impl Outbound {
         mode: &str,
         keyboard: Option<&Value>,
     ) -> Result<String, SendError> {
-        self.prompt_message(api, to, body, mode, keyboard)
+        self.prompt_message(api, to, body, Some(mode), keyboard)
+            .await
+            .map(|(_, id)| id)
+    }
+
+    async fn plain_prompt(
+        &self,
+        api: &Api,
+        to: &Recipient,
+        body: &str,
+    ) -> Result<String, SendError> {
+        self.prompt_message(api, to, body, None, None)
             .await
             .map(|(_, id)| id)
     }
@@ -259,7 +271,7 @@ impl Outbound {
         api: &Api,
         to: &Recipient,
         body: &str,
-        mode: &str,
+        mode: Option<&str>,
         keyboard: Option<&Value>,
     ) -> Result<(String, String), SendError> {
         let mut route = Route::prompt(to, &self.options)?;
@@ -268,7 +280,9 @@ impl Outbound {
             form.set("text", body);
             self.options.previews(&mut form);
             route.address(&mut form);
-            form.set("parse_mode", mode);
+            if let Some(mode) = mode {
+                form.set("parse_mode", mode);
+            }
             if let Some(markup) = keyboard {
                 form.set_json("reply_markup", markup);
             }
@@ -739,7 +753,7 @@ impl super::TelegramChannel {
         Ok(self.core.remember(key, to, message, body, action, markup))
     }
 
-    /// Sends a choice keyboard for this session.
+    /// Sends a card with one button for each choice: `value`, `label` and `is_current`.
     ///
     /// # Errors
     /// Returns an error if the list is empty, the bot is offline or Telegram cannot deliver the keyboard.
@@ -748,7 +762,7 @@ impl super::TelegramChannel {
         to: &Recipient,
         title: &str,
         choices: Vec<Value>,
-        session: &str,
+        picker: Arc<dyn Picker>,
     ) -> SendResult {
         if choices.is_empty() {
             return Err(SendError::new("No choices"));
@@ -776,7 +790,7 @@ impl super::TelegramChannel {
             title,
             keyboard(&buttons),
             Action::Picker {
-                session: session.into(),
+                picker,
                 items: choices,
                 provider_page: 0,
                 heading: String::new(),
@@ -786,7 +800,7 @@ impl super::TelegramChannel {
         .await
     }
 
-    /// Sends the provider and model selector for this session.
+    /// Sends the card with the providers and their models.
     ///
     /// # Errors
     /// Returns an error if the bot is offline or Telegram cannot deliver the keyboard.
@@ -796,7 +810,7 @@ impl super::TelegramChannel {
         providers: Vec<Value>,
         model: &str,
         provider: &str,
-        session: &str,
+        picker: Arc<dyn Picker>,
     ) -> SendResult {
         let lang = self.core.language();
         let (markup, info) = model_keyboard(&providers, None, 0, None, lang);
@@ -823,7 +837,7 @@ impl super::TelegramChannel {
             &format!("{heading}{info}"),
             markup,
             Action::Picker {
-                session: session.into(),
+                picker,
                 items: providers,
                 provider_page: 0,
                 heading,

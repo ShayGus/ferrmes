@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
+use futures_util::future::BoxFuture;
 use percent_encoding::percent_decode_str;
 use tokio::time::sleep;
 use tracing::{error, info, warn};
@@ -9,6 +10,27 @@ use crate::{
     ChatKind, ConnectError, Connected, MessageEvent, Notices, Platform, Proxies, Recipient,
     SendError, SendResult, Sent, url::url_for_log,
 };
+
+/// What the buttons of a card with choices do. The card keeps it, so a tap knows who opened the card and why.
+pub trait Picker: Send + Sync {
+    /// Why this person may not use the card of somebody else.
+    fn refusal(&self, actor: &str) -> Option<String>;
+
+    /// A title and a text that the person must confirm before this model.
+    fn warning(&self, _provider: &str, _model: &str) -> Option<(String, String)> {
+        None
+    }
+
+    /// Applies a choice and gives the text that takes the place of the card. `provider` is set for a model only.
+    ///
+    /// # Errors
+    /// Returns what went wrong if the choice has no result.
+    fn pick<'p>(
+        &'p self,
+        provider: Option<&'p str>,
+        value: &'p str,
+    ) -> BoxFuture<'p, Result<String, String>>;
+}
 
 /// The place of the log lines that Hermes writes for each channel.
 pub(crate) const LOG: &str = "gateway.platforms.base";
@@ -122,24 +144,6 @@ pub trait Gateway: Send + Sync {
         _option: &str,
     ) -> RelayPromptAuthority {
         RelayPromptAuthority::default()
-    }
-
-    /// Applies the selection made on a Telegram control card.
-    ///
-    /// # Errors
-    /// Returns the user-facing explanation when the selection cannot be applied.
-    fn telegram_selection(
-        &self,
-        _chat: &str,
-        _session: &str,
-        _provider: Option<&str>,
-        _value: &str,
-    ) -> Result<String, String> {
-        Err("Selection expired".into())
-    }
-
-    fn telegram_model_warning(&self, _provider: &str, _model: &str) -> Option<String> {
-        None
     }
 
     fn telegram_control_allowed(&self, _actor: &str, _session: &str) -> bool {

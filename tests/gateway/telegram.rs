@@ -5,6 +5,7 @@
 
 mod changes;
 mod choices;
+mod commands;
 mod connection;
 mod durability;
 mod groups;
@@ -62,6 +63,8 @@ struct Script {
     flood_on_text: Option<(String, u64)>,
     /// A `sendMessage` or `editMessageText` containing this substring returns this HTTP status.
     status_on_text: Option<(String, StatusCode)>,
+    /// Telegram takes no message with buttons.
+    refuses_cards: bool,
     /// A text that Telegram has, but does not confirm yet.
     unconfirmed: Option<&'static str>,
 }
@@ -285,6 +288,10 @@ async fn receive(
         let answer =
             json!({"ok": false, "error_code": status.as_u16(), "description": status.as_str()});
         return (status, axum::Json(answer)).into_response();
+    }
+    if script.lock().unwrap().refuses_cards && fields.get("reply_markup").is_some() {
+        let answer = json!({"ok": false, "error_code": 403, "description": "Forbidden"});
+        return (StatusCode::FORBIDDEN, axum::Json(answer)).into_response();
     }
     if method == "getUpdates" {
         let until = tokio::time::Instant::now() + Duration::from_millis(500);
@@ -534,7 +541,7 @@ async fn a_command_gets_its_answer_without_the_model() {
     api.write(OWNER, "/status");
     api.says("Session").await;
     api.write(OWNER, "/model");
-    api.says("Current: `small` on custom").await;
+    api.says("Current model: `small`").await;
     api.write(OWNER, "/mute");
     api.says("Muted.").await;
     // Hermes finds the chat under the same name.

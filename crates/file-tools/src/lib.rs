@@ -41,6 +41,7 @@ mod v4a;
 mod version;
 mod write_tool;
 
+pub use difflib::close_matches;
 pub use file_tools::{ChatShell, FileTools};
 pub use settings::FileToolSettings;
 

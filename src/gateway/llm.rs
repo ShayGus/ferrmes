@@ -41,6 +41,8 @@ const LONGEST_BODY_OF_A_LIMIT: usize = 64 * 1024;
 const LONGEST_ERROR_TEXT: usize = 300;
 /// The library of Hermes says this about an error in a stream that has no text.
 const UNKNOWN_PROBLEM: &str = "An error occurred during streaming";
+/// Some servers refuse a question without the name of the program.
+const AGENT: &str = concat!("ferrmes/", env!("CARGO_PKG_VERSION"));
 /// Marks the end of the answer in the stream.
 const DONE: &str = "[DONE]";
 
@@ -861,6 +863,13 @@ impl Arrived {
     }
 }
 
+/// Why a server gave no names of models.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Unlisted {
+    Late,
+    Failed,
+}
+
 /// The connections to model servers. All chats share them.
 pub(super) struct LlmClient {
     through_proxy: Client,
@@ -1040,6 +1049,43 @@ impl LlmClient {
         timeout(limit, answer).await.unwrap_or_else(|_| Err(late()))
     }
 
+    /// Asks a server for the names of its models.
+    pub(super) async fn list(
+        &self,
+        url: &str,
+        key: Option<&str>,
+        limit: Duration,
+    ) -> Result<Value, Unlisted> {
+        let url = Url::parse(url).map_err(|_| Unlisted::Failed)?;
+        let question = self.client(&url).get(url);
+        let question = question.header(header::USER_AGENT, AGENT);
+        let question = match key {
+            Some(key) => question.bearer_auth(key),
+            None => question,
+        };
+        let answer = async {
+            let answer = question.send().await?.error_for_status()?;
+            answer.bytes().await
+        };
+        let answer = timeout(limit, answer).await.map_err(|_| Unlisted::Late)?;
+        let answer = answer.map_err(|error| {
+            if error.is_timeout() {
+                Unlisted::Late
+            } else {
+                Unlisted::Failed
+            }
+        })?;
+        serde_json::from_slice(&answer).map_err(|_| Unlisted::Failed)
+    }
+
+    fn client(&self, url: &Url) -> &Client {
+        if is_this_computer(url) {
+            &self.on_this_computer
+        } else {
+            &self.through_proxy
+        }
+    }
+
     pub(super) fn network(&self) -> &Network {
         &self.network
     }
@@ -1061,13 +1107,8 @@ impl LlmClient {
     }
 
     async fn post(&self, route: &Route, question: Vec<u8>) -> Result<Response, LlmError> {
-        let client = if is_this_computer(&route.url) {
-            &self.on_this_computer
-        } else {
-            &self.through_proxy
-        };
-        // The headers of the settings come last, because they replace the usual ones, also the key.
-        let response = client
+        let response = self
+            .client(&route.url)
             .post(route.url.clone())
             .bearer_auth(route.key.secret())
             .header(header::CONTENT_TYPE, "application/json")

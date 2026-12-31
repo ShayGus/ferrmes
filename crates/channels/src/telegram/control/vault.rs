@@ -98,7 +98,7 @@ impl TelegramChannel {
         let key = self
             .core
             .output
-            .prompt_message(&api, to, &body, "HTML", Some(&markup))
+            .prompt_message(&api, to, &body, Some("HTML"), Some(&markup))
             .await?;
         let sent = Sent::new(key.1.clone());
         let expires = Instant::now() + timeout;

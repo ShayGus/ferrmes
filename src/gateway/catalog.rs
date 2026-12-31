@@ -1,0 +1,672 @@
+//! The models that a model server lists: for the card of `/model`, and to check a name that a person wrote.
+//!
+//! The rules, the texts and the file `provider_models_cache.json` are from `hermes_cli/models.py`,
+//! `hermes_cli/models_local.py`, `hermes_cli/models_validate.py` and `hermes_cli/chat_catalog.py` of Hermes Agent
+//! v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
+
+use std::{
+    collections::{HashMap, HashSet},
+    fs::{self, File, TryLockError},
+    io,
+    path::{Path, PathBuf},
+    sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
+    thread,
+    time::{Duration, Instant, SystemTime},
+};
+
+use blake2::{
+    Blake2b,
+    digest::{Digest, consts::U8},
+};
+use ferrmes_channels::publish_private;
+use ferrmes_file_tools::close_matches;
+use ferrmes_tools::json_fmt::python_json;
+use regex::Regex;
+use reqwest::Url;
+use serde_json::{Map, Value, json};
+use tokio::task::spawn_blocking;
+use tracing::debug;
+
+use super::{
+    config::{NO_KEY, Route},
+    llm::{LlmClient, Unlisted},
+    python_type_name,
+};
+
+const LOG: &str = "hermes_cli.models";
+const HOUR: Duration = Duration::from_hours(1);
+/// Until then, an old list is better than to wait.
+const OLDEST: Duration = Duration::from_hours(7 * 24);
+const OLLAMA_LASTS: Duration = Duration::from_mins(5);
+const OLLAMA_FAILURE_LASTS: Duration = Duration::from_secs(30);
+/// A server that did not answer at all is not asked again so soon.
+const SILENCE_LASTS: Duration = Duration::from_mins(1);
+const LONGEST_FOR_A_CARD: Duration = Duration::from_millis(1500);
+const LONGEST_FOR_A_NAME: Duration = Duration::from_secs(5);
+const LONGEST_FOR_OLLAMA: Duration = Duration::from_secs(2);
+const LONGEST_TO_KNOW_OLLAMA: Duration = Duration::from_millis(500);
+const LONGEST_LOCK: Duration = Duration::from_secs(10);
+const PORT_OF_OLLAMA: u16 = 11434;
+
+/// The parts of a name that say that the model draws or films.
+static DRAWS: LazyLock<Regex> = LazyLock::new(|| {
+    const NAMES: &str = "image(?:[/_.-]gen(?:eration)?)?|video(?:[/_.-]gen(?:eration)?)?|\
+                         text[/_.-]to[/_.-](?:image|video)|stable-diffusion|sdxl|flux";
+    #[expect(clippy::expect_used, reason = "a constant pattern, and a test uses it")]
+    Regex::new(&format!("(?i)(?:^|[/_.-])(?:{NAMES})(?:$|[/_.-])")).expect("a valid pattern")
+});
+
+/// A model server, and the key that it gets.
+#[derive(Clone)]
+pub(super) struct Server {
+    base_url: String,
+    key: Option<String>,
+    /// `providers.ollama.base_url`: this server is an Ollama, whatever its port.
+    ollama: String,
+}
+
+impl Server {
+    pub(super) fn of(route: &Route, settings: &Value) -> Self {
+        let ollama = &settings["providers"]["ollama"];
+        let names = ["base_url", "api", "url"].into_iter();
+        let mut addresses = names.filter_map(|name| ollama[name].as_str());
+        let ollama = addresses.find(|address| !address.is_empty());
+        Self {
+            base_url: route.base_url.trim().trim_end_matches('/').to_owned(),
+            key: route.key.known().map(str::to_owned),
+            ollama: ollama.unwrap_or_default().trim().to_owned(),
+        }
+    }
+
+    pub(super) fn without_key(self) -> Self {
+        Self { key: None, ..self }
+    }
+
+    /// The key when the settings have none for this server.
+    pub(super) fn or_key(self, key: Option<&str>) -> Self {
+        let key = self.key.or_else(|| key.map(str::to_owned));
+        Self { key, ..self }
+    }
+
+    pub(super) fn with_key(self, key: &str) -> Self {
+        Self {
+            key: Some(key.to_owned()),
+            ..self
+        }
+    }
+
+    /// `_root_for_ollama_native_api`
+    fn root(&self) -> &str {
+        root_of_ollama(&self.base_url)
+    }
+
+    /// `should_use_ollama_native_catalog`, without the question to the server.
+    fn may_be_ollama(&self) -> Certainty {
+        let Ok(root) = Url::parse(self.root()) else {
+            return Certainty::No;
+        };
+        let host = root.host_str().unwrap_or_default();
+        if host == "ollama.com" || host.ends_with(".ollama.com") {
+            return Certainty::No;
+        }
+        let configured = Url::parse(root_of_ollama(self.ollama.trim_end_matches('/')));
+        let path = |url: &Url| url.path().trim_end_matches('/').to_owned();
+        let is_configured = configured
+            .is_ok_and(|other| other.origin() == root.origin() && path(&other) == path(&root));
+        if is_configured {
+            Certainty::Yes
+        } else if root.port() == Some(PORT_OF_OLLAMA) {
+            Certainty::IfItAnswers
+        } else {
+            Certainty::No
+        }
+    }
+
+    /// `base`, and the same with or without `/v1`.
+    fn other_base(&self) -> String {
+        match self.base_url.strip_suffix("/v1") {
+            Some(base) => base.trim_end_matches('/').to_owned(),
+            None => format!("{}/v1", self.base_url),
+        }
+    }
+
+    /// `_custom_endpoint_fingerprint`
+    fn fingerprint(&self) -> String {
+        let text = format!("{}||{{}}", self.key.as_deref().unwrap_or_default());
+        base16ct::lower::encode_string(&Blake2b::<U8>::digest(text))
+    }
+
+    fn row_name(&self) -> String {
+        format!(
+            "custom:{}#{}",
+            self.base_url.to_lowercase(),
+            self.fingerprint()
+        )
+    }
+}
+
+enum Certainty {
+    Yes,
+    IfItAnswers,
+    No,
+}
+
+fn root_of_ollama(base_url: &str) -> &str {
+    let ends = ["/api/tags", "/v1/models", "/api", "/v1"];
+    let root = ends.iter().find_map(|end| base_url.strip_suffix(end));
+    root.map_or(base_url, |root| root.trim_end_matches('/'))
+}
+
+/// The models of a server.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Listed {
+    pub(super) models: Vec<String>,
+    /// Ollama gave its own list, so an empty one is the truth.
+    pub(super) is_native: bool,
+}
+
+/// What the two addresses for the list of a server answered.
+enum Probe {
+    Listed {
+        models: Vec<String>,
+        /// The address that answered, and its base. `None`: the first one did.
+        url: String,
+        other_base: Option<String>,
+    },
+    Unreachable,
+    /// It answered, but with something that is no list. The text is what Python says about it.
+    Malformed(String),
+}
+
+/// What this process learned from the lists.
+#[derive(Default)]
+struct Seen {
+    /// Names, in small letters, of models that draw or film.
+    drawing: HashSet<String>,
+    /// The host and the port of each server that let all questions wait.
+    silent: HashMap<String, Instant>,
+    /// For the address and the key of an Ollama. `None`: it gave no list.
+    ollama: HashMap<(String, Option<String>), OllamaAnswer>,
+    refreshing: HashSet<String>,
+}
+
+#[derive(Clone)]
+struct OllamaAnswer {
+    at: Instant,
+    models: Option<Vec<String>>,
+}
+
+pub(super) struct Catalog {
+    file: PathBuf,
+    llm: Arc<LlmClient>,
+    seen: Mutex<Seen>,
+}
+
+impl Catalog {
+    pub(super) fn new(home: &Path, llm: Arc<LlmClient>) -> Self {
+        Self {
+            file: home.join("provider_models_cache.json"),
+            llm,
+            seen: Mutex::default(),
+        }
+    }
+
+    fn seen(&self) -> MutexGuard<'_, Seen> {
+        self.seen.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `is_known_non_chat_model`
+    pub(super) fn draws(&self, model: &str) -> bool {
+        DRAWS.is_match(model.trim()) || self.seen().drawing.contains(&model.trim().to_lowercase())
+    }
+
+    /// The models for the card. `None`: the server gave no list, and none is on the disk.
+    pub(super) async fn for_card(self: &Arc<Self>, server: &Server) -> Option<Listed> {
+        let limit = LONGEST_FOR_A_CARD;
+        if self.is_ollama(server).await {
+            let listed = self.kept(server, true, OLLAMA_LASTS, limit).await;
+            if listed.is_some() {
+                return listed;
+            }
+        }
+        self.kept(server, false, HOUR, limit).await
+    }
+
+    /// `cached_fetch_api_models`: the list on the disk if it is not old, else a new one.
+    async fn kept(
+        self: &Arc<Self>,
+        server: &Server,
+        is_native: bool,
+        lasts: Duration,
+        limit: Duration,
+    ) -> Option<Listed> {
+        let row = {
+            let (file, server) = (self.file.clone(), server.clone());
+            let row = spawn_blocking(move || Row::find(&file, &server)).await;
+            row.ok().flatten()
+        };
+        let usable = row.filter(|row| !row.listed.models.is_empty() || row.listed.is_native);
+        if let Some(row) = &usable {
+            if row.age < lasts {
+                return Some(self.for_chats(row.listed.clone()));
+            }
+            if !row.listed.models.is_empty() && row.age < OLDEST {
+                self.refresh(server, is_native, limit);
+                return Some(self.for_chats(row.listed.clone()));
+            }
+        }
+        let listed = match self.ask(server, is_native, limit).await {
+            Some(new) if new.is_worth_keeping() => {
+                self.keep(server, new.clone()).await;
+                Some(new)
+            }
+            // The server is away, and an old list is better than none.
+            new => usable
+                .map(|row| row.listed)
+                .filter(|old| !old.models.is_empty())
+                .or(new),
+        };
+        listed.map(|listed| self.for_chats(listed))
+    }
+
+    fn for_chats(&self, mut listed: Listed) -> Listed {
+        listed.models.retain(|model| !self.draws(model));
+        listed
+    }
+
+    async fn ask(&self, server: &Server, is_native: bool, limit: Duration) -> Option<Listed> {
+        let models = if is_native {
+            self.ollama_models(server, limit).await
+        } else {
+            match self.probe(server, limit).await {
+                Probe::Listed { models, .. } => Some(models),
+                Probe::Unreachable | Probe::Malformed(_) => None,
+            }
+        };
+        models.map(|models| Listed { models, is_native })
+    }
+
+    /// Asks for a new list while the person already has the old one. Only one question for a server runs at a time.
+    fn refresh(self: &Arc<Self>, server: &Server, is_native: bool, limit: Duration) {
+        let name = server.row_name();
+        if !self.seen().refreshing.insert(name.clone()) {
+            return;
+        }
+        let (catalog, server) = (Arc::clone(self), server.clone());
+        // It ends with its question, and nobody waits for it.
+        tokio::spawn(async move {
+            let new = catalog.ask(&server, is_native, limit).await;
+            if let Some(new) = new.filter(Listed::is_worth_keeping) {
+                catalog.keep(&server, new).await;
+            }
+            catalog.seen().refreshing.remove(&name);
+        });
+    }
+
+    async fn keep(&self, server: &Server, listed: Listed) {
+        let (file, server) = (self.file.clone(), server.clone());
+        let kept = spawn_blocking(move || {
+            let _lock = lock(&file)?;
+            let mut rows = read(&file);
+            rows.insert(server.row_name(), Row::json(&server, &listed));
+            publish_private(&file, python_json(&rows).as_bytes())
+        });
+        if let Ok(Err(problem)) = kept.await {
+            debug!(target: LOG, "provider models cache write skipped ({}): {problem}", self.file.display());
+        }
+    }
+
+    /// `/model --refresh`: the next question goes to the server.
+    pub(super) async fn forget(&self) {
+        self.seen().ollama.clear();
+        let file = self.file.clone();
+        let removed = spawn_blocking(move || {
+            let _lock = lock(&file)?;
+            fs::remove_file(&file)
+        });
+        if let Ok(Err(problem)) = removed.await
+            && problem.kind() != io::ErrorKind::NotFound
+        {
+            debug!(target: LOG, "provider models cache write skipped ({}): {problem}", self.file.display());
+        }
+    }
+
+    /// Whether the server gives the names in the way of Ollama.
+    async fn is_ollama(&self, server: &Server) -> bool {
+        match server.may_be_ollama() {
+            Certainty::Yes => true,
+            Certainty::No => false,
+            Certainty::IfItAnswers => {
+                let models = self.ollama_models(server, LONGEST_TO_KNOW_OLLAMA);
+                models.await.is_some()
+            }
+        }
+    }
+
+    /// `probe_ollama_local_models`
+    async fn ollama_models(&self, server: &Server, limit: Duration) -> Option<Vec<String>> {
+        const MOST: usize = 256;
+        let name = (server.root().to_owned(), server.key.clone());
+        if let Some(OllamaAnswer { at, models }) = self.seen().ollama.get(&name) {
+            let lasts = if models.is_some() {
+                OLLAMA_LASTS
+            } else {
+                OLLAMA_FAILURE_LASTS
+            };
+            if at.elapsed() < lasts {
+                return models.clone();
+            }
+        }
+        let url = format!("{}/api/tags", server.root());
+        let answer = self.llm.list(&url, server.key.as_deref(), limit).await;
+        let models = answer.ok().as_ref().and_then(names_of_ollama);
+        let mut seen = self.seen();
+        if seen.ollama.len() >= MOST {
+            seen.ollama.clear();
+        }
+        let answer = OllamaAnswer {
+            at: Instant::now(),
+            models: models.clone(),
+        };
+        seen.ollama.insert(name, answer);
+        models
+    }
+
+    /// `probe_api_models`: asks the address in the settings, then the same with or without `/v1`.
+    async fn probe(&self, server: &Server, limit: Duration) -> Probe {
+        let host = Url::parse(&server.base_url).ok().and_then(|url| {
+            let port = url.port_or_known_default()?;
+            Some(format!("{}:{port}", url.host_str()?))
+        });
+        let Some(host) = host else {
+            return Probe::Unreachable;
+        };
+        let silent = self.seen().silent.get(&host).copied();
+        if silent.is_some_and(|since| since.elapsed() < SILENCE_LASTS) {
+            return Probe::Unreachable;
+        }
+        let other = server.other_base();
+        let mut is_silent = true;
+        for (base, is_other) in [(&server.base_url, false), (&other, true)] {
+            let url = format!("{base}/models");
+            match self.llm.list(&url, server.key.as_deref(), limit).await {
+                Ok(answer) => {
+                    self.seen().silent.remove(&host);
+                    return match self.names(&answer) {
+                        Ok(models) => Probe::Listed {
+                            models,
+                            url,
+                            other_base: is_other.then(|| base.clone()),
+                        },
+                        Err(problem) => Probe::Malformed(problem),
+                    };
+                }
+                Err(Unlisted::Late) => {}
+                Err(Unlisted::Failed) => is_silent = false,
+            }
+        }
+        if is_silent {
+            self.seen().silent.insert(host, Instant::now());
+        }
+        Probe::Unreachable
+    }
+
+    /// The names in `data`, without the models that draw or film. The errors are those of Python, which Hermes shows.
+    fn names(&self, answer: &Value) -> Result<Vec<String>, String> {
+        let no_get = |value: &Value| {
+            let kind = python_type_name(value);
+            format!("'{kind}' object has no attribute 'get'")
+        };
+        let answer = answer.as_object().ok_or_else(|| no_get(answer))?;
+        let rows = match answer.get("data") {
+            None => return Ok(Vec::new()),
+            Some(Value::Array(rows)) => rows,
+            // Python goes through the letters of a text and the names of an object, and none of them is a model.
+            Some(Value::String(text)) if text.is_empty() => return Ok(Vec::new()),
+            Some(Value::Object(rows)) if rows.is_empty() => return Ok(Vec::new()),
+            Some(Value::String(_) | Value::Object(_)) => return Err(no_get(&Value::from(""))),
+            Some(other) => {
+                let kind = python_type_name(other);
+                return Err(format!("'{kind}' object is not iterable"));
+            }
+        };
+        let mut models = Vec::new();
+        for row in rows {
+            if !row.is_object() {
+                return Err(no_get(row));
+            }
+            // A model without a name cannot be asked for.
+            let Some(name) = row["id"].as_str().filter(|name| !name.is_empty()) else {
+                continue;
+            };
+            if is_of_images(row) {
+                self.seen().drawing.insert(name.trim().to_lowercase());
+            } else {
+                models.push(name.to_owned());
+            }
+        }
+        Ok(models)
+    }
+
+    /// The only model of the server (`_auto_detect_local_model`). The question goes without the key.
+    pub(super) async fn only_model(&self, server: &Server) -> Option<String> {
+        let base = &server.base_url;
+        let end = if base.ends_with("/v1") { "" } else { "/v1" };
+        let url = format!("{base}{end}/models");
+        let answer = self.llm.list(&url, None, LONGEST_FOR_A_NAME).await.ok()?;
+        match answer["data"].as_array()?.as_slice() {
+            [model] => model["id"].as_str().filter(|name| !name.is_empty()),
+            _ => None,
+        }
+        .map(str::to_owned)
+    }
+
+    /// Whether the server lists the model. Returns what the person should know, if anything. An error says why nobody
+    /// can use the name.
+    pub(super) async fn check(
+        &self,
+        server: &Server,
+        model: &str,
+    ) -> Result<Option<String>, String> {
+        let mut server = server.clone();
+        // Hermes first looks without the key, and an Ollama that answers never gets the key of the settings.
+        if server.key.is_some() && self.is_ollama(&server.clone().without_key()).await {
+            server = server.with_key(NO_KEY);
+        }
+        if self.is_ollama(&server).await {
+            return Ok(self.check_ollama(&server, model).await);
+        }
+        let note = match self.probe(&server, LONGEST_FOR_A_NAME).await {
+            Probe::Malformed(problem) => {
+                return Err(format!("Could not validate `{model}`: {problem}"));
+            }
+            Probe::Unreachable => Some(format!(
+                "Note: could not reach this custom endpoint's model listing at `{}/models`. `{model}` was accepted \
+                 without verification — if this endpoint does not serve it, inference will fail; check the \
+                 provider's model catalog or the model name.\n  If this server expects `/v1`, try base URL: `{}`",
+                server.base_url,
+                server.other_base()
+            )),
+            Probe::Listed { models, .. } if models.iter().any(|name| name == model) => None,
+            Probe::Listed {
+                models,
+                url,
+                other_base,
+            } => {
+                let similar = similar("Similar models", model, &models);
+                let other = other_base.map(|base| {
+                    format!(
+                        "\n  Endpoint verification succeeded after trying `{base}`. Consider saving that as your \
+                         base URL."
+                    )
+                });
+                Some(format!(
+                    "Note: `{model}` was not found in this custom endpoint's model listing ({url}). It may still \
+                     work if the server supports hidden or aliased models.{similar}{}",
+                    other.unwrap_or_default()
+                ))
+            }
+        };
+        Ok(note)
+    }
+
+    /// `_validate_ollama_native`
+    async fn check_ollama(&self, server: &Server, model: &str) -> Option<String> {
+        let mut models = self.ollama_models(server, LONGEST_FOR_OLLAMA).await;
+        if models.is_none()
+            && let Probe::Listed { models: others, .. } =
+                self.probe(server, LONGEST_FOR_A_NAME).await
+        {
+            models = Some(others);
+        }
+        let Some(models) = models else {
+            return Some(format!(
+                "Note: could not reach this Ollama endpoint's `/api/tags` model listing to validate `{model}`. ferrmes \
+                 will save the model name, but local Ollama model discovery could not verify it."
+            ));
+        };
+        if models.iter().any(|name| name == model) {
+            return None;
+        }
+        let empty = if models.is_empty() {
+            " No models are currently listed by `/api/tags`."
+        } else {
+            ""
+        };
+        let similar = similar("Similar local Ollama models", model, &models);
+        Some(format!(
+            "Note: `{model}` was not found in this Ollama endpoint's `/api/tags` model listing.{empty} It may still \
+             work if the server supports hidden or aliased models.{similar}"
+        ))
+    }
+}
+
+impl Listed {
+    fn is_worth_keeping(&self) -> bool {
+        self.is_native || !self.models.is_empty()
+    }
+}
+
+fn similar(title: &str, model: &str, models: &[String]) -> String {
+    let models = models.iter().map(String::as_str);
+    let found = close_matches(model, models, 3, 0.5);
+    if found.is_empty() {
+        return String::new();
+    }
+    let found: Vec<_> = found.iter().map(|name| format!("`{name}`")).collect();
+    format!("\n  {title}: {}", found.join(", "))
+}
+
+/// `_parse_ollama_tags`. `None`: this is not the form of Ollama.
+fn names_of_ollama(answer: &Value) -> Option<Vec<String>> {
+    let rows = answer.get("models")?.as_array()?;
+    let mut models: Vec<String> = Vec::new();
+    for row in rows {
+        let row = row.as_object()?;
+        let name = |key: &str| row.get(key)?.as_str().filter(|name| !name.is_empty());
+        let name = name("model").or_else(|| name("name"));
+        let name = name.unwrap_or_default().trim();
+        if !name.is_empty() && !models.iter().any(|known| known == name) {
+            models.push(name.to_owned());
+        }
+    }
+    (rows.is_empty() || !models.is_empty()).then_some(models)
+}
+
+/// `catalog_item_is_generation`
+fn is_of_images(row: &Value) -> bool {
+    const KINDS: [&str; 8] = [
+        "image",
+        "image_generation",
+        "image-generation",
+        "image-gen",
+        "video",
+        "video_generation",
+        "video-generation",
+        "video-gen",
+    ];
+    let small = |value: &Value| value.as_str().map(|text| text.trim().to_lowercase());
+    let is_kind = |value: &Value| small(value).is_some_and(|kind| KINDS.contains(&&*kind));
+    let has_kind = |tags: &Value| tags.as_array().is_some_and(|tags| tags.iter().any(is_kind));
+    let gives_only_images = |outputs: &Value| {
+        let outputs = outputs.as_array().into_iter().flatten();
+        let outputs: Vec<_> = outputs.filter_map(small).collect();
+        let has = |names: [&str; 2]| outputs.iter().any(|name| names.contains(&&**name));
+        has(["image", "video"]) && !has(["text", "chat"])
+    };
+    let capabilities = &row["capabilities"];
+    row["id"]
+        .as_str()
+        .is_some_and(|id| DRAWS.is_match(id.trim()))
+        || is_kind(&capabilities["type"])
+        || has_kind(&capabilities["tags"])
+        || is_kind(&row["type"])
+        || has_kind(&row["tags"])
+        || gives_only_images(&row["architecture"]["output_modalities"])
+        || has_kind(&row["metadata"]["tags"])
+}
+
+/// One list in the file.
+struct Row {
+    listed: Listed,
+    age: Duration,
+}
+
+impl Row {
+    /// `None`: the file has no list of this server for this key. The read can wait for the disk.
+    fn find(file: &Path, server: &Server) -> Option<Self> {
+        let rows = read(file);
+        let row = rows.get(&server.row_name())?;
+        let is_same = row["fp"].as_str() == Some(&server.fingerprint());
+        let at = Duration::try_from_secs_f64(row["at"].as_f64()?).ok()?;
+        let models = row["models"].as_array().filter(|_| is_same)?.iter();
+        Some(Self {
+            listed: Listed {
+                models: models
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect(),
+                is_native: row["native_catalog"] == true,
+            },
+            // A clock that went back makes no list old.
+            age: now().saturating_sub(at),
+        })
+    }
+
+    fn json(server: &Server, listed: &Listed) -> Value {
+        json!({
+            "fp": server.fingerprint(), "at": now().as_secs_f64(), "models": listed.models,
+            "native_catalog": listed.is_native,
+        })
+    }
+}
+
+fn now() -> Duration {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    since.unwrap_or_default()
+}
+
+/// The file is only a copy, so one that nobody can read is an empty one.
+fn read(file: &Path) -> Map<String, Value> {
+    let text = fs::read_to_string(file).unwrap_or_default();
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    serde_json::from_str(text).unwrap_or_default()
+}
+
+/// Keeps other programs of this home away from the file while it changes.
+fn lock(file: &Path) -> io::Result<File> {
+    let mut name = file.as_os_str().to_os_string();
+    name.push(".lock");
+    let lock = File::options().create(true).append(true).open(name)?;
+    let start = Instant::now();
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(lock),
+            Err(TryLockError::WouldBlock) if start.elapsed() < LONGEST_LOCK => {
+                thread::sleep(Duration::from_millis(50));
+            }
+            Err(TryLockError::WouldBlock) => return Err(io::ErrorKind::TimedOut.into()),
+            Err(TryLockError::Error(error)) => return Err(error),
+        }
+    }
+}
