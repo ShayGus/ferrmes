@@ -234,13 +234,21 @@ fn split_logical_lines(text: &str) -> Vec<String> {
     lines
 }
 
-fn split_segments(tokens: Vec<String>) -> Vec<Vec<String>> {
+/// Split shell tokens on control-operator tokens (`;`, `&`, `|`, `(`, `)`).
+///
+/// With `keep_controls`, each control token is emitted as its own single-token segment so the
+/// caller can rebuild the line in order.
+#[must_use]
+pub fn split_segments(tokens: Vec<String>, keep_controls: bool) -> Vec<Vec<String>> {
     let mut out = Vec::new();
     let mut seg = Vec::new();
     for token in tokens {
         if !token.is_empty() && token.chars().all(|c| ";&|()".contains(c)) {
             if !seg.is_empty() {
                 out.push(std::mem::take(&mut seg));
+            }
+            if keep_controls {
+                out.push(vec![token]);
             }
             continue;
         }
@@ -252,16 +260,19 @@ fn split_segments(tokens: Vec<String>) -> Vec<Vec<String>> {
     out
 }
 
-fn iter_command_segments(command: &str) -> Vec<Vec<String>> {
+/// Shell-tokenize `command` into command segments per logical line, falling back to Python
+/// `splitlines()` when shlex rejects a line (e.g., unbalanced quotes).
+#[must_use]
+pub fn iter_command_segments(command: &str) -> Vec<Vec<String>> {
     let mut out = Vec::new();
     let joined = command.replace("\\\n", "");
     for line in split_logical_lines(&joined) {
         if let Some(tokens) = shlex_split(&line, ";&|()", Some('#')) {
-            out.extend(split_segments(tokens));
+            out.extend(split_segments(tokens, false));
         } else {
             for physical in lines(&line) {
                 if let Some(tokens) = shlex_split(physical, ";&|()", Some('#')) {
-                    out.extend(split_segments(tokens));
+                    out.extend(split_segments(tokens, false));
                 }
             }
         }
@@ -270,7 +281,8 @@ fn iter_command_segments(command: &str) -> Vec<Vec<String>> {
 }
 
 /// `Path(token).name or token`
-fn executable_name(token: &str) -> &str {
+#[must_use]
+pub fn executable_name(token: &str) -> &str {
     token
         .rsplit(separators(OsFamily::current()))
         .find(|name| !matches!(*name, "" | "."))
@@ -287,7 +299,9 @@ fn unquoted(text: &str) -> &str {
     text.trim_matches(is_space).trim_matches(['"', '\''])
 }
 
-fn peel_transparent_prefixes(segment: &[String], mut index: usize) -> usize {
+/// Return the index of the command a wrapper chain executes, or `segment.len()` if none follows.
+#[must_use]
+pub fn peel_transparent_prefixes(segment: &[String], mut index: usize) -> usize {
     for _ in 0..MAX_PREFIX_PEELS {
         if index >= segment.len() {
             return index;
@@ -321,10 +335,18 @@ fn peel_transparent_prefixes(segment: &[String], mut index: usize) -> usize {
     index
 }
 
-fn executed_command_index(segment: &[String]) -> Option<usize> {
-    let first = segment
+/// Return the executable token index after leading `VAR=value` assignments.
+#[must_use]
+pub fn command_token_index(segment: &[String]) -> Option<usize> {
+    segment
         .iter()
-        .position(|tok| !ENV_ASSIGNMENT_RE.is_match(tok))?;
+        .position(|tok| !ENV_ASSIGNMENT_RE.is_match(tok))
+}
+
+/// Return the index of the command a segment executes after peeling env assignments and wrappers.
+#[must_use]
+pub fn executed_command_index(segment: &[String]) -> Option<usize> {
+    let first = command_token_index(segment)?;
     let peeled = peel_transparent_prefixes(segment, first);
     (peeled < segment.len()).then_some(peeled)
 }

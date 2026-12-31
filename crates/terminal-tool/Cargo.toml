@@ -13,6 +13,7 @@ workspace = true
 chrono.workspace = true
 # The secret exports of a command leave through a pipe that the shell gets under a fixed number.
 command-fds = "0.3.4"
+ferrmes-approval.workspace = true
 ferrmes-redact.workspace = true
 ferrmes-storage.workspace = true
 ferrmes-tools = { path = "../tools" }

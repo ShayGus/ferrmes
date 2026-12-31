@@ -123,3 +123,25 @@ fn lifecycle_guard_checks_referenced_scripts_against_hermes_rules() -> Result<()
 
     Ok(())
 }
+
+#[test]
+fn lifecycle_guard_scans_heredoc_written_scripts_after_prior_command() -> Result<(), Box<dyn Error>>
+{
+    let dir = tempfile::tempdir()?;
+    let home = dir.path().canonicalize()?;
+    let cwd = home.to_string_lossy().into_owned();
+    let host = host_for_profile(&home, "default");
+    let script = home.join("gw.sh");
+
+    let cmd = format!(
+        "echo hi; cat > {} <<'EOF'\nhermes gateway restart\nEOF\nbash {}",
+        script.display(),
+        script.display()
+    );
+    let (blocked, refusal) = scan_gateway_lifecycle(&host, &cmd, &cwd, None);
+    assert!(
+        blocked && refusal.is_none(),
+        "expected heredoc-written script after `;` to be blocked, got ({blocked}, {refusal:?})"
+    );
+    Ok(())
+}

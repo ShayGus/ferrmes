@@ -13,6 +13,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use ferrmes_approval::detection::shell_heredoc::strip_inert_heredoc_bodies;
 use ferrmes_redact::KnownSecrets;
 use ferrmes_yaml::{Yaml, safe_load};
 use serde_json::{Map, Value, json};
@@ -23,9 +24,7 @@ use crate::evidence::{self, Project, Run, classify};
 use crate::questions::{Questions, Size};
 use crate::script::{CommandScript, Dump, Markers, command_script, first_script, quote_cd_target};
 use crate::sudo::Form;
-use crate::{
-    EnvMap, Host, TerminalTool, askpass, errors, guidance, heredoc, hints, home, script, sudo,
-};
+use crate::{EnvMap, Host, TerminalTool, askpass, errors, guidance, hints, home, script, sudo};
 use hermes::{Outcome, list, text};
 
 const TEXTS: &str = include_str!("../tests/hermes/texts.json");
@@ -72,7 +71,9 @@ fn commands_that_belong_in_the_background() -> Outcome {
     reads_command("trailing_amp_background_command", |command| {
         guidance::without_last_sign(command)
     })?;
-    reads_command("strip_inert_heredoc_bodies", heredoc::hide_harmless_bodies)
+    reads_command("strip_inert_heredoc_bodies", |command| {
+        strip_inert_heredoc_bodies(command, true)
+    })
 }
 
 #[test]

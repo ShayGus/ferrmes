@@ -10,7 +10,6 @@ mod errors;
 mod evidence;
 mod guidance;
 mod handoff;
-mod heredoc;
 mod hints;
 mod home;
 mod host;

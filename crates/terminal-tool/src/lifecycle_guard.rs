@@ -16,10 +16,16 @@ use std::process::{Child, Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+use ferrmes_approval::detection::lifecycle::{
+    command_token_index,
+    contains_gateway_lifecycle_command as shared_contains_gateway_lifecycle_command,
+    contains_host_interpreter_kill as shared_contains_host_interpreter_kill, executable_name,
+    executed_command_index, iter_command_segments, peel_transparent_prefixes, split_segments,
+};
+use ferrmes_approval::detection::shell_heredoc::{iter_heredoc_bodies, strip_inert_heredoc_bodies};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use serde_json::Value;
 
-use crate::heredoc::{hide_harmless_bodies, hide_harmless_bodies_strict, iter_heredoc_bodies};
 use crate::host::Host;
 use crate::paths::real;
 use crate::text::{Pattern, python_strip, shlex_tokens};
@@ -30,7 +36,6 @@ const MAX_LIFECYCLE_SCAN_BYTES: usize = MAX_REFERENCED_SCRIPT_BYTES;
 const MAX_LIFECYCLE_SCAN_LINES: usize = 16_384;
 const MAX_LIFECYCLE_SCAN_LINE_BYTES: usize = 64 * 1024;
 const MAX_LIFECYCLE_SCAN_PATHS: usize = 1024;
-const MAX_PREFIX_PEELS: usize = 8;
 const BINARY_SNIFF_BYTES: usize = 4096;
 const WORKER_TIMEOUT: Duration = Duration::from_secs(5);
 const BINARY_MAGICS: &[&[u8]] = &[
@@ -64,32 +69,10 @@ const DEFAULT_LIFECYCLE_REJECTION: &str = "Blocked: command or referenced script
     command before it could complete (SIGTERM propagates to child processes). Run \
     `hermes gateway restart` from a separate shell outside the running gateway.";
 
-static GATEWAY_LIFECYCLE_PATTERN: Pattern = Pattern::new(concat!(
-    r"(?i)",
-    r"(?:(?:^|[^/\w.\-])hermes(?:\.(?:exe|cmd|bat|com|ps1))?\s+gateway\s+(?:restart|stop|uninstall)\b)",
-    r"|(?:launchctl\s+(?:kickstart|unload|load|stop|restart|submit|bootstrap|bootout|remove|disable)\b[^\n]*\bhermes[.\-]?gateway)",
-    r"|(?:systemctl\s+(?:-\S+\s+)*(?:restart|stop|start)\b[^\n]*\bhermes[.\-]?gateway)",
-    r"|(?:\b(?:p?kill|taskkill|stop-process)\b[^\n]*\bhermes\b[^\n]*\bgateway)",
-    r"|(?:\b(?:p?kill|taskkill|stop-process)\b[^\n]*\bgateway\b[^\n]*\bhermes)",
-));
-
-static LAUNCHCTL_LIFECYCLE_VERBS_RE: Pattern = Pattern::new(
-    r"(?i)\blaunchctl\s+(?:kickstart|unload|load|stop|restart|bootout|kill|disable|remove)\b",
-);
-static HERMES_GATEWAY_LABEL_RE: Pattern = Pattern::new(r"(?i)\bhermes[.\-]?gateway\b");
 static SHELL_LINE_CONTINUATION: Pattern = Pattern::new(r"\\\r?\n[ \t]*");
-static ARGV_LIST_PUNCTUATION: Pattern = Pattern::new(r"[\[\],]+");
-static INTERPRETER_IMAGE_RE: Pattern = Pattern::new(r"^pythonw?(?:\d+(?:\.\d+)*)?(?:\.exe)?$");
-static ERE_TAIL: Pattern = Pattern::new(r"[.*+?\\\[\](){}|].*$");
-static ERE_WILDCARD_ONLY: Pattern = Pattern::new(r"^[.*+?$\s]*$");
-static KILL_VERB_RE: Pattern = Pattern::new(r"(?i)\b(?:kill|taskkill|stop-process)\b");
-static GATEWAY_CMDLINE_TOKEN_RE: Pattern =
-    Pattern::new(r"(?i)hermes_cli|\bhermes\b[^\n]*\bgateway\b|\bgateway\b[^\n]*\bhermes\b");
-static TASKKILL_FI_RE: Pattern = Pattern::new(r#"(?i)^\s*['"]?imagename\s+eq\s+(\S+)"#);
 static DOT_COMMAND_ARGUMENT: Pattern = Pattern::new(r"^\.[A-Za-z]");
 static PIPE_TO_INTERPRETER: Pattern =
     Pattern::new(r"\|\s*&?\s*(?:sudo\s+)?(?:sh|bash|dash|ksh|zsh|xargs|eval|source)\b");
-static ENV_ASSIGNMENT: Pattern = Pattern::new(r"^[A-Za-z_][A-Za-z0-9_]*=");
 static REDIRECT_OPERATOR_RE: Pattern = Pattern::new(r"^\d*(?:<<<|<<-|<<|<>|>>|>\||<|>)");
 static WHATIF_PREVIEW_DISQUALIFIER_RE: Pattern =
     Pattern::new(r"(?i)[^\S \t]|[;|&{}()@$#`,%\\<>\u{2010}-\u{201f}]|--|powershell|pwsh");
@@ -100,8 +83,6 @@ static NON_SHELL_INTERPRETER_RE: Pattern =
 static PROFILE_ID_RE: Pattern = Pattern::new(r"^[a-z0-9][a-z0-9_-]{0,63}$");
 static COMMA_SPACES_RE: Pattern = Pattern::new(r"\s*,\s*");
 
-const NAME_KILLERS: &[&str] = &["pkill", "killall", "taskkill", "stop-process"];
-const NAME_ENUMERATORS: &[&str] = &["pgrep", "pidof", "get-process"];
 const SHELL_EXECUTABLES: &[&str] = &["sh", "bash", "dash", "ksh", "zsh"];
 const SHELL_OPTIONS_WITH_VALUES: &[&str] = &["-O", "+O", "-o", "+o"];
 const SHELL_COMMAND_FLAGS: &[&str] = &["-c", "--command"];
@@ -118,28 +99,6 @@ const DATA_SINK_EXECUTABLES: &[&str] = &[
 ];
 const UNSAFE_DATA_ARG_MARKERS: &[&str] = &["`", "$(", "<(", ">(", "\\!"];
 const CLOUD_PLACEHOLDER_MARKERS: &[&str] = &["Mobile Documents", "CloudStorage"];
-const TRANSPARENT_COMMAND_PREFIXES: &[&str] = &[
-    "sudo",
-    "doas",
-    "env",
-    "nohup",
-    "setsid",
-    "nice",
-    "ionice",
-    "stdbuf",
-    "timeout",
-    "exec",
-    "command",
-    "builtin",
-    "eatmydata",
-    "pkexec",
-    "su",
-    "runuser",
-    "setpriv",
-    "systemd-run",
-    "nsenter",
-    "unshare",
-];
 const PID_SCAN_SYNTAX_PREFIXES: &[&str] = &[
     "then", "do", "else", "elif", "if", "while", "until", "!", "{", "time",
 ];
@@ -285,67 +244,6 @@ fn current_profile_name(host: &Host) -> Option<String> {
     Some("custom".to_owned())
 }
 
-fn named_profile_is_current(host: &Host, named: &str) -> bool {
-    let Some(current) = current_profile_name(host) else {
-        return false;
-    };
-    let clean = named.trim().trim_matches(['"', '\'']);
-    !clean.is_empty() && clean.to_lowercase() == current.trim().to_lowercase()
-}
-
-// --- host interpreter kill (Branch E) ---------------------------------------------------------
-
-fn killer_value_options(name: &str) -> &'static [&'static str] {
-    match name {
-        "pkill" | "pgrep" => &[
-            "-g",
-            "--pgroup",
-            "-G",
-            "--group",
-            "-P",
-            "--parent",
-            "-s",
-            "--session",
-            "-t",
-            "--terminal",
-            "-u",
-            "--euid",
-            "-U",
-            "--uid",
-            "-F",
-            "--pidfile",
-            "--ns",
-            "--nslist",
-            "-d",
-            "--delimiter",
-            "--signal",
-            "-O",
-            "--older",
-            "-r",
-            "--runstates",
-            "--cgroup",
-            "-A",
-            "--ignore-ancestors",
-        ],
-        "killall" => &[
-            "-s",
-            "--signal",
-            "-u",
-            "--user",
-            "-o",
-            "--older-than",
-            "-y",
-            "--younger-than",
-            "-n",
-            "--ns",
-            "-Z",
-            "--context",
-        ],
-        "pidof" => &["-o", "--omit-pid", "-S", "--separator"],
-        _ => &[],
-    }
-}
-
 fn host_interpreter_name() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| {
@@ -356,281 +254,13 @@ fn host_interpreter_name() -> &'static str {
     })
 }
 
-fn is_interpreter_image_for(value: &str, substring: bool, host_name: &str) -> bool {
-    let lower = value.trim().trim_matches(['"', '\'']).to_lowercase();
-    let name = lower.strip_suffix(".exe").unwrap_or(&lower);
-    if name.is_empty() {
-        return false;
-    }
-    if name.ends_with('*') {
-        let prefix = name.trim_end_matches('*');
-        return "python".starts_with(prefix)
-            || (!host_name.is_empty() && host_name.starts_with(prefix));
-    }
-    let host_stem = host_name.strip_suffix(".exe").unwrap_or(host_name);
-    if INTERPRETER_IMAGE_RE.is_match(name) || (!host_stem.is_empty() && name == host_stem) {
-        return true;
-    }
-    substring && name.len() >= 2 && "python".starts_with(name)
-}
-
-fn pattern_reaches_host_interpreter(
-    pattern: &str,
-    full_cmdline: bool,
-    exact: bool,
-    host_name: &str,
-) -> bool {
-    let core = pattern
-        .trim()
-        .trim_matches(['"', '\''])
-        .trim_start_matches('^');
-    let core = core.strip_suffix('$').unwrap_or(core);
-    let (mut head, mut rest) = if full_cmdline {
-        match core.split_once(' ') {
-            Some((h, r)) => (h.to_owned(), r.to_owned()),
-            None => (core.to_owned(), String::new()),
-        }
-    } else {
-        (core.to_owned(), String::new())
-    };
-    if !is_interpreter_image_for(&head, !exact, host_name)
-        && let Some(m) = ERE_TAIL.get().and_then(|re| re.find(&head))
-    {
-        let tail = head[m.start()..].to_owned();
-        head.truncate(m.start());
-        rest = format!("{tail} {rest}");
-    }
-    if !is_interpreter_image_for(&head, !exact, host_name) {
-        return full_cmdline && GATEWAY_CMDLINE_TOKEN_RE.is_match(core);
-    }
-    rest.trim().is_empty()
-        || ERE_WILDCARD_ONLY.is_match(&rest)
-        || rest.to_lowercase().contains("hermes")
-}
-
-fn killer_targets_host_interpreter(name: &str, args: &[String], host_name: &str) -> bool {
-    if matches!(name, "pkill" | "pgrep" | "killall" | "pidof") {
-        let has_re_or_exact = args
-            .iter()
-            .any(|t| matches!(t.as_str(), "-r" | "--regexp" | "-x" | "--exact"));
-        let exact = name == "pidof" || ((name == "killall") != has_re_or_exact);
-        let full_cmdline = matches!(name, "pkill" | "pgrep")
-            && args.iter().any(|t| matches!(t.as_str(), "-f" | "--full"));
-        let val_opts = killer_value_options(name);
-        let mut operands = Vec::new();
-        let mut pos = 0;
-        while pos < args.len() {
-            let tok = args[pos].as_str();
-            if tok == "--" {
-                operands.extend(args[pos + 1..].iter().map(String::as_str));
-                break;
-            }
-            if val_opts.contains(&tok) {
-                pos += 2;
-                continue;
-            }
-            if !tok.starts_with('-') {
-                operands.push(tok);
-            }
-            pos += 1;
-        }
-        return operands
-            .into_iter()
-            .any(|op| pattern_reaches_host_interpreter(op, full_cmdline, exact, host_name));
-    }
-    if name == "taskkill" {
-        for pair in args.windows(2) {
-            let option = pair[0].to_lowercase();
-            let option = option.trim_start_matches(['/', '-']);
-            let value = &pair[1];
-            if option == "im" && is_interpreter_image_for(value, false, host_name) {
-                return true;
-            }
-            if option == "fi"
-                && let Some(caps) = TASKKILL_FI_RE.get().and_then(|re| re.captures(value))
-                && let Some(img) = caps.get(1)
-                && is_interpreter_image_for(img.as_str(), false, host_name)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-    let mut values: Vec<&str> = Vec::new();
-    for (pos, tok) in args.iter().enumerate() {
-        let (opt, inline) = match tok.split_once(':') {
-            Some((o, v)) => (o, Some(v)),
-            None => (tok.as_str(), None),
-        };
-        if matches!(opt.to_lowercase().as_str(), "-name" | "-processname" | "-n") {
-            if let Some(v) = inline {
-                values.push(v);
-            } else if let Some(next) = args.get(pos + 1) {
-                values.push(next.as_str());
-            }
-        } else if name == "get-process"
-            && !tok.starts_with('-')
-            && (pos == 0 || !args[pos - 1].starts_with('-'))
-        {
-            values.push(tok.as_str());
-        }
-    }
-    values
-        .into_iter()
-        .flat_map(|v| v.split(','))
-        .any(|part| is_interpreter_image_for(part, false, host_name))
-}
-
-fn segment_names_host_interpreter(tokens: &[String], killers: &[&str], host_name: &str) -> bool {
-    let mut candidates = Vec::new();
-    if let Some(idx) = executed_command_index(tokens) {
-        candidates.push(idx);
-    }
-    for (i, tok) in tokens.iter().enumerate() {
-        let exe = executable_name(tok).to_lowercase();
-        let exe = exe.strip_suffix(".exe").unwrap_or(&exe);
-        if killers.contains(&exe) {
-            candidates.push(i);
-        }
-    }
-    for pos in candidates {
-        let exe = executable_name(&tokens[pos]).to_lowercase();
-        let exe = exe.strip_suffix(".exe").unwrap_or(&exe);
-        if killers.contains(&exe)
-            && killer_targets_host_interpreter(exe, &tokens[pos + 1..], host_name)
-        {
-            return true;
-        }
-    }
-    false
-}
-
-fn contains_host_interpreter_kill_for(text: &str, host_name: &str) -> bool {
-    let normalized = SHELL_LINE_CONTINUATION.replace_all(text, " ");
-    let kill_verb_present = KILL_VERB_RE.is_match(&normalized);
-    for segment in iter_command_segments(&normalized) {
-        let joined = segment.join(" ");
-        let stripped = ARGV_LIST_PUNCTUATION.replace_all(&joined, " ");
-        let variants: Vec<Vec<String>> = if stripped == joined {
-            vec![segment]
-        } else {
-            vec![
-                segment,
-                stripped.split_whitespace().map(str::to_owned).collect(),
-            ]
-        };
-        for tokens in &variants {
-            if segment_names_host_interpreter(tokens, NAME_KILLERS, host_name) {
-                return true;
-            }
-            if kill_verb_present
-                && segment_names_host_interpreter(tokens, NAME_ENUMERATORS, host_name)
-            {
-                return true;
-            }
-        }
-    }
-    false
-}
-
 pub(crate) fn contains_host_interpreter_kill(text: &str) -> bool {
-    contains_host_interpreter_kill_for(text, host_interpreter_name())
-}
-
-// --- direct string scans ----------------------------------------------------------------------
-
-/// Matches `hermes [flags] (-p|--profile[=]) <name> [flags] gateway (restart|stop)`.
-fn profile_flag_lifecycle_target(text: &str) -> Option<String> {
-    let lower = text.to_lowercase();
-    let mut search_from = 0;
-    while let Some(rel) = lower[search_from..].find("hermes") {
-        let pos = search_from + rel;
-        search_from = pos + 6;
-        let after = &text[pos + 6..];
-        let Some(first_ch) = after.chars().next() else {
-            continue;
-        };
-        if !first_ch.is_whitespace() {
-            continue;
-        }
-        if let Some(profile) = match_profile_flag_words(after.split_whitespace()) {
-            return Some(profile);
-        }
-    }
-    None
-}
-
-fn match_profile_flag_words<'a>(words: impl Iterator<Item = &'a str>) -> Option<String> {
-    let mut iter = words.peekable();
-    let mut profile: Option<String> = None;
-    while let Some(w) = iter.next() {
-        let wl = w.to_lowercase();
-        if wl == "gateway" {
-            if let Some(sub) = iter.next() {
-                let sub_l = sub.to_lowercase();
-                if sub_l.starts_with("restart") || sub_l.starts_with("stop") {
-                    return profile;
-                }
-            }
-            return None;
-        }
-        if !w.starts_with('-') {
-            return None;
-        }
-        if let Some(val) = wl.strip_prefix("--profile=") {
-            if val.is_empty() {
-                return None;
-            }
-            let orig_val = &w["--profile=".len()..];
-            profile = Some(orig_val.to_owned());
-            continue;
-        }
-        if matches!(wl.as_str(), "-p" | "--profile") {
-            let val = iter.next()?;
-            profile = Some(val.to_owned());
-            continue;
-        }
-        // Generic flag: consumes next token only if next is not a flag and not `gateway`.
-        if let Some(&next) = iter.peek()
-            && !next.starts_with('-')
-            && next.to_lowercase() != "gateway"
-        {
-            let _ = iter.next();
-        }
-    }
-    None
-}
-
-fn contains_launchctl_gateway_lifecycle(normalized: &str) -> bool {
-    LAUNCHCTL_LIFECYCLE_VERBS_RE.is_match(normalized)
-        && HERMES_GATEWAY_LABEL_RE.is_match(normalized)
+    shared_contains_host_interpreter_kill(text, host_interpreter_name())
 }
 
 pub(crate) fn contains_gateway_lifecycle_command(host: &Host, text: &str) -> bool {
-    if text.is_empty() {
-        return false;
-    }
-    let masked = hide_harmless_bodies_strict(text);
-    let normalized = SHELL_LINE_CONTINUATION.replace_all(&masked, " ");
-    if GATEWAY_LIFECYCLE_PATTERN.is_match(&normalized) {
-        return true;
-    }
-    if let Some(named) = profile_flag_lifecycle_target(&normalized)
-        && named_profile_is_current(host, &named)
-    {
-        return true;
-    }
-    for segment in iter_command_segments(&normalized) {
-        let joined = segment.join(" ");
-        if !joined.is_empty() && GATEWAY_LIFECYCLE_PATTERN.is_match(&joined) {
-            return true;
-        }
-        let stripped = ARGV_LIST_PUNCTUATION.replace_all(&joined, " ");
-        if stripped != joined && GATEWAY_LIFECYCLE_PATTERN.is_match(&stripped) {
-            return true;
-        }
-    }
-    contains_launchctl_gateway_lifecycle(&normalized) || contains_host_interpreter_kill(&normalized)
+    let profile = current_profile_name(host);
+    shared_contains_gateway_lifecycle_command(text, profile.as_deref(), host_interpreter_name())
 }
 
 // --- scan budget ------------------------------------------------------------------------------
@@ -712,144 +342,7 @@ fn budget_exhausted(budget: &mut LifecycleScanBudget, what: &str, depth: usize) 
     true
 }
 
-// --- shell tokenization & prefixes ------------------------------------------------------------
-
-fn split_logical_lines(text: &str) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut current = String::new();
-    let (mut in_single, mut in_double, mut escape) = (false, false, false);
-    for ch in text.chars() {
-        if escape {
-            escape = false;
-            current.push(ch);
-        } else if ch == '\\' {
-            escape = true;
-            current.push(ch);
-        } else if ch == '\'' && !in_double {
-            in_single = !in_single;
-            current.push(ch);
-        } else if ch == '"' && !in_single {
-            in_double = !in_double;
-            current.push(ch);
-        } else if ch == '\n' && !in_single && !in_double {
-            lines.push(std::mem::take(&mut current));
-        } else {
-            current.push(ch);
-        }
-    }
-    if !current.is_empty() {
-        lines.push(current);
-    }
-    lines
-}
-
-fn split_segments(tokens: Vec<String>, keep_controls: bool) -> Vec<Vec<String>> {
-    let mut out = Vec::new();
-    let mut segment = Vec::new();
-    for token in tokens {
-        if !token.is_empty() && token.bytes().all(|b| b";&|()".contains(&b)) {
-            if !segment.is_empty() {
-                out.push(std::mem::take(&mut segment));
-            }
-            if keep_controls {
-                out.push(vec![token]);
-            }
-            continue;
-        }
-        segment.push(token);
-    }
-    if !segment.is_empty() {
-        out.push(segment);
-    }
-    out
-}
-
-fn iter_command_segments(command: &str) -> Vec<Vec<String>> {
-    let mut out = Vec::new();
-    let collapsed = command.replace("\\\n", "");
-    for line in split_logical_lines(&collapsed) {
-        if let Ok(tokens) = shlex_tokens(&line, ";&|()", true) {
-            out.extend(split_segments(tokens, false));
-        } else {
-            for physical in line.lines() {
-                if let Ok(tokens) = shlex_tokens(physical, ";&|()", true) {
-                    out.extend(split_segments(tokens, false));
-                }
-            }
-        }
-    }
-    out
-}
-
-fn executable_name(token: &str) -> &str {
-    Path::new(token)
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or(token)
-}
-
-fn transparent_prefix_value_options(name: &str) -> &'static [&'static str] {
-    match name {
-        "sudo" => &[
-            "-u", "-g", "-U", "-C", "-p", "-r", "-t", "-T", "--user", "--group", "--prompt",
-        ],
-        "doas" => &["-u", "-C"],
-        "env" => &["-u", "--unset", "-S", "--split-string", "-C", "--chdir"],
-        "nice" => &["-n", "--adjustment"],
-        "ionice" => &["-c", "-n", "-p", "--class", "--classdata"],
-        "stdbuf" => &["-i", "-o", "-e", "--input", "--output", "--error"],
-        "timeout" => &["-s", "-k", "--signal", "--kill-after"],
-        "pkexec" => &["--user"],
-        "su" => &["-s", "--shell", "-g", "--group", "-G", "--supp-group"],
-        "runuser" => &[
-            "-u",
-            "--user",
-            "-s",
-            "--shell",
-            "-g",
-            "--group",
-            "-G",
-            "--supp-group",
-        ],
-        "setpriv" => &[
-            "--reuid",
-            "--regid",
-            "--groups",
-            "--inh-caps",
-            "--ambient-caps",
-            "--bounding-set",
-            "--selinux-label",
-            "--apparmor-profile",
-        ],
-        "systemd-run" => &[
-            "-u",
-            "--unit",
-            "-p",
-            "--property",
-            "-E",
-            "--setenv",
-            "--slice",
-            "--description",
-            "--uid",
-            "--gid",
-            "--on-calendar",
-            "--service-type",
-        ],
-        "nsenter" => &[
-            "-t", "--target", "-S", "--setuid", "-G", "--setgid", "-r", "--root", "-w", "--wd",
-        ],
-        "unshare" => &[
-            "--map-user",
-            "--map-group",
-            "--setgroups",
-            "-R",
-            "--root",
-            "-w",
-            "--wd",
-        ],
-        _ => &[],
-    }
-}
+// --- shell prefixes ---------------------------------------------------------------------------
 
 fn string_command_options(name: &str) -> &'static [&'static str] {
     match name {
@@ -857,50 +350,6 @@ fn string_command_options(name: &str) -> &'static [&'static str] {
         "su" | "runuser" => &["-c", "--command"],
         _ => &[],
     }
-}
-
-fn peel_transparent_prefixes(segment: &[String], mut index: usize) -> usize {
-    for _ in 0..MAX_PREFIX_PEELS {
-        if index >= segment.len() {
-            return index;
-        }
-        let name = executable_name(&segment[index]);
-        if !TRANSPARENT_COMMAND_PREFIXES.contains(&name) {
-            return index;
-        }
-        let value_options = transparent_prefix_value_options(name);
-        index += 1;
-        while index < segment.len() {
-            let token = segment[index].as_str();
-            if token == "--" {
-                index += 1;
-                break;
-            }
-            if value_options.contains(&token) {
-                index += 2;
-                continue;
-            }
-            if token.starts_with('-') || ENV_ASSIGNMENT.is_match(token) {
-                index += 1;
-                continue;
-            }
-            break;
-        }
-        if name == "timeout" && index < segment.len() && !segment[index].starts_with('-') {
-            index += 1;
-        }
-    }
-    index
-}
-
-fn command_token_index(segment: &[String]) -> Option<usize> {
-    segment.iter().position(|t| !ENV_ASSIGNMENT.is_match(t))
-}
-
-fn executed_command_index(segment: &[String]) -> Option<usize> {
-    let idx = command_token_index(segment)?;
-    let peeled = peel_transparent_prefixes(segment, idx);
-    (peeled < segment.len()).then_some(peeled)
 }
 
 pub(crate) fn contains_launchctl_submit_command(command: &str) -> bool {
@@ -1181,7 +630,7 @@ fn targets_gateway_pid(
     rescan: &mut dyn FnMut(&str) -> bool,
 ) -> bool {
     let whatif_preview = depth == 0 && is_stop_process_whatif_preview(command);
-    let masked = hide_harmless_bodies(command);
+    let masked = strip_inert_heredoc_bodies(command, true);
     if depth < MAX_REFERENCED_SCRIPT_DEPTH
         && let Some(re) = PID_SCAN_SUBSTITUTION_RE.get()
     {
@@ -1815,7 +1264,7 @@ impl WalkState<'_> {
             return call.executed;
         }
 
-        let walk_command = hide_harmless_bodies(command);
+        let walk_command = strip_inert_heredoc_bodies(command, true);
         for payload in iter_shell_command_payloads(&walk_command) {
             let hit = self.walk(
                 &payload,
@@ -2228,6 +1677,43 @@ mod tests {
     }
 
     #[test]
+    fn probe_1161_commands_match_hermes_in_both_callers() -> Result<(), Box<dyn Error>> {
+        let probe: Value =
+            serde_json::from_str(include_str!("../tests/hermes/lifecycle_guard_probe.json"))?;
+        let cases: Vec<String> = serde_json::from_value(probe["cases"].clone())?;
+        let expected: Vec<bool> = serde_json::from_value(probe["expected"].clone())?;
+        assert_eq!(cases.len(), 1161);
+        assert_eq!(cases.len(), expected.len());
+
+        let dir = tempfile::tempdir()?;
+        let home = dir.path().canonicalize()?;
+        let mut env = EnvMap::new();
+        env.insert("HOME".into(), home.as_os_str().to_owned());
+        env.insert("HERMES_HOME".into(), home.as_os_str().to_owned());
+        let host = Host::new(env, home, Yaml::Null);
+
+        let mut mismatches = Vec::new();
+        for (i, (cmd, want)) in cases.iter().zip(expected.iter()).enumerate() {
+            let approval =
+                shared_contains_gateway_lifecycle_command(cmd, Some("default"), "python3.14");
+            let terminal = contains_gateway_lifecycle_command(&host, cmd);
+            if approval != *want || terminal != *want {
+                mismatches.push(format!(
+                    "[{i}] want={want} approval={approval} terminal={terminal} cmd={cmd:?}"
+                ));
+            }
+        }
+        assert!(
+            mismatches.is_empty(),
+            "{} of {} commands differed from Hermes v1.0.8:\n{}",
+            mismatches.len(),
+            cases.len(),
+            mismatches.join("\n")
+        );
+        Ok(())
+    }
+
+    #[test]
     fn skips_small_and_large_compiled_binaries_before_size_check() -> Result<(), Box<dyn Error>> {
         let dir = tempfile::tempdir()?;
         let home = dir.path().canonicalize()?;
@@ -2337,15 +1823,15 @@ mod tests {
             "pkill herm*",
         ] {
             assert!(
-                contains_host_interpreter_kill_for(cmd, "hermes"),
+                shared_contains_host_interpreter_kill(cmd, "hermes"),
                 "expected host-name kill blocked: {cmd}"
             );
         }
-        assert!(!contains_host_interpreter_kill_for(
+        assert!(!shared_contains_host_interpreter_kill(
             "killall node",
             "hermes"
         ));
-        assert!(!contains_host_interpreter_kill_for(
+        assert!(!shared_contains_host_interpreter_kill(
             "pkill hermes",
             "python3"
         ));
