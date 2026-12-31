@@ -304,6 +304,105 @@ def times(home, case):
     return strip_leading_message_timestamps(case["text"])[0]
 
 
+def failures(home, case):
+    """The answers of a model server that failed, and other texts of an answer."""
+    return gateway.run._sanitize_gateway_final_response("telegram", case["text"])
+
+
+def statuses(home, case):
+    return gateway.run._prepare_gateway_status_message("telegram", "status", case["text"])
+
+
+def nothings(home, case):
+    """The end of a turn without a text."""
+    return gateway.run._normalize_empty_agent_response(case["end"], case.get("response", ""))
+
+
+def thoughts(home, case):
+    display = {"show_reasoning": True, "reasoning_style": case.get("style", "code")}
+    (home / "config.yaml").write_text(json.dumps({"display": display}))
+    gateway.run._hermes_home = home
+    runner = object.__new__(gateway.run.GatewayRunner)
+    return runner._hmwa_reasoning_block({"last_reasoning": case["text"]}, "Yes.",
+                                        SessionSource(platform=Platform.TELEGRAM, chat_id="1"), False)
+
+
+def footers(home, case):
+    from gateway.runtime_footer import format_runtime_footer
+    os.environ["HOME"] = "/home/ann"
+    return format_runtime_footer(**case["facts"], fields=case["fields"])
+
+
+def tool_lines(home, case):
+    """The lines that a chat shows for the calls of one turn."""
+    from queue import SimpleQueue
+
+    from agent import display
+    from gateway.run_turn_progress import GatewayTurnProgressMixin
+    from tools.registry import discover_builtin_tools
+    discover_builtin_tools()  # a tool brings its emoji
+    display.set_tool_preview_max_len(case.get("length", 40))
+    display.set_friendly_tool_labels(case.get("friendly", True))
+    turn = object.__new__(GatewayTurnProgressMixin)
+    queue = SimpleQueue()
+    turn._ctx = SimpleNamespace(progress_mode=case.get("mode", "all"), last_was_terminal_block=[False],
+                                progress_queue=queue, source=None)
+    adapter = object.__new__(TelegramAdapter)
+    turn._runner = SimpleNamespace(_delivery_adapter_for=lambda source: adapter)
+    shown = []
+    for name, args in case["calls"]:
+        line = turn._progress_build_message(name, display.build_tool_preview(name, args) or "", args)
+        shown.append(queue.get() if line is None else line)
+    return shown
+
+
+def words(home, case):
+    from approval.slash_confirm import typed_choice
+    return typed_choice(case["text"])
+
+
+def approvals(home, case):
+    from approval import context
+    context._get_approval_config = lambda: {"timeout": case.get("timeout", 300)}
+    given = {name: case[name] for name in ("allow_permanent", "allow_session", "smart_denied") if name in case}
+    return gateway.run._format_exec_approval_fallback(case["command"], case["reason"], "/", **given)
+
+
+def messages(home, case):
+    """The whole text that the model gets for a message."""
+    import asyncio
+
+    from gateway.platforms.base import MessageType
+    given = dict(case["event"])
+    source = sender(given.pop("source"))
+    event = MessageEvent(source=source, message_type=MessageType(given.pop("type", "text")), **given)
+    runner = object.__new__(gateway.run.GatewayRunner)
+    runner.config = SimpleNamespace(group_sessions_per_user=True, thread_sessions_per_user=False,
+                                    multiplex_profiles=False, stt_enabled=True)
+    runner.adapters = {}
+    runner._consume_pending_native_image_paths = lambda key: []
+
+    async def look(**kwargs):  # ferrmes has no tool for images
+        return '{"success": false}'
+
+    async def with_images(source, key, text, images):
+        return await runner._enrich_message_with_vision(text, images)
+
+    async def listen(path, *tools):  # and none for speech
+        return None, runner._untranscribed_audio_note(path)
+
+    async def as_they_are(source, key, sounds, videos):
+        return sounds, videos
+
+    import tools.vision_tools
+    tools.vision_tools.vision_analyze_tool = look
+    runner._enrich_inbound_images = with_images
+    runner._transcribe_one_clip = listen
+    runner._route_inbound_native_media = as_they_are
+    return asyncio.run(runner._prepare_inbound_message_text(event=event, source=source, history=[],
+                                                            session_key="agent:main:telegram:dm:1"))
+
+
 def stores(home, case):
     start(home, case)
     clock = [1_767_225_600.0]

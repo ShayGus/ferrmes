@@ -86,7 +86,7 @@ pub(super) enum Said {
 }
 
 impl Said {
-    fn of_text(text: &str) -> Option<Self> {
+    pub(super) fn of_text(text: &str) -> Option<Self> {
         let text = text.trim().to_lowercase();
         let is_in = |words: &[&str]| words.contains(&&*text);
         match () {

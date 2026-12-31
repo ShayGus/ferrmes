@@ -39,10 +39,10 @@ pub(super) struct Asker {
 
 /// What the chat shows of the question.
 #[derive(Clone)]
-struct Shown {
-    command: String,
-    reason: String,
-    timeout: u64,
+pub(super) struct Shown {
+    pub(super) command: String,
+    pub(super) reason: String,
+    pub(super) timeout: u64,
 }
 
 impl Asker {
@@ -177,7 +177,7 @@ fn answers(request: &GatewayApprovalRequest) -> Vec<ApprovalAnswer> {
 }
 
 /// The question without buttons. The command is whole, because nobody must allow a part that they did not read.
-fn question(request: &GatewayApprovalRequest, shown: &Shown) -> String {
+pub(super) fn question(request: &GatewayApprovalRequest, shown: &Shown) -> String {
     let heading = if request.smart_denied {
         SMART_DENY.to_owned()
     } else {

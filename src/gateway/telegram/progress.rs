@@ -14,6 +14,7 @@ use std::{
 
 use chrono::Local;
 use ferrmes_channels::{Channel as _, Recipient, SendError, SendResult, TelegramChannel, TextUnit};
+use ferrmes_redact::python::lines;
 use ferrmes_tools::json_fmt::python_json;
 use serde_json::Value;
 use tokio::{
@@ -92,7 +93,7 @@ fn face(tool: &str) -> (&'static str, Option<&'static str>) {
 }
 
 /// How the lines look.
-struct Style {
+pub(super) struct Style {
     mode: ToolMode,
     /// The longest main argument. 0: the usual one, or no limit if all is shown.
     preview: usize,
@@ -108,16 +109,13 @@ impl Bubble {
         logs: &Path,
         way: Way,
     ) -> Option<Self> {
-        let style = Style {
-            mode: display.tool_mode(mode_of_environment),
-            preview: display.preview_length(),
-            has_words: display.is_on(Switch::HasFriendlyLabels),
-        };
+        let style = Style::of(display, mode_of_environment);
         let (events, received) = mpsc::unbounded_channel();
         let task = match style.mode {
             ToolMode::Off => return None,
             ToolMode::Log => {
-                tokio::spawn(write_log(received, logs.join("tool_calls.log"), way.hide))
+                let file = logs.join("tool_calls.log");
+                tokio::spawn(write_log(received, file, style.preview, way.hide))
             }
             ToolMode::New | ToolMode::All | ToolMode::Verbose => {
                 let list = List {
@@ -350,8 +348,22 @@ fn is_flood(problem: &SendError) -> bool {
 }
 
 impl Style {
+    pub(super) fn of(display: &Display, mode_of_environment: Option<&str>) -> Self {
+        Self {
+            mode: display.tool_mode(mode_of_environment),
+            preview: display.preview_length(),
+            has_words: display.is_on(Switch::HasFriendlyLabels),
+        }
+    }
+
     /// The line for one call (`_progress_build_message`).
-    fn line(&self, tool: &str, preview: &str, args: &Value, was_command: &mut bool) -> String {
+    pub(super) fn line(
+        &self,
+        tool: &str,
+        preview: &str,
+        args: &Value,
+        was_command: &mut bool,
+    ) -> String {
         let (emoji, words) = face(tool);
         let is_whole = self.mode == ToolMode::Verbose;
         let command = args["command"]
@@ -400,17 +412,21 @@ impl Style {
     }
 
     fn first_line(&self, command: &str) -> String {
-        let first = command.lines().next().unwrap_or_default();
-        let short = cut(first, self.most());
-        if short == first && command.lines().count() > 1 {
-            return format!("{first} ...");
+        let mut lines = lines(command);
+        let line = lines.next().unwrap_or(command);
+        if line.chars().count() > self.most() {
+            return shortened(line, self.most());
         }
-        short
+        let more = if lines.next().is_some() { " ..." } else { "" };
+        format!("{line}{more}")
     }
 
     /// `verbose_tool_args_text`.
     fn whole(&self, args: &serde_json::Map<String, Value>) -> String {
-        let text = cut(&python_json(&Value::Object(args.clone())), self.preview);
+        let mut text = python_json(&Value::Object(args.clone()));
+        if self.preview > 0 && text.chars().count() > self.preview {
+            text = shortened(&text, self.preview);
+        }
         if text.contains("```") {
             return text;
         }
@@ -436,8 +452,22 @@ fn cut(text: &str, most: usize) -> String {
     if most == 0 || text.chars().count() <= most {
         return text.to_owned();
     }
-    let kept = text.chars().take(most.saturating_sub(3));
-    kept.collect::<String>() + "..."
+    match most.checked_sub(3) {
+        Some(kept) => first(text, kept) + "...",
+        None => ".".repeat(most),
+    }
+}
+
+/// `text[:most - 3] + "..."` of a text that is longer than `most`. Below 0, Python counts from the end.
+fn shortened(text: &str, most: usize) -> String {
+    let kept = most
+        .checked_sub(3)
+        .unwrap_or_else(|| (text.chars().count() + most).saturating_sub(3));
+    first(text, kept) + "..."
+}
+
+fn first(text: &str, count: usize) -> String {
+    text.chars().take(count).collect()
 }
 
 /// A count behind the end of a block would keep the block open, so there it gets a line of its own.
@@ -481,7 +511,7 @@ fn groups(lines: &[String]) -> Vec<Vec<String>> {
     groups
 }
 
-async fn write_log(mut events: UnboundedReceiver<Event>, file: PathBuf, hide: Hide) {
+async fn write_log(mut events: UnboundedReceiver<Event>, file: PathBuf, most: usize, hide: Hide) {
     while let Some(event) = events.recv().await {
         let Event::Tool { name, preview, .. } = event else {
             continue;
@@ -490,7 +520,7 @@ async fn write_log(mut events: UnboundedReceiver<Event>, file: PathBuf, hide: Hi
         let what = if preview.is_empty() {
             format!("{name}:")
         } else {
-            format!("{name}: \"{preview}\"")
+            format!("{name}: \"{}\"", cut(&preview, most))
         };
         let line = hide(&format!("{when}  {what}"));
         let file = file.clone();

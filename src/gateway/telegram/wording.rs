@@ -5,7 +5,7 @@
 use std::{path::Path, sync::LazyLock, time::Duration};
 
 use fancy_regex::Regex;
-use ferrmes_redact::{KnownSecrets, Redactor};
+use ferrmes_redact::{KnownSecrets, Redactor, python};
 use tracing::{info, warn};
 
 use super::display::{Display, Thoughts};
@@ -123,7 +123,11 @@ static RAW_FAILURE: LazyLock<Regex> = LazyLock::new(|| {
     let starts: Vec<&str> = starts
         .chain([r"all\s+connection\s+attempts\s+failed"])
         .collect();
-    pattern(&format!(r"^\s*(\W*\s*)?({})", starts.join("|")))
+    // In Python the sign that makes "⚠️" an emoji is no part of a word, but the `\w` of this crate has it.
+    pattern(&format!(
+        r"^\s*([^\p{{L}}\p{{N}}_]*\s*)?({})",
+        starts.join("|")
+    ))
 });
 
 /// The lines about a turn that stay in the log (`_TELEGRAM_NOISY_STATUS_RE`). This port has no compaction, so the
@@ -304,7 +308,7 @@ pub(super) fn reply(
 }
 
 /// `_normalize_empty_agent_response`.
-fn explain_nothing(end: &EndOfTurn, text: String) -> String {
+pub(super) fn explain_nothing(end: &EndOfTurn, text: String) -> String {
     if !(text.is_empty() || end.is_exhausted && is_raw_failure(&text)) {
         return text;
     }
@@ -359,10 +363,10 @@ fn stopped(reason: &str) -> String {
 }
 
 /// The last thoughts of the model, for a block above the answer.
-fn reasoning(thoughts: &str, display: &Display) -> String {
+pub(super) fn reasoning(thoughts: &str, display: &Display) -> String {
     const MOST_LINES: usize = 15;
     let thoughts = thoughts.trim();
-    let lines: Vec<&str> = thoughts.lines().collect();
+    let lines: Vec<&str> = python::lines(thoughts).collect();
     let shown = if lines.len() > MOST_LINES {
         let more = lines.len() - MOST_LINES;
         format!(
@@ -380,8 +384,7 @@ fn reasoning(thoughts: &str, display: &Display) -> String {
             return format!("💭 **Reasoning:**\n```\n{shown}\n```");
         }
     };
-    let quoted: Vec<String> = shown
-        .lines()
+    let quoted: Vec<String> = python::lines(&shown)
         .map(|line| {
             if line.is_empty() {
                 empty.to_owned()

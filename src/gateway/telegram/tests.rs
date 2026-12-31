@@ -12,10 +12,13 @@ use std::{
     time::Duration,
 };
 
+use ferrmes_approval::GatewayApprovalRequest;
 use ferrmes_channels::{
-    ChatKind, MessageEvent, MessageKind, Platform, RawMessage, RelaySource, SessionSource,
-    env_values,
+    Attachment, ChatKind, MessageEvent, MessageKind, Platform, RawMessage, RelaySource,
+    RepliedMessage, SessionSource, env_values,
 };
+use ferrmes_redact::{KnownSecrets, Redactor};
+use ferrmes_tools::{ToolContext, display::build_tool_preview};
 use ferrmes_types::{
     AssistantMessage, MessageDetails, MessageId, MessageLinks, StoredMessage, Timestamp,
     UserMessage,
@@ -25,19 +28,23 @@ use tempfile::TempDir;
 
 use super::{
     access::Access,
+    approvals::{Shown, question},
     bot_loops::{BotLoopGuard, BotLoopSettings, Chain, Count, TurnEnd},
     config::{HomeChannel, StartGate, TelegramProfile},
+    confirm::Said,
     display::{Display, Heartbeat, Switch, Thoughts},
     live::LiveProfile,
-    message::{reply_pointer, shown_name, without_times},
+    message::{for_model, reply_pointer, shown_name, without_times},
     origin::with_origin,
     pairing::{PairingStore, TEST_CLOCK},
+    progress::Style,
     session_context::SessionContext,
     strangers::Entry,
     turn::OVERHEARD,
     variables::Variables,
+    wording::{FooterFacts, Hider, explain_nothing, footer_of, reasoning},
 };
-use crate::gateway::{agent::Notes, capture_logs, llm::Role, saved::Past};
+use crate::gateway::{agent::Notes, capture_logs, llm::Role, saved::Past, session::EndOfTurn};
 
 mod brand {
     include!("../../../tests/common/mod.rs");
@@ -991,5 +998,198 @@ fn the_overheard_messages_stand_where_hermes_puts_them() {
             "history": history.collect::<Vec<_>>(),
             "message": notes.around(text).unwrap_or_else(|| text.to_owned()),
         })
+    });
+}
+
+fn text_of<'c>(case: &'c Value, name: &str) -> &'c str {
+    case[name].as_str().unwrap_or_default()
+}
+
+/// The keys that a person may have in their own settings are not in these texts.
+fn with_hider<T>(answer: impl FnOnce(&Hider<'_>) -> T) -> T {
+    answer(&Hider {
+        redactor: &Redactor::new(true),
+        known: &KnownSecrets::default(),
+        keeps_phone_numbers: false,
+    })
+}
+
+#[test]
+fn a_failure_of_the_model_server_reads_as_on_hermes() {
+    compare("failures", |case| {
+        with_hider(|hider| hider.clean(text_of(case, "text")).into())
+    });
+}
+
+#[test]
+fn the_same_lines_about_a_turn_stay_out_of_the_chat_as_on_hermes() {
+    compare("statuses", |case| {
+        with_hider(|hider| hider.status(text_of(case, "text")).into())
+    });
+}
+
+#[test]
+fn a_turn_without_an_answer_says_why_as_on_hermes() {
+    compare("nothings", |case| {
+        let end = &case["end"];
+        let is = |name: &str| end[name] == true;
+        let reasons = ["truncated"];
+        let end = EndOfTurn {
+            response: String::new(),
+            is_failed: is("failed"),
+            is_interrupted: is("interrupted"),
+            is_partial: is("partial"),
+            has_run: true,
+            is_exhausted: is("compression_exhausted"),
+            calls: end["api_calls"].as_u64().unwrap(),
+            error: end["error"].as_str().map(str::to_owned),
+            failure_reason: reasons
+                .into_iter()
+                .find(|reason| end["failure_reason"] == *reason),
+            notice: None,
+            thoughts: None,
+            model: None,
+            context_tokens: 0,
+            context_length: None,
+            can_retry: false,
+            resets_at: None,
+            unheard: None,
+        };
+        explain_nothing(&end, text_of(case, "response").to_owned()).into()
+    });
+}
+
+#[test]
+fn the_thoughts_of_the_model_look_as_on_hermes() {
+    compare("thoughts", |case| {
+        let settings = json!({"display": {"reasoning_style": case["style"]}});
+        reasoning(text_of(case, "text"), &Display::new(settings)).into()
+    });
+}
+
+#[test]
+fn the_line_below_an_answer_is_the_one_of_hermes() {
+    compare("footers", |case| {
+        let facts = &case["facts"];
+        let fields = case["fields"].as_array().unwrap().iter();
+        let fields: Vec<_> = fields
+            .map(|field| field.as_str().unwrap().to_owned())
+            .collect();
+        let facts = FooterFacts {
+            model: facts["model"].as_str(),
+            context_tokens: facts["context_tokens"].as_u64().unwrap(),
+            context_length: facts["context_length"].as_u64(),
+            folder: facts["cwd"].as_str().map(Path::new),
+            user_home: Some(Path::new("/home/ann")),
+            turn: Duration::from_secs_f64(facts["turn_seconds"].as_f64().unwrap()),
+        };
+        footer_of(&facts, &fields).into()
+    });
+}
+
+#[test]
+fn a_call_of_a_tool_looks_as_on_hermes() {
+    compare("tool_lines", |case| {
+        let display = json!({
+            "tool_progress": case["mode"].as_str().unwrap_or("all"),
+            "tool_preview_length": case["length"].as_u64().unwrap_or(40),
+            "friendly_tool_labels": case["friendly"] != false,
+        });
+        let style = Style::of(&Display::new(json!({"display": display})), None);
+        let context = ToolContext::new("/work".into(), "/home".into());
+        let mut was_command = false;
+        let calls = case["calls"].as_array().unwrap().iter();
+        calls
+            .map(|call| {
+                let (name, args) = (call[0].as_str().unwrap(), &call[1]);
+                let preview = build_tool_preview(name, args.as_object().unwrap(), 0, &context)
+                    .unwrap_or_default();
+                Value::from(style.line(name, &preview, args, &mut was_command))
+            })
+            .collect()
+    });
+}
+
+#[test]
+fn the_same_words_answer_a_question_as_on_hermes() {
+    compare("words", |case| {
+        let said = Said::of_text(text_of(case, "text"));
+        said.map(|said| match said {
+            Said::Once => "once",
+            Said::Always => "always",
+            Said::Cancel => "cancel",
+        })
+        .into()
+    });
+}
+
+#[test]
+fn a_question_without_buttons_reads_as_on_hermes() {
+    compare("approvals", |case| {
+        let command = text_of(case, "command").to_owned();
+        let reason = text_of(case, "reason").to_owned();
+        let request = GatewayApprovalRequest {
+            request_id: "1".to_owned(),
+            command: command.clone(),
+            pattern_key: String::new(),
+            pattern_keys: Vec::new(),
+            description: reason.clone(),
+            allow_permanent: case["allow_permanent"] != false,
+            allow_session: case["allow_session"] != false,
+            smart_denied: case["smart_denied"] == true,
+            timeout_s: case["timeout"].as_u64().unwrap_or(300),
+        };
+        let shown = Shown {
+            command,
+            reason,
+            timeout: request.timeout_s,
+        };
+        question(&request, &shown).into()
+    });
+}
+
+#[test]
+fn the_model_reads_the_same_text_for_a_message_as_on_hermes() {
+    let profile = profile_with(&json!({}), true, false);
+    compare("messages", |case| {
+        let given = &case["event"];
+        let kinds = [
+            MessageKind::Photo,
+            MessageKind::Voice,
+            MessageKind::Audio,
+            MessageKind::Video,
+            MessageKind::Document,
+        ];
+        let kind = kinds
+            .into_iter()
+            .find(|kind| given["type"] == kind.as_str());
+        let mut event = MessageEvent::new(
+            source(&given["source"]),
+            text_of(given, "text"),
+            kind.unwrap_or(MessageKind::Text),
+            RawMessage::None,
+        );
+        event.channel_context = given["channel_context"].as_str().map(str::to_owned);
+        let paths = given["media_urls"].as_array().into_iter().flatten();
+        event.attachments = paths
+            .zip(0..)
+            .map(|(path, place)| {
+                let media_type = given["media_types"][place].as_str().unwrap();
+                let mut file = Attachment::new(path.as_str().unwrap(), media_type);
+                file.original_name = given["media_filenames"][place].as_str().map(str::to_owned);
+                file
+            })
+            .collect();
+        let inlined = given["media_text_inlined"].as_array().into_iter().flatten();
+        event.media_text_inlined = inlined.map(Value::as_bool).collect();
+        event.reply_to = given["reply_to_message_id"]
+            .as_str()
+            .map(|id| RepliedMessage {
+                message_id: Some(id.to_owned()),
+                text: given["reply_to_text"].as_str().map(str::to_owned),
+                is_own: given["reply_to_is_own_message"] == true,
+                ..RepliedMessage::default()
+            });
+        for_model(&event, &profile).into()
     });
 }

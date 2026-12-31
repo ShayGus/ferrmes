@@ -672,6 +672,14 @@
     [
       "hermes pairing",
       "ferrmes pairing"
+    ],
+    [
+      "(`hermes logs`)",
+      "(`ferrmes logs`)"
+    ],
+    [
+      "Hermes could not reach the AI model service",
+      "ferrmes could not reach the AI model service"
     ]
   ]
 }
