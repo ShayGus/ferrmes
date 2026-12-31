@@ -1555,10 +1555,12 @@ async fn broken_config_and_broken_managed_file_log_warning_and_recover_good_copy
     .unwrap();
     std::fs::write(managed.join("config.yaml"), "model: [\n").unwrap();
 
-    let mut command = kit::command(&home);
+    let stderr_path = dir.path().join("stderr.log");
+    let mut command = kit::command_with_umask(&home, "022", true);
     command
         .arg("--idle-exit")
-        .env("HERMES_MANAGED_DIR", &managed);
+        .env("HERMES_MANAGED_DIR", &managed)
+        .stderr(std::fs::File::create(&stderr_path).unwrap());
     let process = command.spawn().unwrap();
     let mut gateway = Gateway::of(dir, home.clone(), process);
     assert!(gateway.opens_its_socket().await);
@@ -1567,6 +1569,7 @@ async fn broken_config_and_broken_managed_file_log_warning_and_recover_good_copy
     let _ = gateway.wait().await;
 
     let agent_log = std::fs::read_to_string(home.join("logs/agent.log")).unwrap();
+    let stderr_log = std::fs::read_to_string(&stderr_path).unwrap();
     assert!(
         agent_log.contains("IGNORING this managed file"),
         "expected broken managed config warning in agent.log, got:\n{agent_log}"
@@ -1574,6 +1577,20 @@ async fn broken_config_and_broken_managed_file_log_warning_and_recover_good_copy
     assert!(
         agent_log.contains("120s"),
         "expected good copy idle-exit (120s) in agent.log, got:\n{agent_log}"
+    );
+    assert!(
+        stderr_log
+            .lines()
+            .any(|line| line.starts_with("managed scope: failed to parse ")
+                && line.contains("IGNORING this managed file")),
+        "expected bare pre-log broken managed warning on stderr, got:\n{stderr_log}"
+    );
+    assert!(
+        stderr_log
+            .lines()
+            .any(|line| line.contains("WARNING hermes_cli.managed_scope:")
+                && line.contains("IGNORING this managed file")),
+        "expected formatted broken managed warning on stderr, got:\n{stderr_log}"
     );
 }
 
@@ -1691,7 +1708,7 @@ async fn config_ref_warnings_log_once_across_two_new_chats() {
     .unwrap();
 
     let stderr_path = dir.path().join("stderr.log");
-    let mut command = kit::command(&home);
+    let mut command = kit::command_with_umask(&home, "022", true);
     command.stderr(std::fs::File::create(&stderr_path).unwrap());
     let process = command.spawn().unwrap();
     let mut gateway = Gateway::of(dir, home.clone(), process);
@@ -1704,16 +1721,20 @@ async fn config_ref_warnings_log_once_across_two_new_chats() {
 
     let mut client = gateway.connect().await;
     let _first = client.new_chat().await;
-    let after_chat_1 = std::fs::read_to_string(home.join("logs/agent.log")).unwrap();
-    let env_after_1 = after_chat_1.matches(env_pat).count();
-    let vault_after_1 = after_chat_1.matches(vault_pat).count();
-    assert!(
-        env_after_1 >= 1,
-        "expected env-ref warning after chat 1:\n{after_chat_1}"
+    // Count formatted lines on stderr (written synchronously before the reply, only after
+    // reset_expanded_cache) so there is no race with the background agent.log writer thread.
+    let fmt_env = format!("WARNING hermes_cli.config: {env_pat}");
+    let fmt_vault = format!("WARNING hermes_cli.config: {vault_pat}");
+    let stderr_after_1 = std::fs::read_to_string(&stderr_path).unwrap();
+    let env_after_1 = stderr_after_1.matches(&fmt_env).count();
+    let vault_after_1 = stderr_after_1.matches(&fmt_vault).count();
+    assert_eq!(
+        env_after_1, 1,
+        "expected 1 formatted env-ref warning on stderr after chat 1:\n{stderr_after_1}"
     );
-    assert!(
-        vault_after_1 >= 1,
-        "expected vault-ref warning after chat 1:\n{after_chat_1}"
+    assert_eq!(
+        vault_after_1, 1,
+        "expected 1 formatted vault-ref warning on stderr after chat 1:\n{stderr_after_1}"
     );
 
     let _second = client.new_chat().await;
@@ -1724,14 +1745,14 @@ async fn config_ref_warnings_log_once_across_two_new_chats() {
     let stderr_log = std::fs::read_to_string(&stderr_path).unwrap();
     // Hermes v1.0.8 adds 0 new Config ref warnings on the second chat (cached load_user_config_effective).
     assert_eq!(
-        agent_log.matches(env_pat).count(),
+        stderr_log.matches(&fmt_env).count(),
         env_after_1,
-        "second chat must add 0 env-ref warnings:\n{agent_log}"
+        "second chat must add 0 env-ref warnings on stderr:\n{stderr_log}"
     );
     assert_eq!(
-        agent_log.matches(vault_pat).count(),
+        stderr_log.matches(&fmt_vault).count(),
         vault_after_1,
-        "second chat must add 0 vault-ref warnings:\n{agent_log}"
+        "second chat must add 0 vault-ref warnings on stderr:\n{stderr_log}"
     );
     assert!(
         stderr_log.lines().any(|line| line == env_pat),
@@ -1748,6 +1769,10 @@ async fn config_ref_warnings_log_once_across_two_new_chats() {
             .count(),
         1,
         "expected 1 bare pre-log discarded model key warning on stderr:\n{stderr_log}"
+    );
+    assert!(
+        !agent_log.contains(discarded_pat),
+        "discarded model key warning must not repeat in agent.log:\n{agent_log}"
     );
     assert!(
         !agent_log.contains("PLAIN_MISSING") && !stderr_log.contains("PLAIN_MISSING"),

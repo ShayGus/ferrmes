@@ -3,7 +3,11 @@
 //! Ported from `_env_expand_match`, `_expand_env_vars`, and `_env_ref_snapshot` in `hermes_cli/config.py`
 //! of Hermes Agent v1.0.8 (MIT, see `test-kit/HERMES-LICENSE`).
 
-use std::{collections::BTreeSet, sync::LazyLock};
+use std::{
+    collections::BTreeSet,
+    io::{self, Write as _},
+    sync::LazyLock,
+};
 
 use ferrmes_types::str_repr;
 use ferrmes_yaml::Yaml;
@@ -73,16 +77,18 @@ fn substitute(raw: &str, inner: &str, variable: &impl Fn(&str) -> Option<String>
     raw.to_owned()
 }
 
+/// Whether a `tracing` subscriber is currently installed (false before `Log::start`).
+pub(crate) fn has_log_subscriber() -> bool {
+    tracing::dispatcher::get_default(|dispatch| !dispatch.is::<tracing::subscriber::NoSubscriber>())
+}
+
 /// Logs a `hermes_cli.config` warning, falling back to a bare `stderr` line when no tracing
 /// subscriber is installed yet (matching Python's `logging.lastResort` before `setup_logging`).
 pub(crate) fn warn_config(message: &str) {
-    let has_subscriber = tracing::dispatcher::get_default(|dispatch| {
-        !dispatch.is::<tracing::subscriber::NoSubscriber>()
-    });
-    if has_subscriber {
+    if has_log_subscriber() {
         warn!(target: "hermes_cli.config", "{message}");
     } else {
-        eprintln!("{message}");
+        writeln!(io::stderr(), "{message}").ok();
     }
 }
 

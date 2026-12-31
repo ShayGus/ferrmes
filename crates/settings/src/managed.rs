@@ -7,7 +7,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     hash::{DefaultHasher, Hash, Hasher},
-    io,
+    io::{self, Write as _},
     path::{Path, PathBuf},
     sync::{LazyLock, Mutex, PoisonError},
 };
@@ -15,7 +15,7 @@ use std::{
 use ferrmes_yaml::{Yaml, safe_load};
 use serde_json::Value;
 
-use crate::expand::expand_texts;
+use crate::expand::{expand_texts, has_log_subscriber};
 
 /// Whether the configured backend uses local `config.yaml` files.
 #[must_use]
@@ -40,24 +40,26 @@ pub fn managed_dir() -> Option<PathBuf> {
     path.is_dir().then_some(path)
 }
 
+static REPORTED: LazyLock<Mutex<HashMap<PathBuf, u64>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 /// Reads the administrator `config.yaml` when the active config backend is `file`.
 #[must_use]
 pub fn read_managed_config() -> Option<Yaml> {
-    read_managed_config_inner(true)
-}
-
-/// Reads the administrator `config.yaml` before logging starts, without suppressing later warnings.
-#[must_use]
-pub fn read_managed_config_silent() -> Option<Yaml> {
-    read_managed_config_inner(false)
-}
-
-fn read_managed_config_inner(may_warn: bool) -> Option<Yaml> {
     let backend = std::env::var("HERMES_CONFIG_BACKEND").unwrap_or_default();
     if !file_backend(&backend) {
         return None;
     }
-    managed_config_with_log(managed_dir().as_deref(), may_warn)
+    managed_config(managed_dir().as_deref())
+}
+
+/// Clears the per-version broken-managed-file suppression so the next read can emit the warning
+/// again after `stderr` logging attaches.
+pub fn reset_managed_warning() {
+    REPORTED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clear();
 }
 
 /// The folder of the administrator, if their settings fix this value.
@@ -71,16 +73,10 @@ pub fn owner_of_setting(section: &str, key: Option<&str>) -> Option<PathBuf> {
     managed_dir()
 }
 
-/// Reads `<folder>/config.yaml` as the administrator overlay, logging once per distinct broken version.
+/// Reads `<folder>/config.yaml` as the administrator overlay, logging once per distinct broken version
+/// once logging is active (and writing a bare `stderr` line before logging starts, as in Hermes).
 #[must_use]
 pub fn managed_config(folder: Option<&Path>) -> Option<Yaml> {
-    managed_config_with_log(folder, true)
-}
-
-pub(crate) fn managed_config_with_log(folder: Option<&Path>, may_warn: bool) -> Option<Yaml> {
-    static REPORTED: LazyLock<Mutex<HashMap<PathBuf, u64>>> =
-        LazyLock::new(|| Mutex::new(HashMap::new()));
-
     let path = folder?.join("config.yaml");
     let metadata = fs::metadata(&path);
     let text = fs::read(&path);
@@ -93,7 +89,7 @@ pub(crate) fn managed_config_with_log(folder: Option<&Path>, may_warn: bool) -> 
     };
     match layer {
         Ok(layer) => {
-            if may_warn {
+            if has_log_subscriber() {
                 REPORTED
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -106,7 +102,12 @@ pub(crate) fn managed_config_with_log(folder: Option<&Path>, may_warn: bool) -> 
             }
         }
         Err(error) => {
-            if !may_warn {
+            let message = format!(
+                "managed scope: failed to parse {}: {error} — IGNORING this managed file. Admin policy from this file is NOT being applied. Fix and restart.",
+                path.display(),
+            );
+            if !has_log_subscriber() {
+                writeln!(io::stderr(), "{message}").ok();
                 return None;
             }
             // Startup and housekeeping share the warning, including for same-size edits within a filesystem tick.
@@ -127,13 +128,9 @@ pub(crate) fn managed_config_with_log(folder: Option<&Path>, may_warn: bool) -> 
             let previous = REPORTED
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .insert(path.clone(), version);
+                .insert(path, version);
             if previous != Some(version) {
-                tracing::warn!(
-                    target: "hermes_cli.managed_scope",
-                    "managed scope: failed to parse {}: {error} — IGNORING this managed file. Admin policy from this file is NOT being applied. Fix and restart.",
-                    path.display(),
-                );
+                tracing::warn!(target: "hermes_cli.managed_scope", "{message}");
             }
             None
         }

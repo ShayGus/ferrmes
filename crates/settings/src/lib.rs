@@ -26,7 +26,7 @@ pub use live::{
 pub use managed::{
     apply_managed_overlay, file_backend, managed_config, managed_dir, merged_section,
     normalize_root_model_keys, overlay_json, owner_of_setting, promote_bare_models,
-    read_managed_config, read_managed_config_silent,
+    read_managed_config, reset_managed_warning,
 };
 pub use profile::{read_optional_utf8, warn_unusable_yaml, yaml_layers};
 pub use python::{PythonError, os_error, os_error_text, utf8_error};

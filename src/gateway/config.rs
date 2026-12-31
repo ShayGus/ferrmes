@@ -364,7 +364,7 @@ impl Config {
         let text = String::from_utf8(text).map_err(|error| invalid(error.to_string()))?;
         let file = parse_yaml(&text).map_err(invalid)?;
         let env = read_env(home).await?;
-        let managed = load_managed_silent_async().await;
+        let managed = load_managed_async().await;
         let file = apply_overlay(&file, managed.as_ref(), &env);
         let database = DatabaseSettings::from_yaml(&file, |value| value);
         let config =
@@ -377,7 +377,7 @@ impl Config {
     pub(super) async fn from_fallback(home: &Path, fallback: Yaml) -> Result<Self, ConfigError> {
         let path = home.join("config.yaml");
         let env = read_env(home).await?;
-        let managed = load_managed_silent_async().await;
+        let managed = load_managed_async().await;
         let file = apply_overlay(&fallback, managed.as_ref(), &env);
         let database = DatabaseSettings::from_yaml(&file, |value| value).keep_wal_if_unset();
         let config =
@@ -758,8 +758,8 @@ pub(super) async fn read_env(home: &Path) -> Result<Environment, ConfigError> {
         })
 }
 
-async fn load_managed_silent_async() -> Option<Yaml> {
-    tokio::task::spawn_blocking(ferrmes_settings::read_managed_config_silent)
+async fn load_managed_async() -> Option<Yaml> {
+    tokio::task::spawn_blocking(ferrmes_settings::read_managed_config)
         .await
         .ok()
         .flatten()

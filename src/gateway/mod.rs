@@ -381,6 +381,17 @@ async fn read_startup_config(home: &Path) -> (Config, Option<ConfigError>) {
     read_config(home, fallback.as_deref()).await
 }
 
+/// Resets pre-stderr warning caches right after `open_gateway_log` so `hermes_cli.config` and
+/// broken administrator `config.yaml` warnings also reach `stderr` with timestamp and logger name.
+async fn refresh_warnings_for_stderr(home: &Path) -> Result<(), Problem> {
+    plugins::live_settings().reset_expanded_cache(home);
+    ferrmes_settings::reset_managed_warning();
+    let _managed = tokio::task::spawn_blocking(disk::read_managed_config)
+        .await
+        .map_err(Problem::WatchdogConfigTask)?;
+    Ok(())
+}
+
 async fn serve(
     sources: HomeSources,
     level_of_stderr: LevelFilter,
@@ -441,14 +452,9 @@ async fn serve(
             return Ok(decline(&declined));
         }
     };
-    // Read managed config once after Log::start so a broken administrator file logs its warning
-    // into agent.log (the pre-log startup read intentionally stays silent).
-    let _managed = tokio::task::spawn_blocking(disk::read_managed_config)
-        .await
-        .map_err(Problem::WatchdogConfigTask)?;
     config.configure_watchdog(home.path(), &env);
     open_gateway_log(&home, &ownership, &mut log)?;
-    plugins::live_settings().reset_expanded_cache(home.path());
+    refresh_warnings_for_stderr(home.path()).await?;
     if let Some(mistake) = mistake {
         warn_of_mistake(&home, &mistake);
     }
