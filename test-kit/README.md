@@ -212,7 +212,10 @@ cargo test --locked -p ferrmes-storage --test backup
 record() { test-kit/venv/bin/python -B "test-kit/$1" test-kit/hermes "$2" > "$2".tmp && mv "$2".tmp "$2"; }
 record telegram_access_oracle.py tests/gateway/hermes/telegram_access.json
 record pairing_cli_oracle.py tests/fixtures/pairing_cli.json
+record telegram_routes_oracle.py tests/gateway/hermes/telegram_routes.json
 ```
+
+`telegram_routes_oracle.py` records which saved chat the gateway of Hermes goes on in after a new start, and what it does to the routes, the rows of `sessions` and the log. The test in `src/gateway/telegram/chats/tests.rs` compares with the file.
 
 ### Random steps
 

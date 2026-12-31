@@ -144,6 +144,7 @@ impl Desk {
             return;
         };
         topics::prepare(gateway).await;
+        chats::restore(gateway).await;
         while let Some(Some(arrived)) = desk.is_closed.run_until_cancelled(waiting.recv()).await {
             match arrived {
                 Arrived::Message(channel, event) => {

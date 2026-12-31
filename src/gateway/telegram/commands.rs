@@ -223,9 +223,7 @@ impl Order<'_> {
         let id = if let Some((_, id)) = fresh {
             id
         } else {
-            let id = saved_id(&self.chat().await?.entry)?;
-            topics::follow_new_chat(self.gateway, self.place, source, &id).await;
-            id
+            chats::start(self.gateway, self.place, source).await?
         };
         let mut head = if matches!(self.area, Area::Topic(_)) {
             texts::NEW_HEADER.to_owned()
@@ -1014,7 +1012,7 @@ fn percent(used: u64, total: u64) -> u64 {
 }
 
 /// The model, its server and the size of its window, below the answer to `/new`.
-fn about_route(route: &Route) -> String {
+pub(super) fn about_route(route: &Route) -> String {
     let mut lines = vec![
         format!("◆ Model: `{}`", route.model),
         format!("◆ Provider: {}", route.provider),

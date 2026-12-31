@@ -152,7 +152,7 @@ fn text_map(value: &Value) -> BTreeMap<String, String> {
 }
 
 /// The lines of the log as `LEVEL text`, without the module.
-fn log_lines(logged: &str) -> Value {
+pub(super) fn log_lines(logged: &str) -> Value {
     let lines = logged.lines().filter_map(|line| {
         let line = line
             .split_once("  ")

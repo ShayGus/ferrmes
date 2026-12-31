@@ -1,0 +1,124 @@
+//! A conversation after the end of the program. The task asked: it goes on when only the program stopped, and starts new
+//! when the person ended or reset it, as in Hermes (`gateway/session.py`, `gateway/session_recovery.py` and
+//! `gateway/run_turn_prepare.py`).
+
+use super::*;
+
+const NO_QUESTION: &str = "approvals:\n  destructive_slash_confirm: false\n";
+
+/// Ends the program with `signal`, changes `state.db`, and starts the program again.
+async fn start_again_after(gateway: &mut Gateway, signal: Signal, change: &str) {
+    gateway.send_signal(signal);
+    gateway.wait().await;
+    let file = rusqlite::Connection::open(gateway.home().join("state.db")).unwrap();
+    file.execute_batch(change).unwrap();
+    drop(file);
+    gateway.process = command(gateway.home()).spawn().unwrap();
+    gateway.wait_for_the_start().await;
+}
+
+fn said(texts: &[(&str, &str)]) -> Vec<(String, String)> {
+    let owned = texts.iter();
+    owned
+        .map(|(role, text)| ((*role).to_owned(), (*text).to_owned()))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_chat_goes_on_after_a_restart_a_crash_and_an_end_by_accident() {
+    let answers = ["One", "Two", "Three", "Four", "Five"];
+    let model = Model::start([
+        Reply::Text(&["One"]),
+        Reply::Text(&["Two"]),
+        Reply::Text(&["Three"]),
+        Reply::Text(&["Four"]),
+        Reply::Text(&["Five"]),
+    ])
+    .await;
+    let api = BotApi::start().await;
+    let mut gateway = start(&model, &api, "").await;
+    let ended = "UPDATE sessions SET ended_at = started_at + 1, end_reason = 'agent_close'";
+    let ways = [
+        (Signal::TERM, ""),
+        (Signal::KILL, ""),
+        (Signal::KILL, ended),
+        (Signal::KILL, "DELETE FROM gateway_routing"),
+    ];
+    let mut chat = Vec::new();
+    for (place, answer) in answers.into_iter().enumerate() {
+        if let Some((signal, change)) = place.checked_sub(1).map(|place| ways[place]) {
+            start_again_after(&mut gateway, signal, change).await;
+        }
+        let question = format!("Question {place}");
+        api.write(OWNER, &question);
+        api.says(answer).await;
+        chat.push(("user".to_owned(), question));
+        assert_eq!(model.last_chat(), chat, "before the answer {answer}");
+        chat.push(("assistant".to_owned(), answer.to_owned()));
+    }
+}
+
+/// Without a route, `/new` must not find the old chat: that one ended only by accident.
+#[tokio::test]
+async fn a_chat_that_the_person_left_stays_closed_after_a_crash() {
+    let model = Model::start([
+        Reply::Text(&["One"]),
+        Reply::Text(&["Two"]),
+        Reply::Text(&["Three"]),
+    ])
+    .await;
+    let api = BotApi::start().await;
+    let mut gateway = start(&model, &api, NO_QUESTION).await;
+    api.write(OWNER, "First");
+    api.says("One").await;
+    api.write(OWNER, "/new");
+    api.says("Session reset! Starting fresh.").await;
+    let gone = "DELETE FROM gateway_routing;
+        DELETE FROM sessions WHERE id NOT IN (SELECT session_id FROM messages);";
+    start_again_after(&mut gateway, Signal::KILL, gone).await;
+    api.write(OWNER, "Second");
+    api.says("Two").await;
+    assert_eq!(model.last_chat(), said(&[("user", "Second")]));
+    start_again_after(&mut gateway, Signal::KILL, "DELETE FROM gateway_routing").await;
+    api.write(OWNER, "/new");
+    api.says("New session started!").await;
+    api.write(OWNER, "Third");
+    api.says("Three").await;
+    assert_eq!(model.last_chat(), said(&[("user", "Third")]));
+}
+
+/// Hermes marks a chat that the person stopped. Its next message starts new, and the model and the person read why.
+#[tokio::test]
+async fn a_suspended_chat_starts_new_and_says_so_once() {
+    let model = Model::start([
+        Reply::Text(&["One"]),
+        Reply::Text(&["Two"]),
+        Reply::Text(&["Three"]),
+    ])
+    .await;
+    let api = BotApi::start().await;
+    let mut gateway = start(&model, &api, "").await;
+    api.write(OWNER, "First");
+    api.says("One").await;
+    let suspended =
+        "UPDATE gateway_routing SET entry_json = json_set(entry_json, '$.suspended', json('true'))";
+    start_again_after(&mut gateway, Signal::KILL, suspended).await;
+    api.write(OWNER, "Second");
+    let notice = api.says("Session reset after being stopped.").await;
+    let text = notice["text"].as_str().unwrap();
+    assert!(text.contains("Model: ") && text.contains("small"), "{text}");
+    api.says("Two").await;
+    let note = "[System note: The user's previous session was stopped and suspended. This is a fresh conversation with no prior context.]\n\nSecond";
+    assert_eq!(model.last_chat(), said(&[("user", note)]));
+    api.write(OWNER, "Third");
+    api.says("Three").await;
+    assert_eq!(
+        model.last_chat(),
+        said(&[("user", note), ("assistant", "Two"), ("user", "Third")])
+    );
+    let notices = api.texts();
+    let notices = notices
+        .iter()
+        .filter(|text| text.contains("after being stopped"));
+    assert_eq!(notices.count(), 1);
+}

@@ -1,4 +1,4 @@
-//! Which saved chat a conversation of Telegram goes on in, and how it starts new.
+//! Which saved chat a conversation of Telegram goes on in, also after ferrmes stopped, and how it starts new.
 //!
 //! The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
 
@@ -7,7 +7,7 @@ use std::sync::Arc;
 use chrono::Local;
 use ferrmes_approval::{OsFamily, python_path::expanduser};
 use ferrmes_channels::SessionSource;
-use ferrmes_storage::{ChannelOpen, OpenedChannel, Store};
+use ferrmes_storage::{ChannelOpen, OpenedChannel, Store, StoreError};
 use ferrmes_types::{JsonObject, SessionId as SavedId, Source, Timestamp};
 use serde_json::{Map, Value, json};
 use tracing::{info, warn};
@@ -301,6 +301,47 @@ pub(super) async fn reset(
     Ok(Some((old, made.id)))
 }
 
+/// Makes the first chat of a conversation that has no route. An older chat of the same place does not come back.
+pub(super) async fn start(
+    gateway: &Gateway,
+    place: &Place,
+    source: &SessionSource,
+) -> Result<SavedId, ChatError> {
+    let wanted = new_open(place, source, None)?;
+    let made = gateway
+        .storage
+        .write(move |store| store.start_channel_session(&wanted))
+        .await?;
+    topics::follow_new_chat(gateway, place, source, &made.id).await;
+    Ok(made.id)
+}
+
+/// Repairs the saved routes, once before the first message: a crash can leave them on a chat that ended.
+pub(super) async fn restore(gateway: &Gateway) {
+    let scope = scope_in(gateway.home.path());
+    let now = Timestamp::now().as_secs_f64();
+    let restored = gateway
+        .storage
+        .write(move |store| restore_in(store, &scope, now));
+    if let Err(problem) = restored.await {
+        warn!(
+            target: "gateway.session",
+            "gateway.session: stale-entry pruning skipped due to DB error: {}",
+            problem.log_message()
+        );
+    }
+}
+
+fn restore_in(store: &mut Store, scope: &str, now: f64) -> Result<(), StoreError> {
+    store.restore_channel_routes(scope, PLATFORM, now, |route, origin| {
+        let place = Place {
+            route: route.to_owned(),
+            scope: scope.to_owned(),
+        };
+        open_from(&place, origin.clone(), false).ok()
+    })
+}
+
 /// After a turn that was too large for the model server, the next message starts a new chat.
 pub(super) async fn reset_exhausted(
     gateway: &Arc<Gateway>,
@@ -364,17 +405,28 @@ fn new_open(
     source: &SessionSource,
     is_fresh: Option<bool>,
 ) -> Result<ChannelOpen, ChatError> {
+    open_from(place, origin_of(source), is_fresh.unwrap_or(false))
+}
+
+/// `origin` is the sender in the form of `SessionSource.to_dict`.
+fn open_from(
+    place: &Place,
+    origin: Map<String, Value>,
+    is_fresh: bool,
+) -> Result<ChannelOpen, ChatError> {
     let id = new_id()?;
-    let origin = origin_of(source);
+    let text = |name: &str| origin.get(name).and_then(Value::as_str).map(str::to_owned);
+    let [chat_name, chat_type, chat_id, thread_id, user_id] =
+        ["chat_name", "chat_type", "chat_id", "thread_id", "user_id"].map(text);
     let when = local_time();
     let entry = json!({
         "session_key": place.route,
         "session_id": id.to_string(),
         "created_at": when,
         "updated_at": when,
-        "display_name": source.chat_name,
+        "display_name": chat_name,
         "platform": PLATFORM,
-        "chat_type": source.chat_kind.as_str(),
+        "chat_type": chat_type,
         "metadata": {},
         "input_tokens": 0,
         "output_tokens": 0,
@@ -393,7 +445,7 @@ fn new_open(
         "last_resume_marked_at": null,
         "active_turn_token": null,
         "active_turn_started_at": null,
-        "is_fresh_reset": is_fresh.unwrap_or(false),
+        "is_fresh_reset": is_fresh,
         "was_auto_reset": false,
         "auto_reset_reason": null,
         "reset_had_activity": false,
@@ -405,11 +457,11 @@ fn new_open(
         platform: Source::new(PLATFORM).map_err(|_| ChatError::Gone)?,
         route_key: place.route.clone(),
         scope: place.scope.clone(),
-        chat_type: Some(source.chat_kind.as_str().to_owned()),
-        chat_id: Some(source.chat_id.clone()),
-        thread_id: source.thread_id.clone(),
-        user_id: source.user_id.clone(),
-        display_name: source.chat_name.clone(),
+        chat_type,
+        chat_id,
+        thread_id,
+        user_id,
+        display_name: chat_name,
         origin_json: Some(Value::Object(origin).to_string()),
         profile_name: None,
         transport_profile: None,
@@ -486,3 +538,6 @@ pub(super) fn chat_app(
         separates_overheard: false,
     }
 }
+
+#[cfg(test)]
+mod tests;

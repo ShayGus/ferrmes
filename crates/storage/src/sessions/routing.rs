@@ -5,17 +5,21 @@
 //! `persistence/sqlite/gateway/routing.py` and `persistence/sqlite/gateway/_routes.py`.
 
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
 };
 
-use ferrmes_types::{SessionId, Source};
+use ferrmes_types::{Json, JsonObject, SessionId, Source};
 use rusqlite::{OptionalExtension, Transaction, named_params};
 
-use super::{CREATE, RETIRED_PREFIX, local::WAIT, permissions::yolo_state};
+use super::{
+    CREATE, RETIRED_PREFIX, local::WAIT, permissions::yolo_state, route_recovery::end_on_purpose,
+};
 use crate::{
     Reader, Store, StoreError,
     files::{folder_of, resolved},
+    hermes_format::json,
 };
 
 /// How long a sweep fence keeps a route out. `RETRY_HORIZON_S` in Hermes.
@@ -46,11 +50,7 @@ pub(super) const DELEGATE_CHILD_SQL: &str = "(
           AND json_extract((CASE WHEN json_valid(s.model_config) THEN s.model_config ELSE json_object() END), '$._reset_from') IS NULL
           AND json_extract((CASE WHEN json_valid(s.model_config) THEN s.model_config ELSE json_object() END), '$._chat_adopted') IS NULL)";
 
-/// An accidental end, such as the end of the program, also counts as open here.
-const END_FOR_SWITCH: &str = "UPDATE sessions SET ended_at = ?, end_reason = 'session_switch'
-     WHERE id = ? AND (ended_at IS NULL OR end_reason IN
-         ('agent_close', 'ws_orphan_reap', 'superseded_by_resume', 'startup_orphan_reap'))";
-/// Gives a part of a chat to the conversation of a route.
+/// Gives a chat, or a part of one, to the conversation of a route.
 const TAKE_OVER: &str = "UPDATE sessions
      SET session_key = :route, source = :source, user_id = :user, chat_id = :chat, chat_type = :chat_type,
          thread_id = :thread, display_name = COALESCE(:name, display_name),
@@ -144,27 +144,17 @@ impl Store {
         })
     }
 
-    /// Opens the live chat of a route, or makes the chat and its route in one write.
-    ///
-    /// A live chat keeps its platform, chat type, chat id, thread id, user id, route key and `/yolo`.
-    /// A route that exists only in `sessions/sessions.json` is read from that file and is not written back
-    /// there. A missing or deleted chat is not brought back under its old id.
+    /// Makes a new chat for a route that has none. An older chat of the same conversation stays as it is.
     ///
     /// # Errors
     ///
-    /// If the route or its text is empty, if the chat was deleted, or if the file does not work.
-    pub fn open_channel_session(
+    /// If the route or its text is empty, if the chat is there or was deleted, or if the file does not work.
+    pub fn start_channel_session(
         &mut self,
         open: &ChannelOpen,
     ) -> Result<OpenedChannel, StoreError> {
-        if open.route_key.is_empty() || open.entry_json.is_empty() {
-            return Err(StoreError::NotWritable(
-                "a channel session needs a route key and a route text".to_owned(),
-            ));
-        }
-        let home = self.home_dir();
         let profile = self.profile_for_new_chat(open.profile_name.as_deref());
-        self.write(|tx| open_channel(tx, open, &home, profile.as_deref()))
+        self.write(|tx| create_channel(tx, open, profile.as_deref(), None))
     }
 
     /// Starts the chat of a route new. The chat `old` ends and keeps its messages, and `open.id` is its child.
@@ -179,16 +169,7 @@ impl Store {
     ) -> Result<OpenedChannel, StoreError> {
         let profile = self.profile_for_new_chat(open.profile_name.as_deref());
         self.write(|tx| {
-            let ended = tx
-                .prepare_cached(
-                    "UPDATE sessions SET ended_at = ?, end_reason = 'session_reset'
-                     WHERE id = ? AND ended_at IS NULL",
-                )?
-                .execute((open.updated_at, old.as_str()))?;
-            if ended > 0 {
-                tx.prepare_cached(super::local::COUNT_RESET)?
-                    .execute([old.as_str()])?;
-            }
+            end_on_purpose(tx, old.as_str(), "session_reset", open.updated_at)?;
             create_channel(tx, open, profile.as_deref(), Some(old))
         })
     }
@@ -212,36 +193,19 @@ impl Store {
             if !upsert_route(tx, &to.route_key, &to.scope, &to.entry_json, to.updated_at)? {
                 return Err(StoreError::Retired(to.id.clone()));
             }
-            let ended = tx
-                .prepare_cached(END_FOR_SWITCH)?
-                .execute((to.updated_at, old.as_str()))?;
-            if ended > 0 {
-                tx.prepare_cached(super::local::COUNT_RESET)?
-                    .execute([old.as_str()])?;
-            }
+            end_on_purpose(tx, old.as_str(), "session_switch", to.updated_at)?;
             let id = to.id.as_str();
             super::local::open_again(tx, id)?;
             let mut parts = super::leases::earlier_parts(tx, id)?;
             parts.push(id.to_owned());
             for part in &parts {
-                tx.prepare_cached(TAKE_OVER)?.execute(named_params! {
-                    ":id": part,
-                    ":route": to.route_key,
-                    ":source": to.platform.as_str(),
-                    ":user": to.user_id,
-                    ":chat": to.chat_id,
-                    ":chat_type": to.chat_type,
-                    ":thread": to.thread_id,
-                    ":name": to.display_name,
-                    ":origin": to.origin_json,
-                    ":transport": to.transport_profile,
-                })?;
+                claim(tx, part, to)?;
             }
             opened_from_row(tx, id, &to.entry_json, &to.scope, &to.route_key, false).map(Some)
         })
     }
 
-    fn home_dir(&self) -> PathBuf {
+    pub(super) fn home_dir(&self) -> PathBuf {
         self.options
             .home
             .clone()
@@ -281,12 +245,12 @@ impl Reader {
 
 /// Where a route text was read. A file route is copied into `state.db` when its chat is still live.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum RouteSource {
+pub(super) enum RouteSource {
     Database,
     Legacy,
 }
 
-fn routing_entry(
+pub(super) fn routing_entry(
     conn: &rusqlite::Connection,
     route: &str,
     scope: &str,
@@ -296,52 +260,80 @@ fn routing_entry(
     if let Some(entry) = route_row(conn, route, scope)? {
         return Ok(Some((entry, RouteSource::Database)));
     }
-    if scope != sessions_scope(home) {
+    if route.is_empty() || scope != sessions_scope(home) {
         return Ok(None);
     }
-    Ok(legacy_entry(conn, route, scope, &sessions_file(home), now)?
-        .map(|entry| (entry, RouteSource::Legacy)))
+    let Some(entry) = legacy_routes(home).remove(route) else {
+        return Ok(None);
+    };
+    let Some(entry) = legacy_entry(conn, route, scope, &entry, now)? else {
+        return Ok(None);
+    };
+    // The start of the gateway drops such a route, but the file still has it.
+    let has_ended = session_id_of(&entry.entry_json)
+        .map(|id| {
+            conn.prepare_cached("SELECT 1 FROM sessions WHERE id = ? AND end_reason IS NOT NULL")?
+                .exists([id])
+        })
+        .transpose()?;
+    Ok((has_ended != Some(true)).then_some((entry, RouteSource::Legacy)))
 }
 
-fn open_channel(
-    tx: &Transaction<'_>,
-    open: &ChannelOpen,
+/// All routes of a scope, also those that only `sessions.json` has.
+pub(super) fn routes_of(
+    conn: &rusqlite::Connection,
+    scope: &str,
     home: &Path,
-    profile: Option<&str>,
-) -> Result<OpenedChannel, StoreError> {
-    let stored = routing_entry(tx, &open.route_key, &open.scope, home, open.updated_at)?;
-    if let Some((entry, source)) = stored.as_ref()
-        && let Some(id) = session_id_of(&entry.entry_json)
-        && live_session(tx, &id)?
-    {
-        if *source == RouteSource::Legacy {
-            let wrote = upsert_route(
-                tx,
-                &open.route_key,
-                &open.scope,
-                &entry.entry_json,
-                open.updated_at,
-            )?;
-            if !wrote {
-                return Err(StoreError::NotWritable(
-                    "the route was not saved".to_owned(),
-                ));
+    now: f64,
+) -> Result<Vec<(RoutingEntry, RouteSource)>, StoreError> {
+    let mut statement = conn.prepare_cached(
+        "SELECT session_key, entry_json, updated_at FROM gateway_routing WHERE scope = ?",
+    )?;
+    let rows = statement.query_map([scope], |row| {
+        let entry = RoutingEntry {
+            scope: scope.to_owned(),
+            session_key: row.get(0)?,
+            entry_json: row.get(1)?,
+            updated_at: row.get(2)?,
+        };
+        Ok((entry, RouteSource::Database))
+    })?;
+    let mut routes = rows.collect::<Result<Vec<_>, _>>()?;
+    if scope == sessions_scope(home) {
+        let known: HashSet<String> = routes
+            .iter()
+            .map(|(entry, _)| entry.session_key.clone())
+            .collect();
+        for (route, entry) in legacy_routes(home) {
+            if !known.contains(&route)
+                && let Some(entry) = legacy_entry(conn, &route, scope, &entry, now)?
+            {
+                routes.push((entry, RouteSource::Legacy));
             }
         }
-        return opened_from_row(
-            tx,
-            &id,
-            &entry.entry_json,
-            &open.scope,
-            &open.route_key,
-            false,
-        );
     }
-    // A missing or ended row stays gone. The caller starts the next chat under its own id.
-    create_channel(tx, open, profile, None)
+    Ok(routes)
 }
 
-fn create_channel(
+/// Writes the person and the place of a route on a chat.
+pub(super) fn claim(tx: &Transaction<'_>, id: &str, open: &ChannelOpen) -> Result<(), StoreError> {
+    tx.prepare_cached(TAKE_OVER)?.execute(named_params! {
+        ":id": id,
+        ":route": open.route_key,
+        ":source": open.platform.as_str(),
+        ":user": open.user_id,
+        ":chat": open.chat_id,
+        ":chat_type": open.chat_type,
+        ":thread": open.thread_id,
+        ":name": open.display_name,
+        ":origin": open.origin_json,
+        ":transport": open.transport_profile,
+    })?;
+    Ok(())
+}
+
+/// Makes a chat and its route. `parent` is the chat that it replaces. A parent that is gone leaves no mark.
+pub(super) fn create_channel(
     tx: &Transaction<'_>,
     open: &ChannelOpen,
     profile: Option<&str>,
@@ -363,6 +355,14 @@ fn create_channel(
     }
     // A route fence does not cover this store's own deleted id. `check_not_retired` does.
     super::check_not_retired(tx, &id)?;
+    let parent = match parent {
+        Some(parent) if session_exists(tx, parent.as_str())? => Some(parent.as_str()),
+        _ => None,
+    };
+    let mut config = JsonObject::default();
+    if let Some(parent) = parent {
+        config.insert(super::RESET_FROM, Json::from(parent));
+    }
     tx.prepare_cached(CREATE)?.execute(named_params! {
         ":id": id.as_str(),
         ":source": open.platform.as_str(),
@@ -372,9 +372,9 @@ fn create_channel(
         ":chat_type": open.chat_type,
         ":thread_id": open.thread_id,
         ":model": None::<String>,
-        ":model_config": None::<String>,
+        ":model_config": json::object_if_any(&config).as_ref().map(Json::as_str),
         ":system_prompt_hash": None::<String>,
-        ":parent": parent.map(SessionId::as_str),
+        ":parent": parent,
         ":cwd": None::<String>,
         ":profile_name": profile,
         ":transport_profile": open.transport_profile,
@@ -403,7 +403,7 @@ fn create_channel(
     )
 }
 
-fn opened_from_row(
+pub(super) fn opened_from_row(
     conn: &rusqlite::Connection,
     id: &str,
     entry_json: &str,
@@ -467,7 +467,7 @@ fn opened_from_row(
     })
 }
 
-fn upsert_route(
+pub(super) fn upsert_route(
     tx: &Transaction<'_>,
     route: &str,
     scope: &str,
@@ -540,15 +540,6 @@ fn route_row(
     Ok(row)
 }
 
-fn live_session(conn: &rusqlite::Connection, id: &str) -> Result<bool, StoreError> {
-    // A live chat is not ended, and it is not a subagent row the chat does not own.
-    let sql = format!(
-        "SELECT 1 FROM sessions s
-         WHERE s.id = ?1 AND s.ended_at IS NULL AND s.end_reason IS NULL AND NOT {DELEGATE_CHILD_SQL}"
-    );
-    Ok(conn.prepare_cached(&sql)?.exists([id])?)
-}
-
 pub(super) fn session_exists(conn: &rusqlite::Connection, id: &str) -> Result<bool, StoreError> {
     let exists = conn
         .prepare_cached("SELECT 1 FROM sessions WHERE id = ?")?
@@ -565,7 +556,7 @@ fn route_namespace(route: &str) -> &str {
     }
 }
 
-fn session_id_of(entry: &str) -> Option<String> {
+pub(super) fn session_id_of(entry: &str) -> Option<String> {
     json_text(entry, "session_id")
 }
 
@@ -604,28 +595,27 @@ fn path_unsafe(value: &str, strict: bool) -> bool {
     bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
 }
 
+/// The routes in the file of older versions. Hermes logs a file that it cannot read and goes on.
+fn legacy_routes(home: &Path) -> serde_json::Map<String, serde_json::Value> {
+    let text = fs::read_to_string(sessions_file(home)).unwrap_or_default();
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    match serde_json::from_str(text) {
+        Ok(serde_json::Value::Object(routes)) => routes,
+        _ => serde_json::Map::new(),
+    }
+}
+
 fn legacy_entry(
     conn: &rusqlite::Connection,
     route: &str,
     scope: &str,
-    path: &Path,
+    entry: &serde_json::Value,
     now: f64,
 ) -> Result<Option<RoutingEntry>, StoreError> {
-    if route.is_empty() || route.starts_with('_') || path_unsafe(route, false) || !path.exists() {
+    if route.is_empty() || route.starts_with('_') || path_unsafe(route, false) || !entry.is_object()
+    {
         return Ok(None);
     }
-    // Hermes logs a file it cannot read and goes on. One route read must not fail for that.
-    let Ok(text) = fs::read_to_string(path) else {
-        return Ok(None);
-    };
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    // A damaged list is not a route. Hermes logs it and goes on, so a read still answers.
-    let Ok(list) = serde_json::from_str::<serde_json::Value>(text) else {
-        return Ok(None);
-    };
-    let Some(entry) = list.get(route).filter(|entry| entry.is_object()) else {
-        return Ok(None);
-    };
     let Some(session_id) = entry
         .get("session_id")
         .and_then(serde_json::Value::as_str)
@@ -1251,7 +1241,8 @@ mod tests {
         let opened = store
             .open_channel_session(&open_for("next-id", ROUTE, next))
             .unwrap();
-        assert_eq!(opened.id.as_str(), "next-id");
+        // The last chat of the conversation goes on, not the helper.
+        assert_eq!(opened.id.as_str(), "fresh-id");
         let conn = rusqlite::Connection::open(store.path()).unwrap();
         conn.execute(
             "INSERT INTO sessions (id, source, started_at, end_reason) VALUES ('reasoned', 'telegram', 1, 'idle')",
@@ -1498,7 +1489,8 @@ mod tests {
         );
     }
 
-    /// A subagent marker is not the chat, unless the chat owns that row. An ended row is not live.
+    /// A subagent marker is not the chat, unless the chat owns that row. For Hermes, a chat without a reason for its
+    /// end did not end.
     #[test]
     fn a_delegate_marker_is_not_the_chat_unless_the_chat_owns_it() {
         let (_folder, mut store) = home();
@@ -1519,7 +1511,7 @@ mod tests {
             ("delegated", "agent:main:telegram:dm:delegated", false),
             ("reset", "agent:main:telegram:dm:reset", true),
             ("adopted", "agent:main:telegram:dm:adopted", true),
-            ("ended", "agent:main:telegram:dm:ended", false),
+            ("ended", "agent:main:telegram:dm:ended", true),
         ] {
             seed_route(&store, SCOPE, route, &format!(r#"{{"session_id":"{id}"}}"#));
             let next = format!("next-{id}");

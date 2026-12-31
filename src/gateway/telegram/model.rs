@@ -281,6 +281,8 @@ impl Order<'_> {
             let model = model.clone();
             move |entry: &mut Map<String, Value>| {
                 entry.insert("model_override".to_owned(), model.unwrap_or_default());
+                // The person set the new chat up, so the next turn does not say that it is new.
+                entry.insert("was_auto_reset".to_owned(), false.into());
             }
         };
         let is_kept = chats::change_entry(self.gateway, self.place, change).await?;
