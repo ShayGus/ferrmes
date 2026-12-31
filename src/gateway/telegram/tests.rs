@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-use ferrmes_approval::GatewayApprovalRequest;
+use ferrmes_approval::{GatewayApprovalRequest, SlashAccessPolicy};
 use ferrmes_channels::{
     Attachment, ChatKind, MessageEvent, MessageKind, Platform, RawMessage, RelaySource,
     RepliedMessage, SessionSource, env_values,
@@ -29,7 +29,7 @@ use tempfile::TempDir;
 
 use super::{
     access::Access,
-    approvals::{Shown, question},
+    approvals::{Shown, question, short_question},
     bot_loops::{BotLoopGuard, BotLoopSettings, Chain, Count, TurnEnd},
     config::{HomeChannel, StartGate, TelegramProfile},
     confirm::Said,
@@ -39,6 +39,7 @@ use super::{
     origin::with_origin,
     pairing::{PairingStore, TEST_CLOCK},
     progress::Style,
+    registry,
     saving::save,
     session_context::SessionContext,
     strangers::Entry,
@@ -863,7 +864,8 @@ fn an_approval_ends_when_its_file_changes_or_closes() {
     let home = TempDir::new().unwrap();
     let store = store_in(home.path());
     let path = home.path().join("platforms/pairing/telegram-approved.json");
-    fs::write(&path, r#"{"user1": {}}"#).unwrap();
+    // Hermes reads it as `utf-8-sig`.
+    fs::write(&path, "\u{feff}{\"user1\": {}}").unwrap();
     assert!(store.is_approved("telegram", "user1"));
     let time = fs::metadata(&path).unwrap().modified().unwrap();
     let other = home.path().join("other");
@@ -1028,6 +1030,45 @@ fn a_command_changes_one_setting_as_on_hermes() {
     });
 }
 
+/// `/sethome` and `/model --global` of Hermes write no old key again: it goes with its value, and the others and their comments stay.
+#[test]
+fn a_command_takes_a_setting_away() {
+    for (before, path, after) in [
+        (
+            "model:\n  # mine\n  default: a\n  size: 7 # old\n  key: b\nend: 1\n",
+            &["model", "size"][..],
+            "model:\n  # mine\n  default: a\n  key: b\nend: 1\n",
+        ),
+        (
+            "model:\n  default: a\n  list:\n    - 1\n    - 2\n",
+            &["model", "list"],
+            "model:\n  default: a\n",
+        ),
+        (
+            "model: {size: 7, default: a} # all\n",
+            &["model", "size"],
+            // The comment stays in its column.
+            "model: { default: a}         # all\n",
+        ),
+        (
+            "model: {default: a, size: 7}\n",
+            &["model", "size"],
+            "model: {default: a}\n",
+        ),
+        (
+            "model:\n  default: a\n",
+            &["model", "size"],
+            "model:\n  default: a\n",
+        ),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("config.yaml");
+        fs::write(&file, before).unwrap();
+        save(home.path(), &[(path.to_vec(), Leaf::Absent)]).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), after);
+    }
+}
+
 fn text_of<'c>(case: &'c Value, name: &str) -> &'c str {
     case[name].as_str().unwrap_or_default()
 }
@@ -1064,6 +1105,11 @@ fn a_turn_without_an_answer_says_why_as_on_hermes() {
             "truncated",
             "session_persistence_failed:disk",
             "session_persistence_failed:locked",
+            "context_overflow",
+            "payload_too_large",
+            "rate_limit",
+            "format_error",
+            "unknown",
         ];
         let end = EndOfTurn {
             response: String::new(),
@@ -1155,29 +1201,72 @@ fn the_same_words_answer_a_question_as_on_hermes() {
     });
 }
 
+fn request_of(case: &Value, command: String) -> (GatewayApprovalRequest, Shown) {
+    let reason = text_of(case, "reason").to_owned();
+    let request = GatewayApprovalRequest {
+        request_id: "1".to_owned(),
+        command: command.clone(),
+        pattern_key: String::new(),
+        pattern_keys: Vec::new(),
+        description: reason.clone(),
+        allow_permanent: case["allow_permanent"] != false,
+        allow_session: case["allow_session"] != false,
+        smart_denied: case["smart_denied"] == true,
+        timeout_s: case["timeout"].as_u64().unwrap_or(300),
+    };
+    let shown = Shown {
+        command,
+        reason,
+        timeout: request.timeout_s,
+    };
+    (request, shown)
+}
+
 #[test]
 fn a_question_without_buttons_reads_as_on_hermes() {
     compare("approvals", |case| {
-        let command = text_of(case, "command").to_owned();
-        let reason = text_of(case, "reason").to_owned();
-        let request = GatewayApprovalRequest {
-            request_id: "1".to_owned(),
-            command: command.clone(),
-            pattern_key: String::new(),
-            pattern_keys: Vec::new(),
-            description: reason.clone(),
-            allow_permanent: case["allow_permanent"] != false,
-            allow_session: case["allow_session"] != false,
-            smart_denied: case["smart_denied"] == true,
-            timeout_s: case["timeout"].as_u64().unwrap_or(300),
-        };
-        let shown = Shown {
-            command,
-            reason,
-            timeout: request.timeout_s,
-        };
+        let (request, shown) = request_of(case, text_of(case, "command").to_owned());
         question(&request, &shown).into()
     });
+}
+
+/// Nobody can say yes to a command of which they see only the start.
+#[test]
+fn a_question_that_is_too_long_reads_as_on_hermes() {
+    compare("long_approvals", |case| {
+        let times = usize::try_from(case["times"].as_u64().unwrap()).unwrap();
+        let command = text_of(case, "start").to_owned() + &text_of(case, "command").repeat(times);
+        let (request, shown) = request_of(case, command);
+        let (text, is_deny_only) = short_question(&request, &shown);
+        json!([text, is_deny_only])
+    });
+}
+
+/// `_handle_message_with_agent` of Hermes gives a steer that came too late to the model as it is: it already names its
+/// sender and its place.
+#[test]
+fn a_text_that_a_turn_left_over_gets_no_second_name() {
+    let profile = profile_with(&json!({}), false, false);
+    let of = json!({"chat_type": "group", "chat_id": "-1", "user_id": "1", "user_name": "Ann", "shared_session": true});
+    let of = source(&of);
+    let text = "[Ann] Also the tests";
+    let event = |raw| MessageEvent::new(of.clone(), text, MessageKind::Text, raw);
+    assert_eq!(for_model(&event(RawMessage::None), &profile), text);
+    let of_telegram = event(RawMessage::Json(Value::Null));
+    assert_eq!(for_model(&of_telegram, &profile), format!("[Ann] {text}"));
+}
+
+/// `/help` and the menu name `/verbose` only where it works (`display.tool_progress_command`).
+#[test]
+fn a_command_that_is_off_stands_in_no_list() {
+    let policy = SlashAccessPolicy::default();
+    for has_verbose in [false, true] {
+        let help = registry::help("", "1", &policy, has_verbose);
+        let (menu, _) = registry::menu(&json!({}), 100, has_verbose);
+        assert_eq!(help.contains("`/verbose"), has_verbose, "{help}");
+        assert_eq!(menu.iter().any(|(name, _)| name == "verbose"), has_verbose);
+        assert!(menu.iter().any(|(name, _)| name == "status"));
+    }
 }
 
 #[test]

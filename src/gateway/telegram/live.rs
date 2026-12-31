@@ -19,6 +19,7 @@ use tracing::warn;
 
 use super::{
     bot_loops::BotLoopSettings,
+    commands::BusyMode,
     config::{HomeChannel, Load, ProfileError, TelegramProfile},
     variables::Variables,
 };
@@ -37,6 +38,7 @@ struct State {
     variables: Arc<Variables>,
     /// The files of the last mistake, so the log has each mistake once.
     failed: Option<[Option<Version>; 2]>,
+    busy_mode: Option<BusyMode>,
 }
 
 /// The settings that each message reads again, so a change needs no restart.
@@ -82,6 +84,8 @@ pub(crate) struct Moment {
     pub(crate) profile: Arc<TelegramProfile>,
     pub(crate) choices: Choices,
     variables: Arc<Variables>,
+    /// What `/busy` chose since the start. It wins over the variable and the file.
+    pub(super) busy_mode: Option<BusyMode>,
 }
 
 impl Moment {
@@ -118,6 +122,7 @@ impl LiveProfile {
             files,
             variables: Arc::new(variables),
             failed: None,
+            busy_mode: None,
         };
         Ok(Self {
             home: home.to_owned(),
@@ -189,6 +194,7 @@ impl LiveProfile {
                 profile: Arc::clone(&state.profile),
                 choices: Choices::of(&self.home),
                 variables: Arc::clone(&state.variables),
+                busy_mode: state.busy_mode,
             }
         })
     }
@@ -210,6 +216,10 @@ impl LiveProfile {
     /// The home channel that `/sethome` chose. The files have it too, and the running bot does not read them for it.
     pub(super) fn set_home_channel(&self, home: HomeChannel) {
         Arc::make_mut(&mut self.state().profile).home_channel = Some(home);
+    }
+
+    pub(super) fn set_busy_mode(&self, mode: BusyMode) {
+        self.state().busy_mode = Some(mode);
     }
 
     pub(crate) fn profile(&self) -> Arc<TelegramProfile> {

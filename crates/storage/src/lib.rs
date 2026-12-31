@@ -68,6 +68,7 @@ pub use recovery::{
 };
 pub use search::{MessageSearch, SearchContext, SearchHit, SearchOrder};
 pub use search_index::renewal::{FileSize, Renewal, RenewalStep, RenewalWatch, Unfinished};
+pub use sessions::agent::ChosenServer;
 pub use sessions::local::{LocalChat, NewReceipt, NextPart, TurnUsage, iso_local, iso_local_in};
 pub use sessions::orphans::{Donor, Orphan};
 pub use sessions::routing::{ChannelOpen, OpenedChannel, RoutingEntry};

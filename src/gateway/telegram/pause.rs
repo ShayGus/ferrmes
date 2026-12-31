@@ -91,11 +91,14 @@ fn engage(home: &Path, reason: &str) {
     let when = Utc::now().to_rfc3339_opts(SecondsFormat::Micros, false);
     let state = json!({"engaged_at": when, "reason": reason});
     let text = format!("{state:#}\n");
-    if let Err(problem) = fs::write(&path, text) {
+    let written = fs::create_dir_all(home).and_then(|()| fs::write(&path, text));
+    if written.is_err() {
         // An empty file pauses too.
-        if !path.exists() && fs::File::create(&path).is_err() {
-            warn!(target: "agent.estop", "Cannot write pause sentinel {} ({problem})", path.display());
-        }
+        fs::File::options()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .ok();
     }
 }
 
@@ -161,6 +164,15 @@ mod tests {
             "▶️ Resumed — new work is accepted again."
         );
         assert!(Paused::of(home).is_none());
+    }
+
+    /// `engage` of `agent/estop.py` makes the folder.
+    #[test]
+    fn a_pause_makes_a_home_that_is_not_there() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path().join("new");
+        command(&home, "deploy");
+        assert_eq!(Paused::of(&home).unwrap().0.as_deref(), Some("deploy"));
     }
 
     #[test]

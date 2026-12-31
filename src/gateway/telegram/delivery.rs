@@ -132,7 +132,7 @@ impl Delivery<'_> {
         let mut delivered = Delivered::default();
         let mut parts = self.take_apart(answer, is_notice);
         let captioned = (parts.text.is_empty() && !footer.is_empty())
-            .then(|| self.put_below_photo(&mut parts, footer))
+            .then(|| Self::put_below_photo(&mut parts, footer))
             .flatten();
         let text = match (
             parts.text.is_empty(),
@@ -279,7 +279,7 @@ impl Delivery<'_> {
     }
 
     /// Puts the line below the last photo, if it would be a message of its own (`footer_onto_photo_caption`).
-    fn put_below_photo(&self, parts: &mut Parts, footer: &str) -> Option<Captioned> {
+    fn put_below_photo(parts: &mut Parts, footer: &str) -> Option<Captioned> {
         if parts.as_document {
             return None;
         }
@@ -340,7 +340,7 @@ impl Delivery<'_> {
             match sent {
                 Ok(_) => self.remember(&file.path),
                 Err(problem) => {
-                    let is_told = raw(&problem.raw_response, "failure_notice_sent");
+                    let is_told = raw(problem.raw_response.as_deref(), "failure_notice_sent");
                     let ending = ending(&file.path);
                     let kind = match () {
                         () if file.is_voice || is_sound(&ending) => "audio",
@@ -368,7 +368,7 @@ impl Delivery<'_> {
             let is_told = problem.link_fallback
                 || ["failure_notice_sent", "linked", "deferred"]
                     .iter()
-                    .any(|name| raw(&problem.raw_response, name));
+                    .any(|name| raw(problem.raw_response.as_deref(), name));
             self.tell_of_loss("", "image", problem, is_told).await;
         }
         if let Some(captioned) = captioned.filter(|captioned| !captioned.has_landed(&sent)) {
@@ -444,8 +444,8 @@ fn has_landed(address: &str, sent: &SendResult) -> bool {
 }
 
 /// Whether the answer of the channel says this.
-fn raw(raw: &Option<Box<Value>>, name: &str) -> bool {
-    raw.as_deref().is_some_and(|raw| match &raw[name] {
+fn raw(raw: Option<&Value>, name: &str) -> bool {
+    raw.is_some_and(|raw| match &raw[name] {
         Value::Bool(is_so) => *is_so,
         Value::Array(list) => !list.is_empty(),
         _ => false,
@@ -496,7 +496,7 @@ fn put_caption(photos: &mut [Image], footer: &str) -> Option<Captioned> {
         address
             .split('?')
             .next()
-            .is_some_and(|path| path.ends_with(".gif"))
+            .is_some_and(|path| Path::new(path).extension().is_some_and(|end| end == "gif"))
     };
     let photo = photos
         .iter_mut()

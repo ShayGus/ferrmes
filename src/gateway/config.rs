@@ -616,7 +616,8 @@ impl Config {
             .map(str::to_owned)
             .or_else(|| setting(&settings.name))
             .ok_or(RouteError::NoModel)?;
-        let provider = setting(&settings.provider).unwrap_or_else(|| "auto".to_owned());
+        let provider = setting(&settings.provider)
+            .map_or_else(|| "auto".to_owned(), |name| name.to_lowercase());
         let ("custom" | "auto", Some(base_url)) = (provider.as_str(), setting(&settings.base_url))
         else {
             return Err(RouteError::Provider(provider));

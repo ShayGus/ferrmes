@@ -5,13 +5,16 @@
 
 use std::sync::PoisonError;
 
-use ferrmes_prompt::format_commas;
+use ferrmes_prompt::{format_commas, settings_file::Leaf};
+use ferrmes_storage::ChosenServer;
 use serde_json::{Map, Value, json};
-use tracing::warn;
+use tokio::task::spawn_blocking;
+use tracing::{debug, warn};
 
 use super::{
     chats,
-    commands::{CommandError, Order},
+    commands::{CommandError, Order, saved_id},
+    saving::{Change, save},
 };
 use crate::gateway::config::Route;
 
@@ -69,6 +72,7 @@ impl Request {
         let has_flags = request
             != Self {
                 model: request.model.clone(),
+                is_refresh: request.is_refresh,
                 ..Self::default()
             };
         let effort = request.effort.as_deref();
@@ -146,16 +150,12 @@ impl Order<'_> {
                 "Current: `{model}` on {provider}\n\n`/model <name>` — switch model\n`/model <name> --provider <slug>` — switch provider\n`/model <name> --global` — persist\n`/model reset` — clear this session's override"
             ));
         }
-        let refused = |provider: &str| {
-            let refusal = crate::gateway::config::RouteError::Provider(provider.to_owned());
-            format!("Error: {refusal}")
-        };
-        let provider = request.provider.as_deref();
-        if let Some(other) = provider.filter(|name| !["custom", "auto"].contains(name)) {
-            return Ok(refused(other));
-        }
+        // Without a name, the provider of the chat stays.
+        let has_own = chats::own_model(&entry).is_some();
+        let of_room = || self.room().provider.filter(|_| !has_own);
+        let provider = request.provider.clone().or_else(of_room);
         let wanted = Some(request.model.as_str()).filter(|model| !model.is_empty());
-        let route = match chats::route_for(self.gateway, wanted).await {
+        let route = match chats::route_for(self.gateway, wanted, provider.as_deref()).await {
             Ok(route) => route,
             Err(problem) => return Ok(format!("Error: {problem}")),
         };
@@ -171,7 +171,8 @@ impl Order<'_> {
     ) -> Result<String, CommandError> {
         let is_for_all = request.is_for_all(&self.now.choices.settings);
         let mut failure = None;
-        if is_for_all && let Err(problem) = self.save_model(&route.model).await {
+        self.note_model(&route.model, Some(route)).await?;
+        if is_for_all && let Err(problem) = self.save_model(route).await {
             warn!(target: LOG, "Failed to persist model switch: {problem}");
             failure = Some(problem);
         }
@@ -183,8 +184,8 @@ impl Order<'_> {
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = once;
         if !request.is_once {
-            // A chat with a model of its own does not follow the model of all.
-            let is_kept = !is_saved || self.room_model().is_some();
+            // A chat with settings of its own does not follow the model of all.
+            let is_kept = !is_saved || self.room().is_known;
             self.keep_model(is_kept.then(|| {
                 json!({"model": route.model, "provider": route.provider, "base_url": route.base_url})
             }))
@@ -220,14 +221,54 @@ impl Order<'_> {
         Ok(lines.join("\n"))
     }
 
-    async fn save_model(&self, model: &str) -> Result<(), String> {
-        let is_flat = self.now.choices.settings["model"].is_string();
-        let path = if is_flat {
-            vec!["model"]
-        } else {
-            vec!["model", "default"]
+    /// `persist_model_selection`: the model with its server. The size of the context belongs to the old model.
+    async fn save_model(&self, route: &Route) -> Result<(), String> {
+        let old = &self.now.choices.settings["model"];
+        let name = |key: &str| {
+            old[key]
+                .as_str()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
         };
-        self.save(path, model.into()).await
+        let configured = name("default").or_else(|| name("model"));
+        let is_other = configured.is_some_and(|model| model != route.model);
+        let has_size = old.get("context_length").is_some();
+        let home = self.gateway.home.path().to_owned();
+        let (model, provider) = (route.model.clone(), route.provider.clone());
+        let base_url = route.base_url.clone();
+        let saved = spawn_blocking(move || {
+            let mut changes: Vec<Change<'_>> = vec![
+                (vec!["model", "default"], Leaf::Text(&model)),
+                (vec!["model", "provider"], Leaf::Text(&provider)),
+                (vec!["model", "base_url"], Leaf::Text(&base_url)),
+            ];
+            if is_other && has_size {
+                changes.push((vec!["model", "context_length"], Leaf::Absent));
+            }
+            save(&home, &changes)
+        });
+        let saved = saved.await;
+        saved.unwrap_or_else(|problem| Err(problem.to_string()))
+    }
+
+    /// `state.db` shows the chosen model at once, before a turn uses it.
+    async fn note_model(&self, model: &str, route: Option<&Route>) -> Result<(), CommandError> {
+        let entry = chats::enter(self.gateway, self.place, &self.event.source).await?;
+        let id = saved_id(&entry)?;
+        let model = model.to_owned();
+        let server = route.map(|route| (route.provider.clone(), route.base_url.clone()));
+        let noted = self.gateway.storage.write(move |store| {
+            let server = server.as_ref().map(|(provider, base_url)| ChosenServer {
+                provider,
+                base_url: Some(base_url),
+                api_mode: Some("chat_completions"),
+            });
+            store.choose_model(&id, &model, server)
+        });
+        if let Err(problem) = noted.await {
+            debug!(target: LOG, "Failed to persist model switch to DB: {problem}");
+        }
+        Ok(())
     }
 
     /// Saves the model of this conversation, or takes it away.
@@ -262,14 +303,18 @@ impl Order<'_> {
         let once = self.talk.once.lock();
         let once = once.unwrap_or_else(PoisonError::into_inner).take();
         let old = once.or_else(|| chats::own_model(entry).map(str::to_owned));
-        let usual = chats::route_for(self.gateway, self.room_model().as_deref()).await;
-        let usual = usual.map_or_else(|_| "unknown".to_owned(), |route| route.model);
+        let usual = chats::route_for(self.gateway, self.room().model.as_deref(), None).await;
+        let usual = usual.ok();
+        let route = usual.as_ref();
+        let usual = route.map_or_else(|| "unknown".to_owned(), |route| route.model.clone());
         let Some(old) = old else {
             return Ok(format!(
                 "No session model override is active — already using `{usual}` (the channel/global default)."
             ));
         };
         self.keep_model(None).await?;
+        self.note_model(route.map_or("", |route| &route.model), route)
+            .await?;
         self.tell_the_model(format!(
             "[Note: the session model override was cleared; model changed from {old} back to the default {usual}. Adjust your self-identification accordingly.]"
         ));

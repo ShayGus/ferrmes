@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use ferrmes_approval::SlashAccessPolicy;
-use ferrmes_channels::MessageEvent;
+use ferrmes_channels::{MessageEvent, command_text};
 use serde_json::Value;
 
 /// A command that ferrmes runs.
@@ -144,7 +144,7 @@ const ALL: [Entry; 27] = [
             Command::Steer,
             "steer",
             "<prompt>",
-            "Queue a prompt for the next turn",
+            "Inject a message after the next tool call without interrupting",
         ),
     ),
     entry(
@@ -368,7 +368,7 @@ impl Line {
         if !event.allow_gateway_control {
             return None;
         }
-        let text = event.text.strip_prefix('/')?;
+        let text = command_text(&event.text).strip_prefix('/')?;
         let (word, args) = text.split_once(char::is_whitespace).unwrap_or((text, ""));
         let name = word.split('@').next().unwrap_or_default().to_lowercase();
         // A path such as `/usr/bin` is no command.
@@ -408,10 +408,20 @@ pub(super) enum Found {
     Unknown,
 }
 
+/// The commands that a person can find. `/verbose` is one of them only if `display.tool_progress_command` allows it.
+fn offered(has_verbose: bool) -> impl Iterator<Item = &'static Entry> {
+    ALL.iter()
+        .filter(move |entry| has_verbose || entry.command != Command::Verbose)
+}
+
 /// `/help`: all commands that this person may run. `/help 2` shows a part of them.
-pub(super) fn help(args: &str, user: &str, policy: &SlashAccessPolicy) -> String {
-    let lines: Vec<String> = ALL
-        .iter()
+pub(super) fn help(
+    args: &str,
+    user: &str,
+    policy: &SlashAccessPolicy,
+    has_verbose: bool,
+) -> String {
+    let lines: Vec<String> = offered(has_verbose)
         .filter(|entry| policy.can_run(user, entry.name))
         .map(help_line)
         .collect();
@@ -497,7 +507,11 @@ const FIRST_IN_MENU: [&str; 21] = [
 ];
 
 /// The menu of Telegram, and how many commands it has no room for. `extra` are the settings of the platform.
-pub(super) fn menu(extra: &Value, most: usize) -> (Vec<(String, String)>, usize) {
+pub(super) fn menu(
+    extra: &Value,
+    most: usize,
+    has_verbose: bool,
+) -> (Vec<(String, String)>, usize) {
     let settings = &extra["command_menu"];
     let own: Vec<String> = match &settings["priority"] {
         Value::Array(names) => names
@@ -515,7 +529,7 @@ pub(super) fn menu(extra: &Value, most: usize) -> (Vec<(String, String)>, usize)
         "replace" => vec![&own],
         _ => vec![&own, &FIRST_IN_MENU],
     };
-    let mut entries: Vec<&Entry> = ALL.iter().collect();
+    let mut entries: Vec<&Entry> = offered(has_verbose).collect();
     // The sort keeps the order of Hermes for commands with the same rank.
     entries.sort_by_key(|entry| {
         let rank = |(tier, names): (usize, &&[&str])| {

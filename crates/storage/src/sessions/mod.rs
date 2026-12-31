@@ -1,6 +1,6 @@
 //! The chats. Hermes calls them sessions.
 
-mod agent;
+pub(crate) mod agent;
 pub(crate) mod compression;
 pub(crate) mod leases;
 pub(crate) mod local;

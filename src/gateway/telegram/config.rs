@@ -23,11 +23,11 @@ use super::{
 };
 
 const LOG: &str = "gateway.config";
-const TELEGRAM: &str = "telegram";
+pub(super) const TELEGRAM: &str = "telegram";
 const RELAY: &str = "relay";
 /// The mark that a file says on or off itself. A token alone does not turn such a platform on.
 const EXPLICIT: &str = "_enabled_explicit";
-const EXTRA: &str = "extra";
+pub(super) const EXTRA: &str = "extra";
 pub(super) const DM_BEHAVIOR: &str = "unauthorized_dm_behavior";
 const TOKEN: &str = "TELEGRAM_BOT_TOKEN";
 const REPLY_MODE: &str = "TELEGRAM_REPLY_TO_MODE";
@@ -561,7 +561,7 @@ fn merge(
 }
 
 /// `merge_platform_sections`: a later place wins over an earlier one.
-fn merge_sections(yaml: &Value, platforms: &mut Map<String, Value>) {
+pub(super) fn merge_sections(yaml: &Value, platforms: &mut Map<String, Value>) {
     let gateway = &yaml["gateway"];
     let short = gateway.as_object().into_iter().flatten();
     let short = short.filter(|(name, _)| *name != "platforms");
@@ -611,7 +611,7 @@ fn block_of<'a>(base: &'a Map<String, Value>, platform: &str) -> Option<&'a Valu
 }
 
 /// `platform_section`: the block, and whether it stands at the top of the file.
-fn section<'a>(yaml: &'a Value, name: &str) -> Option<(&'a Map<String, Value>, bool)> {
+pub(super) fn section<'a>(yaml: &'a Value, name: &str) -> Option<(&'a Map<String, Value>, bool)> {
     if let Some(root) = yaml[name].as_object() {
         return Some((root, true));
     }
@@ -972,7 +972,7 @@ fn slot<'a>(target: &'a mut Map<String, Value>, name: &str) -> &'a mut Map<Strin
     }
 }
 
-fn object(value: Value) -> Map<String, Value> {
+pub(super) fn object(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(map) => map,
         _ => Map::new(),

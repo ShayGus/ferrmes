@@ -2672,6 +2672,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         prefix.clone_into(&mut self.last_sent_text);
         self.fallback_preserve_partial_messages = true;
         self.enter_fallback_mode(prefix);
+        (self.on_new_message)();
         true
     }
 

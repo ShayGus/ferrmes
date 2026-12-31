@@ -97,6 +97,11 @@ impl Session {
         self.about.route == *route
     }
 
+    /// The model server of this chat, or why it has none.
+    pub(in crate::gateway) fn server(&self) -> &Result<Route, String> {
+        &self.about.route
+    }
+
     /// The folder where the tools of this chat work.
     pub(in crate::gateway) fn folder(&self) -> Option<&str> {
         self.about.cwd.as_deref()

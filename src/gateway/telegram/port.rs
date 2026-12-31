@@ -213,7 +213,9 @@ impl ferrmes_channels::Gateway for Port {
     fn telegram_menu(&self, limit: usize) -> Option<(Vec<(String, String)>, usize)> {
         let bot = self.bot.upgrade()?;
         let extra = Value::Object(bot.live.profile().extra.clone());
-        Some(registry::menu(&extra, limit))
+        let settings = bot.live.now().choices.settings;
+        let has_verbose = Display::new(settings).allows_verbose();
+        Some(registry::menu(&extra, limit, has_verbose))
     }
 
     fn telegram_replacement(&self, _profile: Option<&str>) -> Option<Arc<TelegramChannel>> {

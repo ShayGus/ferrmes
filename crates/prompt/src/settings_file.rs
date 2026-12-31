@@ -54,6 +54,8 @@ pub enum Leaf<'a> {
     Text(&'a str),
     Switch(bool),
     Nothing,
+    /// The name goes away with its value.
+    Absent,
 }
 
 impl Leaf<'_> {
@@ -61,7 +63,7 @@ impl Leaf<'_> {
         match self {
             Self::Text(text) => Yaml::Text(text.to_owned()),
             Self::Switch(is_on) => Yaml::Bool(is_on),
-            Self::Nothing => Yaml::Null,
+            Self::Nothing | Self::Absent => Yaml::Null,
         }
     }
 
@@ -69,7 +71,7 @@ impl Leaf<'_> {
         match self {
             Self::Text(text) => written(text, quote, is_flow),
             Self::Switch(is_on) => is_on.to_string(),
-            Self::Nothing => "null".to_owned(),
+            Self::Nothing | Self::Absent => "null".to_owned(),
         }
     }
 }
@@ -208,6 +210,10 @@ fn values_with(settings: Yaml, setting: &Setting<'_>) -> Result<Option<Yaml>, Ed
         Setting::Default { key, value } => {
             set(&mut settings, key, Yaml::Integer(value.to_string()))
         }
+        Setting::At {
+            ref path,
+            value: Leaf::Absent,
+        } => remove_at(&mut settings, path),
         Setting::At { ref path, value } => set_at(&mut settings, path, value.value()),
     };
     Ok(is_new.then_some(Yaml::Map(settings)))
@@ -241,6 +247,22 @@ fn set_at(entries: &mut Vec<(Yaml, Yaml)>, path: &[&str], value: Yaml) -> bool {
     let mut inner = Vec::new();
     set_at(&mut inner, below, value);
     set(entries, name, Yaml::Map(inner))
+}
+
+/// Whether the name was there.
+fn remove_at(entries: &mut Vec<(Yaml, Yaml)>, path: &[&str]) -> bool {
+    match path {
+        [] => false,
+        [name] => {
+            let count = entries.len();
+            entries.retain(|(key, _)| !matches!(key, Yaml::Text(key) if key == name));
+            entries.len() < count
+        }
+        [name, below @ ..] => match value_of(entries, name) {
+            Some(Yaml::Map(inner)) => remove_at(inner, below),
+            _ => false,
+        },
+    }
 }
 
 fn put(old: &mut Yaml, new: Yaml) -> bool {
@@ -302,6 +324,34 @@ fn in_braces(path: &[&str], value: Leaf<'_>) -> String {
     format!("{start}: {}{ends}", value.written(None, true))
 }
 
+/// Without the entry at this path. In a map without braces its lines go away.
+fn removal(text: &str, root: &Node, path: &[&str]) -> Option<Edit> {
+    let (name, above) = path.split_last()?;
+    let (mut map, mut braces) = (root, root.braces());
+    for name in above {
+        map = &map.entry(name)?.value;
+        braces = braces.max(map.braces());
+    }
+    let place = map.entries.iter().position(|entry| entry.name == *name)?;
+    let entry = &map.entries[place];
+    let (from, to) = if !map.is_flow {
+        let line = text[..entry.colon].rfind('\n').unwrap_or_default();
+        (line, entry.value.last_line.max(line_end(text, entry.colon)))
+    } else if let Some(before) = place.checked_sub(1) {
+        (map.entries[before].value.end, entry.value.end)
+    } else {
+        let end = entry.value.end;
+        let comma = text[end..map.end].find(',').map_or(end, |at| end + at + 1);
+        (map.start + 1, comma)
+    };
+    Some(Edit {
+        from,
+        to,
+        new: String::new(),
+        braces,
+    })
+}
+
 fn leaf_edit(text: &str, root: &Node, path: &[&str], value: Leaf<'_>) -> Option<Edit> {
     let (mut map, mut outer) = (root, root);
     for (depth, name) in path.iter().enumerate() {
@@ -341,6 +391,10 @@ fn edits(text: &str, root: &Node, setting: &Setting<'_>) -> Vec<Edit> {
         Setting::Text(setting) => vec![text_edit(text, root, setting)],
         Setting::List { key, values } => list_edits(text, root, key, values),
         Setting::Default { .. } => vec![root.add(text, &whole(setting), root)],
+        Setting::At {
+            path,
+            value: Leaf::Absent,
+        } => removal(text, root, path).into_iter().collect(),
         Setting::At { path, value } => leaf_edit(text, root, path, *value).into_iter().collect(),
     }
 }

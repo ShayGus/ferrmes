@@ -220,7 +220,9 @@ impl Past {
         let last = chat.iter().rfind(|stored| is_for_model(&stored.body));
         let time = last.and_then(|last| last.timestamp);
         let is_overheard = |stored: &StoredMessage| {
-            separates_overheard && stored.details.observed && matches!(stored.body, Body::User(_))
+            separates_overheard
+                && stored.details.observed
+                && matches!(&stored.body, Body::User(message) if !text_of(&message.content).is_empty())
         };
         let (overheard, chat): (Vec<_>, _) = chat.into_iter().partition(is_overheard);
         let overheard = overheard.iter().filter_map(|stored| match &stored.body {

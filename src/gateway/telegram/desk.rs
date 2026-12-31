@@ -983,9 +983,9 @@ impl<'v> Visit<'v> {
             RawMessage::Json(update) => update["edit_date"].as_f64(),
             _ => None,
         };
-        let sent = changed.unwrap_or_else(|| seconds_of(self.event.timestamp));
+        let written = changed.unwrap_or_else(|| seconds_of(self.event.timestamp));
         // Telegram gives the time in whole seconds, so a message can seem to be older than the turn.
-        let after = sent - seconds_of(doing.since);
+        let after = written - seconds_of(doing.since);
         is_words && grace > 0.0 && (-1.0..=grace).contains(&after)
     }
 
@@ -1097,5 +1097,51 @@ fn is_same_chat(own: &str, other: &str, chat: &str, thread: Option<&str>) -> boo
     match (thread.filter(|thread| !thread.is_empty()), others.next()) {
         (Some(thread), Some(other)) => other == thread,
         _ => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `_same_chat_key_slots` in `gateway/run_busy.py` of Hermes.
+    #[test]
+    fn a_stop_reaches_the_turns_of_its_chat() {
+        let own = "agent:main:telegram:group:-1:5";
+        for (other, thread, is_reached) in [
+            ("agent:main:telegram:group:-1:5", Some("5"), false),
+            ("agent:main:telegram:group:-1:5:77", Some("5"), true),
+            ("agent:main:telegram:group:-1:6", Some("5"), false),
+            ("agent:main:telegram:group:-1", Some("5"), true),
+            ("agent:main:telegram:group:-1:6", None, true),
+            ("agent:main:telegram:group:-2:5", Some("5"), false),
+            ("agent:work:telegram:group:-1:5:77", Some("5"), false),
+        ] {
+            assert_eq!(
+                is_same_chat(own, other, "-1", thread),
+                is_reached,
+                "{other} {thread:?}"
+            );
+        }
+    }
+
+    /// The patterns for a restart in `gateway/platforms/base.py` of Hermes, with the name of ferrmes.
+    #[test]
+    fn only_a_whole_direct_message_asks_for_a_restart() {
+        for (kind, text, is_asked) in [
+            (ChatKind::Direct, " Restart the gateway. ", true),
+            (ChatKind::Direct, "restart ferrmes", true),
+            (ChatKind::Direct, "please restart hermes gateway!", true),
+            (ChatKind::Direct, "How do I restart the gateway?", false),
+            (ChatKind::Group, "restart the gateway", false),
+        ] {
+            let mut source =
+                ferrmes_channels::SessionSource::new(ferrmes_channels::Platform::Telegram, "1");
+            source.chat_kind = kind;
+            let raw = RawMessage::None;
+            let mut event = MessageEvent::new(source, text, MessageKind::Text, raw);
+            coerce_restart(&mut event);
+            assert_eq!(event.text == "/restart", is_asked, "{text}");
+        }
     }
 }

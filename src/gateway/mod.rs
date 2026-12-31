@@ -559,7 +559,8 @@ fn announce_idle_exit(supervisor: Option<&str>, window: Option<Duration>) {
         (Some(supervisor), _) => format!(" idle exit not armed: supervised by {supervisor}"),
         (None, None) => " idle exit disabled (gateway.unmanaged_idle_exit_seconds=0)".to_owned(),
         (None, Some(window)) => format!(
-            ": exits after {:.0}s with no clients (gateway.unmanaged_idle_exit_seconds)",
+            ": exits after {:.0}s with no clients, adapters, cron/kanban work or admissions \
+             (gateway.unmanaged_idle_exit_seconds)",
             window.as_secs_f64()
         ),
     };
@@ -1343,7 +1344,9 @@ impl Gateway {
     /// Gives the turns some time, ends them, lets the clients see how they ended, and closes the connections.
     async fn stop(&self, ending: Ending, server: impl Future<Output = ()>) {
         let began = Instant::now();
-        if let Some(reason) = ending.exit_reason() {
+        if matches!(ending, Ending::Idle(_))
+            && let Some(reason) = ending.exit_reason()
+        {
             tracing::info!(target: "gateway.run", "Exiting: {reason}; the next client starts a fresh gateway");
         }
         let what_for = if matches!(ending, Ending::Restart) {

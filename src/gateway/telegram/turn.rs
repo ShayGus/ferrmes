@@ -7,7 +7,10 @@ use std::{
     env, mem,
     path::Path,
     pin::pin,
-    sync::{Arc, PoisonError},
+    sync::{
+        Arc, PoisonError,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -59,6 +62,8 @@ use crate::gateway::{
 
 const RUN: &str = "gateway.run";
 const BASE: &str = "gateway.platforms.base";
+/// The next model reads the note about the model of one turn in the history, so it gets this one too.
+const END_OF_ONCE: &str = "[Note: the one-turn model override has ended. The temporary model no longer applies; use the current model and provider in your instructions.]";
 const TURN_ERROR: &str = "Sorry, I encountered an error.";
 /// The channel says this in a group where the bot overhears (`_TELEGRAM_OBSERVED_CONTEXT_PROMPT_MARKER`).
 pub(super) const OVERHEARD: &str = "observed Telegram group context";
@@ -271,6 +276,7 @@ impl Turns {
             run,
             event,
             typing: &typing,
+            is_once: AtomicBool::new(false),
         };
         let (outcome, unheard) = match Box::pin(turn.work()).await {
             Ok(done) => done,
@@ -307,6 +313,8 @@ struct OneTurn<'t> {
     run: Run,
     event: &'t MessageEvent,
     typing: &'t Typing,
+    /// Whether the model is only for this turn.
+    is_once: AtomicBool,
 }
 
 /// A text that grows in the chat.
@@ -332,7 +340,18 @@ impl OneTurn<'_> {
         if let Area::Topic(topic) = Area::of(gateway, source).await {
             topics::follow(gateway, place, source, topic).await;
         }
-        let chat = chats::open(gateway, &look.now, place, source, once.as_deref()).await?;
+        self.is_once.store(once.is_some(), Relaxed);
+        let chat = chats::open(gateway, &look.now, place, source, once.as_deref()).await;
+        if once.is_some() && chat.is_err() {
+            let mut note = self
+                .all
+                .talk
+                .note
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            *note = Some(END_OF_ONCE.to_owned());
+        }
+        let chat = chat?;
         if !self.all.talk.has_opened(self.run, &chat.session) {
             return Ok((ProcessingOutcome::Cancelled, None));
         }
@@ -651,8 +670,14 @@ impl OneTurn<'_> {
     fn new_message(&self, look: &Look, submission_id: SubmissionId) -> NewMessage {
         let mut whole = message::for_model(self.event, &look.now.profile);
         let mut saved = message::for_history(self.event, &whole);
-        let note = self.all.talk.note.lock();
-        if let Some(note) = note.unwrap_or_else(PoisonError::into_inner).take() {
+        let noted = {
+            let note = self.all.talk.note.lock();
+            let mut note = note.unwrap_or_else(PoisonError::into_inner);
+            // The chat keeps the note about the model of this turn, so the next turn says that it is over.
+            let next = self.is_once.load(Relaxed).then(|| END_OF_ONCE.to_owned());
+            mem::replace(&mut *note, next)
+        };
+        if let Some(note) = noted {
             let noted = format!("{note}\n\n{whole}");
             saved.get_or_insert(mem::replace(&mut whole, noted));
         }

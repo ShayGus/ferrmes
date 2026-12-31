@@ -21,7 +21,7 @@ use ferrmes_prompt::{
 };
 use ferrmes_storage::{RewindError, Rewound, TitleError, clean_title};
 use ferrmes_types::SessionId as SavedId;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::task::{JoinError, spawn_blocking};
 use tracing::{info, warn};
 
@@ -33,6 +33,7 @@ use super::{
     mute::{self, Mutes, Span},
     pause,
     registry::{self, Command},
+    rooms::Room,
     runner::Bot,
     saving::{Change, save},
     talk::Talk,
@@ -47,6 +48,9 @@ use crate::gateway::{
     session::Session,
 };
 
+const PLATFORMS: &str = "platforms";
+const TELEGRAM: &str = "telegram";
+const HOME: &str = "home_channel";
 const LOG: &str = "gateway.run";
 const NO_HISTORY: &str = "⚠️ I can't read this conversation's history right now (your earlier messages exist but cannot be loaded). Run `ferrmes doctor --fix` on the host, or use /new to start fresh.";
 
@@ -115,7 +119,10 @@ impl Order<'_> {
             Command::Yolo => self.yolo().await,
             Command::Approvals => self.approvals(args).await,
             Command::Busy => self.busy(args).await,
-            Command::Help => return registry::help(args, self.user, self.policy).into(),
+            Command::Help => {
+                let has_verbose = self.display().allows_verbose();
+                return registry::help(args, self.user, self.policy, has_verbose).into();
+            }
             Command::Usage => self.usage(args).await,
             // The desk runs these itself, because they move the turns of the conversation.
             Command::New | Command::Undo | Command::Stop | Command::Queue | Command::Steer => {
@@ -241,13 +248,15 @@ impl Order<'_> {
                 },
             }
         }
-        let route = chats::route_for(self.gateway, self.room_model().as_deref()).await;
+        let room = self.room();
+        let (model, provider) = (room.model.as_deref(), room.provider.as_deref());
+        let route = chats::route_for(self.gateway, model, provider).await;
         let about = route.map_or_default(|route| format!("\n\n{}", about_route(&route)));
         Ok(format!("{head}{note}{about}"))
     }
 
-    pub(super) fn room_model(&self) -> Option<String> {
-        super::rooms::Room::of(&self.now.choices.settings, &self.event.source).model
+    pub(super) fn room(&self) -> Room {
+        Room::of(&self.now.choices.settings, &self.event.source)
     }
 
     async fn save_title(
@@ -396,17 +405,24 @@ impl Order<'_> {
     // Commands that show something.
 
     async fn status(&self) -> Result<String, CommandError> {
-        let entry = self.entry().await?;
+        let place = (self.place, &self.event.source);
+        let entry = chats::enter(self.gateway, place.0, place.1).await?;
         let id = saved_id(&entry)?;
-        let is_running = self.talk.session().is_some();
-        let session = self.session().await?;
+        let running = self.talk.session();
+        let is_running = running.is_some();
+        let route = match &running {
+            // The turn that runs can have a model only for itself.
+            Some(session) => session.server().clone().ok(),
+            None => self.current_route(&entry).await.ok(),
+        };
+        let session = running.or_else(|| self.gateway.any_session(&id.to_string().into()));
         let (of_read, storage) = (id.clone(), &self.gateway.storage);
         let read =
             storage.read(move |reader| Ok((reader.title(&of_read)?, reader.session(&of_read)?)));
         let (title, saved) = read.await?;
-        let usage = usage_of(&session)?;
+        let usage = session.map(|session| usage_of(&session)).transpose()?;
+        let usage = usage.unwrap_or_default();
         let number = |value: &Value| value.as_u64().unwrap_or_default();
-        let route = self.current_route(&entry).await.ok();
         let of_provider = number(&usage["last_prompt_tokens"]);
         let (used, mark) = if of_provider > 0 {
             (of_provider, "")
@@ -467,8 +483,11 @@ impl Order<'_> {
         let once = self.talk.once.lock();
         let once = once.unwrap_or_else(PoisonError::into_inner).clone();
         let own = || chats::own_model(entry).map(str::to_owned);
-        let model = once.or_else(own).or_else(|| self.room_model());
-        chats::route_for(self.gateway, model.as_deref()).await
+        let room = self.room();
+        let own = once.or_else(own);
+        let provider = room.provider.filter(|_| own.is_none());
+        let model = own.or(room.model);
+        chats::route_for(self.gateway, model.as_deref(), provider.as_deref()).await
     }
 
     async fn context(&self, args: &str) -> Result<String, CommandError> {
@@ -509,7 +528,7 @@ impl Order<'_> {
         });
         let answer = answer.await.map_err(CommandError::from)?;
         let answer = answer.unwrap_or(Err(Refusal::Unavailable));
-        answer.map_err(|refusal| CommandError::Text(format!("{refusal:?}")))
+        answer.map_err(|refusal| CommandError::Text(told(&refusal)))
     }
 
     fn whoami(&self) -> String {
@@ -594,14 +613,14 @@ impl Order<'_> {
         let (thread, user) = (set(&source.thread_id), set(&source.user_id));
         let home = self.gateway.home.path().to_owned();
         let settings = &self.now.choices.settings;
-        let old = settings["platforms"]["telegram"]["home_channel"].clone();
+        let old = settings[PLATFORMS][TELEGRAM][HOME].clone();
         let has_switch = settings["platforms"]["telegram"].get("enabled").is_some();
         let (of_file, thread_of_file) = ((chat.clone(), name.clone()), thread.clone());
         let saved = spawn_blocking(move || {
             let (chat, name) = of_file;
             let mut changes: Vec<Change<'_>> = Vec::new();
             if !has_switch {
-                let path = vec!["platforms", "telegram", "enabled"];
+                let path = vec![PLATFORMS, TELEGRAM, "enabled"];
                 changes.push((path, Leaf::Switch(true)));
             }
             let values = [
@@ -612,13 +631,19 @@ impl Order<'_> {
                 ("user_id", user.as_deref()),
             ];
             for (key, value) in values {
-                let value = match value {
-                    Some(text) => Leaf::Text(text),
-                    // Without an old value, a missing key says the same.
-                    None if old.get(key).is_none() => continue,
-                    None => Leaf::Nothing,
-                };
-                changes.push((vec!["platforms", "telegram", "home_channel", key], value));
+                if let Some(text) = value {
+                    changes.push((vec![PLATFORMS, TELEGRAM, HOME, key], Leaf::Text(text)));
+                }
+            }
+            // The new home has nothing of the old one.
+            let is_set = |key: &str| {
+                values
+                    .iter()
+                    .any(|(name, value)| *name == key && value.is_some())
+            };
+            let old = old.as_object().into_iter().flat_map(Map::keys);
+            for key in old.filter(|key| !is_set(key)) {
+                changes.push((vec![PLATFORMS, TELEGRAM, HOME, key], Leaf::Absent));
             }
             save(&home, &changes)?;
             let thread = thread_of_file.unwrap_or_default();
@@ -813,6 +838,7 @@ impl Order<'_> {
             warn!(target: LOG, "Failed to save busy_input_mode: {problem}");
             return Ok("Busy input mode could not be saved to config. Mode unchanged.".to_owned());
         }
+        self.bot.live.set_busy_mode(mode);
         Ok(format!(
             "Busy input mode set to **`{}`** (saved).\n_{}_",
             mode.name(),
@@ -833,6 +859,10 @@ impl BusyMode {
     const ALL: [Self; 3] = [Self::Queue, Self::Steer, Self::Interrupt];
 
     pub(super) fn of(now: &Moment) -> Self {
+        now.busy_mode.unwrap_or_else(|| Self::of_settings(now))
+    }
+
+    fn of_settings(now: &Moment) -> Self {
         Self::read(now, "HERMES_GATEWAY_BUSY_INPUT_MODE", "busy_input_mode")
             .unwrap_or(Self::Interrupt)
     }
@@ -840,7 +870,8 @@ impl BusyMode {
     /// Whether a text only waits, whatever the mode for the other messages is.
     pub(super) fn only_queues_text(now: &Moment) -> bool {
         let of_text = Self::read(now, "HERMES_GATEWAY_BUSY_TEXT_MODE", "busy_text_mode");
-        of_text.unwrap_or_else(|| Self::of(now)) == Self::Queue
+        let of_text = of_text.filter(|mode| *mode != Self::Steer);
+        of_text.unwrap_or_else(|| Self::of_settings(now)) == Self::Queue
     }
 
     fn read(now: &Moment, variable: &str, setting: &str) -> Option<Self> {
@@ -978,9 +1009,17 @@ fn about_route(route: &Route) -> String {
     lines.join("\n")
 }
 
+/// What a person reads of a refusal.
+fn told(refusal: &Refusal) -> String {
+    match refusal {
+        Refusal::UnsupportedCommand(Some(advice)) => advice.clone(),
+        refusal => refusal.to_string(),
+    }
+}
+
 fn usage_of(session: &Session) -> Result<Value, CommandError> {
     let stats = session.stats();
-    let stats = stats.map_err(|refusal| CommandError::Text(format!("{refusal:?}")))?;
+    let stats = stats.map_err(|refusal| CommandError::Text(told(&refusal)))?;
     serde_json::from_str(stats.get()).map_err(|problem| CommandError::Text(problem.to_string()))
 }
 

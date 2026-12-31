@@ -16,7 +16,7 @@ use super::{live::Moment, rooms::Room, session_context::SessionContext, strip, t
 use crate::gateway::{
     Gateway,
     agent::Start,
-    config::Route,
+    config::{Route, RouteError},
     home_of_the_person,
     ids::random_hex,
     session::{About, ChatApp, Part, Request, Session, scope_in},
@@ -78,11 +78,7 @@ pub(super) async fn open(
     source: &SessionSource,
     once: Option<&str>,
 ) -> Result<Chat, ChatError> {
-    let wanted = new_open(place, source, None)?;
-    let made = gateway
-        .storage
-        .write(move |store| store.open_channel_session(&wanted))
-        .await?;
+    let made = found(gateway, place, source).await?;
     let entry = entry_of(&made);
     let (id, first) = (made.id.clone(), made.id.clone());
     let (saved, count) = gateway
@@ -97,8 +93,9 @@ pub(super) async fn open(
         .await?;
     let saved = saved.ok_or(ChatError::Gone)?;
     let room = Room::of(&now.choices.settings, source);
-    let own = own_model(&entry).or(room.model.as_deref());
-    let route = route_for(gateway, once.or(own)).await;
+    let own = once.or(own_model(&entry));
+    let provider = room.provider.as_deref().filter(|_| own.is_none());
+    let route = route_for(gateway, own.or(room.model.as_deref()), provider).await;
     let id = made.id.to_string().into();
     let session = match gateway.any_session(&id) {
         Some(session) if session.goes_to(&route) || session.has_work(|_| false) => session,
@@ -143,17 +140,34 @@ pub(super) async fn open(
     })
 }
 
+async fn found(
+    gateway: &Gateway,
+    place: &Place,
+    source: &SessionSource,
+) -> Result<OpenedChannel, ChatError> {
+    let wanted = new_open(place, source, None)?;
+    let made = gateway
+        .storage
+        .write(move |store| store.open_channel_session(&wanted));
+    Ok(made.await?)
+}
+
+/// What `state.db` has of a conversation, which gets a chat if it has none. Nothing gets ready for a turn.
+pub(super) async fn enter(
+    gateway: &Gateway,
+    place: &Place,
+    source: &SessionSource,
+) -> Result<Value, ChatError> {
+    Ok(entry_of(&found(gateway, place, source).await?))
+}
+
 /// The chat of a conversation and what `state.db` has of its route. A conversation without a chat gets one.
 pub(super) async fn route(
     gateway: &Gateway,
     place: &Place,
     source: &SessionSource,
 ) -> Result<(SavedId, Value), ChatError> {
-    let wanted = new_open(place, source, None)?;
-    let made = gateway
-        .storage
-        .write(move |store| store.open_channel_session(&wanted))
-        .await?;
+    let made = found(gateway, place, source).await?;
     let entry = entry_of(&made);
     Ok((made.id, entry))
 }
@@ -222,8 +236,17 @@ pub(super) fn own_model(entry: &Value) -> Option<&str> {
     entry.pointer("/model_override/model")?.as_str()
 }
 
-/// The model server for the next turn. The settings are read for each message, as in Hermes.
-pub(super) async fn route_for(gateway: &Gateway, model: Option<&str>) -> Result<Route, String> {
+/// The model server for the next turn. The settings are read for each message, as in Hermes. A `provider` wins over the
+/// one of the settings.
+pub(super) async fn route_for(
+    gateway: &Gateway,
+    model: Option<&str>,
+    provider: Option<&str>,
+) -> Result<Route, String> {
+    let provider = provider.map(|name| strip(name).to_lowercase());
+    if let Some(name) = provider.filter(|name| !["custom", "auto"].contains(&&**name)) {
+        return Err(RouteError::Provider(name).to_string());
+    }
     let config = gateway.read_settings().await;
     let config = config.map_err(|error| error.to_string())?;
     let mut route = config.route(model).map_err(|error| error.to_string())?;
