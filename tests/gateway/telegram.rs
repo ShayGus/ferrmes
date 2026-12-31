@@ -399,6 +399,35 @@ async fn a_stranger_gets_a_code_when_nobody_is_on_a_list() {
     assert_eq!(model.requests().len(), 0);
 }
 
+/// `ferrmes pairing approve` lets a person in while the gateway runs (`gateway/pairing.py` of Hermes).
+#[tokio::test]
+async fn an_approved_code_opens_the_bot_for_its_person() {
+    let model = Model::start([Reply::Text(&["Welcome"])]).await;
+    let api = BotApi::start().await;
+    let variables = format!("TELEGRAM_BOT_TOKEN={TOKEN}\n");
+    let gateway = start_with(&model, &api, &variables, "").await;
+    api.write(STRANGER, "Hi");
+    api.says("Your pairing code").await;
+    let text = api.texts().concat();
+    let (_, rest) = text.split_once("approve telegram ").unwrap();
+    let code: String = rest
+        .chars()
+        .take_while(char::is_ascii_alphanumeric)
+        .collect();
+    let approve = Command::new(env!("CARGO_BIN_EXE_ferrmes"))
+        .args(["pairing", "approve", "telegram", &code])
+        .env_clear()
+        .env("HOME", gateway.home().parent().unwrap())
+        .env("HERMES_HOME", gateway.home())
+        .output()
+        .unwrap();
+    assert!(approve.status.success(), "{approve:?}");
+    api.write(STRANGER, "Hi again");
+    let answer = api.says("Welcome").await;
+    assert_eq!(answer["chat_id"], STRANGER.to_string());
+    assert_eq!(model.requests().len(), 1);
+}
+
 #[tokio::test]
 async fn a_command_gets_its_answer_without_the_model() {
     let model = Model::start([]).await;
