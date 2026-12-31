@@ -10,19 +10,35 @@ use std::{
 
 use ferrmes_channels::TelegramSettings;
 use ferrmes_tools::is_truthy_value;
+use serde_json::Value;
+use tokio::{
+    runtime::{Handle, RuntimeFlavor},
+    task::block_in_place,
+};
 use tracing::warn;
 
 use super::{
     bot_loops::BotLoopSettings,
-    config::{Load, ProfileError, TelegramProfile},
+    commands::{Busy, BusyMode},
+    config::{HomeChannel, Load, ProfileError, TelegramProfile},
+    talk::Pauses,
     variables::Variables,
 };
 use crate::gateway::{disk::managed_dir, plugins::live_settings};
+
+/// `_DISPLAY_ENV_BRIDGE`: at the start, these settings of `display` replace their variables. The next turn reads `.env`
+/// again, and a variable in there counts from then on.
+const OF_DISPLAY: [(&str, &str); 3] = [
+    ("busy_input_mode", "HERMES_GATEWAY_BUSY_INPUT_MODE"),
+    ("busy_text_mode", "HERMES_GATEWAY_BUSY_TEXT_MODE"),
+    ("busy_ack_enabled", "HERMES_GATEWAY_BUSY_ACK_ENABLED"),
+];
 
 /// Telegram of one profile, with the files that it comes from.
 pub(crate) struct LiveProfile {
     home: PathBuf,
     managed: Option<PathBuf>,
+    pauses: Pauses,
     state: Mutex<State>,
 }
 
@@ -32,6 +48,8 @@ struct State {
     variables: Arc<Variables>,
     /// The files of the last mistake, so the log has each mistake once.
     failed: Option<[Option<Version>; 2]>,
+    busy: Busy,
+    is_before_first_busy: bool,
 }
 
 /// The settings that each message reads again, so a change needs no restart.
@@ -40,6 +58,8 @@ pub(crate) struct Choices {
     pub(crate) bot_loops: BotLoopSettings,
     /// `privacy.redact_pii`: the model gets no ids.
     pub(crate) hides_ids: bool,
+    /// The whole `config.yaml`.
+    pub(crate) settings: Value,
 }
 
 impl Choices {
@@ -49,6 +69,7 @@ impl Choices {
         Self {
             bot_loops: BotLoopSettings::of(&yaml),
             hides_ids: is_truthy_value(&yaml["privacy"]["redact_pii"]),
+            settings: yaml,
         }
     }
 }
@@ -74,6 +95,7 @@ pub(crate) struct Moment {
     pub(crate) profile: Arc<TelegramProfile>,
     pub(crate) choices: Choices,
     variables: Arc<Variables>,
+    pub(super) busy: Busy,
 }
 
 impl Moment {
@@ -103,17 +125,29 @@ impl LiveProfile {
     ) -> Result<Self, ProfileError> {
         // Before the read, so a change during the read counts as a change.
         let files = versions(home, managed.as_deref());
-        let mut variables = Variables::start(home, managed.as_deref(), process)?;
+        let mut variables = Variables::start_after_the_loader(home, managed.as_deref(), process)?;
         let profile = TelegramProfile::load(home, managed.as_deref(), &mut variables, Load::First)?;
+        let yaml = live_settings().all(home);
+        let display = yaml.get("display");
+        for (setting, variable) in OF_DISPLAY {
+            if let Some(value) = display.and_then(|display| display.get(setting)) {
+                variables.replace(variable, value.to_text());
+            }
+        }
+        let settings = yaml.to_json();
+        let busy = Busy::of(&variables, &settings["display"]);
         let state = State {
             profile: Arc::new(profile),
             files,
             variables: Arc::new(variables),
             failed: None,
+            busy,
+            is_before_first_busy: true,
         };
         Ok(Self {
             home: home.to_owned(),
             managed,
+            pauses: Pauses::of(&settings["display"]),
             state: Mutex::new(state),
         })
     }
@@ -174,20 +208,25 @@ impl LiveProfile {
 
     /// The settings of this moment. A changed list of `config.yaml` counts at once.
     pub(crate) fn now(&self) -> Moment {
-        let mut state = self.state();
-        self.refresh(&mut state);
-        Moment {
-            profile: Arc::clone(&state.profile),
-            choices: Choices::of(&self.home),
-            variables: Arc::clone(&state.variables),
-        }
+        reading(|| {
+            let mut state = self.state();
+            self.refresh(&mut state);
+            Moment {
+                profile: Arc::clone(&state.profile),
+                choices: Choices::of(&self.home),
+                variables: Arc::clone(&state.variables),
+                busy: state.busy,
+            }
+        })
     }
 
     /// Reads `.env` again. Hermes does it when a turn starts and at no other time, so a changed list in this file counts
     /// from the message after that turn.
     pub(crate) fn read_variables(&self) -> io::Result<()> {
-        let mut state = self.state();
-        Arc::make_mut(&mut state.variables).read_files(&self.home, self.managed.as_deref())
+        reading(|| {
+            let mut state = self.state();
+            Arc::make_mut(&mut state.variables).read_files(&self.home, self.managed.as_deref())
+        })
     }
 
     /// The folder of the profile.
@@ -195,8 +234,46 @@ impl LiveProfile {
         &self.home
     }
 
+    /// The home channel that `/sethome` chose. The files have it too, and the running bot does not read them for it.
+    pub(super) fn set_home_channel(&self, home: HomeChannel) {
+        Arc::make_mut(&mut self.state().profile).home_channel = Some(home);
+    }
+
+    pub(super) fn pauses(&self) -> Pauses {
+        self.pauses
+    }
+
+    /// Before `/busy` saves its mode. The first time, it loads the module `cli` of Hermes, which reads `.env`.
+    pub(super) fn prepare_for_busy(&self) -> io::Result<()> {
+        if self.state().is_before_first_busy {
+            self.read_variables()?;
+            self.state().is_before_first_busy = false;
+        }
+        Ok(())
+    }
+
+    pub(super) fn set_busy_mode(&self, mode: BusyMode) {
+        reading(|| {
+            let display = Choices::of(&self.home).settings["display"].take();
+            let mut state = self.state();
+            state.busy = Busy::of(&state.variables, &display).with_mode(mode);
+        });
+    }
+
     pub(crate) fn profile(&self) -> Arc<TelegramProfile> {
         Arc::clone(&self.state().profile)
+    }
+}
+
+/// Reads files, also for a caller that cannot wait: the connection asks for the settings in functions that are not
+/// `async`. The other tasks of this thread go to another one for that time.
+fn reading<T>(read: impl FnOnce() -> T) -> T {
+    let has_other_threads = Handle::try_current()
+        .is_ok_and(|runtime| runtime.runtime_flavor() == RuntimeFlavor::MultiThread);
+    if has_other_threads {
+        block_in_place(read)
+    } else {
+        read()
     }
 }
 

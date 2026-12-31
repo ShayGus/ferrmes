@@ -13,6 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod guide;
 mod rules;
 mod shown;
 
@@ -412,6 +413,8 @@ pub(super) enum Stop {
     /// Nobody can read the chat, so the turn did not begin.
     NoHistory,
     Interrupted,
+    /// A correction ended each request, so no answer came.
+    TooManyCorrections,
     /// The calls went in a circle. The text says so, and the chat has it.
     Halted(String),
     /// The model gave no calls that can run.
@@ -459,6 +462,10 @@ pub(super) enum Kept {
 }
 
 /// The end of a turn as the clients see it.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Hermes gives these as separate values, and more than one can be true"
+)]
 pub(super) struct TurnEnd {
     pub(super) outcome: Outcome,
     /// The text for the person.
@@ -479,6 +486,8 @@ pub(super) struct TurnEnd {
     pub(super) calls: u64,
     pub(super) usage: TokenUsage,
     ran: Ran,
+    /// A tool may have changed something, and the file does not know it.
+    pub(super) is_unsaved_after_tools: bool,
     /// Whether the turn ended in its usual way, and before its last request.
     pub(super) is_complete: bool,
 }
@@ -1229,9 +1238,10 @@ impl Turn {
         stop: Stop,
         text: String,
         mut messages: Vec<Added>,
-        end: TurnEnd,
+        mut end: TurnEnd,
         route: Option<&Route>,
     ) -> TurnEnd {
+        let is_answered = !matches!(stop, Stop::TooManyCorrections);
         let (calls, limit) = self.use_of_limit();
         let row = |text: &str| Some(Added::new(Role::Assistant, text, None));
         let (response, last, reason) = match stop {
@@ -1276,6 +1286,12 @@ impl Turn {
                 (summary, last, limit_exit_reason(calls, limit).into())
             }
             Stop::Halted(response) => (response, None, Cow::Borrowed("guardrail_halt")),
+            Stop::TooManyCorrections => {
+                // The chat gets the note of a failed turn, so the next question does not follow this one.
+                messages.append(&mut end.added);
+                let reason = "redirect_restart_limit_exceeded";
+                (String::new(), None, Cow::Borrowed(reason))
+            }
             // `Self::end` handles all others itself.
             _ => (String::new(), None, Cow::default()),
         };
@@ -1287,7 +1303,7 @@ impl Turn {
             added: messages,
             failure_reason: failure.map(|failure| failure.code),
             can_retry: failure.is_some_and(|failure| failure.is_retryable),
-            is_complete: calls < limit || reason.starts_with("text_response("),
+            is_complete: is_answered && (calls < limit || reason.starts_with("text_response(")),
             exit_reason: Some(reason),
             ..end
         };
@@ -1657,6 +1673,7 @@ impl TurnEnd {
             calls,
             usage,
             ran,
+            is_unsaved_after_tools: false,
             is_complete: false,
         }
     }
@@ -1825,20 +1842,25 @@ impl TurnEnd {
         }
     }
 
-    /// The text of the last event of the turn. It says when the request was not carried out.
-    pub(super) fn closing_text(&self) -> String {
+    /// What the person can do after a turn that did not work, if the text of the turn does not say it already.
+    pub(super) fn note_for_person(&self) -> Option<&'static str> {
         let is_closed = [
             CUT,
             Reason::PayloadTooLarge.name(),
             Reason::ContextOverflow.name(),
         ];
-        let is_closed = is_closed.map(Some);
+        let says_it = is_closed.map(Some).contains(&self.failure_reason);
+        (self.outcome == Outcome::Failed && !says_it).then(|| self.notice())
+    }
+
+    /// The text of the last event of the turn. It says when the request was not carried out.
+    pub(super) fn closing_text(&self) -> String {
         if !self.has_run() {
             NO_HISTORY.to_owned()
         } else if self.kept == Kept::Nothing {
             with_note(&self.response, NEW_CHAT)
-        } else if self.outcome == Outcome::Failed && !is_closed.contains(&self.failure_reason) {
-            with_note(&self.response, self.notice())
+        } else if let Some(note) = self.note_for_person() {
+            with_note(&self.response, note)
         } else {
             self.response.clone()
         }

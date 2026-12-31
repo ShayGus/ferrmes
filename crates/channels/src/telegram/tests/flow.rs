@@ -21,6 +21,8 @@ struct Profile {
     arrivals: Mutex<Vec<MessageEvent>>,
     observed: Mutex<Vec<(Value, SessionSource)>>,
     accepting: AtomicBool,
+    /// The topic for a message of the main chat.
+    last_topic: Mutex<Option<String>>,
 }
 
 impl Profile {
@@ -34,6 +36,7 @@ impl Profile {
             arrivals: Mutex::default(),
             observed: Mutex::default(),
             accepting: AtomicBool::new(true),
+            last_topic: Mutex::default(),
         })
     }
 }
@@ -60,6 +63,13 @@ impl Gateway for Profile {
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<(String, bool)>> + Send + 'a>>
     {
         Box::pin(async { Some(("77".into(), true)) })
+    }
+
+    fn telegram_topic_recovery<'a>(
+        &'a self,
+        _source: &'a SessionSource,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send + 'a>> {
+        Box::pin(async { self.last_topic.lock().unwrap().clone() })
     }
 
     fn transcribe_telegram_voice<'a>(
@@ -593,6 +603,58 @@ async fn hermes_unowned_profile_ignores_disk_grants_and_transfers_only_root_turn
     assert_eq!(event.source.message_id, None);
     assert_eq!(event.reply_anchor_override.as_deref(), Some(""));
     assert_eq!(event.channel_prompt.as_deref(), Some("topic"));
+    peer.close().await;
+}
+
+/// `apply_topic_recovery_with_inputs`: a message from outside the topics takes all inputs of its topic, and a message
+/// in a topic stays there. It keeps its id, because the answer can still point at it.
+#[tokio::test]
+async fn a_message_of_the_main_chat_goes_on_in_the_last_topic() {
+    let input = json!({"extra":{"allow_from":[42],"channel_prompts":{"77":"topic","42":"lobby"}}});
+    let peer = Peer::new(&input).await;
+    std::fs::write(
+        peer.home.path().join("config.yaml"),
+        "platforms: {telegram: {extra: {dm_topics: [{chat_id: 42, topics: [{name: Work, thread_id: 77, skill: plan}]}]}}}",
+    )
+    .unwrap();
+    let gateway = Profile::new("en", true);
+    *gateway.last_topic.lock().unwrap() = Some("77".to_owned());
+    let channel = peer.channel(&input, gateway.clone());
+    let mut in_topic = update(92, "/help");
+    in_topic["message"]["message_thread_id"] = json!(5);
+    in_topic["message"]["is_topic_message"] = json!(true);
+    let arrivals = || gateway.arrivals.lock().unwrap().len();
+    peer.state
+        .lock()
+        .unwrap()
+        .updates
+        .push_back(vec![update(91, "hello"), in_topic]);
+    channel.connect(false).await.unwrap();
+    until(|| arrivals() == 2).await;
+    channel.disconnect().await;
+    let mut events = gateway.arrivals.lock().unwrap().clone();
+    events.sort_by_key(|event| event.message_id.clone());
+    let seen: Vec<_> = events
+        .iter()
+        .map(|event| {
+            let source = &event.source;
+            json!([
+                event.message_id,
+                source.thread_id,
+                source.chat_topic,
+                event.auto_skill.is_some(),
+                event.channel_prompt,
+                source.message_id
+            ])
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            json!(["91", "77", "Work", true, "topic", "91"]),
+            json!(["92", "5", null, false, "lobby", "92"]),
+        ]
+    );
     peer.close().await;
 }
 

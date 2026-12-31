@@ -78,18 +78,7 @@ fn live_content(
     {
         return Ok(None);
     }
-    let candidate = match content {
-        Content::Text(text) => unwrap_text(Wtf8::new(text.as_str())),
-        Content::Json(json) => {
-            if let Some(parts) = json.to_items() {
-                unwrap_parts(&parts).map(|items| Content::Json(items.into_iter().collect()))
-            } else {
-                json.to_text().as_deref().and_then(unwrap_text)
-            }
-        }
-        _ => None,
-    };
-    if let Some(candidate) = candidate
+    if let Some(candidate) = unwrap(content)
         && !is_summary(&candidate)
         && is_from_person(&candidate, None)?
     {
@@ -164,6 +153,22 @@ fn flatten_part(part: &Json) -> Option<Wtf8Buf> {
     ]
     .into_iter()
     .find_map(|name| part.get(name)?.to_text())
+}
+
+/// The words beside the summary of a chat that Hermes made shorter: those before the summary, or in an older form those
+/// after it.
+pub(super) fn unwrap(content: &Content) -> Option<Content> {
+    match content {
+        Content::Text(text) => unwrap_text(Wtf8::new(text.as_str())),
+        Content::Json(json) => {
+            if let Some(parts) = json.to_items() {
+                unwrap_parts(&parts).map(|items| Content::Json(items.into_iter().collect()))
+            } else {
+                json.to_text().as_deref().and_then(unwrap_text)
+            }
+        }
+        _ => None,
+    }
 }
 
 fn unwrap_text(text: &Wtf8) -> Option<Content> {

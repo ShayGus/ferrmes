@@ -12,7 +12,7 @@ use super::{ChatAgent, Pin, name_of, prompt};
 use crate::gateway::{config::Route, rpc::Answer, session::Part, usage::ContextUsage};
 
 /// The size of the window of a model that nobody knows, as in Hermes.
-const UNKNOWN_WINDOW: u64 = 256_000;
+pub(in crate::gateway) const UNKNOWN_WINDOW: u64 = 256_000;
 
 pub(in crate::gateway) struct ForContext<'a> {
     pub(in crate::gateway) agent: Option<&'a ChatAgent>,

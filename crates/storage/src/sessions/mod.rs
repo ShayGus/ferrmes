@@ -1,6 +1,6 @@
 //! The chats. Hermes calls them sessions.
 
-mod agent;
+pub(crate) mod agent;
 pub(crate) mod compression;
 pub(crate) mod leases;
 pub(crate) mod local;
@@ -10,6 +10,8 @@ mod permissions;
 mod profile;
 mod read;
 pub(crate) mod routing;
+pub(crate) mod titles;
+pub(crate) mod topics;
 pub(crate) mod turns;
 
 use ferrmes_types::{Json, NewSession, Session, SessionId, SessionLineageKind, Timestamp};

@@ -1162,6 +1162,7 @@ dependencies = [
  "indexmap",
  "jiff",
  "openssl",
+ "percent-encoding",
  "pyo3-build-config",
  "pyo3-ffi",
  "regex",

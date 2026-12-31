@@ -17,9 +17,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -27,9 +29,11 @@
         "INFO gateway.run_sessions_only: Sessions-only gateway",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -38,17 +42,21 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
         "INFO gateway.run_sessions_only: Sessions-only gateway",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -72,19 +80,23 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING tui_gateway.ws: ws parse error peer"
       ],
       "errors.log": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING tui_gateway.ws: ws parse error peer"
       ],
@@ -95,16 +107,20 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING tui_gateway.ws: ws parse error peer"
       ]
@@ -127,9 +143,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -138,9 +156,11 @@
         "INFO run_agent: Interrupt requested",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -149,17 +169,21 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
         "INFO gateway.session_controls: client_gone session",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -182,19 +206,23 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING hermes_cli.gateway: gateway run refused"
       ],
       "errors.log": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING hermes_cli.gateway: gateway run refused"
       ],
@@ -204,16 +232,20 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -236,9 +268,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -246,12 +280,14 @@
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
         "ERROR [chat] agent.conversation_loop: Non-retryable client error",
         "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
         "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -260,19 +296,23 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
         "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
         "ERROR agent.conversation_loop: Non-retryable client error",
         "WARNING agent.conversation_loop: API call failed",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -295,9 +335,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -307,6 +349,7 @@
         "WARNING [chat] agent.conversation_loop: API call failed",
         "WARNING [chat] agent.conversation_loop: Provider unavailable",
         "WARNING [chat] agent.conversation_loop: Retrying API call in",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
@@ -315,6 +358,7 @@
         "WARNING [chat] agent.conversation_loop: API call failed",
         "WARNING [chat] agent.conversation_loop: Provider unavailable",
         "WARNING [chat] agent.conversation_loop: Retrying API call in",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -323,13 +367,16 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
@@ -338,6 +385,7 @@
         "WARNING agent.conversation_loop: API call failed",
         "WARNING agent.conversation_loop: Provider unavailable",
         "WARNING agent.conversation_loop: Retrying API call in",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -359,9 +407,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -371,6 +421,7 @@
         "WARNING [chat] agent.conversation_loop: API call failed",
         "WARNING agent.stream_diag: Stream drop on attempt",
         "WARNING agent.stream_diag: Stream exhausted on attempt",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
@@ -378,6 +429,7 @@
         "WARNING [chat] agent.conversation_loop: API call failed",
         "WARNING agent.stream_diag: Stream drop on attempt",
         "WARNING agent.stream_diag: Stream exhausted on attempt",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -386,13 +438,16 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
@@ -400,6 +455,7 @@
         "WARNING agent.conversation_loop: API call failed",
         "WARNING agent.stream_diag: Stream drop on attempt",
         "WARNING agent.stream_diag: Stream exhausted on attempt",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -422,9 +478,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -433,11 +491,13 @@
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING [chat] agent.chat_completion_helpers: Partial stream delivered before error; returning length-truncated stub with",
         "WARNING agent.chat_completion_helpers: Streaming failed after partial delivery, not retrying",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
         "WARNING [chat] agent.chat_completion_helpers: Partial stream delivered before error; returning length-truncated stub with",
         "WARNING agent.chat_completion_helpers: Streaming failed after partial delivery, not retrying",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -446,18 +506,22 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
         "WARNING agent.chat_completion_helpers: Partial stream delivered before error; returning length-truncated stub with",
         "WARNING agent.chat_completion_helpers: Streaming failed after partial delivery, not retrying",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -479,9 +543,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -490,11 +556,13 @@
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING [chat] agent.chat_completion_helpers: Partial stream ended on a context-overflow error after",
         "WARNING agent.chat_completion_helpers: Streaming failed after partial delivery, not retrying",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
         "WARNING [chat] agent.chat_completion_helpers: Partial stream ended on a context-overflow error after",
         "WARNING agent.chat_completion_helpers: Streaming failed after partial delivery, not retrying",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -503,18 +571,22 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
         "WARNING agent.chat_completion_helpers: Partial stream ended on a context-overflow error after",
         "WARNING agent.chat_completion_helpers: Streaming failed after partial delivery, not retrying",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -537,9 +609,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -548,11 +622,13 @@
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING [chat] agent.conversation_loop: Empty response",
         "WARNING [chat] agent.conversation_loop: Repeated empty response detected",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
         "WARNING [chat] agent.conversation_loop: Empty response",
         "WARNING [chat] agent.conversation_loop: Repeated empty response detected",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -561,18 +637,22 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
         "WARNING agent.conversation_loop: Empty response",
         "WARNING agent.conversation_loop: Repeated empty response detected",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -590,21 +670,25 @@
         "ERROR [chat] agent.conversation_loop: Non-retryable client error",
         "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
         "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
         "ERROR [chat] agent.conversation_loop: Non-retryable client error",
         "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
         "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
         "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
         "ERROR agent.conversation_loop: Non-retryable client error",
         "WARNING agent.conversation_loop: API call failed",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -626,15 +710,18 @@
         "ERROR [chat] agent.conversation_loop: Non-retryable client error",
         "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
         "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
         "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
         "ERROR agent.conversation_loop: Non-retryable client error",
         "WARNING agent.conversation_loop: API call failed",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -656,6 +743,7 @@
         "ERROR [chat] agent.conversation_loop: Non-retryable client error",
         "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
         "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -664,13 +752,16 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
@@ -682,9 +773,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -692,6 +785,7 @@
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING agent.conversation_loop: API call failed",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -714,18 +808,22 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -734,16 +832,20 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -777,18 +879,22 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -797,13 +903,16 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
@@ -815,15 +924,18 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -846,18 +958,22 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -866,13 +982,16 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
@@ -884,15 +1003,18 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -915,9 +1037,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -925,12 +1049,14 @@
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
         "ERROR [chat] agent.conversation_loop: Non-retryable client error",
         "ERROR agent.chat_completion_helpers: Streaming failed before delivery",
         "WARNING [chat] agent.conversation_loop: API call failed",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -939,13 +1065,16 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": []
@@ -969,9 +1098,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -979,10 +1110,12 @@
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING dotenv.main: python-dotenv could not parse statement starting at line",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
         "WARNING dotenv.main: python-dotenv could not parse statement starting at line",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -991,17 +1124,21 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
         "WARNING dotenv.main: python-dotenv could not parse statement starting at line",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "python-dotenv could not parse statement starting at line"
       ]
@@ -1021,18 +1158,22 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING gateway.config: Failed to process config.yaml — falling back to .env",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "errors.log": [
         "WARNING gateway.config: Failed to process config.yaml — falling back to .env",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "gateway.log": [
@@ -1040,16 +1181,20 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "WARNING gateway.config: Failed to process config.yaml — falling back to .env",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
         "WARNING gateway.config: Failed to process config.yaml — falling back to .env",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ]
     }
@@ -1071,9 +1216,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -1082,11 +1229,13 @@
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.run: Timed out flushing terminal gateway runtime status"
       ],
       "errors.log": [
         "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.run: Timed out flushing terminal gateway runtime status"
       ],
@@ -1096,19 +1245,23 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
         "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.run: Timed out flushing terminal gateway runtime status"
       ],
       "stderr": [
         "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.run: Timed out flushing terminal gateway runtime status"
       ]
@@ -1131,9 +1284,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -1142,12 +1297,14 @@
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.run: Timed out flushing terminal gateway runtime status",
         "WARNING gateway.status: Failed to persist gateway runtime status; later updates will retry"
       ],
       "errors.log": [
         "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.run: Timed out flushing terminal gateway runtime status",
         "WARNING gateway.status: Failed to persist gateway runtime status; later updates will retry"
@@ -1158,20 +1315,24 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
         "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.run: Timed out flushing terminal gateway runtime status",
         "WARNING gateway.status: Failed to persist gateway runtime status; later updates will retry"
       ],
       "stderr": [
         "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.run: Timed out flushing terminal gateway runtime status",
         "WARNING gateway.status: Failed to persist gateway runtime status; later updates will retry"
@@ -1195,9 +1356,11 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
@@ -1206,6 +1369,7 @@
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.session_settlement_recovery: Admission",
         "WARNING gateway.session_settlement_recovery: Settlement of admission",
@@ -1213,6 +1377,7 @@
       ],
       "errors.log": [
         "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.session_settlement_recovery: Admission",
         "WARNING gateway.session_settlement_recovery: Settlement of admission",
@@ -1223,20 +1388,24 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
         "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.session_settlement_recovery: Admission",
         "WARNING gateway.session_settlement_recovery: Settlement of admission"
       ],
       "stderr": [
         "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING gateway.session_settlement_recovery: Admission",
         "WARNING gateway.session_settlement_recovery: Settlement of admission",
@@ -1262,20 +1431,24 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING hermes_cli.config: Config ref '${env",
         "WARNING hermes_cli.config: Config ref '${vault"
       ],
       "errors.log": [
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING hermes_cli.config: Config ref '${env",
         "WARNING hermes_cli.config: Config ref '${vault"
@@ -1286,18 +1459,22 @@
         "INFO gateway.run: Exiting with code",
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
         "INFO gateway.run: Starting Hermes Gateway...",
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
       "stderr": [
         "Config ref '${env:",
         "Config ref '${vault:",
+        "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
         "WARNING hermes_cli.config: Config ref '${env",
         "WARNING hermes_cli.config: Config ref '${vault",

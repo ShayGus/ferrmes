@@ -28,6 +28,14 @@ pub(in crate::gateway) struct Toolsets {
     pub(super) disabled: Vec<String>,
 }
 
+/// The programs of this computer share the tools of the command line.
+fn platform_of_tools(platform: &str) -> &str {
+    match platform {
+        "acp" | "telegram" => platform,
+        _ => "cli",
+    }
+}
+
 impl Toolsets {
     /// The groups that the settings name for `platform`. In a chat `for_code`, the person can want fewer of them
     /// (`agent.coding_context: focus`).
@@ -44,7 +52,7 @@ impl Toolsets {
             let servers = enabled_mcp_server_names(&settings, &facts);
             mode.focus_toolsets(&Vec::from_iter(servers))
         });
-        let toolset_platform = if platform == "acp" { "acp" } else { "cli" };
+        let toolset_platform = platform_of_tools(platform);
         let enabled = fewer.map_or_else(
             || {
                 ToolsetResolver::new(&settings, registry, &facts)
@@ -85,7 +93,7 @@ impl Toolsets {
         let facts = ToolsetFacts::default();
         let settings = config.to_json();
         let resolver = ToolsetResolver::new(&settings, registry, &facts);
-        let toolset_platform = if platform == "acp" { "acp" } else { "cli" };
+        let toolset_platform = platform_of_tools(platform);
         let surface_label = if is_one_shot { "oneshot" } else { platform };
         let enabled = resolver
             .resolve_picked_toolsets(&list, toolset_platform, surface_label)

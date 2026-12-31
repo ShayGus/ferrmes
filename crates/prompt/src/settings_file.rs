@@ -41,6 +41,39 @@ pub enum Setting<'a> {
         key: &'a str,
         value: u32,
     },
+    /// One value at any depth. The sections above it come into being if they are missing.
+    At {
+        path: Vec<&'a str>,
+        value: Leaf<'a>,
+    },
+}
+
+/// A value that has no parts.
+#[derive(Clone, Copy, Debug)]
+pub enum Leaf<'a> {
+    Text(&'a str),
+    Switch(bool),
+    Nothing,
+    /// The name goes away with its value.
+    Absent,
+}
+
+impl Leaf<'_> {
+    fn value(self) -> Yaml {
+        match self {
+            Self::Text(text) => Yaml::Text(text.to_owned()),
+            Self::Switch(is_on) => Yaml::Bool(is_on),
+            Self::Nothing | Self::Absent => Yaml::Null,
+        }
+    }
+
+    fn written(self, quote: Option<char>, is_flow: bool) -> String {
+        match self {
+            Self::Text(text) => written(text, quote, is_flow),
+            Self::Switch(is_on) => is_on.to_string(),
+            Self::Nothing | Self::Absent => "null".to_owned(),
+        }
+    }
 }
 
 /// A text in a section. As in Hermes, a key `section.key` at the root goes before the section.
@@ -177,6 +210,11 @@ fn values_with(settings: Yaml, setting: &Setting<'_>) -> Result<Option<Yaml>, Ed
         Setting::Default { key, value } => {
             set(&mut settings, key, Yaml::Integer(value.to_string()))
         }
+        Setting::At {
+            ref path,
+            value: Leaf::Absent,
+        } => remove_at(&mut settings, path),
+        Setting::At { ref path, value } => set_at(&mut settings, path, value.value()),
     };
     Ok(is_new.then_some(Yaml::Map(settings)))
 }
@@ -194,6 +232,37 @@ fn set(entries: &mut Vec<(Yaml, Yaml)>, name: &str, value: Yaml) -> bool {
     }
     entries.push((Yaml::Text(name.to_owned()), value));
     true
+}
+
+fn set_at(entries: &mut Vec<(Yaml, Yaml)>, path: &[&str], value: Yaml) -> bool {
+    let Some((name, below)) = path.split_first() else {
+        return false;
+    };
+    if below.is_empty() {
+        return set(entries, name, value);
+    }
+    if let Some(Yaml::Map(inner)) = value_of(entries, name) {
+        return set_at(inner, below, value);
+    }
+    let mut inner = Vec::new();
+    set_at(&mut inner, below, value);
+    set(entries, name, Yaml::Map(inner))
+}
+
+/// Whether the name was there.
+fn remove_at(entries: &mut Vec<(Yaml, Yaml)>, path: &[&str]) -> bool {
+    match path {
+        [] => false,
+        [name] => {
+            let count = entries.len();
+            entries.retain(|(key, _)| !matches!(key, Yaml::Text(key) if key == name));
+            entries.len() < count
+        }
+        [name, below @ ..] => match value_of(entries, name) {
+            Some(Yaml::Map(inner)) => remove_at(inner, below),
+            _ => false,
+        },
+    }
 }
 
 fn put(old: &mut Yaml, new: Yaml) -> bool {
@@ -230,7 +299,91 @@ fn whole(setting: &Setting<'_>) -> String {
         }) => format!("{section}:\n  {key}: {}", written(value, quote, false)),
         Setting::List { key, ref values } => format!("{key}:{}", lines(values, 2)),
         Setting::Default { key, value } => format!("{key}: {value}"),
+        Setting::At { ref path, value } => below(path, value, 0),
     }
+}
+
+/// The value with the names that lead to it, each on its own line.
+fn below(path: &[&str], value: Leaf<'_>, indent: usize) -> String {
+    let mut lines = String::new();
+    for (depth, name) in path.iter().enumerate() {
+        if depth > 0 {
+            lines += "\n";
+            lines += &" ".repeat(indent + 2 * depth);
+        }
+        lines += name;
+        lines.push(':');
+    }
+    format!("{lines} {}", value.written(None, false))
+}
+
+/// The same in braces: `a: {b: value}`.
+fn in_braces(path: &[&str], value: Leaf<'_>) -> String {
+    let start = path.join(": {");
+    let ends = "}".repeat(path.len().saturating_sub(1));
+    format!("{start}: {}{ends}", value.written(None, true))
+}
+
+/// Without the entry at this path. In a map without braces its lines go away.
+fn removal(text: &str, root: &Node, path: &[&str]) -> Option<Edit> {
+    let (name, above) = path.split_last()?;
+    let (mut map, mut braces) = (root, root.braces());
+    for name in above {
+        map = &map.entry(name)?.value;
+        braces = braces.max(map.braces());
+    }
+    let place = map.entries.iter().position(|entry| entry.name == *name)?;
+    let entry = &map.entries[place];
+    let (from, to) = if !map.is_flow {
+        let line = text[..entry.colon].rfind('\n').unwrap_or_default();
+        (line, entry.value.last_line.max(line_end(text, entry.colon)))
+    } else if let Some(before) = place.checked_sub(1) {
+        (map.entries[before].value.end, entry.value.end)
+    } else {
+        let end = entry.value.end;
+        let comma = text[end..map.end].find(',').map_or(end, |at| end + at + 1);
+        (map.start + 1, comma)
+    };
+    Some(Edit {
+        from,
+        to,
+        new: String::new(),
+        braces,
+    })
+}
+
+fn leaf_edit(text: &str, root: &Node, path: &[&str], value: Leaf<'_>) -> Option<Edit> {
+    let (mut map, mut outer) = (root, root);
+    for (depth, name) in path.iter().enumerate() {
+        let missing = &path[depth..];
+        let Some(entry) = map.entry(name) else {
+            let new = if map.is_flow {
+                in_braces(missing, value)
+            } else {
+                below(missing, value, column(text, map.start))
+            };
+            return Some(map.add(text, &new, outer));
+        };
+        let rest = &missing[1..];
+        if rest.is_empty() {
+            let new = value.written(entry.value.quote, map.is_flow);
+            return Some(entry.replace(&new, outer));
+        }
+        if entry.value.entries.is_empty() {
+            if map.is_flow {
+                let new = format!("{{{}}}", in_braces(rest, value));
+                return Some(entry.replace(&new, outer));
+            }
+            let indent = column(text, map.start) + 2;
+            let lines = format!("\n{}{}", " ".repeat(indent), below(rest, value, indent));
+            return Some(entry.fill(text, &lines));
+        }
+        map = &entry.value;
+        if map.is_flow && !outer.is_flow {
+            outer = map;
+        }
+    }
+    None
 }
 
 fn edits(text: &str, root: &Node, setting: &Setting<'_>) -> Vec<Edit> {
@@ -238,6 +391,11 @@ fn edits(text: &str, root: &Node, setting: &Setting<'_>) -> Vec<Edit> {
         Setting::Text(setting) => vec![text_edit(text, root, setting)],
         Setting::List { key, values } => list_edits(text, root, key, values),
         Setting::Default { .. } => vec![root.add(text, &whole(setting), root)],
+        Setting::At {
+            path,
+            value: Leaf::Absent,
+        } => removal(text, root, path).into_iter().collect(),
+        Setting::At { path, value } => leaf_edit(text, root, path, *value).into_iter().collect(),
     }
 }
 
@@ -366,9 +524,8 @@ struct Node {
     is_flow: bool,
     text: String,
     quote: Option<char>,
-    /// The entries of the root and of the maps in it. No other map matters.
     entries: Vec<Entry>,
-    /// The values of a list in the root.
+    /// The values of a list.
     items: Vec<Node>,
 }
 
@@ -482,9 +639,8 @@ fn read(text: &str) -> Result<Option<Node>, ScanError> {
             },
             _ => continue,
         };
-        let is_near_root = open.len() <= 2;
         match open.last_mut() {
-            Some(parent) => parent.take(text, node, is_near_root),
+            Some(parent) => parent.take(text, node),
             None => return Ok(Some(node)),
         }
     }
@@ -521,7 +677,7 @@ fn scalar(text: &str, start: usize, end: usize, value: String, style: ScalarStyl
 }
 
 impl Open {
-    fn take(&mut self, text: &str, mut child: Node, is_wanted: bool) {
+    fn take(&mut self, text: &str, mut child: Node) {
         if self.is_map && self.key.is_none() {
             self.key = Some(child);
             return;
@@ -544,9 +700,6 @@ impl Open {
         if !self.node.is_flow {
             self.node.end = child.end;
             self.node.last_line = child.last_line;
-        }
-        if !is_wanted {
-            return;
         }
         if let Some((key, colon)) = key.zip(colon) {
             self.node.entries.push(Entry {

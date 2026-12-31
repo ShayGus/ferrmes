@@ -41,13 +41,6 @@ mod stopping;
 mod storage;
 pub mod stream_consumer;
 mod takeover;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the server does not start the Telegram channel yet"
-    )
-)]
 mod telegram;
 mod text;
 mod thoughts;
@@ -108,6 +101,7 @@ use session::{About, Halt, Part, Request, Session};
 use settings_reads::{Moment, SettingsReads};
 use stopping::{Asked, Signals, StopRequests};
 use storage::{Storage, StorageError};
+use telegram::Bot;
 use tickets::Tickets;
 
 use ferrmes_channels::HERMES_VERSION;
@@ -254,14 +248,33 @@ enum Ending {
     /// Code in Python ended the program: a hook, or a plugin that raised `SystemExit` or `KeyboardInterrupt` at a reload.
     /// The code of the exit is not in the state file, as in Hermes.
     Python,
+    /// The bot of a chat app cannot run, and a second gateway has it.
+    Bot(BotEnd),
+}
+
+/// Why a chat app ends the gateway.
+#[derive(Clone, Debug)]
+struct BotEnd {
+    reason: String,
+    /// The last state in `gateway_state.json`.
+    state: &'static str,
+    exit_code: u8,
 }
 
 impl Ending {
     /// The `hermes` command starts a new gateway when it sees `idle_exit`.
     fn drain_reason(&self) -> Option<&'static str> {
         match self {
-            Self::Signal | Self::Takeover | Self::Restart | Self::Python => None,
+            Self::Signal | Self::Takeover | Self::Restart | Self::Python | Self::Bot(_) => None,
             Self::Idle(_) => Some("idle_exit"),
+        }
+    }
+
+    /// Set only when the chat app is what ended the gateway, and not when it failed during another end.
+    fn bot_end(&self) -> Option<&BotEnd> {
+        match self {
+            Self::Bot(end) => Some(end),
+            Self::Signal | Self::Takeover | Self::Restart | Self::Python | Self::Idle(_) => None,
         }
     }
 
@@ -269,6 +282,7 @@ impl Ending {
     fn exit_reason(&self) -> Option<String> {
         match self {
             Self::Signal | Self::Takeover | Self::Restart | Self::Python => None,
+            Self::Bot(end) => Some(end.reason.clone()),
             Self::Idle(window) => Some(format!(
                 "auto-started gateway idle for {:.0}s (gateway.unmanaged_idle_exit_seconds)",
                 window.as_secs_f64()
@@ -335,6 +349,9 @@ struct Gateway {
     hang_up: CancellationToken,
     /// `None`: the loop of the hooks has no watchdog while the gateway runs.
     loop_limits: Option<LoopLimits>,
+    /// Telegram. `None`: its settings cannot be read.
+    bot: Option<Arc<Bot>>,
+    bot_end: SetOnce<BotEnd>,
 }
 
 /// Serves one home, and begins the log of the process. Returns the exit code when the gateway has stopped.
@@ -440,12 +457,12 @@ async fn serve(
         }
     };
     config.configure_watchdog(home.path(), &env);
+    // Hermes reads the settings of the chat apps before it opens this log, so its warnings about them are not in it.
+    let bot = open_bot(&home, manner).await?;
     open_gateway_log(&home, &ownership, &mut log)?;
     plugins::live_settings().reset_expanded_cache(home.path());
     ferrmes_settings::reset_managed_warning();
-    if let Some(mistake) = mistake {
-        warn_of_mistake(&home, &mistake);
-    }
+    mistake.inspect(|mistake| warn_of_mistake(&home, mistake));
     if idle_exit {
         announce_idle_exit(supervisor, window);
     }
@@ -480,11 +497,20 @@ async fn serve(
         halt: Arc::default(),
         hang_up: CancellationToken::new(),
         loop_limits: config.loop_limits(),
+        bot,
+        bot_end: SetOnce::new(),
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
     gateway
         .run(listener, role, requests, window, plugins, from_python.ends)
         .await
+}
+
+async fn open_bot(home: &ProfileHome, manner: Manner) -> Result<Option<Arc<Bot>>, Problem> {
+    let home = home.path().to_owned();
+    tokio::task::spawn_blocking(move || Bot::new(&home, manner))
+        .await
+        .map_err(Problem::HomeTask)
 }
 
 /// The exit code when nobody can use the folder of the hooks.
@@ -533,7 +559,8 @@ fn announce_idle_exit(supervisor: Option<&str>, window: Option<Duration>) {
         (Some(supervisor), _) => format!(" idle exit not armed: supervised by {supervisor}"),
         (None, None) => " idle exit disabled (gateway.unmanaged_idle_exit_seconds=0)".to_owned(),
         (None, Some(window)) => format!(
-            ": exits after {:.0}s with no clients (gateway.unmanaged_idle_exit_seconds)",
+            ": exits after {:.0}s with no clients, adapters, cron/kanban work or admissions \
+             (gateway.unmanaged_idle_exit_seconds)",
             window.as_secs_f64()
         ),
     };
@@ -741,28 +768,14 @@ impl Gateway {
         self.say_that_it_starts();
         let hook_events = TaskTracker::new();
         let loop_guard = LoopGuard::new(&self);
-        let (start, events, gateway) =
-            (Arc::clone(&plugins), hook_events.clone(), Arc::clone(&self));
-        let guard = Arc::clone(&loop_guard);
-        tokio::task::spawn_blocking(move || {
-            gateway.reads.now(Moment::Starting);
-            guard.start(&start, gateway.loop_limits);
-            // Python keeps the function until the process ends.
-            let channels = Arc::downgrade(&gateway);
-            let count_channels = move || channels.upgrade().map_or(0, |gateway| gateway.channels());
-            start.start(
-                &events,
-                || gateway.write_started_state(is_ready),
-                || gateway.publish_runtime_ready(),
-                count_channels,
-            );
-        });
+        self.start_the_hooks_and_the_bot(&plugins, &hook_events, &loop_guard, is_ready);
 
         let mut python_end = None;
         let end = async {
             let ending = tokio::select! {
                 ending = self.asked_to_end(&mut requests) => ending,
                 window = self.idle(window) => Ending::Idle(window),
+                end = self.bot_end.wait() => Ending::Bot(end.clone()),
                 Some(end) = python_ends.recv() => {
                     python_end = Some(end);
                     Ending::Python
@@ -790,7 +803,10 @@ impl Gateway {
         control.stop_accepting();
         let wants_restart = self.ownership.wants_restart();
         let was_unexpected = requests.was_unexpected() && !wants_restart;
-        let last_state = if was_unexpected {
+        let bot_end = self.ending.get().and_then(Ending::bot_end);
+        let last_state = if let Some(end) = bot_end {
+            end.state
+        } else if was_unexpected {
             "running"
         } else if python_end.is_some() && !plugins.are_hooks_loaded() {
             // In Hermes, the start is not over before the hooks are there.
@@ -822,7 +838,45 @@ impl Gateway {
         if let Some(end) = python_end.or_else(|| python_ends.try_recv().ok()) {
             return Ok(end_by_python(end).await);
         }
+        if let Some(end) = bot_end.filter(|_| !wants_restart) {
+            return Ok(end.exit_code);
+        }
         Ok(exit_code(wants_restart, was_unexpected))
+    }
+
+    fn start_the_hooks_and_the_bot(
+        self: &Arc<Self>,
+        plugins: &Arc<Plugins>,
+        hook_events: &TaskTracker,
+        loop_guard: &Arc<LoopGuard>,
+        is_ready: oneshot::Receiver<()>,
+    ) {
+        let gateway = Arc::clone(self);
+        let (plugins, events) = (Arc::clone(plugins), hook_events.clone());
+        let guard = Arc::clone(loop_guard);
+        let runtime = tokio::runtime::Handle::current();
+        tokio::task::spawn_blocking(move || {
+            gateway.reads.now(Moment::Starting);
+            guard.start(&plugins, gateway.loop_limits);
+            // Python keeps the function until the process ends.
+            let channels = Arc::downgrade(&gateway);
+            let count_channels = move || channels.upgrade().map_or(0, |gateway| gateway.channels());
+            plugins.start(
+                &events,
+                || match &gateway.bot {
+                    Some(bot) => runtime.block_on(bot.start(&gateway)),
+                    None => Some(Vec::new()),
+                },
+                || gateway.write_started_state(is_ready),
+                || gateway.publish_runtime_ready(),
+                count_channels,
+            );
+        });
+    }
+
+    /// Ends the gateway because of its chat app.
+    fn end_for_the_bot(&self, end: BotEnd) {
+        self.bot_end.set(end).ok();
     }
 
     /// The work beside the chats. It begins when the start is over.
@@ -958,8 +1012,21 @@ impl Gateway {
     }
 
     fn session(&self, id: &SessionId) -> Result<Arc<Session>, Refusal> {
+        let session = self.any_session(id);
+        // A client of this computer cannot write in the chat of a chat app.
+        session
+            .filter(|session| !session.is_of_a_chat_app())
+            .ok_or(Refusal::NotFound)
+    }
+
+    fn any_session(&self, id: &SessionId) -> Option<Arc<Session>> {
         let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
-        sessions.get(id).cloned().ok_or(Refusal::NotFound)
+        sessions.get(id).cloned()
+    }
+
+    fn remove_session(&self, id: &SessionId) {
+        let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        sessions.remove(id);
     }
 
     /// Finds a chat, also one from an earlier run of the gateway or from another program of Hermes on this computer.
@@ -1111,7 +1178,9 @@ impl Gateway {
 
     /// How many channels Hermes counts. From the first chat on, it has one for the chats of this computer.
     fn channels(&self) -> usize {
-        usize::from(!self.sessions().is_empty())
+        let bot = self.bot.as_ref().is_some_and(|bot| bot.is_connected());
+        let is_local = |session: &Arc<Session>| !session.is_of_a_chat_app();
+        usize::from(self.sessions().iter().any(is_local)) + usize::from(bot)
     }
 
     /// The settings for a chat, as they are now.
@@ -1218,12 +1287,7 @@ impl Gateway {
         let sessions = self.sessions().into_iter();
         let names: Vec<_> = sessions
             .filter(|session| session.running_for().is_some())
-            .map(|session| {
-                format!(
-                    "chat(session=agent:main:local:dm:{}, pid={pid})",
-                    session.id()
-                )
-            })
+            .map(|session| format!("chat(session={}, pid={pid})", session.route()))
             .collect();
         if names.is_empty() {
             "nothing".to_owned()
@@ -1248,11 +1312,21 @@ impl Gateway {
                         && self.turns.is_empty()
                         && !self.tickets.any_open()
                         && !has_queue()
+                        && !self.a_chat_app_holds_it()
                     {
                         return window;
                     }
                 }
             }
+        }
+    }
+
+    /// Nobody knows if a bot with settings that cannot be read should run, so it holds the gateway, as each unreadable
+    /// source does in `busy_reason` of Hermes.
+    fn a_chat_app_holds_it(&self) -> bool {
+        match &self.bot {
+            Some(bot) => bot.holds_the_gateway(),
+            None => !self.is_only_for_chats,
         }
     }
 
@@ -1270,7 +1344,9 @@ impl Gateway {
     /// Gives the turns some time, ends them, lets the clients see how they ended, and closes the connections.
     async fn stop(&self, ending: Ending, server: impl Future<Output = ()>) {
         let began = Instant::now();
-        if let Some(reason) = ending.exit_reason() {
+        if matches!(ending, Ending::Idle(_))
+            && let Some(reason) = ending.exit_reason()
+        {
             tracing::info!(target: "gateway.run", "Exiting: {reason}; the next client starts a fresh gateway");
         }
         let what_for = if matches!(ending, Ending::Restart) {
@@ -1308,6 +1384,10 @@ impl Gateway {
         // Also without a claim: from here on, no task of a chat may hold up the end.
         self.halt.end_turns(self.ownership.wants_restart());
         self.turns.wait().await;
+        if let Some(bot) = &self.bot {
+            bot.stop(self.patience.drain.saturating_sub(began.elapsed()))
+                .await;
+        }
         self.hang_up.cancel();
         self.connections.close();
         // A client that does not close its connection does not hold up the end.
@@ -1832,6 +1912,7 @@ pub(super) fn platform_of(source: &str) -> Option<&'static str> {
         "acp" => Some("acp"),
         "cron" => Some("cron"),
         "bot_room" => Some("bot_room"),
+        "telegram" => Some("telegram"),
         _ => None,
     }
 }

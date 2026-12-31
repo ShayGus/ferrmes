@@ -192,6 +192,8 @@ impl Session {
         let agent = self.about.agent.clone();
         let agent = agent.ok_or("the chat has no tools")?;
         let questions = self.take_questions().await;
+        let chat_app = self.chat_app();
+        let is_in_chat_app = chat_app.is_some();
         let facts = {
             let state = self.state();
             let running = state.running.as_ref().ok_or("no turn runs")?;
@@ -206,11 +208,14 @@ impl Session {
                 file: Arc::clone(&self.storage) as _,
                 asker: Asker {
                     route: self.route(),
-                    person: self.about.owner.clone(),
+                    person: chat_app
+                        .as_ref()
+                        .map_or_else(|| self.about.owner.clone(), |chat| chat.actor_id.clone()),
                     profile: self.about.gateway.profile_name.clone(),
                     is_finite: options.is_finite == Some(true),
                     is_from_hermes: options.is_from_hermes,
                     is_unattended: options.is_unattended,
+                    chat_app,
                 },
                 questions,
                 reviewer: Reviewer::new(
@@ -220,6 +225,9 @@ impl Session {
                 ),
                 sudo_user: if options.is_finite == Some(true) {
                     SudoUser::Absent
+                } else if is_in_chat_app {
+                    // Nobody can type a password in a chat (`sudo_prompt_scope`).
+                    SudoUser::Unreachable
                 } else {
                     SudoUser::Present(Arc::new(super::questions::GatewaySudoPrompt {
                         session: Arc::clone(self),

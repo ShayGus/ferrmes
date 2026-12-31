@@ -36,6 +36,7 @@ pub use coding_context::{
 pub use context_command::{
     CompressionStart, ContextChat, ContextPage, CountedAnswer, LiveContext, PromptCache,
     SavedContext, SessionTotals, WindowSource, context_answer, context_answer_in_terminal,
+    estimate_of_messages,
 };
 pub use context_files::{
     CONTEXT_FILE_MAX_CHARS, CONTEXT_TRUNCATE_HEAD_RATIO, CONTEXT_TRUNCATE_TAIL_RATIO,

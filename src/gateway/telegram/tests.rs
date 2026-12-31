@@ -12,24 +12,45 @@ use std::{
     time::Duration,
 };
 
+use ferrmes_approval::{GatewayApprovalRequest, SlashAccessPolicy};
 use ferrmes_channels::{
-    ChatKind, MessageEvent, MessageKind, Platform, RawMessage, RelaySource, SessionSource,
-    env_values,
+    Attachment, ChatKind, MessageEvent, MessageKind, Platform, RawMessage, RelaySource,
+    RepliedMessage, SessionSource, env_values,
+};
+use ferrmes_prompt::settings_file::Leaf;
+use ferrmes_redact::{KnownSecrets, Redactor};
+use ferrmes_tools::{ToolContext, display::build_tool_preview};
+use ferrmes_types::{
+    AssistantMessage, MessageDetails, MessageId, MessageLinks, StoredMessage, Timestamp,
+    UserMessage,
 };
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
 use super::{
     access::Access,
+    approvals::{Shown, question, short_question},
     bot_loops::{BotLoopGuard, BotLoopSettings, Chain, Count, TurnEnd},
+    commands::{Busy, BusyMode},
     config::{HomeChannel, StartGate, TelegramProfile},
+    confirm::Said,
+    display::{Display, Heartbeat, Switch, Thoughts},
     live::LiveProfile,
+    message::{for_model, reply_pointer, shown_name, without_times},
+    origin::with_origin,
     pairing::{PairingStore, TEST_CLOCK},
+    progress::Style,
+    registry,
+    saving::save,
     session_context::SessionContext,
     strangers::Entry,
+    turn::OVERHEARD,
     variables::Variables,
+    wording::{FooterFacts, Hider, explain_nothing, footer_of, reasoning},
 };
-use crate::gateway::capture_logs;
+use crate::gateway::{
+    agent::Notes, capture_logs, llm::Role, plugins::live_settings, saved::Past, session::EndOfTurn,
+};
 
 mod brand {
     include!("../../../tests/common/mod.rs");
@@ -70,6 +91,8 @@ impl Home {
         let home = Self(TempDir::new().unwrap());
         fs::create_dir(home.path()).unwrap();
         home.write(&case["files"]);
+        // The gateway does this before it opens its log, so a mistake in the file is known when Telegram starts.
+        live_settings().read_before_the_log(&home.path());
         home
     }
 
@@ -462,6 +485,22 @@ fn the_model_reads_the_same_text_about_the_chat_as_on_hermes() {
     });
 }
 
+#[test]
+fn a_text_that_joins_a_turn_says_where_it_is_from_as_on_hermes() {
+    compare("origins", |case| {
+        let profile = profile_with(&Value::Null, case["group"] != false, false);
+        let text = case["text"].as_str().unwrap();
+        let raw = RawMessage::None;
+        let mut event = MessageEvent::new(source(&case["source"]), text, MessageKind::Text, raw);
+        case["message_id"]
+            .as_str()
+            .unwrap_or_default()
+            .clone_into(&mut event.message_id);
+        event.source.message_id = case["source"]["message_id"].as_str().map(str::to_owned);
+        with_origin(text, &event, &profile, case["hides_ids"] == true).into()
+    });
+}
+
 /// The files of the store with their rights. The ids and hashes of requests are random, so those texts are null.
 fn files_of(home: &Path, folder: &Path, files: &mut Map<String, Value>) {
     for entry in fs::read_dir(folder).unwrap() {
@@ -625,6 +664,37 @@ fn live_with(config: &str, env: &str) -> (Home, Arc<LiveProfile>) {
     let home = Home::of(&case);
     let live = home.live(&case).unwrap();
     (home, live)
+}
+
+/// The task asked that a message during a turn does the same as in Hermes: the start reads what it does, and `/busy`
+/// changes it, but not always for a text.
+#[test]
+fn a_message_during_a_turn_does_the_same_as_in_hermes() {
+    compare("busy_modes", |case| {
+        let home = Home::of(case);
+        let told = |live: &LiveProfile| {
+            let now = live.now();
+            let [of_all, of_text] = now.busy.names();
+            json!([of_all, of_text, Busy::is_told(&now)])
+        };
+        let live = home.live(case).unwrap();
+        let mut answer = vec![told(&live)];
+        for step in case["steps"].as_array().unwrap() {
+            if step == "turn" {
+                live.read_variables().unwrap();
+            } else {
+                let mut modes = BusyMode::ALL.into_iter();
+                let mode = modes.find(|mode| step == mode.name()).unwrap();
+                live.prepare_for_busy().unwrap();
+                let change = (vec!["display", "busy_input_mode"], Leaf::Text(mode.name()));
+                save(&home.path(), &[change]).unwrap();
+                live.set_busy_mode(mode);
+            }
+            answer.push(told(&live));
+        }
+        answer.push(told(&home.live(case).unwrap()));
+        answer.into()
+    });
 }
 
 /// The task asked that a changed list of the profile reaches the running bot, as `_reload_config_gates` of Hermes does.
@@ -830,7 +900,8 @@ fn an_approval_ends_when_its_file_changes_or_closes() {
     let home = TempDir::new().unwrap();
     let store = store_in(home.path());
     let path = home.path().join("platforms/pairing/telegram-approved.json");
-    fs::write(&path, r#"{"user1": {}}"#).unwrap();
+    // Hermes reads it as `utf-8-sig`.
+    fs::write(&path, "\u{feff}{\"user1\": {}}").unwrap();
     assert!(store.is_approved("telegram", "user1"));
     let time = fs::metadata(&path).unwrap().modified().unwrap();
     let other = home.path().join("other");
@@ -854,4 +925,428 @@ fn an_approval_ends_when_its_file_changes_or_closes() {
     );
     fs::remove_file(&path).unwrap();
     assert!(!store.is_approved("telegram", "user2"));
+}
+
+/// The settings of `display`, as the chat gets them.
+#[test]
+fn the_chat_shows_what_hermes_shows() {
+    compare("displays", |case| {
+        let display = Display::new(json!({"display": case["display"]}));
+        let (mode, logged) = capture_logs(|| display.tool_mode(case["mode"].as_str()));
+        let heartbeat = match display.heartbeat() {
+            Heartbeat::Off => json!(false),
+            Heartbeat::Exact => json!(true),
+            Heartbeat::General => json!("generic"),
+        };
+        let thoughts = match display.thoughts() {
+            Thoughts::Code => "code",
+            Thoughts::Quote => "blockquote",
+            Thoughts::Small => "subtext",
+        };
+        let grouping = if display.separates_tools() {
+            "separate"
+        } else {
+            "accumulate"
+        };
+        let mut answer = json!({
+            "tool_progress": display.tool_mode(None).name(),
+            "tool_progress_grouping": grouping,
+            "reasoning_style": thoughts,
+            "tool_preview_length": display.preview_length(),
+            "long_running_notifications": heartbeat,
+            "mode": mode.name(),
+            "footer": display.footer(),
+            "logs": log_lines(&logged),
+        });
+        for switch in [
+            Switch::ShowsReasoning,
+            Switch::ShowsComments,
+            Switch::HidesWarnings,
+            Switch::ShowsBusyDetail,
+            Switch::SaysThatItSteered,
+            Switch::CleansUp,
+            Switch::HasFriendlyLabels,
+        ] {
+            answer[switch.name()] = display.is_on(switch).into();
+        }
+        answer
+    });
+}
+
+#[test]
+fn an_answered_text_reaches_the_model_as_on_hermes() {
+    compare("quotes", |case| {
+        reply_pointer(case["text"].as_str().unwrap(), case["own"] == true).into()
+    });
+}
+
+#[test]
+fn a_file_has_the_same_name_as_on_hermes() {
+    compare("names", |case| {
+        let path = Path::new(case["path"].as_str().unwrap());
+        shown_name(path, case["original"].as_str()).into()
+    });
+}
+
+#[test]
+fn a_time_before_a_text_goes_as_on_hermes() {
+    compare("times", |case| {
+        without_times(case["text"].as_str().unwrap()).into()
+    });
+}
+
+/// A message that the bot only overheard is no question of the past.
+#[test]
+fn the_overheard_messages_stand_where_hermes_puts_them() {
+    compare("contexts", |case| {
+        let chat = case["chat"].as_array().unwrap().iter().zip(1..);
+        let chat = chat.map(|(row, id)| {
+            let text = row[2].as_str().unwrap();
+            let body = if row[0] == "user" {
+                UserMessage::new(text).into()
+            } else {
+                AssistantMessage::new(text).into()
+            };
+            StoredMessage {
+                id: MessageId::new(id).into(),
+                body,
+                timestamp: Some(Timestamp::from_secs_f64(1.5)),
+                uid: None,
+                details: MessageDetails {
+                    observed: row[1] == "overheard",
+                    ..MessageDetails::default()
+                },
+                links: MessageLinks::default(),
+                unusual: BTreeMap::new(),
+            }
+        });
+        let separates = case["prompt"]
+            .as_str()
+            .is_some_and(|text| text.contains(OVERHEARD));
+        let past = Past::new(chat.collect(), Timestamp::from_secs_f64(2.5), separates);
+        let history = past.messages.iter().map(|message| {
+            let role = if message.role == Role::User {
+                "user"
+            } else {
+                "assistant"
+            };
+            json!([role, &*message.content])
+        });
+        let text = case["text"].as_str().unwrap();
+        let notes = Notes::default().with_overheard(past.overheard);
+        json!({
+            "history": history.collect::<Vec<_>>(),
+            "message": notes.around(text).unwrap_or_else(|| text.to_owned()),
+        })
+    });
+}
+
+/// A command changes one setting, and the comments of the person stay (`_save_gateway_config_key`).
+#[test]
+fn a_command_changes_one_setting_as_on_hermes() {
+    compare("savings", |case| {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("config.yaml");
+        if let Some(text) = case["config"].as_str() {
+            fs::write(&file, text).unwrap();
+        }
+        let value = match &case["value"] {
+            Value::Bool(is_on) => Leaf::Switch(*is_on),
+            value => Leaf::Text(value.as_str().unwrap()),
+        };
+        let path = case["key"].as_str().unwrap().split('.').collect();
+        let is_saved = save(home.path(), &[(path, value)]).is_ok();
+        let text = fs::read_to_string(&file).unwrap();
+        let comments = text
+            .lines()
+            .filter_map(|line| Some(&line[line.find('#')?..]));
+        let comments: Vec<_> = comments.collect();
+        let settings = ferrmes_yaml::safe_load(&text).unwrap().to_json();
+        json!([is_saved, settings, comments])
+    });
+}
+
+/// `/sethome` and `/model --global` of Hermes write no old key again: it goes with its value, and the others and their comments stay.
+#[test]
+fn a_command_takes_a_setting_away() {
+    for (before, path, after) in [
+        (
+            "model:\n  # mine\n  default: a\n  size: 7 # old\n  key: b\nend: 1\n",
+            &["model", "size"][..],
+            "model:\n  # mine\n  default: a\n  key: b\nend: 1\n",
+        ),
+        (
+            "model:\n  default: a\n  list:\n    - 1\n    - 2\n",
+            &["model", "list"],
+            "model:\n  default: a\n",
+        ),
+        (
+            "model: {size: 7, default: a} # all\n",
+            &["model", "size"],
+            // The comment stays in its column.
+            "model: { default: a}         # all\n",
+        ),
+        (
+            "model: {default: a, size: 7}\n",
+            &["model", "size"],
+            "model: {default: a}\n",
+        ),
+        (
+            "model:\n  default: a\n",
+            &["model", "size"],
+            "model:\n  default: a\n",
+        ),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("config.yaml");
+        fs::write(&file, before).unwrap();
+        save(home.path(), &[(path.to_vec(), Leaf::Absent)]).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), after);
+    }
+}
+
+fn text_of<'c>(case: &'c Value, name: &str) -> &'c str {
+    case[name].as_str().unwrap_or_default()
+}
+
+/// The keys that a person may have in their own settings are not in these texts.
+fn with_hider<T>(answer: impl FnOnce(&Hider<'_>) -> T) -> T {
+    answer(&Hider {
+        redactor: &Redactor::new(true),
+        known: &KnownSecrets::default(),
+        keeps_phone_numbers: false,
+    })
+}
+
+#[test]
+fn a_failure_of_the_model_server_reads_as_on_hermes() {
+    compare("failures", |case| {
+        with_hider(|hider| hider.clean(text_of(case, "text")).into())
+    });
+}
+
+#[test]
+fn the_same_lines_about_a_turn_stay_out_of_the_chat_as_on_hermes() {
+    compare("statuses", |case| {
+        with_hider(|hider| hider.status(text_of(case, "text")).into())
+    });
+}
+
+#[test]
+fn a_turn_without_an_answer_says_why_as_on_hermes() {
+    compare("nothings", |case| {
+        let end = &case["end"];
+        let is = |name: &str| end[name] == true;
+        let reasons = [
+            "truncated",
+            "session_persistence_failed:disk",
+            "session_persistence_failed:locked",
+            "context_overflow",
+            "payload_too_large",
+            "rate_limit",
+            "format_error",
+            "unknown",
+        ];
+        let end = EndOfTurn {
+            response: String::new(),
+            is_failed: is("failed"),
+            is_interrupted: is("interrupted"),
+            is_partial: is("partial"),
+            has_run: true,
+            is_exhausted: is("compression_exhausted"),
+            calls: end["api_calls"].as_u64().unwrap(),
+            error: end["error"].as_str().map(str::to_owned),
+            failure_reason: reasons
+                .into_iter()
+                .find(|reason| end["failure_reason"] == *reason),
+            is_unsaved_after_tools: is("tools_may_have_run"),
+            notice: None,
+            thoughts: None,
+            model: None,
+            context_tokens: 0,
+            context_length: None,
+            can_retry: false,
+            resets_at: None,
+            unheard: None,
+        };
+        explain_nothing(&end, text_of(case, "response").to_owned()).into()
+    });
+}
+
+#[test]
+fn the_thoughts_of_the_model_look_as_on_hermes() {
+    compare("thoughts", |case| {
+        let settings = json!({"display": {"reasoning_style": case["style"]}});
+        reasoning(text_of(case, "text"), &Display::new(settings)).into()
+    });
+}
+
+#[test]
+fn the_line_below_an_answer_is_the_one_of_hermes() {
+    compare("footers", |case| {
+        let facts = &case["facts"];
+        let fields = case["fields"].as_array().unwrap().iter();
+        let fields: Vec<_> = fields
+            .map(|field| field.as_str().unwrap().to_owned())
+            .collect();
+        let facts = FooterFacts {
+            model: facts["model"].as_str(),
+            context_tokens: facts["context_tokens"].as_u64().unwrap(),
+            context_length: facts["context_length"].as_u64(),
+            folder: facts["cwd"].as_str().map(Path::new),
+            user_home: Some(Path::new("/home/ann")),
+            turn: Duration::from_secs_f64(facts["turn_seconds"].as_f64().unwrap()),
+        };
+        footer_of(&facts, &fields).into()
+    });
+}
+
+#[test]
+fn a_call_of_a_tool_looks_as_on_hermes() {
+    compare("tool_lines", |case| {
+        let display = json!({
+            "tool_progress": case["mode"].as_str().unwrap_or("all"),
+            "tool_preview_length": case["length"].as_u64().unwrap_or(40),
+            "friendly_tool_labels": case["friendly"] != false,
+        });
+        let style = Style::of(&Display::new(json!({"display": display})), None);
+        let context = ToolContext::new("/work".into(), "/home".into());
+        let mut was_command = false;
+        let calls = case["calls"].as_array().unwrap().iter();
+        calls
+            .map(|call| {
+                let (name, args) = (call[0].as_str().unwrap(), &call[1]);
+                let preview = build_tool_preview(name, args.as_object().unwrap(), 0, &context)
+                    .unwrap_or_default();
+                Value::from(style.line(name, &preview, args, &mut was_command))
+            })
+            .collect()
+    });
+}
+
+#[test]
+fn the_same_words_answer_a_question_as_on_hermes() {
+    compare("words", |case| {
+        let said = Said::of_text(text_of(case, "text"));
+        said.map(|said| match said {
+            Said::Once => "once",
+            Said::Always => "always",
+            Said::Cancel => "cancel",
+        })
+        .into()
+    });
+}
+
+fn request_of(case: &Value, command: String) -> (GatewayApprovalRequest, Shown) {
+    let reason = text_of(case, "reason").to_owned();
+    let request = GatewayApprovalRequest {
+        request_id: "1".to_owned(),
+        command: command.clone(),
+        pattern_key: String::new(),
+        pattern_keys: Vec::new(),
+        description: reason.clone(),
+        allow_permanent: case["allow_permanent"] != false,
+        allow_session: case["allow_session"] != false,
+        smart_denied: case["smart_denied"] == true,
+        timeout_s: case["timeout"].as_u64().unwrap_or(300),
+    };
+    let shown = Shown {
+        command,
+        reason,
+        timeout: request.timeout_s,
+    };
+    (request, shown)
+}
+
+#[test]
+fn a_question_without_buttons_reads_as_on_hermes() {
+    compare("approvals", |case| {
+        let (request, shown) = request_of(case, text_of(case, "command").to_owned());
+        question(&request, &shown).into()
+    });
+}
+
+/// Nobody can say yes to a command of which they see only the start.
+#[test]
+fn a_question_that_is_too_long_reads_as_on_hermes() {
+    compare("long_approvals", |case| {
+        let times = usize::try_from(case["times"].as_u64().unwrap()).unwrap();
+        let command = text_of(case, "start").to_owned() + &text_of(case, "command").repeat(times);
+        let (request, shown) = request_of(case, command);
+        let (text, is_deny_only) = short_question(&request, &shown);
+        json!([text, is_deny_only])
+    });
+}
+
+/// `_handle_message_with_agent` of Hermes gives a steer that came too late to the model as it is: it already names its
+/// sender and its place.
+#[test]
+fn a_text_that_a_turn_left_over_gets_no_second_name() {
+    let profile = profile_with(&json!({}), false, false);
+    let of = json!({"chat_type": "group", "chat_id": "-1", "user_id": "1", "user_name": "Ann", "shared_session": true});
+    let of = source(&of);
+    let text = "[Ann] Also the tests";
+    let event = |raw| MessageEvent::new(of.clone(), text, MessageKind::Text, raw);
+    assert_eq!(for_model(&event(RawMessage::None), &profile), text);
+    let of_telegram = event(RawMessage::Json(Value::Null));
+    assert_eq!(for_model(&of_telegram, &profile), format!("[Ann] {text}"));
+}
+
+/// `/help` and the menu name `/verbose` only where it works (`display.tool_progress_command`).
+#[test]
+fn a_command_that_is_off_stands_in_no_list() {
+    let policy = SlashAccessPolicy::default();
+    for has_verbose in [false, true] {
+        let help = registry::help("", "1", &policy, has_verbose);
+        let (menu, _) = registry::menu(&json!({}), 100, has_verbose);
+        assert_eq!(help.contains("`/verbose"), has_verbose, "{help}");
+        assert_eq!(menu.iter().any(|(name, _)| name == "verbose"), has_verbose);
+        assert!(menu.iter().any(|(name, _)| name == "status"));
+    }
+}
+
+#[test]
+fn the_model_reads_the_same_text_for_a_message_as_on_hermes() {
+    let profile = profile_with(&json!({}), true, false);
+    compare("messages", |case| {
+        let given = &case["event"];
+        let kinds = [
+            MessageKind::Photo,
+            MessageKind::Voice,
+            MessageKind::Audio,
+            MessageKind::Video,
+            MessageKind::Document,
+        ];
+        let kind = kinds
+            .into_iter()
+            .find(|kind| given["type"] == kind.as_str());
+        let mut event = MessageEvent::new(
+            source(&given["source"]),
+            text_of(given, "text"),
+            kind.unwrap_or(MessageKind::Text),
+            RawMessage::Json(Value::Null),
+        );
+        event.channel_context = given["channel_context"].as_str().map(str::to_owned);
+        let paths = given["media_urls"].as_array().into_iter().flatten();
+        event.attachments = paths
+            .zip(0..)
+            .map(|(path, place)| {
+                let media_type = given["media_types"][place].as_str().unwrap();
+                let mut file = Attachment::new(path.as_str().unwrap(), media_type);
+                file.original_name = given["media_filenames"][place].as_str().map(str::to_owned);
+                file
+            })
+            .collect();
+        let inlined = given["media_text_inlined"].as_array().into_iter().flatten();
+        event.media_text_inlined = inlined.map(Value::as_bool).collect();
+        event.reply_to = given["reply_to_message_id"]
+            .as_str()
+            .map(|id| RepliedMessage {
+                message_id: Some(id.to_owned()),
+                text: given["reply_to_text"].as_str().map(str::to_owned),
+                is_own: given["reply_to_is_own_message"] == true,
+                ..RepliedMessage::default()
+            });
+        for_model(&event, &profile).into()
+    });
 }

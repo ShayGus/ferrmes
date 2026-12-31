@@ -72,9 +72,10 @@ pub(crate) fn ask_instruction_write(
             smart_denied: false,
             timeout_s: params.config.timeout_seconds,
         };
+        let (requester_id, requester_name) = params.ctx.requester();
         let authority = PromptAuthority {
-            requester_id: params.ctx.actor_id.clone(),
-            requester_name: params.ctx.actor_name.clone(),
+            requester_id,
+            requester_name,
             chat_type: params.ctx.chat_type.clone(),
             approvers: params.config.approvers.clone(),
             approvers_only: params.config.approvers_only,

@@ -39,6 +39,9 @@ pub struct RelayPromptAuthority {
 type TopicTransfer<'a> =
     std::pin::Pin<Box<dyn std::future::Future<Output = Option<(String, bool)>> + Send + 'a>>;
 
+type TopicRecovery<'a> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Option<String>> + Send + 'a>>;
+
 /// The gateway, as a channel sees it.
 pub trait Gateway: Send + Sync {
     /// Takes a message that came in. It returns at once and works later, because the chat app waits for its answer.
@@ -171,10 +174,25 @@ pub trait Gateway: Send + Sync {
         self.is_sender_authorized(user, kind, chat)
     }
 
+    /// Whether a stranger who writes directly gets an answer, such as a pairing code. `None`: only the settings of the
+    /// channel decide.
+    fn telegram_answers_strangers(&self) -> Option<bool> {
+        None
+    }
+
     fn telegram_topic_transfer<'a>(
         &'a self,
         _source: &'a crate::SessionSource,
     ) -> TopicTransfer<'a> {
+        Box::pin(async { None })
+    }
+
+    /// The topic for a direct message that came outside the topics of its chat. The channel asks before it joins
+    /// messages, because the topic decides which of them belong together.
+    fn telegram_topic_recovery<'a>(
+        &'a self,
+        _source: &'a crate::SessionSource,
+    ) -> TopicRecovery<'a> {
         Box::pin(async { None })
     }
 

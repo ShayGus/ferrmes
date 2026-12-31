@@ -40,6 +40,8 @@ const LARGE_REQUEST: usize = 256 * 1024;
 pub(super) enum Notice {
     /// Stays in the chat.
     Line(String),
+    /// The last line of a turn that failed. The answer of the turn says the same.
+    LastLine(String),
     /// Stands in the line that says what the gateway does now. The next text replaces it.
     Now(String),
     /// A program prints it as it is.
@@ -258,7 +260,7 @@ impl Recovery {
     pub(super) fn show_trail(&mut self, last: Option<String>) {
         let trail = mem::take(&mut self.trail);
         self.notices.extend(trail);
-        self.notices.extend(last.map(Notice::Line));
+        self.notices.extend(last.map(Notice::LastLine));
     }
 
     /// The person sees the line if the turn fails.

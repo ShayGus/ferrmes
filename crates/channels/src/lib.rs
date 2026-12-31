@@ -74,9 +74,11 @@ pub use retry::send_with_retry;
 pub use seen::SeenMessages;
 pub use send::{Delivered, DeliveryIds, Recipient, SendError, SendErrorKind, SendResult, Sent};
 pub use sms::{PortError, SmsChannel, SmsSettings};
-pub use telegram::{TelegramChannel, TelegramRoute, TelegramSettings, TelegramTarget};
+pub use telegram::{
+    TelegramChannel, TelegramRoute, TelegramSettings, TelegramTarget, TopicAbilities,
+};
 pub use telegram_onboarding::{TelegramBot, TelegramOnboarding};
-pub use text::{TextUnit, split, without_markdown};
+pub use text::{TextUnit, command_text, split, without_markdown};
 pub use url_safety::UrlPolicy;
 pub use webhooks::{
     WebhookChannel, WebhookDelivery, WebhookProfile, WebhookRuntime, WebhookSettings,

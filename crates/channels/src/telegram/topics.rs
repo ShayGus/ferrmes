@@ -26,6 +26,13 @@ pub struct TelegramTarget {
     pub kind: ChatKind,
 }
 
+/// What the owner of the bot allowed with `@BotFather`. `None`: Telegram does not say.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TopicAbilities {
+    pub has_topics: Option<bool>,
+    pub users_may_create: Option<bool>,
+}
+
 #[derive(Clone)]
 pub(super) struct Chat {
     pub id: String,
@@ -332,6 +339,34 @@ impl TelegramChannel {
             &self.core.topics.lock().await.direct,
             &self.core.settings.groups,
         )
+    }
+
+    /// Asks Telegram what the bot may do with topics in direct chats. `None`: it gave no answer.
+    pub async fn topic_abilities(&self) -> Option<TopicAbilities> {
+        let api = self.api().ok()?;
+        match api.call("getMe", &Form::new()).await {
+            Ok(me) => Some(TopicAbilities {
+                has_topics: me["has_topics_enabled"].as_bool(),
+                users_may_create: me["allows_users_to_create_topics"].as_bool(),
+            }),
+            Err(error) => {
+                tracing::debug!(
+                    "Failed to fetch Telegram getMe topic capabilities: {}",
+                    error.text
+                );
+                None
+            }
+        }
+    }
+
+    /// Whether the settings or the service messages of the chat gave the topic its name.
+    pub async fn is_named_topic(&self, chat_id: &str, thread_id: &str) -> bool {
+        let Some(thread) = integer(thread_id) else {
+            return false;
+        };
+        let mut catalog = self.core.topics.lock().await;
+        let home = self.core.cache.home();
+        catalog.info(home, chat_id, thread).await.is_some()
     }
 
     /// Return a named private chat's thread, optionally replacing a stale binding.

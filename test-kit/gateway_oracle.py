@@ -91,10 +91,13 @@ EVENTS = {
     ("gateway.run", "Gateway drain timed out after"),
     ("gateway.run", "Gateway stopped"),
     ("gateway.run", "Gateway stopped by an unexpected signal — persisting gateway_state"),
+    ("gateway.run", "Gateway will continue running for cron job execution."),
+    ("gateway.run", "No messaging platforms enabled."),
     ("gateway.run", "Press Ctrl+C to stop"),
     ("gateway.run", "Received SIGTERM — initiating shutdown"),
     ("gateway.run", "Refusing to start a second gateway on this host"),
     ("gateway.run", "Shutdown context"),
+    ("gateway.run", "Shutdown phase"),
     ("gateway.run", "Session storage"),
     ("gateway.run", "Starting Hermes Gateway..."),
     ("gateway.run", "Stopping gateway..."),
@@ -1217,6 +1220,8 @@ def events_of(text):
         "Config ref '${vault:",
         "config.yaml: unsupported model.",
     )
+    # A warning about the end is one about the worker threads of Python, which ferrmes does not have.
+    found = [one for one in found if (one[0], one[3]) != ("WARNING", "Shutdown phase")]
     return sorted({f"{level}{chat} {name}: {words}" for level, chat, name, words in found if (name, words) in EVENTS}
                   | {prefix for one in text.splitlines() for prefix in bare if one.startswith(prefix)})
 

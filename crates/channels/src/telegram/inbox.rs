@@ -448,7 +448,7 @@ impl Core {
         let src = &event.source;
         if self.settings.auto_transfer
             && src.chat_kind == crate::ChatKind::Direct
-            && src.thread_id.is_none()
+            && is_outside_topics(src)
             && event.kind != MessageKind::Command
             && !crate::text::caption_is_command(&event.text)
             && !(event.allow_gateway_control
@@ -463,22 +463,43 @@ impl Core {
             ) != Some(false)
             && let Some((thread, created)) = self.gateway.telegram_topic_transfer(src).await
         {
-            event.channel_prompt = [&thread, &src.chat_id]
-                .into_iter()
-                .filter_map(|id| self.settings.gates.prompts.get(id))
-                .map(|value| crate::python::strip(value))
-                .find(|value| !value.is_empty())
-                .map(str::to_owned);
-            event.source.thread_id = Some(thread);
-            event.source.chat_topic = None;
-            event.auto_skill = None;
             if created {
                 event.source.message_id = None;
                 event.reply_anchor_override = Some(String::new());
             }
-            self.bind_topic(event, None).await;
+            self.move_to_topic(event, thread).await;
         }
         self.gateway.admit_message(event.clone())
+    }
+
+    /// Puts a direct message from outside the topics into the one where its conversation goes on.
+    async fn recover_topic(&self, event: &mut MessageEvent) {
+        let src = &event.source;
+        if self.settings.auto_transfer
+            || src.chat_kind != crate::ChatKind::Direct
+            || !is_outside_topics(src)
+        {
+            return;
+        }
+        if let Some(thread) = self.gateway.telegram_topic_recovery(src).await
+            && src.thread_id.as_ref() != Some(&thread)
+        {
+            self.move_to_topic(event, thread).await;
+        }
+    }
+
+    /// The message also gets the name, the skill and the prompt of the topic, as if it was written there.
+    async fn move_to_topic(&self, event: &mut MessageEvent, thread: String) {
+        event.channel_prompt = [&thread, &event.source.chat_id]
+            .into_iter()
+            .filter_map(|id| self.settings.gates.prompts.get(id))
+            .map(|value| crate::python::strip(value))
+            .find(|value| !value.is_empty())
+            .map(str::to_owned);
+        event.source.thread_id = Some(thread);
+        event.source.chat_topic = None;
+        event.auto_skill = None;
+        self.bind_topic(event, None).await;
     }
 
     async fn redispatch(&self, stop: &CancellationToken) {
@@ -509,6 +530,11 @@ impl Core {
             }
         }
     }
+}
+
+/// The main chat has no topic, or the topic "General" with the number 1.
+fn is_outside_topics(source: &crate::SessionSource) -> bool {
+    matches!(source.thread_id.as_deref(), None | Some("" | "1"))
 }
 
 async fn finish(tasks: &mut JoinSet<()>) -> bool {
@@ -724,6 +750,9 @@ impl Worker {
                     .map(|topic| topic.name.as_str()),
             )
             .await;
+        if !incoming.observed {
+            self.core.recover_topic(event).await;
+        }
         let original_kind = event.kind;
         self.restore_reply(event, !incoming.observed).await;
         if incoming.observed {

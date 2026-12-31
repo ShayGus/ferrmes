@@ -9,6 +9,14 @@ Each part of the file is a list of cases, and each case gets `expected`:
   loops      messages of bots at given seconds -> what the guard says
   keys       a sender and a chat -> the session key and the text with the name of the sender
   prompts    a chat -> the "Current Session Context" text
+  origins    a message during a turn -> the text that joins the turn
+  displays   a `display` section and the mode of the environment -> what the chat of Telegram shows
+  approvals, long_approvals   a command that needs a yes -> the question, also where it is too long for one message
+  quotes     an answered text -> the line that names it for the model
+  names      the name of a file in the cache and the one of the sender -> the name for the model
+  busy_modes the variables and the file of a start, then `/busy` commands and turns -> what a message and a text do during
+             a turn, and if the bot says so; at the end also after a new start
+  savings    a `config.yaml` and a new value of a command -> what the file says then
   stores     calls of the pairing store -> their answers and the files
 Each case runs in a process of its own with a temporary home. The script opens no connection: the bot only notes what
 it would send. A random code becomes CODE. A file whose text starts with `hex:` holds those bytes. A message with
@@ -65,6 +73,7 @@ from plugins.platforms.telegram.telegram_live_gates import refresh_telegram_gate
 
 LOGGERS = ("gateway.config", "gateway.config_env", "gateway.config_loader", "gateway.run", "gateway.authz_mixin",
            "gateway.platforms._shared", "gateway.bot_loop_guard", "gateway.pairing", "gateway.session_dm_threads",
+           "gateway.display_config",
            "hermes_cli.config")
 VARIABLES = re.compile(r"(TELEGRAM|GATEWAY)_[A-Z_]+")
 lines = []
@@ -247,6 +256,219 @@ def prompts(home, case):
                        for name, chat, title in case.get("home_channels", [])},
         shared_multi_user_session=case.get("shared", False))
     return build_session_context_prompt(context, redact_pii=case.get("hides_ids", False))
+
+
+def origins(home, case):
+    (home / "config.yaml").write_text(f"privacy:\n  redact_pii: {str(case.get('hides_ids', False)).lower()}\n")
+    gateway.run._hermes_home = home
+    runner = object.__new__(gateway.run.GatewayRunner)
+    runner.config = SimpleNamespace(group_sessions_per_user=case.get("group", True), thread_sessions_per_user=False,
+                                    multiplex_profiles=False)
+    event = MessageEvent(text=case["text"], source=sender(case["source"]), message_id=case.get("message_id"))
+    return runner._steer_text_with_origin(event.text, event)
+
+
+def displays(home, case):
+    from gateway.display_config import resolve_display_setting, resolve_tool_progress
+    from gateway.runtime_footer import resolve_footer_config
+    config = {"display": case["display"]}
+    names = ("tool_progress", "tool_progress_grouping", "show_reasoning", "reasoning_style", "tool_preview_length",
+             "interim_assistant_messages", "suppress_warning_notifications", "long_running_notifications",
+             "busy_ack_detail", "busy_steer_ack_enabled", "cleanup_progress", "friendly_tool_labels")
+    lines.clear()
+    mode = resolve_tool_progress(config, "telegram", case.get("mode"))[0]
+    answer = {name: resolve_display_setting(config, "telegram", name) for name in names}
+    # `gateway/run_turn.py` gives these casts and this default.
+    answer["tool_preview_length"] = max(int(answer["tool_preview_length"] or 0), 0)
+    labels = answer["friendly_tool_labels"]
+    answer["friendly_tool_labels"] = True if labels is None else bool(labels)
+    footer = resolve_footer_config(config, "telegram")
+    return {**answer, "mode": mode, "footer": [footer["enabled"], footer["fields"]], "logs": lines[:]}
+
+
+def quotes(home, case):
+    from gateway.inbound_reply_context import reply_pointer
+    return reply_pointer(case["text"], own_message=case.get("own", False))
+
+
+def names(home, case):
+    return gateway.run.GatewayRunner._inbound_attachment_display_name(case["path"], case.get("original", ""))[0]
+
+
+def contexts(home, case):
+    rows = [{"role": role, "content": text, **({"observed": True} if kind == "overheard" else {})}
+            for role, kind, text in case["chat"]]
+    history, overheard = gateway.run._build_gateway_agent_history(rows, channel_prompt=case.get("prompt"))
+    message = gateway.run._wrap_current_message_with_observed_context(case["text"], overheard)
+    return {"history": [[row["role"], row["content"]] for row in history], "message": message}
+
+
+def times(home, case):
+    from gateway.message_timestamps import strip_leading_message_timestamps
+    return strip_leading_message_timestamps(case["text"])[0]
+
+
+def failures(home, case):
+    """The answers of a model server that failed, and other texts of an answer."""
+    return gateway.run._sanitize_gateway_final_response("telegram", case["text"])
+
+
+def statuses(home, case):
+    return gateway.run._prepare_gateway_status_message("telegram", "status", case["text"])
+
+
+def nothings(home, case):
+    """The end of a turn without a text."""
+    return gateway.run._normalize_empty_agent_response(case["end"], case.get("response", ""))
+
+
+def thoughts(home, case):
+    display = {"show_reasoning": True, "reasoning_style": case.get("style", "code")}
+    (home / "config.yaml").write_text(json.dumps({"display": display}))
+    gateway.run._hermes_home = home
+    runner = object.__new__(gateway.run.GatewayRunner)
+    return runner._hmwa_reasoning_block({"last_reasoning": case["text"]}, "Yes.",
+                                        SessionSource(platform=Platform.TELEGRAM, chat_id="1"), False)
+
+
+def footers(home, case):
+    from gateway.runtime_footer import format_runtime_footer
+    os.environ["HOME"] = "/home/ann"
+    return format_runtime_footer(**case["facts"], fields=case["fields"])
+
+
+def tool_lines(home, case):
+    """The lines that a chat shows for the calls of one turn."""
+    from queue import SimpleQueue
+
+    from agent import display
+    from gateway.run_turn_progress import GatewayTurnProgressMixin
+    from tools.registry import discover_builtin_tools
+    discover_builtin_tools()  # a tool brings its emoji
+    display.set_tool_preview_max_len(case.get("length", 40))
+    display.set_friendly_tool_labels(case.get("friendly", True))
+    turn = object.__new__(GatewayTurnProgressMixin)
+    queue = SimpleQueue()
+    turn._ctx = SimpleNamespace(progress_mode=case.get("mode", "all"), last_was_terminal_block=[False],
+                                progress_queue=queue, source=None)
+    adapter = object.__new__(TelegramAdapter)
+    turn._runner = SimpleNamespace(_delivery_adapter_for=lambda source: adapter)
+    shown = []
+    for name, args in case["calls"]:
+        line = turn._progress_build_message(name, display.build_tool_preview(name, args) or "", args)
+        shown.append(queue.get() if line is None else line)
+    return shown
+
+
+def words(home, case):
+    from approval.slash_confirm import typed_choice
+    return typed_choice(case["text"])
+
+
+def approvals(home, case):
+    from approval import context
+    context._get_approval_config = lambda: {"timeout": case.get("timeout", 300)}
+    given = {name: case[name] for name in ("allow_permanent", "allow_session", "smart_denied") if name in case}
+    return gateway.run._format_exec_approval_fallback(case["command"], case["reason"], "/", **given)
+
+
+def long_approvals(home, case):
+    """The question where the usual one is too long for one message."""
+    from approval import context
+    from gateway.platforms import base_exec_approval
+    from gateway.platforms.base import utf16_len
+    from gateway.run_turn_runner_approval_text import _cutting_text_prompt
+    header = base_exec_approval.ea_header_text().replace("Hermes", "ferrmes")  # its length moves the place of the cut
+    base_exec_approval.ea_header_text = lambda: header
+    context._get_approval_config = lambda: {"timeout": 300}
+    adapter = SimpleNamespace(max_message_length_for_chat=lambda chat: 4096,
+                              message_len_fn_for_chat=lambda chat: utf16_len)
+    given = {name: case[name] for name in ("allow_permanent", "allow_session", "smart_denied") if name in case}
+    return list(_cutting_text_prompt(adapter, "1", case["start"] + case["command"] * case["times"], case["reason"], "/", **given))
+
+
+def messages(home, case):
+    """The whole text that the model gets for a message."""
+    import asyncio
+
+    from gateway.platforms.base import MessageType
+    given = dict(case["event"])
+    source = sender(given.pop("source"))
+    event = MessageEvent(source=source, message_type=MessageType(given.pop("type", "text")), **given)
+    runner = object.__new__(gateway.run.GatewayRunner)
+    runner.config = SimpleNamespace(group_sessions_per_user=True, thread_sessions_per_user=False,
+                                    multiplex_profiles=False, stt_enabled=True)
+    runner.adapters = {}
+    runner._consume_pending_native_image_paths = lambda key: []
+
+    async def look(**kwargs):  # ferrmes has no tool for images
+        return '{"success": false}'
+
+    async def with_images(source, key, text, images):
+        return await runner._enrich_message_with_vision(text, images)
+
+    async def listen(path, *tools):  # and none for speech
+        return None, runner._untranscribed_audio_note(path)
+
+    async def as_they_are(source, key, sounds, videos):
+        return sounds, videos
+
+    import tools.vision_tools
+    tools.vision_tools.vision_analyze_tool = look
+    runner._enrich_inbound_images = with_images
+    runner._transcribe_one_clip = listen
+    runner._route_inbound_native_media = as_they_are
+    return asyncio.run(runner._prepare_inbound_message_text(event=event, source=source, history=[],
+                                                            session_key="agent:main:telegram:dm:1"))
+
+
+def busy_modes(home, case):
+    """What a message and a text do during a turn, after each step. The last answer is that of a new start."""
+    import asyncio
+
+    before = dict(os.environ)
+
+    def begin(files):
+        start(home, {**case, "files": files})
+        gateway.run._bridge_config_to_env(gateway.run._load_bridge_config(home / "config.yaml"))
+        runner = object.__new__(gateway.run.GatewayRunner)
+        runner.session_store, runner.config, runner.adapters = None, None, {}
+        runner._busy_input_mode, runner._busy_text_mode = runner._load_busy_input_mode(), runner._load_busy_text_mode()
+        return runner
+
+    def told(runner):
+        # As `gateway/run_busy.py` asks before it answers.
+        says_so = os.environ.get("HERMES_GATEWAY_BUSY_ACK_ENABLED", "true").lower() == "true"
+        return [runner._busy_input_mode, runner._busy_text_mode, says_so]
+
+    runner = begin(case["files"])
+    answer = [told(runner)]
+    for step in case["steps"]:
+        if step == "turn":
+            gateway.run._reload_runtime_env_preserving_config_authority()
+        else:
+            event = MessageEvent(text=f"/busy {step}", source=sender({"user_id": "7"}))
+            asyncio.run(runner._handle_busy_command(event))
+        answer.append(told(runner))
+    os.environ.clear()
+    os.environ.update(before)
+    return [*answer, told(begin({}))]
+
+
+def savings(home, case):
+    """What `config.yaml` says after a command changed a setting."""
+    import gateway.run
+    from gateway.slash_commands_model import GatewayModelCommandsMixin as Commands
+    from utils.files import fast_safe_load
+
+    file = home / "config.yaml"
+    if case["config"] is not None:
+        file.write_text(case["config"])
+    os.environ["HERMES_HOME"] = str(home)
+    gateway.run._hermes_home = home
+    saved = Commands._save_gateway_config_key(SimpleNamespace(), case["key"], case["value"])
+    text = file.read_text()
+    return [saved, fast_safe_load(text), re.findall("#.*", text)]
 
 
 def stores(home, case):

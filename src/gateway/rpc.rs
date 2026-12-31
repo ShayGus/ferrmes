@@ -1395,6 +1395,8 @@ pub(super) mod tests {
         let state = home.path().join("state.db");
         let storage = Storage::open(state, StoreOptions::default()).await.unwrap();
         Arc::new(Gateway {
+            bot: None,
+            bot_end: tokio::sync::SetOnce::new(),
             identity: Arc::new(Identity {
                 instance_id: random_hex().into(),
                 epoch: 1.into(),
@@ -1575,18 +1577,22 @@ pub(super) mod tests {
     }
 
     /// `test_queued_work_clients_adapters_and_cron_each_keep_it_up` in `tests/gateway/test_unmanaged_idle_exit.py` of
-    /// Hermes. This gateway has no messaging platforms and no cron jobs, so these parts are not here.
+    /// Hermes. This gateway has no cron jobs, so this part is not here. Its adapter is one with settings that nobody can
+    /// read: `busy_reason` of Hermes takes each source that it cannot read for busy.
     #[tokio::test(start_paused = true)]
     async fn work_clients_and_tickets_each_keep_the_gateway_up() {
         let folder = tempfile::tempdir().unwrap();
-        let gateway = gateway(folder.path()).await;
+        let mut gateway = gateway(folder.path()).await;
+        let window = Duration::from_millis(200);
+        let idle = tokio::time::timeout(window * 2, gateway.idle(Some(window))).await;
+        assert!(idle.is_err());
+        Arc::get_mut(&mut gateway).unwrap().is_only_for_chats = true;
         let is_idle = async |window| {
             let idle = gateway.idle(Some(window));
             tokio::time::timeout(window + Duration::from_secs(1), idle)
                 .await
                 .is_ok()
         };
-        let window = Duration::from_millis(200);
         assert!(is_idle(window).await);
         let work = gateway.turns.token();
         assert!(!is_idle(window).await);

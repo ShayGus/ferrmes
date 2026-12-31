@@ -25,10 +25,7 @@ impl Timestamp {
     /// The time of the system clock.
     #[must_use]
     pub fn now() -> Self {
-        Self(match SystemTime::now().duration_since(UNIX_EPOCH) {
-            Ok(since_1970) => since_1970.as_secs_f64(),
-            Err(before_1970) => -before_1970.duration().as_secs_f64(),
-        })
+        SystemTime::now().into()
     }
 
     #[must_use]
@@ -46,6 +43,15 @@ impl Timestamp {
     #[must_use]
     pub fn just_after(self) -> Self {
         Self(self.0 + 1e-6)
+    }
+}
+
+impl From<SystemTime> for Timestamp {
+    fn from(time: SystemTime) -> Self {
+        Self::from_secs_f64(match time.duration_since(UNIX_EPOCH) {
+            Ok(since_1970) => since_1970.as_secs_f64(),
+            Err(before_1970) => -before_1970.duration().as_secs_f64(),
+        })
     }
 }
 

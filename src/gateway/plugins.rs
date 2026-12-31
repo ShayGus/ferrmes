@@ -354,12 +354,14 @@ impl Plugins {
     }
 
     /// The last look for plugins, then the hooks and their first event. The gateway serves its clients already. `events`
-    /// has an entry as long as handlers run. Runtime admission opens only after `gateway:startup` finishes.
+    /// has an entry as long as handlers run. Runtime admission opens only after `gateway:startup` finishes. The chat apps
+    /// connect between the hooks and their event, and `connect` gives their names, or nothing when the start ends there.
     ///
     /// Hermes: `_start_recover_previous_run` and `_start_post_connect_services` in `gateway/run_startup.py`.
     pub(super) fn start(
         &self,
         events: &TaskTracker,
+        connect: impl FnOnce() -> Option<Vec<&'static str>>,
         write_started_state: impl FnOnce() -> bool,
         publish_ready: impl FnOnce(),
         count_channels: impl Fn() -> usize + Send + Sync + 'static,
@@ -377,7 +379,7 @@ impl Plugins {
             return;
         }
         // The thread of the loop reports a `SystemExit` and a `KeyboardInterrupt`.
-        if let Err(error) = self.start_hooks(events, write_started_state, publish_ready)
+        if let Err(error) = self.start_hooks(events, connect, write_started_state, publish_ready)
             && !error.is_exit()
         {
             drop(self.ends.send(PythonEnd::Failure(error)));
@@ -387,6 +389,7 @@ impl Plugins {
     fn start_hooks(
         &self,
         events: &TaskTracker,
+        connect: impl FnOnce() -> Option<Vec<&'static str>>,
         write_started_state: impl FnOnce() -> bool,
         publish_ready: impl FnOnce(),
     ) -> Result<(), PluginError> {
@@ -394,6 +397,9 @@ impl Plugins {
         let count = self.loader.load_hooks(&self.home);
         drop(import);
         let Some(count) = count? else {
+            return Ok(());
+        };
+        let Some(platforms) = connect() else {
             return Ok(());
         };
         self.are_hooks_loaded.store(true, Ordering::Release);
@@ -404,13 +410,15 @@ impl Plugins {
         let mut goes_on = true;
         if count > 0 {
             tracing::info!(target: "gateway.run", "{count} hook(s) loaded");
-            // The platforms of the chat apps. None of them runs yet.
-            let context = Map::from_iter([("platforms".to_owned(), json!([]))]);
+            let context = Map::from_iter([("platforms".to_owned(), json!(platforms))]);
             goes_on = self
                 .loader
                 .send_to_hooks(&self.home, "gateway:startup", &context)?;
         }
         if goes_on {
+            if !platforms.is_empty() {
+                tracing::info!(target: "gateway.run", "Gateway running with {} platform(s)", platforms.len());
+            }
             tracing::info!(target: "gateway.run", "Press Ctrl+C to stop");
             publish_ready();
         }

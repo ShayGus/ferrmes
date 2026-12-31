@@ -17,7 +17,8 @@ use std::{
 };
 
 use ferrmes_channels::{
-    ChatKind, Recipient, SendError, SendResult, Sent, TelegramChannel, TelegramRoute,
+    ChatKind, DeliveryIds, Recipient, SendError, SendResult, Sent, TelegramChannel, TelegramRoute,
+    TextUnit,
 };
 use ferrmes_redact::{KnownSecrets, Redactor};
 use ferrmes_yaml::Yaml;
@@ -26,6 +27,7 @@ use tokio::{
     sync::{mpsc, oneshot},
     time::{Instant, sleep},
 };
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 use unicode_general_category::{GeneralCategory, get_general_category};
 use uuid::Uuid;
@@ -331,16 +333,47 @@ pub fn ensure_closed_code_fences(text: &str) -> String {
 /// balance_fences=True)`).
 #[must_use]
 pub fn split_text_fence_aware(text: &str, limit: usize) -> Vec<String> {
+    split_by(text, limit, TextUnit::Character)
+}
+
+fn split_by(text: &str, limit: usize, unit: TextUnit) -> Vec<String> {
     if text.is_empty() {
         return Vec::new();
     }
-    let limit = limit.max(1);
-    let chunks = chunk_newline_preferred(text, limit);
-    balance_fences_across_chunks(chunks)
+    balance_fences_across_chunks(chunk_newline_preferred(text, limit.max(1), unit))
 }
 
-fn chunk_newline_preferred(text: &str, limit: usize) -> Vec<String> {
-    if text.chars().count() <= limit {
+fn length(text: &str, unit: TextUnit) -> usize {
+    match unit {
+        TextUnit::Character => text.chars().count(),
+        TextUnit::Utf16 => text.encode_utf16().count(),
+    }
+}
+
+/// The number of characters at the start of `text` that fit into `budget` (`_custom_unit_to_cp`).
+fn characters_within(text: &str, budget: usize, unit: TextUnit) -> usize {
+    let mut used = 0;
+    let fits = |sign: &char| {
+        used += match unit {
+            TextUnit::Character => 1,
+            TextUnit::Utf16 => sign.len_utf16(),
+        };
+        used <= budget
+    };
+    text.chars().take_while(fits).count()
+}
+
+/// The place in bytes where a part of at most `budget` ends: at a line break of its second half, or at the budget.
+fn place_to_split(text: &str, budget: usize, unit: TextUnit) -> usize {
+    let characters = characters_within(text, budget, unit);
+    let most = nth_char_byte_offset(text, characters);
+    let half = nth_char_byte_offset(text, characters / 2);
+    let line_end = text[..most].rfind('\n');
+    line_end.filter(|&place| place >= half).unwrap_or(most)
+}
+
+fn chunk_newline_preferred(text: &str, limit: usize, unit: TextUnit) -> Vec<String> {
+    if length(text, unit) <= limit {
         return vec![text.to_owned()];
     }
     let split_limit = if text.contains("```") {
@@ -350,13 +383,14 @@ fn chunk_newline_preferred(text: &str, limit: usize) -> Vec<String> {
     };
     let mut chunks = Vec::new();
     let mut remaining = text;
-    while remaining.chars().count() > split_limit {
-        let budget_bytes = nth_char_byte_offset(remaining, split_limit);
-        let half_bytes = nth_char_byte_offset(remaining, split_limit / 2);
-        let split_at = remaining[..budget_bytes]
-            .rfind('\n')
-            .filter(|&pos| pos >= half_bytes)
-            .unwrap_or(budget_bytes);
+    while length(remaining, unit) > split_limit {
+        // A sign that is wider than a very small limit still has to go into a part.
+        let split_at = place_to_split(remaining, split_limit, unit).max(
+            remaining
+                .chars()
+                .next()
+                .map_or(remaining.len(), char::len_utf8),
+        );
         chunks.push(remaining[..split_at].to_owned());
         remaining = remaining[split_at..].trim_start_matches('\n');
     }
@@ -394,15 +428,18 @@ fn balance_fences_across_chunks(chunks: Vec<String>) -> Vec<String> {
 
 fn fence_state_after(chunk: &str, mut in_code: bool, initial_lang: &str) -> (bool, String) {
     let mut lang = initial_lang.to_owned();
-    for line in chunk.lines() {
-        let trimmed = line.trim_start();
-        if let Some(after) = trimmed.strip_prefix("```") {
+    for line in chunk.split('\n') {
+        if let Some(after) = line.trim().strip_prefix("```") {
             if in_code {
                 in_code = false;
                 lang.clear();
             } else {
                 in_code = true;
-                after.trim().clone_into(&mut lang);
+                after
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or_default()
+                    .clone_into(&mut lang);
             }
         }
     }
@@ -796,6 +833,15 @@ pub trait StreamAdapter: Send + Sync {
         async { false }
     }
 
+    /// Delete a message whose place a whole answer takes: `true` only once it is gone.
+    fn delete_message_confirmed(
+        &self,
+        chat_id: &str,
+        message_id: &str,
+    ) -> impl Future<Output = bool> + Send {
+        self.delete_message(chat_id, message_id)
+    }
+
     /// Whether `delete_message` is genuinely supported (gates first-word fragment replacement).
     fn supports_delete(&self) -> bool {
         false
@@ -804,6 +850,22 @@ pub trait StreamAdapter: Send + Sync {
     /// Per-chat maximum message length in Unicode scalar values.
     fn max_message_length(&self, _chat_id: &str) -> usize {
         4096
+    }
+
+    /// How the platform measures a text (`message_len_fn`).
+    fn text_unit(&self) -> TextUnit {
+        TextUnit::Character
+    }
+
+    /// The most that the text may grow to before it goes into more messages, if that is more than
+    /// [`Self::max_message_length`].
+    fn streaming_overflow_limit(&self) -> Option<usize> {
+        None
+    }
+
+    /// Splits a text that is too long for its first message (`truncate_message`).
+    fn split_first(&self, text: &str, limit: usize) -> Vec<String> {
+        split_by(text, limit, self.text_unit())
     }
 
     /// Whether unchanged text still requires a `finalize=true` edit.
@@ -900,7 +962,31 @@ impl StreamAdapter for TelegramChannel {
         ferrmes_channels::Channel::delete_message(self, chat_id, message_id).await
     }
 
+    fn delete_message_confirmed(
+        &self,
+        chat_id: &str,
+        message_id: &str,
+    ) -> impl Future<Output = bool> + Send {
+        Self::delete_message_confirmed(self, chat_id, message_id)
+    }
+
     fn supports_delete(&self) -> bool {
+        true
+    }
+
+    fn text_unit(&self) -> TextUnit {
+        TextUnit::Utf16
+    }
+
+    fn streaming_overflow_limit(&self) -> Option<usize> {
+        Self::streaming_overflow_limit(self)
+    }
+
+    fn split_first(&self, text: &str, limit: usize) -> Vec<String> {
+        ferrmes_channels::split(text, limit, TextUnit::Utf16)
+    }
+
+    fn requires_edit_finalize(&self) -> bool {
         true
     }
 
@@ -947,6 +1033,7 @@ pub struct StreamHandle {
     tx: mpsc::UnboundedSender<QueueItem>,
     native_active: Arc<AtomicBool>,
     reopen_pending: Arc<AtomicBool>,
+    cancelled: CancellationToken,
 }
 
 impl StreamHandle {
@@ -1030,6 +1117,11 @@ impl StreamHandle {
         }
         self.tx.send(QueueItem::Done).ok();
     }
+
+    /// Ends the stream now. A last edit shows what came so far, and [`StreamConsumer::run`] still returns its outcome.
+    pub fn cancel(&self) {
+        self.cancelled.cancel();
+    }
 }
 
 // ── Outcome and final delivery reconciliation ────────────────────────────────
@@ -1049,6 +1141,7 @@ pub struct StreamOutcome {
     delivered_final_text: Option<String>,
     turn_split_delivery: bool,
     delivery_ambiguous: bool,
+    has_doubtful_preview: bool,
     visible_prefix: String,
     delivered_commentary_texts: Vec<String>,
     delivered_segment_texts: Vec<String>,
@@ -1114,14 +1207,44 @@ impl StreamOutcome {
             .any(|sent| self.display_payload(sent) == target)
     }
 
-    fn display_payload(&self, text: &str) -> String {
-        let cleaned = clean_for_display(
+    /// The answer went out in more than one message.
+    #[must_use]
+    pub const fn is_split(&self) -> bool {
+        self.turn_split_delivery
+    }
+
+    /// The one message that holds the answer so far, if no other message can hold a part of it. An edit of this message
+    /// never shows the answer twice (`owns_reconcilable_preview`).
+    #[must_use]
+    pub fn own_preview(&self) -> Option<&str> {
+        let is_doubtful = self.turn_split_delivery
+            || self.delivery_ambiguous
+            || self.delivery_uncertain
+            || self.has_doubtful_preview;
+        self.editable_message().filter(|_| !is_doubtful)
+    }
+
+    /// The last message of the answer, if it can change.
+    #[must_use]
+    pub fn editable_message(&self) -> Option<&str> {
+        let id = self.message_id.as_deref();
+        id.filter(|id| !id.is_empty() && *id != NO_EDIT_SENTINEL)
+    }
+
+    /// The text as the chat shows it while it grows.
+    #[must_use]
+    pub fn for_display(&self, text: &str) -> String {
+        clean_for_display(
             text,
             &self.redactor,
             &self.known_secrets,
             self.keeps_phone_numbers,
             &self.media_policy,
-        );
+        )
+    }
+
+    fn display_payload(&self, text: &str) -> String {
+        let cleaned = self.for_display(text);
         ensure_closed_code_fences(&cleaned).trim().to_owned()
     }
 }
@@ -1190,6 +1313,8 @@ pub struct StreamConsumer<A: StreamAdapter> {
     media_policy: MediaPolicy,
     turn_id: String,
     run_still_current: Arc<dyn Fn() -> bool + Send + Sync>,
+    on_new_message: Arc<dyn Fn() + Send + Sync>,
+    cancelled: CancellationToken,
     rx: mpsc::UnboundedReceiver<QueueItem>,
     native_active_flag: Arc<AtomicBool>,
     reopen_pending_flag: Arc<AtomicBool>,
@@ -1260,8 +1385,10 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         let native_active_flag = Arc::new(AtomicBool::new(false));
         let reopen_pending_flag = Arc::new(AtomicBool::new(false));
         let edit_interval = cfg.edit_interval;
+        let cancelled = CancellationToken::new();
         let handle = StreamHandle {
             tx,
+            cancelled: cancelled.clone(),
             native_active: Arc::clone(&native_active_flag),
             reopen_pending: Arc::clone(&reopen_pending_flag),
         };
@@ -1274,6 +1401,8 @@ impl<A: StreamAdapter> StreamConsumer<A> {
             media_policy,
             turn_id: Uuid::new_v4().to_string(),
             run_still_current: Arc::new(|| true),
+            on_new_message: Arc::new(|| ()),
+            cancelled,
             rx,
             native_active_flag,
             reopen_pending_flag,
@@ -1334,10 +1463,42 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         self
     }
 
-    /// Drive the streaming loop until `finish()` or channel close, returning [`StreamOutcome`].
+    /// Hears of each new message with a text of the model, so that a list of tool calls goes on below it.
+    #[must_use]
+    pub fn with_on_new_message(mut self, hear: impl Fn() + Send + Sync + 'static) -> Self {
+        self.on_new_message = Arc::new(hear);
+        self
+    }
+
+    /// Drive the streaming loop until `finish()`, `cancel()` or channel close, returning [`StreamOutcome`].
     pub async fn run(mut self) -> StreamOutcome {
+        let cancelled = self.cancelled.clone();
+        if cancelled.run_until_cancelled(self.stream()).await.is_none() {
+            self.on_cancelled().await;
+        }
+        self.wake_flush_waiters();
+        self.into_outcome()
+    }
+
+    /// Only an edit that worked confirms the delivery: a part of an answer may be just "Let me search…".
+    async fn on_cancelled(&mut self) {
+        if self.message_id.is_none() {
+            self.abandon_native_stream().await;
+            return;
+        }
+        if self.accumulated.is_empty() {
+            return;
+        }
+        let shown = self.accumulated.clone();
+        if self.send_or_edit(&shown, true, false, false).await && !self.final_response_sent {
+            self.mark_final_delivered(Some(&shown));
+        }
+    }
+
+    async fn stream(&mut self) {
         let raw_limit = self.adapter.max_message_length(&self.recipient.chat_id);
-        let cursor_len = self.cfg.cursor.chars().count();
+        let raw_limit = raw_limit.max(self.adapter.streaming_overflow_limit().unwrap_or(0));
+        let cursor_len = length(&self.cfg.cursor, self.adapter.text_unit());
         self.safe_limit = raw_limit.saturating_sub(cursor_len + 100).max(500);
         self.start_transports().await;
 
@@ -1417,9 +1578,6 @@ impl<A: StreamAdapter> StreamConsumer<A> {
 
             sleep(Duration::from_millis(50)).await;
         }
-
-        self.wake_flush_waiters();
-        self.into_outcome()
     }
 
     fn into_outcome(self) -> StreamOutcome {
@@ -1433,6 +1591,9 @@ impl<A: StreamAdapter> StreamConsumer<A> {
             delivered_final_text: self.delivered_final_text,
             turn_split_delivery: self.turn_split_delivery,
             delivery_ambiguous: self.delivery_ambiguous,
+            has_doubtful_preview: self.preview_uncertain
+                || self.egress_declined
+                || self.use_native_streaming,
             visible_prefix,
             delivered_commentary_texts: self.delivered_commentary_texts,
             delivered_segment_texts: self.delivered_segment_texts,
@@ -1761,7 +1922,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
     }
 
     fn overflows(&self) -> bool {
-        self.accumulated.chars().count() > self.safe_limit
+        length(&self.accumulated, self.adapter.text_unit()) > self.safe_limit
     }
 
     fn first_send_overflows(&self) -> bool {
@@ -1775,13 +1936,8 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                 break;
             }
             let settled = self.redact_settled_text(done || final_tick);
-            let cp_budget = nth_char_byte_offset(&self.accumulated, self.safe_limit);
-            let half_budget = nth_char_byte_offset(&self.accumulated, self.safe_limit / 2);
-            let mut split_at = self.accumulated[..cp_budget]
-                .rfind('\n')
-                .filter(|&pos| pos >= half_budget)
-                .unwrap_or(cp_budget);
-            split_at = split_at.min(settled);
+            let unit = self.adapter.text_unit();
+            let split_at = place_to_split(&self.accumulated, self.safe_limit, unit).min(settled);
             if self.accumulated[..split_at].trim().is_empty() {
                 break;
             }
@@ -1811,8 +1967,9 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         if head.trim().is_empty() {
             return false;
         }
-        let chunks = if head.chars().count() > self.safe_limit {
-            split_text_fence_aware(&head, self.safe_limit)
+        let unit = self.adapter.text_unit();
+        let chunks = if length(&head, unit) > self.safe_limit {
+            self.adapter.split_first(&head, self.safe_limit)
         } else {
             vec![head, String::new()]
         };
@@ -2212,6 +2369,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                     self.enter_fallback_mode(&visible);
                     self.message_id = Some(NO_EDIT_SENTINEL.to_owned());
                 }
+                (self.on_new_message)();
                 true
             }
             Err(err) => {
@@ -2266,6 +2424,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                     self.turn_split_delivery = true;
                     self.adopt_message_id(Some(new_id));
                     self.last_sent_text.clear();
+                    (self.on_new_message)();
                 } else {
                     text.clone_into(&mut self.last_sent_text);
                 }
@@ -2376,6 +2535,10 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                 let visible = self.visible_prefix();
                 self.enter_fallback_mode(&visible);
             }
+            let has_more = |ids: &DeliveryIds| !ids.continuation_message_ids.is_empty();
+            if err.ids.as_deref().is_some_and(has_more) {
+                (self.on_new_message)();
+            }
             return false;
         }
 
@@ -2459,6 +2622,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                     self.track_preview_ids_from_sent(&sent);
                     self.already_sent = true;
                     self.last_sent_text = cleaned;
+                    (self.on_new_message)();
                     Some(id)
                 } else {
                     self.edit_supported = false;
@@ -2508,6 +2672,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         prefix.clone_into(&mut self.last_sent_text);
         self.fallback_preserve_partial_messages = true;
         self.enter_fallback_mode(prefix);
+        (self.on_new_message)();
         true
     }
 
@@ -2540,7 +2705,8 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         }
 
         let raw_limit = self.adapter.max_message_length(&self.recipient.chat_id);
-        let chunks = split_text_fence_aware(&continuation, raw_limit.saturating_sub(100).max(500));
+        let limit = raw_limit.saturating_sub(100).max(500);
+        let chunks = split_by(&continuation, limit, self.adapter.text_unit());
         let mut last_message_id: Option<String> = None;
         let mut last_successful_chunk = String::new();
         let mut sent_any_chunk = false;
@@ -2564,6 +2730,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                     if sent.message_id.is_some() {
                         last_message_id = sent.message_id;
                     }
+                    (self.on_new_message)();
                 }
                 Err(err) => {
                     if self.uncertain_send_fully_shown(&err).await {
@@ -2674,6 +2841,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                 final_text.clone_into(&mut self.last_sent_text);
                 self.fallback_prefix.clear();
                 self.fallback_preserve_partial_messages = false;
+                (self.on_new_message)();
                 EmptyFallbackOutcome::Delivered
             }
             Err(err) => {
@@ -2803,7 +2971,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
             }
             if self
                 .adapter
-                .delete_message(&self.recipient.chat_id, message_id)
+                .delete_message_confirmed(&self.recipient.chat_id, message_id)
                 .await
             {
                 self.preview_message_ids.remove(message_id);
@@ -2824,6 +2992,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
             to.reply_to = None;
             if self.adapter.send(&to, &cleaned).await.is_ok() {
                 self.delivered_commentary_texts.push(cleaned);
+                (self.on_new_message)();
             }
         }
         self.last_edit_time = Some(Instant::now());

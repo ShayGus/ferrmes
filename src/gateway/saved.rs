@@ -21,23 +21,54 @@ use super::{
     ids::{AdmissionId, SessionId, SubmissionId},
     llm::{AnswerKind, Message, Role},
     reasoning::{Items, Thoughts},
+    session::Inbound,
     text::read_json,
     turn::{Added, Life},
 };
 
+/// Where a question comes from.
+pub(super) enum Asked<'q> {
+    ByClient {
+        chat: &'q SessionId,
+        admission: &'q AdmissionId,
+        submission: &'q SubmissionId,
+    },
+    InChatApp(&'q Inbound),
+}
+
 /// The question of a turn.
 pub(super) fn question(
-    chat: &SessionId,
-    admission: &AdmissionId,
-    submission: &SubmissionId,
+    asked: &Asked<'_>,
     text: &str,
     text_for_model: Option<&str>,
 ) -> BatchMessage {
-    let metadata = json!({
-        "gateway_input_owner": owner(chat, admission), "submission_id": submission,
-    });
+    let (id, time, metadata) = match asked {
+        Asked::ByClient {
+            chat,
+            admission,
+            submission,
+        } => {
+            let owner = owner([
+                "local".into(),
+                Value::Null,
+                Value::Null,
+                chat.to_string().into(),
+                Value::Null,
+                admission.to_string().into(),
+            ]);
+            let metadata = json!({"gateway_input_owner": owner, "submission_id": submission});
+            (Some(admission.to_string()), None, metadata)
+        }
+        Asked::InChatApp(inbound) => {
+            let mut metadata = json!({"gateway_input_owner": inbound.owner});
+            if let Some(is_expected) = inbound.is_answer_expected {
+                metadata["reply_expected"] = is_expected.into();
+            }
+            (inbound.id.clone(), Some(inbound.sent_at), metadata)
+        }
+    };
     let details = MessageDetails {
-        platform_message_id: PlatformMessageId::new(admission.to_string()).ok(),
+        platform_message_id: id.and_then(|id| PlatformMessageId::new(id).ok()),
         api_content: text_for_model
             .filter(|for_model| *for_model != text)
             .map(str::to_owned)
@@ -45,7 +76,9 @@ pub(super) fn question(
         display_metadata: to_object(metadata),
         ..MessageDetails::default()
     };
-    new_message(OtherMessage::new(StoredRole::User, text), details)
+    let mut question = new_message(OtherMessage::new(StoredRole::User, text), details);
+    question.message.timestamp = time;
+    question
 }
 
 /// The text for the model in the next turns, if a read of the message gives another one back.
@@ -53,16 +86,9 @@ fn again(text: &str) -> Option<String> {
     has_notes(text).then(|| text.to_owned())
 }
 
-/// The name of the message in all chats of all apps, as in Hermes.
-fn owner(chat: &SessionId, admission: &AdmissionId) -> String {
-    let place = [
-        Value::from("local"),
-        Value::Null,
-        Value::Null,
-        chat.to_string().into(),
-        Value::Null,
-        admission.to_string().into(),
-    ];
+/// The name of a message in all chats of all apps, as in Hermes: from the platform, the profile, the scope, the chat, the
+/// thread and the id of the message.
+pub(super) fn owner(place: [Value; 6]) -> String {
     let place = Json::from(Value::from_iter(place));
     Uuid::new_v5(&Uuid::NAMESPACE_URL, place.as_str().as_bytes()).to_string()
 }
@@ -176,6 +202,8 @@ pub(super) struct Past {
     pub(super) messages: Vec<Message>,
     pub(super) last_row: i64,
     pub(super) unanswered: Option<LastResult>,
+    /// What the bot overheard in a group, if it does not stand in the messages.
+    pub(super) overheard: Option<String>,
 }
 
 /// The last message is the result of a tool, so the turn before the question stopped without an answer.
@@ -185,17 +213,30 @@ pub(super) struct LastResult {
 }
 
 impl Past {
-    /// `now` is the time of the question.
-    pub(super) fn new(chat: Vec<StoredMessage>, now: Timestamp) -> Self {
+    /// `now` is the time of the question. With `separates_overheard`, a message that the bot only overheard is no question
+    /// of the past (`_build_gateway_agent_history` in `gateway/run.py` of Hermes).
+    pub(super) fn new(chat: Vec<StoredMessage>, now: Timestamp, separates_overheard: bool) -> Self {
         let last_row = chat.last().and_then(|last| last.id.sqlite_id());
         let last = chat.iter().rfind(|stored| is_for_model(&stored.body));
         let time = last.and_then(|last| last.timestamp);
+        let is_overheard = |stored: &StoredMessage| {
+            separates_overheard
+                && stored.details.observed
+                && matches!(&stored.body, Body::User(message) if !text_of(&message.content).is_empty())
+        };
+        let (overheard, chat): (Vec<_>, _) = chat.into_iter().partition(is_overheard);
+        let overheard = overheard.iter().filter_map(|stored| match &stored.body {
+            Body::User(message) => Some(text_of(&message.content).trim().to_owned()),
+            _ => None,
+        });
+        let overheard = overheard.collect::<Vec<_>>().join("\n").trim().to_owned();
         let messages = for_model(chat, now);
         let ends_with_result = messages.last().is_some_and(|last| last.role == Role::Tool);
         Self {
             messages,
             last_row: last_row.map_or(0, MessageId::get),
             unanswered: ends_with_result.then_some(LastResult { time }),
+            overheard: Some(overheard).filter(|text| !text.is_empty()),
         }
     }
 }

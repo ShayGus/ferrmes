@@ -14,6 +14,7 @@ mod program_folder;
 mod python_runtime;
 mod repair;
 mod saved;
+mod telegram;
 
 use std::{os::unix::fs::PermissionsExt, time::Duration};
 
@@ -1432,6 +1433,13 @@ async fn an_idle_gateway_that_a_client_started_ends_and_says_why() {
     assert!(gateway.wait().await.success());
     let reason = "auto-started gateway idle for 0s (gateway.unmanaged_idle_exit_seconds)";
     assert_eq!(gateway.state()["exit_reason"], reason);
+    let log = std::fs::read_to_string(gateway.home().join("logs/gateway.log")).unwrap();
+    for line in [
+        "exits after 0s with no clients, adapters, cron/kanban work or admissions (gateway.unmanaged_idle_exit_seconds)",
+        &format!("Exiting: {reason}; the next client starts a fresh gateway"),
+    ] {
+        assert!(log.contains(line), "{log}");
+    }
 }
 /// `attached_client` in `gateway/run_idle_exit.py` of Hermes, with a real client.
 #[tokio::test]

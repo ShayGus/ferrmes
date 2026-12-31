@@ -43,6 +43,10 @@ pub(super) fn send_delay(attempt: usize) -> Option<Duration> {
 
 const SPLIT_CAP: usize = 8;
 
+pub(super) fn cuts_off(text: &str) -> bool {
+    markdown::chunks(&markdown::format(text), LIMIT).len() > SPLIT_CAP
+}
+
 pub(super) struct Outbound {
     pub options: Output,
     pub gateway: Arc<dyn crate::Gateway>,
@@ -338,6 +342,12 @@ impl Outbound {
             }
         }
         Some(sent)
+    }
+
+    /// How long a text that grows may become, so that an answer that fits into one rich message is not split.
+    pub(super) fn streaming_overflow_limit(&self) -> Option<usize> {
+        let can_send = self.options.rich.enabled && !self.rich_disabled.load(Ordering::Relaxed);
+        can_send.then_some(rich::LIMIT)
     }
 
     fn rich_parts(&self, text: &str) -> Option<Vec<String>> {

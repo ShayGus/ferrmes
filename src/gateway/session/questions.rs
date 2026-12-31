@@ -162,7 +162,7 @@ impl Drop for TakesQuestions {
 
 /// Where Hermes keeps the entries of the chats of a home in `gateway_routing`: `_routing_scope` in
 /// `gateway/session_persistence.py`.
-pub(super) fn scope_in(home: &Path) -> String {
+pub(in crate::gateway) fn scope_in(home: &Path) -> String {
     let home = home.canonicalize().unwrap_or_else(|_| home.to_owned());
     let folder = home.join("sessions");
     let folder = folder.canonicalize().unwrap_or(folder);
@@ -172,15 +172,24 @@ pub(super) fn scope_in(home: &Path) -> String {
 impl Session {
     /// The name of the chat for its permissions.
     pub(in crate::gateway) fn route(&self) -> String {
-        format!("agent:main:local:dm:{}", self.about.id)
+        self.chat_app().map_or_else(
+            || format!("agent:main:local:dm:{}", self.about.id),
+            |chat| chat.route.clone(),
+        )
+    }
+
+    /// The part of `state.db` that has the route of the chat.
+    pub(super) fn scope(&self) -> String {
+        self.chat_app().map_or_else(
+            || scope_in(&self.about.gateway.home),
+            |chat| chat.scope.clone(),
+        )
     }
 
     /// The last `/yolo` that the file has for the chat. It waits for the file.
     pub(super) fn saved_yolo(&self) -> Result<Option<bool>, StorageError> {
-        let (route, home) = (self.route(), self.about.gateway.home.clone());
-        let saved = self
-            .storage
-            .read(move |reader| reader.yolo(&route, &scope_in(&home)));
+        let (route, scope) = (self.route(), self.scope());
+        let saved = self.storage.read(move |reader| reader.yolo(&route, &scope));
         Handle::current().block_on(saved)
     }
 
@@ -200,8 +209,8 @@ impl Session {
     pub(super) async fn take_questions(self: &Arc<Self>) -> TakesQuestions {
         self.read_questions().await;
         let (approvals, route) = (self.approvals(), self.route());
-        let (of_file, home) = (route.clone(), self.about.gateway.home.clone());
-        let yolo = move |reader: &Reader| reader.yolo(&of_file, &scope_in(&home));
+        let (of_file, scope) = (route.clone(), self.scope());
+        let yolo = move |reader: &Reader| reader.yolo(&of_file, &scope);
         let (yolo, launch_yolo) = match self.storage.read(yolo).await {
             Ok(saved) => (saved, self.is_yolo_from_start()),
             Err(problem) => {

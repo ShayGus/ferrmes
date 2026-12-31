@@ -86,7 +86,7 @@ impl Store {
             if active_rows(tx, session)? != before {
                 return Err(StoreError::InUse(session.clone()));
             }
-            let Some(question) = last_question(tx, session)? else {
+            let Some(question) = questions(tx, session)?.last().map(|question| question.row) else {
                 return Ok(false);
             };
             let metadata = tx
@@ -177,30 +177,45 @@ pub(crate) fn add_note(
 }
 
 /// The numbers of the messages that the model gets. In a file of an older Hermes, they can be texts.
-fn active_rows(conn: &Connection, session: &SessionId) -> rusqlite::Result<Vec<Value>> {
+pub(super) fn active_rows(conn: &Connection, session: &SessionId) -> rusqlite::Result<Vec<Value>> {
     conn.prepare_cached("SELECT id FROM messages WHERE session_id = ? AND active = 1 ORDER BY id")?
         .query_map([session.as_str()], |row| row.get(0))?
         .collect()
 }
 
-/// The last question of a person that the model gets. Questions in a row are one for the model, and the first of them
-/// stands for all. The summary of a chat stands for itself.
-fn last_question(tx: &Transaction<'_>, session: &SessionId) -> Result<Option<i64>, StoreError> {
+/// A question of a person that the model gets.
+pub(super) struct Question {
+    pub(super) row: i64,
+    /// More than one if the person asked again before an answer came.
+    pub(super) texts: Vec<Content>,
+}
+
+/// The questions of the chat. Questions in a row are one for the model, and the first of them stands for all. The
+/// summary of a chat stands for itself.
+pub(super) fn questions(
+    tx: &Transaction<'_>,
+    session: &SessionId,
+) -> Result<Vec<Question>, StoreError> {
     let is_from_user = |shown: &ShownMessage| matches!(&shown.message.body, Message::User(user) if !author::is_summary(&user.content));
     let mut messages = messages_of(tx, session, ACTIVE, &mut Vec::new())?;
     remove_reviews(&mut messages);
-    let mut last = None;
+    let mut questions = Vec::new();
     for turn in messages.chunk_by(|one, next| is_from_user(one) && is_from_user(next)) {
+        let mut texts = Vec::new();
         for shown in turn.iter().filter(|shown| is_from_user(shown)) {
             let content = Fields::from(&shown.message.body).content;
             let kind = shown.message.details.display_kind.as_deref();
             if author::is_from_person(content, kind)? {
-                // A mark before a plain question does not stand for that question. Two marks keep the first.
-                last = Some(addressable(turn)?);
+                texts.push(content.clone());
             }
         }
+        if !texts.is_empty() {
+            // A mark before a plain question does not stand for that question. Two marks keep the first.
+            let row = addressable(turn)?;
+            questions.push(Question { row, texts });
+        }
     }
-    Ok(last)
+    Ok(questions)
 }
 
 /// The row a refusal addresses. Hermes keeps the plain question when the row before it is only a mark.

@@ -55,6 +55,7 @@ pub use hermes_format::{os_error, repr::str_repr};
 pub use messages::{
     Appended, BatchError, BatchUids, CanonicalRow, RowDisposition,
     links::{OpenCalls, call_id, call_id_forms, result_id_forms},
+    rewind::{RewindError, Rewound},
     tool_rows::ToolRowChange,
     turn::TurnQuestion,
     view::{ShownMessage, has_notes},
@@ -67,9 +68,12 @@ pub use recovery::{
 };
 pub use search::{MessageSearch, SearchContext, SearchHit, SearchOrder};
 pub use search_index::renewal::{FileSize, Renewal, RenewalStep, RenewalWatch, Unfinished};
+pub use sessions::agent::ChosenServer;
 pub use sessions::local::{LocalChat, NewReceipt, NextPart, TurnUsage, iso_local, iso_local_in};
 pub use sessions::orphans::{Donor, Orphan};
 pub use sessions::routing::{ChannelOpen, OpenedChannel, RoutingEntry};
+pub use sessions::titles::{TitleError, clean_title};
+pub use sessions::topics::{Bound, Topic, TopicOwner, TopicTarget, UnlinkedChat};
 pub use sessions::turns::{LostTurn, TurnInput, TurnOutcome};
 pub use small::open_small;
 pub use store::{

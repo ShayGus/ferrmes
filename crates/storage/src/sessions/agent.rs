@@ -24,6 +24,14 @@ const CLOSE_PREFIX: &str = "gateway.viewer_close.v1:";
 /// How long the stamp of an activity waits for another program. Nobody misses one.
 const WAIT_FOR_A_STAMP: Duration = Duration::from_millis(500);
 
+/// The model server of a chosen model.
+#[derive(Clone, Copy, Debug)]
+pub struct ChosenServer<'s> {
+    pub provider: &'s str,
+    pub base_url: Option<&'s str>,
+    pub api_mode: Option<&'s str>,
+}
+
 impl Store {
     /// Saves the system text of the newest `part` of a chat, in place of the one before.
     ///
@@ -137,6 +145,60 @@ impl Store {
             config.insert(NAME, Json::from(runtime));
             tx.prepare_cached("UPDATE sessions SET model_config = ?, model = ? WHERE id = ?")?
                 .execute((Json::from(&config).as_str(), model, part.as_str()))?;
+            Ok(())
+        })
+    }
+
+    /// Notes the model that a person chose for this `part` of a chat. With a `server`, its name and address go beside the
+    /// model; without one, the noted server stays. It reads and writes nothing for a chat that is not there.
+    ///
+    /// Hermes: `update_session_model` in `persistence/sqlite/conversation/_store/sessions.py`.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn choose_model(
+        &mut self,
+        part: &SessionId,
+        model: &str,
+        server: Option<ChosenServer<'_>>,
+    ) -> Result<(), StoreError> {
+        self.write_for(WAIT, |tx| {
+            let row = tx
+                .prepare_cached("SELECT model_config FROM sessions WHERE id = ?")?
+                .query_row([part.as_str()], |row| row.get::<_, Option<String>>(0))
+                .optional()?;
+            let Some(config) = row else {
+                return Ok(());
+            };
+            let mut config = config
+                .and_then(|text| Json::parse(&text).ok()?.to_object())
+                .unwrap_or_default();
+            config.remove("browser_model_lock");
+            if !model.is_empty() {
+                config.insert("model", Json::from(model));
+            }
+            if let Some(server) = server {
+                let model = (!model.is_empty()).then_some(model);
+                let runtime = serde_json::json!({
+                    "provider": server.provider,
+                    "base_url": server.base_url,
+                    "api_mode": server.api_mode,
+                    "model": model,
+                });
+                config.insert("provider", Json::from(server.provider));
+                for (name, value) in [("base_url", server.base_url), ("api_mode", server.api_mode)]
+                {
+                    match value {
+                        Some(value) => config.insert(name, Json::from(value)),
+                        None => drop(config.remove(name)),
+                    }
+                }
+                config.insert("gateway_runtime", Json::from(runtime));
+            }
+            let config = (!config.is_empty()).then(|| Json::from(&config));
+            tx.prepare_cached("UPDATE sessions SET model = ?, model_config = ? WHERE id = ?")?
+                .execute((model, config.as_ref().map(Json::as_str), part.as_str()))?;
             Ok(())
         })
     }
@@ -342,6 +404,39 @@ mod tests {
             .query_row("SELECT model_config FROM sessions", [], |row| row.get(0))
             .unwrap();
         assert_eq!(text, r#"{"_reset_from": "a", "model": "small"}"#);
+    }
+
+    /// `update_session_model` of Hermes: with a server it notes both, without one the noted server stays, and the lock of
+    /// the browser goes.
+    #[test]
+    fn a_chosen_model_stands_beside_its_server() {
+        let (_folder, mut store, id) = with_a_chat();
+        let conn = rusqlite::Connection::open(store.path()).unwrap();
+        let noted = || -> (String, serde_json::Value) {
+            conn.query_row("SELECT model, model_config FROM sessions", [], |row| {
+                let config: String = row.get(1)?;
+                Ok((row.get(0)?, serde_json::from_str(&config).unwrap()))
+            })
+            .unwrap()
+        };
+        let before = r#"{"_reset_from": "a", "api_mode": "old", "browser_model_lock": true}"#;
+        conn.execute("UPDATE sessions SET model_config = ?", [before])
+            .unwrap();
+        let address = "http://127.0.0.1:1/v1";
+        let server = ChosenServer {
+            provider: "custom",
+            base_url: Some(address),
+            api_mode: None,
+        };
+        store.choose_model(&id, "big", Some(server)).unwrap();
+        let runtime = serde_json::json!({"provider": "custom", "base_url": address, "api_mode": null, "model": "big"});
+        let mut expected = serde_json::json!({
+            "_reset_from": "a", "model": "big", "provider": "custom", "base_url": address, "gateway_runtime": runtime,
+        });
+        assert_eq!(noted(), ("big".to_owned(), expected.clone()));
+        store.choose_model(&id, "small", None).unwrap();
+        expected["model"] = "small".into();
+        assert_eq!(noted(), ("small".to_owned(), expected));
     }
 
     /// `end_session` of Hermes: "the first `end_reason` wins".

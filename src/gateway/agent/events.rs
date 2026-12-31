@@ -197,7 +197,13 @@ impl ToolEvents {
             exact_args,
             ..self.context.clone()
         };
-        build_tool_preview(name, args, LONGEST_PREVIEW, &context).unwrap_or_default()
+        // A chat app has a length of its own in the settings, and no client gets the events of its chats.
+        let longest = if self.session.is_of_a_chat_app() {
+            0
+        } else {
+            LONGEST_PREVIEW
+        };
+        build_tool_preview(name, args, longest, &context).unwrap_or_default()
     }
 }
 

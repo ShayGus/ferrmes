@@ -214,8 +214,8 @@ static MEDIA_TAG_CLEANUP_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
         concat!(
             r#"(?i)[`"'*_]{{0,3}}MEDIA:\s*"#,
             r#"(?P<path>`[^`\n]+?`|"[^"\n]+?"|'[^'\n]+?'|{known}|{known}_(?:(?!MEDIA:)\S)+?)"#,
-            r#"(?:(?=_{{0,3}}(?:[\s`"'*,;:)\}}\[{cjk}]|MEDIA:|\.(?:\s|$)|$))[`"'*_]{{0,3}}\.?|"#,
-            r#"(?:\\[nrt])+(?=[\s`"'*_,;:)\}}\[{cjk}]|MEDIA:|$))"#
+            r#"(?:(?=_{{0,3}}(?:[\s`"'*,;:)\]\}}\[{cjk}]|MEDIA:|\.(?:\s|$)|$))[`"'*_]{{0,3}}\.?|"#,
+            r#"(?:\\[nrt])+(?=[\s`"'*_,;:)\]\}}\[{cjk}]|MEDIA:|$))"#
         ),
         known = known,
         cjk = cjk,
@@ -230,7 +230,7 @@ static MEDIA_EXTENSIONLESS_TAG_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
             r#"(?i)[`"'*_]{{0,3}}MEDIA:\s*"#,
             r#"(?P<path>`[^`\n]+`|"[^"\n]+"|'[^'\n]+'|"#,
             r#"(?:~/|/|[A-Za-z]:[/\\])[^\s\n`"']+?)"#,
-            r#"(?=[`"'\s,;:)\}}{cjk}]|MEDIA:|$)"#,
+            r#"(?=[`"'\s,;:)\]\}}{cjk}]|MEDIA:|$)"#,
             r#"[`"'*_]{{0,3}}\s*"#
         ),
         cjk = cjk,
@@ -383,16 +383,27 @@ impl MediaPolicy {
     where
         F: FnMut(&str) -> Option<String>,
     {
-        let strict = env_get("HERMES_MEDIA_DELIVERY_STRICT").map_or_else(
-            || config_flag(gateway_cfg, "strict", false, true),
-            |val| parse_policy_flag(&val, false),
+        // An empty variable does not hide the setting. Without the setting it still means "off".
+        let mut flag = |name: &str, key: &str, usual: bool, fail_safe: bool| {
+            let variable = env_get(name);
+            let is_set = gateway_cfg
+                .and_then(|cfg| cfg.get(key))
+                .is_some_and(|value| !matches!(value, Yaml::Null));
+            match variable {
+                Some(text) if !text.is_empty() || !is_set => parse_policy_flag(&text, usual),
+                _ => config_flag(gateway_cfg, key, usual, fail_safe),
+            }
+        };
+        let strict = flag("HERMES_MEDIA_DELIVERY_STRICT", "strict", false, true);
+        let trust_recent_files = flag(
+            "HERMES_MEDIA_TRUST_RECENT_FILES",
+            "trust_recent_files",
+            true,
+            false,
         );
-        let trust_recent_files = env_get("HERMES_MEDIA_TRUST_RECENT_FILES").map_or_else(
-            || config_flag(gateway_cfg, "trust_recent_files", true, false),
-            |val| parse_policy_flag(&val, true),
-        );
-        let raw_seconds = env_get("HERMES_MEDIA_TRUST_RECENT_SECONDS")
-            .or_else(|| yaml_string(gateway_cfg, "trust_recent_files_seconds"))
+        // Unlike the switches above, the setting wins over the variable.
+        let raw_seconds = yaml_string(gateway_cfg, "trust_recent_files_seconds")
+            .or_else(|| env_get("HERMES_MEDIA_TRUST_RECENT_SECONDS"))
             .unwrap_or_default();
         let trust_recent_seconds = parse_recency_seconds(&raw_seconds);
 
@@ -559,9 +570,16 @@ impl MediaPolicy {
             .collect();
         matched.sort_by_key(|(_, _, len)| std::cmp::Reverse(*len));
         for (host_root, container_root, _) in matched {
-            let rel = candidate.strip_prefix(container_root).ok()?;
-            let host_resolved = fs::canonicalize(host_root).ok()?;
-            let translated = fs::canonicalize(host_resolved.join(rel)).ok()?;
+            let Ok(rel) = candidate.strip_prefix(container_root) else {
+                continue;
+            };
+            // A file that is not in this mount can be in one with a shorter path.
+            let Ok(host_resolved) = fs::canonicalize(host_root) else {
+                continue;
+            };
+            let Ok(translated) = fs::canonicalize(host_resolved.join(rel)) else {
+                continue;
+            };
             if translated == host_resolved || translated.starts_with(&host_resolved) {
                 return Some(translated);
             }
@@ -986,7 +1004,7 @@ fn path_lacks_deliverable_extension(path: &str) -> bool {
         })
 }
 
-fn terminal_sentinel_start(text: &str) -> Option<usize> {
+pub(super) fn terminal_sentinel_start(text: &str) -> Option<usize> {
     let trimmed = text.trim_end();
     let end = trimmed.len();
     let mut start = end;

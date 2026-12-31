@@ -27,6 +27,18 @@ pub(crate) fn caption_is_command(text: &str) -> bool {
 
 pub(crate) fn command_name(text: &str) -> Option<&str> {
     use crate::python;
+    let command = command_text(text).strip_prefix('/')?;
+    let first = command
+        .split(|ch| ch == '@' || python::is_whitespace(ch))
+        .next()
+        .unwrap_or_default();
+    (!first.contains('/')).then_some(first)
+}
+
+/// `MessageEvent._command_text`: the text without space and attachment lines before it. A command starts here.
+#[must_use]
+pub fn command_text(text: &str) -> &str {
+    use crate::python;
     let mut rest = python::strip_start(text);
     while let Some((line, suffix)) = rest.split_once('\n') {
         let Some((kind, path)) = line.split_once(':') else {
@@ -41,12 +53,7 @@ pub(crate) fn command_name(text: &str) -> Option<&str> {
         }
         rest = suffix;
     }
-    let command = python::strip_start(rest).strip_prefix('/')?;
-    let first = command
-        .split(|ch| ch == '@' || python::is_whitespace(ch))
-        .next()
-        .unwrap_or_default();
-    (!first.contains('/')).then_some(first)
+    python::strip_start(rest)
 }
 
 /// Prevent references in a channel-supplied name or preview from expanding.
@@ -117,5 +124,28 @@ mod reference_tests {
             inert_references(&"@a:".repeat(100_000)),
             "＠a:".repeat(100_000)
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `MessageEvent._command_text` and `get_command` of Hermes: a file before a command is no text.
+    #[test]
+    fn a_command_can_stand_below_its_files() {
+        for (text, name) in [
+            ("/status", Some("status")),
+            ("  \n /status", Some("status")),
+            (
+                "@image:/tmp/a.png\n@file:/tmp/b\n/status now",
+                Some("status"),
+            ),
+            ("  @image:/tmp/a.png\n/status", Some("status")),
+            ("@image:/tmp/a.png /status", None),
+            ("Say /status", None),
+        ] {
+            assert_eq!(command_name(text), name, "{text}");
+        }
     }
 }

@@ -118,6 +118,8 @@ impl ChatAgent {
             scan_for_threats(text, ThreatScope::Context)
         }));
         context.folder_rules = folder_rules;
+        let app = turn.asker.chat_app.as_ref();
+        let has_many_actors = app.map(|app| Arc::clone(&app.has_many_actors));
         let of_chat = commands::of_chat(self.chat.as_str(), turn.part.as_str(), &turn.asker);
         let gate = permissions::gate(
             Arc::clone(&self.agent.approvals),
@@ -132,6 +134,7 @@ impl ChatAgent {
             OfTurn {
                 settings: self.settings.clone(),
                 variables: of_chat,
+                has_many_actors: has_many_actors.unwrap_or_default(),
                 folder: self.cwd.clone(),
                 rules: Arc::new(Rules(Arc::clone(&gate))),
                 sudo_user: turn.sudo_user,
@@ -228,6 +231,28 @@ impl ChatAgent {
     /// The same for each text of a stored result. As in Hermes, the setting for phone numbers does not count there.
     pub(in crate::gateway) fn hide_keys_in_result(&self, result: &mut Value) {
         hide_keys(&self.agent.redactor, &self.agent.known_secrets, result);
+    }
+
+    /// The same for the note of an error that a chat keeps (`_redact_display_metadata`). The error came from a provider
+    /// or a tool, so it hides keys also if the person turned the search for keys off.
+    pub(in crate::gateway) fn hide_keys_in_note(&self, note: &mut Value) {
+        match note {
+            Value::String(text) => {
+                let options = Options {
+                    always: true,
+                    ..Options::default()
+                };
+                let known = self.agent.known_secrets.redact(text);
+                *text = self.agent.redactor.redact(&known, options);
+            }
+            Value::Array(items) => items
+                .iter_mut()
+                .for_each(|item| self.hide_keys_in_note(item)),
+            Value::Object(fields) => fields
+                .values_mut()
+                .for_each(|field| self.hide_keys_in_note(field)),
+            _ => {}
+        }
     }
 }
 
@@ -336,7 +361,7 @@ fn to_duration(seconds: f64) -> Option<Duration> {
 }
 
 /// `float(value)` of Python.
-fn to_number(value: &Value) -> Option<f64> {
+pub(in crate::gateway) fn to_number(value: &Value) -> Option<f64> {
     match value {
         Value::Bool(is_one) => Some(f64::from(u8::from(*is_one))),
         Value::Number(number) => number.as_f64(),
@@ -362,7 +387,7 @@ pub(super) fn number(text: &str) -> Option<f64> {
     text.replace('_', "").parse().ok()
 }
 
-fn repr(value: &Value) -> String {
+pub(in crate::gateway) fn repr(value: &Value) -> String {
     match value {
         Value::String(text) => str_repr(text.as_str()),
         value => value.to_string(),

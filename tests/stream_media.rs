@@ -25,7 +25,7 @@ use ferrmes::{
         strip_trailing_silence_marker,
     },
 };
-use ferrmes_channels::{ChatKind, Recipient, SendError, SendResult, Sent};
+use ferrmes_channels::{ChatKind, Recipient, SendError, SendResult, Sent, TextUnit};
 use ferrmes_redact::{KnownSecrets, Redactor, Sureness};
 use ferrmes_yaml::safe_load;
 use serde::Deserialize;
@@ -602,6 +602,34 @@ fn media_policy_from_config_and_env_precedence_and_fail_safe() {
     assert_eq!(p_env.allow_dirs, vec![PathBuf::from("/var/exports")]);
 }
 
+/// `_config_flag` and `apply_media_policy_env` of `gateway/media_policy.py` in Hermes: an empty variable leaves the switch to the settings, and
+/// `trust_recent_files_seconds` of the settings wins over its variable.
+#[test]
+fn an_empty_variable_does_not_open_strict_delivery() {
+    let policy = |settings: &str| {
+        let settings = safe_load(settings).expect("yaml");
+        let home = PathBuf::from("/nowhere");
+        let variable = |name: &str| match name {
+            "HERMES_MEDIA_DELIVERY_STRICT" => Some(String::new()),
+            "HERMES_MEDIA_TRUST_RECENT_SECONDS" => Some("120".to_owned()),
+            _ => None,
+        };
+        MediaPolicy::from_config_and_env(
+            settings.get("gateway"),
+            variable,
+            home.clone(),
+            home,
+            None,
+        )
+    };
+    let set = policy("gateway:\n  strict: true\n  trust_recent_files_seconds: 30\n");
+    assert!(set.strict);
+    assert!((set.recency_window_seconds() - 30.).abs() < 1e-9);
+    let unset = policy("gateway: {}\n");
+    assert!(!unset.strict);
+    assert!((unset.recency_window_seconds() - 120.).abs() < 1e-9);
+}
+
 #[test]
 fn extract_local_files_extensionless_and_docker_translation() {
     let tmp = TempDir::new().expect("tempdir");
@@ -618,7 +646,11 @@ fn extract_local_files_extensionless_and_docker_translation() {
         hermes_home: tmp.path().join(".hermes"),
         hermes_root: tmp.path().join(".hermes"),
         user_home: Some(tmp.path().to_path_buf()),
-        docker_mounts: vec![(workspace.clone(), PathBuf::from("/workspace"))],
+        docker_mounts: vec![
+            // The longest path comes first, and it does not have the file.
+            (tmp.path().join("other"), PathBuf::from("/workspace/deep")),
+            (workspace.clone(), PathBuf::from("/workspace")),
+        ],
         ..MediaPolicy::default()
     };
 
@@ -652,6 +684,19 @@ fn extract_local_files_extensionless_and_docker_translation() {
         PathBuf::from(translated),
         fs::canonicalize(&report).expect("canon")
     );
+    let deep = workspace.join("deep");
+    fs::create_dir(&deep).expect("mkdir");
+    fs::create_dir(tmp.path().join("other")).expect("mkdir");
+    fs::write(deep.join("a.pdf"), b"pdf").expect("write");
+    let of_the_shorter = validate_media_delivery_path("/workspace/deep/a.pdf", &policy);
+    assert_eq!(
+        of_the_shorter.map(PathBuf::from),
+        fs::canonicalize(deep.join("a.pdf")).ok()
+    );
+
+    // `MEDIA_TAG_CLEANUP_RE`: a bracket ends the tag.
+    let in_brackets = extract_media(&format!("[MEDIA:{}]", report.display()), &policy);
+    assert_eq!(in_brackets.items.len(), 1);
 }
 
 // ── Mock StreamAdapter for StreamConsumer runtime tests ──────────────────────
@@ -700,6 +745,7 @@ struct MockAdapter {
     prefers_fresh: Option<bool>,
     fallback_on_final_flood: bool,
     resend_on_empty_fallback: bool,
+    unit: TextUnit,
 }
 
 impl MockAdapter {
@@ -718,6 +764,7 @@ impl MockAdapter {
             prefers_fresh: None,
             fallback_on_final_flood: false,
             resend_on_empty_fallback: false,
+            unit: TextUnit::Character,
         })
     }
 
@@ -790,6 +837,10 @@ impl StreamAdapter for MockAdapter {
 
     fn supports_delete(&self) -> bool {
         self.supports_delete
+    }
+
+    fn text_unit(&self) -> TextUnit {
+        self.unit
     }
 
     fn max_message_length(&self, _chat_id: &str) -> usize {
@@ -1264,4 +1315,84 @@ async fn overflow_split_seals_heads_without_duplicating_or_losing_text() {
         .filter(|op| matches!(op, MockOp::Send { .. }))
         .count();
     assert!(send_count >= 2, "expected overflow split into >=2 messages");
+}
+
+/// Telegram counts an emoji as two (`message_len_fn` of its adapter in Hermes), so no part is longer than it takes.
+#[tokio::test(start_paused = true)]
+async fn a_stream_splits_in_the_units_of_the_platform() {
+    let mut adapter = Arc::try_unwrap(MockAdapter::new()).ok().expect("unique");
+    adapter.max_len = 620;
+    adapter.unit = TextUnit::Utf16;
+    let adapter = Arc::new(adapter);
+    let cfg = StreamConsumerConfig {
+        transport: StreamTransport::Edit,
+        chat_type: ChatKind::Group,
+        edit_interval: 0.2,
+        buffer_threshold: 10,
+        ..StreamConsumerConfig::default()
+    };
+    let (consumer, handle) = StreamConsumer::new(
+        Arc::clone(&adapter),
+        Recipient::chat("1"),
+        cfg,
+        Arc::new(Redactor::new(true)),
+        Arc::new(KnownSecrets::new()),
+        test_policy(),
+    );
+    let task = tokio::spawn(consumer.run());
+    // 500 characters, and 1000 units.
+    let full = "\u{1f600}".repeat(500);
+    handle.on_delta(&full);
+    handle.finish(Some(full.clone()));
+    assert!(task.await.expect("join").final_content_delivered);
+    let mut emojis = 0;
+    for op in adapter.ops() {
+        let MockOp::Send { text, .. } = op else {
+            continue;
+        };
+        assert!(text.encode_utf16().count() <= 620, "{text}");
+        emojis += text.matches('\u{1f600}').count();
+    }
+    assert_eq!(emojis, 500);
+}
+
+/// `_on_cancelled` of Hermes: a stream that ends too late still shows what came, and says so. Each new message with a
+/// text of the model closes the list of tool calls above it (`on_new_message`).
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_stream_shows_its_last_text() {
+    let adapter = MockAdapter::new();
+    let cfg = StreamConsumerConfig {
+        transport: StreamTransport::Edit,
+        chat_type: ChatKind::Group,
+        edit_interval: 10.,
+        buffer_threshold: 1000,
+        cursor: String::new(),
+        ..StreamConsumerConfig::default()
+    };
+    let (consumer, handle) = StreamConsumer::new(
+        Arc::clone(&adapter),
+        Recipient::chat("1"),
+        cfg,
+        Arc::new(Redactor::new(true)),
+        Arc::new(KnownSecrets::new()),
+        test_policy(),
+    );
+    let heard = Arc::new(Mutex::new(0));
+    let hear = Arc::clone(&heard);
+    let consumer = consumer.with_on_new_message(move || *hear.lock().expect("lock") += 1);
+    let task = tokio::spawn(consumer.run());
+    handle.on_delta("The first words");
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(adapter.ops().len(), 1);
+    handle.on_delta(" and the last");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    handle.cancel();
+    let outcome = task.await.expect("join");
+    let last = adapter.ops().pop();
+    assert!(
+        matches!(&last, Some(MockOp::Edit { text, finalize: true, .. }) if text == "The first words and the last"),
+        "{last:?}"
+    );
+    assert!(outcome.final_content_delivered);
+    assert_eq!(*heard.lock().expect("lock"), 1);
 }

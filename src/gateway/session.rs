@@ -9,7 +9,7 @@ use std::{
     collections::BTreeSet,
     iter, mem,
     ops::{ControlFlow, RangeInclusive},
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock},
     time::{Duration, Instant},
 };
 
@@ -55,7 +55,7 @@ use super::{
     reasoning::{Carriers, Refusals, Thoughts},
     recovery::{Health, Notice, Sent, Step},
     rpc::{Answer, Refusal},
-    saved::{self, LastResult, Past},
+    saved::{self, Asked, LastResult, Past},
     storage::{Storage, StorageError},
     text::WireText,
     turn::{
@@ -70,16 +70,21 @@ use super::{
     },
 };
 
+mod chat_app;
 mod commands;
+mod guide;
 mod limit;
 mod lost;
 mod questions;
 mod row;
 mod tools;
 
+use guide::Guide;
+
+pub(super) use chat_app::{ChatApp, EndOfTurn, Inbound};
 pub(super) use commands::YoloChange;
 pub(super) use lost::warn_about_lost_turns;
-pub(super) use questions::{TakesQuestions, warn_unsaved};
+pub(super) use questions::{TakesQuestions, scope_in, warn_unsaved};
 pub(super) use row::finish_old_closes;
 
 /// How often a client that opens a chat reads it again because it changed on the way, as in Hermes.
@@ -173,6 +178,7 @@ pub(super) struct Session {
     halt: Arc<Halt>,
     /// Tells the gateway that a turn began or ended.
     turns_changed: Arc<Notify>,
+    chat_app: RwLock<Option<Arc<ChatApp>>>,
     state: Mutex<State>,
     /// Runs inside a resume read, after the open has started and before the rows are read.
     #[cfg(test)]
@@ -260,6 +266,8 @@ struct Ended {
     usage: TokenUsage,
     /// The disk is full, so the file does not have the end of the turn yet.
     storage_warning: Option<String>,
+    /// What the person said to the turn after its last request.
+    unheard: Option<String>,
 }
 
 /// What the file has of a turn.
@@ -352,6 +360,7 @@ struct Running {
     began: Instant,
     /// When the model sent something, or was asked.
     heard: tokio::time::Instant,
+    guide: Guide,
 }
 
 impl Refused {
@@ -432,6 +441,7 @@ impl Session {
         turns_changed: Arc<Notify>,
     ) -> Self {
         Self {
+            chat_app: RwLock::default(),
             state: Mutex::new(State {
                 part: about.part.clone(),
                 sequence: Sequence::default(),
@@ -965,8 +975,12 @@ impl Session {
             .map(|text| text.readable().trim().to_owned());
         let asked = Message::asked(stored, api.as_deref());
         let length = message.text.readable().trim().chars().count();
+        let separates_overheard = self.chat_app().is_some_and(|chat| chat.separates_overheard);
         let (past, problem) = match history {
-            Ok(history) => (Past::new(history, Timestamp::now()), None),
+            Ok(history) => {
+                let past = Past::new(history, Timestamp::now(), separates_overheard);
+                (past, None)
+            }
             Err(problem) => (Past::default(), Some(problem)),
         };
         let history = past.messages;
@@ -978,11 +992,11 @@ impl Session {
         if state.needs_break {
             turn.set_needs_break();
         }
+        let (platform, chat) = self.place();
         tracing::info!(
             target: "gateway.run",
             parent: None,
-            "inbound message: platform=local chat={} msg_len={length}",
-            self.about.id,
+            "inbound message: platform={platform} chat={chat} msg_len={length}",
         );
         if let Some(problem) = &problem {
             tracing::error!(
@@ -998,8 +1012,9 @@ impl Session {
         {
             tracing::info!(
                 target: "agent.turn_context",
-                "conversation turn: session={} model={model} provider={provider} platform=cli history={}",
+                "conversation turn: session={} model={model} provider={provider} platform={} history={}",
                 self.about.id,
+                if self.is_of_a_chat_app() { &*platform } else { "cli" },
                 turn.history()
             );
         }
@@ -1018,7 +1033,7 @@ impl Session {
             last_row: past.last_row,
             history,
             unanswered: past.unanswered,
-            notes: Notes::default(),
+            notes: Notes::default().with_overheard(past.overheard),
             system: None,
             tools: Arc::default(),
             turn,
@@ -1027,6 +1042,7 @@ impl Session {
             stop_notice: None,
             began: Instant::now(),
             heard: tokio::time::Instant::now(),
+            guide: Guide::default(),
         });
         self.turns_changed.notify_one();
         self.publish_queue(&mut state, Some(place));
@@ -1150,8 +1166,17 @@ impl Session {
         let for_model = message.text_for_model.as_ref().map(WireText::readable);
         let with_notes = running.notes.around(for_model.unwrap_or(text).trim());
         let for_model = with_notes.as_deref().or(for_model);
-        let submission = &message.submission_id;
-        let mut question = saved::question(&self.about.id, id, submission, text, for_model);
+        let chat_app = self.chat_app();
+        let inbound = chat_app.as_ref().and_then(|chat| chat.inbound.as_ref());
+        let asked = inbound.map_or(
+            Asked::ByClient {
+                chat: &self.about.id,
+                admission: id,
+                submission: &message.submission_id,
+            },
+            Asked::InChatApp,
+        );
+        let mut question = saved::question(&asked, text, for_model);
         question.message.uid = Some(running.question_uid.clone());
         Some(question)
     }
@@ -1182,9 +1207,12 @@ impl Session {
     ) -> Stop {
         let mut now = Step::Ask;
         loop {
-            if matches!(now, Step::Ask | Step::AskForTheWholeAnswer) {
+            let is_request = matches!(now, Step::Ask | Step::AskForTheWholeAnswer);
+            if is_request {
+                self.take_guide().await;
                 self.hide_new_keys().await;
             }
+            self.set_stage(now);
             let next = if now == Step::RunTools {
                 self.run_tools(tools, llm, route, cancel).await
             } else {
@@ -1194,9 +1222,19 @@ impl Session {
                         log_the_interrupt();
                         return self.interrupted();
                     }
+                    () = self.is_corrected(), if is_request => ControlFlow::Continue(Step::Ask),
                     next = self.step(now, llm, route) => next,
                 }
             };
+            // A correction and the end of the answer can come together. Then the answer is old.
+            if is_request && self.has_correction() {
+                self.show_notices();
+                if !self.restart_request(route.attempts.get()) {
+                    return Stop::TooManyCorrections;
+                }
+                now = Step::Ask;
+                continue;
+            }
             self.show_notices();
             now = match next {
                 ControlFlow::Continue(step) => step,
@@ -1282,6 +1320,7 @@ impl Session {
         let gateway = Arc::clone(&self.about.gateway);
         let (model, provider) = (route.model.clone(), route.provider.clone());
         let (context_length, agent_of_task) = (route.context_length, Arc::clone(agent));
+        let chat_app = self.chat_app();
         let head = move || {
             let questions = history.iter().filter(|message| message.role == Role::User);
             let Identity {
@@ -1302,6 +1341,10 @@ impl Session {
                 unanswered,
                 saved,
                 reply_surface: reply_surface.as_deref(),
+                context: chat_app.as_ref().map(|chat| chat.context.as_str()),
+                own_prompt: chat_app
+                    .as_ref()
+                    .and_then(|chat| chat.own_prompt.as_deref()),
             });
             (head, places)
         };
@@ -1317,8 +1360,9 @@ impl Session {
                 running.system = Some(head.system);
                 running.tools = head.tools;
                 running.turn.set_rules(head.rules, places);
-                running.turn.add_notes(&head.notes);
-                running.notes = head.notes;
+                let overheard = running.notes.take_overheard();
+                running.notes = head.notes.with_overheard(overheard);
+                running.turn.add_notes(&running.notes);
             }
         }
         for warning in &head.warnings {
@@ -1437,7 +1481,11 @@ impl Session {
             let at = Instant::now();
             let body = to_body(&question, route)?;
             let size = body.len();
+            self.starts_request();
             let answered = llm.answer(route, body, on_part).await;
+            let Some(answered) = self.answer_in_time(answered) else {
+                return ControlFlow::Continue(Step::Ask);
+            };
             if self
                 .leaves_fields_out(&answered, &mut question, route)
                 .await
@@ -1568,7 +1616,11 @@ impl Session {
         let mut refusals = 0;
         let answered = loop {
             let body = to_body(&question, route)?;
+            self.starts_request();
             let answered = llm.whole_answer(route, body, on_text).await;
+            let Some(answered) = self.answer_in_time(answered) else {
+                return ControlFlow::Continue(Step::Ask);
+            };
             if self
                 .leaves_fields_out(&answered, &mut question, route)
                 .await
@@ -1720,7 +1772,13 @@ impl Session {
         let place = Some(running.admission);
         for notice in running.turn.take_notices() {
             match notice {
-                Notice::Line(text) => self.publish_line(state, place, &text),
+                // A chat app shows each line as a message, so the person would read the failure two times.
+                Notice::LastLine(text) if self.is_of_a_chat_app() => {
+                    self.publish(state, place, "agent.print", &Printed { text: &text });
+                }
+                Notice::Line(text) | Notice::LastLine(text) => {
+                    self.publish_line(state, place, &text);
+                }
                 Notice::Now(text) => {
                     self.publish(state, place, "thinking.delta", &Now { text: &text });
                 }
@@ -1869,6 +1927,10 @@ impl Session {
     /// Gives the chat its next part, which has no messages. The old part keeps its own. The log line is from Hermes
     /// (MIT, see test-kit/HERMES-LICENSE).
     async fn start_new(&self) {
+        // The chat app gives its route another chat after the answer, see `telegram::chats`.
+        if self.is_of_a_chat_app() {
+            return;
+        }
         let (id, part) = (self.about.saved_id.clone(), self.part());
         tracing::info!(target: "gateway.run", "Auto-resetting session {part} after compression exhaustion.");
         let digits: String = random_hex().chars().take(8).collect();
@@ -1891,10 +1953,10 @@ impl Session {
             started_at,
         };
         let route = self.route();
-        let (of_file, home) = (route.clone(), self.about.gateway.home.clone());
+        let (of_file, scope) = (route.clone(), self.scope());
         let reset = move |store: &mut Store| {
             let turns = store.reset_local_session(&id, &part, &next)?;
-            store.set_yolo(&of_file, &questions::scope_in(&home), None)?;
+            store.set_yolo(&of_file, &scope, None)?;
             Ok(turns)
         };
         match self.storage.write(reset).await {
@@ -1989,6 +2051,12 @@ impl Session {
         let Some(agent) = &self.about.agent else {
             return;
         };
+        for note in added
+            .iter_mut()
+            .filter_map(|added| added.display_metadata.as_mut())
+        {
+            agent.hide_keys_in_note(note);
+        }
         let said = added.iter_mut().filter(|added| added.is_text_of_model());
         let (messages, said): (Vec<_>, Vec<_>) = said
             .map(|added| {
@@ -2094,6 +2162,7 @@ impl Session {
             return;
         };
         let mut chat = mem::take(&mut running.history);
+        let notes = running.notes.clone();
         let place = running.admission;
         let NewMessage {
             text,
@@ -2101,7 +2170,8 @@ impl Session {
             ..
         } = &state.admissions[place].message;
         let text = text_for_model.as_ref().unwrap_or(text).readable().trim();
-        let asked = text.to_owned() + &end.after_question;
+        let with_notes = notes.around(text);
+        let asked = with_notes.unwrap_or_else(|| text.to_owned()) + &end.after_question;
         chat.push(Message::new(Role::User, &asked));
         chat.extend(end.added.iter().map(Added::in_later_requests));
         state.kept = Some(chat);
@@ -2141,7 +2211,10 @@ impl Session {
     /// Writes the route of the chat into the file. The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
     async fn save_route(&self) {
         let (id, part) = (self.about.saved_id.clone(), self.part());
-        let route = SavedRoute::local(&id, &self.about.owner);
+        let route = self.chat_app().map_or_else(
+            || SavedRoute::local(&id, &self.about.owner),
+            |chat| chat.saved_route(),
+        );
         let key = route.session_key.clone().unwrap_or_default();
         let work = move |store: &mut Store| store.set_route(&id, &part, &route);
         if let Err(problem) = self.storage.write(work).await {
@@ -2299,8 +2372,9 @@ impl Session {
         joined: bool,
     ) -> Option<usize> {
         let mut state = self.state();
-        let running = state.running.as_ref()?;
+        let running = state.running.as_mut()?;
         let (place, began) = (running.admission, running.began);
+        let unheard = running.guide.rest();
         if let Some(revision) = revision {
             state.revision = revision.into();
         }
@@ -2325,6 +2399,7 @@ impl Session {
             history,
             usage: state.usage.tokens(),
             storage_warning,
+            unheard,
             saved,
             end,
         };
@@ -2393,17 +2468,23 @@ impl Session {
                 route.model
             );
         }
+        let (platform, place) = self.place();
         tracing::info!(
             target: "gateway.run",
             parent: None,
-            "response ready: platform=local chat={chat} session=agent:main:local:dm:{chat} time={:.1}s \
-             api_calls={calls} response={length} chars",
+            "response ready: platform={platform} chat={place} session={} time={:.1}s api_calls={calls} \
+             response={length} chars",
+            self.route(),
             time.as_secs_f64()
         );
     }
 
     /// Hermes hands the answer over only when the end of the turn is in the file.
     fn log_delivery(&self, text: &str) {
+        if self.is_of_a_chat_app() {
+            // The bot sends the answer, and it has its own line.
+            return;
+        }
         tracing::info!(
             target: "gateway.platforms.base",
             parent: None,

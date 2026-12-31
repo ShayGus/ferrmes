@@ -47,7 +47,7 @@ use runtime::{Link, Running};
 
 pub use route::TelegramRoute;
 pub use settings::TelegramSettings;
-pub use topics::TelegramTarget;
+pub use topics::{TelegramTarget, TopicAbilities};
 
 struct Core {
     live_gates: tokio::sync::Mutex<settings::LiveGates>,
@@ -212,6 +212,12 @@ impl TelegramChannel {
         kind == ChatKind::Direct && self.api().is_ok()
     }
 
+    /// How long a text that grows may become, if an answer of that length fits into one message.
+    #[must_use]
+    pub fn streaming_overflow_limit(&self) -> Option<usize> {
+        self.core.output.streaming_overflow_limit()
+    }
+
     /// Send an ephemeral preview. The gateway sends the final text separately.
     ///
     /// # Errors
@@ -219,6 +225,12 @@ impl TelegramChannel {
     pub async fn send_draft(&self, to: &Recipient, draft_id: i64, text: &str) -> SendResult {
         let api = self.api().map_err(|_| SendError::new("not_connected"))?;
         self.core.output.draft(&api, to, draft_id, text).await
+    }
+
+    /// Whether `send` puts a notice in the place of the end of this text, because it needs too many messages.
+    #[must_use]
+    pub fn cuts_off(text: &str) -> bool {
+        outbound::cuts_off(text)
     }
 
     /// Resume only the unsubmitted tail of a partial delivery. An uncertain

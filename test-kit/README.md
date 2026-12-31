@@ -206,7 +206,7 @@ test-kit/venv/bin/python -B test-kit/backup_oracle.py test-kit/hermes
 cargo test --locked -p ferrmes-storage --test backup
 ```
 
-`telegram_access_oracle.py` records what the gateway of Hermes decides before a message of Telegram starts a turn: the variables of `.env`, the settings from the files, who may use the bot, the guard against loops of bots, the session key, the "Current Session Context" text and the pairing store. The script explains the parts at its top. `pairing_cli_oracle.py` runs `hermes pairing` in homes that it makes itself. The tests in `src/gateway/telegram/tests.rs` and `tests/cli_pairing.rs` compare with the files. To add a case, write it without its answers. Each script takes about ten seconds. From the repository root:
+`telegram_access_oracle.py` records what the gateway of Hermes decides before a message of Telegram starts a turn: the variables of `.env`, the settings from the files, who may use the bot, the guard against loops of bots, the session key, the "Current Session Context" text and the pairing store. It also records texts of a turn: what the chat shows for a failure, a turn without an answer, a call of a tool, a question about a permission, the thoughts and the line below the answer, and what the model reads for a message. The script explains the parts at its top. `pairing_cli_oracle.py` runs `hermes pairing` in homes that it makes itself. The tests in `src/gateway/telegram/tests.rs` and `tests/cli_pairing.rs` compare with the files. To add a case, write it without its answers. Each script takes about ten seconds. From the repository root:
 
 ```sh
 record() { test-kit/venv/bin/python -B "test-kit/$1" test-kit/hermes "$2" > "$2".tmp && mv "$2".tmp "$2"; }

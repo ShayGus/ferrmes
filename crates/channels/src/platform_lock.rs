@@ -173,6 +173,18 @@ impl PlatformLock {
     }
 }
 
+/// The end of the text about a lock that another process of the same home holds.
+const UNTIL_RELEASED: &str = "retrying until it is released.";
+
+impl ConnectError {
+    /// Whether another process of this home still holds the lock of the bot. It is most often the gateway that this one
+    /// replaces, so a gateway that starts must try again and not give up.
+    #[must_use]
+    pub fn is_lock_of_our_home(&self) -> bool {
+        matches!(self, Self::Fatal { code, text, .. } if code.ends_with("_lock") && text.ends_with(UNTIL_RELEASED))
+    }
+}
+
 /// Homes used to label the owner of a machine-wide channel lock.
 /// A lock can be older than the field that records its owner's profile.
 pub struct LockProfiles {
@@ -323,7 +335,7 @@ impl LockProfiles {
         let owner_home = self.owner_home(existing);
         if owner_home.is_some() && owner_home == self.launch {
             let shown = format!(
-                "{desc} is still held by another process of this ferrmes home{pid}, usually the previous gateway shutting down; retrying until it is released."
+                "{desc} is still held by another process of this ferrmes home{pid}, usually the previous gateway shutting down; {UNTIL_RELEASED}"
             );
             let log = format!(
                 "{desc} is still held by another process of this Hermes home{pid}, usually the previous gateway shutting down; retrying until it is released."

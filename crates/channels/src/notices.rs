@@ -65,6 +65,12 @@ impl Notices {
         LANGUAGES.get(code)
     }
 
+    /// The texts in a language of Hermes, or in English.
+    #[must_use]
+    pub fn in_language_or_english(code: &str) -> &'static Self {
+        Self::in_language(code).unwrap_or_else(|| &LANGUAGES["en"])
+    }
+
     pub(crate) fn media_failed(&self, kind: &str, file_name: Option<&str>) -> String {
         match file_name.filter(|name| !name.is_empty()) {
             Some(name) => fill(

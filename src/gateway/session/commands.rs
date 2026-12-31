@@ -16,7 +16,7 @@ use ferrmes_types::{ModelConfig, StoredMessage, Timestamp};
 use serde_json::{Value, json, value::to_raw_value};
 use tokio::{runtime::Handle, task::spawn_blocking};
 
-use super::{Session, questions::scope_in, row::counted_answer};
+use super::{Session, row::counted_answer};
 use crate::gateway::{
     agent::{ForContext, choices, permissions},
     config::Route,
@@ -184,8 +184,6 @@ impl Session {
 
     /// It runs on a thread that can wait for files.
     fn output_of(self: &Arc<Self>, command: Command, args: &str) -> Result<String, Refusal> {
-        let (state, route) = (self.approvals(), self.route());
-        let home = &self.about.gateway.home;
         // Only the owner of a chat gets here.
         let policy = SlashAccessPolicy::default();
         let owner = Answerer {
@@ -193,17 +191,40 @@ impl Session {
             policy: AnswerPolicy::Chat(&policy),
             admitted: true,
         };
+        self.answer_to(command, args, &owner)
+    }
+
+    /// The answer to a command of a person in a chat app. `None`: this is no command of these.
+    ///
+    /// It waits for files.
+    pub(in crate::gateway) fn command_of(
+        self: &Arc<Self>,
+        name: &str,
+        args: &str,
+        actor: &Answerer<'_>,
+    ) -> Option<Result<String, Refusal>> {
+        Some(self.answer_to(Command::find(name, args).ok()?, args, actor))
+    }
+
+    fn answer_to(
+        self: &Arc<Self>,
+        command: Command,
+        args: &str,
+        owner: &Answerer<'_>,
+    ) -> Result<String, Refusal> {
+        let (state, route) = (self.approvals(), self.route());
+        let home = &self.about.gateway.home;
         Ok(match command {
-            Command::Approve => approve(&state, &route, &owner, args),
-            Command::Deny => deny(&state, &route, &owner, args),
+            Command::Approve => approve(&state, &route, owner, args),
+            Command::Deny => deny(&state, &route, owner, args),
             Command::Yolo => {
                 let saved = self.saved_yolo()?;
                 state.restore_gateway_yolo(&route, saved, self.is_yolo_from_start());
                 let is_on = saved.unwrap_or_else(|| self.is_yolo_from_start());
-                yolo(&state, &route, &owner, is_on, |is_on| self.save_yolo(is_on))
+                yolo(&state, &route, owner, is_on, |is_on| self.save_yolo(is_on))
             }
             Command::Approvals => approvals(
-                &owner,
+                owner,
                 args,
                 || permissions::config(home).mode,
                 |mode| choices::save_mode(home, mode),
@@ -220,10 +241,10 @@ impl Session {
 
     /// It waits for the file.
     fn save_yolo(&self, is_on: bool) -> Result<(), String> {
-        let (route, home) = (self.route(), self.about.gateway.home.clone());
+        let (route, scope) = (self.route(), self.scope());
         let saved = self
             .storage
-            .write(move |store| store.set_yolo(&route, &scope_in(&home), Some(is_on)));
+            .write(move |store| store.set_yolo(&route, &scope, Some(is_on)));
         Handle::current()
             .block_on(saved)
             .map_err(|problem| problem.log_message())
@@ -302,7 +323,7 @@ impl Session {
             ModelConfig::Damaged => None,
         };
         let last_answer = details("_usage_anchor").and_then(|anchor| {
-            let before = Past::new(messages.clone(), Timestamp::now());
+            let before = Past::new(messages.clone(), Timestamp::now(), false);
             counted_answer(&anchor, &before.messages)
         });
         let window = route.and_then(|route| {

@@ -136,6 +136,7 @@ getrandom = { version = "0.4.4", features = ["std"] }
 hyper-util = { workspace = true, features = ["client-proxy"] }
 indexmap = { workspace = true, features = ["serde"] }
 jiff.workspace = true
+percent-encoding.workspace = true
 # Only for `build.rs`: Cargo tells the place of libpython to the packages that depend on this one directly.
 pyo3-ffi.workspace = true
 regex.workspace = true
