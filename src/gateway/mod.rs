@@ -1492,12 +1492,12 @@ impl Gateway {
             bot.stop(self.patience.drain.saturating_sub(began.elapsed()))
                 .await;
         }
-        self.count_stuck_turns(is_too_late, &pre_marked, &stuck_routes)
-            .await;
         if !is_local_first && self.local_since.get().is_some() {
             end_local();
         }
         log_phase("all adapters disconnected", began);
+        self.count_stuck_turns(is_too_late, &pre_marked, &stuck_routes)
+            .await;
         self.hang_up.cancel();
         self.connections.close();
         // A client that does not close its connection does not hold up the end.

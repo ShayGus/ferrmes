@@ -761,6 +761,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::gateway::active_sessions::{ActiveSessions, Claim};
 
     fn from(user: &str) -> MessageEvent {
         let mut source = SessionSource::new(Platform::Telegram, "-5");
@@ -789,6 +790,34 @@ mod tests {
         let run = talk.begin(&from("1")).unwrap();
         talk.has_worked(run, true);
         assert!(talk.is_running());
+    }
+
+    /// `_release_running_agent_state` in `gateway/run_agent_cache.py` of Hermes gives the place of a turn free when it has
+    /// worked. A text that came too late goes on in the same place, so no other chat can take it between the two.
+    #[tokio::test]
+    async fn a_late_text_keeps_the_place_of_its_turn() {
+        let home = tempfile::tempdir().unwrap();
+        let active = Arc::new(ActiveSessions::new(home.path(), Some(1)));
+        let claim = Claim {
+            route: "first".to_owned(),
+            platform: "telegram".to_owned(),
+            chat_id: "1".to_owned(),
+            user_id: "1".to_owned(),
+        };
+        let talk = Talk::default();
+        let run = talk.begin(&from("1")).unwrap();
+        assert!(talk.needs_slot(run));
+        talk.take_slot(run, active.claim(claim).await.unwrap());
+
+        talk.has_worked(run, true);
+        let next = talk.advance_drain(run, &from("1")).unwrap();
+        assert!(!talk.needs_slot(next));
+        assert!(active.refusal("second").is_some());
+
+        talk.has_worked(next, false);
+        assert!(active.refusal("second").is_none());
+        let next = talk.advance_drain(next, &from("1")).unwrap();
+        assert!(talk.needs_slot(next));
     }
 
     /// `absorb_turn_input` in `gateway/platforms/event.py` of Hermes: a turn with the texts of two people has no person

@@ -129,6 +129,7 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 - Interrupted Telegram turns continue after a restart, crash-left replies are delivered once, and flood-refused or uncertain replies are tracked and completed.
 - `streaming.enabled` makes an answer grow in the chat. It is off by default. The `display` settings, for all apps and below `display.platforms.telegram`, say what else the chat shows: the calls of tools, the thoughts, the line below the answer and the warnings. With `display.thinking_progress`, the chat also shows what the model thinks before it calls a tool.
 - `channel_overrides` can give a chat a model, a server with a name from [`providers`](#contract-of-the-program-today) and a system text of its own. ferrmes ignores `idle_compact_after_seconds` there, because it cannot shorten a chat yet.
+- `/model` can choose a server from `providers` for one chat. If that server is not in the settings any more, the turn goes to the usual server and the bot says so. The choice stays.
 - With `gateway.message_timestamps`, the model reads the time of each message of a person. `state.db` keeps the text without it.
 - `max_concurrent_sessions` limits how many chats can have a turn at the same time. The chats of the app on the same computer count too.
 - The model gets the path of a file that the person sends. A line `MEDIA:<path>` in an answer sends that file, except for the paths that Hermes refuses.
@@ -508,9 +509,9 @@ These differences remain:
 
 The older ways to write these settings work too. A model name can be `model: my-model`, or the first non-empty name in `model.default`, `model.model`, `model.name` order. Each of those three fields can also hold an object with `model` (or `default`) and `provider`. Nested providers fill an absent or `auto` section provider, in the same field order; the top-level `provider` fills an absent provider after that.
 
-The server URL is the first non-empty value in this order: `model.base_url`, top-level `base_url`, top-level `api_base`, `model.api_base`. The first positive `context_length` in the model section or at the top level supplies the context size.
+The server URL is the first non-empty value in this order: `model.base_url`, top-level `base_url`, top-level `api_base`, `model.api_base`. For a server without a name, `CUSTOM_BASE_URL` in `.env` or the environment replaces this address. The first `context_length` with a whole number, in the model section or at the top level, supplies the context size. If no setting names a provider, `HERMES_INFERENCE_PROVIDER` does.
 
-The key comes from `model.api_key`, then the variable named by `model.key_env`, then the variable that belongs to the host of the server. For example, `api.deepseek.com` gets `DEEPSEEK_API_KEY`. Without one, the server gets no real key.
+The key comes from `model.api_key` or `model.api`, then the variable named by `model.key_env` or `model.api_key_env`, then the variable that belongs to the host of the server. For example, `api.deepseek.com` gets `DEEPSEEK_API_KEY`. The key of the `model` section goes only to the address in that section. If the section has no key and `providers` has a server at the same address, the key and the `extra_headers` of that server count. Without a key, the server gets no real one. `openrouter.ai` is different: it needs `OPENROUTER_API_KEY` or a server in `providers`, and without a key the turn fails.
 
 The gateway saves a new chat in `state.db` at once, a message before it asks the model, each call of a tool before it runs, its result directly after it, and the answer at the end of the turn. When the file does not open at the start, the gateway ends with code 1, and `gateway_state.json` has `unavailable` as the status of `session_store`. One connection writes, and up to four reads run at the same time. With a write-ahead log, one chat can open while another waits for a writer.
 

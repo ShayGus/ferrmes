@@ -1154,16 +1154,14 @@ async fn the_log_has_the_lines_of_hermes() {
 }
 
 /// The lines of a stop for the parts that ferrmes does not have: the notices to the chats and the limit for turns that
-/// must end (ferrmes-aqr.16), timed jobs, the marker of a good end (ferrmes-aqr.17), and the threads and clients of
-/// Python.
-const ONLY_IN_HERMES: [&str; 9] = [
+/// must end (ferrmes-aqr.16), timed jobs, and the threads and clients of Python.
+const ONLY_IN_HERMES: [&str; 8] = [
     "Sent shutdown notification to active chat",
     "Shutdown phase: notify_active_sessions done",
     "Shutdown phase: allowing",
     "Shutdown phase: cron interrupt notices done",
     "Shutdown phase: final-cleanup tool kill done",
     "Shutdown phase: executor quiesced",
-    "Skipping .clean_shutdown marker",
     "OpenAI client closed",
     "Gateway housekeeping stopped",
 ];

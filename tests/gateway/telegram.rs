@@ -38,6 +38,8 @@ use crate::kit::{self, A_MOMENT, Gateway, LAST_LINE, Model, PATIENCE, Reply, soo
 
 const TOKEN: &str = "123456:made-up-token";
 const OWNER: i64 = 42;
+/// A second person that the bot may answer.
+const OTHER: i64 = OWNER + 1;
 const STRANGER: i64 = 77;
 
 #[derive(Default)]
@@ -342,6 +344,13 @@ fn answer(script: &mut Script, method: &str, fields: &mut Value) -> Value {
 /// A gateway whose bot the owner may use. `more` is more of `config.yaml`.
 async fn start(model: &Model, api: &BotApi, more: &str) -> Gateway {
     let variables = format!("TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER}\n");
+    let gateway = start_with(model, api, &variables, more).await;
+    gateway.wait_for_the_log("✓ telegram connected").await;
+    gateway
+}
+
+async fn start_for_two(model: &Model, api: &BotApi, more: &str) -> Gateway {
+    let variables = format!("TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER},{OTHER}\n");
     let gateway = start_with(model, api, &variables, more).await;
     gateway.wait_for_the_log("✓ telegram connected").await;
     gateway

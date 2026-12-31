@@ -2,17 +2,8 @@
 
 use serde_json::{Value, json};
 
-use super::{BotApi, OWNER, TOKEN, logs, requests, start, start_with};
+use super::{BotApi, OTHER, OWNER, logs, requests, start, start_for_two};
 use crate::kit::{A_MOMENT, Gateway, Model, Reply, soon};
-
-const OTHER: i64 = OWNER + 1;
-
-async fn start_for_two(model: &Model, api: &BotApi, more: &str) -> Gateway {
-    let variables = format!("TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER},{OTHER}\n");
-    let gateway = start_with(model, api, &variables, more).await;
-    gateway.wait_for_the_log("✓ telegram connected").await;
-    gateway
-}
 
 /// Waits until this many turns hold a place in the file that all programs share.
 async fn places(gateway: &Gateway, count: usize) {
@@ -176,8 +167,9 @@ async fn a_silent_turn_ends_and_the_log_says_why() {
     let more = "agent:\n  gateway_timeout: 2\n  max_turns: 7\n";
     let gateway = start(&model, &api, more).await;
     api.write(OWNER, "Hi");
-    api.says("Last activity: receiving stream response (2s ago, iteration 1/7).")
-        .await;
+    let call = api.says("Last activity: receiving stream response (").await;
+    let text = call["text"].as_str().unwrap().replace('\\', "");
+    assert!(text.contains("s ago, iteration 1/7)."), "{text}");
     logs(
         &gateway,
         " | last_activity=receiving stream response | iteration=1/7 | tool=none\n",

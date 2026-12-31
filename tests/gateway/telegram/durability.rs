@@ -239,6 +239,38 @@ async fn mid_turn_sigkill_settles_lost_turn_with_notice_and_drains_followup() {
     );
 }
 
+/// A message that `max_concurrent_sessions` refused has its answer, so Hermes settles it as completed. A crash after it
+/// neither asks it again nor calls it lost.
+#[tokio::test]
+async fn a_message_beyond_the_limit_is_not_lost_in_a_crash() {
+    let model = Model::start([
+        Reply::Held(vec!["Should never complete".to_owned()]),
+        Reply::Text(&["Fresh answer"]),
+    ])
+    .await;
+    let api = BotApi::start().await;
+    let mut gateway = start_for_two(&model, &api, "max_concurrent_sessions: 1\n").await;
+    api.write(OWNER, "Long");
+    requests(&model, 1).await;
+    api.write(OTHER, "Me too");
+    api.says("ferrmes is at the active session limit (1/1).")
+        .await;
+    wait_admissions(gateway.home(), "terminal", 1).await;
+
+    restart_after(&mut gateway, Signal::KILL).await;
+
+    const LOST: &str = "ferrmes restarted before it finished your last message";
+    assert_eq!(api.says(LOST).await["chat_id"], OWNER.to_string());
+    api.write(OTHER, "Hello");
+    let answer = api.says("Fresh answer").await;
+    assert_eq!(answer["chat_id"], OTHER.to_string());
+    let texts = api.texts();
+    assert_eq!(texts.iter().filter(|text| text.contains(LOST)).count(), 1);
+    let asked = model.requests();
+    assert_eq!(asked.len(), 2);
+    assert!(!asked[1].to_string().contains("Me too"), "{}", asked[1]);
+}
+
 /// A waiting Telegram message whose sender is later revoked stays queued (never dropped or run)
 /// and drains automatically once the sender is re-authorized.
 #[tokio::test]

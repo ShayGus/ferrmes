@@ -1172,6 +1172,7 @@ impl OneTurn<'_> {
         let mut whole = message::for_model(self.event, profile, voices);
         let mut saved = message::for_history(self.event, &whole);
         if let Some(clock) = &look.clock
+            && !whole.is_empty()
             && !message::is_carried_over(self.event)
         {
             let stamped = clock.stamp(&whole, Some(self.event.timestamp.into()));
