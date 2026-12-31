@@ -94,6 +94,22 @@ async fn each_topic_is_a_chat() {
     assert_eq!(model.last_chat(), chat(&first));
 }
 
+/// As in Hermes (`_expand_inbound_context_references`), the bot refuses files that are too large outside the topic.
+#[tokio::test]
+async fn a_refusal_of_files_comes_outside_the_topic() {
+    let model = Model::start([]).await;
+    let (api, gateway) = ready(&model, "").await;
+    for name in ["a.txt", "b.txt"] {
+        std::fs::write(gateway.home().with_file_name(name), "x".repeat(270_000)).unwrap();
+    }
+    api.write(OWNER, "/topic");
+    api.says("topics are enabled").await;
+    api.write_in(OWNER, Some(5), "Read @file:a.txt and @file:b.txt");
+    let refusal = api.says("@ context injection refused").await;
+    assert_eq!(refusal.get("message_thread_id"), None);
+    assert_eq!(model.requests().len(), 0);
+}
+
 /// `/title` also names the topic. `/new` gives the topic a new chat, and the next message goes to that one.
 #[tokio::test]
 async fn new_and_title_change_the_topic() {

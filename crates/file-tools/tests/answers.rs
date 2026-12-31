@@ -72,6 +72,8 @@ async fn differences(case: &Json) -> Vec<String> {
     for step in &steps {
         let answer = if let Some(tool) = step.get("describe") {
             world.describe(text(&json_to_value(&tool)))
+        } else if step.get("attach").is_some() {
+            world.attach(step).await
         } else if let Some(answer) = world.step(step).await {
             answer.map_or_else(|raised| json!({ "raised": raised }), |text| short(&text))
         } else {
@@ -196,6 +198,13 @@ async fn syntax_after_a_write() {
 #[tokio::test(flavor = "multi_thread")]
 async fn folder_of_the_chat_and_homes() {
     check("cwd.json").await;
+}
+
+/// Intent: `@file` and `@folder` in a message work as in Hermes v1.0.8 (ferrmes-e9y.15). Most cases are from
+/// `tests/agent/test_context_references.py` of Hermes.
+#[tokio::test]
+async fn references_in_a_message() {
+    check("references.json").await;
 }
 
 /// Intent: the goal of ferrmes-euo.3 names the recorded chats `files_write_read_patch`, `files_search` and `files_errors`

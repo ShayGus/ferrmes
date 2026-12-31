@@ -24,7 +24,7 @@ const HOME_FILES: &[&str] = &[
     ".pypirc",
     ".git-credentials",
 ];
-const HOME_FOLDERS: &[&str] = &[
+pub(crate) const HOME_FOLDERS: &[&str] = &[
     ".ssh",
     ".aws",
     ".gnupg",
@@ -177,7 +177,7 @@ pub(crate) fn deny_key(path: &str) -> Cow<'_, str> {
     }
 }
 
-fn is_denied_below(path: &str, base: &str) -> bool {
+pub(crate) fn is_denied_below(path: &str, base: &str) -> bool {
     is_inside(&deny_key(path), &deny_key(base))
 }
 

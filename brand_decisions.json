@@ -696,6 +696,10 @@
     [
       "A home channel is where Hermes delivers cron job results",
       "A home channel is where ferrmes delivers cron job results"
+    ],
+    [
+      "path is a sensitive credential or internal Hermes path and cannot be attached",
+      "path is a sensitive credential or internal ferrmes path and cannot be attached"
     ]
   ]
 }

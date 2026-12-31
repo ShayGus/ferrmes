@@ -41,8 +41,7 @@ use self::{
 };
 use super::{
     Identity,
-    active_sessions::{ActiveSessions, Claim, Slot},
-    agent::{Before, ChatAgent, Notes, SavedHead, ToSave, ToolTurn},
+    agent::{Before, ChatAgent, Notes, SavedHead, ToSave, ToolTurn, context::UNKNOWN_WINDOW},
     config::Route,
     dialect::Thinking,
     ids::{
@@ -633,6 +632,12 @@ impl Session {
 
     pub(super) fn model(&self) -> Option<&str> {
         self.about.route.as_ref().ok().map(|route| &*route.model)
+    }
+
+    /// How many tokens the model of the chat takes.
+    pub(super) fn window(&self) -> Result<u64, &str> {
+        let route = self.about.route.as_ref().map_err(|problem| &**problem)?;
+        Ok(route.context_length.unwrap_or(UNKNOWN_WINDOW))
     }
 
     /// Lets a connection watch the chat, and returns all that it needs to show the chat.

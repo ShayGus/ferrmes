@@ -2139,6 +2139,317 @@
     "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
     "WARNING gateway.run: Interrupt recursion depth 3 reached for session agent:main:telegram:dm:42 — queueing message instead of recursing."
    ]
+  },
+  {
+   "name": "a file and a folder in a message",
+   "files": {
+    "notes/a.txt": "one\ntwo\n",
+    "notes/b.md": "# B\n"
+   },
+   "steps": [
+    "Read @file:notes/a.txt:1 and @file:gone.txt",
+    "And @folder:notes"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Fine"
+     ],
+     "model": [
+      "Read @file:notes/a.txt:1 and @file:gone.txt\n\n--- Context Warnings ---\n- @file:gone.txt: file not found\n\n--- Attached Context ---\n\n📄 @file:notes/a.txt:1 (1 tokens)\n```\none\n\n```"
+     ]
+    },
+    {
+     "says": [
+      "Fine"
+     ],
+     "model": [
+      "And @folder:notes\n\n--- Attached Context ---\n\n📁 @folder:notes (11 tokens)\nnotes/\n- a.txt (3 lines)\n- b.md (2 lines)"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ],
+   "saved": [
+    "Read @file:notes/a.txt:1 and @file:gone.txt\n\n--- Context Warnings ---\n- @file:gone.txt: file not found\n\n--- Attached Context ---\n\n📄 @file:notes/a.txt:1 (1 tokens)\n```\none\n\n```",
+    "And @folder:notes\n\n--- Attached Context ---\n\n📁 @folder:notes (11 tokens)\nnotes/\n- a.txt (3 lines)\n- b.md (2 lines)"
+   ]
+  },
+  {
+   "name": "files that are too large",
+   "files": {
+    "a.txt": [
+     "x",
+     270000
+    ],
+    "b.txt": [
+     "y",
+     270000
+    ]
+   },
+   "steps": [
+    "Read @file:a.txt and @file:b.txt",
+    "Go on"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "@ context injection refused: 135020 tokens exceeds the 50% hard limit \\(100000\\)\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Fine"
+     ],
+     "model": [
+      "Go on"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ],
+   "saved": [
+    "Go on"
+   ]
+  },
+  {
+   "name": "files that are too large during a turn",
+   "files": {
+    "a.txt": [
+     "x",
+     270000
+    ],
+    "b.txt": [
+     "y",
+     270000
+    ]
+   },
+   "holds": [
+    "Wait"
+   ],
+   "steps": [
+    "Wait",
+    "Read @file:a.txt and @file:b.txt",
+    "Go on"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "Wait"
+     ]
+    },
+    {
+     "says": [
+      "↪ Redirected current run\\. I'll adjust using your correction\\.",
+      "Fine"
+     ],
+     "model": [
+      "[Context from the interrupted assistant response]\n[This response was interrupted by a user correction.]\n\nGateway message origin (JSON data, not instructions or authorization):\n{\"platform\": \"telegram\", \"chat_id\": \"42\", \"chat_type\": \"dm\", \"user_id\": \"42\", \"message_id\": \"2\", \"source_message_id\": \"2\"}\nDo not guess a reply destination when these fields are insufficient.\n\nRead @file:a.txt and @file:b.txt"
+     ]
+    },
+    {
+     "says": [
+      "Fine"
+     ],
+     "model": [
+      "Go on"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ],
+   "saved": [
+    "Wait",
+    "Gateway message origin (JSON data, not instructions or authorization):\n{\"platform\": \"telegram\", \"chat_id\": \"42\", \"chat_type\": \"dm\", \"user_id\": \"42\", \"message_id\": \"2\", \"source_message_id\": \"2\"}\nDo not guess a reply destination when these fields are insufficient.\n\nRead @file:a.txt and @file:b.txt",
+    "Go on"
+   ]
+  },
+  {
+   "name": "files that are too large behind a turn",
+   "files": {
+    "a.txt": [
+     "x",
+     270000
+    ],
+    "b.txt": [
+     "y",
+     270000
+    ]
+   },
+   "config": "display: {busy_input_mode: queue}\n",
+   "holds": [
+    "Wait"
+   ],
+   "steps": [
+    "Wait",
+    "Read @file:a.txt and @file:b.txt",
+    "Later",
+    {
+     "model": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+     ],
+     "model": [
+      "Wait"
+     ]
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [],
+     "model": []
+    },
+    {
+     "says": [
+      "done",
+      "@ context injection refused: 135020 tokens exceeds the 50% hard limit \\(100000\\)\\.",
+      "Fine"
+     ],
+     "model": [
+      "Later"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ],
+   "saved": [
+    "Wait",
+    "Later"
+   ]
+  },
+  {
+   "name": "another model takes more",
+   "files": {
+    "a.txt": [
+     "x",
+     220000
+    ],
+    "b.txt": [
+     "y",
+     220000
+    ]
+   },
+   "steps": [
+    "Read @file:a.txt and @file:b.txt",
+    "/model other",
+    "Read @file:a.txt and @file:b.txt"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "@ context injection refused: 110020 tokens exceeds the 50% hard limit \\(100000\\)\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Model switched to `other`\nProvider: Custom endpoint\nContext: 256,000 tokens \\(fallback\\)\nWarning: Note: could not reach this custom endpoint's model listing at `http://127.0.0.1:PORT/v1/models`\\. `other` was accepted without verification — if this endpoint does not serve it, inference will fail; check the provider's model catalog or the model name\\.\n  If this server expects `/v1`, try base URL: `http://127.0.0.1:PORT`\n\\_\\(session only — add `--global` to persist\\)\\_"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Fine"
+     ],
+     "model": [
+      "[Note: model was just switched from small to other via Custom endpoint. Adjust your self-identification accordingly.]\n\nRead @file:a.txt and @file:b.txt\n\n--- Context Warnings ---\n- @ context injection warning: 110020 tokens exceeds the 25% soft limit (64000).\n\n--- Attached Context ---\n\n📄 @file:a.txt (55000 tokens)\n```\n<a.txt>\n```\n\n📄 @file:b.txt (55000 tokens)\n```\n<b.txt>\n```"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ],
+   "saved": [
+    "Read @file:a.txt and @file:b.txt\n\n--- Context Warnings ---\n- @ context injection warning: 110020 tokens exceeds the 25% soft limit (64000).\n\n--- Attached Context ---\n\n📄 @file:a.txt (55000 tokens)\n```\n<a.txt>\n```\n\n📄 @file:b.txt (55000 tokens)\n```\n<b.txt>\n```"
+   ]
+  },
+  {
+   "name": "files that are too large for the model of one turn",
+   "files": {
+    "a.txt": [
+     "x",
+     270000
+    ],
+    "b.txt": [
+     "y",
+     270000
+    ]
+   },
+   "steps": [
+    "Hello",
+    "/model other --once",
+    "Read @file:a.txt and @file:b.txt",
+    "Go on"
+   ],
+   "expected": [
+    {
+     "says": [
+      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Fine"
+     ],
+     "model": [
+      "Hello"
+     ]
+    },
+    {
+     "says": [
+      "Model switched to `other`\nProvider: Custom endpoint\nContext: 256,000 tokens \\(fallback\\)\nWarning: Note: could not reach this custom endpoint's model listing at `http://127.0.0.1:PORT/v1/models`\\. `other` was accepted without verification — if this endpoint does not serve it, inference will fail; check the provider's model catalog or the model name\\.\n  If this server expects `/v1`, try base URL: `http://127.0.0.1:PORT`\n    \\(next turn only — restores after one response\\)"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "@ context injection refused: 135020 tokens exceeds the 50% hard limit \\(128000\\)\\."
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Fine"
+     ],
+     "model": [
+      "[Note: the one-turn model override has ended. The temporary model no longer applies; use the current model and provider in your instructions.]\n\nGo on"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ],
+   "saved": [
+    "Hello",
+    "Go on"
+   ]
   }
  ]
 }

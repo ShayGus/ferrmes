@@ -17,6 +17,7 @@ use std::{
 use ferrmes_channels::{
     Channel as _, ChatKind, MessageEvent, ProcessingOutcome, Recipient, TelegramChannel,
 };
+use ferrmes_file_tools::Attached;
 use ferrmes_storage::{
     AdmissionError, AdmissionIntent, AdmissionRow, AdmissionStatus, ClaimOutcome, ExpectedHead,
     TurnOutcome,
@@ -734,6 +735,12 @@ pub(super) async fn tell_of_error(gateway: &Gateway, channel: &TelegramChannel, 
     }
 }
 
+async fn say(channel: &TelegramChannel, to: &Recipient, text: &str) {
+    if let Err(problem) = channel.send(to, text).await {
+        warn!(target: RUN, "Telegram notice failed: {}", problem.text);
+    }
+}
+
 struct OneTurn<'t> {
     all: &'t Turns,
     channel: &'t Arc<TelegramChannel>,
@@ -788,14 +795,8 @@ impl OneTurn<'_> {
             thinking,
         };
         let chat = chats::open(gateway, &look.now, place, source, chosen).await;
-        if once.is_some() && chat.is_err() {
-            let mut note = self
-                .all
-                .talk
-                .note
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            *note = Some(END_OF_ONCE.to_owned());
+        if chat.is_err() {
+            self.end_once();
         }
         let chat = chat?;
         if !self.all.talk.has_opened(self.run, &chat.session) {
@@ -831,13 +832,19 @@ impl OneTurn<'_> {
         if chat.is_empty {
             self.offer_a_home(look).await;
         }
+        let Some(attached) = self.attach(look, &chat.session).await else {
+            self.end_once();
+            let is_settled = self.complete_without_a_turn().await;
+            return Ok((ProcessingOutcome::Success, None, is_settled));
+        };
         let raw_messages = self.load_raw_messages(chat).await;
         let traces = Traces::default();
         let bubble = self.bubble(look, &traces);
         let growing = self.grow(look, bubble.as_ref());
         let session = &chat.session;
+        let message = self.new_message(look, &attached, chat, raw_messages.as_deref());
         let mut end = self
-            .run_in(look, chat, raw_messages, growing.as_ref(), bubble, &traces)
+            .run_in(session, look, message, growing.as_ref(), bubble, &traces)
             .await?;
         drop(floor);
         let shown = match growing {
@@ -915,39 +922,59 @@ impl OneTurn<'_> {
             .flatten()
     }
 
-    /// The message has its answer without a turn, so a restart must not ask again.
-    async fn settle_without_a_turn(&self) {
-        if let TurnAdmission::PreClaimed {
-            admission_id,
-            generation,
-        } = &self.admission
-        {
-            let outcome = TurnOutcome::Completed;
-            queue::settle_claimed_fallback(&self.all.gateway, admission_id, *generation, outcome)
-                .await;
+    /// The model of one turn is over without a turn.
+    fn end_once(&self) {
+        if self.is_once.load(Relaxed) {
+            let note = self.all.talk.note.lock();
+            *note.unwrap_or_else(PoisonError::into_inner) = Some(END_OF_ONCE.to_owned());
         }
     }
 
-    /// Takes a place among the turns of all chats, or says why there is none.
-    async fn take_slot(&self) -> Result<(), String> {
-        let Turns {
-            gateway,
-            place,
-            talk,
-            ..
-        } = self.all;
-        if !talk.needs_slot(self.run) {
-            return Ok(());
-        }
-        let source = &self.event.source;
-        let claim = Claim {
-            route: place.route.clone(),
-            platform: TELEGRAM.to_owned(),
-            chat_id: source.chat_id.clone(),
-            user_id: source.user_id.clone().unwrap_or_default(),
+    /// Ends a message whose refusal is its answer. For Hermes it is a completed one. Returns whether it did.
+    async fn complete_without_a_turn(&self) -> bool {
+        let TurnAdmission::PreClaimed {
+            admission_id,
+            generation,
+        } = &self.admission
+        else {
+            return false;
         };
-        talk.take_slot(self.run, gateway.active.claim(claim).await?);
-        Ok(())
+        let is_current = self.all.talk.is_current(self.run);
+        if is_current {
+            let (gateway, outcome) = (&self.all.gateway, TurnOutcome::Completed);
+            queue::settle_claimed_fallback(gateway, admission_id, *generation, outcome).await;
+        }
+        is_current
+    }
+
+    /// The files that the person names in the message (`_expand_inbound_context_references`). `None`: they are too large,
+    /// so the model does not get the message.
+    async fn attach(&self, look: &Look, session: &Session) -> Option<String> {
+        let Some(text) = message::with_references(self.event) else {
+            return Some(String::new());
+        };
+        let folder = chats::folder_of(&look.now).unwrap_or_else(|| "~".to_owned());
+        let agent = &self.all.gateway.agent;
+        let attached = match session.window() {
+            Ok(window) => agent.attach(text.to_owned(), folder, window).await,
+            Err(problem) => Err(problem.to_owned()),
+        };
+        match attached {
+            Ok(Attached::Nothing) => Some(String::new()),
+            Ok(Attached::Text(text)) => Some(text),
+            Ok(Attached::Refused(refusal)) => {
+                // Hermes gives no thread, also in a topic.
+                let to = Recipient::chat(&self.event.source.chat_id);
+                if !self.is_for_bot() {
+                    say(self.channel, &to, &refusal).await;
+                }
+                None
+            }
+            Err(problem) => {
+                warn!(target: "gateway.session_context_refs", "@ context reference expansion failed: {problem}");
+                Some(String::new())
+            }
+        }
     }
 
     /// Deletes the messages that told of the work.
@@ -1040,7 +1067,7 @@ impl OneTurn<'_> {
             return;
         }
         let text = "📬 No home channel is set for Telegram. A home channel is where ferrmes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.";
-        self.say(self.channel, text).await;
+        say(self.channel, &self.beside(), text).await;
     }
 
     /// Tells the model and the person that a new chat replaced the one that the person stopped.
@@ -1066,14 +1093,8 @@ impl OneTurn<'_> {
         let room = Room::of(&look.now.choices.settings, &self.event.source);
         let route = chats::route_for(gateway, &room.into()).await;
         let about = route.map_or_default(|route| format!("\n\n{}", about_route(&route)));
-        self.say(self.channel, &format!("{STOPPED_BEFORE}{about}"))
-            .await;
-    }
-
-    async fn say(&self, channel: &TelegramChannel, text: &str) {
-        if let Err(problem) = channel.send(&self.beside(), text).await {
-            warn!(target: RUN, "Telegram notice failed: {}", problem.text);
-        }
+        let text = format!("{STOPPED_BEFORE}{about}");
+        say(self.channel, &self.beside(), &text).await;
     }
 
     /// Starts the text that grows in the chat, if the settings want one.
@@ -1113,8 +1134,7 @@ impl OneTurn<'_> {
     async fn run_in(
         &self,
         look: &Look,
-        chat: &Chat,
-        raw_messages: Option<Vec<StoredMessage>>,
+        message: NewMessage,
         growing: Option<&Growing>,
         bubble: Option<Bubble>,
         traces: &Traces,
@@ -1125,10 +1145,7 @@ impl OneTurn<'_> {
             _ => Outbox::of_whole_answers(),
         };
         session.watch(&outbox).await.map_err(TurnError::Refused)?;
-        let submission = SubmissionId::from(random_hex());
-        let message = self
-            .new_message(look, submission.clone(), chat, raw_messages.as_deref())
-            .await;
+        let submission = message.submission_id.clone();
         let submitted = session.submit(&outbox, message).await;
         if let Err(problem) = submitted {
             session.forget(&outbox);
@@ -1302,14 +1319,11 @@ impl OneTurn<'_> {
     async fn new_message(
         &self,
         look: &Look,
-        submission_id: SubmissionId,
+        attached: &str,
         chat: &Chat,
         raw_messages: Option<&[StoredMessage]>,
     ) -> NewMessage {
-        let profile = &look.now.profile;
-        let clips = message::voice_clips(self.event);
-        let voices = voices::note(clips, profile.hears_voices).await;
-        let mut whole = message::for_model(self.event, profile, voices);
+        let mut whole = message::for_model(self.event, &look.now.profile, attached);
         let mut saved = message::for_history(self.event, &whole);
         if let Some(clock) = &look.clock
             && !whole.is_empty()
@@ -1380,7 +1394,7 @@ impl OneTurn<'_> {
         }
         let wire = |text: &str| WireText::from(Wtf8::new(text));
         NewMessage {
-            submission_id,
+            submission_id: SubmissionId::from(random_hex()),
             text: wire(saved.as_deref().unwrap_or(&whole)),
             text_for_model: saved.is_some().then(|| wire(&whole)),
             options: MessageOptions {

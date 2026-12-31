@@ -1,4 +1,5 @@
-"""Record talks with the whole gateway of Hermes v1.0.8 in Telegram: commands of the settings and of plugins.
+"""Record talks with the whole gateway of Hermes v1.0.8 in Telegram: commands of the settings and of plugins, and files
+that a message names.
 
     telegram_talks_oracle.py HERMES tests/gateway/hermes/telegram_talks.json > NEW [NAME...]
 
@@ -7,8 +8,9 @@ for the model server. A step is a text of the person, or
   {"command": "ends"}   the command that waits for the file `end` in the home folder of the user goes on
   {"model": "answers"}  the model ends the answer that it holds. It holds each answer to a text in `holds`
   {"tap": NAME}         a tap on this button of the last card
+`files` of a talk go into the home folder of the user, each as a text or as [text, times]. A long one shows as <NAME>.
 Each step gets in `expected` what the bot said and what the model got before the next step. `log` has the warnings and
-errors of the parts in LOGGERS. Two things that ferrmes does not have yet are left out: the note for the model about the
+errors of the parts in LOGGERS. A talk with files also gets `saved`: the texts of the person in `state.db`. Two things that ferrmes does not have yet are left out: the note for the model about the
 first message ever, and the tip after `/new`. The script opens no connection to another computer.
 """
 import concurrent.futures
@@ -18,6 +20,7 @@ import os
 from pathlib import Path
 import re
 import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -28,6 +31,7 @@ from urllib.parse import parse_qs
 LOGGERS = ("gateway.run", "gateway.platforms.base", "hermes_cli.plugins")
 OWNER = {"id": 42, "is_bot": False, "first_name": "Ada"}
 CHAT = {"id": 42, "type": "private", "first_name": "Ada"}
+LONG = 1000
 QUIET = 4.5  # so long nothing more happens before the next step
 SLOW = 20  # so long the first message can take to its first sign: the first turn of Hermes starts slowly
 FIRST_NOTE = "\n\n[System note: This is the user's very first message ever."
@@ -41,6 +45,22 @@ class Talk:
         self.lock, self.updates, self.number = threading.Lock(), [], 0
         self.said, self.asked, self.card, self.last = [], [], None, time.time()
         self.is_held = threading.Event()
+
+    def files(self):
+        for name, text in self.case.get("files", {}).items():
+            yield name, text if isinstance(text, str) else text[0] * text[1]
+
+    def short(self, text):
+        for name, content in self.files():
+            if len(content) > LONG:
+                text = text.replace(content, f"<{name}>")
+        return text
+
+    def saved(self, home):
+        database = sqlite3.connect(home / "state.db")
+        rows = database.execute("SELECT content FROM messages WHERE role = 'user' ORDER BY id").fetchall()
+        database.close()
+        return [self.short(text) for text, in rows]
 
     def update(self, kind, value):
         with self.lock:
@@ -83,7 +103,7 @@ class Talk:
     def model(self, body, write):
         text = next(m["content"] for m in reversed(body["messages"]) if m["role"] == "user")
         with self.lock:
-            self.asked.append(text.split(FIRST_NOTE)[0])
+            self.asked.append(self.short(text.split(FIRST_NOTE)[0]))
             self.last = time.time()
         is_held = text.split(FIRST_NOTE)[0] in self.case.get("holds", [])
         chunk = {"id": "1", "object": "chat.completion.chunk", "model": "small", "created": 1}
@@ -124,6 +144,8 @@ class Talk:
                     fields = json.loads(raw) if is_json else {k: v[0] for k, v in parse_qs(raw.decode()).items()}
                     result = talk.telegram(self.path.rsplit("/", 1)[1].split("?")[0], fields)
                     return self.answer({"ok": True, "result": result})
+                if not self.path.endswith("/chat/completions"):  # Hermes looks for the size of a model
+                    return self.answer({}, 404)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
@@ -183,6 +205,9 @@ class Talk:
                 "onboarding: {seen: {busy_input_prompt: true, profile_build_offered: true}}\n"
                 "auxiliary: {title_generation: {enabled: false}}\n"
                 + self.shared["config"] + self.case.get("config", ""))
+            for name, text in self.files():
+                (folder / name).parent.mkdir(exist_ok=True)
+                (folder / name).write_text(text)
             (home / ".env").write_text("TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n")
             environment = {
                 "PATH": os.environ["PATH"], "HOME": str(folder), "HERMES_HOME": str(home), "TMPDIR": str(folder),
@@ -216,7 +241,9 @@ class Talk:
             kept = re.compile(rf"\S+ \S+ ((?:WARNING|ERROR) (?:{'|'.join(map(re.escape, LOGGERS))}): .*)")
             lines = (kept.fullmatch(line) for line in (home / "logs/errors.log").read_text().splitlines())
             lines = [line[1] for line in lines if line and "Shutdown context" not in line[1]]
-        return {**{k: v for k, v in self.case.items() if k not in ("expected", "log")}, "expected": expected, "log": lines}
+            saved = {"saved": self.saved(home)} if "files" in self.case else {}
+        given = {k: v for k, v in self.case.items() if k not in ("expected", "log", "saved")}
+        return {**given, "expected": expected, "log": lines, **saved}
 
 
 shared = json.loads(Path(source).read_text())

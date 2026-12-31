@@ -41,6 +41,16 @@ pub(crate) async fn types() -> io::Result<&'static Registry> {
         .await
 }
 
+/// Gives `mimetypes.guess_type(name)[0]` of Python, with the tables of this computer.
+///
+/// # Errors
+///
+/// A table of this computer is not readable.
+pub async fn media_types() -> io::Result<impl Fn(&str) -> Option<String> + Send + Sync> {
+    let types = types().await?;
+    Ok(|name: &str| types.guess(name, Scope::Strict))
+}
+
 impl Registry {
     fn defaults() -> io::Result<Self> {
         let mut db: Self = serde_json::from_str(include_str!("mime_types.json"))?;

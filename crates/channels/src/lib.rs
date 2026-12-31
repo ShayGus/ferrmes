@@ -65,7 +65,7 @@ pub use notices::Notices;
 pub use platform_lock::{ScopedLockOwner, own_command};
 pub use profile_config::{SettingsError, legacy_settings, warn_unusable_yaml, yaml_layers};
 pub use proxies::Proxies;
-pub use python::{json_str as python_text, overlay};
+pub use python::{json_str as python_text, mime::media_types, overlay};
 pub use relay::{
     RelayChannel, RelayDescriptor, RelayIdentity, RelayIdentityProvider, RelayLinkError,
     RelayProvision, RelaySettings,

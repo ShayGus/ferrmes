@@ -82,14 +82,14 @@ pub(super) fn is_carried_over(event: &MessageEvent) -> bool {
     event.message_id.is_empty() && matches!(event.raw, RawMessage::None)
 }
 
-/// The whole message for the model (`_prepare_inbound_message_text`).
-///
-/// `voices` is the note about the voice clips.
-pub(super) fn for_model(
-    event: &MessageEvent,
-    profile: &TelegramProfile,
-    voices: Option<String>,
-) -> String {
+/// The text in which the person can name files with `@`. All that comes to it later is from others, so nobody looks for
+/// names there.
+pub(super) fn with_references(event: &MessageEvent) -> Option<&str> {
+    Some(&*event.text).filter(|text| text.contains('@') && !is_carried_over(event))
+}
+
+/// The whole message for the model (`_prepare_inbound_message_text`). `attached`: what the names in the text stand for.
+pub(super) fn for_model(event: &MessageEvent, profile: &TelegramProfile, attached: &str) -> String {
     if is_carried_over(event) {
         // It already names its sender and its place.
         return event.text.clone();
@@ -166,6 +166,7 @@ pub(super) fn for_model(
         };
         text = format!("{note}\n\n{text}");
     }
+    text.push_str(attached);
     let answered = event.reply_to.as_ref();
     if let Some(answered) = answered.filter(|answered| set(&answered.message_id).is_some())
         && let Some(quote) = set(&answered.text)

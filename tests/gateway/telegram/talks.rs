@@ -1,11 +1,13 @@
-//! Commands of the settings and of plugins, as the whole gateway of Hermes v1.0.8 ran them. `test-kit/telegram_talks_oracle.py`
-//! recorded the talks.
+//! Commands of the settings and of plugins, and files that a message names, as the whole gateway of Hermes v1.0.8 ran
+//! them. `test-kit/telegram_talks_oracle.py` recorded the talks.
 //!
-//! The rules are those of `gateway/run_inbound_hooks.py`, `gateway/run_busy.py` and `gateway/platforms/base.py`.
+//! The rules are those of `gateway/run_inbound_hooks.py`, `gateway/run_busy.py`, `gateway/platforms/base.py` and
+//! `gateway/session_context_refs.py`.
 
 use std::{fs, path::Path, time::Duration};
 
 use futures_util::{StreamExt, stream};
+use rusqlite::Connection;
 use serde_json::Value;
 
 use super::{BotApi, OWNER, TOKEN, command};
@@ -26,6 +28,9 @@ const A_PAUSE: Duration = Duration::from_millis(250);
 /// After the last step, this shows an answer that must not come.
 const A_LONG_PAUSE: Duration = Duration::from_secs(2);
 
+/// A longer file shows only its name.
+const LONG: usize = 1000;
+
 struct Talk<'c> {
     case: &'c Value,
     api: BotApi,
@@ -43,6 +48,28 @@ fn texts(value: &Value) -> Vec<String> {
     texts
         .map(|text| text.as_str().unwrap().to_owned())
         .collect()
+}
+
+/// The files that the person has: a text, or a text and how often it comes.
+fn files(case: &Value) -> Vec<(&String, String)> {
+    let files = case["files"].as_object().into_iter().flatten();
+    let text = |value: &Value| {
+        let Some(text) = value.as_str() else {
+            let times = usize::try_from(value[1].as_u64().unwrap()).unwrap();
+            return value[0].as_str().unwrap().repeat(times);
+        };
+        text.to_owned()
+    };
+    files.map(|(name, value)| (name, text(value))).collect()
+}
+
+fn short(case: &Value, text: String) -> String {
+    let long = files(case)
+        .into_iter()
+        .filter(|(_, text)| text.len() > LONG);
+    long.fold(text, |text, (name, content)| {
+        text.replace(&content, &format!("<{name}>"))
+    })
 }
 
 impl<'c> Talk<'c> {
@@ -81,7 +108,15 @@ impl<'c> Talk<'c> {
             case["config"].as_str().unwrap_or_default()
         );
         fs::write(home.join("config.yaml"), config).unwrap();
-        let variables = format!("TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER}\n");
+        for (name, text) in files(case) {
+            let path = folder.path().join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        // The steps of the recording are further apart than the pause in which a second text joins the first in silence.
+        let variables = format!(
+            "TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER}\nHERMES_TELEGRAM_FOLLOWUP_GRACE_SECONDS=0\n"
+        );
         fs::write(home.join(".env"), variables).unwrap();
         *api.log.lock().unwrap() = home.join("logs/gateway.log");
         let process = command(&home).spawn().unwrap();
@@ -107,9 +142,19 @@ impl<'c> Talk<'c> {
         let requests = self.model.requests();
         let last = requests.iter().map(|request| {
             let text = &chat_in(request).pop().unwrap()["content"];
-            text.as_str().unwrap().to_owned()
+            short(self.case, text.as_str().unwrap().to_owned())
         });
         last.collect()
+    }
+
+    /// The messages of the person in `state.db`.
+    fn saved(&self) -> Vec<String> {
+        let database = Connection::open(self.gateway.home().join("state.db")).unwrap();
+        let mut rows = database
+            .prepare("SELECT content FROM messages WHERE role = 'user' ORDER BY id")
+            .unwrap();
+        let texts = rows.query_map([], |row| row.get(0)).unwrap();
+        texts.map(|text| short(self.case, text.unwrap())).collect()
     }
 
     fn act(&self, step: &Value) {
@@ -166,6 +211,14 @@ impl<'c> Talk<'c> {
                 )];
             }
         }
+        if self.case.get("saved").is_some() {
+            let (saved, wanted) = (self.saved(), texts(&self.case["saved"]));
+            if saved != wanted {
+                return vec![format!(
+                    "{name}, the saved chat:\n  found  {saved:?}\n  wanted {wanted:?}"
+                )];
+            }
+        }
         let log = warnings(self.gateway.home());
         let wanted = texts(&self.case["log"]);
         if log == wanted {
@@ -209,7 +262,7 @@ async fn a_talk_goes_as_with_hermes() {
     }
     let cases = brand_oracle::apply_json(cases);
     let cases = cases.as_array().unwrap();
-    assert_eq!(cases.len(), 36);
+    assert_eq!(cases.len(), 42);
     let differences: Vec<_> = stream::iter(cases)
         .map(|case| async { Talk::start(&shared, case).await.run().await })
         .buffer_unordered(16)

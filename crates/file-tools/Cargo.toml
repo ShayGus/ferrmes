@@ -15,7 +15,9 @@ base64.workspace = true
 chrono.workspace = true
 fastrand = "2.5.0"
 ferrmes-plugin-library.workspace = true
+ferrmes-prompt.workspace = true
 ferrmes-redact.workspace = true
+ferrmes-settings.workspace = true
 ferrmes-tools = { path = "../tools" }
 ferrmes-types.workspace = true
 indexmap.workspace = true
@@ -32,6 +34,7 @@ unicode-general-category.workspace = true
 unicode-normalization.workspace = true
 
 [dev-dependencies]
+ferrmes-channels = { path = "../channels" }
 ferrmes-program-folder = { path = "../program-folder" }
 ferrmes-python-sys = { path = "../python-sys" }
 ferrmes-terminal-tool = { path = "../terminal-tool" }
