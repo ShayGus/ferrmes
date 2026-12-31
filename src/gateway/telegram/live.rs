@@ -21,6 +21,7 @@ use super::{
     bot_loops::BotLoopSettings,
     commands::{Busy, BusyMode},
     config::{HomeChannel, Load, ProfileError, TelegramProfile},
+    talk::Pauses,
     variables::Variables,
 };
 use crate::gateway::{disk::managed_dir, plugins::live_settings};
@@ -37,6 +38,7 @@ const OF_DISPLAY: [(&str, &str); 3] = [
 pub(crate) struct LiveProfile {
     home: PathBuf,
     managed: Option<PathBuf>,
+    pauses: Pauses,
     state: Mutex<State>,
 }
 
@@ -132,7 +134,8 @@ impl LiveProfile {
                 variables.replace(variable, value.to_text());
             }
         }
-        let busy = Busy::of(&variables, &yaml.to_json()["display"]);
+        let settings = yaml.to_json();
+        let busy = Busy::of(&variables, &settings["display"]);
         let state = State {
             profile: Arc::new(profile),
             files,
@@ -144,6 +147,7 @@ impl LiveProfile {
         Ok(Self {
             home: home.to_owned(),
             managed,
+            pauses: Pauses::of(&settings["display"]),
             state: Mutex::new(state),
         })
     }
@@ -233,6 +237,10 @@ impl LiveProfile {
     /// The home channel that `/sethome` chose. The files have it too, and the running bot does not read them for it.
     pub(super) fn set_home_channel(&self, home: HomeChannel) {
         Arc::make_mut(&mut self.state().profile).home_channel = Some(home);
+    }
+
+    pub(super) fn pauses(&self) -> Pauses {
+        self.pauses
     }
 
     /// Before `/busy` saves its mode. The first time, it loads the module `cli` of Hermes, which reads `.env`.

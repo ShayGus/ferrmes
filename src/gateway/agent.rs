@@ -2,13 +2,13 @@
 
 pub(super) mod choices;
 mod commands;
-mod context;
+pub(super) mod context;
 mod events;
 mod launch;
 pub(super) mod permissions;
 mod prompt;
 mod reviewer;
-mod rounds;
+pub(in crate::gateway) mod rounds;
 mod size;
 mod toolsets;
 

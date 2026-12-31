@@ -361,7 +361,7 @@ fn to_duration(seconds: f64) -> Option<Duration> {
 }
 
 /// `float(value)` of Python.
-fn to_number(value: &Value) -> Option<f64> {
+pub(in crate::gateway) fn to_number(value: &Value) -> Option<f64> {
     match value {
         Value::Bool(is_one) => Some(f64::from(u8::from(*is_one))),
         Value::Number(number) => number.as_f64(),
@@ -387,7 +387,7 @@ pub(super) fn number(text: &str) -> Option<f64> {
     text.replace('_', "").parse().ok()
 }
 
-fn repr(value: &Value) -> String {
+pub(in crate::gateway) fn repr(value: &Value) -> String {
     match value {
         Value::String(text) => str_repr(text.as_str()),
         value => value.to_string(),

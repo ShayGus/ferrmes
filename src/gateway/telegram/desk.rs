@@ -3,12 +3,9 @@
 //! The order of the checks, the texts and the log lines are from `gateway/run_inbound.py` and `gateway/run_busy.py`
 //! of Hermes Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
-use std::{
-    sync::{
-        Arc, LazyLock, Mutex, PoisonError,
-        atomic::{AtomicU64, Ordering::Relaxed},
-    },
-    time::Duration,
+use std::sync::{
+    Arc, LazyLock, Mutex, PoisonError,
+    atomic::{AtomicU64, Ordering::Relaxed},
 };
 
 use ferrmes_approval::SlashAccessPolicy;
@@ -20,7 +17,11 @@ use ferrmes_tools::json_fmt::python_int;
 use ferrmes_types::{Content, NewMessage, PlatformMessageId, UserMessage};
 use regex::Regex;
 use serde_json::{Map, Value, json};
-use tokio::{sync::mpsc, task::spawn_blocking};
+use tokio::{
+    sync::mpsc,
+    task::spawn_blocking,
+    time::{Instant, sleep_until},
+};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::{debug, error, info, warn};
 
@@ -38,7 +39,7 @@ use super::{
     registry::{self, Command, Found, Line},
     runner::Bot,
     strangers::Entry,
-    talk::{Doing, Talk, Talks, Waits, Way},
+    talk::{Doing, MOST_WAITING, Talk, Talks, Waits, Way},
     topics::{self, Area, Cooldowns, texts},
     turn::Turns,
 };
@@ -82,6 +83,8 @@ enum Arrived {
     Message(Arc<TelegramChannel>, Box<MessageEvent>),
     /// A message of a group that nobody sent to the bot.
     Observed(Box<MessageEvent>),
+    /// Messages of this conversation waited long enough for more.
+    Held(Arc<TelegramChannel>, Arc<Talk>),
     /// Somebody pressed a button below the question of a command.
     Confirmed(Arc<TelegramChannel>, Box<Confirm>, Said),
 }
@@ -144,7 +147,20 @@ impl Desk {
         while let Some(Some(arrived)) = desk.is_closed.run_until_cancelled(waiting.recv()).await {
             match arrived {
                 Arrived::Message(channel, event) => {
-                    Box::pin(Self::handle(gateway, bot, channel, *event)).await;
+                    let talk = Box::pin(Self::handle(gateway, bot, &channel, *event)).await;
+                    if let Some(talk) = talk {
+                        Self::go_on(gateway, bot, &channel, &talk).await;
+                    }
+                }
+                Arrived::Held(channel, talk) => {
+                    let pauses = bot.live.pauses();
+                    let is_over = talk
+                        .end_of_hold(pauses)
+                        .is_some_and(|end| end <= Instant::now());
+                    if is_over {
+                        Box::pin(Self::let_go(gateway, bot, &channel, &talk)).await;
+                    }
+                    Self::go_on(gateway, bot, &channel, &talk).await;
                 }
                 Arrived::Observed(event) => observe(gateway, bot, &event).await,
                 Arrived::Confirmed(channel, confirm, said) => {
@@ -152,7 +168,9 @@ impl Desk {
                     let event = confirm.event.clone();
                     if let Some(visit) = Visit::new(gateway, bot, &channel, now, event).await {
                         let text = visit.run_confirmed(&confirm, said).await;
+                        let talk = Arc::clone(&visit.talk);
                         visit.say(text);
+                        Self::go_on(gateway, bot, &channel, &talk).await;
                     }
                 }
             }
@@ -186,11 +204,8 @@ impl Desk {
     }
 
     fn busy_refusal(&self, gateway: &Gateway, now: &Moment, place: &Place) -> Option<String> {
-        if gateway.drain.is_cancelled() {
-            return Some(format!(
-                "⏳ Gateway is {} and is not accepting new work right now.",
-                ending(gateway)
-            ));
+        if let Some(refusal) = refusal_at_the_end(gateway) {
+            return Some(refusal);
         }
         let most = most_at_once(&now.choices.settings)?;
         let route = &place.route;
@@ -206,60 +221,112 @@ impl Desk {
         ))
     }
 
+    /// Returns the conversation of the message, if it reached one.
     async fn handle(
         gateway: &Arc<Gateway>,
         bot: &Arc<Bot>,
-        channel: Arc<TelegramChannel>,
+        channel: &Arc<TelegramChannel>,
         mut event: MessageEvent,
-    ) {
+    ) -> Option<Arc<Talk>> {
         if event.allow_gateway_control {
             coerce_restart(&mut event);
         }
-        let look = {
-            let (gateway, bot, event) = (Arc::clone(gateway), Arc::clone(bot), event.clone());
-            spawn_blocking(move || Look::of(&gateway, &bot, &event)).await
-        };
-        let look = match look {
-            Ok(look) => look,
-            Err(problem) => {
-                error!(target: RUN, "[{NAME}] Error handling message: {problem}");
-                return;
-            }
-        };
-        match look.entry {
+        let admits = Arc::clone(bot);
+        let look = Look::with(gateway, bot, &event, move |event| {
+            admits.access.admit(event)
+        });
+        let (entry, look) = look.await?;
+        match entry {
             Entry::Admitted => {}
-            Entry::Dropped => return,
+            Entry::Dropped => return None,
             Entry::Answer(text) => {
                 let to = plain(&event.source.chat_id, None);
-                bot.desk.spawn(send(channel, to, text));
-                return;
+                bot.desk.spawn(send(Arc::clone(channel), to, text));
+                return None;
             }
             Entry::TellOwner(owner, text) => {
                 let display = Display::new(look.now.choices.settings.clone());
                 if display.shows_warnings() {
-                    bot.desk.spawn(tell_owner(channel, owner, text));
+                    bot.desk.spawn(tell_owner(Arc::clone(channel), owner, text));
                 }
-                return;
+                return None;
             }
         }
-        let Some(visit) = Visit::new(gateway, bot, &channel, look.now, event).await else {
+        let visit = Visit::new(gateway, bot, channel, look.now, event).await?;
+        let talk = Arc::clone(&visit.talk);
+        let is_message = Line::of(&visit.event).is_none();
+        if is_message && (talk.is_running() || talk.holds()) {
+            let can_wait = visit.waits_for_more();
+            if can_wait && talk.keeps_behind(&visit.event) {
+                return Some(talk);
+            }
+            if !talk.takes(&visit.event) {
+                Box::pin(Self::let_go(gateway, bot, channel, &talk)).await;
+            }
+            if can_wait {
+                visit.hold();
+                return Some(talk);
+            }
+        }
+        Box::pin(visit.work(look.paused.as_ref(), look.is_muted)).await;
+        Some(talk)
+    }
+
+    /// Takes the messages whose lane is free now.
+    async fn go_on(
+        gateway: &Arc<Gateway>,
+        bot: &Arc<Bot>,
+        channel: &Arc<TelegramChannel>,
+        talk: &Talk,
+    ) {
+        while let Some(event) = talk.next_behind() {
+            Box::pin(Self::handle(gateway, bot, channel, event)).await;
+        }
+    }
+
+    /// Gives the messages that waited for more to the conversation (`_flush` in `gateway/session_ingress_burst.py`).
+    async fn let_go(
+        gateway: &Arc<Gateway>,
+        bot: &Arc<Bot>,
+        channel: &Arc<TelegramChannel>,
+        talk: &Talk,
+    ) {
+        let Some(event) = talk.release() else {
             return;
         };
-        Box::pin(visit.work(look.paused.as_ref(), look.is_muted)).await;
+        let Some(((), look)) = Look::with(gateway, bot, &event, |_| ()).await else {
+            return;
+        };
+        if let Some(visit) = Visit::new(gateway, bot, channel, look.now, event).await {
+            Box::pin(visit.work(look.paused.as_ref(), look.is_muted)).await;
+        }
     }
 }
 
 /// What the files say about a message. The read can wait for the disk.
 struct Look {
-    entry: Entry,
     now: Moment,
     paused: Option<Paused>,
     is_muted: bool,
 }
 
 impl Look {
+    /// Also asks `first` about the message, before all other reads. `None`: the log says why.
+    async fn with<T: Send + 'static>(
+        gateway: &Arc<Gateway>,
+        bot: &Arc<Bot>,
+        event: &MessageEvent,
+        first: impl FnOnce(&MessageEvent) -> T + Send + 'static,
+    ) -> Option<(T, Self)> {
+        let (gateway, bot, event) = (Arc::clone(gateway), Arc::clone(bot), event.clone());
+        let look = spawn_blocking(move || (first(&event), Self::of(&gateway, &bot, &event))).await;
+        look.inspect_err(|problem| {
+            error!(target: RUN, "[{NAME}] Error handling message: {problem}");
+        })
+        .ok()
+    }
+
     fn of(gateway: &Gateway, bot: &Bot, event: &MessageEvent) -> Self {
-        let entry = bot.access.admit(event);
         let home = gateway.home.path();
         let is_muted = Line::of(event).is_none()
             && Mutes::of(home).is_muted(
@@ -267,7 +334,6 @@ impl Look {
                 seconds_of(event.received_at),
             );
         Self {
-            entry,
             now: bot.live.now(),
             paused: Paused::of(home),
             is_muted,
@@ -286,12 +352,14 @@ fn most_at_once(settings: &Value) -> Option<usize> {
     usize::try_from(most).ok().filter(|most| *most > 0)
 }
 
-fn ending(gateway: &Gateway) -> &'static str {
-    if gateway.ownership.wants_restart() {
+fn refusal_at_the_end(gateway: &Gateway) -> Option<String> {
+    let action = if gateway.ownership.wants_restart() {
         "restarting"
     } else {
         "shutting down"
-    }
+    };
+    let is_ending = gateway.drain.is_cancelled();
+    is_ending.then(|| format!("⏳ Gateway is {action} and is not accepting new work right now."))
 }
 
 /// A whole direct message such as `restart the gateway` is the command, and never a task for the model.
@@ -508,7 +576,7 @@ impl<'v> Visit<'v> {
     }
 
     /// Starts a turn with the message, or says why none can start.
-    fn start_turn(mut self) {
+    fn start_turn(self) {
         let desk = &self.bot.desk;
         if self.area == Area::Lobby {
             let may_remind = desk.cooldowns.may_remind(&self.event.source.chat_id);
@@ -523,9 +591,10 @@ impl<'v> Visit<'v> {
                 break run;
             }
             // A turn of a message that waited began in this moment, and it can end before this one waits.
-            match self.talk.wait(&self.place.route, self.event) {
-                Ok(()) => return,
-                Err(event) => self.event = *event,
+            match self.talk.wait(&self.event) {
+                Waits::Queued => return,
+                Waits::Full => return self.refuse_when_full(),
+                Waits::NoTurn => {}
             }
         };
         let turns = Turns {
@@ -537,10 +606,54 @@ impl<'v> Visit<'v> {
         desk.spawn(turns.run(Arc::clone(self.channel), run, self.event));
     }
 
-    /// Starts a turn with a message that could not wait, because the turn before it is over.
-    fn start_with(mut self, event: Box<MessageEvent>) {
-        self.event = *event;
-        self.start_turn();
+    /// The answer to a message that has no place among those that wait (`QUEUE_FULL_REPLY`).
+    fn refuse_when_full(&self) {
+        let source = &self.event.source;
+        let principal = json!([
+            null,
+            "telegram",
+            source.chat_id,
+            source.thread_id,
+            source.user_id
+        ]);
+        let session = self.talk.session();
+        let id = session.map_or_else(|| self.place.route.clone(), |chat| chat.id().to_string());
+        warn!(
+            target: "hermes_state",
+            "Admission refused (queue_full) for session {id}: {MOST_WAITING}/{MOST_WAITING} queued (principal=messaging:{principal})"
+        );
+        self.say("⏳ Too many messages are already waiting in this conversation; send this again after the current reply.".to_owned());
+    }
+
+    /// `_kind` in `gateway/session_ingress_burst.py`.
+    fn waits_for_more(&self) -> bool {
+        match self.event.kind {
+            MessageKind::Photo => true,
+            MessageKind::Text => {
+                BusyMode::only_queues_text(&self.now) && !self.event.text.trim().is_empty()
+            }
+            _ => false,
+        }
+    }
+
+    /// Lets a message wait a moment for more of the same person.
+    fn hold(self) {
+        let (desk, talk) = (&self.bot.desk, self.talk);
+        if !talk.hold(self.event) {
+            return;
+        }
+        let (bot, channel) = (Arc::clone(self.bot), Arc::clone(self.channel));
+        desk.spawn(async move {
+            let pauses = bot.live.pauses();
+            let hold = async {
+                while let Some(end) = talk.end_of_hold(pauses).filter(|end| *end > Instant::now()) {
+                    sleep_until(end).await;
+                }
+            };
+            if bot.desk.is_closed.run_until_cancelled(hold).await.is_some() {
+                bot.desk.put(Arrived::Held(channel, talk));
+            }
+        });
     }
 
     // Commands.
@@ -612,7 +725,7 @@ impl<'v> Visit<'v> {
         }
     }
 
-    async fn command_beside_a_turn(self, line: &Line, found: Found) {
+    async fn command_beside_a_turn(mut self, line: &Line, found: Found) {
         let command = match found {
             Found::Command(command) => command,
             Found::Renamed(notice) => return self.say(notice),
@@ -660,13 +773,13 @@ impl<'v> Visit<'v> {
                         ));
                     }
                 }
-                let mut turn = self.event.clone();
-                turn.text = payload;
-                turn.kind = kind_of(&turn);
-                let depth = match self.talk.line_up(turn) {
-                    Ok(depth) => depth,
-                    Err(event) => return self.start_with(event),
-                };
+                self.event.text = payload;
+                self.event.kind = kind_of(&self.event);
+                match self.talk.wait(&self.event) {
+                    Waits::Queued => {}
+                    Waits::Full => return self.refuse_when_full(),
+                    Waits::NoTurn => return self.start_turn(),
+                }
                 match (command, has_files, is_starting) {
                     (Command::Steer, false, true) => {
                         "Agent still starting — /steer queued for the next turn.".to_owned()
@@ -674,7 +787,6 @@ impl<'v> Visit<'v> {
                     (Command::Steer, false, false) => {
                         "No active agent — /steer queued for the next turn.".to_owned()
                     }
-                    _ if depth > 1 => format!("Queued for the next turn. ({depth} queued)"),
                     _ => "Queued for the next turn.".to_owned(),
                 }
             }
@@ -686,10 +798,12 @@ impl<'v> Visit<'v> {
                     Reply::Text(text) => text,
                     Reply::Nothing => return,
                     Reply::Turn(event) => {
-                        if let Err(event) = self.talk.line_up(*event) {
-                            self.start_with(event);
-                        }
-                        return;
+                        self.event = *event;
+                        return match self.talk.wait(&self.event) {
+                            Waits::Queued => {}
+                            Waits::Full => self.refuse_when_full(),
+                            Waits::NoTurn => self.start_turn(),
+                        };
                     }
                 }
             }
@@ -858,68 +972,63 @@ impl<'v> Visit<'v> {
         true
     }
 
+    /// `_hm_busy_preempt` in `gateway/run_inbound.py`.
     fn message_beside_a_turn(self) {
         let Some(doing) = self.talk.doing() else {
             return self.start_turn();
         };
-        let mode = BusyMode::of(&self.now);
-        if self.gateway.drain.is_cancelled() {
-            let action = ending(self.gateway);
-            return self.notice(format!(
-                "⏳ Gateway is {action} and is not accepting another turn right now."
-            ));
-        }
         if self.answer_approval() {
             return;
         }
-        let route = self.place.route.clone();
-        let kind = self.event.kind;
-        if kind == MessageKind::Photo {
-            debug!(target: RUN, "PRIORITY photo follow-up for session {route} — queueing without interrupt");
-            return self.wait_beside(|talk, event| talk.wait(&route, event));
+        if let Some(refusal) = refusal_at_the_end(self.gateway) {
+            return self.say(refusal);
         }
-        if doing.is_starting {
-            let waited = doing.since.elapsed().unwrap_or_default();
-            if waited >= self.time_to_start() && self.talk.may_notice() {
-                self.notice(format!(
-                    "⏳ Still starting this turn ({} min, no agent activity yet). Your message is queued. Use /stop to cancel it and everything queued.",
-                    waited.as_secs() / 60
-                ));
-            }
-            return self.wait_beside(Talk::join_waiting);
-        }
-        if kind == MessageKind::Text
+        let mode = BusyMode::of(&self.now);
+        let is_only_queued = self.event.kind == MessageKind::Text
             && mode != BusyMode::Steer
-            && BusyMode::only_queues_text(&self.now)
-        {
-            return self.wait_beside(|talk, event| talk.wait(&route, event));
-        }
-        if mode == BusyMode::Interrupt && self.belongs_to_the_last(&doing) {
-            debug!(target: RUN, "Telegram follow-up arrived just after run start for {route} — queueing without interrupt");
-            return self.wait_beside(Talk::join_waiting);
-        }
-        let done = self.join_the_turn(mode);
-        if (done != Joined::Steered || self.shows_steer_acks())
-            && Busy::is_told(&self.now)
-            && self.talk.may_notice()
-        {
-            self.notice(self.ack(done, &doing));
-        }
-        if matches!(done, Joined::Steered | Joined::Redirected) {
-            return;
-        }
-        self.wait_beside(|talk, event| {
-            if done == Joined::Interrupts {
-                talk.interrupt_with(&route, event)
-            } else {
-                talk.wait(&route, event)
+            && BusyMode::only_queues_text(&self.now);
+        let is_quiet = doing.is_starting
+            || is_only_queued
+            || mode == BusyMode::Interrupt && self.belongs_to_the_last(&doing);
+        let done = (!is_quiet).then(|| self.join_the_turn(mode));
+        if let Some(done) = done {
+            if (done != Joined::Steered || self.shows_steer_acks())
+                && Busy::is_told(&self.now)
+                && self.talk.may_notice()
+            {
+                self.notice(self.ack(done, &doing));
             }
-        });
+        } else if doing.is_starting {
+            self.tell_of_a_slow_start(&doing);
+        }
+        let waits = match done {
+            Some(Joined::Steered | Joined::Redirected) => return,
+            Some(Joined::Interrupts) => self.talk.interrupt_with(&self.event),
+            Some(Joined::Queued) | None => self.talk.wait(&self.event),
+        };
+        match waits {
+            Waits::Queued => {}
+            Waits::Full => self.refuse_when_full(),
+            Waits::NoTurn => self.start_turn(),
+        }
     }
 
-    fn wait_beside(self, wait: impl FnOnce(&Talk, MessageEvent) -> Waits<()>) {
-        if let Err(event) = wait(&self.talk, self.event.clone()) {
-            self.start_with(event);
+    /// `pending_setup_busy_notice` in `gateway/run_turn_setup_guard.py`.
+    fn tell_of_a_slow_start(&self, doing: &Doing) {
+        const USUAL: f64 = 300.0;
+        let limit = self.now.variable("HERMES_SESSION_STALL_TIMEOUT");
+        let limit = limit.map_or(USUAL, |text| text.trim().parse().unwrap_or(USUAL));
+        let waited = doing.since.elapsed().unwrap_or_default();
+        if Busy::is_told(&self.now)
+            && !self.event.source.is_bot
+            && limit > 0.0
+            && waited.as_secs_f64() >= limit
+            && self.talk.may_notice()
+        {
+            self.say(format!(
+                "⏳ Still starting this turn ({} min, no agent activity yet). Your message is queued. Use /stop to cancel it and everything queued.",
+                (waited.as_secs() / 60).max(1)
+            ));
         }
     }
 
@@ -963,21 +1072,16 @@ impl<'v> Visit<'v> {
         }
     }
 
-    fn time_to_start(&self) -> Duration {
-        let set = self.now.variable("HERMES_SESSION_STALL_TIMEOUT");
-        let seconds = set.and_then(|text| text.trim().parse::<f64>().ok());
-        let seconds = seconds.filter(|seconds| *seconds > 0.0);
-        seconds
-            .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
-            .unwrap_or(Duration::from_secs(300))
-    }
-
-    /// A text or voice message of the first seconds of a turn goes on with the message before it.
+    /// A text or voice message of the first seconds of a turn never stops it (`_hm_in_telegram_grace`).
     fn belongs_to_the_last(&self, doing: &Doing) -> bool {
         const USUAL: f64 = 3.0;
         let set = self.now.variable("HERMES_TELEGRAM_FOLLOWUP_GRACE_SECONDS");
         let grace = set.map_or(USUAL, |text| text.trim().parse().unwrap_or(USUAL));
-        let is_words = matches!(self.event.kind, MessageKind::Text | MessageKind::Voice);
+        let is_words = match self.event.kind {
+            MessageKind::Text => self.event.attachments.is_empty(),
+            MessageKind::Voice => true,
+            _ => false,
+        };
         // An edited message keeps the time of the first one, and its change has a time of its own.
         let changed = match &self.event.raw {
             RawMessage::Json(update) => update["edit_date"].as_f64(),

@@ -301,30 +301,175 @@ async fn a_chat_goes_on_after_a_restart() {
     assert_eq!(sources, "telegram");
 }
 
-/// A picture is no correction, so it never changes a running turn.
+const PHOTO: &str =
+    r#"[{"file_id": "photo", "file_unique_id": "1", "width": 9, "height": 9, "file_size": 8}]"#;
+
+/// The user messages of the last question to the model.
+fn questions(model: &Model) -> Vec<String> {
+    let chat = model.last_chat().into_iter();
+    let chat = chat.filter(|(who, _)| who == "user");
+    chat.map(|(_, text)| text).collect()
+}
+
+/// `_hm_busy_preempt` in `gateway/run_inbound.py` of Hermes: a picture stops the turn as each other message does. A
+/// running Hermes gave these answers.
 #[tokio::test]
-async fn a_picture_during_a_turn_waits() {
+async fn a_picture_stops_the_turn_and_gets_the_next_one() {
+    let model = Model::start([Reply::Stuck("Never"), Reply::Text(&["A cat"])]).await;
+    let api = BotApi::start().await;
+    let _gateway = start_without_grace(&model, &api, "").await;
+    api.write(OWNER, "Long");
+    requests(&model, 1).await;
+    let photo = serde_json::from_str(PHOTO).unwrap();
+    api.write_with("photo", &photo, "What is this?");
+    api.says("Interrupting current task").await;
+    api.says("A cat").await;
+    let asked = questions(&model);
+    assert_eq!(asked.len(), 2);
+    assert!(asked[1].ends_with("\n\nWhat is this?"), "{asked:?}");
+    assert!(!api.texts().iter().any(|text| text.contains("Never")));
+}
+
+/// `dispatch_busy_burst` in `gateway/session_ingress_burst.py` of Hermes. An album has at most ten pictures, so more of
+/// them come as two albums.
+#[tokio::test]
+async fn two_albums_during_a_turn_are_one_message() {
     let model = Model::start([
         Reply::Held(vec!["Long answer".to_owned()]),
-        Reply::Text(&["A cat"]),
+        Reply::Text(&["Two cats"]),
     ])
     .await;
     let api = BotApi::start().await;
-    let gateway = start_without_grace(&model, &api, "").await;
+    let more = "display:\n  busy_input_mode: queue\n  busy_text_debounce_seconds: 1\n  busy_text_hard_cap_seconds: 3\n";
+    let _gateway = start(&model, &api, more).await;
     api.write(OWNER, "Long");
     requests(&model, 1).await;
-    let photo = json!([{"file_id": "photo", "file_unique_id": "1", "width": 9, "height": 9, "file_size": 8}]);
-    api.write_with("photo", &photo, "What is this?");
-    gateway.wait_for_the_log("Flushing photo batch").await;
-    // The gateway takes its messages one after the other, so now it knows the picture.
-    api.write(OWNER, "/status");
-    api.says("Session").await;
-    assert_eq!(model.requests().len(), 1);
+    for (album, text) in [("a", "One"), ("b", "Two")] {
+        api.put(
+            "message",
+            json!({
+                "date": now(), "caption": text, "media_group_id": album,
+                "chat": {"id": OWNER, "type": "private", "first_name": "Ada"},
+                "from": {"id": OWNER, "is_bot": false, "first_name": "Ada"},
+                "photo": serde_json::from_str::<Value>(PHOTO).unwrap(),
+            }),
+        );
+    }
+    api.says("Queued for the next turn").await;
     model.go_on();
-    api.says("Long answer").await;
-    api.says("A cat").await;
-    assert_eq!(model.requests().len(), 2);
-    assert_eq!(model.last_chat().len(), 3);
+    api.says("Two cats").await;
+    let asked = questions(&model);
+    assert_eq!(asked.len(), 2);
+    assert!(asked[1].ends_with("\n\nOne\n\nTwo"), "{asked:?}");
+}
+
+/// `dispatch_busy_burst` in `gateway/session_ingress_burst.py` of Hermes. A text that only waits is held a moment, and the
+/// next one of the person comes to the conversation after it. A photo does not wait for them, so it can be before a
+/// text that is older. A running Hermes gave this order.
+#[tokio::test]
+async fn a_photo_can_go_before_a_text_that_waits_behind_another() {
+    let model = Model::start([
+        Reply::Held(vec!["Long answer".to_owned()]),
+        Reply::Text(&["Answer 2"]),
+        Reply::Text(&["Answer 3"]),
+        Reply::Text(&["Answer 4"]),
+    ])
+    .await;
+    let api = BotApi::start().await;
+    let more = "display:\n  busy_input_mode: queue\n  busy_text_debounce_seconds: 3\n  busy_text_hard_cap_seconds: 3\n";
+    let gateway = start(&model, &api, more).await;
+    api.write(OWNER, "Long");
+    requests(&model, 1).await;
+    for (text, flushed) in [("Second", "(6 chars)"), ("Third", "(5 chars)")] {
+        api.write(OWNER, text);
+        gateway.wait_for_the_log(flushed).await;
+    }
+    let photo = serde_json::from_str(PHOTO).unwrap();
+    api.write_with("photo", &photo, "Look");
+    api.says("Queued for the next turn").await;
+    model.go_on();
+    api.says("Answer 4").await;
+    let asked = questions(&model);
+    assert_eq!(asked[..2], ["Long", "Second"]);
+    assert!(asked[2].ends_with("\n\nLook"), "{asked:?}");
+    assert_eq!(asked[3..], ["Third"]);
+}
+
+/// The durable queue of Hermes (`_hm_admit_to_fifo`) never puts two messages together, also not those of the first
+/// seconds. A running Hermes gave these answers.
+#[tokio::test]
+async fn each_message_that_waits_gets_its_own_turn() {
+    let model = Model::start([
+        Reply::Held(vec!["Long answer".to_owned()]),
+        Reply::Text(&["Answer 2"]),
+        Reply::Text(&["Answer 3"]),
+        Reply::Text(&["Answer 4"]),
+    ])
+    .await;
+    let api = BotApi::start().await;
+    let more = "display:\n  busy_input_mode: queue\n";
+    let _gateway = start(&model, &api, more).await;
+    api.write(OWNER, "Long");
+    requests(&model, 1).await;
+    api.write(OWNER, "/queue one");
+    api.says("Queued for the next turn.").await;
+    api.write(OWNER, "/queue two");
+    let photo = serde_json::from_str(PHOTO).unwrap();
+    api.write_with("photo", &photo, "Look");
+    api.says("I'll respond once the current task finishes")
+        .await;
+    api.write(OWNER, "/status");
+    api.says("Agent Running").await;
+    model.go_on();
+    api.says("Answer 4").await;
+    let asked = questions(&model);
+    assert_eq!(asked[..3], ["Long", "one", "two"]);
+    assert!(asked[3].ends_with("\n\nLook"), "{asked:?}");
+    let texts = api.texts();
+    let told: Vec<_> = texts.iter().filter(|text| text.contains("ueued")).collect();
+    assert_eq!(
+        told,
+        [
+            "Queued for the next turn.",
+            "Queued for the next turn.",
+            "⏳ Queued for the next turn. I'll respond once the current task finishes.",
+        ]
+    );
+    let status = texts.iter().find(|text| text.contains("Agent Running"));
+    let status = status.unwrap();
+    assert!(
+        status.contains("*Context:* 0 / 256,000 (0%) (fallback)"),
+        "{status}"
+    );
+}
+
+/// `QUEUE_FULL_REPLY` in `gateway/session_ingress.py` of Hermes: 32 messages can wait, and the next one gets an answer.
+#[tokio::test]
+async fn a_message_too_many_gets_an_answer() {
+    let model = Model::start([Reply::Stuck("Never")]).await;
+    let api = BotApi::start().await;
+    let more = "display:\n  busy_input_mode: queue\n";
+    let gateway = start(&model, &api, more).await;
+    api.write(OWNER, "Long");
+    requests(&model, 1).await;
+    // One notice in 30 seconds is enough for these, and the bot spaces its answers.
+    for _ in 0..33 {
+        api.write_with("location", &json!({"latitude": 1.5, "longitude": 2.5}), "");
+    }
+    api.says("⏳ Too many messages are already waiting in this conversation; send this again after the current reply.")
+        .await;
+    let texts = api.texts().into_iter();
+    let notices: Vec<_> = texts.filter(|text| text.starts_with('⏳')).collect();
+    assert_eq!(notices.len(), 2, "{notices:?}");
+    // As in Hermes, the log of the gateway has no lines of the store.
+    let log = gateway.home().join("logs/agent.log");
+    let refusal = r#": 32/32 queued (principal=messaging:[null,"telegram","42",null,"42"])"#;
+    soon(async {
+        while !std::fs::read_to_string(&log).unwrap().contains(refusal) {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
 }
 
 #[tokio::test]

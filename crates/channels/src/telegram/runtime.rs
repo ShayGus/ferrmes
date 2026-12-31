@@ -241,7 +241,7 @@ impl Poller {
 
     async fn stream(&mut self, needs_clear: bool) -> Failure {
         if needs_clear && let Err(error) = clear(&self.api, false).await {
-            return error.into();
+            return Failure::Poll(error);
         }
         self.acknowledge = true;
         let progress = Progress::new(self.received);
@@ -279,7 +279,8 @@ impl Poller {
             .run_until_cancelled(Box::pin(self.stream(needs_clear)))
             .await
         {
-            if !self.core.degraded.swap(true, Ordering::AcqRel) {
+            self.core.degraded.store(true, Ordering::Release);
+            if problem.is_published() {
                 self.core.gateway.set_degraded(
                     Platform::Telegram,
                     Some(("telegram_network_error", problem.reason())),

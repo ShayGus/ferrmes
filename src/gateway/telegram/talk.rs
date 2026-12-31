@@ -1,7 +1,7 @@
 //! What the bot does in each conversation now: the turn that runs, and the messages that wait for the next one.
 //!
-//! The rules are from `gateway/run_busy.py` and `gateway/platforms/base.py` of Hermes (MIT, see
-//! test-kit/HERMES-LICENSE).
+//! The rules are from `gateway/run_busy.py`, `gateway/run_inbound.py`, `gateway/session_ingress_burst.py` and
+//! `gateway/platforms/base.py` of Hermes (MIT, see test-kit/HERMES-LICENSE).
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -11,15 +11,18 @@ use std::{
 };
 
 use ferrmes_channels::{MessageEvent, MessageKind, RawMessage, RepliedMessage};
+use serde_json::Value;
 use tokio::time::Instant;
 use tracing::warn;
 
 use super::{confirm::Confirm, delivery::recipient};
-use crate::gateway::session::Session;
+use crate::gateway::{
+    agent::rounds::{repr, to_number},
+    session::Session,
+};
 
-const RUN: &str = "gateway.run";
-/// The most messages that wait in one conversation.
-const MOST_WAITING: usize = 32;
+/// The most messages that wait in one conversation. `ADMISSION_QUEUE_MAX` in `persistence/authority/vocabulary.py`.
+pub(super) const MOST_WAITING: usize = 32;
 /// The time between two notices that a message waits.
 const BETWEEN_NOTICES: Duration = Duration::from_secs(30);
 
@@ -69,6 +72,75 @@ struct State {
     run: Run,
     running: Option<Running>,
     waiting: VecDeque<MessageEvent>,
+    held: Option<Held>,
+    /// What came after the messages in `held`, in one of their lanes.
+    behind: VecDeque<MessageEvent>,
+}
+
+/// Photos, or texts that only wait, which came during a turn. They wait a moment for more of the same person.
+struct Held {
+    event: MessageEvent,
+    lanes: Vec<Option<String>>,
+    first: Instant,
+    last: Instant,
+}
+
+/// How long messages wait for more of them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Pauses {
+    /// After the last message.
+    pub(super) short: Duration,
+    /// After the first message.
+    pub(super) longest: Duration,
+}
+
+impl Pauses {
+    /// `_busy_text_timing_from_config` in `gateway/run_config_loaders.py`.
+    pub(super) fn of(display: &Value) -> Self {
+        // Longer than any gateway runs.
+        const NEVER: Duration = Duration::from_hours(100 * 365 * 24);
+        let read = |name: &str, usual: f64| {
+            let value = &display[name];
+            let set = (!value.is_null() && value != "").then_some(value);
+            let seconds = set.map_or(usual, |value| {
+                let seconds = to_number(value).filter(|seconds| *seconds >= 0.0);
+                seconds.unwrap_or_else(|| {
+                    warn!(
+                        target: "gateway.run",
+                        "display.{name}={} is not a non-negative number; using {usual:?}",
+                        repr(value)
+                    );
+                    usual
+                })
+            });
+            Duration::try_from_secs_f64(seconds).map_or(NEVER, |pause| pause.min(NEVER))
+        };
+        Self {
+            short: read("busy_text_debounce_seconds", 0.35),
+            longest: read("busy_text_hard_cap_seconds", 1.0),
+        }
+    }
+}
+
+impl Held {
+    fn ends(&self, pauses: Pauses) -> Instant {
+        (self.last + pauses.short).min(self.first + pauses.longest)
+    }
+
+    fn blocks(&self, event: &MessageEvent) -> bool {
+        let lane = lane(event);
+        lane.is_some() && sender(event) == sender(&self.event) && self.lanes.contains(&lane)
+    }
+}
+
+/// What a message gets that comes during a turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Waits {
+    /// Its own turn, after all others that wait.
+    Queued,
+    Full,
+    /// No turn runs, so nothing would ever take the message from the queue.
+    NoTurn,
 }
 
 /// The number of a turn.
@@ -253,21 +325,21 @@ impl Talk {
         Some(running.event.clone())
     }
 
-    /// Stops the turn for a newer message, which waits. The turn ends soon, and the message runs after it.
-    pub(super) fn interrupt_with(&self, route: &str, event: MessageEvent) -> Waits<()> {
-        let session = {
+    /// Stops the turn for a newer message, which waits. The turn ends soon, and then the messages that wait get theirs.
+    pub(super) fn interrupt_with(&self, event: &MessageEvent) -> Waits {
+        let (waits, session) = {
             let mut state = self.state();
-            state.wait(route, event)?;
-            let running = state.running.as_mut();
-            running.and_then(|running| {
+            let waits = state.wait(event);
+            let session = state.running.as_mut().and_then(|running| {
                 running.is_interrupted = true;
                 running.session.clone()
-            })
+            });
+            (waits, session)
         };
         if let Some(session) = session {
             session.stop_turn();
         }
-        Ok(())
+        waits
     }
 
     /// Stops the turn for good and drops what waits (`/stop` and `/new`). Returns whether a turn ran.
@@ -275,6 +347,7 @@ impl Talk {
         let (running, waiting) = {
             let mut state = self.state();
             state.run.0 += 1;
+            state.held = None;
             (state.running.take(), mem::take(&mut state.waiting))
         };
         drop(waiting);
@@ -287,27 +360,72 @@ impl Talk {
         running.is_some()
     }
 
-    /// `_queue_or_replace_pending_event`: photos come together, each other message gets its own turn.
-    pub(super) fn wait(&self, route: &str, event: MessageEvent) -> Waits<()> {
-        self.state().wait(route, event)
+    pub(super) fn wait(&self, event: &MessageEvent) -> Waits {
+        self.state().wait(event)
     }
 
-    /// `merge_pending_message_event`: a message of the first seconds belongs to the one before.
-    pub(super) fn join_waiting(&self, event: MessageEvent) -> Waits<()> {
-        self.state().join_waiting(event)
+    pub(super) fn holds(&self) -> bool {
+        self.state().held.is_some()
     }
 
-    /// Adds a message that gets its own turn after all others (`/queue`). Returns how many wait.
-    pub(super) fn line_up(&self, event: MessageEvent) -> Waits<usize> {
-        let mut state = self.state();
-        state.needs_turn(event).map(|event| {
-            state.waiting.push_back(event);
-            state.waiting.len()
+    /// Whether this message can join those that wait for more (`_can_merge_text_debounce_events`).
+    pub(super) fn takes(&self, event: &MessageEvent) -> bool {
+        self.state().held.as_ref().is_some_and(|held| {
+            event.kind == held.event.kind
+                && sender(event).is_some_and(|sender| !sender.is_empty())
+                && sender(event) == sender(&held.event)
+                && !answers_another(&held.event, event)
+                && !held.blocks(event)
         })
     }
 
-    pub(super) fn count_waiting(&self) -> usize {
-        self.state().waiting.len()
+    /// Keeps a message until the one before it in its lane has its turn. Returns false if none is before it.
+    pub(super) fn keeps_behind(&self, event: &MessageEvent) -> bool {
+        let mut state = self.state();
+        let is_kept = state.held.as_ref().is_some_and(|held| held.blocks(event));
+        if is_kept {
+            state.behind.push_back(event.clone());
+        }
+        is_kept
+    }
+
+    /// The first message whose lane is free again.
+    pub(super) fn next_behind(&self) -> Option<MessageEvent> {
+        let mut state = self.state();
+        let State { held, behind, .. } = &mut *state;
+        let held = held.as_ref();
+        let place = behind
+            .iter()
+            .position(|event| !held.is_some_and(|held| held.blocks(event)))?;
+        behind.remove(place)
+    }
+
+    /// Lets a message wait for more. Returns whether it is the first one.
+    pub(super) fn hold(&self, event: MessageEvent) -> bool {
+        let now = Instant::now();
+        let mut state = self.state();
+        if let Some(held) = &mut state.held {
+            held.last = now;
+            held.lanes.push(lane(&event));
+            join(&mut held.event, event);
+            return false;
+        }
+        state.held = Some(Held {
+            lanes: vec![lane(&event)],
+            event,
+            first: now,
+            last: now,
+        });
+        true
+    }
+
+    /// The moment when the messages wait no longer.
+    pub(super) fn end_of_hold(&self, pauses: Pauses) -> Option<Instant> {
+        self.state().held.as_ref().map(|held| held.ends(pauses))
+    }
+
+    pub(super) fn release(&self) -> Option<MessageEvent> {
+        self.state().held.take().map(|held| held.event)
     }
 
     /// Whether the conversation gets a notice now. It gets one in 30 seconds.
@@ -326,59 +444,39 @@ impl Talk {
     }
 }
 
-/// A message that waits. The error is the message itself: no turn runs, so nothing would ever take it from the queue.
-pub(super) type Waits<T> = Result<T, Box<MessageEvent>>;
-
 impl State {
-    fn needs_turn(&self, event: MessageEvent) -> Waits<MessageEvent> {
-        if self.running.is_some() {
-            Ok(event)
-        } else {
-            Err(Box::new(event))
-        }
-    }
-
-    fn wait(&mut self, route: &str, event: MessageEvent) -> Waits<()> {
-        let event = self.needs_turn(event)?;
-        if let Some(first) = self.waiting.front_mut() {
-            let kinds = [first.kind, event.kind];
-            let is_burst = kinds.contains(&MessageKind::Photo)
-                && kinds
-                    .iter()
-                    .all(|kind| [MessageKind::Photo, MessageKind::Text].contains(kind));
-            if is_burst
-                && first.allow_gateway_control == event.allow_gateway_control
-                && !answers_another(first, &event)
-            {
-                join(first, event);
-                return Ok(());
-            }
+    fn wait(&mut self, event: &MessageEvent) -> Waits {
+        if self.running.is_none() {
+            return Waits::NoTurn;
         }
         if self.waiting.len() >= MOST_WAITING {
-            warn!(
-                target: RUN,
-                "Dropping busy-mode follow-up for session {route} — pending queue at cap ({MOST_WAITING})."
-            );
-            return Ok(());
+            return Waits::Full;
         }
-        self.waiting.push_back(event);
-        Ok(())
+        self.waiting.push_back(event.clone());
+        Waits::Queued
     }
+}
 
-    fn join_waiting(&mut self, event: MessageEvent) -> Waits<()> {
-        let event = self.needs_turn(event)?;
-        let Some(first) = self.waiting.front_mut() else {
-            self.waiting.push_back(event);
-            return Ok(());
-        };
-        let is_text = |event: &MessageEvent| event.kind == MessageKind::Text;
-        let has_files = !first.attachments.is_empty() || !event.attachments.is_empty();
-        if has_files || is_text(first) && is_text(&event) {
-            join(first, event);
-        } else {
-            *first = event;
+fn sender(event: &MessageEvent) -> Option<&str> {
+    let id = event.user_id.as_deref();
+    id.or(event.source.user_id.as_deref())
+}
+
+/// The line of messages in which Telegram gives a message to the bot (`_flush_buffered` in
+/// `plugins/platforms/telegram/adapter.py`): each one waits until the one before it has its place. `None`: it waits for
+/// no other one.
+fn lane(event: &MessageEvent) -> Option<String> {
+    let field = |name| match &event.raw {
+        RawMessage::Json(message) => &message[name],
+        _ => &Value::Null,
+    };
+    match event.kind {
+        MessageKind::Photo => {
+            let album = field("media_group_id").as_str().unwrap_or_default();
+            Some(format!("photo {album}"))
         }
-        Ok(())
+        MessageKind::Text if field("contact").is_null() => Some("text".to_owned()),
+        _ => None,
     }
 }
 
@@ -397,32 +495,22 @@ fn answers_another(first: &MessageEvent, second: &MessageEvent) -> bool {
     }
 }
 
-/// Puts the second message into the first one.
+/// Puts more messages into the first ones (`merge_pending_message_event`).
 fn join(first: &mut MessageEvent, second: MessageEvent) {
     absorb(first, &second);
     let takes_reply = answered(first).is_none() && answered(&second).is_some();
-    let has_files = !first.attachments.is_empty() || !second.attachments.is_empty();
-    if !second.text.is_empty() {
-        first.text = match (first.text.is_empty(), has_files) {
-            (true, _) => second.text,
-            // The caption of an album comes with each of its photos.
-            (false, true)
-                if first
-                    .text
-                    .split("\n\n")
-                    .any(|part| part.trim() == second.text.trim()) =>
-            {
-                mem::take(&mut first.text)
-            }
-            (false, true) => format!("{}\n\n{}", first.text, second.text),
-            (false, false) => format!("{}\n{}", first.text, second.text),
-        };
-    }
-    let kinds = [first.kind, second.kind];
-    if kinds.contains(&MessageKind::Photo) {
-        first.kind = MessageKind::Photo;
-    } else if first.kind == MessageKind::Text {
-        first.kind = second.kind;
+    let is_photo = first.kind == MessageKind::Photo;
+    let between = if is_photo { "\n\n" } else { "\n" };
+    // Two albums can have the same caption.
+    let is_known = is_photo
+        && first
+            .text
+            .split(between)
+            .any(|part| part.trim() == second.text.trim());
+    if first.text.is_empty() {
+        first.text = second.text;
+    } else if !second.text.is_empty() && !is_known {
+        first.text = format!("{}{between}{}", first.text, second.text);
     }
     // The marks belong to the files by their place, and a missing one means that nobody knows.
     first
@@ -438,10 +526,6 @@ fn join(first: &mut MessageEvent, second: MessageEvent) {
 /// The turn of the first message has the text of the second one too (`absorb_turn_input`).
 fn absorb(first: &mut MessageEvent, second: &MessageEvent) {
     first.allow_gateway_control &= second.allow_gateway_control;
-    let sender = |event: &MessageEvent| {
-        let id = event.user_id.clone();
-        id.or_else(|| event.source.user_id.clone())
-    };
     if sender(first) != sender(second) {
         // Nobody asked for all of it, so only an admin can say yes to a command of this turn.
         first.user_id = Some(String::new());
@@ -477,6 +561,7 @@ fn carry_over(event: &MessageEvent, text: String) -> MessageEvent {
 #[cfg(test)]
 mod tests {
     use ferrmes_channels::{Platform, SessionSource};
+    use serde_json::json;
 
     use super::*;
 
@@ -508,5 +593,117 @@ mod tests {
         assert_eq!(next.user_id.as_deref(), Some(""));
         assert!(!next.allow_gateway_control);
         assert_eq!(next.message_id, "");
+    }
+
+    fn photo(user: &str, album: Option<&str>, text: &str) -> MessageEvent {
+        let mut event = from(user);
+        event.kind = MessageKind::Photo;
+        event.raw = RawMessage::Json(json!({ "media_group_id": album }));
+        text.clone_into(&mut event.text);
+        event
+    }
+
+    /// `dispatch_busy_burst` in `gateway/session_ingress_burst.py` of Hermes. Telegram gives the next photo of the same
+    /// album, or without an album, only after the first one has its turn.
+    #[test]
+    fn photos_wait_for_more_of_the_same_person() {
+        let answer_to = |id: &str| {
+            let mut event = photo("1", Some("c"), "c");
+            event.reply_to = Some(RepliedMessage {
+                message_id: Some(id.to_owned()),
+                text: Some("before".to_owned()),
+                ..RepliedMessage::default()
+            });
+            event
+        };
+        let talk = Talk::default();
+        assert!(!talk.takes(&photo("1", Some("a"), "")));
+        assert!(talk.hold(photo("1", Some("a"), "")));
+        assert!(!talk.takes(&photo("1", Some("a"), "")));
+        assert!(!talk.takes(&photo("2", Some("b"), "")));
+        assert!(!talk.takes(&from("1")));
+        assert!(talk.takes(&photo("1", None, "")));
+        for (album, text) in [("b", "Cats"), ("c", "Cats"), ("d", "More")] {
+            assert!(!talk.hold(photo("1", Some(album), text)));
+        }
+        assert!(!talk.takes(&photo("1", Some("b"), "")));
+        assert_eq!(talk.release().unwrap().text, "Cats\n\nMore");
+        assert!(talk.release().is_none());
+
+        assert!(talk.hold(answer_to("7")));
+        assert!(!talk.takes(&{
+            let mut other = answer_to("8");
+            other.raw = RawMessage::None;
+            other
+        }));
+        talk.stop();
+        assert!(!talk.holds());
+    }
+
+    /// `_flush_buffered` in `plugins/platforms/telegram/adapter.py` of Hermes: a text waits until the one before it has
+    /// its place. Hermes gives a contact to the conversation past that line, so it joins the text.
+    #[test]
+    fn a_text_waits_behind_the_one_before_it() {
+        let text = |user: &str, text: &str| {
+            let mut event = from(user);
+            text.clone_into(&mut event.text);
+            event
+        };
+        let next = |talk: &Talk| talk.next_behind().map(|event| event.text);
+        let talk = Talk::default();
+        assert!(!talk.keeps_behind(&text("1", "One")));
+        assert!(talk.hold(text("1", "One")));
+        let mut contact = text("1", "Ada");
+        contact.raw = RawMessage::Json(json!({"contact": {}}));
+        assert!(!talk.keeps_behind(&contact) && talk.takes(&contact));
+        assert!(!talk.hold(contact));
+        for words in ["Two", "Three"] {
+            assert!(talk.keeps_behind(&text("1", words)));
+        }
+        for other in [text("2", "Other"), photo("1", None, "Look")] {
+            assert!(!talk.keeps_behind(&other) && !talk.takes(&other));
+        }
+        assert_eq!(next(&talk), None);
+        assert_eq!(talk.release().unwrap().text, "One\nAda");
+        assert!(talk.hold(photo("1", None, "Look")));
+        assert_eq!(next(&talk).as_deref(), Some("Two"));
+        talk.release();
+        assert!(talk.hold(text("1", "Two")));
+        assert_eq!(next(&talk), None);
+        talk.stop();
+        assert_eq!(next(&talk).as_deref(), Some("Three"));
+    }
+
+    /// `_busy_text_timing_from_config` and `_arm` of Hermes.
+    #[test]
+    fn photos_wait_as_long_as_the_settings_say() {
+        let of = |display: Value| {
+            let pauses = Pauses::of(&display);
+            [pauses.short, pauses.longest].map(|pause| pause.as_secs_f64())
+        };
+        assert_eq!(of(json!({})), [0.35, 1.0]);
+        assert_eq!(
+            of(json!({"busy_text_debounce_seconds": "0.5", "busy_text_hard_cap_seconds": ""})),
+            [0.5, 1.0]
+        );
+        assert_eq!(
+            of(json!({"busy_text_debounce_seconds": -1, "busy_text_hard_cap_seconds": "soon"})),
+            [0.35, 1.0]
+        );
+        let first = Instant::now();
+        let second = |number| Duration::from_secs(number);
+        let pauses = Pauses {
+            short: second(2),
+            longest: second(5),
+        };
+        for (last, end) in [(0, 2), (1, 3), (4, 5)] {
+            let held = Held {
+                event: photo("1", None, ""),
+                lanes: Vec::new(),
+                first,
+                last: first + second(last),
+            };
+            assert_eq!(held.ends(pauses), first + second(end));
+        }
     }
 }

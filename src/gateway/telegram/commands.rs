@@ -43,7 +43,7 @@ use super::{
 };
 use crate::gateway::{
     Gateway, Refusal,
-    agent::{choices, permissions},
+    agent::{choices, context::UNKNOWN_WINDOW, permissions},
     config::Route,
     plugins::live_settings,
     session::Session,
@@ -424,11 +424,13 @@ impl Order<'_> {
         let usage = session.map(|session| usage_of(&session)).transpose()?;
         let usage = usage.unwrap_or_default();
         let number = |value: &Value| value.as_u64().unwrap_or_default();
-        let of_provider = number(&usage["last_prompt_tokens"]);
-        let (used, mark) = if of_provider > 0 {
-            (of_provider, "")
+        let of_chat = number(&usage["last_prompt_tokens"]);
+        // Hermes knows the window of each model that it has in memory. For a chat without a turn there is none.
+        let has_agent = is_running || of_chat > 0;
+        let used = if of_chat > 0 {
+            of_chat
         } else {
-            (number(&entry["last_prompt_tokens"]), "~")
+            number(&entry["last_prompt_tokens"])
         };
         let mut lines = vec![
             "📊 **ferrmes Gateway Status**".to_owned(),
@@ -447,18 +449,12 @@ impl Order<'_> {
             lines.push(format!("**Model:** `{}` ({})", route.model, route.provider));
         }
         let total = route.and_then(|route| route.context_length);
-        match total.filter(|total| *total > 0) {
-            Some(total) => lines.push(format!(
-                "**Context:** {mark}{} / {} ({mark}{}%)",
-                format_commas(used),
-                format_commas(total),
-                percent(used, total).min(100)
-            )),
-            None if used > 0 => lines.push(format!(
-                "**Context:** ~{mark}{} tokens",
-                format_commas(used)
-            )),
-            None => {}
+        if has_agent {
+            lines.push(format!("**Context:** {}", window_line(used, total)));
+        } else if let Some(total) = total {
+            lines.push(format!("**Context:** {}", share_line(used, total)));
+        } else if used > 0 {
+            lines.push(format!("**Context:** ~{} tokens", format_commas(used)));
         }
         let billed = saved.map_or(0, |saved| {
             let usage = saved.usage;
@@ -470,10 +466,6 @@ impl Order<'_> {
         ));
         let state = if is_running { "Yes ⚡" } else { "No" };
         lines.push(format!("**Agent Running:** {state}"));
-        let waiting = self.talk.count_waiting();
-        if waiting > 0 {
-            lines.push(format!("**Queued follow-ups:** {waiting}"));
-        }
         lines.push(String::new());
         lines.push("**Connected Platforms:** telegram".to_owned());
         Ok(lines.join("\n"))
@@ -1061,6 +1053,24 @@ fn usage_of(session: &Session) -> Result<Value, CommandError> {
     serde_json::from_str(stats.get()).map_err(|problem| CommandError::Text(problem.to_string()))
 }
 
+fn share_line(used: u64, total: u64) -> String {
+    format!(
+        "{} / {} ({}%)",
+        format_commas(used),
+        format_commas(total),
+        percent(used, total).min(100)
+    )
+}
+
+/// How full the window is, and who says how large it is (`agent/context_pin.py`). `None`: the settings do not say it.
+fn window_line(used: u64, total: Option<u64>) -> String {
+    let source = total.map_or("fallback", |_| "pinned");
+    format!(
+        "{} ({source})",
+        share_line(used, total.unwrap_or(UNKNOWN_WINDOW))
+    )
+}
+
 /// `_usage_agent_stats_lines`.
 fn usage_lines(usage: &Value) -> Vec<String> {
     let number = |name: &str| usage[name].as_u64().unwrap_or_default();
@@ -1075,18 +1085,10 @@ fn usage_lines(usage: &Value) -> Vec<String> {
     ));
     lines.push(format!("Total: {}", format_commas(number("total_tokens"))));
     lines.push(format!("API calls: {}", number("api_calls")));
-    let (used, total) = (number("last_prompt_tokens"), number("context_length"));
+    let used = number("last_prompt_tokens");
     if used > 0 {
-        let share = if total > 0 {
-            percent(used, total).min(100)
-        } else {
-            0
-        };
-        lines.push(format!(
-            "Context: {} / {} ({share}%)",
-            format_commas(used),
-            format_commas(total)
-        ));
+        let total = usage["context_length"].as_u64();
+        lines.push(format!("Context: {}", window_line(used, total)));
     }
     let compressions = number("compression_count");
     if compressions > 0 {

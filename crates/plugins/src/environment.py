@@ -6,6 +6,7 @@ modules read a variable at their import, and the warnings are on stderr only.
 `ferrmes_library` has to be imported before.
 """
 
+import io
 import logging
 import os
 import posix
@@ -13,7 +14,7 @@ import signal
 import sys
 import threading
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr
 from pathlib import Path
 
 from hermes_cli.env_loader import (
@@ -117,5 +118,8 @@ def publish_dotenv(path: Path, override: bool = True) -> set[str]:
                 "dotenv %s: ignoring launch-only key %s — only the launch environment may set it", path, name)
         elif name not in _SPAWN_CREDENTIAL_KEYS or not os.environ.get(name):
             os.environ[name] = value
-    _sanitize_loaded_credentials()
+    # The library is a copy of Hermes, and its warning names the command of Hermes.
+    with redirect_stderr(io.StringIO()) as warnings:
+        _sanitize_loaded_credentials()
+    sys.stderr.write(warnings.getvalue().replace("`hermes setup`", "`ferrmes setup`"))
     return set(values)

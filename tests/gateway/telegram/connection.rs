@@ -82,17 +82,28 @@ async fn a_hook_of_the_start_knows_the_bot() {
         .await;
 }
 
-/// The bot tries again until Telegram answers, and then the messages come.
+/// The bot tries again until Telegram answers, and then the messages come. While only the requests for messages fail,
+/// the state stays connected: `_polling_error_callback` of Hermes does not change it.
 #[tokio::test]
 async fn the_bot_comes_back_after_a_failure() {
     let model = Model::start([Reply::Text(&["Here again"])]).await;
     let api = BotApi::start().await;
     let gateway = start(&model, &api, "").await;
     comes_to(&gateway, "connected").await;
+    let before = api.calls("getUpdates").len();
     api.refuse(Some(("getUpdates", StatusCode::BAD_GATEWAY)));
-    comes_to(&gateway, "retrying").await;
+    // The second refusal comes after the bot dealt with the first one.
+    soon(async {
+        while api.calls("getUpdates").len() < before + 2 {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
+    assert_eq!(
+        gateway.state()["platforms"]["telegram"]["state"],
+        "connected"
+    );
     api.refuse(None);
-    comes_to(&gateway, "connected").await;
     api.write(OWNER, "Are you there?");
     api.says("Here again").await;
 }

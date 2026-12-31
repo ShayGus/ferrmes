@@ -16,27 +16,30 @@ const PROBE: Duration = Duration::from_secs(15);
 
 #[derive(Debug)]
 pub(super) enum Failure {
-    Retry(Error),
+    /// A request for messages failed (`_polling_error_callback`).
+    Poll(Error),
+    /// A check of the connection failed (`_schedule_polling_recovery`).
+    Probe(Error),
     Stall(String),
-}
-
-impl From<Error> for Failure {
-    fn from(error: Error) -> Self {
-        Self::Retry(error)
-    }
 }
 
 impl Failure {
     pub fn reason(&self) -> &str {
         match self {
-            Self::Retry(e) => &e.text,
+            Self::Poll(e) | Self::Probe(e) => &e.text,
             Self::Stall(reason) => reason,
         }
     }
 
+    /// Whether the state of the gateway says it. As in Hermes, it stays "connected" when only a request for messages
+    /// failed.
+    pub fn is_published(&self) -> bool {
+        !matches!(self, Self::Poll(_))
+    }
+
     pub fn recovery(self) -> Result<Error, ConnectError> {
         match self {
-            Self::Retry(error) => Ok(error),
+            Self::Poll(error) | Self::Probe(error) => Ok(error),
             Self::Stall(reason) => Err(fatal(
                 "telegram_network_error",
                 &format!(
@@ -79,11 +82,10 @@ impl Heartbeat {
             Some(0) => self.pending = false,
             Some(_) if self.pending => {
                 tracing::warn!(target:super::LOG,"[Telegram] getUpdates consumer appears wedged (queue not draining); triggering polling restart");
-                return Err(Error::new(
+                return Err(Failure::Probe(Error::new(
                     Kind::Uncertain,
                     "getUpdates consumer wedged: pending updates not draining",
-                )
-                .into());
+                )));
             }
             Some(_) => {
                 self.pending = true;
@@ -152,7 +154,7 @@ impl Progress {
                     heart.confirm = false;
                     continue;
                 }
-                Ok(Err(error)) => return error.into(),
+                Ok(Err(error)) => return Failure::Probe(error),
                 Err(_) => return timed_out(),
             }
             let queued = match timeout(PROBE, api.call("getWebhookInfo", &Form::new())).await {
@@ -178,7 +180,7 @@ impl Progress {
 }
 
 fn timed_out() -> Failure {
-    Error::new(Kind::Uncertain, "Timed out").into()
+    Failure::Probe(Error::new(Kind::Uncertain, "Timed out"))
 }
 
 /// Keep the original poll alive while checking the general path. An
@@ -187,19 +189,19 @@ pub(super) async fn updates(api: &Api, offset: i64, verify: bool) -> Result<Vec<
     let mut poll = Box::pin(api.poll(offset, 10));
     if verify {
         if let Ok(result) = timeout(INITIAL, &mut poll).await {
-            return result.map_err(Into::into);
+            return result.map_err(Failure::Poll);
         }
         tokio::select! {
-            answer=&mut poll=>return answer.map_err(Into::into),
+            answer=&mut poll=>return answer.map_err(Failure::Poll),
             check=timeout(Duration::from_secs(10),api.identify())=>match check{
                 Err(_)=>return Err(timed_out()),
-                Ok(Err(error)) if network(&error)=>return Err(error.into()),
+                Ok(Err(error)) if network(&error)=>return Err(Failure::Probe(error)),
                 Ok(Err(_))=>(),
                 Ok(Ok(_))=>return Err(Failure::Stall("getUpdates made no progress before verifier deadline".to_owned())),
             }
         }
     }
-    poll.await.map_err(Into::into)
+    poll.await.map_err(Failure::Poll)
 }
 
 #[cfg(test)]
@@ -255,7 +257,11 @@ mod tests {
         Log::start();
         let mut beat = Heartbeat::default();
         beat.check(1, Some(3), 0, 0, Duration::ZERO).unwrap();
-        assert!(beat.check(1, Some(4), 0, 0, Duration::ZERO).is_err());
+        let failure = beat.check(1, Some(4), 0, 0, Duration::ZERO).unwrap_err();
+        assert!(
+            failure.is_published(),
+            "`_mark_degraded` in `telegram_reconnect.py`"
+        );
         let lines = Log::lines();
         assert!(lines[0].ends_with("3 update(s) queued but not consumed (stuck probe 1/2)"));
         assert!(lines[1].ends_with("4 update(s) queued but not consumed (stuck probe 2/2)"));
