@@ -157,6 +157,35 @@ impl DatabaseSettings {
         Self::parse(yaml, expand).unwrap_or_else(Self::unreadable)
     }
 
+    /// Keeps WAL as an explicit choice when `config.yaml` was unreadable and recovered from a good
+    /// copy that does not set `database.journal_mode` (`_journal_mode_explicitly_configured`).
+    #[must_use]
+    pub fn keep_wal_if_unset(self) -> Self {
+        if self.journal == ConfiguredJournal::Unset {
+            Self {
+                journal: ConfiguredJournal::WriteAheadLog,
+                ..self
+            }
+        } else {
+            self
+        }
+    }
+
+    /// Reads the settings from an already parsed `config.yaml` value (such as a last-known-good copy).
+    #[must_use]
+    pub fn from_yaml(file: &Yaml, expand: impl Fn(String) -> String) -> Self {
+        match file {
+            Yaml::Map(_) => Self {
+                provider: provider_in(file, &expand),
+                literal_provider: provider_in(file, &|text| text),
+                search_slow_ms: search_slow_ms_in(file, &expand),
+                ..Self::from_section(file, &expand)
+            },
+            Yaml::Null => Self::default(),
+            _ => Self::unreadable(),
+        }
+    }
+
     /// Reads the settings again from this `config.yaml` for each new connection, as Hermes does. While nobody can read
     /// the file, the last settings stay. `variables` gives what looks up a `${NAME}` in the file. It runs at most one time
     /// for each look at the file, and only if the file has such a name. `None` means that nobody can read the variables now, and
@@ -209,6 +238,11 @@ impl DatabaseSettings {
 
     /// The settings for a connection that opens now.
     pub(crate) fn now(&self) -> Cow<'_, Self> {
+        let managed = ferrmes_settings::read_managed_config();
+        self.now_with_managed(managed.as_ref())
+    }
+
+    pub(crate) fn now_with_managed(&self, managed: Option<&Yaml>) -> Cow<'_, Self> {
         let Some(Source(file)) = &self.source else {
             return Cow::Borrowed(self);
         };
@@ -221,10 +255,20 @@ impl DatabaseSettings {
             let variables = variables.get_or_init(|| (file.variables)());
             variables.as_ref().and_then(|variable| variable(name))
         };
-        let read =
-            text.and_then(|text| Self::parse(&text, |text| expand_variables(&text, variable)));
-        // Hermes keeps no older one: when nobody can read the file of another home, it has `sqlite`.
-        let literal_provider = read.as_ref().and_then(|read| read.literal_provider.clone());
+        let parsed = text.and_then(|text| match safe_load(&text) {
+            Ok(user @ (Yaml::Map(_) | Yaml::Null)) => Some(user),
+            Ok(_) | Err(_) => None,
+        });
+        // Hermes `_provider_for_home` reads another profile's file as it is, without the
+        // administrator overlay, and keeps no older value when the file cannot be read.
+        let literal_provider = parsed
+            .as_ref()
+            .and_then(|user| provider_in(user, &|text| text));
+        let read = parsed.map(|user| {
+            let merged =
+                ferrmes_settings::merged_section(Some(&user), managed).unwrap_or(Yaml::Null);
+            Self::from_yaml(&merged, |text| expand_variables(&text, variable))
+        });
         let read = read.filter(|_| !matches!(variables.get(), Some(None)));
         let mut last_good = file
             .last_good
@@ -247,13 +291,7 @@ impl DatabaseSettings {
     /// `None` if this is no `config.yaml`.
     fn parse(yaml: &str, expand: impl Fn(String) -> String) -> Option<Self> {
         match safe_load(yaml) {
-            Ok(file @ Yaml::Map(_)) => Some(Self {
-                provider: provider_in(&file, &expand),
-                literal_provider: provider_in(&file, &|text| text),
-                search_slow_ms: search_slow_ms_in(&file, &expand),
-                ..Self::from_section(&file, &expand)
-            }),
-            Ok(Yaml::Null) => Some(Self::default()),
+            Ok(file @ (Yaml::Map(_) | Yaml::Null)) => Some(Self::from_yaml(&file, expand)),
             Ok(_) | Err(_) => None,
         }
     }
@@ -296,43 +334,7 @@ impl DatabaseSettings {
     }
 }
 
-/// Replaces `${NAME}` and `${env:NAME}` with the value as it is, also an empty one. A name that has no value stays, and so
-/// does a name from another source, such as `${vault:NAME}`.
-///
-/// The rules are those of `_env_expand_match` in `hermes_cli/config.py` of Hermes.
-#[must_use]
-pub fn expand_variables(text: &str, variable: impl Fn(&str) -> Option<String>) -> String {
-    let mut expanded = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some((before, after)) = rest.split_once("${") {
-        let Some((name, after)) = after.split_once('}') else {
-            break;
-        };
-        expanded.push_str(before);
-        match name_of_variable(name).and_then(&variable) {
-            Some(value) => expanded.push_str(&value),
-            None => expanded.extend(["${", name, "}"]),
-        }
-        rest = after;
-    }
-    expanded + rest
-}
-
-fn name_of_variable(name: &str) -> Option<&str> {
-    let name = name.trim_matches(is_whitespace);
-    let name = match name.split_once(':') {
-        Some(("env", name)) => name.trim_matches(is_whitespace),
-        Some((source, _)) if is_source(source) => return None,
-        _ => name,
-    };
-    (!name.is_empty()).then_some(name)
-}
-
-/// The form of a name for a store of secrets.
-fn is_source(name: &str) -> bool {
-    let is_part = |sign: char| matches!(sign, 'a'..='z' | '0'..='9' | '_' | '-');
-    name.starts_with(|sign: char| sign.is_ascii_lowercase()) && name.chars().all(is_part)
-}
+pub use ferrmes_settings::{expand_texts, expand_variables};
 
 fn provider_in(file: &Yaml, expand: &impl Fn(String) -> String) -> Option<String> {
     let provider = expand_texts(file.get("persistence")?.get("provider")?, expand);
@@ -374,28 +376,6 @@ pub(crate) fn to_integer(value: &Yaml) -> Option<String> {
         Yaml::Integer(digits) => Some(digits.clone()),
         Yaml::Text(text) => parse_integer(text),
         _ => None,
-    }
-}
-
-/// Gives each text of a value to `expand`, but not the names in a map.
-///
-/// Hermes: `_expand_env_vars` in `hermes_cli/config.py`.
-#[must_use]
-pub fn expand_texts(value: &Yaml, expand: &impl Fn(String) -> String) -> Yaml {
-    match value {
-        Yaml::Text(text) => Yaml::Text(expand(text.clone())),
-        Yaml::List(values) => Yaml::List(
-            values
-                .iter()
-                .map(|value| expand_texts(value, expand))
-                .collect(),
-        ),
-        Yaml::Map(pairs) => {
-            let pairs = pairs.iter();
-            let pairs = pairs.map(|(key, value)| (key.clone(), expand_texts(value, expand)));
-            Yaml::Map(pairs.collect())
-        }
-        other => other.clone(),
     }
 }
 
@@ -531,5 +511,48 @@ mod tests {
             });
             assert_eq!(error.map(|error| error.to_string()), expected, "{value}");
         }
+    }
+
+    /// Intent: `ferrmes-9xd` — `keep_wal_if_unset` turns an unset journal into an explicit
+    /// `WriteAheadLog` choice (matching `_journal_mode_explicitly_configured` on unreadable files)
+    /// while preserving an explicit `delete` choice.
+    #[test]
+    fn keep_wal_if_unset_marks_unset_journal_as_wal_and_preserves_delete() {
+        let unset = DatabaseSettings::from_config("agent: {restart_drain_timeout: 5}", |s| s);
+        assert_eq!(unset.journal, ConfiguredJournal::Unset);
+        assert_eq!(
+            unset.keep_wal_if_unset().journal,
+            ConfiguredJournal::WriteAheadLog
+        );
+
+        let delete = DatabaseSettings::from_config("database: {journal_mode: delete}", |s| s);
+        assert_eq!(delete.journal, ConfiguredJournal::Delete);
+        assert_eq!(
+            delete.keep_wal_if_unset().journal,
+            ConfiguredJournal::Delete
+        );
+    }
+
+    /// Intent: `ferrmes-9xd` — `DatabaseSettings::now_with_managed` applies administrator
+    /// database overrides (`resolve_journal_mode`) while taking `literal_provider` for another
+    /// profile from the user's file alone (`_provider_for_home`).
+    #[test]
+    fn following_applies_managed_database_settings_and_keeps_user_literal_provider() {
+        let home = tempfile::tempdir().unwrap();
+        let config = home.path().join("config.yaml");
+        fs::write(
+            &config,
+            "database: {journal_mode: wal}\npersistence: {provider: user_db}\n",
+        )
+        .unwrap();
+        let managed =
+            safe_load("database: {journal_mode: delete}\npersistence: {provider: admin_db}\n")
+                .unwrap();
+
+        let settings = DatabaseSettings::default().following(config, || Some(|_: &str| None));
+        let now = settings.now_with_managed(Some(&managed));
+        assert_eq!(now.journal, ConfiguredJournal::Delete);
+        assert_eq!(now.provider.as_deref(), Some("admin_db"));
+        assert_eq!(now.literal_provider.as_deref(), Some("user_db"));
     }
 }

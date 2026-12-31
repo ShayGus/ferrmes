@@ -106,6 +106,9 @@ EVENTS = {
     ("gateway.session_settlement_recovery", "Admission"),
     ("gateway.session_settlement_recovery", "Settlement of admission"),
     ("gateway.status", "Failed to persist gateway runtime status; later updates will retry"),
+    ("hermes_cli.config", "Config ref '${env"),
+    ("hermes_cli.config", "Config ref '${vault"),
+    ("hermes_cli.config", "config.yaml"),
     ("hermes_cli.gateway", "gateway run refused"),
     ("hermes_state", "The disk holding"),
     ("run_agent", "Interrupt requested"),
@@ -1208,9 +1211,14 @@ def events_of(text):
     found = [line.fullmatch(one) for one in text.splitlines()]
     found = [(level, " [chat]" if chat else "", name, re.split(r"\b[0-9a-f]{32}\b|[=:#(0-9/~]", words)[0].strip())
              for level, chat, name, words in (match.groups() for match in found if match)]
-    first = "python-dotenv could not parse statement starting at line"
+    bare = (
+        "python-dotenv could not parse statement starting at line",
+        "Config ref '${env:",
+        "Config ref '${vault:",
+        "config.yaml: unsupported model.",
+    )
     return sorted({f"{level}{chat} {name}: {words}" for level, chat, name, words in found if (name, words) in EVENTS}
-                  | {first for one in text.splitlines() if one.startswith(first)})
+                  | {prefix for one in text.splitlines() for prefix in bare if one.startswith(prefix)})
 
 
 async def ask_for_the_log(run, case, outage):
@@ -1246,7 +1254,9 @@ def in_logs(cases):
     def answer(case):
         outage = Outage(case)
         with tempfile.TemporaryDirectory(dir=WORK) as folder:
-            run = Run(Path(folder), {**case, "config": CONFIG + case.get("config", ""), "port": outage.server.server_port})
+            more = case.get("config", "")
+            config = more if more.startswith("model:") else CONFIG + more
+            run = Run(Path(folder), {**case, "config": config, "port": outage.server.server_port})
             try:
                 run.wait_until_ready()
                 asyncio.run(asyncio.wait_for(ask_for_the_log(run, case, outage), PATIENCE))

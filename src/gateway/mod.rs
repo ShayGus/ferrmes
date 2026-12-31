@@ -164,8 +164,6 @@ enum Problem {
     Home(#[from] HomeError),
     #[error("cannot finish checking the ferrmes home")]
     HomeTask(#[source] tokio::task::JoinError),
-    #[error("cannot finish reading administrator watchdog settings")]
-    WatchdogConfigTask(#[source] tokio::task::JoinError),
     #[error("cannot finish looking for another gateway")]
     HostTask(#[source] tokio::task::JoinError),
     #[error(transparent)]
@@ -352,12 +350,33 @@ pub(crate) async fn run(
         .map_err(|problem| GatewayError { problem, home })
 }
 
-/// The settings, and the mistake if the file has one. Then there are no settings.
-async fn read_config(home: &ProfileHome) -> (Config, Option<ConfigError>) {
-    match Config::read(home.path()).await {
+/// The settings, and the mistake if the file has one. When the file has a mistake, the gateway
+/// takes stop/silence times, idle exit, startup watchdog, log settings, and database from the newest
+/// good copy (or an empty user layer when none exists) with the administrator overlay on top, while
+/// keeping loop watchdog and `gateway.standalone` at defaults (as Hermes v1.0.8 does).
+async fn read_config(
+    home: &Path,
+    fallback: Option<&ferrmes_yaml::Yaml>,
+) -> (Config, Option<ConfigError>) {
+    match Config::read_before_log(home).await {
         Ok(config) => (config, None),
-        Err(mistake) => (Config::without_files(), Some(mistake)),
+        Err(mistake) => {
+            let base = fallback.cloned().unwrap_or(ferrmes_yaml::Yaml::Null);
+            let config = Config::from_fallback(home, base)
+                .await
+                .unwrap_or_else(|_| Config::without_files());
+            (config, Some(mistake))
+        }
     }
+}
+
+/// Startup config read before logging begins: uses `read_root` (`load_user_config_effective`)
+/// so a non-mapping YAML such as a list reads as empty and takes no backup copy, while keeping
+/// plugin reader state warm via `read_before_the_log`.
+async fn read_startup_config(home: &Path) -> (Config, Option<ConfigError>) {
+    let fallback = plugins::live_settings().read_root(home);
+    plugins::live_settings().read_before_the_log(home);
+    read_config(home, fallback.as_deref()).await
 }
 
 async fn serve(
@@ -370,11 +389,10 @@ async fn serve(
     let home = tokio::task::spawn_blocking(move || ProfileHome::open(sources))
         .await
         .map_err(Problem::HomeTask)??;
-    let (config, mistake) = read_config(&home).await;
+    let (config, mistake) = read_startup_config(home.path()).await;
     let is_managed = privacy::is_managed(home.path(), |name| env::var(name).ok());
-    plugins::live_settings().read_before_the_log(home.path());
     let mut log = Log::start(home.path(), is_managed, config.log(), level_of_stderr);
-    let env = Arc::new(Environment::read(home.path()).await?);
+    let env = Arc::new(config::read_env(home.path()).await?);
     let level = log.level_for_python();
     let (search, from_python, mut interrupts) =
         prepare_plugins_and_interrupts(names, &home, &env, level, is_managed).await?;
@@ -421,11 +439,10 @@ async fn serve(
             return Ok(decline(&declined));
         }
     };
-    let managed = tokio::task::spawn_blocking(disk::read_managed_config)
-        .await
-        .map_err(Problem::WatchdogConfigTask)?;
-    config.configure_watchdog(home.path(), &env, managed.as_ref());
+    config.configure_watchdog(home.path(), &env);
     open_gateway_log(&home, &ownership, &mut log)?;
+    plugins::live_settings().reset_expanded_cache(home.path());
+    ferrmes_settings::reset_managed_warning();
     if let Some(mistake) = mistake {
         warn_of_mistake(&home, &mistake);
     }
@@ -462,7 +479,7 @@ async fn serve(
         drain: CancellationToken::new(),
         halt: Arc::default(),
         hang_up: CancellationToken::new(),
-        loop_limits: config.loop_limits(managed.as_ref()),
+        loop_limits: config.loop_limits(),
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
     gateway
@@ -1099,9 +1116,7 @@ impl Gateway {
 
     /// The settings for a chat, as they are now.
     async fn read_settings(&self) -> Result<Config, ConfigError> {
-        let config = Config::read(self.home.path()).await?;
-        plugins::settings_are_good(self.home.path().to_owned());
-        Ok(config)
+        Config::read(self.home.path()).await
     }
 
     fn running_turns(&self) -> usize {

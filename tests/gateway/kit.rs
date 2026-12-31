@@ -95,6 +95,7 @@ const DONE: &str = "data: [DONE]\n\n";
 struct Script {
     replies: Arc<Mutex<VecDeque<Reply>>>,
     requests: Arc<Mutex<Vec<Value>>>,
+    authorizations: Arc<Mutex<Vec<Option<String>>>>,
     go_on: Arc<Notify>,
     /// The replies to requests that want no stream, if they have their own. After the last one, the server has an error.
     whole: Option<Arc<Mutex<VecDeque<Reply>>>>,
@@ -139,6 +140,7 @@ impl Model {
         let script = Script {
             replies: Arc::new(Mutex::new(replies.into_iter().collect())),
             requests: Arc::default(),
+            authorizations: Arc::default(),
             go_on: Arc::default(),
             whole: whole.map(|whole| Arc::new(Mutex::new(whole))),
         };
@@ -158,6 +160,10 @@ impl Model {
 
     pub fn requests(&self) -> Vec<Value> {
         self.script.requests.lock().unwrap().clone()
+    }
+
+    pub fn authorizations(&self) -> Vec<Option<String>> {
+        self.script.authorizations.lock().unwrap().clone()
     }
 
     pub fn base_url(&self) -> &str {
@@ -182,7 +188,16 @@ pub fn chat_in(request: &Value) -> Vec<Value> {
     messages.cloned().collect()
 }
 
-async fn answer(State(script): State<Script>, request: Bytes) -> Response {
+async fn answer(
+    State(script): State<Script>,
+    headers: axum::http::HeaderMap,
+    request: Bytes,
+) -> Response {
+    let auth = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    script.authorizations.lock().unwrap().push(auth);
     let request: Value = serde_json::from_slice(&request).unwrap();
     let wants_stream = request["stream"] == true;
     let number = {

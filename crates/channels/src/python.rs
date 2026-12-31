@@ -3,7 +3,10 @@
 pub(crate) mod mime;
 pub(crate) mod pattern;
 
-use std::{fmt::Write as _, io, net::SocketAddr, str::Utf8Error};
+use std::{fmt::Write as _, net::SocketAddr};
+
+pub use ferrmes_settings::overlay_json as overlay;
+pub(crate) use ferrmes_settings::{os_error, os_error_text, utf8_error};
 
 use serde_json::Value;
 use unicode_general_category::{GeneralCategory, get_general_category};
@@ -155,37 +158,6 @@ pub(crate) fn address_repr(address: SocketAddr) -> String {
     }
 }
 
-/// `os.strerror(number)`.
-pub(crate) fn os_error_text(number: i32) -> String {
-    let text = io::Error::from_raw_os_error(number).to_string();
-    let end = format!(" (os error {number})");
-    text.strip_suffix(&end).unwrap_or(&text).to_owned()
-}
-
-/// `str(OSError(number, os.strerror(number)))`.
-pub(crate) fn os_error(number: i32) -> String {
-    format!("[Errno {number}] {}", os_error_text(number))
-}
-
-/// The text of a `UnicodeDecodeError`.
-pub(crate) fn utf8_error(bytes: &[u8], error: Utf8Error) -> String {
-    let start = error.valid_up_to();
-    let end = error
-        .error_len()
-        .map_or(bytes.len(), |length| start + length);
-    let place = match &bytes[start..end] {
-        [byte] => format!("byte 0x{byte:02x} in position {start}"),
-        _ => format!("bytes in position {start}-{}", end - 1),
-    };
-    let reason = match (error.error_len(), bytes[start]) {
-        (None, _) => "unexpected end of data",
-        // No character starts with one of these bytes.
-        (Some(_), 0x80..0xc2 | 0xf5..) => "invalid start byte",
-        (Some(_), _) => "invalid continuation byte",
-    };
-    format!("'utf-8' codec can't decode {place}: {reason}")
-}
-
 pub(crate) fn integer(text: &str) -> Option<i64> {
     parse_int(text).ok()?.parse().ok()
 }
@@ -309,17 +281,6 @@ fn is_printable(ch: char) -> bool {
         )
 }
 
-/// Puts `source` over `target`. Two mappings become one, and any other value replaces the old one.
-pub fn overlay(target: &mut Value, source: &Value) {
-    if let (Some(dst), Some(src)) = (target.as_object_mut(), source.as_object()) {
-        for (name, value) in src {
-            overlay(dst.entry(name.clone()).or_insert(Value::Null), value);
-        }
-    } else {
-        *target = source.clone();
-    }
-}
-
 pub(crate) fn float(input: &str) -> Option<f64> {
     // Python accepts decimal digits from other scripts and one underscore
     // between two digits. Keep leading zeroes in fractional parts.
@@ -345,14 +306,7 @@ pub(crate) fn float(input: &str) -> Option<f64> {
 }
 
 pub(crate) fn managed_dir() -> Option<std::path::PathBuf> {
-    let dir = std::env::var("HERMES_MANAGED_DIR").unwrap_or_default();
-    if !dir.trim().is_empty() {
-        Some(dir.trim().into())
-    } else if cfg!(unix) && std::env::var_os("PYTEST_CURRENT_TEST").is_none() {
-        Some("/etc/hermes".into())
-    } else {
-        None
-    }
+    ferrmes_settings::managed_dir()
 }
 
 #[cfg(test)]

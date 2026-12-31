@@ -1535,3 +1535,248 @@ async fn runtime_describe_returns_forged_rust_skin_and_honors_user_skin() {
     assert_eq!(custom_skin["colors"]["banner_title"], "#112233");
     assert_eq!(custom_skin["branding"]["agent_name"], "CustomAgent");
 }
+
+/// Intent: `ferrmes-l3j.42` and `ferrmes-9xd` — starting the gateway with a broken `config.yaml`,
+/// a valid `backups/config/config.yaml.good.*`, and a broken administrator `config.yaml` logs the
+/// administrator file warning into `agent.log` and applies the good copy's `unmanaged_idle_exit_seconds`.
+#[tokio::test]
+async fn broken_config_and_broken_managed_file_log_warning_and_recover_good_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let managed = dir.path().join("managed");
+    let backups = home.join("backups/config");
+    std::fs::create_dir_all(&backups).unwrap();
+    std::fs::create_dir_all(&managed).unwrap();
+    std::fs::write(home.join("config.yaml"), "agent: [\n").unwrap();
+    std::fs::write(
+        backups.join("config.yaml.good.20260101-000002"),
+        "gateway:\n  unmanaged_idle_exit_seconds: 120\n",
+    )
+    .unwrap();
+    std::fs::write(managed.join("config.yaml"), "model: [\n").unwrap();
+
+    let stderr_path = dir.path().join("stderr.log");
+    let mut command = kit::command_with_umask(&home, "022", true);
+    command
+        .arg("--idle-exit")
+        .env("HERMES_MANAGED_DIR", &managed)
+        .stderr(std::fs::File::create(&stderr_path).unwrap());
+    let process = command.spawn().unwrap();
+    let mut gateway = Gateway::of(dir, home.clone(), process);
+    assert!(gateway.opens_its_socket().await);
+    gateway.wait_for_the_start().await;
+    gateway.send_signal(rustix::process::Signal::TERM);
+    let _ = gateway.wait().await;
+
+    let agent_log = std::fs::read_to_string(home.join("logs/agent.log")).unwrap();
+    let stderr_log = std::fs::read_to_string(&stderr_path).unwrap();
+    assert!(
+        agent_log.contains("IGNORING this managed file"),
+        "expected broken managed config warning in agent.log, got:\n{agent_log}"
+    );
+    assert!(
+        agent_log.contains("120s"),
+        "expected good copy idle-exit (120s) in agent.log, got:\n{agent_log}"
+    );
+    assert!(
+        stderr_log
+            .lines()
+            .any(|line| line.starts_with("managed scope: failed to parse ")
+                && line.contains("IGNORING this managed file")),
+        "expected bare pre-log broken managed warning on stderr, got:\n{stderr_log}"
+    );
+    assert!(
+        stderr_log
+            .lines()
+            .any(|line| line.contains("WARNING hermes_cli.managed_scope:")
+                && line.contains("IGNORING this managed file")),
+        "expected formatted broken managed warning on stderr, got:\n{stderr_log}"
+    );
+}
+
+/// Intent: `ferrmes-l3j.42` and `ferrmes-9xd` — when `config.yaml` is broken and no good backup
+/// copy exists, the administrator's `config.yaml` still applies.
+#[tokio::test]
+async fn broken_config_without_good_copy_still_applies_admin_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let managed = dir.path().join("managed");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&managed).unwrap();
+    std::fs::write(home.join("config.yaml"), "agent: [\n").unwrap();
+    std::fs::write(
+        managed.join("config.yaml"),
+        "gateway:\n  unmanaged_idle_exit_seconds: 95\n",
+    )
+    .unwrap();
+
+    let mut command = kit::command(&home);
+    command
+        .arg("--idle-exit")
+        .env("HERMES_MANAGED_DIR", &managed);
+    let process = command.spawn().unwrap();
+    let mut gateway = Gateway::of(dir, home.clone(), process);
+    assert!(gateway.opens_its_socket().await);
+    gateway.wait_for_the_start().await;
+    gateway.send_signal(rustix::process::Signal::TERM);
+    let _ = gateway.wait().await;
+
+    let agent_log = std::fs::read_to_string(home.join("logs/agent.log")).unwrap();
+    assert!(
+        agent_log.contains("95s"),
+        "expected administrator idle-exit (95s) in agent.log, got:\n{agent_log}"
+    );
+}
+
+/// Intent: `ferrmes-9xd` — an administrator `config.yaml` (bare `model:`) and `.env` override apply
+/// to a new chat through `Config::read` while preserving the user's `base_url` and `provider`.
+#[tokio::test]
+async fn admin_overlay_applies_to_new_chat_and_model_request() {
+    let model = Model::start([Reply::Text(&["Admin reply."])]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let managed = dir.path().join("managed");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&managed).unwrap();
+    std::fs::write(
+        home.join("config.yaml"),
+        format!(
+            "model:\n  default: user-model\n  provider: custom\n  base_url: \"{}\"\n  api_key: \"${{API_TOKEN}}\"\n",
+            model.base_url()
+        ),
+    )
+    .unwrap();
+    std::fs::write(home.join(".env"), "API_TOKEN=user-synthetic-token\n").unwrap();
+    std::fs::write(
+        managed.join("config.yaml"),
+        "model: admin-model\ndatabase:\n  journal_mode: delete\n",
+    )
+    .unwrap();
+    std::fs::write(managed.join(".env"), "API_TOKEN=admin-synthetic-token\n").unwrap();
+
+    let mut command = kit::command(&home);
+    command.env("HERMES_MANAGED_DIR", &managed);
+    let process = command.spawn().unwrap();
+    let mut gateway = Gateway::of(dir, home.clone(), process);
+    assert!(gateway.opens_its_socket().await);
+    gateway.wait_for_the_start().await;
+
+    let mut client = gateway.connect().await;
+    let chat = client.new_chat().await;
+    let receipt = client.ask(&chat, "Hello?").await;
+    assert_eq!(receipt["outcome"], "completed");
+
+    let requests = model.requests();
+    let authorizations = model.authorizations();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["model"], "admin-model");
+    assert_eq!(
+        authorizations[0].as_deref(),
+        Some("Bearer admin-synthetic-token")
+    );
+
+    gateway.send_signal(rustix::process::Signal::TERM);
+    let _ = gateway.wait().await;
+
+    // SQLite header bytes 18..20 are [1, 1] for rollback journal (`delete`) and [2, 2] for WAL.
+    let header = std::fs::read(home.join("state.db")).unwrap();
+    assert_eq!(
+        &header[18..20],
+        &[1, 1],
+        "expected managed database.journal_mode=delete on state.db"
+    );
+}
+
+/// Intent: `ferrmes-l3j.38` — matches Hermes v1.0.8 warning emission across startup and two new
+/// chats: bare `stderr` lines before logging starts (including the once-per-process discarded
+/// nested model key warning), one formatted `hermes_cli.config` line on `stderr` after the log
+/// opens, and no new line for the first or the second chat (Hermes v1.0.8 measured delta between
+/// chat 1 and chat 2 is 0; plain unset `${NAME}` emits 0 lines; the lines in `agent.log` are
+/// checked by `the_log_has_the_lines_of_hermes`).
+#[tokio::test]
+async fn config_ref_warnings_log_once_across_two_new_chats() {
+    let model = Model::start([Reply::Text(&["One."]), Reply::Text(&["Two."])]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(
+        home.join("config.yaml"),
+        format!(
+            "model:\n  default:\n    model: small\n    temperature: 0.5\n  provider: custom\n  base_url: \"{}\"\n  api_key: synthetic-key\nnotes:\n  missing_env: \"${{env:MISSING_REF}}\"\n  vault_ref: \"${{vault:SECRET_REF}}\"\n  plain_missing: \"${{PLAIN_MISSING}}\"\n",
+            model.base_url()
+        ),
+    )
+    .unwrap();
+
+    let stderr_path = dir.path().join("stderr.log");
+    let mut command = kit::command_with_umask(&home, "022", true);
+    command.stderr(std::fs::File::create(&stderr_path).unwrap());
+    let process = command.spawn().unwrap();
+    let mut gateway = Gateway::of(dir, home.clone(), process);
+    assert!(gateway.opens_its_socket().await);
+    gateway.wait_for_the_start().await;
+
+    let env_pat = "Config ref '${env:MISSING_REF}': MISSING_REF is not set (check ~/.hermes/.env); keeping the literal placeholder";
+    let vault_pat = "Config ref '${vault:SECRET_REF}' uses source 'vault' which is not resolvable in config.yaml";
+    let discarded_pat = "config.yaml: unsupported model.default.temperature is discarded when normalizing the model ID; move it to model.temperature if intended";
+
+    let mut client = gateway.connect().await;
+    let _first = client.new_chat().await;
+    // Count formatted lines on stderr (written synchronously before the reply, only after
+    // reset_expanded_cache) so there is no race with the background agent.log writer thread.
+    let fmt_env = format!("WARNING hermes_cli.config: {env_pat}");
+    let fmt_vault = format!("WARNING hermes_cli.config: {vault_pat}");
+    let stderr_after_1 = std::fs::read_to_string(&stderr_path).unwrap();
+    let env_after_1 = stderr_after_1.matches(&fmt_env).count();
+    let vault_after_1 = stderr_after_1.matches(&fmt_vault).count();
+    assert_eq!(
+        env_after_1, 1,
+        "expected 1 formatted env-ref warning on stderr after chat 1:\n{stderr_after_1}"
+    );
+    assert_eq!(
+        vault_after_1, 1,
+        "expected 1 formatted vault-ref warning on stderr after chat 1:\n{stderr_after_1}"
+    );
+
+    let _second = client.new_chat().await;
+    gateway.send_signal(rustix::process::Signal::TERM);
+    let _ = gateway.wait().await;
+
+    let agent_log = std::fs::read_to_string(home.join("logs/agent.log")).unwrap();
+    let stderr_log = std::fs::read_to_string(&stderr_path).unwrap();
+    // Hermes v1.0.8 adds 0 new Config ref warnings on the second chat (cached load_user_config_effective).
+    assert_eq!(
+        stderr_log.matches(&fmt_env).count(),
+        env_after_1,
+        "second chat must add 0 env-ref warnings on stderr:\n{stderr_log}"
+    );
+    assert_eq!(
+        stderr_log.matches(&fmt_vault).count(),
+        vault_after_1,
+        "second chat must add 0 vault-ref warnings on stderr:\n{stderr_log}"
+    );
+    assert!(
+        stderr_log.lines().any(|line| line == env_pat),
+        "expected bare pre-log env-ref warning on stderr:\n{stderr_log}"
+    );
+    assert!(
+        stderr_log.lines().any(|line| line.starts_with(vault_pat)),
+        "expected bare pre-log vault-ref warning on stderr:\n{stderr_log}"
+    );
+    assert_eq!(
+        stderr_log
+            .lines()
+            .filter(|&line| line == discarded_pat)
+            .count(),
+        1,
+        "expected 1 bare pre-log discarded model key warning on stderr:\n{stderr_log}"
+    );
+    assert!(
+        !agent_log.contains(discarded_pat),
+        "discarded model key warning must not repeat in agent.log:\n{agent_log}"
+    );
+    assert!(
+        !agent_log.contains("PLAIN_MISSING") && !stderr_log.contains("PLAIN_MISSING"),
+        "plain unset ${{NAME}} must not warn"
+    );
+}

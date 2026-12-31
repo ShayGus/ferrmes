@@ -988,12 +988,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dotenvy"
-version = "0.15.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
-
-[[package]]
 name = "downcast-rs"
 version = "2.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1143,7 +1137,6 @@ dependencies = [
  "base16ct",
  "chrono",
  "clap",
- "dotenvy",
  "fancy-regex",
  "fastrand",
  "ferrmes-approval",
@@ -1155,6 +1148,7 @@ dependencies = [
  "ferrmes-prompt",
  "ferrmes-python-sys",
  "ferrmes-redact",
+ "ferrmes-settings",
  "ferrmes-storage",
  "ferrmes-terminal-tool",
  "ferrmes-tools",
@@ -1230,9 +1224,9 @@ dependencies = [
  "base16ct",
  "base64 0.23.1",
  "chrono",
- "dotenvy",
  "encoding_rs",
  "fancy-regex",
+ "ferrmes-settings",
  "ferrmes-storage",
  "ferrmes-types",
  "ferrmes-yaml",
@@ -1440,6 +1434,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferrmes-settings"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "ferrmes-types",
+ "ferrmes-yaml",
+ "pretty_assertions",
+ "regex",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "ferrmes-storage"
 version = "0.1.0"
 dependencies = [
@@ -1450,6 +1460,7 @@ dependencies = [
  "chrono",
  "fastrand",
  "ferrmes-open-file-lock",
+ "ferrmes-settings",
  "ferrmes-types",
  "ferrmes-yaml",
  "indexmap",

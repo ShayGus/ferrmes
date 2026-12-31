@@ -380,10 +380,9 @@ mod tests {
             if expected.is_empty() {
                 assert!(!path.try_exists().unwrap());
             } else {
-                let persisted = dotenvy::from_path_iter(path)
-                    .unwrap()
-                    .collect::<Result<std::collections::BTreeMap<_, _>, _>>()
-                    .unwrap();
+                let persisted =
+                    ferrmes_settings::env_values(home.path(), &std::collections::BTreeMap::new())
+                        .unwrap();
                 assert_eq!(persisted, expected);
             }
         }

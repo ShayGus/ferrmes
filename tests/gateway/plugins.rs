@@ -440,9 +440,8 @@ async fn wait_until_settled(home: &Path, case: &Value) {
     }
 }
 
-/// The new `config.yaml` leaves a copy. ferrmes does not wait for it, because a plugin can hold Python. The test waits until
-/// the copy is complete, because it changes `config.yaml` again after that. Python makes an empty file, reads
-/// `config.yaml` into it, and takes the rights of others away last.
+/// The new `config.yaml` leaves a copy during `Config::read` (matching Hermes's `_load_config_impl`).
+/// The test checks that the copy is complete and private before changing `config.yaml` again.
 async fn open_a_chat(gateway: &Gateway) {
     let copies = || -> Vec<_> {
         let files = fs::read_dir(gateway.home().join("backups/config"));

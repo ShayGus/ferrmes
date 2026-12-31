@@ -2,8 +2,10 @@ use std::{
     fs,
     io::{self, Write as _},
     os::unix::fs::{MetadataExt as _, PermissionsExt as _},
-    path::{Path, PathBuf},
+    path::Path,
 };
+
+pub(crate) use ferrmes_settings::publication_target;
 
 pub(crate) fn container() -> bool {
     if Path::new("/.dockerenv").exists() || Path::new("/run/.containerenv").exists() {
@@ -59,22 +61,6 @@ pub fn publish_private(path: &Path, data: &[u8]) -> io::Result<()> {
 
 pub(crate) fn publish(path: &Path, data: &[u8], private: bool) -> io::Result<()> {
     publish_if(path, data, private, || Ok(true)).map(|_| ())
-}
-
-/// Follow a linked file before choosing the lock and staging directory.
-/// The final file may still need to be created on the first publication.
-pub(crate) fn publication_target(path: &Path) -> io::Result<PathBuf> {
-    let mut target = path.to_owned();
-    for _ in 0..40 {
-        if !target.is_symlink() {
-            return Ok(target);
-        }
-        target = target.with_file_name(fs::read_link(&target)?);
-    }
-    if target.is_symlink() {
-        return Err(io::Error::other("too many symbolic links"));
-    }
-    Ok(target)
 }
 
 pub(crate) fn publish_if(
