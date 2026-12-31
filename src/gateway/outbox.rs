@@ -42,6 +42,7 @@ struct Shared {
     arrived: Notify,
     /// How many answers the client did not get yet.
     answers: watch::Sender<usize>,
+    hides_parts: bool,
 }
 
 #[derive(Default)]
@@ -76,6 +77,20 @@ impl Waiting {
 }
 
 impl Outbox {
+    /// For a client that shows its person only whole answers. A part that only such clients have is not a part that a
+    /// person saw.
+    pub(super) fn of_whole_answers() -> Self {
+        Self(Arc::new(Shared {
+            hides_parts: true,
+            ..Shared::default()
+        }))
+    }
+
+    /// Whether a person sees what comes here before it is complete.
+    pub(super) fn shows_parts(&self) -> bool {
+        !self.0.hides_parts && !self.is_closed()
+    }
+
     fn waiting(&self) -> MutexGuard<'_, Waiting> {
         self.0
             .waiting

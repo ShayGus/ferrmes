@@ -1119,8 +1119,11 @@ impl OneTurn<'_> {
         bubble: Option<Bubble>,
         traces: &Traces,
     ) -> Result<EndOfTurn, TurnError> {
-        let (gateway, session) = (&self.all.gateway, &chat.session);
-        let outbox = Outbox::default();
+        let gateway = &self.all.gateway;
+        let outbox = match growing {
+            Some(growing) if growing.takes_parts => Outbox::default(),
+            _ => Outbox::of_whole_answers(),
+        };
         session.watch(&outbox).await.map_err(TurnError::Refused)?;
         let submission = SubmissionId::from(random_hex());
         let message = self

@@ -1968,10 +1968,10 @@ impl Session {
                 offset,
             };
             let message = Some(running.admission);
-            let has_client = self.publish(&mut state, message, "message.delta", &delta);
+            let is_shown = self.publish(&mut state, message, "message.delta", &delta);
             // `hermes -z` and `hermes chat -q` show only the whole answer at the end.
             let options = &state.admissions[running.admission].message.options;
-            if has_client && options.is_finite != Some(true) {
+            if is_shown && options.is_finite != Some(true) {
                 running.turn.was_seen(&text);
             }
         }
@@ -2878,7 +2878,7 @@ impl Session {
     }
 
     /// Sends one event to all watchers. `place` is the message that the event is about. Returns whether
-    /// there is a client that can get it.
+    /// there is a client that shows the parts of an answer.
     fn publish(
         &self,
         state: &mut State,
@@ -2909,10 +2909,8 @@ impl Session {
         state
             .watchers
             .retain(|watcher| watcher.outbox.event(chat, frame.clone(), gap));
-        state
-            .watchers
-            .iter()
-            .any(|watcher| !watcher.outbox.is_closed())
+        let mut watchers = state.watchers.iter();
+        watchers.any(|watcher| watcher.outbox.shows_parts())
     }
 
     fn event(
