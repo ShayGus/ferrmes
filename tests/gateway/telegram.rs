@@ -7,6 +7,7 @@ mod choices;
 mod connection;
 mod groups;
 mod replies;
+mod safety;
 mod topics;
 
 use std::{
@@ -316,11 +317,23 @@ async fn start_with_options(
     more: &str,
     options: &[&str],
 ) -> Gateway {
+    start_with_parts(model, api, variables, "", more, options, &[]).await
+}
+
+async fn start_with_parts(
+    model: &Model,
+    api: &BotApi,
+    variables: &str,
+    model_more: &str,
+    more: &str,
+    options: &[&str],
+    envs: &[(&str, &str)],
+) -> Gateway {
     let folder = tempfile::tempdir().unwrap();
     let home = folder.path().join("home");
     std::fs::create_dir_all(&home).unwrap();
     let config = format!(
-        "model:\n  provider: custom\n  base_url: {}\n  default: small\n  api_key: secret-1\nplatforms:\n  telegram:\n    \
+        "model:\n  provider: custom\n  base_url: {}\n  default: small\n  api_key: secret-1\n{model_more}platforms:\n  telegram:\n    \
          extra:\n      base_url: {}\n{more}",
         model.base_url(),
         api.base_url
@@ -328,7 +341,11 @@ async fn start_with_options(
     std::fs::write(home.join("config.yaml"), config).unwrap();
     std::fs::write(home.join(".env"), variables).unwrap();
     *api.log.lock().unwrap() = home.join("logs/gateway.log");
-    let process = command(&home).args(options).spawn().unwrap();
+    let mut process = command(&home);
+    for (name, value) in envs {
+        process.env(name, value);
+    }
+    let process = process.args(options).spawn().unwrap();
     let gateway = Gateway::of(folder, home, process);
     gateway.wait_for_the_start().await;
     gateway
