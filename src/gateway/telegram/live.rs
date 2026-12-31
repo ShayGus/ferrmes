@@ -10,11 +10,12 @@ use std::{
 
 use ferrmes_channels::TelegramSettings;
 use ferrmes_tools::is_truthy_value;
+use serde_json::Value;
 use tracing::warn;
 
 use super::{
     bot_loops::BotLoopSettings,
-    config::{Load, ProfileError, TelegramProfile},
+    config::{HomeChannel, Load, ProfileError, TelegramProfile},
     variables::Variables,
 };
 use crate::gateway::{disk::managed_dir, plugins::live_settings};
@@ -40,6 +41,8 @@ pub(crate) struct Choices {
     pub(crate) bot_loops: BotLoopSettings,
     /// `privacy.redact_pii`: the model gets no ids.
     pub(crate) hides_ids: bool,
+    /// The whole `config.yaml`.
+    pub(crate) settings: Value,
 }
 
 impl Choices {
@@ -49,6 +52,7 @@ impl Choices {
         Self {
             bot_loops: BotLoopSettings::of(&yaml),
             hides_ids: is_truthy_value(&yaml["privacy"]["redact_pii"]),
+            settings: yaml,
         }
     }
 }
@@ -193,6 +197,11 @@ impl LiveProfile {
     /// The folder of the profile.
     pub(super) fn home(&self) -> &Path {
         &self.home
+    }
+
+    /// The home channel that `/sethome` chose. The files have it too, and the running bot does not read them for it.
+    pub(super) fn set_home_channel(&self, home: HomeChannel) {
+        Arc::make_mut(&mut self.state().profile).home_channel = Some(home);
     }
 
     pub(crate) fn profile(&self) -> Arc<TelegramProfile> {

@@ -23,7 +23,10 @@ pub mod threat_patterns;
 pub mod tool_gate;
 pub mod yolo;
 
-pub use approval_actor::{AnswerPolicy, Answerer, SamePrincipal, SlashAccessPolicy, may_answer};
+pub use approval_actor::{
+    AnswerPolicy, Answerer, SamePrincipal, SlashAccessPolicy, answer_refusal, command_refusal,
+    may_answer,
+};
 pub use config::{
     ApprovalConfig, ApprovalContext, ApprovalMode, ApprovalTransport, BinaryApprovalMode,
     DEFAULT_APPROVAL_TIMEOUT_S, DEFAULT_DENIAL_BREAKER_THRESHOLD, MAX_SAFE_TIMEOUT_S,

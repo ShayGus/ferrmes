@@ -986,7 +986,7 @@ fn path_lacks_deliverable_extension(path: &str) -> bool {
         })
 }
 
-fn terminal_sentinel_start(text: &str) -> Option<usize> {
+pub(super) fn terminal_sentinel_start(text: &str) -> Option<usize> {
     let trimmed = text.trim_end();
     let end = trimmed.len();
     let mut start = end;

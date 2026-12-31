@@ -4,7 +4,8 @@ use std::sync::{Arc, PoisonError};
 
 use ferrmes_types::{JsonObject, Route as SavedRoute};
 
-use super::Session;
+use super::{Progress, Session};
+use crate::gateway::{config::Route, ids::SubmissionId, turn::Kept, wire::Outcome};
 
 /// Who wrote the message of this turn, and where.
 #[derive(Clone, Debug, Default)]
@@ -25,6 +26,8 @@ pub(in crate::gateway) struct ChatApp {
     pub(in crate::gateway) origin: JsonObject,
     /// What the model reads about the place of the chat.
     pub(in crate::gateway) context: String,
+    /// The text that this place has instead of the personality.
+    pub(in crate::gateway) own_prompt: Option<String>,
 }
 
 impl ChatApp {
@@ -59,6 +62,26 @@ impl Session {
             .clone()
     }
 
+    /// Stops the turn that runs now. The messages that wait in the chat stay.
+    pub(in crate::gateway) fn stop_turn(&self) -> bool {
+        let mut state = self.state();
+        let Some(running) = &mut state.running else {
+            return false;
+        };
+        running.stop(&self.halt);
+        true
+    }
+
+    /// Whether the turns of this chat go to this model server.
+    pub(in crate::gateway) fn goes_to(&self, route: &Result<Route, String>) -> bool {
+        self.about.route == *route
+    }
+
+    /// The folder where the tools of this chat work.
+    pub(in crate::gateway) fn folder(&self) -> Option<&str> {
+        self.about.cwd.as_deref()
+    }
+
     pub(in crate::gateway) fn is_of_a_chat_app(&self) -> bool {
         self.chat_app().is_some()
     }
@@ -69,5 +92,68 @@ impl Session {
             || ("local".to_owned(), self.about.id.to_string()),
             |chat| (chat.platform.clone(), chat.chat_id.clone()),
         )
+    }
+}
+
+/// How a turn ended, for a chat app. It makes its own text of it.
+#[derive(Clone, Debug)]
+pub(in crate::gateway) struct EndOfTurn {
+    pub(in crate::gateway) response: String,
+    pub(in crate::gateway) is_failed: bool,
+    pub(in crate::gateway) is_interrupted: bool,
+    pub(in crate::gateway) is_partial: bool,
+    /// Whether the turn began. Without the history of the chat it does not.
+    pub(in crate::gateway) has_run: bool,
+    /// The chat is too large for the model server, so the next message starts a new one.
+    pub(in crate::gateway) is_exhausted: bool,
+    pub(in crate::gateway) calls: u64,
+    pub(in crate::gateway) error: Option<String>,
+    pub(in crate::gateway) failure_reason: Option<&'static str>,
+    /// What the person can do after a turn that did not work.
+    pub(in crate::gateway) notice: Option<&'static str>,
+    pub(in crate::gateway) thoughts: Option<String>,
+    pub(in crate::gateway) model: Option<String>,
+    /// The size of the last request.
+    pub(in crate::gateway) context_tokens: u64,
+    pub(in crate::gateway) context_length: Option<u64>,
+    /// The next try of the same message can work.
+    pub(in crate::gateway) can_retry: bool,
+    /// When the limit of the model server ends, in seconds from 1970.
+    pub(in crate::gateway) resets_at: Option<f64>,
+}
+
+impl Session {
+    /// The end of the turn for this message. `None` until the turn ended.
+    pub(in crate::gateway) fn end_of(&self, submission: &SubmissionId) -> Option<EndOfTurn> {
+        let model = self.model().map(str::to_owned);
+        let route = self.about.route.as_ref().ok();
+        let state = self.state();
+        let context_tokens = self.usage(&state).last_prompt_tokens;
+        let mut admissions = state.admissions.iter();
+        let admission =
+            admissions.find(|admission| admission.message.submission_id == *submission)?;
+        let Progress::Ended(_, ended) = &admission.progress else {
+            return None;
+        };
+        let end = &ended.end;
+        let is_exhausted = end.kept == Kept::Nothing;
+        Some(EndOfTurn {
+            response: end.response.clone(),
+            is_failed: end.outcome == Outcome::Failed,
+            is_interrupted: end.outcome == Outcome::Interrupted,
+            is_partial: end.is_partial,
+            has_run: end.has_run(),
+            is_exhausted,
+            calls: end.calls,
+            error: end.error.clone(),
+            failure_reason: end.failure_reason,
+            notice: end.note_for_person(),
+            thoughts: end.last_thoughts().map(str::to_owned),
+            model,
+            context_tokens,
+            context_length: route.and_then(|route| route.context_length),
+            can_retry: end.can_retry,
+            resets_at: end.resets_at,
+        })
     }
 }

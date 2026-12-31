@@ -78,7 +78,8 @@ pub enum CacheError {
 }
 
 impl FileKind {
-    pub(crate) fn as_str(self) -> &'static str {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Image => "image",
             Self::Audio => "audio",

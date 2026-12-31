@@ -78,10 +78,10 @@ mod questions;
 mod row;
 mod tools;
 
-pub(super) use chat_app::ChatApp;
+pub(super) use chat_app::{ChatApp, EndOfTurn};
 pub(super) use commands::YoloChange;
 pub(super) use lost::warn_about_lost_turns;
-pub(super) use questions::{TakesQuestions, warn_unsaved};
+pub(super) use questions::{TakesQuestions, scope_in, warn_unsaved};
 pub(super) use row::finish_old_closes;
 
 /// How often a client that opens a chat reads it again because it changed on the way, as in Hermes.
@@ -1309,6 +1309,9 @@ impl Session {
                 saved,
                 reply_surface: reply_surface.as_deref(),
                 context: chat_app.as_ref().map(|chat| chat.context.as_str()),
+                own_prompt: chat_app
+                    .as_ref()
+                    .and_then(|chat| chat.own_prompt.as_deref()),
             });
             (head, places)
         };
@@ -1876,6 +1879,10 @@ impl Session {
     /// Gives the chat its next part, which has no messages. The old part keeps its own. The log line is from Hermes
     /// (MIT, see test-kit/HERMES-LICENSE).
     async fn start_new(&self) {
+        // The chat app gives its route another chat after the answer, see `telegram::chats`.
+        if self.is_of_a_chat_app() {
+            return;
+        }
         let (id, part) = (self.about.saved_id.clone(), self.part());
         tracing::info!(target: "gateway.run", "Auto-resetting session {part} after compression exhaustion.");
         let digits: String = random_hex().chars().take(8).collect();

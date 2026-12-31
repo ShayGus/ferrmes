@@ -400,7 +400,7 @@ fn end_for_account(head: &HeaderMap) -> Option<DateTime<Utc>> {
 }
 
 /// How long a limit goes on, in the words of a server.
-fn time_in_text(text: &str) -> Option<Duration> {
+pub(super) fn time_in_text(text: &str) -> Option<Duration> {
     const AGAIN: &str = r"(?:resets?|try\s+again|retry|available(?:\s+again)?)\s+";
     type Read = fn(&Captures<'_>, &str) -> Option<Duration>;
     static FORMS: LazyLock<[(Regex, Read); 5]> = LazyLock::new(|| {

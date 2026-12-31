@@ -162,7 +162,7 @@ impl Drop for TakesQuestions {
 
 /// Where Hermes keeps the entries of the chats of a home in `gateway_routing`: `_routing_scope` in
 /// `gateway/session_persistence.py`.
-pub(super) fn scope_in(home: &Path) -> String {
+pub(in crate::gateway) fn scope_in(home: &Path) -> String {
     let home = home.canonicalize().unwrap_or_else(|_| home.to_owned());
     let folder = home.join("sessions");
     let folder = folder.canonicalize().unwrap_or(folder);
@@ -189,9 +189,7 @@ impl Session {
     /// The last `/yolo` that the file has for the chat. It waits for the file.
     pub(super) fn saved_yolo(&self) -> Result<Option<bool>, StorageError> {
         let (route, scope) = (self.route(), self.scope());
-        let saved = self
-            .storage
-            .read(move |reader| reader.yolo(&route, &scope));
+        let saved = self.storage.read(move |reader| reader.yolo(&route, &scope));
         Handle::current().block_on(saved)
     }
 

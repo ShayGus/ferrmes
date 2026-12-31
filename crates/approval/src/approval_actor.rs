@@ -165,6 +165,28 @@ pub fn may_answer(authority: &PromptAuthority, answerer: &Answerer<'_>, choice: 
     refusal(authority, answerer, choice).is_none()
 }
 
+/// What a person reads who may not give the answer `choice`. Nothing if they may.
+#[must_use]
+pub fn answer_refusal(
+    authority: &PromptAuthority,
+    answerer: &Answerer<'_>,
+    choice: &str,
+) -> Option<String> {
+    refusal(authority, answerer, choice).map(|refusal| refusal.text())
+}
+
+/// What a person reads who may not say yes or no to the slash command `command` of somebody. An answer runs the
+/// command, so the person also needs the right to it (`slash_confirm_refusal`).
+#[must_use]
+pub fn command_refusal(
+    authority: &PromptAuthority,
+    answerer: &Answerer<'_>,
+    command: &'static str,
+) -> Option<String> {
+    let policy = answerer.policy.for_chat_type(&authority.chat_type);
+    refusal_of_command(authority, answerer, &policy, command).map(|refusal| refusal.text())
+}
+
 /// Which rule keeps a person from answering a request.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum AnswerRefusal {
@@ -208,8 +230,19 @@ pub(crate) fn refusal(
         };
         return (!may_answer).then_some(AnswerRefusal::NotListed);
     }
+    let command = if choice == "deny" { "deny" } else { "approve" };
+    refusal_of_command(authority, answerer, &policy, command)
+}
+
+fn refusal_of_command(
+    authority: &PromptAuthority,
+    answerer: &Answerer<'_>,
+    policy: &SlashAccessPolicy,
+    command: &'static str,
+) -> Option<AnswerRefusal> {
+    let actor = answerer.actor_id.trim_matches(is_space);
+    let is_listed = |id: &str| authority.approvers.iter().any(|approver| approver == id);
     if is_listed("*") {
-        let command = if choice == "deny" { "deny" } else { "approve" };
         if policy.enabled && !policy.can_run(actor, command) {
             return Some(AnswerRefusal::AdminOnly(command));
         }
@@ -217,7 +250,10 @@ pub(crate) fn refusal(
             return None;
         }
     }
-    if is_approver || (!actor.is_empty() && actor == authority.requester_id) {
+    let is_requester_or_approver = actor == authority.requester_id
+        || is_listed(actor)
+        || policy.admin_user_ids.contains(actor);
+    if !actor.is_empty() && is_requester_or_approver {
         return None;
     }
     let names = [&authority.requester_name, &authority.requester_id];

@@ -1395,6 +1395,8 @@ pub(super) mod tests {
         let state = home.path().join("state.db");
         let storage = Storage::open(state, StoreOptions::default()).await.unwrap();
         Arc::new(Gateway {
+            bot: None,
+            bot_end: tokio::sync::SetOnce::new(),
             identity: Arc::new(Identity {
                 instance_id: random_hex().into(),
                 epoch: 1.into(),

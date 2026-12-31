@@ -1825,20 +1825,25 @@ impl TurnEnd {
         }
     }
 
-    /// The text of the last event of the turn. It says when the request was not carried out.
-    pub(super) fn closing_text(&self) -> String {
+    /// What the person can do after a turn that did not work, if the text of the turn does not say it already.
+    pub(super) fn note_for_person(&self) -> Option<&'static str> {
         let is_closed = [
             CUT,
             Reason::PayloadTooLarge.name(),
             Reason::ContextOverflow.name(),
         ];
-        let is_closed = is_closed.map(Some);
+        let says_it = is_closed.map(Some).contains(&self.failure_reason);
+        (self.outcome == Outcome::Failed && !says_it).then(|| self.notice())
+    }
+
+    /// The text of the last event of the turn. It says when the request was not carried out.
+    pub(super) fn closing_text(&self) -> String {
         if !self.has_run() {
             NO_HISTORY.to_owned()
         } else if self.kept == Kept::Nothing {
             with_note(&self.response, NEW_CHAT)
-        } else if self.outcome == Outcome::Failed && !is_closed.contains(&self.failure_reason) {
-            with_note(&self.response, self.notice())
+        } else if let Some(note) = self.note_for_person() {
+            with_note(&self.response, note)
         } else {
             self.response.clone()
         }

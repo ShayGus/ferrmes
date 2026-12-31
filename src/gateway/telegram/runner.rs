@@ -22,6 +22,7 @@ use tracing::{debug, error, info, warn};
 use super::{
     access::Access,
     config::StartGate,
+    desk::Desk,
     live::LiveProfile,
     port::{Port, Recovery},
 };
@@ -51,6 +52,7 @@ pub(in crate::gateway) const WRONG_SETTINGS: u8 = 78;
 pub(in crate::gateway) struct Bot {
     pub(super) live: Arc<LiveProfile>,
     pub(super) access: Arc<Access>,
+    pub(super) desk: Desk,
     /// `--sessions-only`: no chat app runs.
     is_only_for_chats: bool,
     slot: Mutex<Slot>,
@@ -165,6 +167,7 @@ impl Bot {
         Some(Arc::new(Self {
             live,
             access,
+            desk: Desk::new(),
             is_only_for_chats,
             slot: Mutex::default(),
             numbers: AtomicU64::new(1),
@@ -231,7 +234,8 @@ impl Bot {
         let close: ferrmes_channels::CloseFolder = Arc::new(move |folder| {
             privacy::close(&folders, folder, |name| env.get(name));
         });
-        let most = live_settings().all(&home).to_json()["gateway"]["max_inbound_media_bytes"].as_u64();
+        let most =
+            live_settings().all(&home).to_json()["gateway"]["max_inbound_media_bytes"].as_u64();
         let cache = FileCache::new(home, most, Some(close));
         let gateway: Arc<dyn ferrmes_channels::Gateway> = Arc::clone(&port) as _;
         let channel = Arc::new(TelegramChannel::new(self.live.settings(), gateway, cache));
@@ -273,7 +277,10 @@ impl Bot {
 
     /// Ends a connection that is of no more use.
     async fn disconnect(&self, adapter: &Adapter, what_for: &str) {
-        let limit = self.limit("HERMES_GATEWAY_ADAPTER_DISCONNECT_TIMEOUT", TIME_TO_DISCONNECT);
+        let limit = self.limit(
+            "HERMES_GATEWAY_ADAPTER_DISCONNECT_TIMEOUT",
+            TIME_TO_DISCONNECT,
+        );
         if !within(limit, adapter.channel.disconnect()).await {
             let seconds = limit.unwrap_or_default().as_secs_f64();
             warn!(
@@ -298,6 +305,11 @@ impl Bot {
             return;
         }
         info!(target: RUN, "Connecting to {NAME}...");
+        {
+            let (bot, gateway) = (Arc::clone(self), Arc::clone(gateway));
+            self.tasks
+                .spawn(async move { Desk::work(&gateway, &bot).await });
+        }
         self.write(
             gateway,
             &PlatformChange {
@@ -669,12 +681,16 @@ impl Bot {
     /// Ends the connection after the last turn, so each answer can still go out.
     pub(in crate::gateway) async fn stop(&self) {
         let began = Instant::now();
+        let limit = self.limit(
+            "HERMES_GATEWAY_ADAPTER_DISCONNECT_TIMEOUT",
+            TIME_TO_DISCONNECT,
+        );
+        within(limit, self.desk.close()).await;
         let adapter = {
             let mut slot = self.slot();
             slot.queued = None;
             slot.adapter.take()
         };
-        let limit = self.limit("HERMES_GATEWAY_ADAPTER_DISCONNECT_TIMEOUT", TIME_TO_DISCONNECT);
         if let Some(adapter) = adapter {
             if within(limit, adapter.channel.disconnect()).await {
                 info!(
@@ -696,11 +712,6 @@ impl Bot {
             "Shutdown phase: all adapters disconnected at +{:.2}s", began.elapsed().as_secs_f64()
         );
     }
-
-    /// Starts work that ends with the bot.
-    pub(super) fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
-        self.tasks.spawn(work);
-    }
 }
 
 async fn within(limit: Option<Duration>, work: impl Future<Output = ()>) -> bool {
@@ -714,9 +725,6 @@ async fn within(limit: Option<Duration>, work: impl Future<Output = ()>) -> bool
 }
 
 /// The two ends that a connection needs from its gateway.
-pub(super) fn both(
-    gateway: &Weak<Gateway>,
-    bot: &Weak<Bot>,
-) -> Option<(Arc<Gateway>, Arc<Bot>)> {
+pub(super) fn both(gateway: &Weak<Gateway>, bot: &Weak<Bot>) -> Option<(Arc<Gateway>, Arc<Bot>)> {
     Some((gateway.upgrade()?, bot.upgrade()?))
 }

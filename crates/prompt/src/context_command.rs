@@ -218,6 +218,15 @@ fn without_notes(messages: &[StoredMessage]) -> Vec<StoredMessage> {
     of_model.cloned().collect()
 }
 
+/// About how many tokens the questions and answers of a chat are, and how many of them there are
+/// (`_transcript_estimate`).
+#[must_use]
+pub fn estimate_of_messages(messages: &[StoredMessage]) -> (usize, usize) {
+    let said = messages.iter().filter(|message| says_something(message));
+    let said: Vec<StoredMessage> = said.cloned().collect();
+    (tokens_of_messages(&said, Thoughts::All), said.len())
+}
+
 /// The answer in a chat. `words` is what the person wrote after `/context`.
 #[must_use]
 pub fn context_answer(chat: &ContextChat<'_>, words: &str) -> String {
@@ -235,16 +244,9 @@ pub fn context_answer(chat: &ContextChat<'_>, words: &str) -> String {
     if messages.is_empty() {
         return "No context data available yet. Send a message to start a session.".to_owned();
     }
-    let said: Vec<StoredMessage> = messages
-        .iter()
-        .filter(|m| says_something(m))
-        .cloned()
-        .collect();
-    let tokens = format_commas(tokens_of_messages(&said, Thoughts::All) as u64);
-    let estimate = format!(
-        "Estimated context: ~{tokens} tokens across {} messages",
-        said.len()
-    );
+    let (tokens, count) = estimate_of_messages(messages);
+    let tokens = format_commas(tokens as u64);
+    let estimate = format!("Estimated context: ~{tokens} tokens across {count} messages");
     [HEADER, "", &estimate, DETAIL_AFTER_FIRST].join("\n")
 }
 

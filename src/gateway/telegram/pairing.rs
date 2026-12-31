@@ -49,6 +49,13 @@ pub(crate) enum PairingError {
     #[error("Timed out waiting for the pairing store lock ({folder}){hint}", folder = .folder.display())]
     Locked { folder: PathBuf, hint: String },
     #[error("{0}")]
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "a gateway of ferrmes serves only its own profile, and the tests hold the rule for the others"
+        )
+    )]
     Profile(String),
 }
 
@@ -131,6 +138,13 @@ impl PairingStore {
     }
 
     /// Opens the store of a profile by its name. `root` is the home of the default profile.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "a gateway of ferrmes serves only its own profile, and the tests hold the rule for the others"
+        )
+    )]
     pub(crate) fn of_profile(
         root: &Path,
         name: &str,

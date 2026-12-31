@@ -1,16 +1,36 @@
 //! Telegram in the gateway: when it starts, who may use it and which chat a message belongs to.
 
 mod access;
+mod approvals;
 mod bot_loops;
+mod chats;
+mod commands;
 mod config;
+mod confirm;
+mod delivery;
+mod desk;
+mod display;
 mod live;
+mod message;
+mod model;
+mod mute;
 mod pairing;
+mod pause;
 mod port;
+mod progress;
+mod reconcile;
+mod registry;
+mod rooms;
 mod runner;
+mod saving;
 mod session_context;
 mod session_key;
 mod strangers;
+mod talk;
+mod turn;
+mod typing;
 mod variables;
+mod wording;
 
 pub(crate) use pairing::{PairingError, PairingStore};
 pub(super) use runner::Bot;

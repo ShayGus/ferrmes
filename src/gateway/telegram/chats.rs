@@ -1,0 +1,369 @@
+//! Which saved chat a conversation of Telegram goes on in, and how it starts new.
+//!
+//! The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+
+use std::sync::Arc;
+
+use chrono::Local;
+use ferrmes_channels::SessionSource;
+use ferrmes_storage::{ChannelOpen, OpenedChannel, Store};
+use ferrmes_types::{JsonObject, SessionId as SavedId, Source, Timestamp};
+use serde_json::{Map, Value, json};
+use tracing::{info, warn};
+
+use super::{live::Moment, rooms::Room, session_context::SessionContext};
+use crate::gateway::{
+    Gateway,
+    agent::Start,
+    config::Route,
+    home_of_the_person,
+    ids::random_hex,
+    session::{About, ChatApp, Part, Request, Session, scope_in},
+    storage::StorageError,
+};
+
+const PLATFORM: &str = "telegram";
+const RUN: &str = "gateway.run";
+
+/// Why a message has no chat.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum ChatError {
+    #[error("{0}")]
+    Storage(#[from] StorageError),
+    #[error("{0}")]
+    Agent(String),
+    #[error("the chat is not in state.db")]
+    Gone,
+}
+
+/// The conversation that a message belongs to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Place {
+    pub(super) route: String,
+    pub(super) scope: String,
+}
+
+impl Place {
+    pub(super) fn of(gateway: &Gateway, now: &Moment, source: &SessionSource) -> Self {
+        let profile = gateway.home.name();
+        Self {
+            route: now.profile.session_key(source, Some(profile), || false),
+            scope: scope_in(gateway.home.path()),
+        }
+    }
+}
+
+/// An open chat, ready for a turn.
+pub(super) struct Chat {
+    pub(super) session: Arc<Session>,
+    /// What `state.db` has of the route.
+    pub(super) entry: Value,
+    /// The chat has no messages yet.
+    pub(super) is_empty: bool,
+}
+
+/// Opens the chat of a conversation, or makes one. `once` is the model for the next turn only.
+pub(super) async fn open(
+    gateway: &Arc<Gateway>,
+    now: &Moment,
+    place: &Place,
+    source: &SessionSource,
+    once: Option<&str>,
+) -> Result<Chat, ChatError> {
+    let wanted = new_open(place, source, None)?;
+    let made = gateway
+        .storage
+        .write(move |store| store.open_channel_session(&wanted))
+        .await?;
+    let entry = entry_of(&made);
+    let (id, first) = (made.id.clone(), made.id.clone());
+    let (saved, count) = gateway
+        .storage
+        .read(move |reader| {
+            let messages = reader.shown_messages(&first)?;
+            Ok((
+                reader.session(&id)?,
+                messages.map_or(0, |messages| messages.len()),
+            ))
+        })
+        .await?;
+    let saved = saved.ok_or(ChatError::Gone)?;
+    let room = Room::of(&now.choices.settings, source);
+    let own = own_model(&entry).or(room.model.as_deref());
+    let route = route_for(gateway, once.or(own)).await;
+    let id = made.id.to_string().into();
+    let session = match gateway.any_session(&id) {
+        Some(session) if session.goes_to(&route) || session.has_work(|_| false) => session,
+        _ => {
+            gateway.remove_session(&id);
+            let cwd = home_of_the_person();
+            let start = Start::New {
+                wanted: None,
+                has_named_folder: false,
+            };
+            let agent = gateway
+                .chat_agent(made.id.clone(), PLATFORM, cwd.clone(), start)
+                .await
+                .map_err(ChatError::Agent)?;
+            let about = About {
+                id,
+                part: Part {
+                    id: made.id.clone(),
+                    started_at: saved.started_at.as_secs_f64(),
+                },
+                saved_id: made.id,
+                request: Request::Known(Map::new()),
+                gateway: Arc::clone(&gateway.identity),
+                owner: gateway.identity.user.clone(),
+                source: PLATFORM.to_owned(),
+                cwd,
+                route,
+                agent: Some(agent),
+            };
+            let turns = (saved.generation.into(), saved.revision.into());
+            gateway.add_session(about, turns, Vec::new())
+        }
+    };
+    session.set_chat_app(chat_app(gateway, now, place, source));
+    Ok(Chat {
+        session,
+        entry,
+        is_empty: count == 0,
+    })
+}
+
+/// The model that a person chose for the chat with `/model`.
+pub(super) fn own_model(entry: &Value) -> Option<&str> {
+    entry.pointer("/model_override/model")?.as_str()
+}
+
+/// The model server for the next turn. The settings are read for each message, as in Hermes.
+pub(super) async fn route_for(gateway: &Gateway, model: Option<&str>) -> Result<Route, String> {
+    let config = gateway.read_settings().await;
+    let config = config.map_err(|error| error.to_string())?;
+    let mut route = config.route(model).map_err(|error| error.to_string())?;
+    let is_other = |usual: Route| usual.model != route.model;
+    if model.is_some() && config.route(None).is_ok_and(is_other) {
+        // `model.context_length` is the size of the configured model only.
+        route.context_length = None;
+    }
+    Ok(route)
+}
+
+/// What `state.db` has of a route. `None`: the conversation has no chat yet.
+pub(super) async fn entry(gateway: &Gateway, place: &Place) -> Result<Option<Value>, StorageError> {
+    let (route, scope) = (place.route.clone(), place.scope.clone());
+    let found = gateway
+        .storage
+        .read(move |reader| reader.routing_entry(&route, &scope))
+        .await?;
+    let entry = found.and_then(|found| serde_json::from_str(&found.entry_json).ok());
+    Ok(entry.filter(Value::is_object))
+}
+
+fn entry_of(opened: &OpenedChannel) -> Value {
+    serde_json::from_str(&opened.entry_json).unwrap_or_default()
+}
+
+/// Ends the chat of a conversation and starts a new one. Returns the old id and the new one, or `None` if the
+/// conversation has no chat yet.
+pub(super) async fn reset(
+    gateway: &Arc<Gateway>,
+    place: &Place,
+    source: &SessionSource,
+    is_fresh: bool,
+) -> Result<Option<(SavedId, SavedId)>, ChatError> {
+    let entry = entry(gateway, place).await?;
+    let old = entry.and_then(|entry| SavedId::new(entry["session_id"].as_str()?).ok());
+    let Some(old) = old else {
+        return Ok(None);
+    };
+    let mut wanted = new_open(place, source, Some(is_fresh))?;
+    let mut entry: Value = serde_json::from_str(&wanted.entry_json).unwrap_or_default();
+    entry["is_fresh_reset"] = is_fresh.into();
+    wanted.entry_json = entry.to_string();
+    let ended = old.clone();
+    let made = gateway
+        .storage
+        .write(move |store| store.reset_channel_session(&wanted, &ended))
+        .await?;
+    gateway.remove_session(&old.to_string().into());
+    gateway.agent.approvals().clear_session(&place.route);
+    Ok(Some((old, made.id)))
+}
+
+/// After a turn that was too large for the model server, the next message starts a new chat.
+pub(super) async fn reset_exhausted(
+    gateway: &Arc<Gateway>,
+    place: &Place,
+    source: &SessionSource,
+    session: &Session,
+) {
+    info!(target: RUN, "Auto-resetting session {} after compression exhaustion.", session.id());
+    if let Err(problem) = reset(gateway, place, source, false).await {
+        warn!(target: RUN, "Auto-resetting session failed: {problem}");
+    }
+}
+
+/// Changes fields of the saved route. A conversation without a chat has none.
+pub(super) async fn change_entry(
+    gateway: &Gateway,
+    place: &Place,
+    change: impl FnOnce(&mut Map<String, Value>) + Send + 'static,
+) -> Result<bool, StorageError> {
+    let Some(Value::Object(mut entry)) = entry(gateway, place).await? else {
+        return Ok(false);
+    };
+    change(&mut entry);
+    let (route, scope) = (place.route.clone(), place.scope.clone());
+    let when = Timestamp::now().as_secs_f64();
+    let text = Value::Object(entry).to_string();
+    gateway
+        .storage
+        .write(move |store: &mut Store| store.upsert_routing_entry(&route, &scope, &text, when))
+        .await?;
+    Ok(true)
+}
+
+/// The size of the last request, and the time of the last message.
+pub(super) async fn note_turn(gateway: &Gateway, place: &Place, context_tokens: u64) {
+    let noted = change_entry(gateway, place, move |entry| {
+        entry.insert("updated_at".to_owned(), local_time().into());
+        entry.insert("last_prompt_tokens".to_owned(), context_tokens.into());
+        entry.insert("is_fresh_reset".to_owned(), false.into());
+    });
+    if let Err(problem) = noted.await {
+        warn!(target: "gateway.session", "Session store save failed: {}", problem.log_message());
+    }
+}
+
+fn local_time() -> String {
+    Local::now()
+        .naive_local()
+        .format("%Y-%m-%dT%H:%M:%S%.6f")
+        .to_string()
+}
+
+fn new_id() -> Result<SavedId, ChatError> {
+    let digits: String = random_hex().chars().take(8).collect();
+    SavedId::new(format!("{}_{digits}", Local::now().format("%Y%m%d_%H%M%S")))
+        .map_err(|_| ChatError::Gone)
+}
+
+fn new_open(
+    place: &Place,
+    source: &SessionSource,
+    is_fresh: Option<bool>,
+) -> Result<ChannelOpen, ChatError> {
+    let id = new_id()?;
+    let origin = origin_of(source);
+    let when = local_time();
+    let entry = json!({
+        "session_key": place.route,
+        "session_id": id.to_string(),
+        "created_at": when,
+        "updated_at": when,
+        "display_name": source.chat_name,
+        "platform": PLATFORM,
+        "chat_type": source.chat_kind.as_str(),
+        "metadata": {},
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "total_tokens": 0,
+        "last_prompt_tokens": 0,
+        "estimated_cost_usd": 0.0,
+        "cost_status": "unknown",
+        "expiry_finalized": false,
+        "suspended": false,
+        "resume_pending": false,
+        "resume_reason": null,
+        "yolo": false,
+        "yolo_toggle": null,
+        "last_resume_marked_at": null,
+        "active_turn_token": null,
+        "active_turn_started_at": null,
+        "is_fresh_reset": is_fresh.unwrap_or(false),
+        "was_auto_reset": false,
+        "auto_reset_reason": null,
+        "reset_had_activity": false,
+        "prev_session_id": null,
+        "origin": Value::Object(origin.clone()),
+    });
+    Ok(ChannelOpen {
+        id,
+        platform: Source::new(PLATFORM).map_err(|_| ChatError::Gone)?,
+        route_key: place.route.clone(),
+        scope: place.scope.clone(),
+        chat_type: Some(source.chat_kind.as_str().to_owned()),
+        chat_id: Some(source.chat_id.clone()),
+        thread_id: source.thread_id.clone(),
+        user_id: source.user_id.clone(),
+        display_name: source.chat_name.clone(),
+        origin_json: Some(Value::Object(origin).to_string()),
+        profile_name: None,
+        transport_profile: None,
+        entry_json: entry.to_string(),
+        updated_at: Timestamp::now().as_secs_f64(),
+    })
+}
+
+/// `SessionSource.to_dict`.
+fn origin_of(source: &SessionSource) -> Map<String, Value> {
+    let mut origin = json!({
+        "platform": PLATFORM,
+        "chat_id": source.chat_id,
+        "chat_name": source.chat_name,
+        "chat_type": source.chat_kind.as_str(),
+        "user_id": source.user_id,
+        "user_name": source.user_name,
+        "thread_id": source.thread_id,
+        "chat_topic": source.chat_topic,
+    });
+    if let Some(id) = source.message_id.as_ref().filter(|id| !id.is_empty()) {
+        origin["message_id"] = id.as_str().into();
+    }
+    if source.shared_session {
+        origin["shared_session"] = true.into();
+    }
+    match origin {
+        Value::Object(origin) => origin,
+        _ => Map::new(),
+    }
+}
+
+fn chat_app(gateway: &Gateway, now: &Moment, place: &Place, source: &SessionSource) -> ChatApp {
+    let home = crate::gateway::shown_path(gateway.home.path());
+    let homes: Vec<_> = now
+        .profile
+        .home_channel
+        .iter()
+        .map(|home| (source.platform, home.clone()))
+        .collect();
+    let context = SessionContext {
+        source,
+        is_shared: now.profile.is_shared(source),
+        connected: &[source.platform],
+        home_channels: &homes,
+        home: &home,
+        hides_ids: now.choices.hides_ids,
+    }
+    .prompt();
+    let text = |value: &Option<String>| value.clone().unwrap_or_default();
+    ChatApp {
+        route: place.route.clone(),
+        scope: place.scope.clone(),
+        platform: PLATFORM.to_owned(),
+        chat_type: source.chat_kind.as_str().to_owned(),
+        chat_id: source.chat_id.clone(),
+        chat_name: text(&source.chat_name),
+        thread_id: source.thread_id.clone(),
+        user_id: text(&source.user_id),
+        user_name: text(&source.user_name),
+        message_id: text(&source.message_id),
+        origin: JsonObject::from(origin_of(source)),
+        context,
+        own_prompt: Room::of(&now.choices.settings, source).system_prompt,
+    }
+}

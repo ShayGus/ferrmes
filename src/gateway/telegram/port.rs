@@ -1,14 +1,23 @@
 //! The gateway, as the Telegram connection sees it.
 
-use std::sync::{Mutex, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
+use ferrmes_approval::{AnswerPolicy, Answerer, SlashAccessPolicy, answer_refusal};
 use ferrmes_channels::{
-    ChannelSettings, ChatKind, ConnectError, MessageEvent, Notices, Platform, Proxies,
-    TelegramChannel,
+    ApprovalAnswer, ChannelSettings, ChatKind, ConnectError, MessageEvent, Notices, Platform,
+    Proxies, TelegramChannel,
 };
 
-use super::runner::{Bot, both};
-use crate::gateway::{Gateway, plugins::live_settings};
+use serde_json::Value;
+use tracing::info;
+
+use super::{
+    confirm::Answered,
+    display::{Display, is_true},
+    registry,
+    runner::{Bot, both},
+};
+use crate::gateway::Gateway;
 
 /// The code of the reason why a live connection receives no messages now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,43 +43,176 @@ impl Port {
         }
     }
 
-    pub(super) fn use_channel(&self, channel: &std::sync::Arc<TelegramChannel>) {
-        self.channel
-            .get_or_init(|| std::sync::Arc::downgrade(channel));
+    pub(super) fn use_channel(&self, channel: &Arc<TelegramChannel>) {
+        self.channel.get_or_init(|| Arc::downgrade(channel));
+    }
+
+    fn channel(&self) -> Option<Arc<TelegramChannel>> {
+        self.channel.get()?.upgrade()
     }
 
     pub(super) fn recovery(&self) -> Option<Recovery> {
-        *self
-            .recovery
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        *self.recovery.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// The variables that say how to reach the internet.
+const PROXIES: [&str; 11] = [
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "no_proxy",
+    "REQUEST_METHOD",
+    "NETRC",
+    "HOME",
+];
+
+/// `gateway.trust_env`: whether the bot uses the proxies of the environment.
+fn trusts_environment(setting: &Value) -> bool {
+    match setting {
+        Value::Null => true,
+        Value::String(text) => !["0", "false", "no", "off"].contains(&&*text.trim().to_lowercase()),
+        setting => is_true(setting),
+    }
+}
+
+fn kind_of(name: &str) -> ChatKind {
+    [ChatKind::Direct, ChatKind::Channel, ChatKind::Thread]
+        .into_iter()
+        .find(|kind| kind.as_str() == name)
+        .unwrap_or(ChatKind::Group)
+}
+
+fn commands_of(bot: &Bot, kind: ChatKind) -> Result<SlashAccessPolicy, String> {
+    bot.access.commands(kind).map_err(|error| error.to_string())
 }
 
 impl ferrmes_channels::Gateway for Port {
     fn handle_message(&self, event: MessageEvent) {
-        let _ = event;
+        if let (Some(bot), Some(channel)) = (self.bot.upgrade(), self.channel()) {
+            bot.desk.take(channel, event);
+        }
+    }
+
+    fn observe_message(&self, event: MessageEvent) {
+        if let Some(bot) = self.bot.upgrade() {
+            bot.desk.observe(event);
+        }
+    }
+
+    fn resolve_approval(
+        &self,
+        session_key: &str,
+        request_id: Option<&str>,
+        actor: &str,
+        answer: ApprovalAnswer,
+    ) -> Result<bool, String> {
+        let Some((gateway, bot)) = both(&self.gateway, &self.bot) else {
+            return Ok(false);
+        };
+        let approvals = gateway.agent.approvals();
+        let waiting = approvals.list_gateway_approval_authority(session_key);
+        let asked = waiting
+            .into_iter()
+            .find(|(id, _)| request_id.is_none_or(|wanted| wanted == id));
+        let Some((id, authority)) = asked else {
+            return Ok(false);
+        };
+        let choice = match answer {
+            ApprovalAnswer::Once => "once",
+            ApprovalAnswer::Session => "session",
+            ApprovalAnswer::Always => "always",
+            ApprovalAnswer::Deny => "deny",
+        };
+        let policy = commands_of(&bot, kind_of(&authority.chat_type))?;
+        let answerer = Answerer {
+            actor_id: actor,
+            policy: AnswerPolicy::Chat(&policy),
+            admitted: true,
+        };
+        if let Some(refusal) = answer_refusal(&authority, &answerer, choice) {
+            return Err(refusal);
+        }
+        let count = approvals.resolve_gateway_approval(session_key, choice, false, None, Some(&id));
+        info!(
+            target: "hermes_plugins.telegram_platform.adapter",
+            "Telegram button resolved {count} approval(s) for session {session_key} (choice={choice}, user={actor})"
+        );
+        Ok(count > 0)
+    }
+
+    fn resolve_slash_confirm(
+        &self,
+        session_key: &str,
+        id: &str,
+        actor: &str,
+        answer: ApprovalAnswer,
+    ) -> Result<Option<String>, String> {
+        let (Some(bot), Some(channel)) = (self.bot.upgrade(), self.channel()) else {
+            return Ok(None);
+        };
+        let talk = bot.desk.talks.of(session_key);
+        let Some(kind) = talk.question_kind() else {
+            return Ok(None);
+        };
+        let policy = commands_of(&bot, kind)?;
+        match talk.press(id, answer.into(), actor, &policy) {
+            Answered::Nothing => {}
+            Answered::Refused(refusal) => return Err(refusal),
+            // The command can take longer than Telegram waits for the answer to a button.
+            Answered::Run(confirm, said) => bot.desk.confirm(channel, confirm, said),
+        }
+        Ok(None)
+    }
+
+    /// No tool asks a person a question yet, so no button for an answer is still good.
+    fn question_pending(&self, _id: &str) -> bool {
+        false
+    }
+
+    fn try_await_typed_answer(&self, _id: &str) -> bool {
+        false
+    }
+
+    fn telegram_menu(&self, limit: usize) -> Option<(Vec<(String, String)>, usize)> {
+        let bot = self.bot.upgrade()?;
+        let extra = Value::Object(bot.live.profile().extra.clone());
+        Some(registry::menu(&extra, limit))
+    }
+
+    fn telegram_replacement(&self, _profile: Option<&str>) -> Option<Arc<TelegramChannel>> {
+        self.bot.upgrade()?.channel()
     }
 
     fn await_typed_answer(&self, _question_id: &str) {}
 
     fn settings(&self) -> ChannelSettings {
-        let yaml = self.gateway.upgrade().map(|gateway| {
-            live_settings()
-                .all(gateway.home.path())
-                .to_json()
+        let Some(bot) = self.bot.upgrade() else {
+            return ChannelSettings {
+                notices: Notices::in_language_or_english("en"),
+                shows_warnings: false,
+                proxies: None,
+            };
+        };
+        let now = bot.live.now();
+        let settings = &now.choices.settings;
+        let language = settings["display"]["language"].as_str();
+        let language = language.unwrap_or("en").trim().to_lowercase();
+        let proxies = trusts_environment(&settings["gateway"]["trust_env"]).then(|| {
+            let set = PROXIES.iter().filter_map(|name| {
+                let value = now.variable(name)?;
+                Some(((*name).to_owned(), value.to_owned()))
+            });
+            Proxies::from_variables(set)
         });
-        let language = yaml
-            .as_ref()
-            .and_then(|yaml| yaml["display"]["language"].as_str())
-            .map(|code| code.trim().to_lowercase());
         ChannelSettings {
-            notices: language
-                .and_then(|code| Notices::in_language(&code))
-                .or_else(|| Notices::in_language("en"))
-                .expect("the texts have English"),
-            shows_warnings: true,
-            proxies: Some(Proxies::from_variables(std::env::vars())),
+            notices: Notices::in_language_or_english(&language),
+            shows_warnings: Display::new(settings.clone()).shows_warnings(),
+            proxies,
         }
     }
 
@@ -94,10 +236,7 @@ impl ferrmes_channels::Gateway for Port {
 
     fn set_degraded(&self, _platform: Platform, reason: Option<(&'static str, &str)>) {
         let recovery = reason.map(|(code, _)| Recovery(code));
-        *self
-            .recovery
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = recovery;
+        *self.recovery.lock().unwrap_or_else(PoisonError::into_inner) = recovery;
         if let Some((gateway, bot)) = both(&self.gateway, &self.bot) {
             bot.recovery_changed(&gateway, self.number, recovery);
         }

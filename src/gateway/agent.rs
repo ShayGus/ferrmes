@@ -129,6 +129,18 @@ impl Agent {
         self.probe.warm_async();
     }
 
+    pub(super) const fn approvals(&self) -> &Arc<ApprovalState> {
+        &self.approvals
+    }
+
+    pub(super) const fn redactor(&self) -> &Arc<Redactor> {
+        &self.redactor
+    }
+
+    pub(super) const fn known_secrets(&self) -> &Arc<KnownSecrets> {
+        &self.known_secrets
+    }
+
     /// The settings of the person as they are now. It reads files.
     fn settings(&self) -> Yaml {
         live_settings().all(&self.home)
@@ -238,6 +250,8 @@ pub(super) struct Before<'a> {
     pub(super) reply_surface: Option<&'a str>,
     /// What the chat app says about the chat and the person.
     pub(super) context: Option<&'a str>,
+    /// The text that this place of the chat app has instead of the personality.
+    pub(super) own_prompt: Option<&'a str>,
 }
 
 /// The start of the requests as the file has it.
@@ -468,7 +482,10 @@ impl ChatAgent {
             };
         }
         // As in Hermes, a new personality counts from the next turn on.
-        let personality = self.agent.personality(&self.agent.settings());
+        let personality = match before.own_prompt.map(str::trim) {
+            Some(own) if !own.is_empty() => own.to_owned(),
+            _ => self.agent.personality(&self.agent.settings()),
+        };
         let overlay = [before.context.unwrap_or_default().trim(), &personality];
         let overlay = overlay.into_iter().filter(|text| !text.is_empty());
         let overlay = overlay.collect::<Vec<_>>().join("\n\n");

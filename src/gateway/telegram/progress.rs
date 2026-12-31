@@ -1,0 +1,588 @@
+//! What the chat shows while a turn works: the calls of tools, and a line after some minutes.
+//!
+//! Ported from `gateway/run_turn_progress.py` and `gateway/run_turn.py` of Hermes Agent v1.0.8 (MIT, see
+//! test-kit/HERMES-LICENSE).
+
+use std::{
+    fs::{self, OpenOptions},
+    io::{self, Write as _},
+    mem,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
+    time::Duration,
+};
+
+use chrono::Local;
+use ferrmes_channels::{Channel as _, Recipient, SendError, SendResult, TelegramChannel, TextUnit};
+use ferrmes_tools::json_fmt::python_json;
+use serde_json::Value;
+use tokio::{
+    sync::mpsc::{self, UnboundedReceiver, UnboundedSender},
+    task::{JoinHandle, spawn_blocking},
+    time::{Instant, sleep, sleep_until, timeout},
+};
+use tracing::{debug, info, warn};
+
+use super::{
+    display::{Display, ToolMode},
+    talk::{Run, Talk},
+};
+
+const BETWEEN_EDITS: Duration = Duration::from_millis(1500);
+/// A new message takes the line "typing…" away.
+const BEFORE_TYPING: Duration = Duration::from_millis(300);
+const USUAL_FLOOD: Duration = Duration::from_secs(30);
+/// The last change of the list does not hold up the answer for longer.
+const TIME_TO_FINISH: Duration = Duration::from_secs(5);
+/// The longest message of Telegram, in units of UTF-16, with some room for the marks of the format.
+const LONGEST: usize = 4096 - 64;
+const USUAL_PREVIEW: usize = 40;
+const LARGEST_LOG: u64 = 5 * 1024 * 1024;
+const OLD_LOGS: usize = 3;
+const NO_EMOJI: &str = "⚙️";
+
+/// Hides keys.
+pub(super) type Hide = Arc<dyn Fn(&str) -> String + Send + Sync>;
+
+/// The ids of the messages that told of the work. A setting deletes them after the answer.
+pub(super) type Traces = Arc<Mutex<Vec<String>>>;
+
+fn note(traces: &Traces, sent: &SendResult) {
+    let id = sent.as_ref().ok().and_then(|sent| sent.message_id.clone());
+    traces
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .extend(id);
+}
+
+/// How the list goes with its turn.
+pub(super) struct Way {
+    pub(super) hide: Hide,
+    pub(super) is_current: Box<dyn Fn() -> bool + Send + Sync>,
+    pub(super) traces: Traces,
+}
+
+/// The list of the calls of tools. It is one message that grows.
+pub(super) struct Bubble {
+    events: UnboundedSender<Event>,
+    task: JoinHandle<()>,
+}
+
+enum Event {
+    Tool {
+        name: String,
+        preview: String,
+        args: Value,
+    },
+    /// The model wrote a text, so the next call goes into a new list below it.
+    Content,
+}
+
+/// The emoji of a tool, and the words before its main argument.
+fn face(tool: &str) -> (&'static str, Option<&'static str>) {
+    match tool {
+        "terminal" => ("💻", Some("Running ")),
+        "execute_code" => ("🐍", Some("Running code ")),
+        "read_file" => ("📖", Some("Reading ")),
+        "write_file" => ("✍️", Some("Writing ")),
+        "patch" => ("🔧", Some("Editing ")),
+        "search_files" => ("🔎", Some("Searching files for ")),
+        _ => (NO_EMOJI, None),
+    }
+}
+
+/// How the lines look.
+struct Style {
+    mode: ToolMode,
+    /// The longest main argument. 0: the usual one, or no limit if all is shown.
+    preview: usize,
+    has_words: bool,
+}
+
+impl Bubble {
+    pub(super) fn start(
+        channel: Arc<TelegramChannel>,
+        to: Recipient,
+        display: &Display,
+        mode_of_environment: Option<&str>,
+        logs: &Path,
+        way: Way,
+    ) -> Option<Self> {
+        let style = Style {
+            mode: display.tool_mode(mode_of_environment),
+            preview: display
+                .number("tool_preview_length")
+                .and_then(|length| usize::try_from(length).ok())
+                .unwrap_or(0),
+            has_words: display.is_on("friendly_tool_labels", true),
+        };
+        let (events, received) = mpsc::unbounded_channel();
+        let task = match style.mode {
+            ToolMode::Off => return None,
+            ToolMode::Log => {
+                tokio::spawn(write_log(received, logs.join("tool_calls.log"), way.hide))
+            }
+            ToolMode::New | ToolMode::All | ToolMode::Verbose => {
+                let is_separate = display.text("tool_progress_grouping") == Some("separate");
+                let list = List {
+                    channel,
+                    to,
+                    style,
+                    way,
+                    can_edit: !is_separate,
+                    lines: Vec::new(),
+                    message: None,
+                    last_tool: String::new(),
+                    last_line: None,
+                    repeats: 1,
+                    was_command: false,
+                    is_owed: false,
+                    closed_until: None,
+                    last_edit: None,
+                };
+                tokio::spawn(list.run(received))
+            }
+        };
+        Some(Self { events, task })
+    }
+
+    pub(super) fn tool(&self, name: &str, preview: &str, args: &Value) {
+        let event = Event::Tool {
+            name: name.to_owned(),
+            preview: preview.to_owned(),
+            args: args.clone(),
+        };
+        self.events.send(event).ok();
+    }
+
+    pub(super) fn content_came(&self) {
+        self.events.send(Event::Content).ok();
+    }
+
+    /// Shows what is still missing.
+    pub(super) async fn finish(self) {
+        let Self { events, mut task } = self;
+        drop(events);
+        if timeout(TIME_TO_FINISH, &mut task).await.is_err() {
+            task.abort();
+        }
+    }
+}
+
+struct List {
+    channel: Arc<TelegramChannel>,
+    to: Recipient,
+    style: Style,
+    way: Way,
+    /// `false`: each call gets a message of its own.
+    can_edit: bool,
+    lines: Vec<String>,
+    message: Option<String>,
+    last_tool: String,
+    last_line: Option<String>,
+    repeats: usize,
+    was_command: bool,
+    /// The chat does not show the last lines yet.
+    is_owed: bool,
+    /// Telegram wants no message until then.
+    closed_until: Option<Instant>,
+    last_edit: Option<Instant>,
+}
+
+impl List {
+    async fn run(mut self, mut events: UnboundedReceiver<Event>) {
+        loop {
+            let due = self.is_owed.then(|| self.next_edit());
+            let event = tokio::select! {
+                event = events.recv() => event,
+                () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => {
+                    self.show().await;
+                    continue;
+                }
+            };
+            if !(self.way.is_current)() {
+                return;
+            }
+            match event {
+                None => break,
+                Some(Event::Content) => self.close().await,
+                Some(Event::Tool {
+                    name,
+                    preview,
+                    args,
+                }) => self.add(&name, &preview, &args).await,
+            }
+        }
+        if self.is_owed && self.closed_until.is_none_or(|end| end <= Instant::now()) {
+            self.show().await;
+        }
+    }
+
+    fn next_edit(&self) -> Instant {
+        let after_last = self.last_edit.map(|last| last + BETWEEN_EDITS);
+        let times = [after_last, self.closed_until];
+        times
+            .into_iter()
+            .flatten()
+            .max()
+            .unwrap_or_else(Instant::now)
+    }
+
+    async fn close(&mut self) {
+        if self.is_owed && self.next_edit() <= Instant::now() + BETWEEN_EDITS {
+            self.show().await;
+        }
+        self.message = None;
+        self.last_line = None;
+        self.repeats = 1;
+        // Lines that Telegram refused go into the next list.
+        if !self.is_owed {
+            self.lines.clear();
+        }
+    }
+
+    async fn add(&mut self, name: &str, preview: &str, args: &Value) {
+        if self.style.mode == ToolMode::New && name == self.last_tool {
+            return;
+        }
+        name.clone_into(&mut self.last_tool);
+        let line = (self.way.hide)(&self.style.line(name, preview, args, &mut self.was_command));
+        let is_again = self.style.mode != ToolMode::Verbose
+            && self.last_line.as_ref() == Some(&line)
+            && !self.lines.is_empty();
+        if is_again {
+            self.repeats += 1;
+            self.lines.pop();
+            self.lines.push(with_count(&line, self.repeats));
+        } else {
+            self.lines.push(line.clone());
+            self.last_line = Some(line);
+            self.repeats = 1;
+        }
+        if self.can_edit {
+            self.is_owed = true;
+            return;
+        }
+        let text = self.lines.pop().unwrap_or_default();
+        self.lines.clear();
+        for part in split(&text) {
+            let sent = self.channel.send(&self.to, &part).await;
+            note(&self.way.traces, &sent);
+            self.log_failure(&sent);
+        }
+        self.type_again().await;
+    }
+
+    /// Brings the list in the chat up to date.
+    async fn show(&mut self) {
+        self.is_owed = false;
+        self.last_edit = Some(Instant::now());
+        let mut groups = groups(mem::take(&mut self.lines));
+        while !groups.is_empty() {
+            let group = groups.remove(0);
+            let text = group.join("\n");
+            let is_edit = self.message.is_some();
+            let shown = match &self.message {
+                Some(id) => self.channel.edit_in_topic(&self.to, id, &text, false).await,
+                None => {
+                    let sent = self.channel.send(&self.to, &text).await;
+                    note(&self.way.traces, &sent);
+                    sent
+                }
+            };
+            self.log_failure(&shown);
+            match shown {
+                Ok(sent) => {
+                    if !is_edit {
+                        self.message = sent.message_id;
+                    }
+                }
+                Err(problem) => {
+                    let is_flood = is_flood(&problem);
+                    if is_flood || is_edit && problem.is_retryable {
+                        if is_flood {
+                            let wait = problem.retry_after.unwrap_or(USUAL_FLOOD);
+                            self.closed_until = Some(Instant::now() + wait);
+                        }
+                        self.is_owed = true;
+                        self.lines = [group].into_iter().chain(groups).flatten().collect();
+                        return;
+                    }
+                    if is_edit {
+                        // The message cannot change any more, so each next call comes as a message.
+                        self.can_edit = false;
+                        self.message = None;
+                        let last = group.last().cloned().unwrap_or_default();
+                        let sent = self.channel.send(&self.to, &last).await;
+                        note(&self.way.traces, &sent);
+                        self.log_failure(&sent);
+                        return;
+                    }
+                }
+            }
+            if groups.is_empty() {
+                self.lines = group;
+            } else {
+                self.message = None;
+            }
+        }
+        self.type_again().await;
+    }
+
+    async fn type_again(&self) {
+        sleep(BEFORE_TYPING).await;
+        if (self.way.is_current)() {
+            self.channel.send_typing(&self.to).await;
+        }
+    }
+
+    fn log_failure(&self, sent: &SendResult) {
+        match sent {
+            Err(problem) if is_flood(problem) => {
+                info!(target: "gateway.run", "[Telegram] Progress edit flood control, backing off");
+            }
+            Err(problem) => {
+                debug!(target: "gateway.run", "Progress message error: {}", problem.text);
+            }
+            Ok(_) => {}
+        }
+    }
+}
+
+fn is_flood(problem: &SendError) -> bool {
+    let text = problem.text.to_lowercase();
+    problem.retry_after.is_some() || text.contains("flood") || text.contains("retry after")
+}
+
+impl Style {
+    /// The line for one call (`_progress_build_message`).
+    fn line(&self, tool: &str, preview: &str, args: &Value, was_command: &mut bool) -> String {
+        let (emoji, words) = face(tool);
+        let is_whole = self.mode == ToolMode::Verbose;
+        let command = args["command"]
+            .as_str()
+            .filter(|command| tool == "terminal" && !command.trim().is_empty());
+        let had_command = mem::replace(was_command, command.is_some());
+        if let Some(command) = command {
+            // Commands in a row are blocks without the name of the tool between them.
+            let head = if had_command {
+                String::new()
+            } else {
+                format!("{emoji} {tool}\n")
+            };
+            let command = command.trim_end();
+            let shown = if is_whole {
+                command.to_owned()
+            } else {
+                self.first_line(command)
+            };
+            return format!("{head}```\n{shown}\n```");
+        }
+        if is_whole && let Some(args) = args.as_object().filter(|args| !args.is_empty()) {
+            let names: Vec<_> = args.keys().map(|name| format!("'{name}'")).collect();
+            return format!(
+                "{emoji} {tool}([{}])\n{}",
+                names.join(", "),
+                self.whole(args)
+            );
+        }
+        if preview.is_empty() {
+            return format!("{emoji} {tool}...");
+        }
+        let short = cut(preview, if is_whole { 0 } else { self.most() });
+        match words.filter(|_| self.has_words && !is_whole) {
+            Some(words) => format!("{emoji} {words}{short}"),
+            None => format!("{emoji} {tool}: \"{short}\""),
+        }
+    }
+
+    const fn most(&self) -> usize {
+        if self.preview == 0 {
+            USUAL_PREVIEW
+        } else {
+            self.preview
+        }
+    }
+
+    fn first_line(&self, command: &str) -> String {
+        let first = command.lines().next().unwrap_or_default();
+        let short = cut(first, self.most());
+        if short == first && command.lines().count() > 1 {
+            return format!("{first} ...");
+        }
+        short
+    }
+
+    /// `verbose_tool_args_text`.
+    fn whole(&self, args: &serde_json::Map<String, Value>) -> String {
+        let text = cut(&python_json(&Value::Object(args.clone())), self.preview);
+        if text.contains("```") {
+            return text;
+        }
+        let mut shown = String::new();
+        let mut signs = text.chars();
+        while let Some(sign) = signs.next() {
+            match (sign, sign == '\\') {
+                (_, false) => shown.push(sign),
+                (_, true) => match signs.next() {
+                    Some('n') => shown.push('\n'),
+                    Some('t') => shown.push('\t'),
+                    Some(other) => shown.extend(['\\', other]),
+                    None => shown.push('\\'),
+                },
+            }
+        }
+        format!("```\n{shown}\n```")
+    }
+}
+
+/// The text, or its start with `...`. 0 is no limit.
+fn cut(text: &str, most: usize) -> String {
+    if most == 0 || text.chars().count() <= most {
+        return text.to_owned();
+    }
+    let kept = text.chars().take(most.saturating_sub(3));
+    kept.collect::<String>() + "..."
+}
+
+/// A count behind the end of a block would keep the block open, so there it gets a line of its own.
+fn with_count(line: &str, count: usize) -> String {
+    let ends_block = line
+        .rsplit('\n')
+        .next()
+        .is_some_and(|last| last.trim() == "```");
+    let gap = if ends_block { '\n' } else { ' ' };
+    format!("{line}{gap}(×{count})")
+}
+
+fn units(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+fn split(text: &str) -> Vec<String> {
+    if units(text) <= LONGEST {
+        return vec![text.to_owned()];
+    }
+    ferrmes_channels::split(text, LONGEST, TextUnit::Utf16)
+}
+
+/// The lines as messages that Telegram takes.
+fn groups(lines: Vec<String>) -> Vec<Vec<String>> {
+    let mut groups: Vec<Vec<String>> = Vec::new();
+    let mut length = 0;
+    for part in lines.iter().flat_map(|line| split(line)) {
+        let more = units(&part) + 1;
+        match groups.last_mut() {
+            Some(group) if length + more <= LONGEST => {
+                group.push(part);
+                length += more;
+            }
+            _ => {
+                groups.push(vec![part]);
+                length = more;
+            }
+        }
+    }
+    groups
+}
+
+async fn write_log(mut events: UnboundedReceiver<Event>, file: PathBuf, hide: Hide) {
+    while let Some(event) = events.recv().await {
+        let Event::Tool { name, preview, .. } = event else {
+            continue;
+        };
+        let when = Local::now().format("%Y-%m-%d %H:%M:%S");
+        let what = if preview.is_empty() {
+            format!("{name}:")
+        } else {
+            format!("{name}: \"{preview}\"")
+        };
+        let line = hide(&format!("{when}  {what}"));
+        let file = file.clone();
+        match spawn_blocking(move || append(&file, &line)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(problem)) => warn!(target: "gateway.run", "Tool log write failed: {problem}"),
+            Err(problem) => warn!(target: "gateway.run", "Tool log write failed: {problem}"),
+        }
+    }
+}
+
+/// Adds a line. A log that is too large becomes `tool_calls.log.1`.
+fn append(file: &Path, line: &str) -> io::Result<()> {
+    if let Some(folder) = file.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    let length = fs::metadata(file).map_or(0, |data| data.len());
+    if length > 0 && length + line.len() as u64 >= LARGEST_LOG {
+        let old = |number: usize| PathBuf::from(format!("{}.{number}", file.display()));
+        for number in (1..OLD_LOGS).rev() {
+            match fs::rename(old(number), old(number + 1)) {
+                Err(problem) if problem.kind() != io::ErrorKind::NotFound => return Err(problem),
+                _ => {}
+            }
+        }
+        fs::rename(file, old(1))?;
+    }
+    let mut log = OpenOptions::new().create(true).append(true).open(file)?;
+    writeln!(log, "{line}")
+}
+
+/// Says every few minutes that a long turn still works. It is one message that changes.
+pub(super) struct Heartbeat(JoinHandle<()>);
+
+impl Heartbeat {
+    pub(super) fn start(
+        channel: Arc<TelegramChannel>,
+        to: Recipient,
+        pause: Duration,
+        is_generic: bool,
+        (talk, run): (Arc<Talk>, Run),
+        traces: Traces,
+    ) -> Self {
+        let beat = async move {
+            let began = Instant::now();
+            let mut message: Option<String> = None;
+            loop {
+                sleep(pause).await;
+                let Some(doing) = talk.doing().filter(|_| talk.is_current(run)) else {
+                    return;
+                };
+                let detail = doing
+                    .tool
+                    .map_or_else(String::new, |tool| format!(" — {tool}"));
+                let minutes = began.elapsed().as_secs() / 60;
+                let text = if is_generic {
+                    "still on it".to_owned()
+                } else {
+                    format!("⏳ Working — {minutes} min{detail}")
+                };
+                if let Some(id) = &message
+                    && channel
+                        .edit_message(&to.chat_id, id, &text, false)
+                        .await
+                        .is_ok()
+                {
+                    continue;
+                }
+                if !talk.is_current(run) {
+                    return;
+                }
+                let sent = channel.send(&to, &text).await;
+                note(&traces, &sent);
+                match sent {
+                    Ok(sent) => message = sent.message_id,
+                    Err(problem) => {
+                        debug!(target: "gateway.run", "Long-running notification error: {}", problem.text);
+                    }
+                }
+            }
+        };
+        Self(tokio::spawn(beat))
+    }
+}
+
+impl Drop for Heartbeat {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}

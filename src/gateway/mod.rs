@@ -1001,8 +1001,21 @@ impl Gateway {
     }
 
     fn session(&self, id: &SessionId) -> Result<Arc<Session>, Refusal> {
+        let session = self.any_session(id);
+        // A client of this computer cannot write in the chat of a chat app.
+        session
+            .filter(|session| !session.is_of_a_chat_app())
+            .ok_or(Refusal::NotFound)
+    }
+
+    fn any_session(&self, id: &SessionId) -> Option<Arc<Session>> {
         let sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
-        sessions.get(id).cloned().ok_or(Refusal::NotFound)
+        sessions.get(id).cloned()
+    }
+
+    fn remove_session(&self, id: &SessionId) {
+        let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
+        sessions.remove(id);
     }
 
     /// Finds a chat, also one from an earlier run of the gateway or from another program of Hermes on this computer.
@@ -1263,12 +1276,7 @@ impl Gateway {
         let sessions = self.sessions().into_iter();
         let names: Vec<_> = sessions
             .filter(|session| session.running_for().is_some())
-            .map(|session| {
-                format!(
-                    "chat(session={}, pid={pid})",
-                    session.route()
-                )
-            })
+            .map(|session| format!("chat(session={}, pid={pid})", session.route()))
             .collect();
         if names.is_empty() {
             "nothing".to_owned()

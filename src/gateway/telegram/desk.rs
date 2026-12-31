@@ -1,0 +1,974 @@
+//! Takes each message of the bot in its order: who may write, what is a command, and what starts a turn.
+//!
+//! The order of the checks, the texts and the log lines are from `gateway/run_inbound.py` and `gateway/run_busy.py`
+//! of Hermes Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
+
+use std::{
+    sync::{
+        Arc, LazyLock, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    },
+    time::Duration,
+};
+
+use ferrmes_approval::SlashAccessPolicy;
+use ferrmes_channels::{
+    Channel as _, ChatKind, MessageEvent, MessageKind, ProcessingOutcome, Recipient, SlashConfirm,
+    TelegramChannel, send_with_retry,
+};
+use ferrmes_types::{Content, NewMessage, PlatformMessageId, UserMessage};
+use regex::Regex;
+use serde_json::{Map, Value, json};
+use tokio::{sync::mpsc, task::spawn_blocking};
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tracing::{debug, error, info, warn};
+
+use super::{
+    chats::{self, Place},
+    commands::{BusyMode, Order, Reply, saved_id, seconds_of},
+    config::HomeChannel,
+    confirm::{Answered, Confirm, Destructive, Said},
+    delivery::recipient,
+    display::Display,
+    live::Moment,
+    mute::Mutes,
+    pause::Paused,
+    registry::{self, Command, Found, Line},
+    runner::Bot,
+    strangers::Entry,
+    talk::{Doing, Talk, Talks},
+    turn::Turns,
+};
+use crate::gateway::Gateway;
+
+const RUN: &str = "gateway.run";
+const INBOUND: &str = "gateway.run_inbound";
+const BUSY: &str = "gateway.run_busy";
+const NAME: &str = "Telegram";
+/// The words that answer a question about a dangerous command, with the command that they stand for.
+const APPROVAL_WORDS: [(&[&str], Command, &str); 4] = [
+    (
+        &["approve", "yes", "ok", "okay", "confirm", "y", "👍"],
+        Command::Approve,
+        "",
+    ),
+    (
+        &["always", "approve always", "always approve"],
+        Command::Approve,
+        "always",
+    ),
+    (
+        &["session", "approve session", "session approve"],
+        Command::Approve,
+        "session",
+    ),
+    (
+        &["deny", "no", "reject", "cancel", "n", "👎"],
+        Command::Deny,
+        "",
+    ),
+];
+
+/// A person who asks the bot in plain words to start itself again. The model must not do it from inside a turn.
+#[expect(clippy::expect_used, reason = "the pattern is part of the program")]
+static ASKS_FOR_RESTART: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:please\s+)?restart\s+(?:(?:the\s+)?(?:hermes\s+)?gateway|hermes)[.!?\s]*$")
+        .expect("the pattern is right")
+});
+
+/// Something that the connection gives to the desk.
+enum Arrived {
+    Message(Arc<TelegramChannel>, Box<MessageEvent>),
+    /// A message of a group that nobody sent to the bot.
+    Observed(Box<MessageEvent>),
+    /// Somebody pressed a button below the question of a command.
+    Confirmed(Arc<TelegramChannel>, Box<Confirm>, Said),
+}
+
+/// The place where all messages of the bot come together.
+pub(super) struct Desk {
+    inbox: mpsc::UnboundedSender<Arrived>,
+    /// The desk takes it when it starts.
+    waiting: Mutex<Option<mpsc::UnboundedReceiver<Arrived>>>,
+    pub(super) talks: Talks,
+    /// The numbers of the questions before a command.
+    questions: AtomicU64,
+    /// The turns and the answers on their way.
+    work: TaskTracker,
+    is_closed: CancellationToken,
+}
+
+impl Desk {
+    pub(super) fn new() -> Self {
+        let (inbox, waiting) = mpsc::unbounded_channel();
+        Self {
+            inbox,
+            waiting: Mutex::new(Some(waiting)),
+            talks: Talks::default(),
+            questions: AtomicU64::new(1),
+            work: TaskTracker::new(),
+            is_closed: CancellationToken::new(),
+        }
+    }
+
+    pub(super) fn take(&self, channel: Arc<TelegramChannel>, event: MessageEvent) {
+        self.put(Arrived::Message(channel, Box::new(event)));
+    }
+
+    pub(super) fn observe(&self, event: MessageEvent) {
+        self.put(Arrived::Observed(Box::new(event)));
+    }
+
+    pub(super) fn confirm(&self, channel: Arc<TelegramChannel>, confirm: Box<Confirm>, said: Said) {
+        self.put(Arrived::Confirmed(channel, confirm, said));
+    }
+
+    fn put(&self, arrived: Arrived) {
+        if self.inbox.send(arrived).is_err() {
+            debug!(target: RUN, "A message came after the end of the bot");
+        }
+    }
+
+    /// Works until the bot stops. Each message waits for the one before it, but not for the turn that it started.
+    pub(super) async fn work(gateway: &Arc<Gateway>, bot: &Arc<Bot>) {
+        let desk = &bot.desk;
+        let waiting = desk.waiting.lock();
+        let waiting = waiting.unwrap_or_else(PoisonError::into_inner).take();
+        let Some(mut waiting) = waiting else {
+            return;
+        };
+        while let Some(Some(arrived)) = desk.is_closed.run_until_cancelled(waiting.recv()).await {
+            match arrived {
+                Arrived::Message(channel, event) => {
+                    Self::handle(gateway, bot, channel, *event).await;
+                }
+                Arrived::Observed(event) => observe(gateway, bot, &event).await,
+                Arrived::Confirmed(channel, confirm, said) => {
+                    let now = bot.live.now();
+                    let event = confirm.event.clone();
+                    if let Some(visit) = Visit::new(gateway, bot, &channel, now, event) {
+                        let text = visit.run_confirmed(&confirm, said).await;
+                        visit.say(text);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Takes no more messages and waits for the answers on their way.
+    pub(super) async fn close(&self) {
+        self.is_closed.cancel();
+        self.work.close();
+        self.work.wait().await;
+    }
+
+    pub(super) fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
+        self.work.spawn(work);
+    }
+
+    /// Why no turn can start in this conversation now.
+    pub(super) async fn refusal(
+        &self,
+        gateway: &Gateway,
+        now: &Moment,
+        place: &Place,
+    ) -> Option<String> {
+        let home = gateway.home.path().to_owned();
+        let paused = spawn_blocking(move || Paused::of(&home)).await;
+        if let Ok(Some(paused)) = paused {
+            return Some(paused.notice());
+        }
+        self.busy_refusal(gateway, now, place)
+    }
+
+    fn busy_refusal(&self, gateway: &Gateway, now: &Moment, place: &Place) -> Option<String> {
+        if gateway.drain.is_cancelled() {
+            return Some(format!(
+                "⏳ Gateway is {} and is not accepting new work right now.",
+                ending(gateway)
+            ));
+        }
+        let most = most_at_once(&now.choices.settings)?;
+        let route = &place.route;
+        let running = self.talks.running();
+        let running: Vec<_> = running.iter().filter(|(other, _)| other != route).collect();
+        if running.len() < most {
+            return None;
+        }
+        info!(target: RUN, "Rejecting new active session {route}: max_concurrent_sessions reached");
+        Some(format!(
+            "ferrmes is at the active session limit ({}/{most}). Try again when another session finishes.",
+            running.len()
+        ))
+    }
+
+    async fn handle(
+        gateway: &Arc<Gateway>,
+        bot: &Arc<Bot>,
+        channel: Arc<TelegramChannel>,
+        mut event: MessageEvent,
+    ) {
+        coerce_restart(&mut event);
+        let look = {
+            let (gateway, bot, event) = (Arc::clone(gateway), Arc::clone(bot), event.clone());
+            spawn_blocking(move || Look::of(&gateway, &bot, &event)).await
+        };
+        let look = match look {
+            Ok(look) => look,
+            Err(problem) => {
+                error!(target: RUN, "[{NAME}] Error handling message: {problem}");
+                return;
+            }
+        };
+        match look.entry {
+            Entry::Admitted => {}
+            Entry::Dropped => return,
+            Entry::Answer(text) => {
+                let to = plain(&event.source.chat_id, None);
+                bot.desk.spawn(send(channel, to, text));
+                return;
+            }
+            Entry::TellOwner(owner, text) => {
+                let display = Display::new(look.now.choices.settings.clone());
+                if display.shows_warnings() {
+                    bot.desk.spawn(tell_owner(channel, owner, text));
+                }
+                return;
+            }
+        }
+        let Some(visit) = Visit::new(gateway, bot, &channel, look.now, event) else {
+            return;
+        };
+        visit.work(look.paused.as_ref(), look.is_muted).await;
+    }
+}
+
+/// What the files say about a message. The read can wait for the disk.
+struct Look {
+    entry: Entry,
+    now: Moment,
+    paused: Option<Paused>,
+    is_muted: bool,
+}
+
+impl Look {
+    fn of(gateway: &Gateway, bot: &Bot, event: &MessageEvent) -> Self {
+        let entry = bot.access.admit(event);
+        let home = gateway.home.path();
+        let is_muted = Line::of(event).is_none()
+            && Mutes::of(home).is_muted(&event.source.chat_id, seconds_of(event.received_at));
+        Self {
+            entry,
+            now: bot.live.now(),
+            paused: Paused::of(home),
+            is_muted,
+        }
+    }
+}
+
+/// `max_concurrent_sessions`. `None`: no limit.
+fn most_at_once(settings: &Value) -> Option<usize> {
+    const KEY: &str = "max_concurrent_sessions";
+    let set = |value: &Value| (!value.is_null()).then(|| value.clone());
+    let most = set(&settings[KEY]).or_else(|| set(&settings["gateway"][KEY]))?;
+    let most = most
+        .as_u64()
+        .or_else(|| most.as_str()?.trim().parse().ok())?;
+    usize::try_from(most).ok().filter(|most| *most > 0)
+}
+
+fn ending(gateway: &Gateway) -> &'static str {
+    if gateway.ownership.wants_restart() {
+        "restarting"
+    } else {
+        "shutting down"
+    }
+}
+
+/// A whole direct message such as `restart the gateway` is the command, and never a task for the model.
+fn coerce_restart(event: &mut MessageEvent) {
+    let is_asked = event.kind == MessageKind::Text
+        && event.source.chat_kind == ChatKind::Direct
+        && ASKS_FOR_RESTART.is_match(super::strip(&event.text));
+    if is_asked {
+        "/restart".clone_into(&mut event.text);
+    }
+}
+
+fn plain(chat: &str, thread: Option<String>) -> Recipient {
+    Recipient {
+        chat_id: chat.to_owned(),
+        thread_id: thread,
+        reply_to: None,
+        notify: None,
+        telegram: None,
+    }
+}
+
+async fn send(channel: Arc<TelegramChannel>, to: Recipient, text: String) {
+    if let Err(problem) = send_with_retry(&*channel, &to, &text).await {
+        error!(target: "gateway.platforms.base", "[{NAME}] Failed to send response: {}", problem.text);
+    }
+}
+
+async fn tell_owner(channel: Arc<TelegramChannel>, owner: HomeChannel, text: String) {
+    let to = plain(&owner.chat_id, owner.thread_id);
+    if let Err(problem) = channel.send(&to, &text).await {
+        warn!(target: RUN, "Could not tell the owner about an ignored DM on telegram: {}", problem.text);
+    }
+}
+
+/// A message of a group that nobody sent to the bot goes into the chat, for the next question there.
+async fn observe(gateway: &Arc<Gateway>, bot: &Arc<Bot>, event: &MessageEvent) {
+    let now = bot.live.now();
+    let place = Place::of(gateway, &now, &event.source);
+    match save_observed(gateway, &now, &place, event).await {
+        Ok(()) => info!(
+            target: "hermes_plugins.telegram_platform.adapter",
+            "[{NAME}] Telegram group message observed (no bot trigger): chat={} from={}",
+            event.source.chat_id,
+            event.user_id.as_deref().unwrap_or("unknown")
+        ),
+        Err(problem) => warn!(
+            target: "hermes_plugins.telegram_platform.adapter",
+            "[{NAME}] Failed to observe Telegram group message: {problem}"
+        ),
+    }
+}
+
+async fn save_observed(
+    gateway: &Arc<Gateway>,
+    now: &Moment,
+    place: &Place,
+    event: &MessageEvent,
+) -> Result<(), String> {
+    let chat = chats::open(gateway, now, place, &event.source, None).await;
+    let chat = chat.map_err(|problem| problem.to_string())?;
+    let id = saved_id(&chat.entry).map_err(|problem| problem.to_string())?;
+    let mut message = NewMessage::from(UserMessage {
+        content: Content::Text(event.text.clone()),
+    });
+    message.details.observed = true;
+    message.details.platform_message_id = PlatformMessageId::new(event.message_id.clone()).ok();
+    if let Some(media) = &event.telegram_observed_media {
+        let media = json!({
+            "kind": media.kind.as_str(), "name": media.name, "length": media.length,
+        });
+        let named = Map::from_iter([("observed_media".to_owned(), media)]);
+        message.details.display_metadata = named.into();
+    }
+    let saved = gateway
+        .storage
+        .write(move |store| store.append(&id, &message))
+        .await;
+    saved.map(drop).map_err(|problem| problem.log_message())
+}
+
+/// One message that may come in, with all that decides about it.
+struct Visit<'v> {
+    gateway: &'v Arc<Gateway>,
+    bot: &'v Arc<Bot>,
+    channel: &'v Arc<TelegramChannel>,
+    now: Moment,
+    place: Place,
+    talk: Arc<Talk>,
+    event: MessageEvent,
+    user: String,
+    policy: SlashAccessPolicy,
+}
+
+impl<'v> Visit<'v> {
+    /// `None`: nobody can say who may run a command here. The log says why.
+    fn new(
+        gateway: &'v Arc<Gateway>,
+        bot: &'v Arc<Bot>,
+        channel: &'v Arc<TelegramChannel>,
+        now: Moment,
+        event: MessageEvent,
+    ) -> Option<Self> {
+        let place = Place::of(gateway, &now, &event.source);
+        let policy = match bot.access.commands(event.source.chat_kind) {
+            Ok(policy) => policy,
+            Err(problem) => {
+                error!(target: RUN, "[{NAME}] Error handling message: {problem}");
+                return None;
+            }
+        };
+        let user = event.user_id.clone();
+        let user = user.or_else(|| event.source.user_id.clone());
+        Some(Self {
+            gateway,
+            bot,
+            channel,
+            now,
+            talk: bot.desk.talks.of(&place.route),
+            place,
+            event,
+            user: user.unwrap_or_default(),
+            policy,
+        })
+    }
+
+    fn order(&self) -> Order<'_> {
+        Order {
+            gateway: self.gateway,
+            bot: self.bot,
+            now: &self.now,
+            place: &self.place,
+            talk: &self.talk,
+            event: &self.event,
+            user: &self.user,
+            policy: &self.policy,
+        }
+    }
+
+    fn say(&self, text: String) {
+        if !text.is_empty() {
+            let (channel, to) = (Arc::clone(self.channel), recipient(&self.event));
+            self.bot.desk.spawn(send(channel, to, text));
+        }
+    }
+
+    /// An answer to a message that starts no turn. The chat shows the same marks as for a turn.
+    fn say_as_turn(&self, text: String) {
+        let (channel, event) = (Arc::clone(self.channel), self.event.clone());
+        self.bot.desk.spawn(async move {
+            channel.on_processing_start(&event).await;
+            if !text.is_empty() {
+                send(Arc::clone(&channel), recipient(&event), text).await;
+            }
+            channel
+                .on_processing_complete(&event, ProcessingOutcome::Success, None)
+                .await;
+        });
+    }
+
+    fn waits_for_approval(&self) -> bool {
+        let approvals = self.gateway.agent.approvals();
+        approvals.has_blocking_approval(&self.place.route)
+    }
+
+    async fn work(self, paused: Option<&Paused>, is_muted: bool) {
+        let line = Line::of(&self.event);
+        let found = line.as_ref().map(Line::find);
+        if let Some(paused) = paused
+            && matches!(found, None | Some(Found::Unknown | Found::Renamed(_)))
+            && !self.talk.is_running()
+            && !self.talk.has_question()
+            && !self.waits_for_approval()
+        {
+            if !is_muted {
+                let chat = &self.event.source.chat_id;
+                info!(target: INBOUND, "Gateway turn paused by global emergency stop (platform=telegram chat={chat})");
+                self.say_as_turn(paused.notice());
+            }
+            return;
+        }
+        if self.event.allow_gateway_control && !self.waits_for_approval() {
+            let command = line.as_ref().map(|line| &*line.name);
+            match self
+                .talk
+                .say(&self.event, command, &self.user, &self.policy)
+            {
+                Answered::Nothing => {}
+                Answered::Refused(refusal) => return self.say(refusal),
+                Answered::Run(confirm, said) => {
+                    let text = self.run_confirmed(&confirm, said).await;
+                    return self.say(text);
+                }
+            }
+        }
+        let is_running = self.talk.is_running();
+        if is_muted {
+            debug!(target: "gateway.chat_mute", "Dropping message for muted chat {}", self.event.source.chat_id);
+            if is_running {
+                self.answer_approval();
+            }
+            return;
+        }
+        match (line.zip(found), is_running) {
+            (Some((line, found)), true) => self.command_beside_a_turn(&line, found).await,
+            (Some((line, found)), false) => self.command(&line, found).await,
+            (None, true) => self.message_beside_a_turn(),
+            (None, false) => self.start_turn(),
+        }
+    }
+
+    /// Starts a turn with the message, or says why none can start.
+    fn start_turn(self) {
+        let desk = &self.bot.desk;
+        if let Some(refusal) = desk.busy_refusal(self.gateway, &self.now, &self.place) {
+            return self.say_as_turn(refusal);
+        }
+        let Some(run) = self.talk.begin() else {
+            // A turn of a message that waited began in this moment.
+            self.talk.wait(&self.place.route, self.event);
+            return;
+        };
+        let turns = Turns {
+            gateway: Arc::clone(self.gateway),
+            bot: Arc::clone(self.bot),
+            place: self.place,
+            talk: self.talk,
+        };
+        desk.spawn(turns.run(Arc::clone(self.channel), run, self.event));
+    }
+
+    // Commands.
+
+    /// Why the person may not run this command.
+    fn denial(&self, command: Command) -> Option<String> {
+        let name = command.name();
+        if self.policy.can_run(&self.user, name) {
+            return None;
+        }
+        info!(
+            target: "gateway.slash_access",
+            "Slash command /{name} denied for telegram:{} (not admin, not in user_allowed_commands)",
+            self.user
+        );
+        Some(registry::refusal(name, &self.policy))
+    }
+
+    async fn command(mut self, line: &Line, found: Found) {
+        let command = match found {
+            Found::Command(command) => command,
+            Found::Renamed(notice) => return self.say_as_turn(notice),
+            Found::Missing(name) => return self.say_as_turn(not_available(name)),
+            Found::Unknown => {
+                let desk = &self.bot.desk;
+                if self.gateway.drain.is_cancelled()
+                    && let Some(refusal) = desk.busy_refusal(self.gateway, &self.now, &self.place)
+                {
+                    return self.say_as_turn(refusal);
+                }
+                return self.say_as_turn(unknown(&line.name));
+            }
+        };
+        if let Some(refusal) = self.denial(command) {
+            return self.say_as_turn(refusal);
+        }
+        let reply = match command {
+            Command::New => return self.confirm_first(Destructive::New).await,
+            Command::Undo => {
+                return self
+                    .confirm_first(Destructive::Undo(count_of(&line.args)))
+                    .await;
+            }
+            Command::Stop => self.stop_without_a_turn().into(),
+            Command::Queue | Command::Steer => {
+                let payload = super::strip(&line.args);
+                if payload.is_empty() && self.event.attachments.is_empty() {
+                    let usage = if command == Command::Queue {
+                        "Usage: /queue <prompt>"
+                    } else {
+                        "Usage: /steer <prompt>  (no agent is running; sending as a normal message)"
+                    };
+                    return self.say_as_turn(usage.to_owned());
+                }
+                payload.clone_into(&mut self.event.text);
+                self.event.kind = kind_of(&self.event);
+                return self.start_turn();
+            }
+            command => self.order().answer(command, &line.args).await,
+        };
+        match reply {
+            Reply::Text(text) => self.say_as_turn(text),
+            Reply::Nothing => {}
+            Reply::Turn(event) => {
+                self.event = *event;
+                self.start_turn();
+            }
+        }
+    }
+
+    async fn command_beside_a_turn(mut self, line: &Line, found: Found) {
+        let command = match found {
+            Found::Command(command) => command,
+            Found::Renamed(notice) => return self.say(notice),
+            Found::Missing(name) => return self.say(not_available(name)),
+            Found::Unknown => return self.say(unknown(&line.name)),
+        };
+        // Each person sees the state of the chat.
+        if ![Command::Status, Command::Context].contains(&command)
+            && let Some(refusal) = self.denial(command)
+        {
+            return self.say(refusal);
+        }
+        let route = &self.place.route;
+        let text = match command {
+            Command::Start => {
+                info!(target: RUN, "Ignoring /start platform ping for active session {route}");
+                return;
+            }
+            Command::Stop => {
+                self.talk.drop_question();
+                self.stop()
+            }
+            Command::New => {
+                self.talk.drop_question();
+                self.stop();
+                self.order().start_new(&line.args).await
+            }
+            Command::Queue | Command::Steer => {
+                let payload = super::strip(&line.args).to_owned();
+                let has_files = !self.event.attachments.is_empty();
+                if payload.is_empty() && !has_files {
+                    let name = command.name();
+                    return self.say(format!("Usage: /{name} <prompt>"));
+                }
+                let is_starting = self.talk.doing().is_some_and(|doing| doing.is_starting);
+                let mut turn = self.event.clone();
+                turn.text = payload;
+                turn.kind = kind_of(&turn);
+                let depth = self.talk.line_up(turn);
+                match (command, has_files, is_starting) {
+                    (Command::Steer, false, true) => {
+                        "Agent still starting — /steer queued for the next turn.".to_owned()
+                    }
+                    (Command::Steer, false, false) => {
+                        "No active agent — /steer queued for the next turn.".to_owned()
+                    }
+                    _ if depth > 1 => format!("Queued for the next turn. ({depth} queued)"),
+                    _ => "Queued for the next turn.".to_owned(),
+                }
+            }
+            Command::Model => {
+                "Agent is running — wait or /stop first, then switch models.".to_owned()
+            }
+            command if command.works_beside_a_turn() => {
+                match self.order().answer(command, &line.args).await {
+                    Reply::Text(text) => text,
+                    Reply::Nothing => return,
+                    Reply::Turn(event) => {
+                        self.event = *event;
+                        self.talk.line_up(self.event);
+                        return;
+                    }
+                }
+            }
+            command => format!(
+                "⏳ Agent is running — `/{}` can't run mid-turn. Wait for the current response or `/stop` first.",
+                command.name()
+            ),
+        };
+        self.say(text);
+    }
+
+    /// Ends the turn of this conversation and drops what waits.
+    fn stop(&self) -> String {
+        let is_starting = self.talk.doing().is_some_and(|doing| doing.is_starting);
+        self.talk.stop();
+        self.gateway
+            .agent
+            .approvals()
+            .clear_session(&self.place.route);
+        let route = &self.place.route;
+        info!(target: BUSY, "STOP for session {route} — agent interrupted, session lock released");
+        if is_starting {
+            "⚡ Force-stopped. The agent was still starting — session unlocked.".to_owned()
+        } else {
+            "⚡ Stopped. You can continue this session.".to_owned()
+        }
+    }
+
+    /// `/stop` where no turn runs. A turn of another person or topic of the same chat ends too.
+    fn stop_without_a_turn(&self) -> String {
+        let had_question = self.talk.has_question();
+        self.talk.drop_question();
+        let route = &self.place.route;
+        let thread = self.event.source.thread_id.as_deref();
+        let running = self.bot.desk.talks.running();
+        let others = running
+            .into_iter()
+            .filter(|(other, _)| is_same_chat(route, other, &self.event.source.chat_id, thread));
+        let mut stopped = Vec::new();
+        for (other, talk) in others {
+            talk.drop_question();
+            talk.stop();
+            self.gateway.agent.approvals().clear_session(&other);
+            stopped.push(other);
+        }
+        if !stopped.is_empty() {
+            info!(
+                target: "gateway.slash_commands",
+                "STOP (stop_command_chat_scope) by {route} — interrupted {} run(s): {}",
+                stopped.len(), stopped.join(", ")
+            );
+        }
+        if had_question || !stopped.is_empty() {
+            "⚡ Stopped. You can continue this session.".to_owned()
+        } else {
+            "No active task to stop.".to_owned()
+        }
+    }
+
+    /// Asks before a command that throws messages away, unless the settings say that nobody wants the question.
+    async fn confirm_first(self, command: Destructive) {
+        let approvals = &self.now.choices.settings["approvals"];
+        if approvals["destructive_slash_confirm"] == false {
+            let text = self.run_destructive(command, &self.event).await;
+            return self.say_as_turn(text);
+        }
+        let approvers = approvers_of(&approvals["approvers"]);
+        let id = self.bot.desk.questions.fetch_add(1, Relaxed).to_string();
+        self.talk.ask(Confirm::new(
+            id.clone(),
+            command,
+            self.event.clone(),
+            approvers,
+        ));
+        let question = SlashConfirm {
+            id,
+            session_key: self.place.route.clone(),
+            title: format!("/{}", command.name()),
+            text: command.question(),
+        };
+        let (channel, event) = (Arc::clone(self.channel), self.event);
+        self.bot.desk.spawn(async move {
+            channel.on_processing_start(&event).await;
+            let to = recipient(&event);
+            if let Err(problem) = channel.send_slash_confirm(&to, &question).await {
+                debug!(target: BUSY, "send_slash_confirm failed: {}", problem.text);
+                send(Arc::clone(&channel), to, question.text).await;
+            }
+            channel
+                .on_processing_complete(&event, ProcessingOutcome::Success, None)
+                .await;
+        });
+    }
+
+    async fn run_destructive(&self, command: Destructive, event: &MessageEvent) -> String {
+        match command {
+            Destructive::New => {
+                self.talk.stop();
+                let line = Line::of(event);
+                let title = line.map(|line| line.args).unwrap_or_default();
+                self.order().start_new(&title).await
+            }
+            Destructive::Undo(turns) => self.order().undo(turns).await,
+        }
+    }
+
+    /// Runs the command that waited for this answer.
+    async fn run_confirmed(&self, confirm: &Confirm, said: Said) -> String {
+        let command = confirm.command;
+        if said == Said::Cancel {
+            return format!("🟡 /{} cancelled. Conversation unchanged.", command.name());
+        }
+        let mut note = "";
+        if said == Said::Always {
+            let route = &self.place.route;
+            info!(target: BUSY, "User opted out of destructive slash confirm (session={route})");
+            let path = vec!["approvals", "destructive_slash_confirm"];
+            note = if self.order().save(path, false.into()).await.is_ok() {
+                "\n\nℹ️ Future /clear, /new, /reset, and /undo will run without confirmation. Re-enable via `approvals.destructive_slash_confirm: true` in config.yaml."
+            } else {
+                warn!(
+                    target: BUSY,
+                    "approvals.destructive_slash_confirm=false was not saved (config.yaml unwritable or ignored); the prompt stays on"
+                );
+                "\n\n⚠️ Could not save that preference (config.yaml is not writable), so /clear, /new, /reset, and /undo will ask again next time. To silence it permanently, set `approvals.destructive_slash_confirm: false` in config.yaml."
+            };
+        }
+        let text = self.run_destructive(command, &confirm.event).await;
+        // The answer to `/new` has its own form, and Hermes adds the note only to a plain text.
+        if command == Destructive::New {
+            text
+        } else {
+            text + note
+        }
+    }
+
+    // Messages while a turn runs.
+
+    /// A bare `yes` or `no` answers the question about a dangerous command. Returns whether it did.
+    fn answer_approval(&self) -> bool {
+        if !self.event.allow_gateway_control || !self.waits_for_approval() {
+            return false;
+        }
+        let word = super::strip(&self.event.text).to_lowercase();
+        let known = APPROVAL_WORDS
+            .iter()
+            .find(|(words, _, _)| words.contains(&&*word));
+        let Some((_, command, args)) = known else {
+            return false;
+        };
+        let text = self.order().decide(*command, args);
+        info!(
+            target: BUSY,
+            "Approval response via plain text: session={} verb={} args='{args}'",
+            self.place.route, command.name()
+        );
+        self.say(text);
+        true
+    }
+
+    fn message_beside_a_turn(self) {
+        let Some(doing) = self.talk.doing() else {
+            return self.start_turn();
+        };
+        let mode = BusyMode::of(&self.now);
+        if self.gateway.drain.is_cancelled() {
+            let action = ending(self.gateway);
+            return self.notice(format!(
+                "⏳ Gateway is {action} and is not accepting another turn right now."
+            ));
+        }
+        if self.answer_approval() {
+            return;
+        }
+        let route = self.place.route.clone();
+        let kind = self.event.kind;
+        if kind == MessageKind::Photo {
+            debug!(target: RUN, "PRIORITY photo follow-up for session {route} — queueing without interrupt");
+            return self.talk.wait(&route, self.event);
+        }
+        if doing.is_starting {
+            let waited = doing.since.elapsed().unwrap_or_default();
+            if waited >= self.time_to_start() && self.talk.may_notice() {
+                self.notice(format!(
+                    "⏳ Still starting this turn ({} min, no agent activity yet). Your message is queued. Use /stop to cancel it and everything queued.",
+                    waited.as_secs() / 60
+                ));
+            }
+            return self.talk.join_waiting(self.event);
+        }
+        if kind == MessageKind::Text
+            && mode != BusyMode::Steer
+            && BusyMode::only_queues_text(&self.now)
+        {
+            return self.talk.wait(&route, self.event);
+        }
+        if mode == BusyMode::Interrupt && self.belongs_to_the_last(&doing) {
+            debug!(target: INBOUND, "Telegram follow-up arrived just after run start for {route} — queueing without interrupt");
+            return self.talk.join_waiting(self.event);
+        }
+        if self.shows_acks() && self.talk.may_notice() {
+            self.notice(self.ack(mode, &doing));
+        }
+        let talk = Arc::clone(&self.talk);
+        talk.wait(&route, self.event);
+        if mode == BusyMode::Interrupt {
+            talk.interrupt();
+        }
+    }
+
+    /// Another bot gets no notice, because it would answer it.
+    fn notice(&self, text: String) {
+        if !self.event.source.is_bot {
+            self.say(text);
+        }
+    }
+
+    fn time_to_start(&self) -> Duration {
+        let set = self.now.variable("HERMES_SESSION_STALL_TIMEOUT");
+        let seconds = set.and_then(|text| text.trim().parse::<f64>().ok());
+        let seconds = seconds.filter(|seconds| *seconds > 0.0);
+        seconds
+            .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
+            .unwrap_or(Duration::from_secs(300))
+    }
+
+    /// A text or voice message of the first seconds of a turn goes on with the message before it.
+    fn belongs_to_the_last(&self, doing: &Doing) -> bool {
+        const USUAL: f64 = 3.0;
+        let set = self.now.variable("HERMES_TELEGRAM_FOLLOWUP_GRACE_SECONDS");
+        let grace = set.map_or(USUAL, |text| text.trim().parse().unwrap_or(USUAL));
+        let is_words = self.event.kind == MessageKind::Voice
+            || self.event.kind == MessageKind::Text && self.event.attachments.is_empty();
+        // Telegram gives the time in whole seconds, so a message can seem to be older than the turn.
+        let after = seconds_of(self.event.timestamp) - seconds_of(doing.since);
+        is_words && grace > 0.0 && (-1.0..=grace).contains(&after)
+    }
+
+    fn shows_acks(&self) -> bool {
+        let set = self.now.variable("HERMES_GATEWAY_BUSY_ACK_ENABLED");
+        set.unwrap_or("true").eq_ignore_ascii_case("true")
+    }
+
+    fn ack(&self, mode: BusyMode, doing: &Doing) -> String {
+        let display = Display::new(self.now.choices.settings.clone());
+        let mut detail = Vec::new();
+        if display.is_on("busy_ack_detail", false) {
+            let minutes = doing.since.elapsed().unwrap_or_default().as_secs() / 60;
+            if minutes > 0 {
+                detail.push(format!("{minutes} min elapsed"));
+            }
+            detail.extend(doing.tool.as_ref().map(|tool| format!("running: {tool}")));
+        }
+        let detail = if detail.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", detail.join(", "))
+        };
+        if mode == BusyMode::Interrupt {
+            format!("⚡ Interrupting current task{detail}. I'll respond to your message shortly.")
+        } else {
+            format!(
+                "⏳ Queued for the next turn{detail}. I'll respond once the current task finishes."
+            )
+        }
+    }
+}
+
+/// Without its command word, a message is again what its files make it.
+fn kind_of(event: &MessageEvent) -> MessageKind {
+    if event.kind == MessageKind::Command {
+        MessageKind::Text
+    } else {
+        event.kind
+    }
+}
+
+fn unknown(name: &str) -> String {
+    warn!(target: INBOUND, "Unrecognized slash command /{name} from telegram — replying with unknown-command notice");
+    format!(
+        "Unknown command `/{name}`. Type /help to see what's available, or resend without the leading slash to send as a regular message."
+    )
+}
+
+fn not_available(name: &str) -> String {
+    format!("`/{name}` is not available in ferrmes yet.")
+}
+
+/// How many turns `/undo` takes back.
+fn count_of(args: &str) -> usize {
+    let first = args.split_whitespace().next();
+    let count = first.and_then(|word| word.parse::<i64>().ok());
+    count.map_or(1, |count| usize::try_from(count.max(1)).unwrap_or(1))
+}
+
+fn approvers_of(list: &Value) -> Vec<String> {
+    let text = |value: &Value| match value {
+        Value::String(text) => text.trim().to_owned(),
+        value => value.to_string(),
+    };
+    let all: Vec<String> = match list {
+        Value::Null => Vec::new(),
+        Value::Array(all) => all.iter().map(text).collect(),
+        Value::String(all) => all.split(',').map(|one| one.trim().to_owned()).collect(),
+        other => vec![text(other)],
+    };
+    all.into_iter().filter(|one| !one.is_empty()).collect()
+}
+
+/// Whether `/stop` in the conversation `own` also ends the turn of `other`: both are in the same chat, and a stop
+/// inside a topic reaches only the turns of this topic and those without a topic.
+fn is_same_chat(own: &str, other: &str, chat: &str, thread: Option<&str>) -> bool {
+    let mut parts = own.split(':');
+    let name = [parts.next(), parts.next(), parts.next()];
+    let mut others = other.split(':');
+    if own == other || name != [others.next(), others.next(), others.next()] {
+        return false;
+    }
+    let _kind = others.next();
+    if others.next() != Some(chat) {
+        return false;
+    }
+    let mut tail = others.peekable();
+    match thread.filter(|thread| !thread.is_empty()) {
+        Some(thread) if tail.peek().is_some() => tail.any(|part| part == thread),
+        _ => true,
+    }
+}

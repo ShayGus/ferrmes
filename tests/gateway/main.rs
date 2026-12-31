@@ -14,6 +14,7 @@ mod program_folder;
 mod python_runtime;
 mod repair;
 mod saved;
+mod telegram;
 
 use std::{os::unix::fs::PermissionsExt, time::Duration};
 

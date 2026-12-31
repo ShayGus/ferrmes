@@ -1,0 +1,997 @@
+//! Answers one message of Telegram: opens its chat, runs the turn, shows it while it grows and sends the answer.
+//!
+//! Ported from `gateway/run_turn.py`, `gateway/run_turn_runner.py` and `gateway/platforms/base.py` of Hermes Agent
+//! v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
+
+use std::{
+    env, mem,
+    path::Path,
+    pin::pin,
+    sync::{Arc, PoisonError},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use ferrmes_channels::{
+    Channel as _, ChatKind, MessageEvent, ProcessingOutcome, Recipient, TelegramChannel,
+};
+use ferrmes_types::Wtf8;
+use ferrmes_yaml::Yaml;
+use futures_util::{FutureExt as _, future::join_all};
+use serde_json::Value;
+use tokio::{
+    sync::mpsc,
+    task::{JoinError, JoinHandle, spawn_blocking},
+    time::{MissedTickBehavior, interval, timeout},
+};
+use tracing::{debug, error, info, warn};
+
+use super::{
+    approvals::Asker,
+    bot_loops,
+    chats::{self, Chat, ChatError, Place},
+    delivery::{Delivered, Delivery, recipient},
+    display::Display,
+    live::Moment,
+    message,
+    progress::{Bubble, Heartbeat, Traces, Way},
+    reconcile,
+    rooms::Room,
+    runner::Bot,
+    talk::{Run, Talk},
+    typing::Typing,
+    wording::{self, FooterFacts, GENERIC_FAILURE, Hider, Reader},
+};
+use crate::gateway::{
+    Gateway, Refusal,
+    ids::{SubmissionId, random_hex},
+    media_extract::MediaPolicy,
+    outbox::{Frame, Outbox},
+    plugins::live_settings,
+    root_of,
+    session::{EndOfTurn, MessageOptions, NewMessage, Session},
+    stream_consumer::{
+        StreamConsumer, StreamConsumerConfig, StreamHandle, StreamOutcome, StreamingConfig,
+        is_intentional_silence_response,
+    },
+    text::WireText,
+};
+
+const RUN: &str = "gateway.run";
+const BASE: &str = "gateway.platforms.base";
+const TURN_ERROR: &str = "Sorry, I encountered an error.";
+/// The stream gets this time to send its last part.
+const TIME_TO_FINISH: Duration = Duration::from_secs(5);
+const BETWEEN_LOOKS: Duration = Duration::from_secs(5);
+const TIME_TO_DELETE: Duration = Duration::from_secs(10);
+/// The failures that no retry repairs (`_HOLDING_FAILURE_REASONS`).
+const ACCOUNT_FAILURES: [&str; 4] = ["billing", "billing_unverified", "auth", "auth_permanent"];
+
+/// A turn that ended without an answer.
+#[derive(Debug, thiserror::Error)]
+enum TurnError {
+    #[error("{0}")]
+    Chat(#[from] ChatError),
+    #[error("the chat refused the message: {0:?}")]
+    Refused(Refusal),
+    #[error("a part of the turn ended early: {0}")]
+    Task(#[from] JoinError),
+    #[error("the turn has no end")]
+    NoEnd,
+}
+
+/// The files and settings that one turn goes by.
+struct Look {
+    now: Moment,
+    yaml: Yaml,
+    display: Arc<Display>,
+    policy: MediaPolicy,
+    pause: Duration,
+}
+
+impl Look {
+    /// It reads files.
+    fn of(gateway: &Gateway, bot: &Bot) -> Self {
+        if let Err(problem) = bot.live.read_variables() {
+            warn!(target: RUN, "Reading .env again failed: {problem}");
+        }
+        let now = bot.live.now();
+        let home = gateway.home.path();
+        let yaml = live_settings().all(home);
+        let settings = yaml.to_json();
+        let policy = MediaPolicy::from_config_and_env(
+            yaml.get("gateway"),
+            |name| now.variable(name).map(str::to_owned),
+            home.to_owned(),
+            root_of(home),
+            env::home_dir(),
+        );
+        Self {
+            pause: human_delay(&settings["human_delay"]),
+            display: Arc::new(Display::new(settings)),
+            now,
+            yaml,
+            policy,
+        }
+    }
+
+    /// A time from `agent` in `config.yaml`, or else from the environment. `None`: no limit.
+    fn time(&self, setting: &str, variable: &str, usual: Duration) -> Option<Duration> {
+        let in_file = self.yaml.get("agent").and_then(|agent| agent.get(setting));
+        let text = match in_file {
+            Some(value) => Some(value.to_text()),
+            None => self.now.variable(variable).map(str::to_owned),
+        };
+        let seconds = text.and_then(|text| Yaml::Text(text).to_float());
+        let time = match seconds {
+            Some(seconds) => Duration::try_from_secs_f64(seconds.max(0.0)).unwrap_or(Duration::MAX),
+            None => usual,
+        };
+        Some(time).filter(|time| !time.is_zero())
+    }
+
+    fn silence(&self) -> Silence {
+        Silence {
+            warning: self.time(
+                "gateway_timeout_warning",
+                "HERMES_AGENT_TIMEOUT_WARNING",
+                Duration::from_secs(900),
+            ),
+            limit: self.time(
+                "gateway_timeout",
+                "HERMES_AGENT_TIMEOUT",
+                Duration::from_secs(1800),
+            ),
+            is_warned: false,
+        }
+    }
+}
+
+/// How long a turn may do nothing.
+struct Silence {
+    warning: Option<Duration>,
+    limit: Option<Duration>,
+    is_warned: bool,
+}
+
+/// The turn did nothing for too long.
+struct GaveUp {
+    limit: Duration,
+    silent: Duration,
+    tool: Option<String>,
+}
+
+impl GaveUp {
+    fn text(&self, calls: u64) -> String {
+        let (minutes, seconds) = (minutes(self.limit), self.silent.as_secs());
+        let reason = match &self.tool {
+            Some(tool) => format!(
+                "The agent appears stuck on tool `{tool}` ({seconds}s since last activity, iteration {calls})."
+            ),
+            None => format!(
+                "Last activity: waiting for the model ({seconds}s ago, iteration {calls}). The agent may have been waiting on an API response."
+            ),
+        };
+        format!(
+            "⏱️ Agent inactive for {minutes} min — no tool calls or API responses.\n{reason}\nTo increase the limit, set agent.gateway_timeout in config.yaml (value in seconds, 0 = no limit) and restart the gateway.\nTry again, or use /reset to start fresh."
+        )
+    }
+}
+
+const fn minutes(time: Duration) -> u64 {
+    let minutes = time.as_secs() / 60;
+    if minutes == 0 { 1 } else { minutes }
+}
+
+/// The pause between two parts of an answer (`_get_human_delay`).
+fn human_delay(settings: &Value) -> Duration {
+    const NATURAL: (u64, u64) = (800, 2500);
+    let mode = settings["mode"]
+        .as_str()
+        .unwrap_or("off")
+        .trim()
+        .to_lowercase();
+    let bound = |name: &str, usual: u64| {
+        match &settings[name] {
+        Value::Null => usual,
+        value => value.as_u64().unwrap_or_else(|| {
+            warn!(target: BASE, "human_delay.{name}={value} is not a non-negative integer; using {usual}");
+            usual
+        }),
+    }
+    };
+    let (least, most) = match &*mode {
+        "" | "off" | "false" => return Duration::ZERO,
+        "natural" => NATURAL,
+        "custom" => {
+            let (least, most) = (bound("min_ms", NATURAL.0), bound("max_ms", NATURAL.1));
+            if least > most {
+                warn!(target: BASE, "human_delay.min_ms={least} is above max_ms={most}; using {}-{}", NATURAL.0, NATURAL.1);
+                NATURAL
+            } else {
+                (least, most)
+            }
+        }
+        other => {
+            warn!(target: BASE, "human_delay.mode='{other}' is not off/natural/custom; using natural");
+            NATURAL
+        }
+    };
+    Duration::from_millis(fastrand::u64(least..=most))
+}
+
+/// One conversation while its messages get their answers.
+pub(super) struct Turns {
+    pub(super) gateway: Arc<Gateway>,
+    pub(super) bot: Arc<Bot>,
+    pub(super) place: Place,
+    pub(super) talk: Arc<Talk>,
+}
+
+impl Turns {
+    /// Answers this message and then each one that waits.
+    pub(super) async fn run(
+        self,
+        mut channel: Arc<TelegramChannel>,
+        run: Run,
+        event: MessageEvent,
+    ) {
+        let mut next = Some((run, event));
+        while let Some((run, event)) = next {
+            // A new connection takes the place of the one that the message came from.
+            channel = self.bot.channel().unwrap_or(channel);
+            self.answer(&channel, run, &event).await;
+            if self.gateway.drain.is_cancelled() {
+                if self.talk.is_current(run) {
+                    self.talk.stop();
+                }
+                return;
+            }
+            next = self.talk.end(run);
+        }
+    }
+
+    async fn answer(&self, channel: &Arc<TelegramChannel>, run: Run, event: &MessageEvent) {
+        let to = recipient(event);
+        let shows_typing = self.bot.live.profile().typing_indicator;
+        let typing = Typing::start(Arc::clone(channel), to.clone(), shows_typing);
+        channel.on_processing_start(event).await;
+        let turn = OneTurn {
+            all: self,
+            channel,
+            to: &to,
+            run,
+            event,
+            typing: &typing,
+        };
+        let outcome = match turn.work().await {
+            Ok(outcome) => outcome,
+            Err(problem) => {
+                error!(target: BASE, "[Telegram] Error handling message: {problem}");
+                if self.talk.is_current(run) {
+                    self.tell_of_error(channel, &to).await;
+                }
+                ProcessingOutcome::Failure
+            }
+        };
+        typing.stop().await;
+        channel.on_processing_complete(event, outcome, None).await;
+    }
+
+    async fn tell_of_error(&self, channel: &TelegramChannel, to: &Recipient) {
+        let settings = live_settings().all(self.gateway.home.path()).to_json();
+        let text = if Display::new(settings).shows_warnings() {
+            GENERIC_FAILURE
+        } else {
+            TURN_ERROR
+        };
+        if let Err(problem) = channel.send(to, text).await {
+            error!(target: BASE, "[Telegram] Failed to send error notification to user: {}", problem.text);
+        }
+    }
+}
+
+struct OneTurn<'t> {
+    all: &'t Turns,
+    channel: &'t Arc<TelegramChannel>,
+    to: &'t Recipient,
+    run: Run,
+    event: &'t MessageEvent,
+    typing: &'t Typing,
+}
+
+/// A text that grows in the chat.
+struct Growing {
+    handle: StreamHandle,
+    task: JoinHandle<StreamOutcome>,
+    takes_parts: bool,
+}
+
+impl OneTurn<'_> {
+    async fn work(&self) -> Result<ProcessingOutcome, TurnError> {
+        let gateway = &self.all.gateway;
+        let began = Instant::now();
+        let look = {
+            let (gateway, bot) = (Arc::clone(gateway), Arc::clone(&self.all.bot));
+            spawn_blocking(move || Look::of(&gateway, &bot)).await?
+        };
+        let source = &self.event.source;
+        let floor = self.all.talk.floor.lock().await;
+        let once = self.all.talk.once.lock();
+        let once = once.unwrap_or_else(PoisonError::into_inner).take();
+        let place = &self.all.place;
+        let chat = chats::open(gateway, &look.now, place, source, once.as_deref()).await?;
+        if !self.all.talk.has_opened(self.run, &chat.session) {
+            return Ok(ProcessingOutcome::Cancelled);
+        }
+        self.add_channel_prompt(&chat.session);
+        if chat.is_empty {
+            self.offer_a_home(&look).await;
+        }
+        let growing = self.grow(&look);
+        let session = &chat.session;
+        let traces = Traces::default();
+        let end = self
+            .run_in(session, &look, growing.as_ref(), &traces)
+            .await?;
+        drop(floor);
+        let shown = match growing {
+            Some(growing) => self.finish_growing(growing, &end).await,
+            None => None,
+        };
+        let outcome = self
+            .deliver(&chat, &look, &end, shown.as_ref(), began.elapsed())
+            .await;
+        if look.display.is_on("cleanup_progress", false) && !end.is_failed {
+            self.remove(&traces).await;
+        }
+        self.settle(&look, session, &end).await;
+        Ok(outcome)
+    }
+
+    /// Deletes the messages that told of the work.
+    async fn remove(&self, traces: &Traces) {
+        let ids = mem::take(&mut *traces.lock().unwrap_or_else(PoisonError::into_inner));
+        let chat = &self.to.chat_id;
+        let delete = async |id: &String| {
+            let deleted = timeout(TIME_TO_DELETE, self.channel.delete_message(chat, id)).await;
+            deleted.is_ok_and(|deleted| deleted)
+        };
+        let deleted = join_all(ids.iter().map(delete)).await;
+        let failed = deleted.iter().filter(|is_deleted| !**is_deleted).count();
+        if failed > 0 {
+            info!(target: RUN, "Temp bubble cleanup for session {}: {failed} of {} deletes failed", self.all.place.route, ids.len());
+        }
+    }
+
+    fn is_for_bot(&self) -> bool {
+        self.event.source.is_bot
+    }
+
+    fn is_current(&self) -> impl Fn() -> bool + Send + Sync + 'static {
+        let (talk, run) = (Arc::clone(&self.all.talk), self.run);
+        move || talk.is_current(run)
+    }
+
+    fn add_channel_prompt(&self, session: &Session) {
+        let prompt = self.event.channel_prompt.as_deref();
+        if let Some(prompt) = prompt.filter(|prompt| !prompt.trim().is_empty())
+            && let Some(app) = session.chat_app()
+        {
+            let mut app = (*app).clone();
+            app.context = format!("{}\n\n{prompt}", app.context);
+            session.set_chat_app(app);
+        }
+    }
+
+    /// Says once in a new chat that a home channel is missing. A person who cannot set one does not read it.
+    async fn offer_a_home(&self, look: &Look) {
+        let source = &self.event.source;
+        let has_home = look.now.profile.home_channel.is_some()
+            || look
+                .now
+                .variable("TELEGRAM_HOME_CHANNEL")
+                .is_some_and(|id| !id.trim().is_empty());
+        let user = source.user_id.as_deref().unwrap_or_default();
+        let can_set = self
+            .all
+            .bot
+            .access
+            .commands(source.chat_kind)
+            .is_ok_and(|policy| policy.can_run(user, "sethome"));
+        if has_home || !can_set || self.is_for_bot() {
+            return;
+        }
+        let text = "📬 No home channel is set for Telegram. A home channel is where ferrmes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.";
+        self.say(self.channel, text).await;
+    }
+
+    async fn say(&self, channel: &TelegramChannel, text: &str) {
+        if let Err(problem) = channel.send(self.to, text).await {
+            warn!(target: RUN, "Telegram notice failed: {}", problem.text);
+        }
+    }
+
+    /// Starts the text that grows in the chat, if the settings want one.
+    fn grow(&self, look: &Look) -> Option<Growing> {
+        let settings = StreamingConfig::from_yaml(look.yaml.get("streaming"));
+        let display = &look.display;
+        let takes_parts = settings.enabled_for_platform(Some(&look.yaml), "telegram")
+            && !display.is_on("show_reasoning", false);
+        let takes_comments =
+            display.is_on("interim_assistant_messages", true) && !self.is_for_bot();
+        if !takes_parts && !takes_comments {
+            return None;
+        }
+        let mut settings =
+            StreamConsumerConfig::from_streaming(&settings, self.event.source.chat_kind);
+        settings.keeps_phone_numbers = look.display.keeps_phone_numbers();
+        let agent = &self.all.gateway.agent;
+        let (consumer, handle) = StreamConsumer::new(
+            Arc::clone(self.channel),
+            self.to.clone(),
+            settings,
+            Arc::clone(agent.redactor()),
+            Arc::clone(agent.known_secrets()),
+            look.policy.clone(),
+        );
+        let consumer = consumer.with_run_still_current(self.is_current());
+        Some(Growing {
+            handle,
+            task: tokio::spawn(consumer.run()),
+            takes_parts,
+        })
+    }
+
+    /// Gives the message to the model and shows what the turn does until it ends.
+    async fn run_in(
+        &self,
+        session: &Arc<Session>,
+        look: &Look,
+        growing: Option<&Growing>,
+        traces: &Traces,
+    ) -> Result<EndOfTurn, TurnError> {
+        let gateway = &self.all.gateway;
+        let outbox = Outbox::default();
+        session.watch(&outbox).await.map_err(TurnError::Refused)?;
+        let submission = SubmissionId::from(random_hex());
+        let message = self.new_message(look, submission.clone());
+        let submitted = session.submit(&outbox, message).await;
+        if let Err(problem) = submitted {
+            session.forget(&outbox);
+            return Err(TurnError::Refused(problem));
+        }
+        let (errands, tasks) = mpsc::unbounded_channel();
+        let errands_done = tokio::spawn(run_errands(tasks));
+        let mut show = Show {
+            turn: self,
+            session,
+            outbox: &outbox,
+            growing,
+            errands,
+            bubble: self.bubble(look, traces),
+            shows_warnings: look.display.shows_warnings(),
+            keeps_phone_numbers: look.display.keeps_phone_numbers(),
+            is_stopped: false,
+        };
+        let heartbeat = self.heartbeat(look, &traces);
+        let mut gave_up = None;
+        {
+            let mut silence = look.silence();
+            let mut watch = interval(BETWEEN_LOOKS);
+            watch.set_missed_tick_behavior(MissedTickBehavior::Delay);
+            let work = Arc::clone(session).work(Arc::clone(&gateway.llm));
+            let mut work = pin!(gateway.turns.spawn(work));
+            loop {
+                tokio::select! {
+                    frames = outbox.take() => show.frames(frames),
+                    ended = &mut work => {
+                        ended?;
+                        break;
+                    }
+                    _ = watch.tick(), if gave_up.is_none() => {
+                        gave_up = self.watch_silence(session, &mut silence, &show);
+                    }
+                }
+            }
+        }
+        if let Some(frames) = outbox.take().now_or_never() {
+            show.frames(frames);
+        }
+        session.forget(&outbox);
+        drop(heartbeat);
+        let Show {
+            bubble, errands, ..
+        } = show;
+        drop(errands);
+        errands_done.await?;
+        if let Some(bubble) = bubble {
+            bubble.finish().await;
+        }
+        let mut end = session.end_of(&submission).ok_or(TurnError::NoEnd)?;
+        if let Some(gave_up) = gave_up.filter(|_| end.is_interrupted) {
+            end.response = gave_up.text(end.calls);
+            end.is_failed = true;
+            end.is_interrupted = false;
+            end.has_run = true;
+            end.error = None;
+            end.notice = None;
+        }
+        Ok(end)
+    }
+
+    fn heartbeat(&self, look: &Look, traces: &Traces) -> Option<Heartbeat> {
+        let display = &look.display;
+        let is_generic = display.text("long_running_notifications") == Some("generic");
+        if self.is_for_bot() || !is_generic && !display.is_on("long_running_notifications", true) {
+            return None;
+        }
+        let pause = look.time(
+            "gateway_notify_interval",
+            "HERMES_AGENT_NOTIFY_INTERVAL",
+            Duration::from_secs(180),
+        )?;
+        Some(Heartbeat::start(
+            Arc::clone(self.channel),
+            self.to.clone(),
+            pause,
+            is_generic,
+            (Arc::clone(&self.all.talk), self.run),
+            Arc::clone(traces),
+        ))
+    }
+
+    /// Warns of a turn that does nothing, and later stops it.
+    fn watch_silence(
+        &self,
+        session: &Session,
+        silence: &mut Silence,
+        show: &Show<'_>,
+    ) -> Option<GaveUp> {
+        let limit = silence.limit?;
+        let (_, silent) = session.running_for()?;
+        if silent >= limit {
+            let route = &self.all.place.route;
+            let tool = self.all.talk.doing().and_then(|doing| doing.tool);
+            error!(
+                target: RUN,
+                "Agent idle for {}s (timeout {}s) in session {route} | tool={}",
+                silent.as_secs(), limit.as_secs(), tool.as_deref().unwrap_or("none"),
+            );
+            session.stop_turn();
+            return Some(GaveUp {
+                limit,
+                silent,
+                tool,
+            });
+        }
+        let warning = silence
+            .warning
+            .filter(|warning| silent >= *warning && !silence.is_warned)?;
+        silence.is_warned = true;
+        if self.is_for_bot() || !show.shows_warnings {
+            return None;
+        }
+        let text = format!(
+            "⚠️ I seem to be stuck (no activity for {} min). If nothing happens in the next {} min I'll give up on this task. You can keep waiting, send /stop to cancel it, or /new to start a fresh conversation.",
+            minutes(warning),
+            minutes(limit.saturating_sub(warning)),
+        );
+        let (channel, to) = (Arc::clone(self.channel), self.to.clone());
+        show.send(async move {
+            if let Err(problem) = channel.send(&to, &text).await {
+                debug!(target: RUN, "Inactivity warning send error: {}", problem.text);
+            }
+        });
+        None
+    }
+
+    fn bubble(&self, look: &Look, traces: &Traces) -> Option<Bubble> {
+        if self.is_for_bot() {
+            return None;
+        }
+        let mode = look.now.variable("HERMES_TOOL_PROGRESS_MODE");
+        let logs = self.all.gateway.home.path().join("logs");
+        let agent = &self.all.gateway.agent;
+        let (redactor, known) = (
+            Arc::clone(agent.redactor()),
+            Arc::clone(agent.known_secrets()),
+        );
+        let keeps_phone_numbers = look.display.keeps_phone_numbers();
+        let hide = move |text: &str| {
+            let hider = Hider {
+                redactor: &redactor,
+                known: &known,
+                keeps_phone_numbers,
+            };
+            hider.hide(text)
+        };
+        Bubble::start(
+            Arc::clone(self.channel),
+            self.to.clone(),
+            &look.display,
+            mode,
+            &logs,
+            Way {
+                hide: Arc::new(hide),
+                is_current: Box::new(self.is_current()),
+                traces: Arc::clone(traces),
+            },
+        )
+    }
+
+    fn new_message(&self, look: &Look, submission_id: SubmissionId) -> NewMessage {
+        let mut whole = message::for_model(self.event, &look.now.profile);
+        let mut saved = message::for_history(self.event, &whole);
+        let note = self.all.talk.note.lock();
+        if let Some(note) = note.unwrap_or_else(PoisonError::into_inner).take() {
+            let noted = format!("{note}\n\n{whole}");
+            saved.get_or_insert(mem::replace(&mut whole, noted));
+        }
+        let wire = |text: &str| WireText::from(Wtf8::new(text));
+        NewMessage {
+            submission_id,
+            text: wire(saved.as_deref().unwrap_or(&whole)),
+            text_for_model: saved.is_some().then(|| wire(&whole)),
+            options: MessageOptions {
+                is_finite: None,
+                is_unattended: false,
+                is_from_hermes: false,
+                takes_many_questions: false,
+                surface: None,
+            },
+        }
+    }
+
+    async fn finish_growing(&self, mut growing: Growing, end: &EndOfTurn) -> Option<Shown> {
+        let is_whole = !end.is_failed
+            && !end.is_interrupted
+            && !end.is_partial
+            && end.has_run
+            && !end.response.trim().is_empty()
+            && end.response.trim() != "(empty)";
+        // The last edit clears the line that says that the bot types.
+        self.typing.pause(true);
+        growing
+            .handle
+            .finish(is_whole.then(|| end.response.clone()));
+        match timeout(TIME_TO_FINISH, &mut growing.task).await {
+            Ok(Ok(outcome)) => Some(Shown {
+                outcome,
+                took_parts: growing.takes_parts,
+            }),
+            Ok(Err(problem)) => {
+                warn!(target: RUN, "The stream of the answer ended early: {problem}");
+                None
+            }
+            Err(_) => {
+                growing.task.abort();
+                None
+            }
+        }
+    }
+
+    /// Whether an answer of only a marker for silence sends nothing. In a shared chat it does so too when nobody wants
+    /// warnings, because the answer would be one.
+    fn may_be_silent(&self, look: &Look) -> bool {
+        let source = &self.event.source;
+        let room = Room::of(&look.now.choices.settings, source);
+        if self.event.reply_expected == Some(false) {
+            return true;
+        }
+        room.may_be_silent.unwrap_or_else(|| {
+            source.chat_kind != ChatKind::Direct && !look.display.shows_warnings()
+        })
+    }
+
+    /// Sends the answer, or what is still missing of it.
+    async fn deliver(
+        &self,
+        chat: &Chat,
+        look: &Look,
+        end: &EndOfTurn,
+        shown: Option<&Shown>,
+        took: Duration,
+    ) -> ProcessingOutcome {
+        let talk = &self.all.talk;
+        let route = &self.all.place.route;
+        if talk.is_overtaken(self.run) {
+            info!(target: BASE, "[Telegram] Suppressing stale response for interrupted session {route}");
+            return ProcessingOutcome::Cancelled;
+        }
+        let agent = &self.all.gateway.agent;
+        let hider = Hider {
+            redactor: agent.redactor(),
+            known: agent.known_secrets(),
+            keeps_phone_numbers: look.display.keeps_phone_numbers(),
+        };
+        let reader = Reader {
+            is_bot: self.is_for_bot(),
+            may_be_silent: self.may_be_silent(look),
+            shows_reasoning: look.display.is_on("show_reasoning", false),
+        };
+        let place = &self.event.source.chat_id;
+        let reply = wording::reply(end, reader, &hider, &look.display, place);
+        if reply.is_silent {
+            return ProcessingOutcome::Success;
+        }
+        let is_model_text = !end.is_failed && is_answer(&end.response);
+        let mut channel = self.all.bot.channel();
+        let channel = channel.get_or_insert_with(|| Arc::clone(self.channel));
+        let mut is_shown = false;
+        if let Some(shown) = shown.filter(|_| is_model_text) {
+            let check = reconcile::Check {
+                channel,
+                to: self.to,
+                route,
+                is_current: &self.is_current(),
+                took_parts: shown.took_parts,
+            };
+            is_shown = check
+                .has_arrived(&shown.outcome, &end.response, &reply.text)
+                .await;
+            if !talk.is_current(self.run) {
+                return ProcessingOutcome::Cancelled;
+            }
+        }
+        let folder = chat.session.folder().map(Path::new);
+        let user_home = env::home_dir();
+        let footer = wording::footer(
+            &FooterFacts {
+                model: end.model.as_deref(),
+                context_tokens: end.context_tokens,
+                context_length: end.context_length,
+                folder,
+                user_home: user_home.as_deref(),
+                turn: took,
+            },
+            &look.display,
+        );
+        let has_footer = !end.is_failed && !reply.text.is_empty() && !self.is_for_bot();
+        let delivery = Delivery {
+            channel,
+            to: self.to.clone(),
+            policy: &look.policy,
+            known_files: &talk.known_files,
+            shows_warnings: look.display.shows_warnings(),
+            pause: look.pause,
+        };
+        self.typing.pause(true);
+        let delivered = delivery
+            .send(
+                &reply.text,
+                if has_footer { &footer } else { "" },
+                is_shown,
+                !is_model_text,
+            )
+            .await;
+        outcome_of(delivered, &reply.text)
+    }
+
+    /// What the turn leaves behind for the next one.
+    async fn settle(&self, look: &Look, session: &Session, end: &EndOfTurn) {
+        let (gateway, place) = (&self.all.gateway, &self.all.place);
+        let source = &self.event.source;
+        let (guard, settings) = (&self.all.bot.access.bot_loops, &look.now.choices.bot_loops);
+        if source.is_bot
+            && let Some(bot) = &source.user_id
+        {
+            guard.note_reply(settings, &source.chat_id, bot);
+        }
+        guard.settle(settings, &source.chat_id, &end_for_bots(end));
+        if !self.all.talk.is_current(self.run) {
+            return;
+        }
+        chats::note_turn(gateway, place, end.context_tokens).await;
+        if end.is_exhausted {
+            chats::reset_exhausted(gateway, place, source, session).await;
+        }
+    }
+}
+
+fn is_answer(response: &str) -> bool {
+    let text = response.trim();
+    !text.is_empty() && text != "(empty)" && !is_intentional_silence_response(response)
+}
+
+const fn outcome_of(delivered: Delivered, text: &str) -> ProcessingOutcome {
+    let is_fine = if delivered.was_tried {
+        delivered.has_arrived
+    } else {
+        text.is_empty()
+    };
+    if is_fine {
+        ProcessingOutcome::Success
+    } else {
+        ProcessingOutcome::Failure
+    }
+}
+
+fn end_for_bots(end: &EndOfTurn) -> bot_loops::TurnEnd {
+    if !end.is_failed && !end.is_interrupted && !end.is_partial {
+        return bot_loops::TurnEnd::Finished;
+    }
+    let reason = end.failure_reason.filter(|_| !end.can_retry);
+    match reason.filter(|reason| ACCOUNT_FAILURES.contains(reason)) {
+        None => bot_loops::TurnEnd::Other,
+        Some(reason) => bot_loops::TurnEnd::Refused {
+            reason,
+            resets_in: end.resets_at.map(until),
+        },
+    }
+}
+
+fn until(seconds: f64) -> Duration {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    Duration::try_from_secs_f64(seconds)
+        .unwrap_or_default()
+        .saturating_sub(now)
+}
+
+/// A text that grew, and whether it got each word of the model.
+struct Shown {
+    outcome: StreamOutcome,
+    took_parts: bool,
+}
+
+type Errand = futures_util::future::BoxFuture<'static, ()>;
+
+/// Sends the notices of a turn in their order. The turn does not wait for them.
+async fn run_errands(mut errands: mpsc::UnboundedReceiver<Errand>) {
+    while let Some(errand) = errands.recv().await {
+        errand.await;
+    }
+}
+
+/// Shows in the chat what the turn does.
+struct Show<'t> {
+    turn: &'t OneTurn<'t>,
+    session: &'t Arc<Session>,
+    outbox: &'t Outbox,
+    growing: Option<&'t Growing>,
+    errands: mpsc::UnboundedSender<Errand>,
+    bubble: Option<Bubble>,
+    shows_warnings: bool,
+    keeps_phone_numbers: bool,
+    is_stopped: bool,
+}
+
+impl Show<'_> {
+    fn frames(&mut self, frames: Vec<Frame>) {
+        let turns = self.turn.all;
+        // A stop can come before the turn runs. Then it had nothing to stop.
+        if !self.is_stopped && turns.talk.is_overtaken(self.turn.run) {
+            self.is_stopped = self.session.stop_turn();
+        }
+        for frame in frames {
+            if !self.outbox.is_current(&frame) {
+                continue;
+            }
+            match serde_json::from_str::<Value>(&frame.text) {
+                Ok(frame) => self.frame(&frame),
+                Err(problem) => {
+                    warn!(target: RUN, "An event of the turn is not readable: {problem}")
+                }
+            }
+        }
+    }
+
+    fn frame(&mut self, frame: &Value) {
+        if frame["method"] == "sudo" {
+            // Nobody can type a password in a chat, so the command goes on without one.
+            let id = frame["id"].as_str().unwrap_or_default();
+            const NOBODY_ANSWERS: i64 = 4404;
+            self.session
+                .answer_sudo(self.outbox, id, String::new(), Some(NOBODY_ANSWERS));
+            return;
+        }
+        let payload = &frame["params"]["payload"];
+        let text = payload["text"].as_str();
+        let talk = &self.turn.all.talk;
+        match frame["params"]["type"].as_str().unwrap_or_default() {
+            "message.delta" => {
+                let Some(growing) = self.growing.filter(|growing| growing.takes_parts) else {
+                    return;
+                };
+                match text {
+                    Some(text) => growing.handle.on_delta(text),
+                    None => growing.handle.on_segment_break(),
+                }
+            }
+            "message.interim" => self.comment(text.unwrap_or_default(), payload),
+            "status.update" => self.status(payload),
+            "tool.start" => {
+                let name = payload["name"].as_str().unwrap_or_default();
+                talk.uses_tool(self.turn.run, Some(name));
+                if !self.is_stopped
+                    && let Some(bubble) = &self.bubble
+                {
+                    let preview = payload["context"].as_str().unwrap_or_default();
+                    bubble.tool(name, preview, &payload["args"]);
+                }
+            }
+            "tool.complete" => talk.uses_tool(self.turn.run, None),
+            "approval.request" => self.ask(payload),
+            "approval.settled" => self.turn.typing.pause(false),
+            _ => {}
+        }
+    }
+
+    /// What the model says between two tools.
+    fn comment(&self, text: &str, payload: &Value) {
+        if let Some(bubble) = &self.bubble {
+            bubble.content_came();
+        }
+        let Some(growing) = self.growing else {
+            return;
+        };
+        if growing.takes_parts && payload["already_streamed"] == true {
+            growing.handle.on_segment_break();
+        } else {
+            growing.handle.on_commentary(text);
+        }
+    }
+
+    fn status(&self, payload: &Value) {
+        let turn = self.turn;
+        let kind = payload["kind"].as_str().unwrap_or("lifecycle").to_owned();
+        if turn.is_for_bot() || kind == "warn" && !self.shows_warnings {
+            return;
+        }
+        let agent = &turn.all.gateway.agent;
+        let hider = Hider {
+            redactor: agent.redactor(),
+            known: agent.known_secrets(),
+            keeps_phone_numbers: self.keeps_phone_numbers,
+        };
+        let Some(text) = hider.status(payload["text"].as_str().unwrap_or_default()) else {
+            return;
+        };
+        let (channel, to) = (Arc::clone(turn.channel), turn.to.clone());
+        let key = format!("{}:run:{:?}:{kind}", turn.all.place.route, turn.run);
+        let is_current = turn.is_current();
+        self.send(async move {
+            if !is_current() {
+                return;
+            }
+            if let Err(problem) = channel.send_or_update_status(&to, &key, &text).await {
+                warn!(target: RUN, "status_callback error: {}", problem.text);
+            }
+        });
+    }
+
+    fn ask(&self, payload: &Value) {
+        let turn = self.turn;
+        let agent = &turn.all.gateway.agent;
+        let state = agent.approvals();
+        let route = &turn.all.place.route;
+        let id = payload["prompt_id"].as_str().unwrap_or_default();
+        let waiting = state.list_gateway_approvals(route);
+        let Some(request) = waiting.into_iter().find(|request| request.request_id == id) else {
+            return;
+        };
+        turn.typing.pause(true);
+        let asker = Arc::new(Asker {
+            channel: Arc::clone(turn.channel),
+            to: turn.to.clone(),
+            route: route.clone(),
+            state: Arc::clone(state),
+            known: Arc::clone(agent.known_secrets()),
+            is_for_bot: turn.is_for_bot(),
+            is_current: Arc::new(turn.is_current()),
+        });
+        // The text before the question must be in the chat first.
+        let shown = self.growing.map(|growing| growing.handle.flush_pending());
+        self.send(async move {
+            if let Some(shown) = shown {
+                timeout(TIME_TO_FINISH, shown).await.ok();
+            }
+            asker.ask(request).await;
+        });
+    }
+
+    fn send(&self, errand: impl Future<Output = ()> + Send + 'static) {
+        self.errands.send(errand.boxed()).ok();
+    }
+}

@@ -383,8 +383,14 @@ pub(super) fn of_chat(chat: &str, part: &str, asker: &Asker) -> BTreeMap<String,
     let named = [
         ("HERMES_SESSION_ID", part),
         ("HERMES_SESSION_KEY", &asker.route),
-        ("HERMES_SESSION_CHAT_ID", app.map_or(chat, |app| &app.chat_id)),
-        ("HERMES_SESSION_CHAT_TYPE", app.map_or("dm", |app| &app.chat_type)),
+        (
+            "HERMES_SESSION_CHAT_ID",
+            app.map_or(chat, |app| &app.chat_id),
+        ),
+        (
+            "HERMES_SESSION_CHAT_TYPE",
+            app.map_or("dm", |app| &app.chat_type),
+        ),
         (
             "HERMES_SESSION_PLATFORM",
             app.map_or(PLATFORM_OF_CHATS, |app| &app.platform),

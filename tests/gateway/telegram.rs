@@ -1,0 +1,457 @@
+//! Runs the program with a stand-in for the Bot API of Telegram and one for the model server.
+//!
+//! The rules are those of the Telegram gateway of Hermes v1.0.8: `gateway/run_inbound.py`, `gateway/run_busy.py`,
+//! `gateway/slash_commands.py` and `plugins/platforms/telegram/adapter.py`. The texts name ferrmes.
+
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use axum::{
+    Router,
+    body::Bytes,
+    extract::State,
+    http::Uri,
+    response::{IntoResponse, Response},
+    routing::post,
+};
+use rustix::process::Signal;
+use serde_json::{Value, json};
+use tokio::net::TcpListener;
+
+use crate::kit::{self, A_MOMENT, Gateway, LAST_LINE, Model, Reply, soon};
+
+const TOKEN: &str = "123456:made-up-token";
+const OWNER: i64 = 42;
+const STRANGER: i64 = 77;
+
+#[derive(Default)]
+struct Script {
+    updates: VecDeque<Value>,
+    calls: Vec<(String, Value)>,
+    /// The number of the last update, message and answer.
+    updated: i64,
+    sent: i64,
+}
+
+/// The Bot API: it gives the messages of a test and keeps all calls.
+struct BotApi {
+    base_url: String,
+    script: Arc<Mutex<Script>>,
+}
+
+impl BotApi {
+    async fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base_url = format!("http://{}/bot", listener.local_addr().unwrap());
+        let script = Arc::<Mutex<Script>>::default();
+        let router = Router::new()
+            .route("/{*operation}", post(receive))
+            .with_state(Arc::clone(&script));
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        Self { base_url, script }
+    }
+
+    fn put(&self, kind: &str, mut update: Value) {
+        let mut script = self.script.lock().unwrap();
+        script.updated += 1;
+        let id = script.updated;
+        if kind == "message" {
+            update["message_id"] = id.into();
+        }
+        script
+            .updates
+            .push_back(json!({"update_id": id, kind: update}));
+    }
+
+    /// Somebody writes to the bot in private.
+    fn write(&self, user: i64, text: &str) {
+        let mut message = json!({
+            "date": now(),
+            "chat": {"id": user, "type": "private", "first_name": "Ada"},
+            "from": {"id": user, "is_bot": false, "first_name": "Ada"},
+            "text": text,
+        });
+        if text.starts_with('/') {
+            let length = text.split_whitespace().next().unwrap().len();
+            message["entities"] = json!([{"type": "bot_command", "offset": 0, "length": length}]);
+        }
+        self.put("message", message);
+    }
+
+    /// Somebody presses a button of the message that `call` sent.
+    fn press(&self, user: i64, data: &str) {
+        let message = json!({
+            "message_id": 1, "date": now(), "text": "question",
+            "chat": {"id": user, "type": "private", "first_name": "Ada"},
+        });
+        self.put(
+            "callback_query",
+            json!({
+                "id": "tap", "chat_instance": "1", "data": data, "message": message,
+                "from": {"id": user, "is_bot": false, "first_name": "Ada"},
+            }),
+        );
+    }
+
+    fn calls(&self, method: &str) -> Vec<Value> {
+        let script = self.script.lock().unwrap();
+        let calls = script.calls.iter().filter(|(name, _)| name == method);
+        calls.map(|(_, fields)| fields.clone()).collect()
+    }
+
+    /// All texts that the bot sent, without the marks of MarkdownV2 before the signs.
+    fn texts(&self) -> Vec<String> {
+        let calls = self.calls("sendMessage").into_iter();
+        calls
+            .map(|call| call["text"].as_str().unwrap().replace('\\', ""))
+            .collect()
+    }
+
+    /// Waits for a text of the bot, and gives the call that sent it.
+    async fn says(&self, part: &str) -> Value {
+        soon(async {
+            loop {
+                let calls = self.calls("sendMessage");
+                let found = calls.into_iter().find(|call| {
+                    let text = call["text"].as_str().unwrap();
+                    text.replace('\\', "").contains(part)
+                });
+                if let Some(call) = found {
+                    return call;
+                }
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await
+    }
+
+    /// The data of the button with this name.
+    fn button(call: &Value, name: &str) -> String {
+        let keyboard: Value = serde_json::from_str(call["reply_markup"].as_str().unwrap()).unwrap();
+        let rows = keyboard["inline_keyboard"].as_array().unwrap().iter();
+        let mut buttons = rows.flat_map(|row| row.as_array().unwrap());
+        let button = buttons.find(|button| button["text"].as_str().unwrap().contains(name));
+        let button = button.unwrap_or_else(|| panic!("no button {name} in {keyboard}"));
+        button["callback_data"].as_str().unwrap().to_owned()
+    }
+}
+
+fn now() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    now.as_secs()
+}
+
+async fn receive(State(script): State<Arc<Mutex<Script>>>, uri: Uri, body: Bytes) -> Response {
+    let method = uri.path().rsplit('/').next().unwrap().to_owned();
+    let mut fields = json!({});
+    let form = format!("http://form/?{}", String::from_utf8_lossy(&body));
+    for (key, value) in reqwest::Url::parse(&form).unwrap().query_pairs() {
+        fields[key.as_ref()] = json!(value);
+    }
+    if method == "getUpdates" {
+        let until = tokio::time::Instant::now() + Duration::from_millis(500);
+        let mut update = None;
+        let waits = fields["timeout"].as_str().is_some_and(|time| time != "0");
+        while update.is_none() && waits && tokio::time::Instant::now() < until {
+            update = script.lock().unwrap().updates.pop_front();
+            tokio::time::sleep(A_MOMENT).await;
+        }
+        let updates: Vec<_> = update.into_iter().collect();
+        return axum::Json(json!({"ok": true, "result": updates})).into_response();
+    }
+    let mut script = script.lock().unwrap();
+    script.calls.push((method.clone(), fields.clone()));
+    let result = match &*method {
+        "getMe" => {
+            json!({"id": 123_456, "is_bot": true, "first_name": "Example", "username": "ExampleBot"})
+        }
+        "sendMessage" | "editMessageText" => {
+            script.sent += 1;
+            let chat = json!({"id": OWNER, "type": "private", "first_name": "Ada"});
+            json!({"message_id": 1000 + script.sent, "chat": chat, "date": now(), "text": fields["text"]})
+        }
+        _ => json!(true),
+    };
+    axum::Json(json!({"ok": true, "result": result})).into_response()
+}
+
+/// A gateway whose bot the owner may use. `more` is more of `config.yaml`.
+async fn start(model: &Model, api: &BotApi, more: &str) -> Gateway {
+    let variables = format!("TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER}\n");
+    let gateway = start_with(model, api, &variables, more).await;
+    gateway.wait_for_the_log("✓ telegram connected").await;
+    gateway
+}
+
+async fn start_with(model: &Model, api: &BotApi, variables: &str, more: &str) -> Gateway {
+    let folder = tempfile::tempdir().unwrap();
+    let home = folder.path().join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let config = format!(
+        "model:\n  provider: custom\n  base_url: {}\n  default: small\n  api_key: secret-1\nplatforms:\n  telegram:\n    \
+         extra:\n      base_url: {}\n{more}",
+        model.base_url(),
+        api.base_url
+    );
+    std::fs::write(home.join("config.yaml"), config).unwrap();
+    std::fs::write(home.join(".env"), variables).unwrap();
+    let process = kit::command(&home)
+        .env("HERMES_GATEWAY_LOCK_DIR", folder.path().join("locks"))
+        .spawn()
+        .unwrap();
+    let gateway = Gateway::of(folder, home, process);
+    gateway.wait_for_the_start().await;
+    gateway
+}
+
+/// The way of one message: the bot marks it, the model gets it, and the chat gets the answer. The next message goes on
+/// in the same chat.
+#[tokio::test]
+async fn a_message_of_the_owner_gets_the_answer_of_the_model() {
+    let model = Model::start([Reply::Text(&["Hello ", "Ada"]), Reply::Text(&["Again"])]).await;
+    let api = BotApi::start().await;
+    let gateway = start(&model, &api, "").await;
+    api.write(OWNER, "Good morning");
+    let answer = api.says("Hello Ada").await;
+    assert_eq!(answer["chat_id"], OWNER.to_string());
+    api.write(OWNER, "And now?");
+    api.says("Again").await;
+    let texts: Vec<_> = model
+        .last_chat()
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect();
+    assert_eq!(texts, ["Good morning", "Hello Ada", "And now?"]);
+    assert!(
+        !api.calls("sendChatAction").is_empty(),
+        "nobody saw that the bot writes"
+    );
+    drop(gateway);
+}
+
+/// Without a token, the bot is completely off.
+#[tokio::test]
+async fn without_a_token_no_call_goes_to_telegram() {
+    let model = Model::start([]).await;
+    let api = BotApi::start().await;
+    let gateway = start_with(&model, &api, "", "").await;
+    gateway.wait_for_the_log(LAST_LINE).await;
+    assert!(api.script.lock().unwrap().calls.is_empty());
+}
+
+/// Nobody is let in by chance: a stranger gets no turn. With a list of people, they also get no answer.
+#[tokio::test]
+async fn a_stranger_gets_no_turn() {
+    let model = Model::start([Reply::Text(&["For the owner"])]).await;
+    let api = BotApi::start().await;
+    let gateway = start(&model, &api, "").await;
+    api.write(STRANGER, "Let me in");
+    api.write(OWNER, "Hi");
+    api.says("For the owner").await;
+    gateway
+        .wait_for_the_log("Unauthorized user (ignored)")
+        .await;
+    assert_eq!(model.requests().len(), 1);
+    let to_stranger = api.calls("sendMessage").into_iter();
+    let to_stranger = to_stranger.filter(|call| call["chat_id"] == STRANGER.to_string());
+    assert_eq!(to_stranger.count(), 0);
+}
+
+/// Without a list of people, a stranger gets a code, and the owner lets them in with it.
+#[tokio::test]
+async fn a_stranger_gets_a_code_when_nobody_is_on_a_list() {
+    let model = Model::start([]).await;
+    let api = BotApi::start().await;
+    let variables = format!("TELEGRAM_BOT_TOKEN={TOKEN}\n");
+    let _gateway = start_with(&model, &api, &variables, "").await;
+    api.write(STRANGER, "Hi");
+    let answer = api.says("Your pairing code").await;
+    assert_eq!(answer["chat_id"], STRANGER.to_string());
+}
+
+#[tokio::test]
+async fn a_command_gets_its_answer_without_the_model() {
+    let model = Model::start([]).await;
+    let api = BotApi::start().await;
+    let _gateway = start(&model, &api, "").await;
+    api.write(OWNER, "/whoami");
+    api.says(&OWNER.to_string()).await;
+    api.write(OWNER, "/nothing");
+    api.says("Unknown command").await;
+    api.write(OWNER, "/voice on");
+    api.says("is not available in ferrmes yet").await;
+    api.write(OWNER, "/stop");
+    api.says("No active task to stop.").await;
+    api.write(OWNER, "/queue");
+    api.says("Usage: /queue").await;
+    api.write(OWNER, "/status");
+    api.says("Session").await;
+    api.write(OWNER, "/model");
+    api.says("Current: `small` on custom").await;
+}
+
+/// `/new` asks first. Then the next message starts without the messages from before.
+#[tokio::test]
+async fn new_starts_a_chat_after_a_yes() {
+    let model = Model::start([Reply::Text(&["One"]), Reply::Text(&["Two"])]).await;
+    let api = BotApi::start().await;
+    let _gateway = start(&model, &api, "").await;
+    api.write(OWNER, "First");
+    api.says("One").await;
+    api.write(OWNER, "/new");
+    let question = api.says("Confirm /new").await;
+    api.press(OWNER, &BotApi::button(&question, "Once"));
+    api.says("Starting fresh").await;
+    api.write(OWNER, "Second");
+    api.says("Two").await;
+    assert_eq!(
+        model.last_chat(),
+        [("user".to_owned(), "Second".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn undo_and_retry_change_what_the_model_gets() {
+    let model = Model::start([
+        Reply::Text(&["One"]),
+        Reply::Text(&["Two"]),
+        Reply::Text(&["Three"]),
+    ])
+    .await;
+    let api = BotApi::start().await;
+    let more = "approvals:\n  destructive_slash_confirm: false\n";
+    let _gateway = start(&model, &api, more).await;
+    api.write(OWNER, "First");
+    api.says("One").await;
+    api.write(OWNER, "/retry");
+    api.says("Two").await;
+    let first = [("user".to_owned(), "First".to_owned())];
+    assert_eq!(model.last_chat(), first);
+    api.write(OWNER, "/undo");
+    api.says("Undid 1 turn(s) (2 message(s))").await;
+    api.write(OWNER, "Third");
+    api.says("Three").await;
+    assert_eq!(model.last_chat(), [("user".to_owned(), "Third".to_owned())]);
+}
+
+/// A dangerous command waits for a yes of the person: with a button, and with a word.
+#[tokio::test]
+async fn a_dangerous_command_runs_only_after_a_yes() {
+    let call = |name: &str| {
+        let command = json!({"command": format!("rm -rf {name}")}).to_string();
+        Reply::Calls {
+            text: String::new(),
+            calls: vec![("terminal".to_owned(), command)],
+        }
+    };
+    let model = Model::start([
+        call("one"),
+        Reply::Text(&["Gone one"]),
+        call("two"),
+        Reply::Text(&["Gone two"]),
+        call("three"),
+        Reply::Text(&["Kept three"]),
+    ])
+    .await;
+    let api = BotApi::start().await;
+    let folder = tempfile::tempdir().unwrap();
+    let place = |name: &str| folder.path().join(name);
+    for name in ["one", "two", "three"] {
+        std::fs::create_dir(place(name)).unwrap();
+    }
+    let more = format!("terminal:\n  cwd: {}\n", folder.path().display());
+    let _gateway = start(&model, &api, &more).await;
+    api.write(OWNER, "Remove one");
+    let question = api.says("rm -rf one").await;
+    assert!(place("one").exists());
+    api.press(OWNER, &BotApi::button(&question, "Once"));
+    api.says("Gone one").await;
+    assert!(!place("one").exists());
+    api.write(OWNER, "Remove two");
+    api.says("rm -rf two").await;
+    api.write(OWNER, "yes");
+    api.says("Gone two").await;
+    assert!(!place("two").exists());
+    api.write(OWNER, "Remove three");
+    api.says("rm -rf three").await;
+    api.write(OWNER, "/deny");
+    api.says("Kept three").await;
+    assert!(place("three").exists());
+}
+
+/// A message during a turn waits or ends the turn, as `display.busy_input_mode` says.
+#[tokio::test]
+async fn a_message_during_a_turn_waits_in_the_queue_mode() {
+    let model = Model::start([
+        Reply::Held(vec!["Long answer".to_owned()]),
+        Reply::Text(&["Short answer"]),
+    ])
+    .await;
+    let api = BotApi::start().await;
+    let more = "display:\n  busy_input_mode: queue\n  busy_text_mode: interrupt\n";
+    let _gateway = start(&model, &api, more).await;
+    api.write(OWNER, "Long");
+    requests(&model, 1).await;
+    api.write(OWNER, "Short");
+    api.says("Queued for the next turn").await;
+    api.write(OWNER, "/new");
+    // The first answer is still on its way, so the word of a command that must wait gets a notice.
+    model.go_on();
+    drop(api.says("New session started").await);
+}
+
+async fn requests(model: &Model, count: usize) {
+    soon(async {
+        while model.requests().len() < count {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn stop_ends_the_turn_and_the_next_message_goes_on() {
+    let model = Model::start([Reply::Stuck("Never"), Reply::Text(&["Back"])]).await;
+    let api = BotApi::start().await;
+    let _gateway = start(&model, &api, "").await;
+    api.write(OWNER, "Long");
+    requests(&model, 1).await;
+    api.write(OWNER, "/stop");
+    api.says("Stopped. You can continue this session.").await;
+    api.write(OWNER, "Go on");
+    api.says("Back").await;
+}
+
+/// The bot ends with the gateway, after the last answer.
+#[tokio::test]
+async fn the_bot_ends_with_the_gateway() {
+    let model = Model::start([Reply::Text(&["Last"])]).await;
+    let api = BotApi::start().await;
+    let mut gateway = start(&model, &api, "").await;
+    api.write(OWNER, "Hi");
+    api.says("Last").await;
+    gateway.send_signal(Signal::TERM);
+    gateway.wait().await;
+    gateway.wait_for_the_log("✓ telegram disconnected").await;
+}
+
+/// No text of the bot and no line of the log has the token or the key of the model server.
+#[tokio::test]
+async fn a_secret_in_an_answer_does_not_reach_the_chat() {
+    let model = Model::start([Reply::Text(&[
+        "The key is sk-proj-",
+        "abcdefghijklmnopqrstuvwxyz123456",
+    ])])
+    .await;
+    let api = BotApi::start().await;
+    let gateway = start(&model, &api, "").await;
+    api.write(OWNER, "Tell me");
+    api.says("The key is").await;
+    let texts = api.texts().join("\n");
+    assert!(!texts.contains("abcdefghijklmnopqrstuvwxyz"), "{texts}");
+    let log = std::fs::read_to_string(gateway.home().join("logs/gateway.log")).unwrap();
+    assert!(!log.contains(TOKEN), "the log has the token");
+}

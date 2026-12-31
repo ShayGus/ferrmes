@@ -1049,6 +1049,7 @@ pub struct StreamOutcome {
     delivered_final_text: Option<String>,
     turn_split_delivery: bool,
     delivery_ambiguous: bool,
+    has_doubtful_preview: bool,
     visible_prefix: String,
     delivered_commentary_texts: Vec<String>,
     delivered_segment_texts: Vec<String>,
@@ -1114,14 +1115,44 @@ impl StreamOutcome {
             .any(|sent| self.display_payload(sent) == target)
     }
 
-    fn display_payload(&self, text: &str) -> String {
-        let cleaned = clean_for_display(
+    /// The answer went out in more than one message.
+    #[must_use]
+    pub const fn is_split(&self) -> bool {
+        self.turn_split_delivery
+    }
+
+    /// The one message that holds the answer so far, if no other message can hold a part of it. An edit of this message
+    /// never shows the answer twice (`owns_reconcilable_preview`).
+    #[must_use]
+    pub fn own_preview(&self) -> Option<&str> {
+        let is_doubtful = self.turn_split_delivery
+            || self.delivery_ambiguous
+            || self.delivery_uncertain
+            || self.has_doubtful_preview;
+        self.editable_message().filter(|_| !is_doubtful)
+    }
+
+    /// The last message of the answer, if it can change.
+    #[must_use]
+    pub fn editable_message(&self) -> Option<&str> {
+        let id = self.message_id.as_deref();
+        id.filter(|id| !id.is_empty() && *id != NO_EDIT_SENTINEL)
+    }
+
+    /// The text as the chat shows it while it grows.
+    #[must_use]
+    pub fn for_display(&self, text: &str) -> String {
+        clean_for_display(
             text,
             &self.redactor,
             &self.known_secrets,
             self.keeps_phone_numbers,
             &self.media_policy,
-        );
+        )
+    }
+
+    fn display_payload(&self, text: &str) -> String {
+        let cleaned = self.for_display(text);
         ensure_closed_code_fences(&cleaned).trim().to_owned()
     }
 }
@@ -1433,6 +1464,9 @@ impl<A: StreamAdapter> StreamConsumer<A> {
             delivered_final_text: self.delivered_final_text,
             turn_split_delivery: self.turn_split_delivery,
             delivery_ambiguous: self.delivery_ambiguous,
+            has_doubtful_preview: self.preview_uncertain
+                || self.egress_declined
+                || self.use_native_streaming,
             visible_prefix,
             delivered_commentary_texts: self.delivered_commentary_texts,
             delivered_segment_texts: self.delivered_segment_texts,
