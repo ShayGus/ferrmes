@@ -122,3 +122,39 @@ async fn a_suspended_chat_starts_new_and_says_so_once() {
         .filter(|text| text.contains("after being stopped"));
     assert_eq!(notices.count(), 1);
 }
+
+/// `_record_model_switch` in Hermes: a typed `/model` uses the mark of the new chat up, also for one turn. The next
+/// turn then has the note about the model, and no notice about the stop.
+#[tokio::test]
+async fn a_model_for_one_turn_on_a_suspended_chat_keeps_its_note() {
+    let model = Model::start([Reply::Text(&["One"]), Reply::Text(&["Two"])]).await;
+    let api = BotApi::start().await;
+    let mut gateway = start(&model, &api, "").await;
+    api.write(OWNER, "First");
+    api.says("One").await;
+    let suspended =
+        "UPDATE gateway_routing SET entry_json = json_set(entry_json, '$.suspended', json('true'))";
+    start_again_after(&mut gateway, Signal::KILL, suspended).await;
+    api.write(OWNER, "/model big --once");
+    api.says("(next turn only — restores after one response)")
+        .await;
+    api.write(OWNER, "Second");
+    api.says("Two").await;
+    let chat = model.last_chat();
+    let [(role, text)] = chat.as_slice() else {
+        panic!("an older chat went on: {chat:?}");
+    };
+    assert_eq!(role, "user");
+    assert!(
+        text.starts_with("[Note: model was just switched from "),
+        "{text}"
+    );
+    assert!(text.ends_with("\n\nSecond"), "{text}");
+    let texts = api.texts();
+    assert!(
+        !texts
+            .iter()
+            .any(|text| text.contains("after being stopped")),
+        "{texts:?}"
+    );
+}

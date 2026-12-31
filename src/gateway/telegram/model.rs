@@ -191,6 +191,12 @@ impl Order<'_> {
                 json!({"model": route.model, "provider": route.provider, "base_url": route.base_url})
             }))
             .await?;
+        } else {
+            // As in `keep_model`: the note about the model must reach the next turn.
+            let change = |entry: &mut Map<String, Value>| {
+                entry.insert("was_auto_reset".to_owned(), false.into());
+            };
+            chats::change_entry(self.gateway, self.place, change).await?;
         }
         let only_once = if request.is_once {
             "This override applies to the next turn only. "
