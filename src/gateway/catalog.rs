@@ -28,7 +28,7 @@ use tokio::task::spawn_blocking;
 use tracing::debug;
 
 use super::{
-    config::{NO_KEY, Route},
+    config::Route,
     llm::{LlmClient, Unlisted},
     python_type_name,
 };
@@ -332,7 +332,7 @@ impl Catalog {
     }
 
     /// Whether the server gives the names in the way of Ollama.
-    async fn is_ollama(&self, server: &Server) -> bool {
+    pub(super) async fn is_ollama(&self, server: &Server) -> bool {
         match server.may_be_ollama() {
             Certainty::Yes => true,
             Certainty::No => false,
@@ -468,15 +468,10 @@ impl Catalog {
         server: &Server,
         model: &str,
     ) -> Result<Option<String>, String> {
-        let mut server = server.clone();
-        // Hermes first looks without the key, and an Ollama that answers never gets the key of the settings.
-        if server.key.is_some() && self.is_ollama(&server.clone().without_key()).await {
-            server = server.with_key(NO_KEY);
+        if self.is_ollama(server).await {
+            return Ok(self.check_ollama(server, model).await);
         }
-        if self.is_ollama(&server).await {
-            return Ok(self.check_ollama(&server, model).await);
-        }
-        let note = match self.probe(&server, LONGEST_FOR_A_NAME).await {
+        let note = match self.probe(server, LONGEST_FOR_A_NAME).await {
             Probe::Malformed(problem) => {
                 return Err(format!("Could not validate `{model}`: {problem}"));
             }
@@ -710,14 +705,17 @@ mod tests {
 
         /// The list that Hermes kept for this server. `8ac303a806579f7d` is its fingerprint of the key `test-key`.
         fn has_a_list_of(&self, age: Duration) {
-            let row = json!({"fp": "8ac303a806579f7d", "at": (now() - age).as_secs_f64(), "models": ["old", "flux"],
+            let at = now().checked_sub(age).unwrap().as_secs_f64();
+            let row = json!({"fp": "8ac303a806579f7d", "at": at, "models": ["old", "flux"],
                 "native_catalog": false});
             let name = format!("custom:{}#8ac303a806579f7d", self.server.base_url);
             fs::write(&self.catalog.file, json!({name: row}).to_string()).unwrap();
         }
 
-        async fn models(&self) -> Option<Vec<String>> {
-            Some(self.catalog.for_card(&self.server).await?.models)
+        /// The names on the card, with a space between them.
+        async fn models(&self) -> Option<String> {
+            let listed = self.catalog.for_card(&self.server).await?;
+            Some(listed.models.join(" "))
         }
     }
 
@@ -729,19 +727,15 @@ mod tests {
         tokio::spawn(async move { axum::serve(listener, router).await });
     }
 
-    fn only(name: &str) -> Option<Vec<String>> {
-        Some(vec![name.to_owned()])
-    }
-
     /// `cached_fetch_api_models` in Hermes: the person gets an old list at once, and a later card has the new one.
     #[tokio::test]
     async fn an_old_list_shows_until_the_new_one_is_there() {
         let (kit, listener) = Kit::new().await;
         kit.has_a_list_of(6 * DAY);
-        assert_eq!(kit.models().await, only("old"));
+        assert_eq!(kit.models().await.as_deref(), Some("old"));
         serve_new(listener);
         let new = async {
-            while kit.models().await != only("new") {
+            while kit.models().await.as_deref() != Some("new") {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
         };
@@ -756,11 +750,11 @@ mod tests {
         let (kit, listener) = Kit::new().await;
         kit.has_a_list_of(8 * DAY);
         serve_new(listener);
-        assert_eq!(kit.models().await, only("new"));
+        assert_eq!(kit.models().await.as_deref(), Some("new"));
         let (kit, listener) = Kit::new().await;
         kit.has_a_list_of(8 * DAY);
         drop(listener);
-        assert_eq!(kit.models().await, only("old"));
+        assert_eq!(kit.models().await.as_deref(), Some("old"));
     }
 
     /// `probe_api_models`: after a silence on both addresses, the next card does not wait for this server.

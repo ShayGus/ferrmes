@@ -457,6 +457,11 @@ impl ApiKey {
         &self.0
     }
 
+    /// What a server without a key gets.
+    pub(super) fn none() -> Self {
+        Self(NO_KEY.to_owned())
+    }
+
     /// `None`: the settings have no key for this server.
     pub(super) fn known(&self) -> Option<&str> {
         Some(self.secret()).filter(|key| *key != NO_KEY)

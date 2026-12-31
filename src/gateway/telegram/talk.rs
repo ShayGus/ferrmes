@@ -8,7 +8,7 @@ use std::{
     mem,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+        atomic::{AtomicU64, Ordering::Relaxed},
     },
     time::{Duration, SystemTime},
 };
@@ -22,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
 use super::{
+    chats::Chosen,
     confirm::Confirm,
     delivery::recipient,
     registry::Line,
@@ -123,9 +124,8 @@ pub(super) struct Talk {
     pub(super) confirm: Mutex<Option<Confirm>>,
     /// The model of the next turn only (`/model --once`).
     pub(super) once: Mutex<Option<Once>>,
-    /// The person took the model from the card or named its provider. A later card then checks a name without the key
-    /// of the settings, as in Hermes.
-    pub(super) is_keyless: AtomicBool,
+    /// The key of the model that the person chose for this conversation.
+    key: Mutex<ChosenKey>,
     /// How long the model of this conversation thinks (`/reasoning`), until a new chat or a restart.
     pub(super) thinking: Mutex<Option<Thinking>>,
     /// What the model must know at its next turn, and the chat does not keep.
@@ -146,6 +146,19 @@ pub(super) struct Talk {
 pub(super) struct Once {
     pub(super) model: String,
     pub(super) provider: String,
+    pub(super) key: ChosenKey,
+}
+
+/// The key that Hermes keeps in memory with a model that a person chose. A restart forgets it.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum ChosenKey {
+    #[default]
+    Settings,
+    /// Hermes got the model from the card or with its provider, and keeps no key. The turns send the one of the
+    /// settings, but the next check of a name goes without a key.
+    Missing,
+    /// The server is an Ollama that answers without a key, so the turns do not send it the one of the settings.
+    NotNeeded,
 }
 
 #[derive(Default)]
@@ -403,7 +416,7 @@ impl Talk {
             && is_free(&self.thinking)
             && is_free(&self.note)
             && self.waiting.is_empty()
-            && !self.is_keyless.load(Relaxed)
+            && self.key() == ChosenKey::Settings
             && !self.is_parked()
             && self.state().commands.is_empty()
     }
@@ -416,8 +429,26 @@ impl Talk {
         clear(&self.once);
         clear(&self.note);
         clear(&self.thinking);
-        self.is_keyless.store(false, Relaxed);
+        self.keep_key(ChosenKey::Settings);
         self.state().commands = Commands::default();
+    }
+
+    /// What the next turn takes, with this model for one turn.
+    pub(super) fn chosen(&self, once: Option<Once>) -> Chosen {
+        let thinking = self.thinking.lock();
+        Chosen {
+            once,
+            thinking: thinking.unwrap_or_else(PoisonError::into_inner).clone(),
+            key: self.key(),
+        }
+    }
+
+    pub(super) fn key(&self) -> ChosenKey {
+        *self.key.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn keep_key(&self, key: ChosenKey) {
+        *self.key.lock().unwrap_or_else(PoisonError::into_inner) = key;
     }
 
     /// Whether a command has the conversation without a turn.

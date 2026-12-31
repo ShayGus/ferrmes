@@ -3,7 +3,7 @@
 //! The rules and the texts are from `hermes_cli/model_switch_args.py` and `gateway/slash_commands_model.py` of Hermes
 //! Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
-use std::sync::{LazyLock, PoisonError, atomic::Ordering::Relaxed};
+use std::sync::{LazyLock, PoisonError};
 
 use ferrmes_prompt::{WindowSource, format_commas, settings_file::Leaf};
 use ferrmes_storage::ChosenServer;
@@ -22,12 +22,12 @@ use super::{
     config::is_placeholder,
     saving::{Change, save_by},
     strip,
-    talk::Once,
+    talk::{ChosenKey, Once},
 };
 use crate::gateway::{
     agent::context::UNKNOWN_WINDOW,
     catalog::{Listed, Server},
-    config::{Route, RouteError},
+    config::{NO_KEY, Route, RouteError},
     stopping::whole_number,
 };
 
@@ -178,8 +178,8 @@ pub(super) struct Pick {
     request: Request,
     /// The model of the conversation when the card came.
     before: String,
-    /// Whether the check of a name gets the key of the settings, as in Hermes.
-    has_key: bool,
+    /// The key of the conversation when the card came.
+    key: ChosenKey,
 }
 
 /// A model for the conversation, after all checks.
@@ -191,7 +191,7 @@ pub(super) struct Choice {
     provider: String,
     before: String,
     warnings: Vec<String>,
-    has_key: bool,
+    key: ChosenKey,
     is_tap: bool,
 }
 
@@ -370,7 +370,7 @@ impl Order<'_> {
             return Ok(self.models(request, &entry, now, provider).await);
         }
         let pick = Pick {
-            has_key: request.provider.is_none(),
+            key: self.current_key(&entry),
             before: now.map_or_default(|route| route.model),
             request,
         };
@@ -499,14 +499,22 @@ impl Order<'_> {
             model: before.clone(),
             provider,
         };
-        let has_own = chats::own_model(entry).is_some() || self.has_once();
         let pick = Pick {
             request,
             before,
-            has_key: has_own && !self.talk.is_keyless.load(Relaxed),
+            key: self.current_key(entry),
         };
         let text = format!("{head}{text}{USAGE}");
         Reply::Card(Box::new(self.card(shows, Does::Switch(pick), text)))
+    }
+
+    /// The key of the model that the next turn uses. The one of the settings counts only after a choice.
+    fn current_key(&self, entry: &Value) -> ChosenKey {
+        let once = self.talk.once.lock();
+        let once = once.unwrap_or_else(PoisonError::into_inner);
+        let once = once.as_ref().map(|once| once.key);
+        let own = chats::own_model(entry).map(|_| self.talk.key());
+        once.or(own).unwrap_or(ChosenKey::Missing)
     }
 
     fn has_once(&self) -> bool {
@@ -555,10 +563,19 @@ impl Order<'_> {
                  generation for image models."
             ));
         }
-        let server = if pick.has_key {
-            server.with_key(route.key.secret())
-        } else {
-            server.without_key()
+        let mut key = pick.key;
+        // Hermes keeps the key of the conversation when the person names the provider, and for an Ollama.
+        if named.is_none() {
+            if !catalog.is_ollama(&server.clone().without_key()).await {
+                key = ChosenKey::Settings;
+            } else if key == ChosenKey::Missing {
+                key = ChosenKey::NotNeeded;
+            }
+        }
+        let server = match key {
+            ChosenKey::Settings => server.with_key(route.key.secret()),
+            ChosenKey::Missing => server.without_key(),
+            ChosenKey::NotNeeded => server.with_key(NO_KEY),
         };
         let mut warnings: Vec<_> = catalog.check(&server, model).await?.into_iter().collect();
         if OLD_HERMES.is_match(model) {
@@ -570,7 +587,7 @@ impl Order<'_> {
             before: pick.before.clone(),
             route,
             warnings,
-            has_key: pick.has_key,
+            key,
             is_tap: false,
         })
     }
@@ -615,7 +632,6 @@ impl Order<'_> {
         }
         let is_saved = is_for_all && failure.is_none();
         self.keep_choice(choice, is_saved).await?;
-        self.talk.is_keyless.store(!choice.has_key, Relaxed);
         let only_once = if request.is_once {
             "This override applies to the next turn only. "
         } else {
@@ -674,6 +690,7 @@ impl Order<'_> {
         let one = Once {
             model: route.model.clone(),
             provider: provider.clone(),
+            key: choice.key,
         };
         // After a model for one turn, the older one comes back, also when a tap changed the one of this turn.
         let is_for_one = request.is_once || choice.is_tap && !is_saved && self.has_once();
@@ -690,6 +707,11 @@ impl Order<'_> {
         }
         // A chat with settings of its own does not follow the model of all.
         let is_kept = !is_saved || self.room().is_known;
+        self.talk.keep_key(if is_kept {
+            choice.key
+        } else {
+            ChosenKey::Settings
+        });
         self.keep_model(is_kept.then(
             || json!({"model": route.model, "provider": provider, "base_url": route.base_url}),
         ))
@@ -797,7 +819,7 @@ impl Order<'_> {
             ));
         };
         self.keep_model(None).await?;
-        self.talk.is_keyless.store(false, Relaxed);
+        self.talk.keep_key(ChosenKey::Settings);
         let server = provider.map(|provider| (provider, None));
         self.note_model(model.as_deref().unwrap_or_default(), server)
             .await?;

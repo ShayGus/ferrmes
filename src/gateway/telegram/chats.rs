@@ -14,11 +14,19 @@ use ferrmes_types::{
 use serde_json::{Map, Value, json};
 use tracing::{info, warn};
 
-use super::{live::Moment, queue, rooms::Room, session_context::SessionContext, strip, topics};
+use super::{
+    live::Moment,
+    queue,
+    rooms::Room,
+    session_context::SessionContext,
+    strip,
+    talk::{ChosenKey, Once},
+    topics,
+};
 use crate::gateway::{
     Gateway,
     agent::Start,
-    config::{Route, RouteError},
+    config::{ApiKey, Route, RouteError},
     dialect::Thinking,
     home_of_the_person,
     ids::random_hex,
@@ -86,11 +94,12 @@ pub(super) struct Missing {
 }
 
 /// What the person chose for the next turn, and the saved route does not have.
-#[derive(Default)]
-pub(super) struct Chosen<'c> {
+pub(super) struct Chosen {
     /// The model for this turn only.
-    pub(super) once: Option<&'c str>,
+    pub(super) once: Option<Once>,
     pub(super) thinking: Option<Thinking>,
+    /// The one of the model that stays. `once` has its own.
+    pub(super) key: ChosenKey,
 }
 
 /// Opens the chat of a conversation, or makes one.
@@ -99,7 +108,7 @@ pub(super) async fn open(
     now: &Moment,
     place: &Place,
     source: &SessionSource,
-    chosen: Chosen<'_>,
+    chosen: Chosen,
 ) -> Result<Chat, ChatError> {
     let made = found(gateway, place, source).await?;
     let entry = entry_of(&made);
@@ -117,11 +126,18 @@ pub(super) async fn open(
     let saved = saved.ok_or(ChatError::Gone)?;
     let own = once.cloned().or_else(|| Wanted::of_chat(&entry));
     let room = Room::of(&now.choices.settings, source);
-    let own = chosen.once.or(own_model(&entry));
+    let once = chosen.once.as_ref();
+    let key = once.map_or(chosen.key, |once| once.key);
+    let own = once.map(|once| &*once.model).or(own_model(&entry));
     let provider = room.provider.as_deref().filter(|_| own.is_none());
     let mut route = route_for(gateway, own.or(room.model.as_deref()), provider).await;
-    if let (Ok(route), Some(thinking)) = (&mut route, chosen.thinking) {
-        route.thinking = thinking;
+    if let Ok(route) = &mut route {
+        if let Some(thinking) = chosen.thinking {
+            route.thinking = thinking;
+        }
+        if own.is_some() && key == ChosenKey::NotNeeded {
+            route.key = ApiKey::none();
+        }
     }
     let id = made.id.to_string().into();
     let session = match gateway.any_session(&id) {

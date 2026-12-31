@@ -28,7 +28,7 @@ use tracing::{info, warn};
 
 use super::{
     cards::Card,
-    chats::{self, Chat, ChatError, Chosen, Place},
+    chats::{self, Chat, ChatError, Place},
     config::HomeChannel,
     desk::Desk,
     display::{Display, ToolMode},
@@ -193,12 +193,7 @@ impl Order<'_> {
     pub(super) async fn chat(&self) -> Result<Chat, ChatError> {
         let once = self.talk.once.lock();
         let once = once.unwrap_or_else(PoisonError::into_inner).clone();
-        let thinking = self.talk.thinking.lock();
-        let thinking = thinking.unwrap_or_else(PoisonError::into_inner).clone();
-        let chosen = Chosen {
-            once: once.as_ref().map(|once| &*once.model),
-            thinking,
-        };
+        let chosen = self.talk.chosen(once);
         let source = &self.event.source;
         chats::open(self.gateway, self.now, self.place, source, chosen).await
     }

@@ -32,7 +32,8 @@ struct Server {
     answers: Arc<Value>,
     /// The path and the key of each question for models.
     asked: Arc<Mutex<Vec<Value>>>,
-    turns: Arc<Mutex<Vec<Value>>>,
+    /// Each request for an answer, and its key.
+    turns: Arc<Mutex<Vec<(Value, Value)>>>,
 }
 
 impl Server {
@@ -58,18 +59,18 @@ impl Server {
         headers: HeaderMap,
         body: Body,
     ) -> Response {
+        let key = headers.get(AUTHORIZATION).map(|key| key.to_str().unwrap());
         if method == Method::POST {
             let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
             let turn = serde_json::from_slice(&body).unwrap();
             if wants_title(&turn) {
                 return title_answer(None).into_response();
             }
-            server.turns.lock().unwrap().push(turn);
+            server.turns.lock().unwrap().push((turn, key.into()));
             let chunk =
                 json!({"choices": [{"delta": {"content": "Fine"}, "finish_reason": "stop"}]});
             return format!("data: {chunk}\n\ndata: [DONE]\n\n").into_response();
         }
-        let key = headers.get(AUTHORIZATION).map(|key| key.to_str().unwrap());
         let asked = json!([uri.path(), key]);
         server.asked.lock().unwrap().push(asked);
         match server.answers.get(uri.path()) {
@@ -280,21 +281,27 @@ impl<'c> Talk<'c> {
             row.as_object_mut().unwrap().remove("at");
         }
         self.compare("lists", &lists, &expected["lists"]);
-        if let Some(note) = last["note"].as_str() {
-            self.next_turn(note, last["text"].as_str().unwrap()).await;
+        if last["note"].is_string() {
+            self.next_turn(last).await;
         }
         self.differences
     }
 
-    /// The next turn goes to the new model, and tells it about the change.
-    async fn next_turn(&mut self, note: &str, answer: &str) {
+    /// The next turn goes to the new model with the key of Hermes, and tells the model about the change.
+    async fn next_turn(&mut self, step: &Value) {
         self.api.write(OWNER, "Hi");
         self.api.says("Fine").await;
-        let turn = self.server.turns.lock().unwrap().remove(0);
-        let name = answer.split('`').nth(1).unwrap();
-        self.compare("the model of the turn", &turn["model"], &name.into());
+        let (turn, key) = self.server.turns.lock().unwrap().remove(0);
+        // With `provider: auto`, Hermes looks for OpenRouter, which ferrmes does not have yet, and ends the turn with an
+        // error text.
+        if let Some([model, wanted]) = step["turn"].as_array().map(Vec::as_slice) {
+            let wanted = format!("Bearer {}", wanted.as_str().unwrap());
+            self.compare("the model of the turn", &turn["model"], model);
+            self.compare("the key of the turn", &key, &wanted.into());
+        }
         let messages = turn["messages"].as_array().unwrap();
         let text = &messages.last().unwrap()["content"];
+        let note = step["note"].as_str().unwrap();
         self.compare("the turn", text, &format!("{note}\n\nHi").into());
     }
 }
@@ -305,7 +312,7 @@ async fn a_command_with_a_card_does_what_hermes_does() {
     let cases = include_str!("../hermes/telegram_commands.json");
     let cases = brand_oracle::apply_json(serde_json::from_str(cases).unwrap());
     let cases = cases["talks"].as_array().unwrap();
-    assert_eq!(cases.len(), 70);
+    assert_eq!(cases.len(), 79);
     let differences: Vec<_> = stream::iter(cases)
         .map(|case| async { Talk::start(case).await.run().await })
         .buffer_unordered(8)

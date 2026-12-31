@@ -47,12 +47,14 @@ sys.addaudithook(offline)
 # Hermes prints warnings too. Only the answers go to the output.
 answers = os.fdopen(os.dup(1), "w")
 os.dup2(2, 1)
+from agent.auxiliary_unavailable import ProviderNotConfiguredError
 import gateway.run
 import requests
 from gateway.config import Platform
 from gateway.platforms.base import MessageEvent
 from gateway.session import SessionSource
 from hermes_cli.plugins import discover_plugins
+from run_agent import AIAgent
 from utils.files import fast_safe_load
 
 
@@ -132,14 +134,14 @@ def talks(home, case):
 
     async def run():
         bot, said = runner.adapters[Platform.TELEGRAM], []
+        person = SessionSource(platform=Platform.TELEGRAM, chat_id="1", chat_type="dm", user_id="1", user_name="Ann")
         for step in case["steps"]:
             asked.clear()
             bot.shown = None
             if isinstance(step, dict):
                 answer = {"text": await bot.tapped(step["tap"]) if bot.tapped else "NO CARD"}
             else:
-                event = MessageEvent(text=step, source=SessionSource(platform=Platform.TELEGRAM, chat_id="1",
-                                                                     chat_type="dm", user_id="1", user_name="Ann"))
+                event = MessageEvent(text=step, source=person)
                 name = step.split()[0].removeprefix("/")
                 answer = {"text": await getattr(runner, f"_handle_{name}_command")(event)}
                 if bot.shown:
@@ -148,6 +150,12 @@ def talks(home, case):
                 answer["asked"] = asked[:]
             if notes := getattr(runner, "_pending_model_notes", {}):
                 answer["note"] = notes.popitem()[1]
+                model, server = runner._resolve_session_agent_runtime(source=person)
+                try:
+                    agent = AIAgent(model=model, **server, quiet_mode=True, skip_memory=True, skip_context_files=True)
+                    answer["turn"] = [agent.model, agent.api_key]
+                except ProviderNotConfiguredError as problem:
+                    answer["turn"] = str(problem)
             said.append(answer)
         return said
 

@@ -37,7 +37,7 @@ use tracing::{debug, error, info, warn};
 use super::{
     approvals::Asker,
     bot_loops,
-    chats::{self, Chat, ChatError, Chosen, Place},
+    chats::{self, Chat, ChatError, Place},
     commands::about_route,
     config::TELEGRAM,
     delivery::{Delivered, Delivery, LedgerBracket, recipient},
@@ -791,13 +791,8 @@ impl OneTurn<'_> {
         }
         let once = self.all.talk.once.lock();
         let once = once.unwrap_or_else(PoisonError::into_inner).take();
-        let thinking = self.all.talk.thinking.lock();
-        let thinking = thinking.unwrap_or_else(PoisonError::into_inner).clone();
         self.is_once.store(once.is_some(), Relaxed);
-        let chosen = Chosen {
-            once: once.as_ref().map(|once| &*once.model),
-            thinking,
-        };
+        let chosen = self.all.talk.chosen(once);
         let chat = chats::open(gateway, &look.now, place, source, chosen).await;
         if chat.is_err() {
             self.end_once();
