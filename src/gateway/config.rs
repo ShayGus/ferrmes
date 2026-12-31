@@ -340,16 +340,15 @@ impl Config {
         };
         let text = String::from_utf8(text).map_err(|error| invalid(error.to_string()))?;
         let _ = parse_yaml(&text).map_err(invalid)?;
-        let _ = read_if_present(&home.join(".env")).await?;
+        let env = read_env(home).await?;
         let home_owned = home.to_owned();
-        let (file, env) = tokio::task::spawn_blocking(move || {
-            super::plugins::live_settings().all_with_variables(&home_owned)
-        })
-        .await
-        .map_err(|error| invalid(error.to_string()))?;
+        let file =
+            tokio::task::spawn_blocking(move || super::plugins::live_settings().all(&home_owned))
+                .await
+                .map_err(|error| invalid(error.to_string()))?;
         let database = DatabaseSettings::from_yaml(&file, |value| value);
-        let config = Self::from_expanded(file, (*env).clone(), false)
-            .map_err(|error| invalid(error.to_string()))?;
+        let config =
+            Self::from_expanded(file, env, false).map_err(|error| invalid(error.to_string()))?;
         Ok(Self { database, ..config })
     }
 

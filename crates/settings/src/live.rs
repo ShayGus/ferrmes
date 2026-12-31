@@ -195,12 +195,6 @@ impl LiveSettings {
     /// reads do not re-emit `hermes_cli.config` warnings.
     #[must_use]
     pub fn all(&self, home: &Path) -> Yaml {
-        self.all_with_variables(home).0
-    }
-
-    /// Same as [`Self::all`], also returning the cached [`Environment`] used for expansion.
-    #[must_use]
-    pub fn all_with_variables(&self, home: &Path) -> (Yaml, Arc<Environment>) {
         let file = self.read(home);
         let variables = self.variables(home);
         let managed = read_managed_config();
@@ -216,7 +210,7 @@ impl LiveSettings {
                     .iter()
                     .all(|(name, old)| variables.value(name) == *old)
             {
-                return (cached.result.clone(), variables);
+                return cached.result.clone();
             }
         }
 
@@ -251,7 +245,7 @@ impl LiveSettings {
             env_snapshot,
             result: result.clone(),
         });
-        (result, variables)
+        result
     }
 
     /// Reads the file (`_load_config_impl`) and keeps a copy of a new good one. A missing file has no settings.
