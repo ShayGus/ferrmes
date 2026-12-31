@@ -104,6 +104,24 @@ async fn the_bot_comes_back_after_a_failure() {
     api.says("Here again").await;
 }
 
+/// Telegram does not answer at the start. The gateway goes on without the bot and connects it later
+/// (`_platform_reconnect_watcher`).
+#[tokio::test]
+async fn a_bot_that_misses_the_start_comes_later() {
+    let model = Model::start([Reply::Text(&["Here now"])]).await;
+    let api = BotApi::start().await;
+    api.refuse(Some(("getMe", StatusCode::BAD_GATEWAY)));
+    let variables = format!(
+        "TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER}\nHERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT=3\n"
+    );
+    let gateway = start_with(&model, &api, &variables, "").await;
+    comes_to(&gateway, "retrying").await;
+    api.refuse(None);
+    comes_to(&gateway, "connected").await;
+    api.write(OWNER, "Are you there?");
+    api.says("Here now").await;
+}
+
 /// A wrong token stays wrong, so the bot does not try it again.
 #[tokio::test]
 async fn a_refused_token_ends_the_bot() {

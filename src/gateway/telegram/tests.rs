@@ -1019,7 +1019,9 @@ fn a_command_changes_one_setting_as_on_hermes() {
         let path = case["key"].as_str().unwrap().split('.').collect();
         let is_saved = save(home.path(), &[(path, value)]).is_ok();
         let text = fs::read_to_string(&file).unwrap();
-        let comments = text.lines().filter_map(|line| Some(&line[line.find('#')?..]));
+        let comments = text
+            .lines()
+            .filter_map(|line| Some(&line[line.find('#')?..]));
         let comments: Vec<_> = comments.collect();
         let settings = ferrmes_yaml::safe_load(&text).unwrap().to_json();
         json!([is_saved, settings, comments])

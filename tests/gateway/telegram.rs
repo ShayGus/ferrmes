@@ -337,6 +337,7 @@ async fn without_a_token_no_call_goes_to_telegram() {
     let gateway = start_with(&model, &api, "", "").await;
     gateway.wait_for_the_log(LAST_LINE).await;
     assert_eq!(api.script.lock().unwrap().calls.len(), 0);
+    assert_eq!(gateway.state()["platforms"]["telegram"], json!(null));
 }
 
 /// With a list of people, a stranger gets no turn and no answer.
