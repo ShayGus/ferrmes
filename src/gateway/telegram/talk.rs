@@ -10,7 +10,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use ferrmes_channels::{MessageEvent, MessageKind, RawMessage};
+use ferrmes_channels::{MessageEvent, MessageKind, RawMessage, RepliedMessage};
 use tokio::time::Instant;
 use tracing::warn;
 
@@ -334,12 +334,15 @@ impl Talk {
     }
 }
 
-/// Whether both messages answer a message, and not the same one.
+/// The message that a message answers, if the model gets its text (`_replies_to_message`).
+fn answered(event: &MessageEvent) -> Option<&RepliedMessage> {
+    let reply = event.reply_to.as_ref()?;
+    let text = reply.text.as_ref()?;
+    (!text.is_empty()).then_some(reply)
+}
+
+/// Whether both messages answer a message, and not the same one. One turn has room for one of them.
 fn answers_another(first: &MessageEvent, second: &MessageEvent) -> bool {
-    let answered = |event: &MessageEvent| {
-        let reply = event.reply_to.as_ref()?;
-        reply.message_id.clone().or_else(|| reply.text.clone())
-    };
     match (answered(first), answered(second)) {
         (Some(first), Some(second)) => first != second,
         _ => false,
@@ -349,6 +352,7 @@ fn answers_another(first: &MessageEvent, second: &MessageEvent) -> bool {
 /// Puts the second message into the first one.
 fn join(first: &mut MessageEvent, second: MessageEvent) {
     absorb(first, &second);
+    let takes_reply = answered(first).is_none() && answered(&second).is_some();
     let has_files = !first.attachments.is_empty() || !second.attachments.is_empty();
     if !second.text.is_empty() {
         first.text = match (first.text.is_empty(), has_files) {
@@ -378,7 +382,7 @@ fn join(first: &mut MessageEvent, second: MessageEvent) {
         .resize(first.attachments.len(), None);
     first.attachments.extend(second.attachments);
     first.media_text_inlined.extend(second.media_text_inlined);
-    if first.reply_to.is_none() {
+    if takes_reply {
         first.reply_to = second.reply_to;
     }
 }

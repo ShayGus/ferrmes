@@ -6,9 +6,9 @@ use std::{path::Path, sync::LazyLock, time::Duration};
 
 use fancy_regex::Regex;
 use ferrmes_redact::{KnownSecrets, Redactor};
-use tracing::warn;
+use tracing::{info, warn};
 
-use super::display::Display;
+use super::display::{Display, Thoughts};
 use crate::gateway::{
     limits,
     media_extract::terminal_sentinel_start,
@@ -205,13 +205,22 @@ impl Hider<'_> {
     }
 }
 
+/// Whether an answer of only a marker for silence sends nothing.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum MayBeSilent {
+    No,
+    Yes,
+    /// The chat hides warnings, and the answer to such a marker is one.
+    InPlaceOfAWarning,
+}
+
 /// Who gets the answer, and what the person can turn on.
 #[derive(Clone, Copy)]
 pub(super) struct Reader {
     /// Another bot. It reads each notice as a new message, so it gets only the words of the model.
     pub(super) is_bot: bool,
     /// Nobody waits for an answer, so the model may say nothing.
-    pub(super) may_be_silent: bool,
+    pub(super) may_be_silent: MayBeSilent,
     pub(super) shows_reasoning: bool,
 }
 
@@ -243,7 +252,10 @@ pub(super) fn reply(
         && !end.is_interrupted
         && !end.is_partial
         && is_intentional_silence_response(&response);
-    if is_silent && (reader.may_be_silent || reader.is_bot) {
+    if is_silent && (reader.may_be_silent != MayBeSilent::No || reader.is_bot) {
+        if reader.may_be_silent == MayBeSilent::InPlaceOfAWarning {
+            info!(target: RUN, "silence marker kept silent: warning notifications are suppressed for telegram chat={place}");
+        }
         return Reply {
             text: String::new(),
             is_silent: true,
@@ -360,10 +372,10 @@ fn reasoning(thoughts: &str, display: &Display) -> String {
     } else {
         thoughts.to_owned()
     };
-    let (head, prefix, empty) = match display.text("reasoning_style").map(str::trim) {
-        Some("blockquote") => ("> 💭 **Reasoning:**", "> ", ">"),
-        Some("subtext") => ("-# 💭 Reasoning", "-# ", "-#"),
-        _ => {
+    let (head, prefix, empty) = match display.thoughts() {
+        Thoughts::Quote => ("> 💭 **Reasoning:**", "> ", ">"),
+        Thoughts::Small => ("-# 💭 Reasoning", "-# ", "-#"),
+        Thoughts::Code => {
             let shown = shown.replace("```", r"\`\`\`");
             return format!("💭 **Reasoning:**\n```\n{shown}\n```");
         }

@@ -30,7 +30,7 @@ use super::{
     bot_loops,
     chats::{self, Chat, ChatError, Place},
     delivery::{Delivered, Delivery, recipient},
-    display::Display,
+    display::{self, Display, Switch},
     live::Moment,
     message,
     progress::{Bubble, Heartbeat, Traces, Way},
@@ -40,7 +40,7 @@ use super::{
     talk::{Run, Talk},
     topics::{self, Area},
     typing::Typing,
-    wording::{self, FooterFacts, GENERIC_FAILURE, Hider, Reader},
+    wording::{self, FooterFacts, GENERIC_FAILURE, Hider, MayBeSilent, Reader},
 };
 use crate::gateway::{
     Gateway, Refusal,
@@ -351,7 +351,7 @@ impl OneTurn<'_> {
         };
         let deliver = self.deliver(&chat, &look, &end, shown.as_ref(), began.elapsed());
         let outcome = Box::pin(deliver).await;
-        if look.display.is_on("cleanup_progress", false) && !end.is_failed {
+        if look.display.is_on(Switch::CleansUp) && !end.is_failed {
             self.remove(&traces).await;
         }
         self.settle(&look, session, &end).await;
@@ -432,9 +432,8 @@ impl OneTurn<'_> {
         let settings = StreamingConfig::from_yaml(look.yaml.get("streaming"));
         let display = &look.display;
         let takes_parts = settings.enabled_for_platform(Some(&look.yaml), "telegram")
-            && !display.is_on("show_reasoning", false);
-        let takes_comments =
-            display.is_on("interim_assistant_messages", true) && !self.is_for_bot();
+            && !display.is_on(Switch::ShowsReasoning);
+        let takes_comments = display.is_on(Switch::ShowsComments) && !self.is_for_bot();
         if !takes_parts && !takes_comments {
             return None;
         }
@@ -537,8 +536,8 @@ impl OneTurn<'_> {
 
     fn heartbeat(&self, look: &Look, traces: &Traces) -> Option<Heartbeat> {
         let display = &look.display;
-        let is_generic = display.text("long_running_notifications") == Some("generic");
-        if self.is_for_bot() || !is_generic && !display.is_on("long_running_notifications", true) {
+        let kind = display.heartbeat();
+        if self.is_for_bot() || kind == display::Heartbeat::Off {
             return None;
         }
         let pause = look.time(
@@ -550,7 +549,7 @@ impl OneTurn<'_> {
             Arc::clone(self.channel),
             self.to.clone(),
             pause,
-            is_generic,
+            kind == display::Heartbeat::General,
             (Arc::clone(&self.all.talk), self.run),
             Arc::clone(traces),
         ))
@@ -688,15 +687,20 @@ impl OneTurn<'_> {
 
     /// Whether an answer of only a marker for silence sends nothing. In a shared chat it does so too when nobody wants
     /// warnings, because the answer would be one.
-    fn may_be_silent(look: &Look, event: &MessageEvent) -> bool {
+    fn may_be_silent(look: &Look, event: &MessageEvent) -> MayBeSilent {
         let source = &event.source;
         let room = Room::of(&look.now.choices.settings, source);
         if event.reply_expected == Some(false) {
-            return true;
+            return MayBeSilent::Yes;
         }
-        room.may_be_silent.unwrap_or_else(|| {
-            source.chat_kind != ChatKind::Direct && !look.display.shows_warnings()
-        })
+        match room.may_be_silent {
+            Some(true) => MayBeSilent::Yes,
+            Some(false) => MayBeSilent::No,
+            None if source.chat_kind != ChatKind::Direct && !look.display.shows_warnings() => {
+                MayBeSilent::InPlaceOfAWarning
+            }
+            None => MayBeSilent::No,
+        }
     }
 
     /// Sends the answer, or what is still missing of it.
@@ -727,7 +731,7 @@ impl OneTurn<'_> {
         let reader = Reader {
             is_bot: self.is_for_bot(),
             may_be_silent: Self::may_be_silent(look, answered),
-            shows_reasoning: look.display.is_on("show_reasoning", false),
+            shows_reasoning: look.display.is_on(Switch::ShowsReasoning),
         };
         let place = &self.event.source.chat_id;
         let reply = wording::reply(end, reader, &hider, &look.display, place);

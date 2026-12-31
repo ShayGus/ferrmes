@@ -10,6 +10,9 @@ Each part of the file is a list of cases, and each case gets `expected`:
   keys       a sender and a chat -> the session key and the text with the name of the sender
   prompts    a chat -> the "Current Session Context" text
   origins    a message during a turn -> the text that joins the turn
+  displays   a `display` section and the mode of the environment -> what the chat of Telegram shows
+  quotes     an answered text -> the line that names it for the model
+  names      the name of a file in the cache and the one of the sender -> the name for the model
   stores     calls of the pairing store -> their answers and the files
 Each case runs in a process of its own with a temporary home. The script opens no connection: the bot only notes what
 it would send. A random code becomes CODE. A file whose text starts with `hex:` holds those bytes. A message with
@@ -66,6 +69,7 @@ from plugins.platforms.telegram.telegram_live_gates import refresh_telegram_gate
 
 LOGGERS = ("gateway.config", "gateway.config_env", "gateway.config_loader", "gateway.run", "gateway.authz_mixin",
            "gateway.platforms._shared", "gateway.bot_loop_guard", "gateway.pairing", "gateway.session_dm_threads",
+           "gateway.display_config",
            "hermes_cli.config")
 VARIABLES = re.compile(r"(TELEGRAM|GATEWAY)_[A-Z_]+")
 lines = []
@@ -258,6 +262,33 @@ def origins(home, case):
                                     multiplex_profiles=False)
     event = MessageEvent(text=case["text"], source=sender(case["source"]), message_id=case.get("message_id"))
     return runner._steer_text_with_origin(event.text, event)
+
+
+def displays(home, case):
+    from gateway.display_config import resolve_display_setting, resolve_tool_progress
+    from gateway.runtime_footer import resolve_footer_config
+    config = {"display": case["display"]}
+    names = ("tool_progress", "tool_progress_grouping", "show_reasoning", "reasoning_style", "tool_preview_length",
+             "interim_assistant_messages", "suppress_warning_notifications", "long_running_notifications",
+             "busy_ack_detail", "busy_steer_ack_enabled", "cleanup_progress", "friendly_tool_labels")
+    lines.clear()
+    mode = resolve_tool_progress(config, "telegram", case.get("mode"))[0]
+    answer = {name: resolve_display_setting(config, "telegram", name) for name in names}
+    # `gateway/run_turn.py` gives these casts and this default.
+    answer["tool_preview_length"] = max(int(answer["tool_preview_length"] or 0), 0)
+    labels = answer["friendly_tool_labels"]
+    answer["friendly_tool_labels"] = True if labels is None else bool(labels)
+    footer = resolve_footer_config(config, "telegram")
+    return {**answer, "mode": mode, "footer": [footer["enabled"], footer["fields"]], "logs": lines[:]}
+
+
+def quotes(home, case):
+    from gateway.inbound_reply_context import reply_pointer
+    return reply_pointer(case["text"], own_message=case.get("own", False))
+
+
+def names(home, case):
+    return gateway.run.GatewayRunner._inbound_attachment_display_name(case["path"], case.get("original", ""))[0]
 
 
 def stores(home, case):

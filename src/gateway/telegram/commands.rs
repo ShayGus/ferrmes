@@ -686,7 +686,7 @@ impl Order<'_> {
         }
         let word = args.trim().to_lowercase();
         let mode = if word.is_empty() {
-            display.saved_tool_mode().next()
+            display.tool_mode(None).next()
         } else {
             let named = ToolMode::ALL.into_iter().find(|mode| mode.name() == word);
             let Some(mode) = named else {

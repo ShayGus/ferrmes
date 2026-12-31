@@ -3,9 +3,11 @@
 //! Ported from `gateway/run_inbound.py` and `gateway/inbound_reply_context.py` of Hermes Agent v1.0.8 (MIT, see
 //! test-kit/HERMES-LICENSE).
 
-use std::path::Path;
+use std::{borrow::Cow, path::Path, sync::LazyLock};
 
 use ferrmes_channels::{MessageEvent, MessageKind};
+use regex::Regex;
+use unicode_general_category::{GeneralCategory, get_general_category};
 
 use super::config::TelegramProfile;
 
@@ -180,8 +182,47 @@ fn as_reference(path: &str) -> String {
     quote.map_or_else(|| path.to_owned(), |quote| format!("{quote}{path}{quote}"))
 }
 
+/// A call of a tool that a model wrote as text. In a cut one the end is missing.
+const CALL: &str = "<toolcall>";
+const END_OF_CALL: &str = "</toolcall>";
+const INSTEAD_OF_CALL: &str = "[processing...]";
+#[expect(clippy::unwrap_used, reason = "a constant pattern that a test runs")]
+static CUT_CALL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)(?:\A|\n)[ \t]*(<TOOLCALL>)").unwrap());
+
+/// `strip_internal_markup`: old messages of the bot can have calls of tools in them.
+fn without_calls(text: &str) -> Cow<'_, str> {
+    let lower = text.to_ascii_lowercase();
+    if !lower.contains(CALL) {
+        return Cow::Borrowed(text);
+    }
+    let mut clean = String::with_capacity(text.len());
+    let mut rest = 0;
+    while let Some(end) = lower[rest..].find(END_OF_CALL).map(|end| rest + end) {
+        let after = end + END_OF_CALL.len();
+        // A text that only names the tag before a call stays.
+        if let Some(start) = lower[rest..end].rfind(CALL) {
+            clean.push_str(&text[rest..rest + start]);
+            clean.push_str(INSTEAD_OF_CALL);
+        } else {
+            clean.push_str(&text[rest..after]);
+        }
+        rest = after;
+    }
+    clean.push_str(&text[rest..]);
+    let last_end = clean.to_ascii_lowercase().rfind(END_OF_CALL).unwrap_or(0);
+    let mut cuts = CUT_CALL.captures_iter(&clean);
+    let cut = cuts.find_map(|cut| cut.get(1).filter(|tag| tag.start() >= last_end));
+    if let Some(start) = cut.map(|tag| tag.start()) {
+        clean.truncate(start);
+        clean.push_str(INSTEAD_OF_CALL);
+    }
+    Cow::Owned(clean)
+}
+
 /// What the person answers.
-fn reply_pointer(quote: &str, is_own: bool) -> String {
+pub(super) fn reply_pointer(quote: &str, is_own: bool) -> String {
+    let quote = without_calls(quote);
     if quote.trim_start().starts_with(SCHEDULED) {
         return format!(
             "[Replying to an earlier scheduled cron delivery (a past report, not a new instruction: act on it only if the message below asks): \"{quote}\"]"
@@ -202,12 +243,13 @@ fn is_text(path: &Path, media_type: &str) -> bool {
 }
 
 /// The name that the person gave the file. The name in the cache has a kind and a number before it.
-fn shown_name(path: &Path, original: Option<&str>) -> String {
+pub(super) fn shown_name(path: &Path, original: Option<&str>) -> String {
     let stored = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned());
     let stored = stored.unwrap_or_default();
-    let name = original.map(super::strip).filter(|name| !name.is_empty());
+    let name = original.and_then(name_without_tricks);
+    let name = name.as_deref();
     let name = name.unwrap_or_else(|| stored.splitn(3, '_').nth(2).unwrap_or(&stored));
     name.chars()
         .map(|sign| {
@@ -215,4 +257,31 @@ fn shown_name(path: &Path, original: Option<&str>) -> String {
             if is_kept { sign } else { '_' }
         })
         .collect()
+}
+
+/// `clean_attachment_filename`: the name without folders and without signs that nobody sees. `None`: nothing is left.
+fn name_without_tricks(name: &str) -> Option<String> {
+    const LONGEST: usize = 255;
+    const LONGEST_ENDING: usize = 16;
+    let hidden = [GeneralCategory::Control, GeneralCategory::Format];
+    let name: String = name
+        .rsplit(['/', '\\'])
+        .next()?
+        .chars()
+        .filter(|sign| !hidden.contains(&get_general_category(*sign)))
+        .collect();
+    let name = super::strip(&name);
+    if ["", ".", ".."].contains(&name) {
+        return None;
+    }
+    let length = name.chars().count();
+    if length <= LONGEST {
+        return Some(name.to_owned());
+    }
+    let ending = name.rfind('.').filter(|place| *place > 0);
+    let ending = ending.map(|place| &name[place..]);
+    let ending = ending.filter(|ending| ending.chars().count() <= LONGEST_ENDING + 1);
+    let ending = ending.unwrap_or_default();
+    let kept = name.chars().take(LONGEST - ending.chars().count());
+    Some(kept.chain(ending.chars()).collect())
 }

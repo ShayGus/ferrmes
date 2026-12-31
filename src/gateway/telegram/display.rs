@@ -1,9 +1,81 @@
 //! The settings under `display` for Telegram, as `gateway/display_config.py` of Hermes reads them.
 
-use ferrmes_tools::is_truthy_value;
+use std::{
+    collections::HashSet,
+    sync::{LazyLock, Mutex, PoisonError},
+    time::Duration,
+};
+
+use ferrmes_tools::{
+    is_truthy_value,
+    json_fmt::{python_int, python_repr},
+};
 use serde_json::Value;
+use tracing::warn;
 
 const NAME: &str = "telegram";
+const YES: [&str; 4] = ["true", "1", "yes", "on"];
+const YES_OR_RAW: [&str; 6] = ["true", "1", "yes", "on", "raw", "verbose"];
+/// The words that the log named before.
+static TOLD: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
+
+/// A setting that is on or off.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Switch {
+    ShowsReasoning,
+    /// What the model says between two tools.
+    ShowsComments,
+    HidesWarnings,
+    ShowsHeartbeats,
+    ShowsBusyDetail,
+    SaysThatItSteered,
+    /// The list of the tools goes away after a good answer.
+    CleansUp,
+    HasFriendlyLabels,
+}
+
+impl Switch {
+    pub(super) const fn name(self) -> &'static str {
+        match self {
+            Self::ShowsReasoning => "show_reasoning",
+            Self::ShowsComments => "interim_assistant_messages",
+            Self::HidesWarnings => "suppress_warning_notifications",
+            Self::ShowsHeartbeats => "long_running_notifications",
+            Self::ShowsBusyDetail => "busy_ack_detail",
+            Self::SaysThatItSteered => "busy_steer_ack_enabled",
+            Self::CleansUp => "cleanup_progress",
+            Self::HasFriendlyLabels => "friendly_tool_labels",
+        }
+    }
+
+    const fn is_on_by_default(self) -> bool {
+        match self {
+            Self::ShowsComments
+            | Self::ShowsHeartbeats
+            | Self::SaysThatItSteered
+            | Self::HasFriendlyLabels => true,
+            Self::ShowsReasoning | Self::HidesWarnings | Self::ShowsBusyDetail | Self::CleansUp => {
+                false
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Heartbeat {
+    Off,
+    /// With the tool and the number of calls.
+    Exact,
+    General,
+}
+
+/// How the chat shows what the model thought.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Thoughts {
+    Code,
+    Quote,
+    Small,
+}
 
 /// How the answers and the notices look in this turn.
 pub(super) struct Display {
@@ -16,35 +88,97 @@ impl Display {
         Self { settings }
     }
 
-    /// The setting for this platform, or the one for all.
+    /// What the settings say, the most exact first. As in Hermes, null says nothing.
+    fn values(&self, name: &str) -> impl Iterator<Item = &Value> {
+        let display = &self.settings["display"];
+        let old = (name == "tool_progress").then(|| &display["tool_progress_overrides"][NAME]);
+        let own = &display["platforms"][NAME][name];
+        let all = [Some(own), old, Some(&display[name])];
+        all.into_iter().flatten().filter(|value| !value.is_null())
+    }
+
     fn value(&self, name: &str) -> Option<&Value> {
-        let display = self.settings.get("display")?;
-        let platform = display
-            .get("platforms")
-            .and_then(|platforms| platforms.get(NAME))
-            .and_then(|own| own.get(name));
-        platform
-            .or_else(|| display.get(name))
-            .filter(|value| !value.is_null())
+        self.values(name).next()
     }
 
-    pub(super) fn is_on(&self, name: &str, default: bool) -> bool {
-        match self.value(name) {
-            Some(Value::String(text)) => {
-                ["true", "1", "yes", "on"].contains(&&*text.trim().to_lowercase())
+    pub(super) fn is_on(&self, switch: Switch) -> bool {
+        let Some(value) = self.value(switch.name()) else {
+            return switch.is_on_by_default();
+        };
+        let words: &[&str] = match switch {
+            // Only an open yes may hide a warning.
+            Switch::HidesWarnings => &YES,
+            Switch::CleansUp => &YES,
+            Switch::HasFriendlyLabels => return is_true(value),
+            _ => &YES_OR_RAW,
+        };
+        match value {
+            Value::String(text) if switch == Switch::CleansUp => {
+                words.contains(&&*text.to_lowercase())
             }
-            Some(value) => is_true(value),
-            None => default,
+            Value::String(text) => words.contains(&&*super::strip(text).to_lowercase()),
+            value if switch == Switch::HidesWarnings => *value == Value::Bool(true),
+            value => is_true(value),
         }
-    }
-
-    pub(super) fn text(&self, name: &str) -> Option<&str> {
-        self.value(name)?.as_str()
     }
 
     /// `warning_notifications_enabled`.
     pub(super) fn shows_warnings(&self) -> bool {
-        !self.is_on("suppress_warning_notifications", false)
+        !self.is_on(Switch::HidesWarnings)
+    }
+
+    /// What a long turn says about itself.
+    pub(super) fn heartbeat(&self) -> Heartbeat {
+        let value = self.value(Switch::ShowsHeartbeats.name());
+        let word = value.and_then(Value::as_str).map(super::strip);
+        if word.is_some_and(|word| word.to_lowercase() == "generic") {
+            Heartbeat::General
+        } else if self.is_on(Switch::ShowsHeartbeats) {
+            Heartbeat::Exact
+        } else {
+            Heartbeat::Off
+        }
+    }
+
+    pub(super) fn thoughts(&self) -> Thoughts {
+        match self.word("reasoning_style").as_deref() {
+            Some("blockquote") => Thoughts::Quote,
+            Some("subtext") => Thoughts::Small,
+            _ => Thoughts::Code,
+        }
+    }
+
+    /// Whether each call of a tool gets a message of its own.
+    pub(super) fn separates_tools(&self) -> bool {
+        self.word("tool_progress_grouping").as_deref() == Some("separate")
+    }
+
+    fn word(&self, name: &str) -> Option<String> {
+        Some(self.value(name)?.as_str()?.to_lowercase())
+    }
+
+    /// The most signs of what a tool works on. 0 is no limit.
+    pub(super) fn preview_length(&self) -> usize {
+        const USUAL: usize = 40;
+        let Some(value) = self.value("tool_preview_length") else {
+            return USUAL;
+        };
+        let length = match value {
+            Value::Bool(is_one) => u64::from(*is_one),
+            Value::Number(number) => {
+                let whole = || Duration::try_from_secs_f64(number.as_f64()?).ok();
+                number
+                    .as_u64()
+                    .or_else(|| Some(whole()?.as_secs()))
+                    .unwrap_or(0)
+            }
+            Value::String(text) => {
+                let number = python_int(text);
+                number.map_or(0, |number| u64::try_from(number).unwrap_or(0))
+            }
+            _ => 0,
+        };
+        usize::try_from(length).unwrap_or(usize::MAX)
     }
 
     /// `security.redact_phone_numbers: false`. Each other value hides them.
@@ -54,38 +188,23 @@ impl Display {
 
     /// Which calls of tools the chat shows (`resolve_tool_progress`). A word that is no mode counts for nothing.
     pub(super) fn tool_mode(&self, of_environment: Option<&str>) -> ToolMode {
-        let display = &self.settings["display"];
-        let from_file = [
-            &display["platforms"][NAME]["tool_progress"],
-            &display["tool_progress_overrides"][NAME],
-            &display["tool_progress"],
-        ];
-        let of_environment = of_environment.map(Value::from);
-        let mut all = from_file.into_iter().chain(&of_environment);
-        all.find_map(ToolMode::parse).unwrap_or(ToolMode::Off)
-    }
-
-    pub(super) fn number(&self, name: &str) -> Option<u64> {
-        let value = self.value(name)?;
-        value
-            .as_u64()
-            .or_else(|| value.as_str()?.trim().parse().ok())
+        let of_environment = of_environment
+            .filter(|mode| !mode.is_empty())
+            .map(Value::from);
+        let mut all = self.values("tool_progress").chain(&of_environment);
+        let mode = all.find_map(|value| {
+            let mode = ToolMode::parse(value);
+            if mode.is_none() {
+                warn_of_mode(value);
+            }
+            mode
+        });
+        mode.unwrap_or(ToolMode::Off)
     }
 
     /// `display.tool_progress_command`: whether a person may change with `/verbose` what the chat shows.
     pub(super) fn allows_verbose(&self) -> bool {
         is_truthy_value(&self.settings["display"]["tool_progress_command"])
-    }
-
-    /// The mode of the settings, without the one of the environment.
-    pub(super) fn saved_tool_mode(&self) -> ToolMode {
-        let display = &self.settings["display"];
-        let saved = [
-            &display["platforms"][NAME]["tool_progress"],
-            &display["tool_progress"],
-        ];
-        let saved = saved.into_iter().find_map(ToolMode::parse);
-        saved.unwrap_or(ToolMode::All)
     }
 
     /// Whether an answer has a line below it, and the names of the parts of that line.
@@ -173,7 +292,8 @@ impl ToolMode {
         let text = match value {
             Value::Bool(true) => return Some(Self::All),
             Value::Bool(false) => return Some(Self::Off),
-            Value::String(text) => text.trim().to_lowercase(),
+            Value::String(text) => super::strip(text).to_lowercase(),
+            Value::Number(number) => number.to_string(),
             _ => return None,
         };
         Some(match &*text {
@@ -184,6 +304,22 @@ impl ToolMode {
             "log" => Self::Log,
             _ => return None,
         })
+    }
+}
+
+/// `_warn_unsupported_value`: once for each word.
+fn warn_of_mode(value: &Value) {
+    let shown = python_repr(value);
+    let key = value.as_str().unwrap_or(&shown);
+    let key = super::strip(key).to_lowercase();
+    let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
+    if told.insert(key) {
+        warn!(
+            target: "gateway.display_config",
+            "display.tool_progress for platform '{NAME}' is set to unsupported value {shown}; ignoring it and \
+             inheriting the platform default (accepted values are listed in \
+             apps/docs/content/en/user-guide/messaging/index.md)"
+        );
     }
 }
 

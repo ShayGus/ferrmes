@@ -328,7 +328,7 @@ pub(crate) fn strip(text: &str) -> &str {
 }
 
 /// `int(text)`, for a number with the digits 0 to 9.
-pub(crate) fn python_int(text: &str) -> Option<i128> {
+pub fn python_int(text: &str) -> Option<i128> {
     let digits = strip(text);
     let unsigned = digits.strip_prefix(['+', '-']).unwrap_or(digits);
     let between_digits =
@@ -360,7 +360,7 @@ pub(crate) fn python_str(value: &Value) -> String {
 }
 
 /// `repr(value)`
-pub(crate) fn python_repr(value: &Value) -> String {
+pub fn python_repr(value: &Value) -> String {
     let join = |parts: Vec<String>| parts.join(", ");
     match value {
         Value::Null => "None".to_owned(),

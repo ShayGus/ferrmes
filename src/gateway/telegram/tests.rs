@@ -23,7 +23,9 @@ use super::{
     access::Access,
     bot_loops::{BotLoopGuard, BotLoopSettings, Chain, Count, TurnEnd},
     config::{HomeChannel, StartGate, TelegramProfile},
+    display::{Display, Heartbeat, Switch, Thoughts},
     live::LiveProfile,
+    message::{reply_pointer, shown_name},
     origin::with_origin,
     pairing::{PairingStore, TEST_CLOCK},
     session_context::SessionContext,
@@ -871,4 +873,65 @@ fn an_approval_ends_when_its_file_changes_or_closes() {
     );
     fs::remove_file(&path).unwrap();
     assert!(!store.is_approved("telegram", "user2"));
+}
+
+/// The settings of `display`, as the chat gets them.
+#[test]
+fn the_chat_shows_what_hermes_shows() {
+    compare("displays", |case| {
+        let display = Display::new(json!({"display": case["display"]}));
+        let (mode, logged) = capture_logs(|| display.tool_mode(case["mode"].as_str()));
+        let heartbeat = match display.heartbeat() {
+            Heartbeat::Off => json!(false),
+            Heartbeat::Exact => json!(true),
+            Heartbeat::General => json!("generic"),
+        };
+        let thoughts = match display.thoughts() {
+            Thoughts::Code => "code",
+            Thoughts::Quote => "blockquote",
+            Thoughts::Small => "subtext",
+        };
+        let grouping = if display.separates_tools() {
+            "separate"
+        } else {
+            "accumulate"
+        };
+        let mut answer = json!({
+            "tool_progress": display.tool_mode(None).name(),
+            "tool_progress_grouping": grouping,
+            "reasoning_style": thoughts,
+            "tool_preview_length": display.preview_length(),
+            "long_running_notifications": heartbeat,
+            "mode": mode.name(),
+            "footer": display.footer(),
+            "logs": log_lines(&logged),
+        });
+        for switch in [
+            Switch::ShowsReasoning,
+            Switch::ShowsComments,
+            Switch::HidesWarnings,
+            Switch::ShowsBusyDetail,
+            Switch::SaysThatItSteered,
+            Switch::CleansUp,
+            Switch::HasFriendlyLabels,
+        ] {
+            answer[switch.name()] = display.is_on(switch).into();
+        }
+        answer
+    });
+}
+
+#[test]
+fn an_answered_text_reaches_the_model_as_on_hermes() {
+    compare("quotes", |case| {
+        reply_pointer(case["text"].as_str().unwrap(), case["own"] == true).into()
+    });
+}
+
+#[test]
+fn a_file_has_the_same_name_as_on_hermes() {
+    compare("names", |case| {
+        let path = Path::new(case["path"].as_str().unwrap());
+        shown_name(path, case["original"].as_str()).into()
+    });
 }

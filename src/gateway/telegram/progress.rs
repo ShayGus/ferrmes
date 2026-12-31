@@ -24,7 +24,7 @@ use tokio::{
 use tracing::{debug, info, warn};
 
 use super::{
-    display::{Display, ToolMode},
+    display::{Display, Switch, ToolMode},
     talk::{Run, Talk},
 };
 
@@ -110,11 +110,8 @@ impl Bubble {
     ) -> Option<Self> {
         let style = Style {
             mode: display.tool_mode(mode_of_environment),
-            preview: display
-                .number("tool_preview_length")
-                .and_then(|length| usize::try_from(length).ok())
-                .unwrap_or(0),
-            has_words: display.is_on("friendly_tool_labels", true),
+            preview: display.preview_length(),
+            has_words: display.is_on(Switch::HasFriendlyLabels),
         };
         let (events, received) = mpsc::unbounded_channel();
         let task = match style.mode {
@@ -123,13 +120,12 @@ impl Bubble {
                 tokio::spawn(write_log(received, logs.join("tool_calls.log"), way.hide))
             }
             ToolMode::New | ToolMode::All | ToolMode::Verbose => {
-                let is_separate = display.text("tool_progress_grouping") == Some("separate");
                 let list = List {
                     channel,
                     to,
                     style,
                     way,
-                    can_edit: !is_separate,
+                    can_edit: !display.separates_tools(),
                     lines: Vec::new(),
                     message: None,
                     last_tool: String::new(),

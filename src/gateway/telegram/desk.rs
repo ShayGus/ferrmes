@@ -29,7 +29,7 @@ use super::{
     config::HomeChannel,
     confirm::{Answered, Confirm, Destructive, Said},
     delivery::recipient,
-    display::Display,
+    display::{Display, Switch},
     live::Moment,
     mute::Mutes,
     origin::with_origin,
@@ -917,7 +917,7 @@ impl<'v> Visit<'v> {
         set.map_or_else(
             || {
                 let display = Display::new(self.now.choices.settings.clone());
-                display.is_on("busy_steer_ack_enabled", true)
+                display.is_on(Switch::SaysThatItSteered)
             },
             |set| ["1", "true", "yes", "on"].contains(&&*set.trim().to_lowercase()),
         )
@@ -959,7 +959,7 @@ impl<'v> Visit<'v> {
     fn ack(&self, done: Joined, doing: &Doing) -> String {
         let display = Display::new(self.now.choices.settings.clone());
         let mut detail = Vec::new();
-        if display.is_on("busy_ack_detail", false) {
+        if display.is_on(Switch::ShowsBusyDetail) {
             let minutes = doing.since.elapsed().unwrap_or_default().as_secs() / 60;
             if minutes > 0 {
                 detail.push(format!("{minutes} min elapsed"));
