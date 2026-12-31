@@ -1,5 +1,5 @@
 //! Parity tests for `ferrmes-settings` against Hermes Agent v1.0.8 (`python-dotenv` 1.2.4,
-//! `hermes_cli/config.py`, and `hermes_cli/config_effective.py`).
+//! `hermes_cli/config.py`, `hermes_cli/managed_scope.py`, and `hermes_cli/config_effective.py`).
 //!
 //! All passwords, tokens, and keys in this file are synthetic made-up values.
 
@@ -10,7 +10,8 @@ use std::{
 };
 
 use ferrmes_settings::{
-    Environment, LiveSettings, env_values, expand_variables, expand_yaml, newest_good_copy,
+    Environment, LiveSettings, apply_managed_overlay, env_values, expand_variables,
+    newest_good_copy,
 };
 use ferrmes_yaml::safe_load;
 use pretty_assertions::assert_eq;
@@ -67,8 +68,8 @@ impl<S: Subscriber> Layer<S> for CapturedLogs {
     }
 }
 
-/// Intent: FERR-174 architecture review (34 `.env` lines judged against `python-dotenv` 1.2.4)
-/// and FERR-89 (`ferrmes-l3j.43`): unquoted `$` keeps its text, `${NAME:-default}` resolves,
+/// Intent: `ferrmes-9xd` and `ferrmes-l3j.43` — all 34 `.env` lines judged against
+/// `python-dotenv` 1.2.4: unquoted `$` keeps its text, `${NAME:-default}` resolves,
 /// spaces/quotes/escapes/BOM/Latin-1/multiline/bare keys match Hermes v1.0.8.
 #[test]
 fn all_34_hermes_dotenv_review_lines_match_python_dotenv() {
@@ -134,7 +135,7 @@ fn all_34_hermes_dotenv_review_lines_match_python_dotenv() {
     }
 }
 
-/// Intent: FERR-89 (`ferrmes-l3j.43`) — values with spaces emit no warning, while unparseable
+/// Intent: `ferrmes-l3j.43` — values with spaces emit no warning, while unparseable
 /// statements emit `dotenv.main` warnings with exact 1-indexed line numbers.
 #[test]
 fn dotenv_logs_parse_errors_with_line_numbers_and_never_warns_on_spaces() {
@@ -171,20 +172,48 @@ fn dotenv_logs_parse_errors_with_line_numbers_and_never_warns_on_spaces() {
     );
 }
 
-/// Intent: FERR-33 (`ferrmes-l3j.38`) — exact two warnings on `hermes_cli.config` for unset
-/// `${env:NAME}` and non-env sources such as `${vault:NAME}`, with zero warnings for unset
-/// plain `${NAME}`, empty `${env:}`, or resolved references.
+/// Intent: `ferrmes-9xd` — `env_values` runs `_dotenv_rewrite` before parsing, matching
+/// `dotenv_text_for_load` in `hermes_cli/env_loader.py` for padded multiline values and
+/// non-UTF-8 files with padded assignments.
 #[test]
-fn config_ref_expansion_logs_exact_two_hermes_warnings() {
-    let lookup = |name: &str| match name {
-        "SET_VAR" => Some("resolved-value".to_owned()),
-        "EMPTY_VAR" => Some(String::new()),
-        _ => None,
-    };
+fn env_values_tidies_multiline_and_non_utf8_with_spaces() {
+    let outer = BTreeMap::new();
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join(".env"), b"  KEY='first\n  second'  \n").unwrap();
+    let parsed = env_values(dir.path(), &outer).unwrap();
+    assert_eq!(parsed.get("KEY").map(String::as_str), Some("first\nsecond"));
 
-    let (expanded, logs) = CapturedLogs::record(|| {
-        let yaml = safe_load(
-            "\
+    fs::write(dir.path().join(".env"), b"  KEY=caf\xe9  \n").unwrap();
+    let parsed = env_values(dir.path(), &outer).unwrap();
+    assert_eq!(parsed.get("KEY").map(String::as_str), Some("caf\u{fffd}"));
+}
+
+/// Intent: `ferrmes-9xd` — administrator `.env` is applied last and overrides user `.env`
+/// (`_apply_managed_env` in `hermes_cli/env_loader.py`).
+#[test]
+fn admin_env_overrides_user_env() {
+    let outer = BTreeMap::new();
+    let env = Environment::from_layers(
+        b"SHARED=from_user\nONLY_USER=u\n",
+        Some(b"SHARED=from_admin\nDERIVED=${ONLY_USER}-admin\n"),
+        &outer,
+    );
+    assert_eq!(env.value("SHARED").as_deref(), Some("from_admin"));
+    assert_eq!(env.value("ONLY_USER").as_deref(), Some("u"));
+    assert_eq!(env.value("DERIVED").as_deref(), Some("u-admin"));
+}
+
+/// Intent: `ferrmes-l3j.38` — `LiveSettings::all` emits the exact two Hermes warnings on
+/// `hermes_cli.config` once per load (not repeated on cached calls), with zero warnings for
+/// unset plain `${NAME}`, empty `${env:}`, or resolved references.
+#[test]
+fn live_settings_all_logs_exact_two_hermes_warnings_once_per_load() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    fs::write(home.join(".env"), "SET_VAR=resolved-value\nEMPTY_VAR=\n").unwrap();
+    fs::write(
+        home.join("config.yaml"),
+        "\
 plain_set: ${SET_VAR}
 env_set: ${env:SET_VAR}
 env_empty_val: ${env:EMPTY_VAR}
@@ -194,10 +223,13 @@ env_missing: ${env:MISSING_TOKEN}
 vault_ref: ${vault:API_SECRET}
 bitwarden_ref: ${bitwarden:db_pass}
 ",
-        )
-        .unwrap();
-        expand_yaml(&yaml, lookup)
-    });
+    )
+    .unwrap();
+
+    let live = LiveSettings::new(|_| ());
+    let (expanded, first_logs) = CapturedLogs::record(|| live.all(home));
+    let (second, second_logs) = CapturedLogs::record(|| live.all(home));
+    assert_eq!(expanded, second);
 
     assert_eq!(
         expanded.get("plain_set").unwrap().to_text(),
@@ -223,23 +255,35 @@ bitwarden_ref: ${bitwarden:db_pass}
         "${bitwarden:db_pass}"
     );
 
-    assert_eq!(
-        logs,
-        vec![
-            (
-                "hermes_cli.config".to_owned(),
-                "Config ref '${env:MISSING_TOKEN}': MISSING_TOKEN is not set (check ~/.hermes/.env); keeping the literal placeholder".to_owned(),
-            ),
-            (
-                "hermes_cli.config".to_owned(),
-                "Config ref '${vault:API_SECRET}' uses source 'vault' which is not resolvable in config.yaml — external secret sources inject env vars at startup, so reference the variable as ${env:NAME} instead".to_owned(),
-            ),
-            (
-                "hermes_cli.config".to_owned(),
-                "Config ref '${bitwarden:db_pass}' uses source 'bitwarden' which is not resolvable in config.yaml — external secret sources inject env vars at startup, so reference the variable as ${env:NAME} instead".to_owned(),
-            ),
-        ]
+    let expected_warnings = vec![
+        (
+            "hermes_cli.config".to_owned(),
+            "Config ref '${env:MISSING_TOKEN}': MISSING_TOKEN is not set (check ~/.hermes/.env); keeping the literal placeholder".to_owned(),
+        ),
+        (
+            "hermes_cli.config".to_owned(),
+            "Config ref '${vault:API_SECRET}' uses source 'vault' which is not resolvable in config.yaml — external secret sources inject env vars at startup, so reference the variable as ${env:NAME} instead".to_owned(),
+        ),
+        (
+            "hermes_cli.config".to_owned(),
+            "Config ref '${bitwarden:db_pass}' uses source 'bitwarden' which is not resolvable in config.yaml — external secret sources inject env vars at startup, so reference the variable as ${env:NAME} instead".to_owned(),
+        ),
+    ];
+    assert_eq!(first_logs, expected_warnings);
+    assert!(
+        second_logs.is_empty(),
+        "cached read must not repeat warnings: {second_logs:?}"
     );
+
+    // Updating .env to define MISSING_TOKEN invalidates the cache and suppresses its warning.
+    fs::write(
+        home.join(".env"),
+        "SET_VAR=resolved-value\nEMPTY_VAR=\nMISSING_TOKEN=now-set\n",
+    )
+    .unwrap();
+    let (reloaded, third_logs) = CapturedLogs::record(|| live.all(home));
+    assert_eq!(reloaded.get("env_missing").unwrap().to_text(), "now-set");
+    assert_eq!(third_logs.len(), 2);
 
     // Unset plain ${NAME} produces zero warnings on its own.
     let (plain, plain_logs) =
@@ -248,10 +292,62 @@ bitwarden_ref: ${bitwarden:db_pass}
     assert!(plain_logs.is_empty(), "unexpected logs: {plain_logs:?}");
 }
 
-/// Intent: `ferrmes-l3j.42` — when `config.yaml` is broken at startup, `LiveSettings` and
-/// `newest_good_copy` recover the newest good copy from `backups/config/`.
+/// Intent: `ferrmes-9xd` — `apply_managed_overlay` matches `apply_managed_overlay` and
+/// `_normalize_root_model_keys` in Hermes v1.0.8 for all three model-section cases.
 #[test]
-fn broken_config_recovers_newest_good_backup_copy() {
+fn apply_managed_overlay_normalizes_and_promotes_model_sections() {
+    let id = |s: String| s;
+
+    // (1) Admin bare `model: admin-model` overrides only `model.default`, keeping user endpoint/provider/key.
+    let user = safe_load(
+        "model:\n  default: user-model\n  provider: custom\n  base_url: http://127.0.0.1:8000/v1\n  api_key: synthetic-key\n",
+    )
+    .unwrap();
+    let admin = safe_load("model: admin-model\n").unwrap();
+    let merged = apply_managed_overlay(Some(&user), Some(&admin), &id, &id);
+    let model = merged.get("model").unwrap();
+    assert_eq!(model.get("default").unwrap().to_text(), "admin-model");
+    assert_eq!(model.get("provider").unwrap().to_text(), "custom");
+    assert_eq!(
+        model.get("base_url").unwrap().to_text(),
+        "http://127.0.0.1:8000/v1"
+    );
+    assert_eq!(model.get("api_key").unwrap().to_text(), "synthetic-key");
+
+    // (2) Admin root `provider:` / `base_url:` and `model: {model: x}` win over user's `model.*`.
+    let admin_root = safe_load(
+        "provider: custom\nbase_url: http://127.0.0.1:9000/v1\nmodel:\n  model: pinned-model\n",
+    )
+    .unwrap();
+    let merged = apply_managed_overlay(Some(&user), Some(&admin_root), &id, &id);
+    let model = merged.get("model").unwrap();
+    assert_eq!(model.get("default").unwrap().to_text(), "pinned-model");
+    assert_eq!(
+        model.get("base_url").unwrap().to_text(),
+        "http://127.0.0.1:9000/v1"
+    );
+    assert!(merged.get("base_url").is_none());
+    assert!(model.get("model").is_none());
+
+    // (3) User bare `model: user-bare` is preserved as `model.default` when admin sets a mapping.
+    let user_bare = safe_load("model: user-bare\n").unwrap();
+    let admin_map =
+        safe_load("model:\n  provider: custom\n  base_url: http://127.0.0.1:9001/v1\n").unwrap();
+    let merged = apply_managed_overlay(Some(&user_bare), Some(&admin_map), &id, &id);
+    let model = merged.get("model").unwrap();
+    assert_eq!(model.get("default").unwrap().to_text(), "user-bare");
+    assert_eq!(model.get("provider").unwrap().to_text(), "custom");
+    assert_eq!(
+        model.get("base_url").unwrap().to_text(),
+        "http://127.0.0.1:9001/v1"
+    );
+}
+
+/// Intent: `ferrmes-l3j.42` — broken `config.yaml` recovers the newest good copy from
+/// `backups/config/`, whereas a list-only `config.yaml` reads as empty under `read_effective_startup`
+/// (`load_user_config_effective`) and takes no copy.
+#[test]
+fn broken_config_recovers_newest_good_backup_copy_and_list_takes_none() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();
     let backups = home.join("backups/config");
@@ -279,7 +375,7 @@ fn broken_config_recovers_newest_good_backup_copy() {
     );
 
     let live = LiveSettings::new(|_| ());
-    let loaded = live.read_before_the_log(home).unwrap();
+    let loaded = live.read_effective_startup(home).unwrap();
     assert_eq!(
         loaded
             .get("agent")
@@ -289,4 +385,18 @@ fn broken_config_recovers_newest_good_backup_copy() {
             .to_integer(),
         Some(42)
     );
+
+    // A list-only file is treated as an empty config (no backup copy) by load_user_config_effective.
+    let list_dir = tempfile::tempdir().unwrap();
+    let list_home = list_dir.path();
+    let list_backups = list_home.join("backups/config");
+    fs::create_dir_all(&list_backups).unwrap();
+    fs::write(list_home.join("config.yaml"), "- a\n").unwrap();
+    fs::write(
+        list_backups.join("config.yaml.good.20260101-000002"),
+        "agent:\n  restart_drain_timeout: 42\n",
+    )
+    .unwrap();
+    let live_list = LiveSettings::new(|_| ());
+    assert!(live_list.read_effective_startup(list_home).is_none());
 }

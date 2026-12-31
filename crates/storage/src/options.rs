@@ -157,6 +157,20 @@ impl DatabaseSettings {
         Self::parse(yaml, expand).unwrap_or_else(Self::unreadable)
     }
 
+    /// Keeps WAL as an explicit choice when `config.yaml` was unreadable and recovered from a good
+    /// copy that does not set `database.journal_mode` (`_journal_mode_explicitly_configured`).
+    #[must_use]
+    pub fn keep_wal_if_unset(self) -> Self {
+        if self.journal == ConfiguredJournal::Unset {
+            Self {
+                journal: ConfiguredJournal::WriteAheadLog,
+                ..self
+            }
+        } else {
+            self
+        }
+    }
+
     /// Reads the settings from an already parsed `config.yaml` value (such as a last-known-good copy).
     #[must_use]
     pub fn from_yaml(file: &Yaml, expand: impl Fn(String) -> String) -> Self {
@@ -236,8 +250,17 @@ impl DatabaseSettings {
             let variables = variables.get_or_init(|| (file.variables)());
             variables.as_ref().and_then(|variable| variable(name))
         };
-        let read =
-            text.and_then(|text| Self::parse(&text, |text| expand_variables(&text, variable)));
+        let managed = ferrmes_settings::read_managed_config();
+        let read = text.and_then(|text| {
+            let Ok(user @ (Yaml::Map(_) | Yaml::Null)) = safe_load(&text) else {
+                return None;
+            };
+            let merged = ferrmes_settings::merged_section(Some(&user), managed.as_ref())
+                .unwrap_or(Yaml::Null);
+            Some(Self::from_yaml(&merged, |text| {
+                expand_variables(&text, variable)
+            }))
+        });
         // Hermes keeps no older one: when nobody can read the file of another home, it has `sqlite`.
         let literal_provider = read.as_ref().and_then(|read| read.literal_provider.clone());
         let read = read.filter(|_| !matches!(variables.get(), Some(None)));
@@ -262,13 +285,7 @@ impl DatabaseSettings {
     /// `None` if this is no `config.yaml`.
     fn parse(yaml: &str, expand: impl Fn(String) -> String) -> Option<Self> {
         match safe_load(yaml) {
-            Ok(file @ Yaml::Map(_)) => Some(Self {
-                provider: provider_in(&file, &expand),
-                literal_provider: provider_in(&file, &|text| text),
-                search_slow_ms: search_slow_ms_in(&file, &expand),
-                ..Self::from_section(&file, &expand)
-            }),
-            Ok(Yaml::Null) => Some(Self::default()),
+            Ok(file @ (Yaml::Map(_) | Yaml::Null)) => Some(Self::from_yaml(&file, expand)),
             Ok(_) | Err(_) => None,
         }
     }

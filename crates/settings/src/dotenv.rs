@@ -7,7 +7,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     env,
     ffi::OsString,
-    fs,
+    fmt, fs,
     io::{self, Write as _},
     path::{Path, PathBuf},
     sync::{LazyLock, Mutex, PoisonError},
@@ -19,11 +19,11 @@ use tracing::warn;
 
 use crate::{
     expand::expand_variables,
+    managed::managed_dir,
     python::{strip, strip_start},
 };
 
 /// One step of the `python-dotenv` parser: an assignment, a comment/blank span, or an unparseable line.
-#[derive(Debug)]
 pub struct Assignment<'a> {
     /// The raw source slice covered by this step, including leading whitespace.
     pub text: &'a str,
@@ -169,8 +169,7 @@ fn decode_value(raw: &str) -> String {
 
 /// Decodes raw `.env` bytes as `decode_dotenv_bytes` in `hermes_cli/dotenv_parser.py` does:
 /// UTF-16 BOM, UTF-8 BOM, Latin-1 fallback, and NUL stripping.
-#[must_use]
-pub fn decode_env_bytes(bytes: &[u8]) -> String {
+pub(crate) fn decode_env_bytes(bytes: &[u8]) -> String {
     if let Some(text) = utf16(bytes) {
         return lines_of(&text).replace('\0', "");
     }
@@ -184,8 +183,7 @@ pub fn decode_env_bytes(bytes: &[u8]) -> String {
 
 /// `_dotenv_rewrite`: returns normalized UTF-8 text when `.env` needs rewriting (UTF-16, NUL,
 /// or padding around assignments), or `None` when the file stays as it is.
-#[must_use]
-pub fn tidied_env_bytes(bytes: &[u8]) -> Option<String> {
+pub(crate) fn tidied_env_bytes(bytes: &[u8]) -> Option<String> {
     if is_utf32(bytes) {
         return None;
     }
@@ -199,13 +197,6 @@ pub fn tidied_env_bytes(bytes: &[u8]) -> Option<String> {
         return None;
     }
     Some(normalized(&text.replace('\0', ""))).filter(|tidy| *tidy != text)
-}
-
-/// Parses `.env` text with `python-dotenv` 1.2.4 rules and resolves `${NAME}` / `${NAME:-default}`
-/// against earlier assignments in the file and then `outer`.
-#[must_use]
-pub fn parse_env_text(text: &str, outer: &BTreeMap<String, String>) -> BTreeMap<String, String> {
-    parse_env_text_inner(text, outer, false)
 }
 
 fn parse_env_text_inner(
@@ -238,14 +229,17 @@ fn parse_env_text_inner(
     values
 }
 
-/// Decodes raw `.env` bytes and parses them with `python-dotenv` rules.
-#[must_use]
-pub fn parse_env_bytes(bytes: &[u8], outer: &BTreeMap<String, String>) -> BTreeMap<String, String> {
-    let text = decode_env_bytes(bytes);
-    parse_env_text(&text, outer)
+pub(crate) fn parse_env_bytes_inner(
+    bytes: &[u8],
+    outer: &BTreeMap<String, String>,
+    warn_on_error: bool,
+) -> BTreeMap<String, String> {
+    let text = tidied_env_bytes(bytes).unwrap_or_else(|| decode_env_bytes(bytes));
+    parse_env_text_inner(&text, outer, warn_on_error)
 }
 
-/// Reads `<folder>/.env` as `python-dotenv` reads it. Missing files return an empty map.
+/// Reads `<folder>/.env` as `python-dotenv` reads it (`dotenv_text_for_load`).
+/// Missing files return an empty map.
 ///
 /// # Errors
 ///
@@ -259,7 +253,7 @@ pub fn env_values(
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
         Err(error) => return Err(error),
     };
-    Ok(parse_env_bytes(&bytes, outer))
+    Ok(parse_env_bytes_inner(&bytes, outer, false))
 }
 
 /// Rewrites `<folder>/.env` as Hermes does before reading it, if it is UTF-16 or has padding
@@ -288,56 +282,73 @@ pub fn tidy_env_file(folder: &Path) {
     }
 }
 
-/// The variables from `.env`, and then those of the process. Hermes uses the same order.
-#[derive(Clone, Debug, Default)]
+/// The variables from the administrator's `.env`, then the user's `.env`, and then the process.
+/// Hermes uses the same order (`_apply_managed_env` in `hermes_cli/env_loader.py`).
+#[derive(Clone, Default)]
 pub struct Environment {
+    /// Values from the user profile's `.env`.
     file: BTreeMap<String, String>,
+    /// Values from `<managed_dir>/.env`, which override both the user's `.env` and the process.
+    managed: BTreeMap<String, String>,
+}
+
+impl fmt::Debug for Environment {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Environment")
+            .field("file_keys", &self.file.keys().collect::<Vec<_>>())
+            .field("managed_keys", &self.managed.keys().collect::<Vec<_>>())
+            .finish()
+    }
 }
 
 impl Environment {
-    /// Reads `<home>/.env` synchronously. Missing files yield an empty file layer.
-    ///
-    /// # Errors
-    ///
-    /// Returns an I/O error if `<home>/.env` exists but cannot be read.
-    pub fn read_sync(home: &Path) -> io::Result<Self> {
-        let bytes = match fs::read(home.join(".env")) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
-            Err(error) => return Err(error),
-        };
-        Ok(Self::from_bytes(&bytes))
-    }
-
-    /// Parses `.env` bytes using the current process environment as the fallback lookup table.
+    /// Parses `.env` bytes using the current process environment and any administrator `.env`.
     #[must_use]
     pub fn from_bytes(bytes: &[u8]) -> Self {
-        let outer = process_env();
-        let text = decode_env_bytes(bytes);
-        Self {
-            file: parse_env_text_inner(&text, &outer, true),
-        }
+        let managed_bytes = managed_dir().and_then(|dir| fs::read(dir.join(".env")).ok());
+        Self::from_bytes_with_managed(bytes, managed_bytes.as_deref())
     }
 
-    /// Parses `.env` text using the current process environment as the fallback lookup table.
+    /// Parses `.env` bytes with explicit administrator `.env` bytes (for deterministic tests
+    /// and cached callers).
+    #[must_use]
+    pub fn from_bytes_with_managed(bytes: &[u8], managed_bytes: Option<&[u8]>) -> Self {
+        let outer = process_env();
+        Self::from_layers(bytes, managed_bytes, &outer)
+    }
+
+    /// Parses `.env` text using the current process environment and any administrator `.env`.
     #[must_use]
     pub fn parse(text: &str) -> Self {
-        let outer = process_env();
-        Self {
-            file: parse_env_text_inner(text, &outer, true),
-        }
+        Self::from_bytes(text.as_bytes())
     }
 
-    /// Parses `.env` bytes using an explicit fallback environment (for deterministic tests).
+    /// Parses `.env` bytes using an explicit fallback environment (no administrator file).
     #[must_use]
     pub fn from_bytes_with_outer(bytes: &[u8], outer: &BTreeMap<String, String>) -> Self {
-        let text = decode_env_bytes(bytes);
-        Self {
-            file: parse_env_text_inner(&text, outer, true),
-        }
+        Self::from_layers(bytes, None, outer)
     }
 
-    /// Trimmed non-empty value from `.env` or the process environment.
+    /// Parses user and administrator `.env` bytes using an explicit fallback environment.
+    #[must_use]
+    pub fn from_layers(
+        bytes: &[u8],
+        managed_bytes: Option<&[u8]>,
+        outer: &BTreeMap<String, String>,
+    ) -> Self {
+        let file = parse_env_bytes_inner(bytes, outer, true);
+        let managed = match managed_bytes {
+            Some(mbytes) => {
+                let mut combined = outer.clone();
+                combined.extend(file.iter().map(|(k, v)| (k.clone(), v.clone())));
+                parse_env_bytes_inner(mbytes, &combined, true)
+            }
+            None => BTreeMap::new(),
+        };
+        Self { file, managed }
+    }
+
+    /// Trimmed non-empty value from administrator `.env`, user `.env`, or the process environment.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<String> {
         Some(self.value(name)?.trim().to_owned()).filter(|value| !value.is_empty())
@@ -346,24 +357,37 @@ impl Environment {
     /// The value as it is, including an empty string.
     #[must_use]
     pub fn value(&self, name: &str) -> Option<String> {
-        self.file.get(name).cloned().or_else(|| env::var(name).ok())
+        self.managed
+            .get(name)
+            .or_else(|| self.file.get(name))
+            .cloned()
+            .or_else(|| env::var(name).ok())
     }
 
-    /// The variable names defined in `.env`.
+    /// The variable names defined in `.env` (user and administrator).
     pub fn names(&self) -> impl Iterator<Item = &str> {
-        self.file.keys().map(String::as_str)
+        self.file
+            .keys()
+            .chain(self.managed.keys())
+            .map(String::as_str)
     }
 
-    /// Every variable of the process, followed by those of `.env` (which override them).
+    /// Every variable of the process, followed by user `.env`, followed by administrator `.env`.
     pub fn all(&self) -> impl Iterator<Item = (OsString, OsString)> + '_ {
-        env::vars_os().chain(
-            self.file
-                .iter()
-                .map(|(name, value)| (OsString::from(name), OsString::from(value))),
-        )
+        env::vars_os()
+            .chain(
+                self.file
+                    .iter()
+                    .map(|(name, value)| (OsString::from(name), OsString::from(value))),
+            )
+            .chain(
+                self.managed
+                    .iter()
+                    .map(|(name, value)| (OsString::from(name), OsString::from(value))),
+            )
     }
 
-    /// The parsed `.env` map alone.
+    /// The parsed user `.env` map alone.
     #[must_use]
     pub fn file_values(&self) -> &BTreeMap<String, String> {
         &self.file
@@ -417,7 +441,12 @@ fn normalized(text: &str) -> String {
     out
 }
 
-fn publication_target(path: &Path) -> io::Result<PathBuf> {
+/// Follows a symlink chain (up to 40 hops) to locate the target file before locking or replacing.
+///
+/// # Errors
+///
+/// Returns an I/O error if reading a link fails or the chain exceeds 40 links.
+pub fn publication_target(path: &Path) -> io::Result<PathBuf> {
     let mut target = path.to_owned();
     for _ in 0..40 {
         if !target.is_symlink() {

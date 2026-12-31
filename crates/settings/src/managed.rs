@@ -1,6 +1,7 @@
-//! Administrator managed-scope configuration overlay.
+//! Administrator managed-scope configuration overlay and model-section canonicalization.
 //!
-//! Ported from `hermes_cli/managed_scope.py` of Hermes Agent v1.0.8 (MIT, see `test-kit/HERMES-LICENSE`).
+//! Ported from `hermes_cli/managed_scope.py` and `hermes_cli/config_model_section.py` of
+//! Hermes Agent v1.0.8 (MIT, see `test-kit/HERMES-LICENSE`).
 
 use std::{
     collections::HashMap,
@@ -13,6 +14,8 @@ use std::{
 
 use ferrmes_yaml::{Yaml, safe_load};
 use serde_json::Value;
+
+use crate::expand::expand_texts;
 
 /// Whether the configured backend uses local `config.yaml` files.
 #[must_use]
@@ -40,11 +43,21 @@ pub fn managed_dir() -> Option<PathBuf> {
 /// Reads the administrator `config.yaml` when the active config backend is `file`.
 #[must_use]
 pub fn read_managed_config() -> Option<Yaml> {
+    read_managed_config_inner(true)
+}
+
+/// Reads the administrator `config.yaml` before logging starts, without suppressing later warnings.
+#[must_use]
+pub fn read_managed_config_silent() -> Option<Yaml> {
+    read_managed_config_inner(false)
+}
+
+fn read_managed_config_inner(may_warn: bool) -> Option<Yaml> {
     let backend = std::env::var("HERMES_CONFIG_BACKEND").unwrap_or_default();
     if !file_backend(&backend) {
         return None;
     }
-    managed_config(managed_dir().as_deref())
+    managed_config_with_log(managed_dir().as_deref(), may_warn)
 }
 
 /// The folder of the administrator, if their settings fix this value.
@@ -61,6 +74,10 @@ pub fn owner_of_setting(section: &str, key: Option<&str>) -> Option<PathBuf> {
 /// Reads `<folder>/config.yaml` as the administrator overlay, logging once per distinct broken version.
 #[must_use]
 pub fn managed_config(folder: Option<&Path>) -> Option<Yaml> {
+    managed_config_with_log(folder, true)
+}
+
+pub(crate) fn managed_config_with_log(folder: Option<&Path>, may_warn: bool) -> Option<Yaml> {
     static REPORTED: LazyLock<Mutex<HashMap<PathBuf, u64>>> =
         LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -76,10 +93,12 @@ pub fn managed_config(folder: Option<&Path>) -> Option<Yaml> {
     };
     match layer {
         Ok(layer) => {
-            REPORTED
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&path);
+            if may_warn {
+                REPORTED
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&path);
+            }
             if matches!(layer, Yaml::Map(_)) {
                 Some(layer)
             } else {
@@ -87,6 +106,9 @@ pub fn managed_config(folder: Option<&Path>) -> Option<Yaml> {
             }
         }
         Err(error) => {
+            if !may_warn {
+                return None;
+            }
             // Startup and housekeeping share the warning, including for same-size edits within a filesystem tick.
             let mut version = DefaultHasher::new();
             if let Ok(metadata) = metadata {
@@ -138,6 +160,199 @@ pub fn merged_section(base: Option<&Yaml>, managed: Option<&Yaml>) -> Option<Yam
             Some(Yaml::Map(merged))
         }
         (_, managed) => managed.cloned(),
+    }
+}
+
+/// Promotes bare root `model: x` strings to `model: {default: x}` before deep merging:
+/// always on the managed side, and on the user side when the managed `model` is a mapping.
+///
+/// Ported from `promote_bare_models` in `hermes_cli/managed_scope.py` of Hermes v1.0.8.
+#[must_use]
+pub fn promote_bare_models(mut user: Yaml, mut managed: Yaml) -> (Yaml, Yaml) {
+    if let Yaml::Map(pairs) = &mut managed
+        && let Some((_, value)) = pairs.iter_mut().find(|(k, _)| k.to_text() == "model")
+        && let Yaml::Text(name) = value
+    {
+        *value = Yaml::Map(vec![(
+            Yaml::Text("default".to_owned()),
+            Yaml::Text(name.clone()),
+        )]);
+    }
+    let managed_model_is_map = matches!(managed.get("model"), Some(Yaml::Map(_)));
+    if managed_model_is_map
+        && let Yaml::Map(pairs) = &mut user
+        && let Some((_, value)) = pairs.iter_mut().find(|(k, _)| k.to_text() == "model")
+        && let Yaml::Text(name) = value
+    {
+        *value = Yaml::Map(vec![(
+            Yaml::Text("default".to_owned()),
+            Yaml::Text(name.clone()),
+        )]);
+    }
+    (user, managed)
+}
+
+/// Canonicalizes root-level model keys (`provider`, `base_url`, `context_length`, `api_base`),
+/// `model.api_base`, nested `{model, default, provider}` dicts, and `model.model`/`model.name`
+/// into `model.default`.
+///
+/// Ported from `_normalize_root_model_keys` in `hermes_cli/config_model_section.py` of Hermes v1.0.8.
+#[must_use]
+pub fn normalize_root_model_keys(config: Yaml) -> Yaml {
+    let Yaml::Map(mut root) = config else {
+        return config;
+    };
+    let model_in = map_get(&root, "model");
+    let model_provider_non_str = model_in
+        .and_then(|m| m.get("provider"))
+        .is_some_and(|p| !matches!(p, Yaml::Null | Yaml::Text(_)));
+    let needs_model_work = model_provider_non_str
+        || matches!(model_in, Some(Yaml::Map(_)))
+            && model_in.is_some_and(|m| {
+                is_truthy_yaml(m.get("api_base"))
+                    || is_truthy_yaml(m.get("model"))
+                    || is_truthy_yaml(m.get("name"))
+                    || ["default", "model", "name"]
+                        .iter()
+                        .any(|k| matches!(m.get(k), Some(Yaml::Map(_))))
+            });
+    let has_root = ["provider", "base_url", "context_length", "api_base"]
+        .iter()
+        .any(|k| is_truthy_yaml(map_get(&root, k)));
+    if !has_root && !needs_model_work {
+        return Yaml::Map(root);
+    }
+
+    let mut model = match map_remove(&mut root, "model") {
+        Some(Yaml::Map(pairs)) => pairs,
+        Some(other) if is_truthy_yaml(Some(&other)) => {
+            vec![(Yaml::Text("default".to_owned()), other)]
+        }
+        _ => Vec::new(),
+    };
+
+    for key in ["default", "model", "name"] {
+        if let Some(Yaml::Map(nested)) = map_get(&model, key).cloned() {
+            let nested_model = map_get(&nested, "model")
+                .filter(|v| is_truthy_yaml(Some(v)))
+                .or_else(|| map_get(&nested, "default"))
+                .map_or_default(|v| v.to_text().trim().to_owned());
+            let nested_provider = map_get(&nested, "provider")
+                .filter(|v| is_truthy_yaml(Some(v)))
+                .map_or_default(|v| v.to_text().trim().to_owned());
+            map_set(&mut model, key, Yaml::Text(nested_model));
+            if !nested_provider.is_empty() {
+                let outer = map_get(&model, "provider")
+                    .filter(|v| is_truthy_yaml(Some(v)))
+                    .map_or_default(|v| v.to_text().trim().to_owned());
+                if outer.is_empty() || outer == "auto" {
+                    map_set(&mut model, "provider", Yaml::Text(nested_provider));
+                }
+            }
+        }
+    }
+
+    for key in ["provider", "base_url", "context_length"] {
+        if let Some(root_val) = map_remove(&mut root, key)
+            && is_truthy_yaml(Some(&root_val))
+            && !is_truthy_yaml(map_get(&model, key))
+        {
+            map_set(&mut model, key, root_val);
+        }
+    }
+
+    if let Some(provider) = map_get(&model, "provider")
+        && !matches!(provider, Yaml::Null | Yaml::Text(_))
+    {
+        let coerced = Yaml::Text(provider.to_text().trim().to_owned());
+        map_set(&mut model, "provider", coerced);
+    }
+
+    let root_api_base = map_remove(&mut root, "api_base");
+    let model_api_base = map_remove(&mut model, "api_base");
+    for alias in [root_api_base, model_api_base].into_iter().flatten() {
+        if is_truthy_yaml(Some(&alias)) && !is_truthy_yaml(map_get(&model, "base_url")) {
+            map_set(&mut model, "base_url", alias);
+        }
+    }
+
+    let alias = map_get(&model, "model")
+        .filter(|v| is_truthy_yaml(Some(v)))
+        .or_else(|| map_get(&model, "name").filter(|v| is_truthy_yaml(Some(v))))
+        .cloned();
+    if !is_truthy_yaml(map_get(&model, "default"))
+        && let Some(alias) = alias
+    {
+        map_set(&mut model, "default", alias);
+    }
+    if is_truthy_yaml(map_get(&model, "default")) {
+        map_remove(&mut model, "model");
+        map_remove(&mut model, "name");
+    }
+
+    map_set(&mut root, "model", Yaml::Map(model));
+    Yaml::Map(root)
+}
+
+/// Expands user and managed layers once, normalizes model keys, promotes bare models,
+/// and deep-merges the managed layer over the user layer.
+///
+/// Mirrors `apply_managed_overlay` (`hermes_cli/managed_scope.py`) and `_effective`
+/// (`hermes_cli/config_effective.py`) of Hermes v1.0.8.
+#[must_use]
+pub fn apply_managed_overlay(
+    user: Option<&Yaml>,
+    managed: Option<&Yaml>,
+    expand_user: &impl Fn(String) -> String,
+    expand_managed: &impl Fn(String) -> String,
+) -> Yaml {
+    let expanded_user = user.map_or(Yaml::Null, |yaml| expand_texts(yaml, expand_user));
+    let Some(managed) = managed else {
+        return expanded_user;
+    };
+    let expanded_managed = expand_texts(managed, expand_managed);
+    let normalized_managed = normalize_root_model_keys(expanded_managed);
+    let normalized_user = normalize_root_model_keys(expanded_user);
+    let (user, managed) = promote_bare_models(normalized_user, normalized_managed);
+    let merged = merged_section(Some(&user), Some(&managed)).unwrap_or(Yaml::Null);
+    normalize_root_model_keys(merged)
+}
+
+fn map_get<'a>(pairs: &'a [(Yaml, Yaml)], key: &str) -> Option<&'a Yaml> {
+    pairs
+        .iter()
+        .find(|(k, _)| matches!(k, Yaml::Text(name) if name == key))
+        .map(|(_, v)| v)
+}
+
+fn map_remove(pairs: &mut Vec<(Yaml, Yaml)>, key: &str) -> Option<Yaml> {
+    let idx = pairs
+        .iter()
+        .position(|(k, _)| matches!(k, Yaml::Text(name) if name == key))?;
+    Some(pairs.remove(idx).1)
+}
+
+fn map_set(pairs: &mut Vec<(Yaml, Yaml)>, key: &str, value: Yaml) {
+    if let Some((_, existing)) = pairs
+        .iter_mut()
+        .find(|(k, _)| matches!(k, Yaml::Text(name) if name == key))
+    {
+        *existing = value;
+    } else {
+        pairs.push((Yaml::Text(key.to_owned()), value));
+    }
+}
+
+fn is_truthy_yaml(value: Option<&Yaml>) -> bool {
+    match value {
+        None | Some(Yaml::Null) => false,
+        Some(Yaml::Bool(b)) => *b,
+        Some(Yaml::Integer(s)) => s != "0",
+        Some(Yaml::Float(f)) => *f != 0.0,
+        Some(Yaml::Text(s)) => !s.is_empty(),
+        Some(Yaml::List(items)) => !items.is_empty(),
+        Some(Yaml::Map(pairs)) => !pairs.is_empty(),
+        Some(Yaml::Date(_) | Yaml::Time(_) | Yaml::ListAgain | Yaml::MapAgain) => true,
     }
 }
 

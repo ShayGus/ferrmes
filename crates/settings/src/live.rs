@@ -7,7 +7,7 @@
 //! (`hermes_cli/config_read_errors.py`) of Hermes Agent v1.0.8 (MIT, see `test-kit/HERMES-LICENSE`).
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     env,
     fmt::Display,
     fs, io,
@@ -22,8 +22,8 @@ use ferrmes_yaml::{Yaml, YamlError, safe_load};
 
 use crate::{
     dotenv::Environment,
-    expand::expand_texts,
-    managed::{merged_section, read_managed_config},
+    expand::{collect_env_ref_names, expand_texts},
+    managed::{apply_managed_overlay, managed_dir, merged_section, read_managed_config},
     python::{PythonError, json_type},
 };
 
@@ -95,23 +95,52 @@ pub fn settings_in(text: Vec<u8>) -> Result<Yaml, Mistake> {
 /// - [`Self::read_for_skills`] keeps the result too, but not for a file that the system does not let
 ///   it read. Hermes: `load_user_config_raw_last_good` in the same file.
 pub struct LiveSettings {
+    /// By folder, see [`name_of`].
     homes: Mutex<HashMap<PathBuf, Known>>,
+    /// Makes the file the newest good copy. It can wait long for Python.
     back_up: fn(&Path),
 }
 
 #[derive(Default)]
 struct Known {
+    /// Also for a home without a file: from then on, no copy counts.
     has_loaded: bool,
+    /// The bytes that `good` comes from. A plugin can ask for a setting in each message, so an unchanged file is not
+    /// parsed again.
     text: Option<Vec<u8>>,
+    /// Nothing if the last file without a mistake had no settings.
     good: Option<Arc<Yaml>>,
     copy: Option<KnownCopy>,
+    /// The last file without a mistake that [`LiveSettings::read_anew`] found, and its settings. A home without a file
+    /// leaves it as it is, so then a copy still counts.
     anew: Option<(Vec<u8>, Option<Arc<Yaml>>)>,
+    /// The file with a mistake for which the skills looked at the copy, and whether it was settled.
     of_skills: Option<(Version, bool)>,
+    /// The files with a mistake that somebody read.
     mistakes: HashSet<Version>,
+    /// The last file that became the newest copy. It can be one that is no map.
     copied: Option<Vec<u8>>,
-    variables: Option<(Vec<u8>, Arc<Environment>)>,
+    /// The bytes of user `.env` and managed `.env`, and their variables.
+    variables: Option<CachedVariables>,
+    /// Cached expanded + overlaid `all()` result, invalidated when the user YAML, managed YAML,
+    /// or any referenced variable changes (mirrors `_EFFECTIVE_CACHE` / `_LOAD_CONFIG_CACHE` in Hermes).
+    expanded_all: Option<CachedExpanded>,
 }
 
+struct CachedVariables {
+    user: Vec<u8>,
+    managed: Option<Vec<u8>>,
+    env: Arc<Environment>,
+}
+
+struct CachedExpanded {
+    user: Option<Arc<Yaml>>,
+    managed: Option<Yaml>,
+    env_snapshot: BTreeMap<String, Option<String>>,
+    result: Yaml,
+}
+
+/// The settings of the newest good copy, for as long as the file with a mistake stays the same.
 struct KnownCopy {
     file: Version,
     was_settled: bool,
@@ -138,6 +167,7 @@ enum UntilThen {
 pub struct Look {
     pub settings: Option<Arc<Yaml>>,
     pub has_mistake: bool,
+    /// The file has a mistake, and the newest copy is damaged.
     pub is_lost: bool,
     pub needs_copy: bool,
 }
@@ -159,11 +189,47 @@ impl LiveSettings {
         self.with_overlay(home, file.as_deref(), read_managed_config().as_ref())
     }
 
-    /// All settings as they count: expanded with variables, with the administrator overlay on top.
+    /// All settings as they count: expanded with variables, with the administrator overlay on top
+    /// (including model-key normalization and bare-model promotion).
+    ///
+    /// Cached by user YAML, managed YAML, and the values of every referenced `${VAR}` so repeated
+    /// reads do not re-emit `hermes_cli.config` warnings.
     #[must_use]
     pub fn all(&self, home: &Path) -> Yaml {
         let file = self.read(home);
         let variables = self.variables(home);
+        let managed = read_managed_config();
+
+        let key = name_of(home);
+        {
+            let homes = self.homes();
+            if let Some(cached) = homes.get(&key).and_then(|k| k.expanded_all.as_ref())
+                && same_arc_opt(cached.user.as_ref(), file.as_ref())
+                && cached.managed == managed
+                && cached
+                    .env_snapshot
+                    .iter()
+                    .all(|(name, old)| variables.value(name) == *old)
+            {
+                return cached.result.clone();
+            }
+        }
+
+        let mut ref_names = BTreeSet::new();
+        if let Some(yaml) = file.as_deref() {
+            collect_env_ref_names(yaml, &mut ref_names);
+        }
+        if let Some(yaml) = managed.as_ref() {
+            collect_env_ref_names(yaml, &mut ref_names);
+        }
+        let env_snapshot: BTreeMap<String, Option<String>> = ref_names
+            .into_iter()
+            .map(|name| {
+                let value = variables.value(&name);
+                (name, value)
+            })
+            .collect();
+
         let expand = |text: String| {
             if text.contains("${") {
                 variables.expand(&text)
@@ -171,16 +237,23 @@ impl LiveSettings {
                 text
             }
         };
-        let managed = read_managed_config();
-        let [file, managed] =
-            [file.as_deref(), managed.as_ref()].map(|config| Some(expand_texts(config?, &expand)));
-        merged_section(file.as_ref(), managed.as_ref()).unwrap_or(Yaml::Null)
+        let result = apply_managed_overlay(file.as_deref(), managed.as_ref(), &expand, &expand);
+
+        let mut homes = self.homes();
+        homes.entry(key).or_default().expanded_all = Some(CachedExpanded {
+            user: file,
+            managed,
+            env_snapshot,
+            result: result.clone(),
+        });
+        result
     }
 
     fn with_overlay(&self, home: &Path, file: Option<&Yaml>, managed: Option<&Yaml>) -> Yaml {
+        let variables = self.variables(home);
         let expand = |text: String| {
             if text.contains("${") {
-                self.variables(home).expand(&text)
+                variables.expand(&text)
             } else {
                 text
             }
@@ -204,13 +277,22 @@ impl LiveSettings {
 
     /// The first read of the process before logging starts. Warnings go nowhere, no later read of the
     /// same broken file repeats them, and backup creation is deferred to the next read.
-    pub fn read_before_the_log(&self, home: &Path) -> Option<Arc<Yaml>> {
+    pub fn read_before_the_log(&self, home: &Path) {
+        if !is_ignored() {
+            self.look_at(home, Utc::now());
+            self.homes().entry(name_of(home)).or_default().copied = None;
+        }
+    }
+
+    /// Startup read following `load_user_config_effective` (`look_anew`, no backup write): a non-mapping
+    /// YAML such as a list reads as empty (taking no backup copy), whereas a broken YAML file recovers
+    /// from the newest good copy in `backups/config/`.
+    #[must_use]
+    pub fn read_effective_startup(&self, home: &Path) -> Option<Arc<Yaml>> {
         if is_ignored() {
             return None;
         }
-        let (settings, _) = self.look_at(home, Utc::now());
-        self.homes().entry(name_of(home)).or_default().copied = None;
-        settings
+        self.look_anew(home, false).settings
     }
 
     /// Reads via `load_user_config_effective`. Returns `true` when the file has a mistake and the newest copy is damaged.
@@ -311,18 +393,28 @@ impl LiveSettings {
         known.of_skills = file.filter(|_| look.has_mistake && can_be_read);
     }
 
-    /// Reads `<home>/.env` using `python-dotenv` rules, memoized on exact file bytes.
-    /// As in Hermes, an unreadable file has no variables.
+    /// Reads `<home>/.env` (and any administrator `.env`) using `python-dotenv` rules, memoized on
+    /// exact file bytes. As in Hermes, an unreadable file has no variables.
     #[must_use]
     pub fn variables(&self, home: &Path) -> Arc<Environment> {
         let text = fs::read(home.join(".env")).unwrap_or_default();
+        let managed = managed_dir().and_then(|dir| fs::read(dir.join(".env")).ok());
         let mut homes = self.homes();
         let known = homes.entry(name_of(home)).or_default();
         match &known.variables {
-            Some((old, variables)) if *old == text => Arc::clone(variables),
+            Some(cached) if cached.user == text && cached.managed == managed => {
+                Arc::clone(&cached.env)
+            }
             _ => {
-                let variables = Arc::new(Environment::from_bytes(&text));
-                known.variables = Some((text, Arc::clone(&variables)));
+                let variables = Arc::new(Environment::from_bytes_with_managed(
+                    &text,
+                    managed.as_deref(),
+                ));
+                known.variables = Some(CachedVariables {
+                    user: text,
+                    managed,
+                    env: Arc::clone(&variables),
+                });
                 variables
             }
         }
@@ -330,6 +422,14 @@ impl LiveSettings {
 
     fn homes(&self) -> MutexGuard<'_, HashMap<PathBuf, Known>> {
         self.homes.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn same_arc_opt(a: Option<&Arc<Yaml>>, b: Option<&Arc<Yaml>>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a == b,
+        _ => false,
     }
 }
 

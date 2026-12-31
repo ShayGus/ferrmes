@@ -1535,3 +1535,38 @@ async fn runtime_describe_returns_forged_rust_skin_and_honors_user_skin() {
     assert_eq!(custom_skin["colors"]["banner_title"], "#112233");
     assert_eq!(custom_skin["branding"]["agent_name"], "CustomAgent");
 }
+
+/// Intent: `ferrmes-l3j.42` and `ferrmes-9xd` — starting the gateway with a broken `config.yaml`,
+/// a valid `backups/config/config.yaml.good.*`, and a broken administrator `config.yaml` logs the
+/// administrator file warning into `agent.log` (not lost before logging starts) and starts cleanly.
+#[tokio::test]
+async fn broken_config_and_broken_managed_file_log_warning_and_recover_good_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let managed = dir.path().join("managed");
+    let backups = home.join("backups/config");
+    std::fs::create_dir_all(&backups).unwrap();
+    std::fs::create_dir_all(&managed).unwrap();
+    std::fs::write(home.join("config.yaml"), "agent: [\n").unwrap();
+    std::fs::write(
+        backups.join("config.yaml.good.20260101-000002"),
+        "logging:\n  level: debug\nagent:\n  restart_drain_timeout: 42\n",
+    )
+    .unwrap();
+    std::fs::write(managed.join("config.yaml"), "model: [\n").unwrap();
+
+    let mut command = kit::command(&home);
+    command.env("HERMES_MANAGED_DIR", &managed);
+    let process = command.spawn().unwrap();
+    let mut gateway = Gateway::of(dir, home.clone(), process);
+    assert!(gateway.opens_its_socket().await);
+    gateway.wait_for_the_start().await;
+    gateway.send_signal(rustix::process::Signal::TERM);
+    let _ = gateway.wait().await;
+
+    let agent_log = std::fs::read_to_string(home.join("logs/agent.log")).unwrap();
+    assert!(
+        agent_log.contains("IGNORING this managed file"),
+        "expected broken managed config warning in agent.log, got:\n{agent_log}"
+    );
+}

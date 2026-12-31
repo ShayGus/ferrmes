@@ -52,7 +52,7 @@ pub(crate) async fn start_log(home: &Path) -> Log {
 }
 
 async fn read_config_and_start_log(home: &Path) -> (Config, Log) {
-    let config = Config::read(home)
+    let config = Config::read_before_log(home)
         .await
         .unwrap_or_else(|_| Config::without_files());
     let is_managed = privacy::is_managed(home, |name| env::var(name).ok());

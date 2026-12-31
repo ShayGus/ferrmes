@@ -66,6 +66,9 @@ pub(super) struct Config {
     model: ModelSettings,
     database: DatabaseSettings,
     env: Environment,
+    /// True when `config.yaml` could not be parsed at startup (even if a good copy was recovered).
+    /// Hermes keeps `loop_watchdog` and `gateway.standalone` at defaults in this case.
+    broken_file: bool,
 }
 
 /// The settings of the model. As in Hermes, a wrong value of one setting counts as no value, but a wrong `model` is a
@@ -328,6 +331,16 @@ impl fmt::Debug for ApiKey {
 impl Config {
     /// Reads the files. A file that does not exist is the same as an empty file.
     pub(super) async fn read(home: &Path) -> Result<Self, ConfigError> {
+        Self::read_with_log(home, true).await
+    }
+
+    /// Reads the files before logging has started (so broken-managed-file warnings are not
+    /// suppressed before `agent.log` exists).
+    pub(super) async fn read_before_log(home: &Path) -> Result<Self, ConfigError> {
+        Self::read_with_log(home, false).await
+    }
+
+    async fn read_with_log(home: &Path, may_warn_managed: bool) -> Result<Self, ConfigError> {
         let path = home.join("config.yaml");
         let text = read_if_present(&path).await?.unwrap_or_default();
         let invalid = |reason| ConfigError::Invalid {
@@ -337,22 +350,30 @@ impl Config {
         let text = String::from_utf8(text).map_err(|error| invalid(error.to_string()))?;
         let file = parse_yaml(&text).map_err(invalid)?;
         let env = read_env(home).await?;
-        let file = with_managed_overlay(file, &env);
-        let database = DatabaseSettings::from_yaml(&file, |value| env.expand(&value));
-        let config = Self::new(file, env).map_err(|error| invalid(error.to_string()))?;
+        let managed = load_managed_async(may_warn_managed).await;
+        let file = apply_overlay(&file, managed.as_ref(), &env);
+        let database = DatabaseSettings::from_yaml(&file, |value| value);
+        let config =
+            Self::from_expanded(file, env, false).map_err(|error| invalid(error.to_string()))?;
         Ok(Self { database, ..config })
     }
 
     /// Builds settings from a last-known-good `config.yaml` copy when the active file has a mistake.
-    pub(super) async fn from_fallback(home: &Path, fallback: Yaml) -> Result<Self, ConfigError> {
+    pub(super) async fn from_fallback(
+        home: &Path,
+        fallback: Yaml,
+        may_warn_managed: bool,
+    ) -> Result<Self, ConfigError> {
         let path = home.join("config.yaml");
         let env = read_env(home).await?;
-        let file = with_managed_overlay(fallback, &env);
-        let database = DatabaseSettings::from_yaml(&file, |value| env.expand(&value));
-        let config = Self::new(file, env).map_err(|error| ConfigError::Invalid {
-            path,
-            reason: error.to_string(),
-        })?;
+        let managed = load_managed_async(may_warn_managed).await;
+        let file = apply_overlay(&fallback, managed.as_ref(), &env);
+        let database = DatabaseSettings::from_yaml(&file, |value| value).keep_wal_if_unset();
+        let config =
+            Self::from_expanded(file, env, true).map_err(|error| ConfigError::Invalid {
+                path,
+                reason: error.to_string(),
+            })?;
         Ok(Self { database, ..config })
     }
 
@@ -363,16 +384,24 @@ impl Config {
             model: ModelSettings::default(),
             database: DatabaseSettings::unreadable(),
             env: Environment::parse(""),
+            broken_file: true,
         }
     }
 
-    fn new(file: Yaml, env: Environment) -> serde_json::Result<Self> {
+    #[cfg(test)]
+    fn new(file: &Yaml, env: Environment) -> serde_json::Result<Self> {
+        let file = apply_overlay(file, None, &env);
+        Self::from_expanded(file, env, false)
+    }
+
+    fn from_expanded(file: Yaml, env: Environment, broken_file: bool) -> serde_json::Result<Self> {
         let model: Option<ModelFile> = serde_json::from_value(file.to_json())?;
         Ok(Self {
             model: ModelSettings::from_file(model.unwrap_or_default()),
             file,
             database: DatabaseSettings::unreadable(),
             env,
+            broken_file,
         })
     }
 
@@ -411,12 +440,21 @@ impl Config {
     ) -> (bool, Option<String>) {
         const ENABLE: &str = "startup_watchdog";
         const TIMEOUT: &str = "startup_watchdog_timeout_seconds";
-        let managed = managed.and_then(|config| config.get("gateway"));
-        let section = super::disk::merged_section(self.file.get("gateway"), managed);
+        let expand = |text: String| {
+            if text.contains("${") {
+                env.expand(&text)
+            } else {
+                text
+            }
+        };
+        let managed = managed
+            .and_then(|config| config.get("gateway"))
+            .map(|section| ferrmes_settings::expand_texts(section, &expand));
+        let section = super::disk::merged_section(self.file.get("gateway"), managed.as_ref());
         let setting = |key| section.as_ref().and_then(|section| section.get(key));
         let enabled = match setting(ENABLE) {
             Some(Yaml::Null | Yaml::Bool(false)) => false,
-            Some(Yaml::Text(text)) => !env.expand(text).is_empty(),
+            Some(Yaml::Text(text)) => !text.is_empty(),
             Some(Yaml::List(items)) => !items.is_empty(),
             Some(Yaml::Map(items)) => !items.is_empty(),
             Some(number @ (Yaml::Float(_) | Yaml::Integer(_))) => number.to_float() != Some(0.0),
@@ -425,7 +463,7 @@ impl Config {
         let time = match setting(TIMEOUT) {
             None => Some(crate::startup_watchdog::DEFAULT_TIMEOUT.to_string()),
             Some(Yaml::Null) => None,
-            Some(Yaml::Text(text)) => Some(env.expand(text)),
+            Some(Yaml::Text(text)) => Some(text.clone()),
             Some(other) => Some(other.to_string()),
         };
         (enabled, time)
@@ -434,15 +472,17 @@ impl Config {
     /// When the loop of the hooks counts as dead. `None`: the person turned the watchdog off. A number outside its limits
     /// counts as no number.
     ///
-    /// Hermes: `GatewayConfig.from_dict` in `gateway/config.py`.
+    /// Hermes: `GatewayConfig.from_dict` in `gateway/config.py`. When `config.yaml` had a mistake at startup,
+    /// Hermes uses the defaults without `config.yaml` or the administrator's file (`with_yaml_fallback`).
     pub(super) fn loop_limits(&self, managed: Option<&Yaml>) -> Option<LoopLimits> {
+        if self.broken_file {
+            return Some(DEFAULT_LOOP_LIMITS);
+        }
         let file = super::disk::merged_section(Some(&self.file), managed)?;
         let setting = |name| {
-            let value = file.get(name).or_else(|| file.get("gateway")?.get(name))?;
-            Some(match value {
-                Yaml::Text(text) => Yaml::Text(self.env.expand(text)),
-                value => value.clone(),
-            })
+            file.get(name)
+                .or_else(|| file.get("gateway")?.get(name))
+                .cloned()
         };
         let time = |name, default, most: Duration| {
             let seconds = setting(name).and_then(|value| value.to_float());
@@ -530,8 +570,9 @@ impl Config {
     }
 
     /// Whether this profile runs its own gateway beside the one of the user.
+    /// When `config.yaml` has a mistake, Hermes treats the profile as not standalone (`profile_is_standalone`).
     pub(super) fn is_standalone(&self) -> bool {
-        is_standalone(&self.file)
+        !self.broken_file && is_standalone(&self.file)
     }
 
     /// How long a stop waits for the turns that run.
@@ -576,7 +617,7 @@ impl Config {
         let setting = |value: &Option<String>| {
             value
                 .as_deref()
-                .map(|value| self.env.expand(value).trim().to_owned())
+                .map(|value| value.trim().to_owned())
                 .filter(|value| !value.is_empty())
         };
         let model = model
@@ -714,14 +755,27 @@ fn chat_completions(base_url: &str) -> Option<Url> {
 }
 
 pub(super) async fn read_env(home: &Path) -> Result<Environment, ConfigError> {
-    let text = read_if_present(&home.join(".env")).await?;
-    Ok(Environment::from_bytes(&text.unwrap_or_default()))
+    let text = read_if_present(&home.join(".env"))
+        .await?
+        .unwrap_or_default();
+    tokio::task::spawn_blocking(move || Environment::from_bytes(&text))
+        .await
+        .map_err(|error| ConfigError::Invalid {
+            path: home.join(".env"),
+            reason: error.to_string(),
+        })
 }
 
-fn with_managed_overlay(file: Yaml, env: &Environment) -> Yaml {
-    let Some(managed) = ferrmes_settings::read_managed_config() else {
-        return file;
+async fn load_managed_async(may_warn: bool) -> Option<Yaml> {
+    let read = if may_warn {
+        ferrmes_settings::read_managed_config
+    } else {
+        ferrmes_settings::read_managed_config_silent
     };
+    tokio::task::spawn_blocking(read).await.ok().flatten()
+}
+
+fn apply_overlay(file: &Yaml, managed: Option<&Yaml>, env: &Environment) -> Yaml {
     let expand = |text: String| {
         if text.contains("${") {
             env.expand(&text)
@@ -729,9 +783,7 @@ fn with_managed_overlay(file: Yaml, env: &Environment) -> Yaml {
             text
         }
     };
-    let file = ferrmes_settings::expand_texts(&file, &expand);
-    let managed = ferrmes_settings::expand_texts(&managed, &expand);
-    ferrmes_settings::merged_section(Some(&file), Some(&managed)).unwrap_or(Yaml::Null)
+    ferrmes_settings::apply_managed_overlay(Some(file), managed, &expand, &expand)
 }
 
 /// A key that belongs to the host of the address. A key never goes to another host.
@@ -786,7 +838,7 @@ mod tests {
     use super::*;
 
     fn config(yaml: &str, env: &str) -> Config {
-        Config::new(parse_yaml(yaml).unwrap(), Environment::parse(env)).unwrap()
+        Config::new(&parse_yaml(yaml).unwrap(), Environment::parse(env)).unwrap()
     }
 
     fn route(yaml: &str, env: &str) -> Route {
@@ -1331,13 +1383,18 @@ unknown_section: {a: [1, 2]}
         let key = ApiKey("secret-1".to_owned());
         assert_eq!(format!("{key:?}"), "ApiKey(..)");
         assert_eq!(key.redact("bad key secret-1"), "bad key [key]");
+        let env = Environment::parse("OPENAI_API_KEY=secret-1\n");
+        let debug = format!("{env:?}");
+        assert!(!debug.contains("secret-1"), "{debug}");
+        assert!(debug.contains("OPENAI_API_KEY"), "{debug}");
     }
 
-    /// Intent: `ferrmes-l3j.42` — when `config.yaml` has a mistake at startup, the gateway
-    /// takes its settings (drain time, idle exit, loop watchdog, log level) from the newest
-    /// good copy in `backups/config/`.
+    /// Intent: `ferrmes-l3j.42` — when `config.yaml` has a mistake at startup, `read_config`
+    /// takes stop/silence times, idle exit, log level, and database settings from the newest good
+    /// copy in `backups/config/`, while keeping `loop_watchdog` and `gateway.standalone` at defaults
+    /// and keeping WAL when the good copy names no `journal_mode`.
     #[tokio::test]
-    async fn broken_startup_config_takes_gateway_settings_from_newest_good_copy() {
+    async fn broken_startup_config_takes_only_hermes_good_copy_settings() {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path();
         let backups = home.join("backups/config");
@@ -1350,20 +1407,70 @@ unknown_section: {a: [1, 2]}
         .unwrap();
         fs::write(
             backups.join("config.yaml.good.20260101-000002"),
-            "agent:\n  restart_drain_timeout: 42\ngateway:\n  unmanaged_idle_exit_seconds: 120\n  loop_watchdog_max_strikes: 7\nlogging:\n  level: debug\n",
+            "agent:\n  restart_drain_timeout: 42\ngateway:\n  unmanaged_idle_exit_seconds: 120\n  standalone: true\n  loop_watchdog_max_strikes: 7\nlogging:\n  level: debug\n",
         )
         .unwrap();
 
         let live = ferrmes_settings::LiveSettings::new(|_| ());
-        let fallback = live.read_before_the_log(home).unwrap();
-        assert!(Config::read(home).await.is_err());
+        let fallback = live.read_effective_startup(home);
+        assert!(fallback.is_some());
 
-        let config = Config::from_fallback(home, (*fallback).clone())
-            .await
-            .unwrap();
+        let (config, mistake) = super::super::read_config(home, fallback.as_deref(), false).await;
+        assert!(mistake.is_some());
         assert_eq!(config.drain_time(), Duration::from_secs(42));
         assert_eq!(config.idle_exit(), Some(Duration::from_secs(120)));
-        assert_eq!(config.loop_limits(None).unwrap().max_strikes, 7);
         assert_eq!(config.log().level, LevelFilter::DEBUG);
+        assert_eq!(config.database(home).configured_journal(), "wal");
+        // Loop watchdog and standalone stay at defaults on a broken file, matching Hermes v1.0.8.
+        assert_eq!(
+            config.loop_limits(None).unwrap().max_strikes,
+            DEFAULT_LOOP_LIMITS.max_strikes
+        );
+        assert!(!config.is_standalone());
+    }
+
+    /// Intent: `ferrmes-9xd` — administrator model overlays in `Config::route` preserve the user's
+    /// server endpoint/key on bare `model: x`, let admin root keys win over `model.*`, and preserve
+    /// user bare `model: x` when admin sets a mapping.
+    #[test]
+    fn admin_model_overlay_preserves_user_endpoint_and_wins_on_root_keys() {
+        let env = Environment::parse("");
+        let user = parse_yaml(
+            "model:\n  default: user-model\n  provider: custom\n  base_url: http://127.0.0.1:8000/v1\n  api_key: synthetic-key\n",
+        )
+        .unwrap();
+        let admin_bare = parse_yaml("model: admin-model\n").unwrap();
+        let merged = apply_overlay(&user, Some(&admin_bare), &env);
+        let route = Config::from_expanded(merged, env.clone(), false)
+            .unwrap()
+            .route(None)
+            .unwrap();
+        assert_eq!(route.model, "admin-model");
+        assert_eq!(route.base_url, "http://127.0.0.1:8000/v1");
+        assert_eq!(route.key.secret(), "synthetic-key");
+
+        let admin_root = parse_yaml(
+            "provider: custom\nbase_url: http://127.0.0.1:9000/v1\nmodel:\n  model: pinned-model\n",
+        )
+        .unwrap();
+        let merged = apply_overlay(&user, Some(&admin_root), &env);
+        let route = Config::from_expanded(merged, env.clone(), false)
+            .unwrap()
+            .route(None)
+            .unwrap();
+        assert_eq!(route.model, "pinned-model");
+        assert_eq!(route.base_url, "http://127.0.0.1:9000/v1");
+
+        let user_bare = parse_yaml("model: user-bare\n").unwrap();
+        let admin_map =
+            parse_yaml("model:\n  provider: custom\n  base_url: http://127.0.0.1:9001/v1\n")
+                .unwrap();
+        let merged = apply_overlay(&user_bare, Some(&admin_map), &env);
+        let route = Config::from_expanded(merged, env, false)
+            .unwrap()
+            .route(None)
+            .unwrap();
+        assert_eq!(route.model, "user-bare");
+        assert_eq!(route.base_url, "http://127.0.0.1:9001/v1");
     }
 }

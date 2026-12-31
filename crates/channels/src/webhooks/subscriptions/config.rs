@@ -195,8 +195,8 @@ fn each_form_of_a_port_is_the_one_of_hermes() {
     }
 }
 
-/// Intent: FERR-177 / FERR-89 — webhook settings read `.env` with python-dotenv rules so
-/// unquoted `$` values are never truncated.
+/// Intent: `ferrmes-9xd` / `ferrmes-l3j.43` — webhook settings read `.env` with python-dotenv rules
+/// so unquoted `$` values are never truncated.
 #[test]
 fn webhook_dotenv_keeps_unquoted_dollar_values() {
     use std::fs;

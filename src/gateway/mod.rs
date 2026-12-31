@@ -353,16 +353,24 @@ pub(crate) async fn run(
 }
 
 /// The settings, and the mistake if the file has one. When the file has a mistake and a newest good
-/// copy exists in `backups/config/`, the gateway uses that copy (as Hermes v1.0.8 does).
+/// copy exists in `backups/config/`, the gateway uses that copy for stop/silence times, idle exit,
+/// startup watchdog, log settings, and database (keeping loop watchdog and `gateway.standalone` at
+/// defaults, as Hermes v1.0.8 does).
 async fn read_config(
-    home: &ProfileHome,
+    home: &Path,
     fallback: Option<&ferrmes_yaml::Yaml>,
+    may_warn_managed: bool,
 ) -> (Config, Option<ConfigError>) {
-    match Config::read(home.path()).await {
+    let loaded = if may_warn_managed {
+        Config::read(home).await
+    } else {
+        Config::read_before_log(home).await
+    };
+    match loaded {
         Ok(config) => (config, None),
         Err(mistake) => {
             let config = match fallback {
-                Some(good) => Config::from_fallback(home.path(), good.clone())
+                Some(good) => Config::from_fallback(home, good.clone(), may_warn_managed)
                     .await
                     .unwrap_or_else(|_| Config::without_files()),
                 None => Config::without_files(),
@@ -370,6 +378,15 @@ async fn read_config(
             (config, Some(mistake))
         }
     }
+}
+
+/// Startup config read before logging begins: uses `look_anew` (`load_user_config_effective`)
+/// so a non-mapping YAML such as a list reads as empty and takes no backup copy, while keeping
+/// plugin reader state warm via `read_before_the_log`.
+async fn read_startup_config(home: &Path) -> (Config, Option<ConfigError>) {
+    let fallback = plugins::live_settings().read_effective_startup(home);
+    plugins::live_settings().read_before_the_log(home);
+    read_config(home, fallback.as_deref(), false).await
 }
 
 async fn serve(
@@ -382,8 +399,7 @@ async fn serve(
     let home = tokio::task::spawn_blocking(move || ProfileHome::open(sources))
         .await
         .map_err(Problem::HomeTask)??;
-    let fallback = plugins::live_settings().read_before_the_log(home.path());
-    let (config, mistake) = read_config(&home, fallback.as_deref()).await;
+    let (config, mistake) = read_startup_config(home.path()).await;
     let is_managed = privacy::is_managed(home.path(), |name| env::var(name).ok());
     let mut log = Log::start(home.path(), is_managed, config.log(), level_of_stderr);
     let env = Arc::new(config::read_env(home.path()).await?);
@@ -433,10 +449,12 @@ async fn serve(
             return Ok(decline(&declined));
         }
     };
-    let managed = tokio::task::spawn_blocking(disk::read_managed_config)
+    // Read managed config once after Log::start so a broken administrator file logs its warning
+    // into agent.log (the pre-log startup read intentionally stays silent).
+    let _managed = tokio::task::spawn_blocking(disk::read_managed_config)
         .await
         .map_err(Problem::WatchdogConfigTask)?;
-    config.configure_watchdog(home.path(), &env, managed.as_ref());
+    config.configure_watchdog(home.path(), &env, None);
     open_gateway_log(&home, &ownership, &mut log)?;
     if let Some(mistake) = mistake {
         warn_of_mistake(&home, &mistake);
@@ -474,7 +492,7 @@ async fn serve(
         drain: CancellationToken::new(),
         halt: Arc::default(),
         hang_up: CancellationToken::new(),
-        loop_limits: config.loop_limits(managed.as_ref()),
+        loop_limits: config.loop_limits(None),
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
     gateway

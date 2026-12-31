@@ -1,9 +1,9 @@
 //! `${NAME}` and `${env:NAME}` expansion for `config.yaml`, with the two warnings of Hermes v1.0.8.
 //!
-//! Ported from `_env_expand_match` and `_expand_env_vars` in `hermes_cli/config.py` of
-//! Hermes Agent v1.0.8 (MIT, see `test-kit/HERMES-LICENSE`).
+//! Ported from `_env_expand_match`, `_expand_env_vars`, and `_env_ref_snapshot` in `hermes_cli/config.py`
+//! of Hermes Agent v1.0.8 (MIT, see `test-kit/HERMES-LICENSE`).
 
-use std::sync::LazyLock;
+use std::{collections::BTreeSet, sync::LazyLock};
 
 use ferrmes_types::str_repr;
 use ferrmes_yaml::Yaml;
@@ -86,6 +86,42 @@ fn is_secret_source(source: &str) -> bool {
         })
 }
 
+/// Collects every env-sourced `${NAME}` / `${env:NAME}` variable name referenced in `value`.
+/// Mirrors `_env_ref_snapshot` in `hermes_cli/config.py` so cached expanded configs invalidate
+/// when any referenced process or `.env` variable changes.
+pub(crate) fn collect_env_ref_names(value: &Yaml, names: &mut BTreeSet<String>) {
+    match value {
+        Yaml::Text(text) if text.contains("${") => {
+            for captures in ENV_REF.captures_iter(text) {
+                let reference = strip(&captures[1]);
+                let name = if let Some(rest) = reference.strip_prefix("env:") {
+                    strip(rest)
+                } else if let Some((source, _)) = reference.split_once(':')
+                    && is_secret_source(source)
+                {
+                    continue;
+                } else {
+                    reference
+                };
+                if !name.is_empty() {
+                    names.insert(name.to_owned());
+                }
+            }
+        }
+        Yaml::List(items) => {
+            for item in items {
+                collect_env_ref_names(item, names);
+            }
+        }
+        Yaml::Map(pairs) => {
+            for (_, value) in pairs {
+                collect_env_ref_names(value, names);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Applies `expand` to every string value in a `Yaml` tree (leaving map keys and non-strings untouched).
 #[must_use]
 pub fn expand_texts(value: &Yaml, expand: &impl Fn(String) -> String) -> Yaml {
@@ -105,12 +141,6 @@ pub fn expand_texts(value: &Yaml, expand: &impl Fn(String) -> String) -> Yaml {
         ),
         other => other.clone(),
     }
-}
-
-/// Recursively expands `${NAME}` and `${env:NAME}` in every string value of a `Yaml` tree.
-#[must_use]
-pub fn expand_yaml(value: &Yaml, variable: impl Fn(&str) -> Option<String>) -> Yaml {
-    expand_texts(value, &|text| expand_variables(&text, &variable))
 }
 
 /// Recursively expands `${NAME}` and `${env:NAME}` in every string value of a JSON `Value` tree.
