@@ -670,3 +670,115 @@ fn lock(file: &Path) -> io::Result<File> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+    use axum::{Router, routing::get};
+    use tokio::net::TcpListener;
+
+    use super::*;
+
+    const DAY: Duration = Duration::from_hours(24);
+
+    struct Kit {
+        _folder: tempfile::TempDir,
+        catalog: Arc<Catalog>,
+        server: Server,
+    }
+
+    impl Kit {
+        /// The server listens, and it says nothing yet.
+        async fn new() -> (Self, TcpListener) {
+            let folder = tempfile::tempdir().unwrap();
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let kit = Self {
+                catalog: Arc::new(Catalog::new(
+                    folder.path(),
+                    Arc::new(LlmClient::new().unwrap()),
+                )),
+                _folder: folder,
+                server: Server {
+                    base_url: format!("http://{}/v1", listener.local_addr().unwrap()),
+                    key: Some("test-key".to_owned()),
+                    ollama: String::new(),
+                },
+            };
+            (kit, listener)
+        }
+
+        /// The list that Hermes kept for this server. `8ac303a806579f7d` is its fingerprint of the key `test-key`.
+        fn has_a_list_of(&self, age: Duration) {
+            let row = json!({"fp": "8ac303a806579f7d", "at": (now() - age).as_secs_f64(), "models": ["old", "flux"],
+                "native_catalog": false});
+            let name = format!("custom:{}#8ac303a806579f7d", self.server.base_url);
+            fs::write(&self.catalog.file, json!({name: row}).to_string()).unwrap();
+        }
+
+        async fn models(&self) -> Option<Vec<String>> {
+            Some(self.catalog.for_card(&self.server).await?.models)
+        }
+    }
+
+    fn serve_new(listener: TcpListener) {
+        let router = Router::new().route(
+            "/v1/models",
+            get(|| async { r#"{"data": [{"id": "new"}]}"# }),
+        );
+        tokio::spawn(async move { axum::serve(listener, router).await });
+    }
+
+    fn only(name: &str) -> Option<Vec<String>> {
+        Some(vec![name.to_owned()])
+    }
+
+    /// `cached_fetch_api_models` in Hermes: the person gets an old list at once, and a later card has the new one.
+    #[tokio::test]
+    async fn an_old_list_shows_until_the_new_one_is_there() {
+        let (kit, listener) = Kit::new().await;
+        kit.has_a_list_of(6 * DAY);
+        assert_eq!(kit.models().await, only("old"));
+        serve_new(listener);
+        let new = async {
+            while kit.models().await != only("new") {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(30), new)
+            .await
+            .unwrap();
+    }
+
+    /// `cached_fetch_api_models`: after seven days the list counts only when the server is away.
+    #[tokio::test]
+    async fn a_list_of_last_week_is_only_for_a_server_that_is_away() {
+        let (kit, listener) = Kit::new().await;
+        kit.has_a_list_of(8 * DAY);
+        serve_new(listener);
+        assert_eq!(kit.models().await, only("new"));
+        let (kit, listener) = Kit::new().await;
+        kit.has_a_list_of(8 * DAY);
+        drop(listener);
+        assert_eq!(kit.models().await, only("old"));
+    }
+
+    /// `probe_api_models`: after a silence on both addresses, the next card does not wait for this server.
+    #[tokio::test]
+    async fn a_silent_server_is_not_asked_again_at_once() {
+        let (kit, listener) = Kit::new().await;
+        let asked = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&asked);
+        tokio::spawn(async move {
+            let mut open = Vec::new();
+            while let Ok((connection, _)) = listener.accept().await {
+                count.fetch_add(1, Relaxed);
+                open.push(connection);
+            }
+        });
+        for _ in 0..2 {
+            assert_eq!(kit.models().await, None);
+            assert_eq!(asked.load(Relaxed), 2);
+        }
+    }
+}

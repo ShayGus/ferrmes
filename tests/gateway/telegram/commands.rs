@@ -17,10 +17,10 @@ use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
-use super::{BotApi, OWNER, TOKEN};
+use super::{BotApi, OWNER, TOKEN, start_with_parts};
 use crate::{
     brand_oracle,
-    kit::{A_MOMENT, Gateway, soon, title_answer, wants_title},
+    kit::{A_MOMENT, Gateway, Model, Reply, soon, title_answer, wants_title},
 };
 
 /// The model server of a case. The gateway reaches it through a proxy, so it can have the address and the port that
@@ -313,4 +313,44 @@ async fn a_command_with_a_card_does_what_hermes_does() {
         .await;
     let differences = differences.concat();
     assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// `_guard_model_selection` in `gateway/slash_commands_model.py`: a model with a warning waits for a yes, as a word or as
+/// a tap. A chat without a request since its last model has no size yet, so its next model needs no yes.
+#[tokio::test]
+async fn a_model_with_a_warning_waits_for_a_yes() {
+    let model = Model::start([Reply::Text(&["One"]), Reply::Text(&["Two"])]).await;
+    model.has_models(&["small", "big", "big-contributor"]);
+    let api = BotApi::start().await;
+    let variables = format!("TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER}\n");
+    let limit = "  switch_context_confirm_tokens: 100\n";
+    let _gateway = start_with_parts(&model, &api, &variables, limit, "", &[], &[]).await;
+    api.write(OWNER, "First");
+    api.says("One").await;
+    for (answer, result) in [
+        (
+            "/cancel",
+            "Model switch cancelled. Current model unchanged (small).",
+        ),
+        ("/approve", "Model switched to `big`"),
+    ] {
+        api.write(OWNER, "/model big");
+        api.says("This session holds ~100 tokens of context.").await;
+        api.write(OWNER, answer);
+        api.says(result).await;
+    }
+    api.write(OWNER, "/model small");
+    api.says("Model switched to `small`").await;
+    api.write(OWNER, "/model big-contributor");
+    let question = api.says("TRAINS ON YOUR DATA").await;
+    api.press(OWNER, &question, "Always Approve");
+    api.says("Model switched to `big-contributor`").await;
+    api.write(OWNER, "Second");
+    api.says("Two").await;
+    let models: Vec<_> = model
+        .requests()
+        .iter()
+        .map(|turn| turn["model"].clone())
+        .collect();
+    assert_eq!(models, ["small", "big-contributor"]);
 }

@@ -7,6 +7,7 @@ use std::sync::{LazyLock, PoisonError, atomic::Ordering::Relaxed};
 
 use ferrmes_prompt::{WindowSource, format_commas, settings_file::Leaf};
 use ferrmes_storage::ChosenServer;
+use ferrmes_tools::json_fmt::python_int;
 use ferrmes_yaml::Yaml;
 use regex::Regex;
 use reqwest::Url;
@@ -27,6 +28,7 @@ use crate::gateway::{
     agent::context::UNKNOWN_WINDOW,
     catalog::{Listed, Server},
     config::{Route, RouteError},
+    stopping::whole_number,
 };
 
 const LOG: &str = "gateway.run";
@@ -262,12 +264,15 @@ fn training_warning(model: &str) -> Option<Warning> {
 
 /// `_context_cache_guard`: a server keeps what it read for one model, so another one reads the whole chat again.
 fn size_warning(model: &str, now: &str, tokens: u64, settings: &Value) -> Option<Warning> {
-    let set = &settings["model"]["switch_context_confirm_tokens"];
-    let set = set
-        .as_i64()
-        .or_else(|| set.as_str()?.trim().parse().ok())
-        .map(|most| u64::try_from(most).unwrap_or_default());
-    let most = set.unwrap_or(100_000);
+    // `int()` of Python takes all of these.
+    let set = match &settings["model"]["switch_context_confirm_tokens"] {
+        Value::Bool(is_set) => Some(i128::from(*is_set)),
+        Value::String(text) => python_int(text),
+        number => whole_number(number).map(i128::from),
+    };
+    let most = set.map_or(100_000, |most| {
+        u64::try_from(most.max(0)).unwrap_or(u64::MAX)
+    });
     let is_large = tokens > 0 && most > 0 && tokens >= most;
     (is_large && model != now).then(|| {
         let text = format!(
@@ -858,5 +863,21 @@ mod tests {
         let by_default = json!({"model": {"default": "small", "persist_switch_by_default": true}});
         assert!(is_for_all("big", by_default.clone()));
         assert!(!is_for_all("big --once", by_default));
+    }
+
+    /// `_context_cache_guard` of Hermes. `test-kit/telegram_commands_oracle.py` recorded the answers.
+    #[test]
+    fn a_large_chat_gets_the_question_of_hermes() {
+        let file = include_str!("../../../tests/gateway/hermes/telegram_commands.json");
+        let file: Value = serde_json::from_str(file).unwrap();
+        let cases = file["sizes"].as_array().unwrap();
+        assert_eq!(cases.len(), 14);
+        for case in cases {
+            let text = |name: &str| case[name].as_str().unwrap();
+            let settings = ferrmes_yaml::safe_load(text("config")).unwrap().to_json();
+            let tokens = case["tokens"].as_u64().unwrap();
+            let question = size_warning("big", text("now"), tokens, &settings);
+            assert_eq!(json!(question), case["expected"], "{case}");
+        }
     }
 }
