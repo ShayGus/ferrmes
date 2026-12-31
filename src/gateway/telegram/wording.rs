@@ -254,10 +254,7 @@ pub(super) fn reply(
         };
     }
     let mut response = end.response.clone();
-    let is_silent = !end.is_failed
-        && !end.is_interrupted
-        && !end.is_partial
-        && is_intentional_silence_response(&response);
+    let is_silent = !end.is_failed && is_intentional_silence_response(&response);
     if is_silent && (reader.may_be_silent != MayBeSilent::No || reader.is_bot) {
         if reader.may_be_silent == MayBeSilent::InPlaceOfAWarning {
             info!(target: RUN, "silence marker kept silent: warning notifications are suppressed for telegram chat={place}");
@@ -275,7 +272,8 @@ pub(super) fn reply(
         response.clear();
     }
     if response == "(empty)" {
-        let model = end.model.as_deref().unwrap_or("The model");
+        let model = end.model.as_deref().map_or("", str::trim);
+        let model = if model.is_empty() { "The model" } else { model };
         response = format!(
             "⚠️ {model} didn't produce a reply this time, even after retries. Send `continue` to try again, or switch models with /model."
         );
@@ -287,7 +285,10 @@ pub(super) fn reply(
     let mut text = hider.clean(&text);
     if reader.shows_reasoning
         && !text.is_empty()
-        && let Some(thoughts) = &end.thoughts
+        && let Some(thoughts) = end
+            .thoughts
+            .as_ref()
+            .filter(|thoughts| !thoughts.is_empty())
     {
         text = format!("{}\n\n{text}", reasoning(&hider.hide(thoughts), display));
     }
@@ -311,7 +312,8 @@ pub(super) fn reply(
 
 /// `_normalize_empty_agent_response`.
 pub(super) fn explain_nothing(end: &EndOfTurn, text: String) -> String {
-    if !(text.is_empty() || end.is_exhausted && is_raw_failure(&text)) {
+    let is_too_long = is_context_overflow(end);
+    if !(text.is_empty() || is_too_long && is_raw_failure(&text)) {
         return text;
     }
     let start = |text: &str, length| text.chars().take(length).collect::<String>();
@@ -319,7 +321,7 @@ pub(super) fn explain_nothing(end: &EndOfTurn, text: String) -> String {
         if let Some(text) = explain_storage(end) {
             return text;
         }
-        if end.is_exhausted {
+        if is_too_long {
             return CONTEXT_OVERFLOW.to_owned();
         }
         let error = end.error.as_deref().unwrap_or("unknown error");
@@ -359,6 +361,38 @@ pub(super) fn explain_nothing(end: &EndOfTurn, text: String) -> String {
         };
     }
     stopped(&format!(": {}", start(error, 200)))
+}
+
+/// Whether the turn failed because the chat is too long (`is_context_overflow_failure_result`). The last guess of
+/// Hermes, for a failure without a reason, is not here: each failure of this port has one.
+fn is_context_overflow(end: &EndOfTurn) -> bool {
+    const TOO_LONG: [&str; 3] = ["context_overflow", "payload_too_large", "long_context_tier"];
+    const SAY_NOTHING: [&str; 2] = ["format_error", "unknown"];
+    const PHRASES: [&str; 12] = [
+        "context length",
+        "context size",
+        "context window",
+        "maximum context",
+        "token limit",
+        "too many tokens",
+        "reduce the length",
+        "exceeds the limit",
+        "request entity too large",
+        "prompt is too long",
+        "payload too large",
+        "input is too long",
+    ];
+    if !end.is_failed || end.is_exhausted {
+        return end.is_failed;
+    }
+    match end.failure_reason {
+        Some(reason) if TOO_LONG.contains(&reason) => true,
+        Some(reason) if !SAY_NOTHING.contains(&reason) => false,
+        _ => {
+            let error = end.error.as_deref().unwrap_or_default().to_lowercase();
+            PHRASES.iter().any(|phrase| error.contains(phrase))
+        }
+    }
 }
 
 /// `storage_failure_reply`.

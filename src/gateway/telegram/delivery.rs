@@ -4,6 +4,7 @@
 
 use std::{
     collections::HashSet,
+    mem,
     path::Path,
     sync::{Mutex, PoisonError},
     time::Duration,
@@ -13,12 +14,14 @@ use ferrmes_channels::{
     Channel as _, ChatKind, Image, MessageEvent, Recipient, SendError, SendResult, SessionSource,
     TelegramChannel, TelegramRoute, send_with_retry,
 };
+use percent_encoding::percent_decode_str;
+use serde_json::Value;
 use tokio::time::sleep;
 use tracing::{debug, error, info, warn};
 
 use crate::gateway::media_extract::{
-    MediaPolicy, extract_images, extract_local_files, extract_media, filter_local_delivery_paths,
-    filter_media_delivery_paths, strip_media_directives_for_display,
+    ExtractedImage, MediaItem, MediaPolicy, extract_images, extract_local_files, extract_media,
+    filter_local_delivery_paths, filter_media_delivery_paths, strip_media_directives_for_display,
 };
 
 const BASE: &str = "gateway.platforms.base";
@@ -95,8 +98,23 @@ pub(super) struct Delivery<'d> {
 struct Parts {
     text: String,
     images: Vec<Image>,
-    files: Vec<(String, bool)>,
+    files: Vec<File>,
     as_document: bool,
+}
+
+/// A file of this computer that goes with an answer.
+#[derive(Clone)]
+struct File {
+    path: String,
+    is_voice: bool,
+    /// The model wrote `MEDIA:` before it. A bare path in the text is never a sound to play.
+    is_tagged: bool,
+}
+
+/// A photo with the footer below it.
+struct Captioned {
+    address: String,
+    footer: String,
 }
 
 impl Delivery<'_> {
@@ -108,40 +126,33 @@ impl Delivery<'_> {
         is_shown: bool,
         is_notice: bool,
     ) -> Delivered {
+        if is_shown {
+            return self.send_after_the_stream(answer, footer).await;
+        }
         let mut delivered = Delivered::default();
         let mut parts = self.take_apart(answer, is_notice);
-        let is_own_message = is_shown || parts.text.is_empty();
-        let mut footer = footer;
-        if !footer.is_empty() && is_own_message && self.put_below_photo(&mut parts, footer) {
-            footer = "";
-        }
-        if is_shown {
-            delivered = Delivered {
-                was_tried: true,
-                has_arrived: true,
+        let captioned = (parts.text.is_empty() && !footer.is_empty())
+            .then(|| self.put_below_photo(&mut parts, footer))
+            .flatten();
+        let text = match (
+            parts.text.is_empty(),
+            footer.is_empty() || captioned.is_some(),
+        ) {
+            (_, true) => parts.text.clone(),
+            (true, false) => footer.to_owned(),
+            (false, false) => format!("{}\n\n{footer}", parts.text),
+        };
+        if !text.is_empty() {
+            let to = Recipient {
+                notify: Some(true),
+                ..self.to.clone()
             };
-        } else {
-            let text = match (parts.text.is_empty(), footer.is_empty()) {
-                (_, true) => parts.text.clone(),
-                (true, false) => footer.to_owned(),
-                (false, false) => format!("{}\n\n{footer}", parts.text),
-            };
-            if !text.is_empty() {
-                let to = Recipient {
-                    notify: Some(true),
-                    ..self.to.clone()
-                };
-                self.channel.stop_typing(&to).await;
-                info!(target: BASE, "[Telegram] Sending response ({} chars) to {}", text.chars().count(), to.chat_id);
-                delivered.note(&send_with_retry(self.channel, &to, &text).await);
-            }
+            self.channel.stop_typing(&to).await;
+            info!(target: BASE, "[Telegram] Sending response ({} chars) to {}", text.chars().count(), to.chat_id);
+            delivered.note(&send_with_retry(self.channel, &to, &text).await);
         }
-        self.send_files(&parts, &mut delivered).await;
-        if is_shown && !footer.is_empty() {
-            if let Err(problem) = self.channel.send(&self.to, footer).await {
-                debug!(target: "gateway.run", "trailing footer send failed: {}", problem.text);
-            }
-        } else if !delivered.was_tried && !answer.trim().is_empty() {
+        self.send_files(parts, captioned, &mut delivered).await;
+        if !delivered.was_tried && !answer.trim().is_empty() {
             error!(
                 target: BASE,
                 "[Telegram] response_delivery_dropped: non-empty response ({} chars) produced no delivered message or attachment for {} (empty after extract, recovery yielded nothing).",
@@ -150,6 +161,66 @@ impl Delivery<'_> {
             );
         }
         delivered
+    }
+
+    /// The files that the model names on purpose, and the footer (`_deliver_media_from_response`). A bare path in a text
+    /// that grew is only text, and a file that fails is only in the log.
+    async fn send_after_the_stream(&self, answer: &str, footer: &str) -> Delivered {
+        let media = extract_media(answer, self.policy);
+        let (files, _) = filter_media_delivery_paths(&media.items, self.policy);
+        let (images, _) = extract_images(&media.cleaned);
+        let mut parts = Parts {
+            text: String::new(),
+            images: Vec::new(),
+            files: files.into_iter().map(tagged).collect(),
+            as_document: media.as_document || answer.contains("[[as_document]]"),
+        };
+        parts.images = take_photos(&mut parts, |_| true);
+        parts.images.extend(images.into_iter().map(image));
+        let captioned = put_caption(&mut parts.images, footer);
+        let to = self.beside();
+        let mut has_caption = false;
+        if !parts.images.is_empty() {
+            let sent = self
+                .channel
+                .send_images(&to, &parts.images, Duration::ZERO)
+                .await;
+            has_caption = captioned.is_some_and(|captioned| captioned.has_landed(&sent));
+            self.remember_photos(&parts.images, &sent);
+            if let Err(problem) = sent {
+                warn!(target: "gateway.run", "[Telegram] Post-stream image batch delivery failed: {}", problem.text);
+            }
+        }
+        for file in &parts.files {
+            match self.send_file(&to, file).await {
+                Ok(_) => self.remember(&file.path),
+                Err(problem) => {
+                    warn!(target: "gateway.run", "[Telegram] Post-stream media delivery failed: {}", problem.text);
+                }
+            }
+        }
+        if !footer.is_empty() && !has_caption {
+            let to = Recipient {
+                notify: self.to.notify,
+                ..to
+            };
+            if let Err(problem) = self.channel.send(&to, footer).await {
+                debug!(target: "gateway.run", "trailing footer send failed: {}", problem.text);
+            }
+        }
+        Delivered {
+            was_tried: true,
+            has_arrived: true,
+        }
+    }
+
+    /// The place of a file or a footer. It is no reply to the message, as in Hermes.
+    fn beside(&self) -> Recipient {
+        Recipient {
+            notify: Some(true),
+            reply_to: None,
+            ..self.to.clone()
+        }
     }
 
     /// `_extract_response_content`.
@@ -194,77 +265,35 @@ impl Delivery<'_> {
                 rest.trim().clone_into(&mut text);
             }
         }
-        let files = files.into_iter().map(|file| (file.path, file.is_voice));
-        let images = images.into_iter().map(|image| Image {
-            url: image.url,
-            caption: image.alt,
+        let local = local.into_iter().map(|path| File {
+            path,
+            is_voice: false,
+            is_tagged: false,
         });
         Parts {
             text,
-            images: images.collect(),
-            files: files
-                .chain(local.into_iter().map(|path| (path, false)))
-                .collect(),
+            images: images.into_iter().map(image).collect(),
+            files: files.into_iter().map(tagged).chain(local).collect(),
             as_document: media.as_document || answer.contains("[[as_document]]"),
         }
     }
 
     /// Puts the line below the last photo, if it would be a message of its own (`footer_onto_photo_caption`).
-    fn put_below_photo(&self, parts: &mut Parts, footer: &str) -> bool {
-        if parts.as_document || footer.encode_utf16().count() > CAPTION {
-            return false;
-        }
-        let photo = parts
-            .files
-            .iter()
-            .rposition(|(path, _)| IMAGES.contains(&&*ending(path)));
-        if let Some(place) = photo {
-            let (path, _) = parts.files.remove(place);
-            // The photos of files go out after those of addresses, so this one is the last of all.
-            let mut own = self.photos(parts);
-            own.push(Image {
-                url: file_address(&path),
-                caption: footer.to_owned(),
-            });
-            parts.images.append(&mut own);
-            self.remember(&path);
-            return true;
-        }
-        let Some(image) = parts.images.last_mut() else {
-            return false;
-        };
-        let caption = if image.caption.is_empty() {
-            footer.to_owned()
-        } else {
-            format!("{}\n\n{footer}", image.caption)
-        };
-        let fits = caption.encode_utf16().count() <= CAPTION;
-        if fits {
-            image.caption = caption;
-        }
-        fits
-    }
-
-    /// Takes the photos out of the files. All of them go out in one album.
-    fn photos(&self, parts: &mut Parts) -> Vec<Image> {
+    fn put_below_photo(&self, parts: &mut Parts, footer: &str) -> Option<Captioned> {
         if parts.as_document {
-            return Vec::new();
+            return None;
         }
-        let is_photo =
-            |(path, is_voice): &(String, bool)| !is_voice && IMAGES.contains(&&*ending(path));
-        let (photos, files) = parts.files.drain(..).partition(is_photo);
-        parts.files = files;
-        let photos: Vec<(String, bool)> = photos;
-        photos
-            .into_iter()
-            .map(|(path, _)| {
-                self.remember(&path);
-                Image {
-                    url: file_address(&path),
-                    caption: String::new(),
-                }
-            })
-            .collect()
+        let mut with_photos = Parts {
+            text: String::new(),
+            images: parts.images.clone(),
+            files: parts.files.clone(),
+            as_document: false,
+        };
+        let mut photos = take_photos(&mut with_photos, |file| file.is_tagged);
+        with_photos.images.append(&mut photos);
+        let captioned = put_caption(&mut with_photos.images, footer)?;
+        *parts = with_photos;
+        Some(captioned)
     }
 
     fn remember(&self, path: &str) {
@@ -275,70 +304,95 @@ impl Delivery<'_> {
         known.insert(path.to_owned());
     }
 
+    /// Only a photo that the chat has is a known one.
+    fn remember_photos(&self, photos: &[Image], sent: &SendResult) {
+        let has_landed = |photo: &&Image| has_landed(&photo.url, sent);
+        for photo in photos.iter().filter(has_landed) {
+            if let Some(path) = photo.url.strip_prefix("file://") {
+                self.remember(&percent_decode_str(path).decode_utf8_lossy());
+            }
+        }
+    }
+
     /// `_deliver_attachments`.
-    async fn send_files(&self, parts: &Parts, delivered: &mut Delivered) {
-        let to = Recipient {
-            notify: Some(true),
-            ..self.to.clone()
-        };
-        if !parts.images.is_empty() {
-            info!(target: BASE, "[Telegram] Extracted {} image(s) to send as attachments", parts.images.len());
-            let sent = self
-                .channel
-                .send_images(&to, &parts.images, self.pause)
-                .await;
-            delivered.note(&sent);
-            if let Err(problem) = sent {
-                self.tell_of_loss("", "image", &problem).await;
-            }
+    async fn send_files(
+        &self,
+        mut parts: Parts,
+        captioned: Option<Captioned>,
+        delivered: &mut Delivered,
+    ) {
+        let images = mem::take(&mut parts.images);
+        if !images.is_empty() {
+            info!(target: BASE, "[Telegram] Extracted {} image(s) to send as attachments", images.len());
+            self.send_photos(&images, captioned, delivered).await;
         }
-        let mut rest = Parts {
-            text: String::new(),
-            images: Vec::new(),
-            files: parts.files.clone(),
-            as_document: parts.as_document,
-        };
-        let photos = self.photos(&mut rest);
+        let photos = take_photos(&mut parts, |_| true);
         if !photos.is_empty() {
-            let sent = self.channel.send_images(&to, &photos, self.pause).await;
-            delivered.note(&sent);
-            if let Err(problem) = sent {
-                self.tell_of_loss("", "image", &problem).await;
-            }
+            self.send_photos(&photos, None, delivered).await;
         }
-        for (path, is_voice) in &rest.files {
+        let to = self.beside();
+        for file in &parts.files {
             if !self.pause.is_zero() {
                 sleep(self.pause).await;
             }
-            let ending = ending(path);
-            let is_sound =
-                SOUNDS.contains(&&*ending) && (*is_voice || ["mp3", "m4a"].contains(&&*ending));
-            let sent = if is_sound {
-                self.channel.send_audio(&to, path, None, *is_voice).await
-            } else if VIDEOS.contains(&&*ending) {
-                self.channel.send_video(&to, path, None).await
-            } else {
-                self.channel.send_document(&to, path, None, None).await
-            };
+            let sent = self.send_file(&to, file).await;
             delivered.note(&sent);
             match sent {
-                Ok(_) => self.remember(path),
+                Ok(_) => self.remember(&file.path),
                 Err(problem) => {
+                    let is_told = raw(&problem.raw_response, "failure_notice_sent");
+                    let ending = ending(&file.path);
                     let kind = match () {
-                        () if is_sound => "audio",
+                        () if file.is_voice || is_sound(&ending) => "audio",
                         () if VIDEOS.contains(&&*ending) => "video",
                         () => "file",
                     };
-                    self.tell_of_loss(path, kind, &problem).await;
+                    self.tell_of_loss(&file.path, kind, &problem, is_told).await;
                 }
             }
         }
     }
 
-    /// `_notify_media_delivery_failure`.
-    async fn tell_of_loss(&self, path: &str, kind: &str, problem: &SendError) {
+    /// `_send_image_batch`. A footer whose photo did not come is a message of its own.
+    async fn send_photos(
+        &self,
+        photos: &[Image],
+        captioned: Option<Captioned>,
+        delivered: &mut Delivered,
+    ) {
+        let to = self.beside();
+        let sent = self.channel.send_images(&to, photos, self.pause).await;
+        delivered.note(&sent);
+        self.remember_photos(photos, &sent);
+        if let Err(problem) = &sent {
+            let is_told = problem.link_fallback
+                || ["failure_notice_sent", "linked", "deferred"]
+                    .iter()
+                    .any(|name| raw(&problem.raw_response, name));
+            self.tell_of_loss("", "image", problem, is_told).await;
+        }
+        if let Some(captioned) = captioned.filter(|captioned| !captioned.has_landed(&sent)) {
+            delivered.note(&send_with_retry(self.channel, &to, &captioned.footer).await);
+        }
+    }
+
+    async fn send_file(&self, to: &Recipient, file: &File) -> SendResult {
+        let (path, ending) = (&*file.path, ending(&file.path));
+        let is_audio =
+            file.is_tagged && SOUNDS.contains(&&*ending) && (file.is_voice || is_sound(&ending));
+        if is_audio {
+            self.channel.send_audio(to, path, None, file.is_voice).await
+        } else if VIDEOS.contains(&&*ending) {
+            self.channel.send_video(to, path, None).await
+        } else {
+            self.channel.send_document(to, path, None, None).await
+        }
+    }
+
+    /// `_notify_media_delivery_failure`. `is_told`: the chat already knows it, or gets the file later.
+    async fn tell_of_loss(&self, path: &str, kind: &str, problem: &SendError, is_told: bool) {
         warn!(target: BASE, "[Telegram] Failed to send media ({kind}): {}", problem.text);
-        if !self.shows_warnings || problem.link_fallback || problem.is_final {
+        if !self.shows_warnings || is_told {
             return;
         }
         let name = Path::new(path)
@@ -349,10 +403,117 @@ impl Delivery<'_> {
             Some(name) => format!("⚠️ Couldn't deliver the {kind} attachment ({name})."),
             None => format!("⚠️ Couldn't deliver the {kind} attachment."),
         };
-        if let Err(problem) = self.channel.send(&self.to, &text).await {
+        let to = Recipient {
+            notify: self.to.notify,
+            ..self.beside()
+        };
+        if let Err(problem) = self.channel.send(&to, &text).await {
             debug!(target: BASE, "[Telegram] Could not send media-delivery-failure notice: {}", problem.text);
         }
     }
+}
+
+impl Captioned {
+    /// `caption_landed`. A photo that comes later or as a link has the footer too.
+    fn has_landed(&self, sent: &SendResult) -> bool {
+        has_landed(&self.address, sent)
+    }
+}
+
+/// Whether the chat has this photo, gets it later or has its link.
+fn has_landed(address: &str, sent: &SendResult) -> bool {
+    let raw = match sent {
+        Ok(sent) => &sent.raw_response,
+        Err(problem) => &problem.raw_response,
+    };
+    let names = |list: &str| {
+        let list = raw.as_deref().and_then(|raw| raw[list].as_array());
+        list.is_some_and(|list| list.iter().any(|item| *item == *address))
+    };
+    if names("deferred") || names("linked") {
+        return true;
+    }
+    let path = address.strip_prefix("file://").unwrap_or(address);
+    let path = percent_decode_str(path).decode_utf8_lossy();
+    let lost = raw.as_deref().and_then(|raw| raw["failed"].as_array());
+    let is_lost = lost.is_some_and(|lost| {
+        lost.iter()
+            .any(|item| item[0] == *address || item[0] == *path)
+    });
+    sent.is_ok() && !is_lost
+}
+
+/// Whether the answer of the channel says this.
+fn raw(raw: &Option<Box<Value>>, name: &str) -> bool {
+    raw.as_deref().is_some_and(|raw| match &raw[name] {
+        Value::Bool(is_so) => *is_so,
+        Value::Array(list) => !list.is_empty(),
+        _ => false,
+    })
+}
+
+/// Only these endings are a sound in Telegram without `[[audio_as_voice]]`.
+fn is_sound(ending: &str) -> bool {
+    ["mp3", "m4a"].contains(&ending)
+}
+
+fn tagged(file: MediaItem) -> File {
+    File {
+        path: file.path,
+        is_voice: file.is_voice,
+        is_tagged: true,
+    }
+}
+
+fn image(image: ExtractedImage) -> Image {
+    Image {
+        url: image.url,
+        caption: image.alt,
+    }
+}
+
+/// Takes the photos out of the files. All of them go out in one album.
+fn take_photos(parts: &mut Parts, is_wanted: impl Fn(&File) -> bool) -> Vec<Image> {
+    if parts.as_document {
+        return Vec::new();
+    }
+    let is_photo =
+        |file: &File| !file.is_voice && is_wanted(file) && IMAGES.contains(&&*ending(&file.path));
+    let (photos, files): (Vec<_>, _) = parts.files.drain(..).partition(is_photo);
+    parts.files = files;
+    let photos = photos.iter().map(|file| Image {
+        url: file_address(&file.path),
+        caption: String::new(),
+    });
+    photos.collect()
+}
+
+/// Puts the footer below the last photo that does not move, if it fits (`caption_with_footer`). The result of an album
+/// does not name a moving one that failed.
+fn put_caption(photos: &mut [Image], footer: &str) -> Option<Captioned> {
+    let moves = |address: &str| {
+        let address = address.to_lowercase();
+        address
+            .split('?')
+            .next()
+            .is_some_and(|path| path.ends_with(".gif"))
+    };
+    let photo = photos
+        .iter_mut()
+        .rfind(|photo| !footer.is_empty() && !moves(&photo.url))?;
+    let caption = if photo.caption.is_empty() {
+        footer.to_owned()
+    } else {
+        format!("{}\n\n{footer}", photo.caption)
+    };
+    if caption.encode_utf16().count() > CAPTION {
+        return None;
+    }
+    photo.caption = caption;
+    Some(Captioned {
+        address: photo.url.clone(),
+        footer: footer.to_owned(),
+    })
 }
 
 fn ending(path: &str) -> String {
