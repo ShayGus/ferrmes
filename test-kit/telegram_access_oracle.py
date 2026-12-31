@@ -13,6 +13,7 @@ Each part of the file is a list of cases, and each case gets `expected`:
   displays   a `display` section and the mode of the environment -> what the chat of Telegram shows
   quotes     an answered text -> the line that names it for the model
   names      the name of a file in the cache and the one of the sender -> the name for the model
+  savings    a `config.yaml` and a new value of a command -> what the file says then
   stores     calls of the pairing store -> their answers and the files
 Each case runs in a process of its own with a temporary home. The script opens no connection: the bot only notes what
 it would send. A random code becomes CODE. A file whose text starts with `hex:` holds those bytes. A message with
@@ -401,6 +402,22 @@ def messages(home, case):
     runner._route_inbound_native_media = as_they_are
     return asyncio.run(runner._prepare_inbound_message_text(event=event, source=source, history=[],
                                                             session_key="agent:main:telegram:dm:1"))
+
+
+def savings(home, case):
+    """What `config.yaml` says after a command changed a setting."""
+    import gateway.run
+    from gateway.slash_commands_model import GatewayModelCommandsMixin as Commands
+    from utils.files import fast_safe_load
+
+    file = home / "config.yaml"
+    if case["config"] is not None:
+        file.write_text(case["config"])
+    os.environ["HERMES_HOME"] = str(home)
+    gateway.run._hermes_home = home
+    saved = Commands._save_gateway_config_key(SimpleNamespace(), case["key"], case["value"])
+    text = file.read_text()
+    return [saved, fast_safe_load(text), re.findall("#.*", text)]
 
 
 def stores(home, case):

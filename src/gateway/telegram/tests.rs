@@ -17,6 +17,7 @@ use ferrmes_channels::{
     Attachment, ChatKind, MessageEvent, MessageKind, Platform, RawMessage, RelaySource,
     RepliedMessage, SessionSource, env_values,
 };
+use ferrmes_prompt::settings_file::Leaf;
 use ferrmes_redact::{KnownSecrets, Redactor};
 use ferrmes_tools::{ToolContext, display::build_tool_preview};
 use ferrmes_types::{
@@ -38,6 +39,7 @@ use super::{
     origin::with_origin,
     pairing::{PairingStore, TEST_CLOCK},
     progress::Style,
+    saving::save,
     session_context::SessionContext,
     strangers::Entry,
     turn::OVERHEARD,
@@ -998,6 +1000,29 @@ fn the_overheard_messages_stand_where_hermes_puts_them() {
             "history": history.collect::<Vec<_>>(),
             "message": notes.around(text).unwrap_or_else(|| text.to_owned()),
         })
+    });
+}
+
+/// A command changes one setting, and the comments of the person stay (`_save_gateway_config_key`).
+#[test]
+fn a_command_changes_one_setting_as_on_hermes() {
+    compare("savings", |case| {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("config.yaml");
+        if let Some(text) = case["config"].as_str() {
+            fs::write(&file, text).unwrap();
+        }
+        let value = match &case["value"] {
+            Value::Bool(is_on) => Leaf::Switch(*is_on),
+            value => Leaf::Text(value.as_str().unwrap()),
+        };
+        let path = case["key"].as_str().unwrap().split('.').collect();
+        let is_saved = save(home.path(), &[(path, value)]).is_ok();
+        let text = fs::read_to_string(&file).unwrap();
+        let comments = text.lines().filter_map(|line| Some(&line[line.find('#')?..]));
+        let comments: Vec<_> = comments.collect();
+        let settings = ferrmes_yaml::safe_load(&text).unwrap().to_json();
+        json!([is_saved, settings, comments])
     });
 }
 
