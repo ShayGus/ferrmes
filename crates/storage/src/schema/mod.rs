@@ -26,7 +26,7 @@ use crate::{
     search_index::{Place, SearchIndex, remove_retired},
 };
 
-pub(crate) use older::{make_titles_unique, marks};
+pub(crate) use older::{make_titles_unique, marks, next_title};
 
 /// The tables, and the indexes that need no later column.
 const DECLARED: &str = include_str!("declared.sql");

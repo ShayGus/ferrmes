@@ -2,6 +2,7 @@
 
 use std::{borrow::Cow, error::Error, io, mem, sync::Arc, time::Duration};
 
+use ferrmes_prompt::python_repr;
 use ferrmes_tools::IncomingToolCall;
 use futures_util::StreamExt;
 use jiff::Timestamp;
@@ -18,6 +19,7 @@ use sse_stream::SseByteStream;
 use tokio::time::{Instant, timeout, timeout_at};
 
 use super::{
+    auxiliary::Memory,
     config::Route,
     dialect::{self, Dialect, Thinking},
     limits::{self, Limit, Words},
@@ -406,7 +408,7 @@ pub(super) enum LlmError {
 #[derive(Debug, thiserror::Error)]
 pub(super) enum Aside {
     /// `text` is all that the server says.
-    #[error("Error code: {} - {text}", status.as_u16())]
+    #[error("{}", said(*status, text))]
     Refused { status: StatusCode, text: String },
     #[error("{0}")]
     NoAnswer(LlmError),
@@ -428,12 +430,42 @@ impl Aside {
         }
     }
 
+    /// The kind of the error in the library that Hermes uses.
+    pub(super) fn kind(&self) -> &'static str {
+        match self {
+            Self::Refused { status, .. } => match status.as_u16() {
+                400 => "BadRequestError",
+                401 => "AuthenticationError",
+                403 => "PermissionDeniedError",
+                404 => "NotFoundError",
+                409 => "ConflictError",
+                422 => "UnprocessableEntityError",
+                429 => "RateLimitError",
+                500.. => "InternalServerError",
+                _ => "APIStatusError",
+            },
+            Self::NoAnswer(error) if error.is_timeout() => "APITimeoutError",
+            Self::NoAnswer(_) => "APIConnectionError",
+            Self::NotJson => "APIResponseValidationError",
+        }
+    }
+
     /// Returns the Hermes-verbatim log message (`ferrmes-3fk`).
     pub(super) fn log_message(&self) -> String {
         match self {
             Self::NoAnswer(error) => error.log_message(),
             other => other.to_string(),
         }
+    }
+}
+
+/// The library of Hermes shows an answer in JSON as Python does, and another text alone.
+fn said(status: StatusCode, text: &str) -> String {
+    let code = format!("Error code: {}", status.as_u16());
+    match serde_json::from_str::<Value>(text) {
+        Ok(value) => format!("{code} - {}", python_repr(&value)),
+        Err(_) if text::strip(text).is_empty() => code,
+        Err(_) => text::strip(text).to_owned(),
     }
 }
 
@@ -875,6 +907,8 @@ pub(super) struct LlmClient {
     through_proxy: Client,
     on_this_computer: Client,
     network: Network,
+    /// For the questions beside the turns.
+    memory: Memory,
 }
 
 impl LlmClient {
@@ -887,6 +921,7 @@ impl LlmClient {
                 .no_proxy()
                 .build()?,
             network: Network::new(),
+            memory: Memory::default(),
         })
     }
 
@@ -1084,6 +1119,10 @@ impl LlmClient {
         } else {
             &self.through_proxy
         }
+    }
+
+    pub(super) fn memory(&self) -> &Memory {
+        &self.memory
     }
 
     pub(super) fn network(&self) -> &Network {

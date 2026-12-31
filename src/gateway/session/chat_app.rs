@@ -4,10 +4,8 @@ use std::sync::{Arc, PoisonError, atomic::AtomicBool};
 
 use ferrmes_types::{JsonObject, Route as SavedRoute, Timestamp};
 
-use super::{Progress, Session, StopCause};
-use crate::gateway::{
-    config::Route, ids::SubmissionId, message_times::Clock, turn::Kept, wire::Outcome,
-};
+use super::{OnTitle, Progress, Session};
+use crate::gateway::{config::Route, ids::SubmissionId, turn::Kept, wire::Outcome};
 
 /// Who wrote the message of this turn, and where.
 #[derive(Clone, Debug, Default)]
@@ -36,6 +34,9 @@ pub(in crate::gateway) struct ChatApp {
     /// The text that this place has instead of the personality.
     pub(in crate::gateway) own_prompt: Option<String>,
     pub(in crate::gateway) inbound: Option<Inbound>,
+    /// What the person wrote, before the program adds something. `None`: the message has no text of its own.
+    pub(in crate::gateway) words: Option<String>,
+    pub(in crate::gateway) on_title: Option<OnTitle>,
     /// The model gets the messages that the bot only overheard as a block before the question, not as questions.
     pub(in crate::gateway) separates_overheard: bool,
     /// Puts the times before the messages of the people. `None`: they come without a time.

@@ -651,6 +651,8 @@ pub(super) fn chat_app(
         context,
         own_prompt: Room::of(&now.choices.settings, source).system_prompt,
         inbound: None,
+        words: None,
+        on_title: None,
         separates_overheard: false,
         clock: None,
     }

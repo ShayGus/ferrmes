@@ -9,8 +9,8 @@ use std::{
     collections::BTreeSet,
     iter, mem,
     ops::{ControlFlow, RangeInclusive},
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock},
-    time::{Duration, Instant, SystemTime},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock, atomic::AtomicBool},
+    time::{Duration, Instant},
 };
 
 use axum::extract::ws::Utf8Bytes;
@@ -79,6 +79,7 @@ mod commands;
 mod guide;
 mod limit;
 mod lost;
+mod naming;
 mod questions;
 mod row;
 mod tools;
@@ -88,6 +89,7 @@ use guide::Guide;
 pub(super) use chat_app::{ChatApp, EndOfTurn, Inbound};
 pub(super) use commands::YoloChange;
 pub(super) use lost::warn_about_lost_turns;
+pub(super) use naming::OnTitle;
 pub(super) use questions::{TakesQuestions, scope_in, warn_unsaved};
 pub(super) use row::finish_old_closes;
 
@@ -220,6 +222,8 @@ pub(super) struct Session {
     turns_changed: Arc<Notify>,
     active: Arc<ActiveSessions>,
     chat_app: RwLock<Option<Arc<ChatApp>>>,
+    /// See [`Session::leave_server`].
+    is_leaving: AtomicBool,
     state: Mutex<State>,
     /// Runs inside a resume read, after the open has started and before the rows are read.
     #[cfg(test)]
@@ -521,6 +525,7 @@ impl Session {
         } = shared;
         Self {
             chat_app: RwLock::default(),
+            is_leaving: AtomicBool::default(),
             state: Mutex::new(State {
                 part: about.part.clone(),
                 sequence: Sequence::default(),
@@ -917,10 +922,14 @@ impl Session {
         let span = tracing::error_span!("turn", chat = %self.about.id);
         while let Some(started) = self.start_turn().instrument(span.clone()).await {
             let turn = async {
+                let mut naming = None;
                 let stop = match started {
                     Ok(cancel) => {
                         let prepared = self.prepare().await;
                         self.save_question().await;
+                        if let Ok(route) = prepared {
+                            naming = self.begin_naming(llm, route).await;
+                        }
                         match prepared {
                             _ if cancel.is_cancelled() => {
                                 self.stop_cause().log();
@@ -933,6 +942,9 @@ impl Session {
                     Err(stop) => stop,
                 };
                 self.end_turn(stop).await;
+                if let Some(naming) = naming {
+                    self.finish_naming(naming);
+                }
             };
             turn.instrument(span.clone()).await;
         }

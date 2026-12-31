@@ -38,7 +38,8 @@ pub(crate) fn is_digit(ch: char) -> bool {
 }
 
 /// If `\w` of `re` takes the letter.
-pub(crate) fn is_word(ch: char) -> bool {
+#[must_use]
+pub fn is_word(ch: char) -> bool {
     ch == '_' || is_letter(ch) || ch.is_numeric()
 }
 

@@ -6,12 +6,11 @@ use std::{
     time::Duration,
 };
 
-use ferrmes_tools::{
-    is_truthy_value,
-    json_fmt::{python_int, python_repr},
-};
+use ferrmes_tools::json_fmt::{python_int, python_repr};
 use serde_json::Value;
 use tracing::warn;
+
+use crate::gateway::config::says_yes;
 
 const NAME: &str = "telegram";
 const YES: [&str; 4] = ["true", "1", "yes", "on"];
@@ -208,7 +207,7 @@ impl Display {
 
     /// `display.tool_progress_command`: whether a person may change with `/verbose` what the chat shows.
     pub(super) fn allows_verbose(&self) -> bool {
-        is_truthy_value(&self.settings["display"]["tool_progress_command"])
+        says_yes(&self.settings["display"]["tool_progress_command"])
     }
 
     /// Whether an answer has a line below it, and the names of the parts of that line.

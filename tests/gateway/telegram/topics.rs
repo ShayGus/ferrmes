@@ -21,7 +21,7 @@ impl BotApi {
         self.script.lock().unwrap().me = me;
     }
 
-    fn count(&self, part: &str) -> usize {
+    pub(super) fn count(&self, part: &str) -> usize {
         let texts = self.texts();
         texts.iter().filter(|text| text.contains(part)).count()
     }
@@ -32,7 +32,7 @@ fn chat(texts: &[(&str, &str)]) -> Vec<(String, String)> {
     texts.iter().map(owned).collect()
 }
 
-async fn ready(model: &Model, more: &str) -> (BotApi, Gateway) {
+pub(super) async fn ready(model: &Model, more: &str) -> (BotApi, Gateway) {
     let api = with_topics().await;
     let gateway = start(model, &api, more).await;
     (api, gateway)

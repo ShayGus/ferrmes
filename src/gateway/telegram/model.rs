@@ -697,8 +697,12 @@ impl Order<'_> {
         let Some(id) = id.map(|id| id.to_owned().into()) else {
             return;
         };
-        let session = self.gateway.any_session(&id);
-        if session.is_some_and(|session| !session.has_work(|_| false)) {
+        let Some(session) = self.gateway.any_session(&id) else {
+            return;
+        };
+        if session.has_work(|_| false) {
+            session.leave_server();
+        } else {
             self.gateway.remove_session(&id);
         }
     }

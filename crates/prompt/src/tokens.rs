@@ -123,8 +123,9 @@ fn write_python_json(value: &serde_json::Value, out: &mut String) {
     }
 }
 
-/// `repr(value)`
-pub(crate) fn python_repr(value: &serde_json::Value) -> String {
+/// `repr(value)` of Python.
+#[must_use]
+pub fn python_repr(value: &serde_json::Value) -> String {
     use serde_json::Value;
     let join = |parts: Vec<String>| parts.join(", ");
     match value {

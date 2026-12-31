@@ -1267,6 +1267,16 @@ pub(super) fn is_yes(text: &str) -> bool {
     ["1", "true", "yes", "on"].contains(&text.trim().to_lowercase().as_str())
 }
 
+/// Whether a setting says yes. A text must be one of the known words.
+///
+/// Hermes: `is_truthy_value` in `utils/env.py`.
+pub(super) fn says_yes(value: &Value) -> bool {
+    match value {
+        Value::String(text) => is_yes(text),
+        value => is_truthy_value(value),
+    }
+}
+
 /// Whether Hermes takes the text for a no. Other texts are none of both.
 pub(super) fn is_no(text: &str) -> bool {
     ["0", "false", "no", "off"].contains(&text.trim().to_lowercase().as_str())

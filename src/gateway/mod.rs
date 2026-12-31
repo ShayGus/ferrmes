@@ -5,6 +5,7 @@
 
 mod active_sessions;
 mod agent;
+mod auxiliary;
 #[cfg(test)]
 mod bridge;
 mod catalog;
@@ -50,6 +51,7 @@ mod telegram;
 mod text;
 mod thoughts;
 mod tickets;
+mod titles;
 mod tool_calls;
 mod turn;
 mod usage;

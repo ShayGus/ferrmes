@@ -6,7 +6,6 @@
 use std::sync::PoisonError;
 
 use ferrmes_approval::fnmatch::shlex_split_posix;
-use ferrmes_tools::is_truthy_value;
 use ferrmes_yaml::Yaml;
 use serde_json::{Value, json};
 use tracing::error;
@@ -17,7 +16,10 @@ use super::{
     commands::{CommandError, Order, Reply},
     strip,
 };
-use crate::gateway::dialect::{LEVELS, Thinking, label};
+use crate::gateway::{
+    config::says_yes,
+    dialect::{LEVELS, Thinking, label},
+};
 
 const LOG: &str = "gateway.run";
 const DEFAULT: &str = "medium";
@@ -66,11 +68,7 @@ impl Order<'_> {
         };
         // Without the setting of the chat app, as Hermes reads it here.
         let shows = &self.now.choices.settings["display"]["show_reasoning"];
-        let display = if is_truthy_value(shows) {
-            "on ✓"
-        } else {
-            "off"
-        };
+        let display = if says_yes(shows) { "on ✓" } else { "off" };
         let head = format!(
             "🧠 **Reasoning Settings**\n\n**Effort:** `{level}`\n**Scope:** {scope}\n**Display:** {display}\n\n"
         );

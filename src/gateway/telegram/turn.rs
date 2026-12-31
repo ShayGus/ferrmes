@@ -66,7 +66,7 @@ use crate::gateway::{
     outbox::{Frame, Outbox},
     plugins::live_settings,
     root_of,
-    session::{EndOfTurn, MessageOptions, NewMessage, Session, StopCause, TurnAdmission, Work},
+    session::{EndOfTurn, MessageOptions, NewMessage, OnTitle, Session, TurnAdmission},
     stream_consumer::{
         StreamConsumer, StreamConsumerConfig, StreamHandle, StreamOutcome, StreamingConfig,
         is_intentional_silence_response,
@@ -992,8 +992,25 @@ impl OneTurn<'_> {
         }
         app.separates_overheard = prompt.is_some_and(|prompt| prompt.contains(OVERHEARD));
         app.inbound = Some(message::inbound(self.event));
-        app.clock.clone_from(&look.clock);
+        app.words = Some(self.event.text.clone()).filter(|text| !text.is_empty());
+        app.on_title = Some(self.on_title());
         session.set_chat_app(app);
+    }
+
+    /// A topic gets the title that the model found for its chat.
+    fn on_title(&self) -> OnTitle {
+        let (gateway, bot) = (Arc::clone(&self.all.gateway), Arc::clone(&self.all.bot));
+        let source = self.event.source.clone();
+        OnTitle(Arc::new(move |chat, title| {
+            let (gateway, of_rename) = (Arc::clone(&gateway), Arc::clone(&bot));
+            bot.desk.spawn(topics::rename(
+                gateway,
+                of_rename,
+                source.clone(),
+                chat,
+                title,
+            ));
+        }))
     }
 
     /// Says once in a new chat that a home channel is missing. A person who cannot set one does not read it.

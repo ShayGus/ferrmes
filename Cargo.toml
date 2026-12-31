@@ -34,6 +34,7 @@ base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.23.1"
 blake2 = { version = "0.11.0", default-features = false }
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+encoding_rs = "0.8.44"
 fancy-regex = "0.22.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 hmac = "0.13.0"
@@ -67,6 +68,7 @@ tokio-util = { version = "0.7.20", features = ["rt"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std"] }
 unicode-general-category = "1.1.0"
+unicode-normalization = "0.1.26"
 uuid = { version = "1.29.3", features = ["v4", "v5"] }
 
 [package]
@@ -116,6 +118,7 @@ base16ct.workspace = true
 blake2.workspace = true
 chrono = { workspace = true, features = ["serde"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
+encoding_rs.workspace = true
 fancy-regex.workspace = true
 ferrmes-approval.workspace = true
 ferrmes-file-tools.workspace = true
@@ -157,6 +160,7 @@ tracing.workspace = true
 tracing-appender = "0.2.6"
 tracing-subscriber.workspace = true
 unicode-general-category.workspace = true
+unicode-normalization.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

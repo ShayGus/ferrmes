@@ -1138,6 +1138,7 @@ dependencies = [
  "blake2",
  "chrono",
  "clap",
+ "encoding_rs",
  "fancy-regex",
  "fastrand",
  "ferrmes-approval",
@@ -1186,6 +1187,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "unicode-general-category",
+ "unicode-normalization",
  "uuid",
 ]
 

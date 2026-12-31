@@ -12,8 +12,7 @@ mod groups;
 mod replies;
 mod restarts;
 mod safety;
-mod settings;
-mod status;
+mod titles;
 mod topics;
 
 use std::{

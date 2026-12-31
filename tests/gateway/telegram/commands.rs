@@ -20,7 +20,7 @@ use tokio::net::TcpListener;
 use super::{BotApi, OWNER, TOKEN};
 use crate::{
     brand_oracle,
-    kit::{A_MOMENT, Gateway, soon},
+    kit::{A_MOMENT, Gateway, soon, title_answer, wants_title},
 };
 
 /// The model server of a case. The gateway reaches it through a proxy, so it can have the address and the port that
@@ -61,6 +61,9 @@ impl Server {
         if method == Method::POST {
             let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
             let turn = serde_json::from_slice(&body).unwrap();
+            if wants_title(&turn) {
+                return title_answer(None).into_response();
+            }
             server.turns.lock().unwrap().push(turn);
             let chunk =
                 json!({"choices": [{"delta": {"content": "Fine"}, "finish_reason": "stop"}]});

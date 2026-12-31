@@ -134,7 +134,7 @@ fn change_titles(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 /// The next free title of a family: after "Trip" comes "Trip #2".
-fn next_title(conn: &Connection, title: &str) -> rusqlite::Result<String> {
+pub(crate) fn next_title(conn: &Connection, title: &str) -> rusqlite::Result<String> {
     let base = numbered(title).map_or(title, |(base, _)| base);
     let titles = conn
         .prepare_cached("SELECT title FROM sessions WHERE title = ? OR title LIKE ? ESCAPE '\\'")?

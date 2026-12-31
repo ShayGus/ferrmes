@@ -1,30 +1,18 @@
 //! Asks a model whether a command that looks dangerous is safe (`approvals.mode: smart`).
 //!
-//! The request, the order of the tries and the rules for names of models are from Hermes: `_smart_approve` in
-//! `approval/smart.py`, and `call_llm` in `agent/auxiliary_client.py` (MIT, see test-kit/HERMES-LICENSE).
+//! Hermes: `_smart_approve` in `approval/smart.py`.
 
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{path::PathBuf, sync::Arc};
 
 use ferrmes_approval::{SmartReviewRequest, SmartReviewer};
-use ferrmes_types::python_text;
-use ferrmes_yaml::Yaml;
-use serde_json::{Map, Value, json};
-use tokio::{runtime::Handle, time::sleep};
+use tokio::runtime::Handle;
 
-use super::rounds::number;
 use crate::gateway::{
+    auxiliary::{Auxiliary, Question, Task},
     config::Route,
-    dialect::{self, Dialect, Thinking},
-    llm::{Aside, LlmClient},
-    plugins::live_settings,
+    llm::LlmClient,
 };
 
-/// The usual limit for one answer, in seconds.
-const USUAL_LIMIT: f64 = 30.0;
-const LONGEST_LIMIT: f64 = 86_400.0;
-/// How often a request goes out again after a problem of the server.
-const USUAL_RETRIES: u32 = 2;
-const MOST_RETRIES: u32 = 6;
 /// The longest verdict, for the servers that need such a limit.
 const LONGEST_VERDICT: u32 = 16;
 
@@ -47,235 +35,37 @@ impl Reviewer {
     }
 
     async fn ask(&self, request: &SmartReviewRequest) -> Result<String, String> {
-        let settings = live_settings().all(&self.home);
-        let all = settings.get("auxiliary");
-        let own = all.and_then(|all| all.get("approval"));
-        let own = own.unwrap_or(&Yaml::Null);
-        let route = self.route_for(own)?;
-        let mut body = body(request, &route, own);
-        let limit = own.get("timeout").and_then(seconds).unwrap_or(USUAL_LIMIT);
-        let limit = Duration::from_secs_f64(limit.clamp(0.0, LONGEST_LIMIT));
-        let retries = all.and_then(|all| all.get("transient_retries")?.to_integer());
-        let retries = retries.map_or(USUAL_RETRIES, |count| {
-            u32::try_from(count.max(0)).map_or(MOST_RETRIES, |count| count.min(MOST_RETRIES))
-        });
-        let mut pause = Duration::from_secs(1);
-        let mut left = retries;
-        loop {
-            let bytes = to_bytes(&body)?;
-            let problem = match self.llm.ask_aside(&route, bytes, limit).await {
-                Ok(answer) => return verdict(&answer),
-                Err(problem) => problem,
-            };
-            if left > 0 && problem.can_pass() {
-                left -= 1;
-                tracing::info!(
-                    target: "agent.auxiliary_client",
-                    "Auxiliary approval: transient transport error (attempt {}/{retries}); retrying same provider after \
-                     {:.1}s before fallback: {}",
-                    retries - left,
-                    pause.as_secs_f64(),
-                    problem.log_message(),
-                );
-                sleep(pause).await;
-                pause = (pause * 2).min(Duration::from_secs(8));
-                continue;
-            }
-            // Each field goes away once, so this ends.
-            left = 0;
-            if !change_after(&problem, &mut body) {
-                return Err(problem.log_message());
-            }
-        }
-    }
-
-    /// Where the request goes. A place that this port does not know gives no verdict, and then the person decides.
-    ///
-    /// Hermes: `_resolve_task_provider_model`.
-    fn route_for(&self, own: &Yaml) -> Result<Route, String> {
-        let text = |name: &str| {
-            let text = own.get(name).filter(|value| !matches!(value, Yaml::Null))?;
-            Some(text.to_text().trim().to_owned()).filter(|text| !text.is_empty())
+        let auxiliary = Auxiliary::new(Task::Approval, &self.llm, &self.route, &self.home).await;
+        let question = Question {
+            system: &request.system_prompt,
+            user: &request.user_prompt,
+            longest: LONGEST_VERDICT,
+            temperature: Some(0),
+            can_think: true,
+            format: None,
         };
-        let mut route = self.route.clone();
-        if let Some(model) = text("model").filter(|model| !model.eq_ignore_ascii_case("auto")) {
-            route.model = model;
-        }
-        if let Some(form) = text("api_mode").filter(|form| form != "chat_completions") {
-            return Err(format!("the port has no api_mode {form}"));
-        }
-        let provider = text("provider").unwrap_or_else(|| "auto".to_owned());
-        let variables = live_settings().variables(&self.home);
-        let key = text("api_key").or_else(|| {
-            let name = text("key_env").or_else(|| text("api_key_env"))?;
-            variables.value(&name).filter(|key| !key.trim().is_empty())
-        });
-        match (provider.as_str(), text("base_url"), key) {
-            (_, Some(address), Some(key)) => route
-                .at(&address, key)
-                .ok_or_else(|| format!("{address} is no address of a model server")),
-            ("auto", ..) | ("custom", None, _) => Ok(route),
-            (provider, ..) => Err(format!("the port has no provider {provider} for a verdict")),
-        }
+        let answer = auxiliary.ask(&question).await.answer;
+        let answer = answer.map_err(|problem| format!("{}: {problem}", problem.kind))?;
+        let content = answer.message["content"].as_str();
+        Ok(content.unwrap_or_default().to_owned())
     }
-}
-
-fn body(request: &SmartReviewRequest, route: &Route, own: &Yaml) -> Map<String, Value> {
-    let dialect = Dialect::new(&route.model, &route.url);
-    let of_person = own.get("extra_body");
-    let mut more = match of_person.map(Yaml::to_json) {
-        Some(Value::Object(more)) => more,
-        _ => Map::new(),
-    };
-    let of_body = of_person.and_then(|body| body.get("reasoning"));
-    let level = own.get("reasoning_effort");
-    let level = level.filter(|level| !matches!(level, Yaml::Null) && !level.to_text().is_empty());
-    let thinking = match of_body.or(level) {
-        // One word needs no thoughts.
-        None => Thinking::Off,
-        // A form that only this server knows goes there as it is.
-        Some(setting) if of_body.is_some() && setting.get("enabled").is_none() => Thinking::Unsaid,
-        Some(setting) => {
-            more.shift_remove("reasoning");
-            Thinking::from_setting(setting).unwrap_or(Thinking::Unsaid)
-        }
-    };
-    let mut body = Map::new();
-    let mut add = |name: &str, value: Value| body.insert(name.to_owned(), value);
-    add(
-        "messages",
-        json!([
-            {"role": "system", "content": request.system_prompt},
-            {"role": "user", "content": request.user_prompt},
-        ]),
-    );
-    add("model", route.model.as_str().into());
-    if dialect.wants_limit {
-        add("max_tokens", LONGEST_VERDICT.into());
-    }
-    if let Some(effort) = dialect.effort(&thinking) {
-        add("reasoning_effort", effort.into());
-    }
-    if let Some(temperature) = dialect::temperature(&route.model) {
-        add("temperature", temperature);
-    }
-    if dialect.turns_thoughts_off(&thinking) {
-        add("think", false.into());
-    }
-    body.extend(more);
-    body
-}
-
-/// Takes the field away that the server does not know. False if nothing changes.
-fn change_after(problem: &Aside, body: &mut Map<String, Value>) -> bool {
-    let Aside::Refused { status, text } = problem else {
-        return false;
-    };
-    if dialect::refuses_field(text, "temperature") && body.shift_remove("temperature").is_some() {
-        return true;
-    }
-    if !matches!(status.as_u16(), 400 | 422) || !dialect::refuses_thinking(text) {
-        return false;
-    }
-    let now = body.get("reasoning_effort").and_then(Value::as_str);
-    let next = match now {
-        Some("none") => Thinking::Off.after_refusal(text, "").0,
-        _ => Thinking::Unsaid,
-    };
-    let is_changed = now.is_some() || body.contains_key("think");
-    body.shift_remove("think");
-    match next {
-        Thinking::Level(level) => {
-            body.insert("reasoning_effort".to_owned(), level.into());
-        }
-        Thinking::Off | Thinking::Unsaid => {
-            body.shift_remove("reasoning_effort");
-        }
-    }
-    is_changed
-}
-
-fn verdict(answer: &Value) -> Result<String, String> {
-    let message = answer.pointer("/choices/0/message").ok_or_else(|| {
-        "InvalidProviderResponseError: Auxiliary approval: LLM returned invalid response".to_owned()
-    })?;
-    Ok(message["content"].as_str().unwrap_or_default().to_owned())
-}
-
-/// The error is the one of Python for a command with half of a surrogate pair: no request goes out.
-fn to_bytes(body: &Map<String, Value>) -> Result<Vec<u8>, String> {
-    let text = serde_json::to_string(body).unwrap_or_default();
-    match python_text::strict_encode_error(&text) {
-        Some(error) => Err(format!("UnicodeEncodeError: {error}")),
-        None => Ok(python_text::encode(&text)),
-    }
-}
-
-/// `float(value)` of Python for a setting.
-fn seconds(value: &Yaml) -> Option<f64> {
-    let seconds = match value {
-        Yaml::Text(text) => number(text),
-        Yaml::Bool(_) | Yaml::Integer(_) | Yaml::Float(_) => value.to_float(),
-        _ => None,
-    };
-    seconds.filter(|seconds| !seconds.is_nan())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, sync::Mutex, time::Instant};
+    use std::{fs, sync::Mutex};
 
     use ferrmes_approval::smart_approve;
     use ferrmes_tools::json_fmt::json_to_python_value;
     use ferrmes_types::Json;
+    use serde_json::{Value, json};
     use tokio::{
-        io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
         net::TcpListener,
         task::{JoinSet, spawn_blocking},
     };
 
     use super::*;
-
-    /// Gives one reply to each request, and then the requests with the time of each.
-    async fn serve(listener: TcpListener, replies: Vec<Value>) -> Vec<(Instant, Value)> {
-        let mut requests = Vec::new();
-        for reply in replies {
-            let (client, _) = listener.accept().await.unwrap();
-            let mut client = BufReader::new(client);
-            let mut lines = Vec::new();
-            loop {
-                let mut line = String::new();
-                client.read_line(&mut line).await.unwrap();
-                if line == "\r\n" {
-                    break;
-                }
-                lines.push(line);
-            }
-            let field = |name: &str| {
-                let mut fields = lines.iter().filter_map(|line| line.split_once(": "));
-                let field = fields.find(|(field, _)| field.eq_ignore_ascii_case(name));
-                field.unwrap().1.trim_end().to_owned()
-            };
-            let mut body = vec![0; field("content-length").parse().unwrap()];
-            client.read_exact(&mut body).await.unwrap();
-            let request = json!({
-                "path": lines[0].split(' ').nth(1),
-                "authorization": field("authorization"),
-                "body": serde_json::from_slice::<Value>(&body).unwrap(),
-            });
-            requests.push((Instant::now(), request));
-            if let Some(status) = reply.get("status") {
-                let body = reply["body"].to_string();
-                let answer = format!(
-                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\
-                     \r\n{body}",
-                    body.len()
-                );
-                client.write_all(answer.as_bytes()).await.unwrap();
-            }
-        }
-        requests
-    }
+    use crate::gateway::auxiliary::stand_in::serve;
 
     async fn play(case: Value) {
         let name = &case["name"];
