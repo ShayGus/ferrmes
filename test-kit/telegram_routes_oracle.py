@@ -143,6 +143,9 @@ class Case:
             done = self.do(step)
         with self.connection() as conn:
             rows = [dict(row) for row in conn.execute(f"SELECT {', '.join(COLUMNS)} FROM sessions ORDER BY rowid")]
+            # How often a conversation started new.
+            resets = [list(row) for row in conn.execute(
+                "SELECT source, session_key, generation FROM conversation_generations ORDER BY source, session_key")]
         for row in rows:
             row["id"] = self.name(row["id"])
         for row in rows:
@@ -155,7 +158,7 @@ class Case:
                 entry[name] = self.name(entry[name])
             for name in ("created_at", "updated_at"):
                 entry[name] = moment(entry[name])
-        result = {"routes": routes, "log": [self.renamed(line) for line in lines], "sessions": rows}
+        result = {"routes": routes, "log": [self.renamed(line) for line in lines], "resets": resets, "sessions": rows}
         if done:
             key, session = done
             result["opened"] = self.name(session)

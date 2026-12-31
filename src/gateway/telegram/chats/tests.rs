@@ -195,6 +195,14 @@ impl<'a> Case<'a> {
         });
         rows.unwrap().map(Result::unwrap).collect()
     }
+
+    fn resets(&self) -> Value {
+        let file = self.file();
+        let sql = "SELECT json_group_array(json_array(source, session_key, generation)) FROM
+                 (SELECT * FROM conversation_generations ORDER BY source, session_key)";
+        let text: String = file.query_row(sql, [], |row| row.get(0)).unwrap();
+        serde_json::from_str(&text).unwrap()
+    }
 }
 
 fn open_store(home: &Path) -> Store {
@@ -280,6 +288,7 @@ fn differences(
         (!is_deferred).then(|| line.replacen("gateway.session: ", "", 1))
     });
     compare("log", log_lines(logged), &lines.collect());
+    compare("resets", run.resets(), &expected["resets"]);
     let hermes = expected["routes"].as_object().unwrap();
     let named = ["routes", "mirror"].map(|name| run.entries(name));
     let keys = named.iter().flat_map(Map::keys).chain(hermes.keys());
