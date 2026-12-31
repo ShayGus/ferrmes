@@ -26,7 +26,7 @@ use tracing::{debug, error, info, warn};
 
 use super::{
     chats::{self, Place},
-    commands::{BusyMode, Order, Reply, seconds_of},
+    commands::{Busy, BusyMode, Order, Reply, seconds_of},
     config::HomeChannel,
     confirm::{Answered, Confirm, Destructive, Said},
     delivery::recipient,
@@ -900,7 +900,7 @@ impl<'v> Visit<'v> {
         }
         let done = self.join_the_turn(mode);
         if (done != Joined::Steered || self.shows_steer_acks())
-            && self.shows_acks()
+            && Busy::is_told(&self.now)
             && self.talk.may_notice()
         {
             self.notice(self.ack(done, &doing));
@@ -987,11 +987,6 @@ impl<'v> Visit<'v> {
         // Telegram gives the time in whole seconds, so a message can seem to be older than the turn.
         let after = written - seconds_of(doing.since);
         is_words && grace > 0.0 && (-1.0..=grace).contains(&after)
-    }
-
-    fn shows_acks(&self) -> bool {
-        let set = self.now.variable("HERMES_GATEWAY_BUSY_ACK_ENABLED");
-        set.unwrap_or("true").eq_ignore_ascii_case("true")
     }
 
     fn ack(&self, done: Joined, doing: &Doing) -> String {

@@ -31,6 +31,7 @@ use super::{
     access::Access,
     approvals::{Shown, question, short_question},
     bot_loops::{BotLoopGuard, BotLoopSettings, Chain, Count, TurnEnd},
+    commands::{Busy, BusyMode},
     config::{HomeChannel, StartGate, TelegramProfile},
     confirm::Said,
     display::{Display, Heartbeat, Switch, Thoughts},
@@ -47,7 +48,9 @@ use super::{
     variables::Variables,
     wording::{FooterFacts, Hider, explain_nothing, footer_of, reasoning},
 };
-use crate::gateway::{agent::Notes, capture_logs, llm::Role, saved::Past, session::EndOfTurn};
+use crate::gateway::{
+    agent::Notes, capture_logs, llm::Role, plugins::live_settings, saved::Past, session::EndOfTurn,
+};
 
 mod brand {
     include!("../../../tests/common/mod.rs");
@@ -88,6 +91,8 @@ impl Home {
         let home = Self(TempDir::new().unwrap());
         fs::create_dir(home.path()).unwrap();
         home.write(&case["files"]);
+        // The gateway does this before it opens its log, so a mistake in the file is known when Telegram starts.
+        live_settings().read_before_the_log(&home.path());
         home
     }
 
@@ -659,6 +664,37 @@ fn live_with(config: &str, env: &str) -> (Home, Arc<LiveProfile>) {
     let home = Home::of(&case);
     let live = home.live(&case).unwrap();
     (home, live)
+}
+
+/// The task asked that a message during a turn does the same as in Hermes: the start reads what it does, and `/busy`
+/// changes it, but not always for a text.
+#[test]
+fn a_message_during_a_turn_does_the_same_as_in_hermes() {
+    compare("busy_modes", |case| {
+        let home = Home::of(case);
+        let told = |live: &LiveProfile| {
+            let now = live.now();
+            let [of_all, of_text] = now.busy.names();
+            json!([of_all, of_text, Busy::is_told(&now)])
+        };
+        let live = home.live(case).unwrap();
+        let mut answer = vec![told(&live)];
+        for step in case["steps"].as_array().unwrap() {
+            if step == "turn" {
+                live.read_variables().unwrap();
+            } else {
+                let mut modes = BusyMode::ALL.into_iter();
+                let mode = modes.find(|mode| step == mode.name()).unwrap();
+                live.prepare_for_busy().unwrap();
+                let change = (vec!["display", "busy_input_mode"], Leaf::Text(mode.name()));
+                save(&home.path(), &[change]).unwrap();
+                live.set_busy_mode(mode);
+            }
+            answer.push(told(&live));
+        }
+        answer.push(told(&home.live(case).unwrap()));
+        answer.into()
+    });
 }
 
 /// The task asked that a changed list of the profile reaches the running bot, as `_reload_config_gates` of Hermes does.

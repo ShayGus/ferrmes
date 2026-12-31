@@ -103,6 +103,30 @@ async fn a_model_for_all_goes_into_the_settings() {
     assert_eq!(models(&model), ["big", "large"]);
 }
 
+/// `_channel_default_route`: `/model reset` goes back to the model of the place, and `state.db` names the provider of
+/// the place beside it.
+#[tokio::test]
+async fn a_reset_goes_back_to_the_model_and_the_provider_of_the_place() {
+    let model = Model::start([]).await;
+    let api = BotApi::start().await;
+    let place = format!(
+        "    channel_overrides:\n      '{OWNER}':\n        model: roomy\n        provider: openrouter\n"
+    );
+    let gateway = start(&model, &api, &place).await;
+    api.write(OWNER, "/model big --provider custom");
+    api.says("Model switched to `big`").await;
+    let (name, noted) = saved_chat(&gateway);
+    assert_eq!((&*name, &noted["provider"]), ("big", &json!("custom")));
+    api.write(OWNER, "/model reset");
+    api.says("now using `roomy`").await;
+    let (name, noted) = saved_chat(&gateway);
+    assert_eq!(
+        (&*name, &noted["provider"]),
+        ("roomy", &json!("openrouter"))
+    );
+    assert_eq!(noted.get("base_url"), None, "{noted}");
+}
+
 /// The answer of the person counts at once and until the end of the gateway, also over the variable.
 #[tokio::test]
 async fn the_chosen_way_of_a_second_message_wins_over_the_variable() {

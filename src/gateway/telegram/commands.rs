@@ -38,6 +38,7 @@ use super::{
     saving::{Change, save},
     talk::Talk,
     topics::{self, Area, texts},
+    variables::Variables,
     wording::{self, FooterFacts},
 };
 use crate::gateway::{
@@ -833,6 +834,7 @@ impl Order<'_> {
                 "Unknown mode `{word}`. Use `/busy queue`, `/busy steer`, or `/busy interrupt`."
             ));
         };
+        self.bot.live.prepare_for_busy()?;
         let path = vec!["display", "busy_input_mode"];
         if let Err(problem) = self.save(path, mode.name().into()).await {
             warn!(target: LOG, "Failed to save busy_input_mode: {problem}");
@@ -847,6 +849,49 @@ impl Order<'_> {
     }
 }
 
+/// What the messages during a turn do. The start of the bot reads it, and only `/busy` changes it after that.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Busy {
+    mode: BusyMode,
+    only_queues_text: bool,
+}
+
+impl Busy {
+    pub(super) fn of(variables: &Variables, display: &Value) -> Self {
+        let read = |variable, setting| BusyMode::read(variables, display, variable, setting);
+        let mode = read("HERMES_GATEWAY_BUSY_INPUT_MODE", "busy_input_mode");
+        let mode = mode.unwrap_or(BusyMode::Interrupt);
+        let of_text = read("HERMES_GATEWAY_BUSY_TEXT_MODE", "busy_text_mode");
+        let of_text = of_text.filter(|mode| *mode != BusyMode::Steer);
+        Self {
+            mode,
+            only_queues_text: of_text.unwrap_or(mode) == BusyMode::Queue,
+        }
+    }
+
+    /// After `/busy`. As in Hermes, a variable goes on deciding about a text, also one that the start took from
+    /// `config.yaml`. Only the next start gives the new mode to it then.
+    pub(super) fn with_mode(self, mode: BusyMode) -> Self {
+        Self { mode, ..self }
+    }
+
+    /// Whether the bot answers a message that comes during a turn.
+    pub(super) fn is_told(now: &Moment) -> bool {
+        let set = now.variable("HERMES_GATEWAY_BUSY_ACK_ENABLED");
+        set.unwrap_or("true").eq_ignore_ascii_case("true")
+    }
+
+    #[cfg(test)]
+    pub(super) fn names(self) -> [&'static str; 2] {
+        let of_text = if self.only_queues_text {
+            BusyMode::Queue
+        } else {
+            BusyMode::Interrupt
+        };
+        [self.mode.name(), of_text.name()]
+    }
+}
+
 /// What a message does that comes while a turn runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum BusyMode {
@@ -856,30 +901,23 @@ pub(super) enum BusyMode {
 }
 
 impl BusyMode {
-    const ALL: [Self; 3] = [Self::Queue, Self::Steer, Self::Interrupt];
+    pub(super) const ALL: [Self; 3] = [Self::Queue, Self::Steer, Self::Interrupt];
 
     pub(super) fn of(now: &Moment) -> Self {
-        now.busy_mode.unwrap_or_else(|| Self::of_settings(now))
-    }
-
-    fn of_settings(now: &Moment) -> Self {
-        Self::read(now, "HERMES_GATEWAY_BUSY_INPUT_MODE", "busy_input_mode")
-            .unwrap_or(Self::Interrupt)
+        now.busy.mode
     }
 
     /// Whether a text only waits, whatever the mode for the other messages is.
     pub(super) fn only_queues_text(now: &Moment) -> bool {
-        let of_text = Self::read(now, "HERMES_GATEWAY_BUSY_TEXT_MODE", "busy_text_mode");
-        let of_text = of_text.filter(|mode| *mode != Self::Steer);
-        of_text.unwrap_or_else(|| Self::of_settings(now)) == Self::Queue
+        now.busy.only_queues_text
     }
 
-    fn read(now: &Moment, variable: &str, setting: &str) -> Option<Self> {
-        let of_file = now.choices.settings["display"][setting].as_str();
-        let of_variable = now
-            .variable(variable)
+    fn read(variables: &Variables, display: &Value, variable: &str, setting: &str) -> Option<Self> {
+        let of_variable = variables
+            .value(variable)
             .filter(|word| !word.trim().is_empty());
-        let word = of_variable.or(of_file)?.trim().to_lowercase();
+        let word = of_variable.or_else(|| display[setting].as_str())?;
+        let word = word.trim().to_lowercase();
         Self::ALL.into_iter().find(|mode| mode.name() == word)
     }
 

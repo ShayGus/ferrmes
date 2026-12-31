@@ -196,6 +196,11 @@ impl Variables {
         }
     }
 
+    /// A value of `config.yaml` that wins over each other one until the next read of `.env`.
+    pub(super) fn replace(&mut self, name: &str, text: String) {
+        self.values.insert(name.to_owned(), text);
+    }
+
     pub(super) fn value(&self, name: &str) -> Option<&str> {
         self.values.get(name).map(String::as_str)
     }

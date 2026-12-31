@@ -19,11 +19,19 @@ use tracing::warn;
 
 use super::{
     bot_loops::BotLoopSettings,
-    commands::BusyMode,
+    commands::{Busy, BusyMode},
     config::{HomeChannel, Load, ProfileError, TelegramProfile},
     variables::Variables,
 };
 use crate::gateway::{disk::managed_dir, plugins::live_settings};
+
+/// `_DISPLAY_ENV_BRIDGE`: at the start, these settings of `display` replace their variables. The next turn reads `.env`
+/// again, and a variable in there counts from then on.
+const OF_DISPLAY: [(&str, &str); 3] = [
+    ("busy_input_mode", "HERMES_GATEWAY_BUSY_INPUT_MODE"),
+    ("busy_text_mode", "HERMES_GATEWAY_BUSY_TEXT_MODE"),
+    ("busy_ack_enabled", "HERMES_GATEWAY_BUSY_ACK_ENABLED"),
+];
 
 /// Telegram of one profile, with the files that it comes from.
 pub(crate) struct LiveProfile {
@@ -38,7 +46,8 @@ struct State {
     variables: Arc<Variables>,
     /// The files of the last mistake, so the log has each mistake once.
     failed: Option<[Option<Version>; 2]>,
-    busy_mode: Option<BusyMode>,
+    busy: Busy,
+    is_before_first_busy: bool,
 }
 
 /// The settings that each message reads again, so a change needs no restart.
@@ -84,8 +93,7 @@ pub(crate) struct Moment {
     pub(crate) profile: Arc<TelegramProfile>,
     pub(crate) choices: Choices,
     variables: Arc<Variables>,
-    /// What `/busy` chose since the start. It wins over the variable and the file.
-    pub(super) busy_mode: Option<BusyMode>,
+    pub(super) busy: Busy,
 }
 
 impl Moment {
@@ -117,12 +125,21 @@ impl LiveProfile {
         let files = versions(home, managed.as_deref());
         let mut variables = Variables::start_after_the_loader(home, managed.as_deref(), process)?;
         let profile = TelegramProfile::load(home, managed.as_deref(), &mut variables, Load::First)?;
+        let yaml = live_settings().all(home);
+        let display = yaml.get("display");
+        for (setting, variable) in OF_DISPLAY {
+            if let Some(value) = display.and_then(|display| display.get(setting)) {
+                variables.replace(variable, value.to_text());
+            }
+        }
+        let busy = Busy::of(&variables, &yaml.to_json()["display"]);
         let state = State {
             profile: Arc::new(profile),
             files,
             variables: Arc::new(variables),
             failed: None,
-            busy_mode: None,
+            busy,
+            is_before_first_busy: true,
         };
         Ok(Self {
             home: home.to_owned(),
@@ -194,7 +211,7 @@ impl LiveProfile {
                 profile: Arc::clone(&state.profile),
                 choices: Choices::of(&self.home),
                 variables: Arc::clone(&state.variables),
-                busy_mode: state.busy_mode,
+                busy: state.busy,
             }
         })
     }
@@ -218,8 +235,21 @@ impl LiveProfile {
         Arc::make_mut(&mut self.state().profile).home_channel = Some(home);
     }
 
+    /// Before `/busy` saves its mode. The first time, it loads the module `cli` of Hermes, which reads `.env`.
+    pub(super) fn prepare_for_busy(&self) -> io::Result<()> {
+        if self.state().is_before_first_busy {
+            self.read_variables()?;
+            self.state().is_before_first_busy = false;
+        }
+        Ok(())
+    }
+
     pub(super) fn set_busy_mode(&self, mode: BusyMode) {
-        self.state().busy_mode = Some(mode);
+        reading(|| {
+            let display = Choices::of(&self.home).settings["display"].take();
+            let mut state = self.state();
+            state.busy = Busy::of(&state.variables, &display).with_mode(mode);
+        });
     }
 
     pub(crate) fn profile(&self) -> Arc<TelegramProfile> {

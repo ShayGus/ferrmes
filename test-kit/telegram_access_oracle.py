@@ -14,6 +14,8 @@ Each part of the file is a list of cases, and each case gets `expected`:
   approvals, long_approvals   a command that needs a yes -> the question, also where it is too long for one message
   quotes     an answered text -> the line that names it for the model
   names      the name of a file in the cache and the one of the sender -> the name for the model
+  busy_modes the variables and the file of a start, then `/busy` commands and turns -> what a message and a text do during
+             a turn, and if the bot says so; at the end also after a new start
   savings    a `config.yaml` and a new value of a command -> what the file says then
   stores     calls of the pairing store -> their answers and the files
 Each case runs in a process of its own with a temporary home. The script opens no connection: the bot only notes what
@@ -418,6 +420,39 @@ def messages(home, case):
     runner._route_inbound_native_media = as_they_are
     return asyncio.run(runner._prepare_inbound_message_text(event=event, source=source, history=[],
                                                             session_key="agent:main:telegram:dm:1"))
+
+
+def busy_modes(home, case):
+    """What a message and a text do during a turn, after each step. The last answer is that of a new start."""
+    import asyncio
+
+    before = dict(os.environ)
+
+    def begin(files):
+        start(home, {**case, "files": files})
+        gateway.run._bridge_config_to_env(gateway.run._load_bridge_config(home / "config.yaml"))
+        runner = object.__new__(gateway.run.GatewayRunner)
+        runner.session_store, runner.config, runner.adapters = None, None, {}
+        runner._busy_input_mode, runner._busy_text_mode = runner._load_busy_input_mode(), runner._load_busy_text_mode()
+        return runner
+
+    def told(runner):
+        # As `gateway/run_busy.py` asks before it answers.
+        says_so = os.environ.get("HERMES_GATEWAY_BUSY_ACK_ENABLED", "true").lower() == "true"
+        return [runner._busy_input_mode, runner._busy_text_mode, says_so]
+
+    runner = begin(case["files"])
+    answer = [told(runner)]
+    for step in case["steps"]:
+        if step == "turn":
+            gateway.run._reload_runtime_env_preserving_config_authority()
+        else:
+            event = MessageEvent(text=f"/busy {step}", source=sender({"user_id": "7"}))
+            asyncio.run(runner._handle_busy_command(event))
+        answer.append(told(runner))
+    os.environ.clear()
+    os.environ.update(before)
+    return [*answer, told(begin({}))]
 
 
 def savings(home, case):
