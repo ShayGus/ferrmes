@@ -10,8 +10,9 @@ for the model server. A step is a text of the person, or
   {"tap": NAME}         a tap on this button of the last card
 `files` of a talk go into the home folder of the user, each as a text or as [text, times]. A long one shows as <NAME>.
 Each step gets in `expected` what the bot said and what the model got before the next step. `log` has the warnings and
-errors of the parts in LOGGERS. A talk with files also gets `saved`: the texts of the person in `state.db`. Two things that ferrmes does not have yet are left out: the note for the model about the
-first message ever, and the tip after `/new`. The script opens no connection to another computer.
+errors of the parts in LOGGERS. A talk with files also gets `saved`: the texts of the person in `state.db`. Two things that
+ferrmes does not have yet are left out: the note for the model about the first message ever, and the tip after `/new`. The
+script opens no connection to another computer.
 """
 import concurrent.futures
 import http.server

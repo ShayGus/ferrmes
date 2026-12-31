@@ -18,7 +18,7 @@ The goal is a program that does what the Hermes command line program does, with 
 | `crates/channels/` | The `ferrmes-channels` library and its recorded comparisons with Hermes |
 | `crates/tools/` | The `ferrmes-tools` library: the list of tools for the model, the rounds of tool calls, their limits and their saved results |
 | `crates/approval/` | The `ferrmes-approval` library: decides which commands and files need a permission, and asks the person |
-| `crates/file-tools/` | The `ferrmes-file-tools` library: the tools that read, write, change and search files |
+| `crates/file-tools/` | The `ferrmes-file-tools` library: the tools that read, write, change and search files, and the files that a message names with `@file:` |
 | `crates/plugin-library/` | The `ferrmes-plugin-library` library: the Python modules that plugins of Hermes import |
 | `crates/python-sys/` | The `ferrmes-python-sys` library: starts the Python inside ferrmes, with the SQLite of ferrmes |
 | `crates/plugins/` | The `ferrmes-plugins` library: finds and loads the plugins and the hooks of the gateway |
@@ -59,9 +59,9 @@ These things are not ported:
 - The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [chat apps](#the-channels-today) other than Telegram, and timed jobs.
 - Commands in Docker, over SSH or in another place than this computer.
 - Hooks in `config.yaml`. The gateway does not run them. A `pre_tool_call` hook that stops a tool in Hermes stops nothing here. With `--accept-hooks`, the gateway refuses a chat that has hooks. Without it, the chat starts and the hooks do not run.
-- Most of what a plugin can add. The gateway [loads plugins](#the-loader-for-plugins), but nothing calls their hooks yet, and they cannot add tools or commands.
+- Most of what a plugin can add. The gateway [loads plugins](#the-loader-for-plugins), but nothing calls their hooks yet, and they cannot add tools. A plugin can add [a command for Telegram](#telegram-in-the-gateway).
 - Chats from before the gateway of Hermes, and going back to Hermes with a chat that ferrmes made. Migration is one-way: ferrmes opens compatible local chats from Hermes v1.0.8, and does not save Hermes settings for Hermes to continue chats that ferrmes created. The messages are in `state.db`.
-- Some parts of a saved chat: its title and the numbers for each model. A local message that waits while the gateway stops is lost. ferrmes cannot make a chat shorter. A chat that Hermes made shorter goes on, but not if Hermes went on in a new chat.
+- Some parts of a saved chat: the title of a local chat and the numbers for each model. A local message that waits while the gateway stops is lost. ferrmes cannot make a chat shorter. A chat that Hermes made shorter goes on, but not if Hermes went on in a new chat.
 - Model providers other than custom endpoints that speak the "chat completions" format. See the [supported settings](#contract-of-the-program-today) below.
 - Named profiles. ferrmes serves only the default one, or the home in `HERMES_HOME`.
 - Backup providers (`hermes fallback add`). Some texts of ferrmes name this command, because they are those of Hermes.
@@ -125,7 +125,12 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 - A message that waits for its turn stays saved with the token that it came with. When the gateway has another token by then, or the sender may not write to the bot any more, the chat gets the answer that it is paused. `/new` starts a new chat.
 - Nobody can use a new bot. A stranger who writes to it in private gets a code, and `ferrmes pairing approve telegram <code>` lets them in. `TELEGRAM_ALLOWED_USERS` and the other allowlists of Hermes work too, and with one of them a stranger gets no answer. `unauthorized_dm_behavior` can be `pair`, `ignore` or `decline`. The bot does not answer in an unknown group.
 - Each private chat, group, topic and person has its own chat, as `group_sessions_per_user` and `thread_sessions_per_user` say. It goes on after a restart.
-- These commands work: `/start`, `/help`, `/new`, `/topic`, `/retry`, `/undo`, `/title`, `/stop`, `/pause`, `/approve`, `/deny`, `/queue`, `/steer`, `/status`, `/context`, `/whoami`, `/profile`, `/sethome`, `/model`, `/personality`, `/verbose`, `/footer`, `/mute`, `/yolo`, `/approvals`, `/busy` and `/usage`. The menu of Telegram lists them. The bot says so when a command of Hermes is not in ferrmes yet.
+- These commands work: `/start`, `/help`, `/new`, `/topic`, `/retry`, `/undo`, `/title`, `/stop`, `/pause`, `/approve`, `/deny`, `/queue`, `/steer`, `/status`, `/context`, `/whoami`, `/profile`, `/sethome`, `/model`, `/reasoning`, `/personality`, `/verbose`, `/footer`, `/mute`, `/yolo`, `/approvals`, `/busy` and `/usage`. The menu of Telegram lists them. The bot says so when a command of Hermes is not in ferrmes yet.
+- `/model` shows buttons with the models of the server. `/model NAME` checks the name against the list of the server first. `--once` is for the next turn, and `--global` is for all chats and changes `config.yaml`. A model with a warning about its price or about the use of your data needs a yes, and so does a new model for a large chat.
+- `/reasoning` shows buttons for how much the model thinks. `/reasoning show` and `/reasoning hide` say whether the chat shows the thoughts, and `--global` saves the choice in `config.yaml`.
+- `quick_commands` in `config.yaml` adds commands that run in a shell or stand for another command. A plugin adds a command with `ctx.register_command`. The settings of Hermes for admins and users say who may use them, and the menu of Telegram has those of the plugins.
+- `@file:PATH`, `@file:PATH:10-20` and `@folder:PATH` in a message give the model that file, those lines or the list of that folder. The path must be in the folder of the chat, and files with secrets are refused. When the files need more than half of the context of the model, the bot refuses the message.
+- A chat gets a title from its first message. After the answer, the model finds a better one, and a private topic gets that name. `auxiliary.title_generation.enabled: false` turns this off.
 - When a command needs a permission, the bot asks with buttons. `/approve` and `/deny` do the same as text.
 - A message during a turn stops it, waits for its end or goes into it, as `display.busy_input_mode` says. Waiting messages and their retained files survive a stop or crash and run in order after restart.
 - Interrupted Telegram turns continue after a restart, crash-left replies are delivered once, and flood-refused or uncertain replies are tracked and completed.
@@ -137,7 +142,7 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 - The model gets the path of a file that the person sends. A line `MEDIA:<path>` in an answer sends that file, except for the paths that Hermes refuses.
 - Each text passes the [search for keys](#keys-in-the-log) before it goes to Telegram. The raw error of a model server does not go there.
 
-These parts of Hermes are missing for Telegram: skills, memory, voice, timed jobs, commands from plugins and settings, and `@file` in a message. A `/steer` or a new message does not move a running terminal command to the background.
+These parts of Hermes are missing for Telegram: skills, memory, voice, timed jobs, and `@diff`, `@staged`, `@git:` and `@url:` in a message. A model that you choose on a card during a turn starts with the next turn, and `/stop` does not end the background programs of the chat. A `/steer` or a new message does not move a running terminal command to the background.
 
 ## The database today
 
@@ -152,7 +157,7 @@ These parts of Hermes are missing for Telegram: skills, memory, voice, timed job
 
 `BackupAdmin` in `ferrmes_storage::backup` copies `state.db`, including committed pages in its write-ahead log. It checks archived copies, reports failed captures, and keeps two checked emergency copies. Restore refuses while the gateway owns the profile or when the snapshot or destination epoch cannot be checked. It keeps the destination's last gateway epoch if the snapshot is older. `ferrmes sessions repair-profiles` uses it. It does not add the full `hermes backup` command.
 
-The other functions of the Hermes storage are not ported: titles and lists of chats, the search commands and screens, general message repair and removal, shorter copies of long chats, routes (except for their repair), tasks and most locks. These parts of the functions above are not ported yet either:
+The other functions of the Hermes storage are not ported: lists of chats, the search commands and screens, general message repair and removal, shorter copies of long chats, routes (except for their repair), tasks and most locks. These parts of the functions above are not ported yet either:
 
 - No command shows `Store::last_open_error` yet. Hermes shows it in chats and in the terminal.
 - Hermes can lease a turn. ferrmes does not expose this storage operation yet.
@@ -217,7 +222,7 @@ A plugin of Hermes is a Python program that imports modules of Hermes, such as `
 - One Python serves all profiles. `ferrmes_library.HOME` holds the home of the profile that a call is for, and the caller sets it before the call. An unset or empty override leaves the process home in effect. Hermes reads it from `HERMES_HOME` when set. A module gets no profile while Python imports it, because Hermes imports its modules when the gateway starts.
 - Copied code starts Python again with `sys.executable`. In the gateway this is the separate Python. The library works in both: in a separate process it reads the files of the profile, and asks the running gateway over its control socket.
 - The library never writes `auth.json`, `gateway.pid` and `gateway_state.json`. The code of Hermes that writes them is missing.
-- The plugins that we know and the public API of Hermes use 3,430 names of Hermes v1.0.8. The library has 1,985 of them. The others wait for the parts of ferrmes that hold their data.
+- The plugins that we know and the public API of Hermes use 3,430 names of Hermes v1.0.8. The library has 2,008 of them. The others wait for the parts of ferrmes that hold their data.
 
 [`names.json`](crates/plugin-library/library/names.json) is the list of all names:
 
@@ -338,6 +343,7 @@ The loader has a part of what Hermes has:
 | `register(ctx)` of a built-in platform | Nothing calls it. The plugin counts as on. When its `tools.py` registers a tool, the warning of Hermes in the log names the missing `register_tool` |
 | `register_hook` and `register_middleware` of `ctx` | They work, and [a turn calls them](#hooks-and-middleware). No part of the gateway begins a turn yet |
 | `get_config`, `set_config`, `on_unload`, `has_plugin`, `plugin_id`, `profile_name` and `manifest` of `ctx` | They work |
+| `register_command` of `ctx` | It works, and [Telegram has the command](#telegram-in-the-gateway). `argument_mode` changes nothing |
 | `ctx.inventory` | It works, but its `tools` give the error `MissingName` |
 | `hermes_cli.plugins` in a plugin | `discover_plugins` works, and so do the functions that call hooks and middleware. `get_plugin_manager` gives the error `MissingName` |
 | `hermes_cli.middleware` in a plugin | `run_llm_execution_middleware` and `apply_tool_request_middleware` give the error `MissingName`. The other functions work |
@@ -479,6 +485,9 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | `platform_toolsets`, `agent.disabled_toolsets` | The groups of tools that a chat has |
 | `approvals`, `command_allowlist` | [The permissions](#the-tools-and-their-permissions) |
 | `auxiliary.approval` | The model for `approvals.mode: smart`. Without it, the model of the chat |
+| `auxiliary.title_generation` | The model for the titles of chats in Telegram, and whether they get one. Without it, the model of the chat |
+| `quick_commands` | [Commands of your own in Telegram](#telegram-in-the-gateway) |
+| `model.switch_context_confirm_tokens` | From how many tokens in a chat a new model needs a yes. `0` turns the question off. Default: 100,000 |
 | `terminal` | How commands run. Only `backend: local` works. With another backend, a chat has no tools for commands and files |
 | `file_read_max_chars`, `tool_output`, `timeouts.tools` | The limits of the tools |
 | `tool_loop_guardrails`, `agent.stall_guards` | What stops a model that repeats itself |
@@ -645,7 +654,7 @@ Follow the [verification requirements](AGENTS.md#verification) and [pull request
 
 ## License
 
-The recorded sessions in the test kit, some messages in `src/`, the texts and rules in `src/gateway/telegram/`, `telegram-botfather-threads-settings.jpg` in `src/gateway/telegram/assets/`, the rules, tables and texts in `active_sessions.rs`, `message_times.rs`, `rate_limits.rs`, `servers.rs` and `windows.rs` of `src/gateway/`, the answers in `tests/gateway/hermes/`, the notices and log texts in `crates/channels/`, the log lines, errors and [notices](crates/storage/src/notices.rs) of `crates/storage`, the log texts, `.env` and overlay rules in `crates/settings/src/`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the rules, scripts, name lists and texts in `crates/terminal-tool/src/`, the cases and answers in `crates/terminal-tool/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, the statements, query rules and log texts in `crates/storage/src/search/`, `create.sql`, `create_local.sql` and `usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/`, `crates/plugins/tests/hermes/` and `crates/plugin-library/tests/hermes/`, the errors and log texts in `crates/plugins/src/` and parts of its Python files, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
+The recorded sessions in the test kit, some messages in `src/`, the texts and rules in `src/gateway/telegram/`, `telegram-botfather-threads-settings.jpg` in `src/gateway/telegram/assets/`, the answers in `tests/gateway/hermes/`, the notices and log texts in `crates/channels/`, the log lines, errors and [notices](crates/storage/src/notices.rs) of `crates/storage`, the log texts, `.env` and overlay rules in `crates/settings/src/`, the patterns and log texts in `crates/redact/src/`, the texts in `crates/redact/tests/hermes/`, the rules, scripts, name lists and texts in `crates/terminal-tool/src/`, the cases and answers in `crates/terminal-tool/tests/hermes/`, the [internal message texts](crates/storage/src/messages/internal_texts.json), the scripts in `crates/storage/src/schema/` and `crates/storage/src/search_index/`, the statements, query rules and log texts in `crates/storage/src/search/`, `create.sql`, `create_local.sql`, `usage.sql` and `task_usage.sql` in `crates/storage/src/sessions/`, the answers in `crates/storage/tests/hermes/`, `crates/yaml/tests/hermes/`, `crates/plugins/tests/hermes/` and `crates/plugin-library/tests/hermes/`, the errors and log texts in `crates/plugins/src/` and parts of its Python files, and the Python code in `crates/plugin-library/library/` are from Hermes Agent, which is under the MIT License, copyright 2025 Nous Research. See [test-kit/HERMES-LICENSE](test-kit/HERMES-LICENSE).
 
 The texts and rules in `src/` of `crates/file-tools/`, `crates/tools/`, `crates/approval/` and `crates/prompt/`, parts of the Python files of `crates/file-tools/`, the cases and answers in `tests/` of these four, `tests/gateway/agent/` and `tests/fixtures/prompt_size.json` are from Hermes Agent too, under the same license.
 

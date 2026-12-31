@@ -4,8 +4,9 @@
 
 Each part of the file is a list of cases, and each case gets `expected`:
   talks      a `config.yaml` and a model server, then what one person does -> the answers, the cards, the calls to the
-             server, the notes for the model, the changed settings and the saved lists of models. A step is a text, or
-             `{"tap": VALUE}` on the last card. The model server is always `10.0.0.1`.
+             server, the notes for the model, the model and the key of the next turn, the changed settings and the saved
+             lists of models. A step is a text, or `{"tap": VALUE}` on the last card. The model server is always
+             `10.0.0.1`.
   sizes      a chat with `tokens` in its last request, and `/model big` in it -> the question before the change
 Each case runs in a process of its own with a temporary home. The script opens no connection: `server` has the answers
 to the paths that Hermes asks for, and `null` is a server that does not answer.
