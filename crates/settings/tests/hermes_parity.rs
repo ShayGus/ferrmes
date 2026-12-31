@@ -130,7 +130,7 @@ fn all_34_hermes_dotenv_review_lines_match_python_dotenv() {
         let via_file = env_values(dir.path(), &outer).unwrap();
         assert_eq!(via_file, expected, "env_values case {index}");
 
-        let via_env = Environment::from_bytes_with_outer(&content, &outer);
+        let via_env = Environment::from_layers(&content, None, &outer);
         assert_eq!(via_env.file_values(), &expected, "Environment case {index}");
     }
 }
@@ -141,7 +141,7 @@ fn all_34_hermes_dotenv_review_lines_match_python_dotenv() {
 fn dotenv_logs_parse_errors_with_line_numbers_and_never_warns_on_spaces() {
     let outer = BTreeMap::new();
     let (env, logs) = CapturedLogs::record(|| {
-        Environment::from_bytes_with_outer(b"SPACED=hello world\nGOOD=pa$word\n", &outer)
+        Environment::from_layers(b"SPACED=hello world\nGOOD=pa$word\n", None, &outer)
     });
     assert_eq!(
         env.file_values().get("SPACED").map(String::as_str),
@@ -154,7 +154,7 @@ fn dotenv_logs_parse_errors_with_line_numbers_and_never_warns_on_spaces() {
     assert!(logs.is_empty(), "unexpected logs: {logs:?}");
 
     let (env, logs) = CapturedLogs::record(|| {
-        Environment::from_bytes_with_outer(b"GOOD=1\nno value here\n'also bad\n", &outer)
+        Environment::from_layers(b"GOOD=1\nno value here\n'also bad\n", None, &outer)
     });
     assert_eq!(env.file_values().get("GOOD").map(String::as_str), Some("1"));
     assert_eq!(
@@ -341,6 +341,28 @@ fn apply_managed_overlay_normalizes_and_promotes_model_sections() {
         model.get("base_url").unwrap().to_text(),
         "http://127.0.0.1:9001/v1"
     );
+
+    // (4) Nested model mapping with extra unsupported keys warns once per discarded key.
+    let nested =
+        safe_load("model:\n  default:\n    model: nested-model\n    temperature: 0.5\n").unwrap();
+    let (merged, logs) =
+        CapturedLogs::record(|| apply_managed_overlay(Some(&nested), None, &id, &id));
+    assert_eq!(
+        merged
+            .get("model")
+            .unwrap()
+            .get("default")
+            .unwrap()
+            .to_text(),
+        "nested-model"
+    );
+    assert_eq!(
+        logs,
+        vec![(
+            "hermes_cli.config".to_owned(),
+            "config.yaml: unsupported model.default.temperature is discarded when normalizing the model ID; move it to model.temperature if intended".to_owned(),
+        )]
+    );
 }
 
 /// Intent: `ferrmes-l3j.42` — broken `config.yaml` recovers the newest good copy from
@@ -375,7 +397,7 @@ fn broken_config_recovers_newest_good_backup_copy_and_list_takes_none() {
     );
 
     let live = LiveSettings::new(|_| ());
-    let loaded = live.read_effective_startup(home).unwrap();
+    let loaded = live.read_root(home).unwrap();
     assert_eq!(
         loaded
             .get("agent")
@@ -398,5 +420,5 @@ fn broken_config_recovers_newest_good_backup_copy_and_list_takes_none() {
     )
     .unwrap();
     let live_list = LiveSettings::new(|_| ());
-    assert!(live_list.read_effective_startup(list_home).is_none());
+    assert!(live_list.read_root(list_home).is_none());
 }

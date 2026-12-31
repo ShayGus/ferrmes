@@ -329,18 +329,33 @@ impl fmt::Debug for ApiKey {
 }
 
 impl Config {
-    /// Reads the files. A file that does not exist is the same as an empty file.
+    /// Reads the files strictly, then returns the cached expanded settings from `LiveSettings::all`
+    /// so repeated chat reads do not re-emit `hermes_cli.config` warnings.
     pub(super) async fn read(home: &Path) -> Result<Self, ConfigError> {
-        Self::read_with_log(home, true).await
+        let path = home.join("config.yaml");
+        let text = read_if_present(&path).await?.unwrap_or_default();
+        let invalid = |reason| ConfigError::Invalid {
+            path: path.clone(),
+            reason,
+        };
+        let text = String::from_utf8(text).map_err(|error| invalid(error.to_string()))?;
+        let _ = parse_yaml(&text).map_err(invalid)?;
+        let _ = read_if_present(&home.join(".env")).await?;
+        let home_owned = home.to_owned();
+        let (file, env) = tokio::task::spawn_blocking(move || {
+            super::plugins::live_settings().all_with_variables(&home_owned)
+        })
+        .await
+        .map_err(|error| invalid(error.to_string()))?;
+        let database = DatabaseSettings::from_yaml(&file, |value| value);
+        let config = Self::from_expanded(file, (*env).clone(), false)
+            .map_err(|error| invalid(error.to_string()))?;
+        Ok(Self { database, ..config })
     }
 
-    /// Reads the files before logging has started (so broken-managed-file warnings are not
-    /// suppressed before `agent.log` exists).
+    /// Reads the files before logging has started (so neither broken-managed-file warnings nor
+    /// `hermes_cli.config` ref warnings are consumed before `agent.log` exists).
     pub(super) async fn read_before_log(home: &Path) -> Result<Self, ConfigError> {
-        Self::read_with_log(home, false).await
-    }
-
-    async fn read_with_log(home: &Path, may_warn_managed: bool) -> Result<Self, ConfigError> {
         let path = home.join("config.yaml");
         let text = read_if_present(&path).await?.unwrap_or_default();
         let invalid = |reason| ConfigError::Invalid {
@@ -350,7 +365,7 @@ impl Config {
         let text = String::from_utf8(text).map_err(|error| invalid(error.to_string()))?;
         let file = parse_yaml(&text).map_err(invalid)?;
         let env = read_env(home).await?;
-        let managed = load_managed_async(may_warn_managed).await;
+        let managed = load_managed_silent_async().await;
         let file = apply_overlay(&file, managed.as_ref(), &env);
         let database = DatabaseSettings::from_yaml(&file, |value| value);
         let config =
@@ -358,15 +373,12 @@ impl Config {
         Ok(Self { database, ..config })
     }
 
-    /// Builds settings from a last-known-good `config.yaml` copy when the active file has a mistake.
-    pub(super) async fn from_fallback(
-        home: &Path,
-        fallback: Yaml,
-        may_warn_managed: bool,
-    ) -> Result<Self, ConfigError> {
+    /// Builds startup settings from a last-known-good `config.yaml` copy (or `Yaml::Null` when
+    /// no copy exists) with the administrator overlay on top, before logging starts.
+    pub(super) async fn from_fallback(home: &Path, fallback: Yaml) -> Result<Self, ConfigError> {
         let path = home.join("config.yaml");
         let env = read_env(home).await?;
-        let managed = load_managed_async(may_warn_managed).await;
+        let managed = load_managed_silent_async().await;
         let file = apply_overlay(&fallback, managed.as_ref(), &env);
         let database = DatabaseSettings::from_yaml(&file, |value| value).keep_wal_if_unset();
         let config =
@@ -410,14 +422,9 @@ impl Config {
         self.file.get(section)?.get(name)
     }
 
-    pub(super) fn configure_watchdog(
-        &self,
-        home: &Path,
-        env: &Environment,
-        managed: Option<&Yaml>,
-    ) {
+    pub(super) fn configure_watchdog(&self, home: &Path, env: &Environment) {
         use crate::startup_watchdog::{ENABLE_ENV, TIMEOUT_ENV, configure};
-        let (enabled, timeout) = self.watchdog_settings(env, managed);
+        let (enabled, timeout) = self.watchdog_settings();
         let explicit = |name| {
             std::env::var_os(name)
                 .map(|value| value.to_string_lossy().into_owned())
@@ -433,25 +440,11 @@ impl Config {
         );
     }
 
-    fn watchdog_settings(
-        &self,
-        env: &Environment,
-        managed: Option<&Yaml>,
-    ) -> (bool, Option<String>) {
+    fn watchdog_settings(&self) -> (bool, Option<String>) {
         const ENABLE: &str = "startup_watchdog";
         const TIMEOUT: &str = "startup_watchdog_timeout_seconds";
-        let expand = |text: String| {
-            if text.contains("${") {
-                env.expand(&text)
-            } else {
-                text
-            }
-        };
-        let managed = managed
-            .and_then(|config| config.get("gateway"))
-            .map(|section| ferrmes_settings::expand_texts(section, &expand));
-        let section = super::disk::merged_section(self.file.get("gateway"), managed.as_ref());
-        let setting = |key| section.as_ref().and_then(|section| section.get(key));
+        let section = self.file.get("gateway");
+        let setting = |key| section.and_then(|section| section.get(key));
         let enabled = match setting(ENABLE) {
             Some(Yaml::Null | Yaml::Bool(false)) => false,
             Some(Yaml::Text(text)) => !text.is_empty(),
@@ -474,11 +467,11 @@ impl Config {
     ///
     /// Hermes: `GatewayConfig.from_dict` in `gateway/config.py`. When `config.yaml` had a mistake at startup,
     /// Hermes uses the defaults without `config.yaml` or the administrator's file (`with_yaml_fallback`).
-    pub(super) fn loop_limits(&self, managed: Option<&Yaml>) -> Option<LoopLimits> {
+    pub(super) fn loop_limits(&self) -> Option<LoopLimits> {
         if self.broken_file {
             return Some(DEFAULT_LOOP_LIMITS);
         }
-        let file = super::disk::merged_section(Some(&self.file), managed)?;
+        let file = &self.file;
         let setting = |name| {
             file.get(name)
                 .or_else(|| file.get("gateway")?.get(name))
@@ -766,13 +759,11 @@ pub(super) async fn read_env(home: &Path) -> Result<Environment, ConfigError> {
         })
 }
 
-async fn load_managed_async(may_warn: bool) -> Option<Yaml> {
-    let read = if may_warn {
-        ferrmes_settings::read_managed_config
-    } else {
-        ferrmes_settings::read_managed_config_silent
-    };
-    tokio::task::spawn_blocking(read).await.ok().flatten()
+async fn load_managed_silent_async() -> Option<Yaml> {
+    tokio::task::spawn_blocking(ferrmes_settings::read_managed_config_silent)
+        .await
+        .ok()
+        .flatten()
 }
 
 fn apply_overlay(file: &Yaml, managed: Option<&Yaml>, env: &Environment) -> Yaml {
@@ -1116,48 +1107,52 @@ unknown_section: {a: [1, 2]}
             ),
         ] {
             let config = config(yaml, "");
-            assert_eq!(
-                config.watchdog_settings(&config.env, None).1.as_deref(),
-                expected
-            );
+            assert_eq!(config.watchdog_settings().1.as_deref(), expected);
         }
     }
 
     // WD-002: a managed off switch overrides the profile without discarding its timeout.
     #[test]
     fn disk_watchdog_reads_the_managed_switch_and_timeout() {
-        let local = config(
+        let overlaid = |user: &str, managed: Option<&str>, env_text: &str| {
+            let user = parse_yaml(user).unwrap();
+            let managed = managed.map(|text| safe_load(text).unwrap());
+            let env = Environment::parse(env_text);
+            let merged = apply_overlay(&user, managed.as_ref(), &env);
+            Config::from_expanded(merged, env, false).unwrap()
+        };
+        let off = overlaid(
             "gateway: {startup_watchdog: true, startup_watchdog_timeout_seconds: 42}",
+            Some("gateway: {startup_watchdog: false}"),
             "",
         );
-        let off = safe_load("gateway: {startup_watchdog: false}").unwrap();
-        assert_eq!(
-            local.watchdog_settings(&local.env, Some(&off)),
-            (false, Some("42".into()))
+        assert_eq!(off.watchdog_settings(), (false, Some("42".into())));
+
+        let timeout = overlaid(
+            "gateway: {startup_watchdog: true, startup_watchdog_timeout_seconds: 42}",
+            Some("gateway: {startup_watchdog_timeout_seconds: 65}"),
+            "",
         );
-        let timeout = safe_load("gateway: {startup_watchdog_timeout_seconds: 65}").unwrap();
-        assert_eq!(
-            local.watchdog_settings(&local.env, Some(&timeout)),
-            (true, Some("65".into()))
-        );
-        let profile = config(
+        assert_eq!(timeout.watchdog_settings(), (true, Some("65".into())));
+
+        let profile = overlaid(
             "gateway: {startup_watchdog: false}",
+            None,
             "FERRMES_TEST_ADMIN_DEADLINE=65\n",
         );
-        assert!(!profile.watchdog_settings(&profile.env, None).0);
-        let pinned = safe_load(
-            "gateway: {startup_watchdog_timeout_seconds: '${FERRMES_TEST_ADMIN_DEADLINE}'}",
-        )
-        .unwrap();
+        assert!(!profile.watchdog_settings().0);
+
+        let pinned = overlaid(
+            "gateway: {startup_watchdog: false}",
+            Some("gateway: {startup_watchdog_timeout_seconds: '${FERRMES_TEST_ADMIN_DEADLINE}'}"),
+            "FERRMES_TEST_ADMIN_DEADLINE=65\n",
+        );
         let oracle: serde_json::Value = serde_json::from_str(include_str!(
             "../../tests/gateway/hermes/disk-watchdog.json"
         ))
         .unwrap();
         assert_eq!(
-            profile
-                .watchdog_settings(&profile.env, Some(&pinned))
-                .1
-                .as_deref(),
+            pinned.watchdog_settings().1.as_deref(),
             oracle["watchdog_managed_dotenv"].as_str()
         );
     }
@@ -1311,7 +1306,7 @@ unknown_section: {a: [1, 2]}
             assert_eq!(config.longest_silence(), silence, "{value}");
             let wait = config.route(None).unwrap().network_wait;
             assert_eq!(wait, time("network_wait"), "{value}");
-            let limits = config.loop_limits(None);
+            let limits = config.loop_limits();
             assert_eq!(limits.is_some(), hermes["loop_watchdog"], "{value}");
             if let Some(limits) = limits {
                 assert_eq!(limits.interval, time("loop_interval"), "{value}");
@@ -1412,10 +1407,10 @@ unknown_section: {a: [1, 2]}
         .unwrap();
 
         let live = ferrmes_settings::LiveSettings::new(|_| ());
-        let fallback = live.read_effective_startup(home);
+        let fallback = live.read_root(home);
         assert!(fallback.is_some());
 
-        let (config, mistake) = super::super::read_config(home, fallback.as_deref(), false).await;
+        let (config, mistake) = super::super::read_config(home, fallback.as_deref()).await;
         assert!(mistake.is_some());
         assert_eq!(config.drain_time(), Duration::from_secs(42));
         assert_eq!(config.idle_exit(), Some(Duration::from_secs(120)));
@@ -1423,7 +1418,7 @@ unknown_section: {a: [1, 2]}
         assert_eq!(config.database(home).configured_journal(), "wal");
         // Loop watchdog and standalone stay at defaults on a broken file, matching Hermes v1.0.8.
         assert_eq!(
-            config.loop_limits(None).unwrap().max_strikes,
+            config.loop_limits().unwrap().max_strikes,
             DEFAULT_LOOP_LIMITS.max_strikes
         );
         assert!(!config.is_standalone());

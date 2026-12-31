@@ -22,8 +22,8 @@ use ferrmes_yaml::{Yaml, YamlError, safe_load};
 
 use crate::{
     dotenv::Environment,
-    expand::{collect_env_ref_names, expand_texts},
-    managed::{apply_managed_overlay, managed_dir, merged_section, read_managed_config},
+    expand::collect_env_ref_names,
+    managed::{apply_managed_overlay, managed_dir, read_managed_config},
     python::{PythonError, json_type},
 };
 
@@ -185,8 +185,7 @@ impl LiveSettings {
     /// The `plugins` section as it counts: expanded with variables, with the administrator overlay on top.
     #[must_use]
     pub fn plugins(&self, home: &Path) -> Yaml {
-        let file = self.read(home);
-        self.with_overlay(home, file.as_deref(), read_managed_config().as_ref())
+        self.all(home).get("plugins").cloned().unwrap_or(Yaml::Null)
     }
 
     /// All settings as they count: expanded with variables, with the administrator overlay on top
@@ -196,6 +195,12 @@ impl LiveSettings {
     /// reads do not re-emit `hermes_cli.config` warnings.
     #[must_use]
     pub fn all(&self, home: &Path) -> Yaml {
+        self.all_with_variables(home).0
+    }
+
+    /// Same as [`Self::all`], also returning the cached [`Environment`] used for expansion.
+    #[must_use]
+    pub fn all_with_variables(&self, home: &Path) -> (Yaml, Arc<Environment>) {
         let file = self.read(home);
         let variables = self.variables(home);
         let managed = read_managed_config();
@@ -211,7 +216,7 @@ impl LiveSettings {
                     .iter()
                     .all(|(name, old)| variables.value(name) == *old)
             {
-                return cached.result.clone();
+                return (cached.result.clone(), variables);
             }
         }
 
@@ -246,21 +251,7 @@ impl LiveSettings {
             env_snapshot,
             result: result.clone(),
         });
-        result
-    }
-
-    fn with_overlay(&self, home: &Path, file: Option<&Yaml>, managed: Option<&Yaml>) -> Yaml {
-        let variables = self.variables(home);
-        let expand = |text: String| {
-            if text.contains("${") {
-                variables.expand(&text)
-            } else {
-                text
-            }
-        };
-        let [file, managed] =
-            [file, managed].map(|config| Some(expand_texts(config?.get("plugins")?, &expand)));
-        merged_section(file.as_ref(), managed.as_ref()).unwrap_or(Yaml::Null)
+        (result, variables)
     }
 
     /// Reads the file (`_load_config_impl`) and keeps a copy of a new good one. A missing file has no settings.
@@ -282,17 +273,6 @@ impl LiveSettings {
             self.look_at(home, Utc::now());
             self.homes().entry(name_of(home)).or_default().copied = None;
         }
-    }
-
-    /// Startup read following `load_user_config_effective` (`look_anew`, no backup write): a non-mapping
-    /// YAML such as a list reads as empty (taking no backup copy), whereas a broken YAML file recovers
-    /// from the newest good copy in `backups/config/`.
-    #[must_use]
-    pub fn read_effective_startup(&self, home: &Path) -> Option<Arc<Yaml>> {
-        if is_ignored() {
-            return None;
-        }
-        self.look_anew(home, false).settings
     }
 
     /// Reads via `load_user_config_effective`. Returns `true` when the file has a mistake and the newest copy is damaged.

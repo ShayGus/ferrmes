@@ -323,12 +323,6 @@ impl Environment {
         Self::from_bytes(text.as_bytes())
     }
 
-    /// Parses `.env` bytes using an explicit fallback environment (no administrator file).
-    #[must_use]
-    pub fn from_bytes_with_outer(bytes: &[u8], outer: &BTreeMap<String, String>) -> Self {
-        Self::from_layers(bytes, None, outer)
-    }
-
     /// Parses user and administrator `.env` bytes using an explicit fallback environment.
     #[must_use]
     pub fn from_layers(

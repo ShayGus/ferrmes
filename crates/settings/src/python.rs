@@ -21,7 +21,8 @@ pub(crate) fn strip_start(text: &str) -> &str {
 }
 
 /// `os.strerror(number)`.
-fn os_error_text(number: i32) -> String {
+#[must_use]
+pub fn os_error_text(number: i32) -> String {
     let text = io::Error::from_raw_os_error(number).to_string();
     let end = format!(" (os error {number})");
     text.strip_suffix(&end).unwrap_or(&text).to_owned()

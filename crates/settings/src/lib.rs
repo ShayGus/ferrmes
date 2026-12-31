@@ -29,4 +29,4 @@ pub use managed::{
     read_managed_config, read_managed_config_silent,
 };
 pub use profile::{read_optional_utf8, warn_unusable_yaml, yaml_layers};
-pub use python::{PythonError, os_error, utf8_error};
+pub use python::{PythonError, os_error, os_error_text, utf8_error};

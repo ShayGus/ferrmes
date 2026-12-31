@@ -238,6 +238,11 @@ impl DatabaseSettings {
 
     /// The settings for a connection that opens now.
     pub(crate) fn now(&self) -> Cow<'_, Self> {
+        let managed = ferrmes_settings::read_managed_config();
+        self.now_with_managed(managed.as_ref())
+    }
+
+    pub(crate) fn now_with_managed(&self, managed: Option<&Yaml>) -> Cow<'_, Self> {
         let Some(Source(file)) = &self.source else {
             return Cow::Borrowed(self);
         };
@@ -250,19 +255,20 @@ impl DatabaseSettings {
             let variables = variables.get_or_init(|| (file.variables)());
             variables.as_ref().and_then(|variable| variable(name))
         };
-        let managed = ferrmes_settings::read_managed_config();
-        let read = text.and_then(|text| {
-            let Ok(user @ (Yaml::Map(_) | Yaml::Null)) = safe_load(&text) else {
-                return None;
-            };
-            let merged = ferrmes_settings::merged_section(Some(&user), managed.as_ref())
-                .unwrap_or(Yaml::Null);
-            Some(Self::from_yaml(&merged, |text| {
-                expand_variables(&text, variable)
-            }))
+        let parsed = text.and_then(|text| match safe_load(&text) {
+            Ok(user @ (Yaml::Map(_) | Yaml::Null)) => Some(user),
+            Ok(_) | Err(_) => None,
         });
-        // Hermes keeps no older one: when nobody can read the file of another home, it has `sqlite`.
-        let literal_provider = read.as_ref().and_then(|read| read.literal_provider.clone());
+        // Hermes `_provider_for_home` reads another profile's file as it is, without the
+        // administrator overlay, and keeps no older value when the file cannot be read.
+        let literal_provider = parsed
+            .as_ref()
+            .and_then(|user| provider_in(user, &|text| text));
+        let read = parsed.map(|user| {
+            let merged =
+                ferrmes_settings::merged_section(Some(&user), managed).unwrap_or(Yaml::Null);
+            Self::from_yaml(&merged, |text| expand_variables(&text, variable))
+        });
         let read = read.filter(|_| !matches!(variables.get(), Some(None)));
         let mut last_good = file
             .last_good
@@ -505,5 +511,48 @@ mod tests {
             });
             assert_eq!(error.map(|error| error.to_string()), expected, "{value}");
         }
+    }
+
+    /// Intent: `ferrmes-9xd` — `keep_wal_if_unset` turns an unset journal into an explicit
+    /// `WriteAheadLog` choice (matching `_journal_mode_explicitly_configured` on unreadable files)
+    /// while preserving an explicit `delete` choice.
+    #[test]
+    fn keep_wal_if_unset_marks_unset_journal_as_wal_and_preserves_delete() {
+        let unset = DatabaseSettings::from_config("agent: {restart_drain_timeout: 5}", |s| s);
+        assert_eq!(unset.journal, ConfiguredJournal::Unset);
+        assert_eq!(
+            unset.keep_wal_if_unset().journal,
+            ConfiguredJournal::WriteAheadLog
+        );
+
+        let delete = DatabaseSettings::from_config("database: {journal_mode: delete}", |s| s);
+        assert_eq!(delete.journal, ConfiguredJournal::Delete);
+        assert_eq!(
+            delete.keep_wal_if_unset().journal,
+            ConfiguredJournal::Delete
+        );
+    }
+
+    /// Intent: `ferrmes-9xd` — `DatabaseSettings::now_with_managed` applies administrator
+    /// database overrides (`resolve_journal_mode`) while taking `literal_provider` for another
+    /// profile from the user's file alone (`_provider_for_home`).
+    #[test]
+    fn following_applies_managed_database_settings_and_keeps_user_literal_provider() {
+        let home = tempfile::tempdir().unwrap();
+        let config = home.path().join("config.yaml");
+        fs::write(
+            &config,
+            "database: {journal_mode: wal}\npersistence: {provider: user_db}\n",
+        )
+        .unwrap();
+        let managed =
+            safe_load("database: {journal_mode: delete}\npersistence: {provider: admin_db}\n")
+                .unwrap();
+
+        let settings = DatabaseSettings::default().following(config, || Some(|_: &str| None));
+        let now = settings.now_with_managed(Some(&managed));
+        assert_eq!(now.journal, ConfiguredJournal::Delete);
+        assert_eq!(now.provider.as_deref(), Some("admin_db"));
+        assert_eq!(now.literal_provider.as_deref(), Some("user_db"));
     }
 }

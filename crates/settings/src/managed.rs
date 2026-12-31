@@ -4,7 +4,7 @@
 //! Hermes Agent v1.0.8 (MIT, see `test-kit/HERMES-LICENSE`).
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs,
     hash::{DefaultHasher, Hash, Hasher},
     io,
@@ -249,6 +249,13 @@ pub fn normalize_root_model_keys(config: Yaml) -> Yaml {
                     map_set(&mut model, "provider", Yaml::Text(nested_provider));
                 }
             }
+            for (extra_key, _) in &nested {
+                let extra = extra_key.to_text();
+                if matches!(extra.as_str(), "model" | "default" | "provider") {
+                    continue;
+                }
+                warn_discarded_model_key(key, &extra);
+            }
         }
     }
 
@@ -307,12 +314,12 @@ pub fn apply_managed_overlay(
     expand_managed: &impl Fn(String) -> String,
 ) -> Yaml {
     let expanded_user = user.map_or(Yaml::Null, |yaml| expand_texts(yaml, expand_user));
+    let normalized_user = normalize_root_model_keys(expanded_user);
     let Some(managed) = managed else {
-        return expanded_user;
+        return normalized_user;
     };
     let expanded_managed = expand_texts(managed, expand_managed);
     let normalized_managed = normalize_root_model_keys(expanded_managed);
-    let normalized_user = normalize_root_model_keys(expanded_user);
     let (user, managed) = promote_bare_models(normalized_user, normalized_managed);
     let merged = merged_section(Some(&user), Some(&managed)).unwrap_or(Yaml::Null);
     normalize_root_model_keys(merged)
@@ -364,6 +371,21 @@ pub fn overlay_json(target: &mut Value, source: &Value) {
         }
     } else {
         *target = source.clone();
+    }
+}
+
+fn warn_discarded_model_key(key: &str, extra: &str) {
+    static WARNED: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+    let tag = format!("discarded:{key}.{extra}");
+    if WARNED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(tag)
+    {
+        tracing::warn!(
+            target: "hermes_cli.config",
+            "config.yaml: unsupported model.{key}.{extra} is discarded when normalizing the model ID; move it to model.{extra} if intended",
+        );
     }
 }
 

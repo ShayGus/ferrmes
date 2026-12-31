@@ -352,41 +352,33 @@ pub(crate) async fn run(
         .map_err(|problem| GatewayError { problem, home })
 }
 
-/// The settings, and the mistake if the file has one. When the file has a mistake and a newest good
-/// copy exists in `backups/config/`, the gateway uses that copy for stop/silence times, idle exit,
-/// startup watchdog, log settings, and database (keeping loop watchdog and `gateway.standalone` at
-/// defaults, as Hermes v1.0.8 does).
+/// The settings, and the mistake if the file has one. When the file has a mistake, the gateway
+/// takes stop/silence times, idle exit, startup watchdog, log settings, and database from the newest
+/// good copy (or an empty user layer when none exists) with the administrator overlay on top, while
+/// keeping loop watchdog and `gateway.standalone` at defaults (as Hermes v1.0.8 does).
 async fn read_config(
     home: &Path,
     fallback: Option<&ferrmes_yaml::Yaml>,
-    may_warn_managed: bool,
 ) -> (Config, Option<ConfigError>) {
-    let loaded = if may_warn_managed {
-        Config::read(home).await
-    } else {
-        Config::read_before_log(home).await
-    };
-    match loaded {
+    match Config::read_before_log(home).await {
         Ok(config) => (config, None),
         Err(mistake) => {
-            let config = match fallback {
-                Some(good) => Config::from_fallback(home, good.clone(), may_warn_managed)
-                    .await
-                    .unwrap_or_else(|_| Config::without_files()),
-                None => Config::without_files(),
-            };
+            let base = fallback.cloned().unwrap_or(ferrmes_yaml::Yaml::Null);
+            let config = Config::from_fallback(home, base)
+                .await
+                .unwrap_or_else(|_| Config::without_files());
             (config, Some(mistake))
         }
     }
 }
 
-/// Startup config read before logging begins: uses `look_anew` (`load_user_config_effective`)
+/// Startup config read before logging begins: uses `read_root` (`load_user_config_effective`)
 /// so a non-mapping YAML such as a list reads as empty and takes no backup copy, while keeping
 /// plugin reader state warm via `read_before_the_log`.
 async fn read_startup_config(home: &Path) -> (Config, Option<ConfigError>) {
-    let fallback = plugins::live_settings().read_effective_startup(home);
+    let fallback = plugins::live_settings().read_root(home);
     plugins::live_settings().read_before_the_log(home);
-    read_config(home, fallback.as_deref(), false).await
+    read_config(home, fallback.as_deref()).await
 }
 
 async fn serve(
@@ -454,7 +446,7 @@ async fn serve(
     let _managed = tokio::task::spawn_blocking(disk::read_managed_config)
         .await
         .map_err(Problem::WatchdogConfigTask)?;
-    config.configure_watchdog(home.path(), &env, None);
+    config.configure_watchdog(home.path(), &env);
     open_gateway_log(&home, &ownership, &mut log)?;
     if let Some(mistake) = mistake {
         warn_of_mistake(&home, &mistake);
@@ -492,7 +484,7 @@ async fn serve(
         drain: CancellationToken::new(),
         halt: Arc::default(),
         hang_up: CancellationToken::new(),
-        loop_limits: config.loop_limits(None),
+        loop_limits: config.loop_limits(),
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
     gateway

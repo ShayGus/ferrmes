@@ -3,10 +3,10 @@
 pub(crate) mod mime;
 pub(crate) mod pattern;
 
-use std::{fmt::Write as _, io, net::SocketAddr};
+use std::{fmt::Write as _, net::SocketAddr};
 
 pub use ferrmes_settings::overlay_json as overlay;
-pub(crate) use ferrmes_settings::{os_error, utf8_error};
+pub(crate) use ferrmes_settings::{os_error, os_error_text, utf8_error};
 
 use serde_json::Value;
 use unicode_general_category::{GeneralCategory, get_general_category};
@@ -156,13 +156,6 @@ pub(crate) fn address_repr(address: SocketAddr) -> String {
             format!("('{ip}', {port}, {flow}, {scope})")
         }
     }
-}
-
-/// `os.strerror(number)`.
-pub(crate) fn os_error_text(number: i32) -> String {
-    let text = io::Error::from_raw_os_error(number).to_string();
-    let end = format!(" (os error {number})");
-    text.strip_suffix(&end).unwrap_or(&text).to_owned()
 }
 
 pub(crate) fn integer(text: &str) -> Option<i64> {
