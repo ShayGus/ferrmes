@@ -7,11 +7,15 @@ use regex::Regex;
 use rusqlite::Connection;
 use tracing::info;
 
-use super::read;
+use super::{author, identity, read};
 use crate::{
     Reader, StoreError,
     columns::Cells,
-    hermes_format::{LOG, strip},
+    hermes_format::{
+        LOG,
+        repr::{bytes_repr, json_repr},
+        strip,
+    },
     messages::warn_all,
 };
 
@@ -46,6 +50,26 @@ impl Reader {
         session: &SessionId,
     ) -> Result<Option<Vec<ShownMessage>>, StoreError> {
         self.messages_of(session, SHOWN)
+    }
+
+    /// The newest answer of the model in the chat that has something to show, as Python prints its content. The summary of
+    /// a chat that Hermes made shorter is not an answer; the words that Hermes kept beside it are.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Store::messages`](crate::Store::messages).
+    pub fn last_answer(&self, session: &SessionId) -> Result<Option<String>, StoreError> {
+        let messages = self.active_messages(session)?.unwrap_or_default();
+        Ok(messages.into_iter().rev().find_map(|message| {
+            let Message::Assistant(answer) = message.body else {
+                return None;
+            };
+            if message.details.compressed_summary || author::is_summary(&answer.content) {
+                printed(identity::unwrap(&answer.content)?)
+            } else {
+                printed(answer.content)
+            }
+        }))
     }
 
     /// Reads the messages that the model gets, in order and in the form of
@@ -224,9 +248,76 @@ fn without_space(text: &str) -> Cow<'_, str> {
     strip(Wtf8::new(text)).to_string_lossy()
 }
 
+/// `str(content)`, or nothing for a content that is false in Python.
+fn printed(content: Content) -> Option<String> {
+    let text = match content {
+        Content::Text(text) => text,
+        Content::Json(json) => match json.to_text() {
+            Some(text) => text.into_string_lossy(),
+            None if json.to_items().is_some_and(|items| items.is_empty()) => return None,
+            None => json_repr(&json),
+        },
+        Content::Bytes(bytes) if !bytes.is_empty() => bytes_repr(&bytes),
+        Content::Bytes(_) | Content::Empty => return None,
+    };
+    (!text.is_empty()).then_some(text)
+}
+
 #[cfg(test)]
 mod tests {
+    use ferrmes_types::{NewSession, Source};
+
     use super::*;
+    use crate::{Store, StoreOptions};
+
+    /// `_restore_telegram_topic_session` of Hermes (`gateway/run_topics.py`) prints `str(content)`, and a summary that Hermes
+    /// wrote for the model is no answer to a person.
+    #[test]
+    fn the_newest_answer_is_the_one_that_a_person_can_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("state.db");
+        let mut store = Store::open(&file, StoreOptions::default()).unwrap();
+        let id = SessionId::try_from("20260101_120000_abcdef".to_owned()).unwrap();
+        let chat = NewSession::new(id.clone(), Source::try_from("telegram".to_owned()).unwrap());
+        store.create_session(&chat).unwrap();
+        assert_eq!(store.reader().unwrap().last_answer(&id).unwrap(), None);
+        let conn = rusqlite::Connection::open(&file).unwrap();
+        let add = |role: &str, content: &str, is_summary: bool| {
+            conn.execute(
+                "INSERT INTO messages (session_id, role, content, timestamp, _compressed_summary) VALUES (?, ?, ?, 1.0, ?)",
+                (id.as_str(), role, content, is_summary),
+            )
+            .unwrap();
+            store.reader().unwrap().last_answer(&id).unwrap()
+        };
+        let parts = "\0json:[{\"type\": \"text\", \"text\": \"It's done\"}]";
+        for (role, content, is_summary, expected) in [
+            ("assistant", "One", false, "One"),
+            ("user", "Two?", false, "One"),
+            ("assistant", "", false, "One"),
+            (
+                "assistant",
+                parts,
+                false,
+                r#"[{'type': 'text', 'text': "It's done"}]"#,
+            ),
+            (
+                "assistant",
+                "All that came before",
+                true,
+                r#"[{'type': 'text', 'text': "It's done"}]"#,
+            ),
+            (
+                "assistant",
+                "Kept words\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\nAll before",
+                true,
+                "Kept words",
+            ),
+        ] {
+            let answer = add(role, content, is_summary);
+            assert_eq!(answer.as_deref(), Some(expected), "{content}");
+        }
+    }
 
     /// The expected texts come from `sanitize_context(text).strip()` of Hermes.
     #[test]

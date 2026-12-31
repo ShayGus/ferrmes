@@ -15,8 +15,8 @@ use std::{
 use ferrmes_channels::{
     Channel as _, ChatKind, MessageEvent, Platform, SessionSource, TelegramChannel,
 };
-use ferrmes_storage::{Bound, Reader, Store, StoreError, Topic, TopicOwner};
-use ferrmes_types::{Content, Message, SessionId as SavedId};
+use ferrmes_storage::{Bound, Reader, Store, Topic, TopicOwner};
+use ferrmes_types::SessionId as SavedId;
 use serde_json::Value;
 use tokio::task::spawn_blocking;
 use tracing::{debug, error, info, warn};
@@ -629,7 +629,7 @@ impl Request<'_> {
             title.clone(),
         )
         .await;
-        let last = storage.read(move |reader| last_answer(reader, &id)).await;
+        let last = storage.read(move |reader| reader.last_answer(&id)).await;
         let last = last
             .ok()
             .flatten()
@@ -642,18 +642,4 @@ fn title_or_none(title: Option<&str>) -> &str {
     title
         .filter(|title| !title.is_empty())
         .unwrap_or(texts::UNTITLED)
-}
-
-fn last_answer(reader: &Reader, session: &SavedId) -> Result<Option<String>, StoreError> {
-    let messages = reader.active_messages(session)?.unwrap_or_default();
-    Ok(messages
-        .into_iter()
-        .rev()
-        .find_map(|message| match message.body {
-            Message::Assistant(answer) => match answer.content {
-                Content::Text(text) if !text.is_empty() => Some(text),
-                _ => None,
-            },
-            _ => None,
-        }))
 }
