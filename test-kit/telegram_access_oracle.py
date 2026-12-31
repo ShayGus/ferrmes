@@ -11,6 +11,7 @@ Each part of the file is a list of cases, and each case gets `expected`:
   prompts    a chat -> the "Current Session Context" text
   origins    a message during a turn -> the text that joins the turn
   displays   a `display` section and the mode of the environment -> what the chat of Telegram shows
+  approvals, long_approvals   a command that needs a yes -> the question, also where it is too long for one message
   quotes     an answered text -> the line that names it for the model
   names      the name of a file in the cache and the one of the sender -> the name for the model
   savings    a `config.yaml` and a new value of a command -> what the file says then
@@ -367,6 +368,21 @@ def approvals(home, case):
     context._get_approval_config = lambda: {"timeout": case.get("timeout", 300)}
     given = {name: case[name] for name in ("allow_permanent", "allow_session", "smart_denied") if name in case}
     return gateway.run._format_exec_approval_fallback(case["command"], case["reason"], "/", **given)
+
+
+def long_approvals(home, case):
+    """The question where the usual one is too long for one message."""
+    from approval import context
+    from gateway.platforms import base_exec_approval
+    from gateway.platforms.base import utf16_len
+    from gateway.run_turn_runner_approval_text import _cutting_text_prompt
+    header = base_exec_approval.ea_header_text().replace("Hermes", "ferrmes")  # its length moves the place of the cut
+    base_exec_approval.ea_header_text = lambda: header
+    context._get_approval_config = lambda: {"timeout": 300}
+    adapter = SimpleNamespace(max_message_length_for_chat=lambda chat: 4096,
+                              message_len_fn_for_chat=lambda chat: utf16_len)
+    given = {name: case[name] for name in ("allow_permanent", "allow_session", "smart_denied") if name in case}
+    return list(_cutting_text_prompt(adapter, "1", case["start"] + case["command"] * case["times"], case["reason"], "/", **given))
 
 
 def messages(home, case):

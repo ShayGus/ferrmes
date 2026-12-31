@@ -47,6 +47,39 @@ async fn a_file_of_an_answer_comes_as_a_file() {
     assert_eq!(texts.last().unwrap(), "Here it is.");
 }
 
+/// A path without `MEDIA:` is a file too, but a sound comes as a document then. A text that grew in the chat already shows
+/// its paths (`_deliver_media_from_response` of Hermes).
+#[tokio::test]
+async fn a_path_in_an_answer_comes_as_a_file_if_the_text_did_not_grow() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("song.mp3");
+    std::fs::write(&path, "la la").unwrap();
+    let answer = format!("I wrote {} for you.", path.display());
+    for (more, count) in [
+        ("", 1),
+        ("streaming:\n  enabled: true\n  transport: edit\n", 0),
+    ] {
+        let text = answer.clone();
+        let calls = vec![];
+        let model = Model::start([Reply::Calls { text, calls }]).await;
+        let api = BotApi::start().await;
+        let _gateway = start(&model, &api, more).await;
+        api.write(OWNER, "A song, please");
+        api.says("I wrote").await;
+        if count > 0 {
+            let sent = api.call("sendDocument").await;
+            assert!(sent["parts"].as_str().unwrap().contains("song.mp3"));
+        }
+        // The answer to this comes after all of the answer before.
+        api.write(OWNER, "/queue");
+        api.says("Usage: /queue").await;
+        api.write(OWNER, "/status");
+        api.says("Agent Running").await;
+        assert_eq!(api.calls("sendDocument").len(), count, "{more}");
+        assert_eq!(api.calls("sendAudio").len(), 0, "{more}");
+    }
+}
+
 #[tokio::test]
 async fn a_file_of_the_person_reaches_the_model() {
     let model = Model::start([Reply::Text(&["Milk"])]).await;

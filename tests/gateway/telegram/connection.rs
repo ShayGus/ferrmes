@@ -109,6 +109,9 @@ async fn a_bot_that_misses_the_start_comes_later() {
     );
     let gateway = start_with(&model, &api, &variables, "").await;
     comes_to(&gateway, "retrying").await;
+    // Only a bot that gave up makes the gateway "degraded" (`_serving_state`).
+    gateway.wait_for_the_log(LAST_LINE).await;
+    assert_eq!(gateway.state()["gateway_state"], "running");
     api.refuse(None);
     comes_to(&gateway, "connected").await;
     api.write(OWNER, "Are you there?");
@@ -127,4 +130,6 @@ async fn a_refused_token_ends_the_bot() {
     let count = api.calls("getMe").len();
     assert_eq!(count, 1, "{platform}");
     assert_eq!(platform["next_retry_at"], json!(null));
+    gateway.wait_for_the_log(LAST_LINE).await;
+    assert_eq!(gateway.state()["gateway_state"], "degraded");
 }

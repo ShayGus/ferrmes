@@ -3,6 +3,7 @@
 //! The rules are those of the Telegram gateway of Hermes v1.0.8: `gateway/run_inbound.py`, `gateway/run_busy.py`,
 //! `gateway/slash_commands.py` and `plugins/platforms/telegram/adapter.py`. The texts name ferrmes.
 
+mod choices;
 mod connection;
 mod groups;
 mod replies;
@@ -111,10 +112,15 @@ impl BotApi {
 
     /// Somebody presses the button with this name under the message that `call` sent to the owner.
     fn press(&self, user: i64, call: &Value, name: &str) {
+        let chat = json!({"id": OWNER, "type": "private", "first_name": "Ada"});
+        self.press_in(&chat, user, call, name);
+    }
+
+    fn press_in(&self, chat: &Value, user: i64, call: &Value, name: &str) {
         let data = Self::button(call, name);
         let message = json!({
             "message_id": call["sent"], "date": now(), "text": "question",
-            "chat": {"id": OWNER, "type": "private", "first_name": "Ada"},
+            "chat": chat,
         });
         self.put(
             "callback_query",
@@ -397,7 +403,7 @@ async fn a_stranger_gets_a_code_when_nobody_is_on_a_list() {
 async fn a_command_gets_its_answer_without_the_model() {
     let model = Model::start([]).await;
     let api = BotApi::start().await;
-    let _gateway = start(&model, &api, "").await;
+    let gateway = start(&model, &api, "").await;
     api.write(OWNER, "/whoami");
     api.says(&OWNER.to_string()).await;
     api.write(OWNER, "/nothing");
@@ -412,6 +418,11 @@ async fn a_command_gets_its_answer_without_the_model() {
     api.says("Session").await;
     api.write(OWNER, "/model");
     api.says("Current: `small` on custom").await;
+    api.write(OWNER, "/mute");
+    api.says("Muted.").await;
+    // Hermes finds the chat under the same name.
+    let muted = std::fs::read_to_string(gateway.home().join(".chat_mutes.json")).unwrap();
+    assert!(muted.contains(&format!("\"telegram:{OWNER}\"")), "{muted}");
     assert_eq!(model.requests().len(), 0);
 }
 
@@ -457,6 +468,8 @@ async fn undo_and_retry_change_what_the_model_gets() {
     api.write(OWNER, "Third");
     api.says("Three").await;
     assert_eq!(model.last_chat(), [("user".to_owned(), "Third".to_owned())]);
+    api.write(OWNER, "/undo all");
+    api.says("Invalid count \"all\"").await;
 }
 
 /// A dangerous command waits for a yes of the person: with a button, and with a word.
@@ -711,6 +724,9 @@ async fn the_bot_ends_with_the_gateway() {
     // Nobody announced the end, so the program says that it failed, and a supervisor starts it again.
     assert_eq!(gateway.wait().await.code(), Some(1));
     assert!(!claim.exists());
+    // Only an idle gateway tells that the next client starts a new one.
+    let log = std::fs::read_to_string(gateway.home().join("logs/gateway.log")).unwrap();
+    assert!(!log.contains("the next client starts a fresh gateway"));
     gateway.wait_for_the_log("✓ telegram disconnected").await;
     let polls = api.script.lock().unwrap().polls;
     assert!(polls > 0);
@@ -761,4 +777,10 @@ async fn a_secret_reaches_no_chat_and_no_log() {
             assert!(!text.contains(secret), "{name} has {secret}:\n{text}");
         }
     }
+    let db = rusqlite::Connection::open(gateway.home().join("state.db")).unwrap();
+    let note =
+        "SELECT content || display_metadata FROM messages WHERE display_kind = 'failed_turn'";
+    let note: String = db.query_row(note, [], |row| row.get(0)).unwrap();
+    assert!(note.contains("Incorrect API key provided"), "{note}");
+    assert!(!note.contains("secret-1"), "{note}");
 }

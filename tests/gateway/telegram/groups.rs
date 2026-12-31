@@ -24,6 +24,10 @@ impl BotApi {
         if text.starts_with("@ExampleBot") {
             message["entities"] = json!([{"type": "mention", "offset": 0, "length": 11}]);
         }
+        if text.starts_with('/') {
+            message["entities"] =
+                json!([{"type": "bot_command", "offset": 0, "length": text.len()}]);
+        }
         self.put("message", message);
         date
     }
@@ -76,4 +80,20 @@ async fn overheard_messages_are_no_questions() {
     #[expect(clippy::cast_precision_loss, reason = "Telegram gives whole seconds")]
     let date = date as f64;
     assert_eq!(rows[1].1.to_bits(), date.to_bits());
+}
+
+/// Without `approvals.approvers`, each person who may write can answer (`_slash_confirm_allowed` of Hermes).
+#[tokio::test]
+async fn a_member_answers_a_question_of_the_bot() {
+    let model = Model::start([Reply::Text(&["Pasta"])]).await;
+    let api = BotApi::start().await;
+    let more = format!("      group_allowed_chats: ['{GROUP}']\n");
+    let _gateway = start(&model, &api, &more).await;
+    api.write_in_group(STRANGER, "Ben", "@ExampleBot what is for dinner?");
+    api.says("Pasta").await;
+    api.write_in_group(STRANGER, "Ben", "/new@ExampleBot");
+    let question = api.says("Confirm /new").await;
+    let chat = json!({"id": GROUP, "type": "supergroup", "title": "Kitchen"});
+    api.press_in(&chat, STRANGER, &question, "Once");
+    api.says("Starting fresh").await;
 }
