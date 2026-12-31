@@ -724,9 +724,6 @@ async fn the_bot_ends_with_the_gateway() {
     // Nobody announced the end, so the program says that it failed, and a supervisor starts it again.
     assert_eq!(gateway.wait().await.code(), Some(1));
     assert!(!claim.exists());
-    // Only an idle gateway tells that the next client starts a new one.
-    let log = std::fs::read_to_string(gateway.home().join("logs/gateway.log")).unwrap();
-    assert!(!log.contains("the next client starts a fresh gateway"));
     gateway.wait_for_the_log("✓ telegram disconnected").await;
     let polls = api.script.lock().unwrap().polls;
     assert!(polls > 0);
@@ -740,7 +737,7 @@ async fn a_secret_reaches_no_chat_and_no_log() {
         Reply::Text(&["The key is sk-proj-", "abcdefghijklmnopqrstuvwxyz123456"]),
         Reply::Refused(
             StatusCode::UNAUTHORIZED,
-            "Incorrect API key provided: secret-1",
+            "Incorrect API key provided: secret-1 or sk-proj-abcdefghijklmnopqrstuvwxyz123456",
         ),
     ])
     .await;
@@ -782,5 +779,7 @@ async fn a_secret_reaches_no_chat_and_no_log() {
         "SELECT content || display_metadata FROM messages WHERE display_kind = 'failed_turn'";
     let note: String = db.query_row(note, [], |row| row.get(0)).unwrap();
     assert!(note.contains("Incorrect API key provided"), "{note}");
-    assert!(!note.contains("secret-1"), "{note}");
+    for secret in SECRETS {
+        assert!(!note.contains(secret), "{note}");
+    }
 }

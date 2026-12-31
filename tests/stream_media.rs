@@ -1364,7 +1364,7 @@ async fn a_cancelled_stream_shows_its_last_text() {
     let cfg = StreamConsumerConfig {
         transport: StreamTransport::Edit,
         chat_type: ChatKind::Group,
-        edit_interval: 1.,
+        edit_interval: 10.,
         buffer_threshold: 1000,
         cursor: String::new(),
         ..StreamConsumerConfig::default()

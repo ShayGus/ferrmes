@@ -141,6 +141,7 @@ mod tests {
                 "@image:/tmp/a.png\n@file:/tmp/b\n/status now",
                 Some("status"),
             ),
+            ("  @image:/tmp/a.png\n/status", Some("status")),
             ("@image:/tmp/a.png /status", None),
             ("Say /status", None),
         ] {

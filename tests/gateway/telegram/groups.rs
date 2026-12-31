@@ -94,6 +94,7 @@ async fn a_member_answers_a_question_of_the_bot() {
     api.write_in_group(STRANGER, "Ben", "/new@ExampleBot");
     let question = api.says("Confirm /new").await;
     let chat = json!({"id": GROUP, "type": "supergroup", "title": "Kitchen"});
-    api.press_in(&chat, STRANGER, &question, "Once");
+    // Another member than the one who asked.
+    api.press_in(&chat, OWNER, &question, "Once");
     api.says("Starting fresh").await;
 }

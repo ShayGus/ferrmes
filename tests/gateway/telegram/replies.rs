@@ -61,7 +61,8 @@ async fn a_path_in_an_answer_comes_as_a_file_if_the_text_did_not_grow() {
     ] {
         let text = answer.clone();
         let calls = vec![];
-        let model = Model::start([Reply::Calls { text, calls }]).await;
+        let replies = [Reply::Calls { text, calls }, Reply::Text(&["That was all"])];
+        let model = Model::start(replies).await;
         let api = BotApi::start().await;
         let _gateway = start(&model, &api, more).await;
         api.write(OWNER, "A song, please");
@@ -70,11 +71,9 @@ async fn a_path_in_an_answer_comes_as_a_file_if_the_text_did_not_grow() {
             let sent = api.call("sendDocument").await;
             assert!(sent["parts"].as_str().unwrap().contains("song.mp3"));
         }
-        // The answer to this comes after all of the answer before.
-        api.write(OWNER, "/queue");
-        api.says("Usage: /queue").await;
-        api.write(OWNER, "/status");
-        api.says("Agent Running").await;
+        // The next turn starts after all of the answer before it.
+        api.write(OWNER, "Thanks");
+        api.says("That was all").await;
         assert_eq!(api.calls("sendDocument").len(), count, "{more}");
         assert_eq!(api.calls("sendAudio").len(), 0, "{more}");
     }
