@@ -184,19 +184,19 @@ impl Order<'_> {
             .once
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = once;
-        if !request.is_once {
+        if request.is_once {
+            // As in `keep_model`: the note about the model must reach the next turn.
+            let change = |entry: &mut Map<String, Value>| {
+                entry.insert("was_auto_reset".to_owned(), false.into());
+            };
+            chats::change_entry(self.gateway, self.place, change).await?;
+        } else {
             // A chat with settings of its own does not follow the model of all.
             let is_kept = !is_saved || self.room().is_known;
             self.keep_model(is_kept.then(|| {
                 json!({"model": route.model, "provider": route.provider, "base_url": route.base_url})
             }))
             .await?;
-        } else {
-            // As in `keep_model`: the note about the model must reach the next turn.
-            let change = |entry: &mut Map<String, Value>| {
-                entry.insert("was_auto_reset".to_owned(), false.into());
-            };
-            chats::change_entry(self.gateway, self.place, change).await?;
         }
         let only_once = if request.is_once {
             "This override applies to the next turn only. "
