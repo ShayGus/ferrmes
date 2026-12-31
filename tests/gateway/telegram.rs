@@ -3,6 +3,7 @@
 //! The rules are those of the Telegram gateway of Hermes v1.0.8: `gateway/run_inbound.py`, `gateway/run_busy.py`,
 //! `gateway/slash_commands.py` and `plugins/platforms/telegram/adapter.py`. The texts name ferrmes.
 
+mod groups;
 mod topics;
 
 use std::{

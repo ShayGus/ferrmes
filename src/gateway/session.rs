@@ -55,7 +55,7 @@ use super::{
     reasoning::{Carriers, Refusals, Thoughts},
     recovery::{Health, Notice, Sent, Step},
     rpc::{Answer, Refusal},
-    saved::{self, LastResult, Past},
+    saved::{self, Asked, LastResult, Past},
     storage::{Storage, StorageError},
     text::WireText,
     turn::{
@@ -81,7 +81,7 @@ mod tools;
 
 use guide::Guide;
 
-pub(super) use chat_app::{ChatApp, EndOfTurn};
+pub(super) use chat_app::{ChatApp, EndOfTurn, Inbound};
 pub(super) use commands::YoloChange;
 pub(super) use lost::warn_about_lost_turns;
 pub(super) use questions::{TakesQuestions, scope_in, warn_unsaved};
@@ -975,8 +975,12 @@ impl Session {
             .map(|text| text.readable().trim().to_owned());
         let asked = Message::asked(stored, api.as_deref());
         let length = message.text.readable().trim().chars().count();
+        let separates_overheard = self.chat_app().is_some_and(|chat| chat.separates_overheard);
         let (past, problem) = match history {
-            Ok(history) => (Past::new(history, Timestamp::now()), None),
+            Ok(history) => {
+                let past = Past::new(history, Timestamp::now(), separates_overheard);
+                (past, None)
+            }
             Err(problem) => (Past::default(), Some(problem)),
         };
         let history = past.messages;
@@ -1029,7 +1033,7 @@ impl Session {
             last_row: past.last_row,
             history,
             unanswered: past.unanswered,
-            notes: Notes::default(),
+            notes: Notes::default().with_overheard(past.overheard),
             system: None,
             tools: Arc::default(),
             turn,
@@ -1162,8 +1166,17 @@ impl Session {
         let for_model = message.text_for_model.as_ref().map(WireText::readable);
         let with_notes = running.notes.around(for_model.unwrap_or(text).trim());
         let for_model = with_notes.as_deref().or(for_model);
-        let submission = &message.submission_id;
-        let mut question = saved::question(&self.about.id, id, submission, text, for_model);
+        let chat_app = self.chat_app();
+        let inbound = chat_app.as_ref().and_then(|chat| chat.inbound.as_ref());
+        let asked = inbound.map_or_else(
+            || Asked::ByClient {
+                chat: &self.about.id,
+                admission: id,
+                submission: &message.submission_id,
+            },
+            Asked::InChatApp,
+        );
+        let mut question = saved::question(&asked, text, for_model);
         question.message.uid = Some(running.question_uid.clone());
         Some(question)
     }
@@ -1350,8 +1363,9 @@ impl Session {
                 running.system = Some(head.system);
                 running.tools = head.tools;
                 running.turn.set_rules(head.rules, places);
-                running.turn.add_notes(&head.notes);
-                running.notes = head.notes;
+                let overheard = running.notes.take_overheard();
+                running.notes = head.notes.with_overheard(overheard);
+                running.turn.add_notes(&running.notes);
             }
         }
         for warning in &head.warnings {
@@ -2131,6 +2145,7 @@ impl Session {
             return;
         };
         let mut chat = mem::take(&mut running.history);
+        let notes = running.notes.clone();
         let place = running.admission;
         let NewMessage {
             text,
@@ -2138,7 +2153,8 @@ impl Session {
             ..
         } = &state.admissions[place].message;
         let text = text_for_model.as_ref().unwrap_or(text).readable().trim();
-        let asked = text.to_owned() + &end.after_question;
+        let with_notes = notes.around(text);
+        let asked = with_notes.unwrap_or_else(|| text.to_owned()) + &end.after_question;
         chat.push(Message::new(Role::User, &asked));
         chat.extend(end.added.iter().map(Added::in_later_requests));
         state.kept = Some(chat);

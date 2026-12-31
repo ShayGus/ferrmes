@@ -16,6 +16,10 @@ use ferrmes_channels::{
     ChatKind, MessageEvent, MessageKind, Platform, RawMessage, RelaySource, SessionSource,
     env_values,
 };
+use ferrmes_types::{
+    AssistantMessage, MessageDetails, MessageId, MessageLinks, StoredMessage, Timestamp,
+    UserMessage,
+};
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
@@ -25,14 +29,15 @@ use super::{
     config::{HomeChannel, StartGate, TelegramProfile},
     display::{Display, Heartbeat, Switch, Thoughts},
     live::LiveProfile,
-    message::{reply_pointer, shown_name},
+    message::{reply_pointer, shown_name, without_times},
     origin::with_origin,
     pairing::{PairingStore, TEST_CLOCK},
     session_context::SessionContext,
     strangers::Entry,
+    turn::OVERHEARD,
     variables::Variables,
 };
-use crate::gateway::capture_logs;
+use crate::gateway::{agent::Notes, capture_logs, llm::Role, saved::Past};
 
 mod brand {
     include!("../../../tests/common/mod.rs");
@@ -933,5 +938,58 @@ fn a_file_has_the_same_name_as_on_hermes() {
     compare("names", |case| {
         let path = Path::new(case["path"].as_str().unwrap());
         shown_name(path, case["original"].as_str()).into()
+    });
+}
+
+#[test]
+fn a_time_before_a_text_goes_as_on_hermes() {
+    compare("times", |case| {
+        without_times(case["text"].as_str().unwrap()).into()
+    });
+}
+
+/// A message that the bot only overheard is no question of the past.
+#[test]
+fn the_overheard_messages_stand_where_hermes_puts_them() {
+    compare("contexts", |case| {
+        let chat = case["chat"].as_array().unwrap().iter().zip(1..);
+        let chat = chat.map(|(row, id)| {
+            let text = row[2].as_str().unwrap();
+            let body = if row[0] == "user" {
+                UserMessage::new(text).into()
+            } else {
+                AssistantMessage::new(text).into()
+            };
+            StoredMessage {
+                id: MessageId::new(id).into(),
+                body,
+                timestamp: Some(Timestamp::from_secs_f64(1.5)),
+                uid: None,
+                details: MessageDetails {
+                    observed: row[1] == "overheard",
+                    ..MessageDetails::default()
+                },
+                links: MessageLinks::default(),
+                unusual: BTreeMap::new(),
+            }
+        });
+        let separates = case["prompt"]
+            .as_str()
+            .is_some_and(|text| text.contains(OVERHEARD));
+        let past = Past::new(chat.collect(), Timestamp::from_secs_f64(2.5), separates);
+        let history = past.messages.iter().map(|message| {
+            let role = if message.role == Role::User {
+                "user"
+            } else {
+                "assistant"
+            };
+            json!([role, &*message.content])
+        });
+        let text = case["text"].as_str().unwrap();
+        let notes = Notes::default().with_overheard(past.overheard);
+        json!({
+            "history": history.collect::<Vec<_>>(),
+            "message": notes.around(text).unwrap_or_else(|| text.to_owned()),
+        })
     });
 }

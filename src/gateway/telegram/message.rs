@@ -7,9 +7,12 @@ use std::{borrow::Cow, path::Path, sync::LazyLock};
 
 use ferrmes_channels::{MessageEvent, MessageKind};
 use regex::Regex;
+use serde_json::Value;
 use unicode_general_category::{GeneralCategory, get_general_category};
+use uuid::Uuid;
 
 use super::config::TelegramProfile;
+use crate::gateway::{saved::owner, session::Inbound};
 
 /// The header of a report that a schedule sent. A person who quotes it does not ask for its work again.
 const SCHEDULED: &str = "Cronjob Response: ";
@@ -43,6 +46,38 @@ impl Kind {
             _ => Self::Other,
         }
     }
+}
+
+/// The message as `state.db` has it (`_hmwa_prepare_turn` in `gateway/run_turn_prepare.py`).
+pub(super) fn inbound(event: &MessageEvent) -> Inbound {
+    let source = &event.source;
+    let id = Some(event.message_id.clone()).filter(|id| !id.is_empty());
+    let owner = id.as_ref().map_or_else(
+        || Uuid::new_v4().to_string(),
+        |id| {
+            owner([
+                source.platform.as_str().into(),
+                Value::Null,
+                Value::Null,
+                source.chat_id.as_str().into(),
+                source.thread_id.clone().into(),
+                id.as_str().into(),
+            ])
+        },
+    );
+    Inbound {
+        id,
+        owner,
+        sent_at: event.timestamp.into(),
+        is_answer_expected: event.reply_expected,
+    }
+}
+
+/// The text without the times that stand before it (`strip_leading_message_timestamps` in
+/// `gateway/message_timestamps.py`). Hermes takes them for its own marks.
+pub(super) fn without_times(text: &str) -> &str {
+    let times = TIMES.find(text);
+    times.map_or(text, |times| &text[times.end()..])
 }
 
 /// The whole message for the model (`_prepare_inbound_message_text`).
@@ -132,7 +167,7 @@ pub(super) fn for_model(event: &MessageEvent, profile: &TelegramProfile) -> Stri
     {
         text = format!("{}\n\n{text}", reply_pointer(&quote, answered.is_own));
     }
-    text
+    without_times(&text).to_owned()
 }
 
 /// ferrmes has no tool for images, so the model gets what Hermes says when that tool did not work.
@@ -189,6 +224,11 @@ const INSTEAD_OF_CALL: &str = "[processing...]";
 #[expect(clippy::unwrap_used, reason = "a constant pattern that a test runs")]
 static CUT_CALL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)(?:\A|\n)[ \t]*(<TOOLCALL>)").unwrap());
+
+#[expect(clippy::unwrap_used, reason = "a constant pattern that a test runs")]
+static TIMES: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:\[(?:[A-Z][a-z]{2} \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?: [A-Za-z0-9_+\-/:]+)?|\d{4}-\d{2}-\d{2}T[^\]]+)\][\s\x1c-\x1f]*)+").unwrap()
+});
 
 /// `strip_internal_markup`: old messages of the bot can have calls of tools in them.
 fn without_calls(text: &str) -> Cow<'_, str> {

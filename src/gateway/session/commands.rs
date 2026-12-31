@@ -323,7 +323,7 @@ impl Session {
             ModelConfig::Damaged => None,
         };
         let last_answer = details("_usage_anchor").and_then(|anchor| {
-            let before = Past::new(messages.clone(), Timestamp::now());
+            let before = Past::new(messages.clone(), Timestamp::now(), false);
             counted_answer(&anchor, &before.messages)
         });
         let window = route.and_then(|route| {

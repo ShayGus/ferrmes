@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, PoisonError, atomic::AtomicBool};
 
-use ferrmes_types::{JsonObject, Route as SavedRoute};
+use ferrmes_types::{JsonObject, Route as SavedRoute, Timestamp};
 
 use super::{Progress, Session};
 use crate::gateway::{config::Route, ids::SubmissionId, turn::Kept, wire::Outcome};
@@ -33,6 +33,21 @@ pub(in crate::gateway) struct ChatApp {
     pub(in crate::gateway) context: String,
     /// The text that this place has instead of the personality.
     pub(in crate::gateway) own_prompt: Option<String>,
+    pub(in crate::gateway) inbound: Option<Inbound>,
+    /// The model gets the messages that the bot only overheard as a block before the question, not as questions.
+    pub(in crate::gateway) separates_overheard: bool,
+}
+
+/// The message of the platform behind a question, as `state.db` has it.
+#[derive(Clone, Debug)]
+pub(in crate::gateway) struct Inbound {
+    /// The id of the platform. A text that ferrmes itself puts into the chat has none.
+    pub(in crate::gateway) id: Option<String>,
+    /// The name of the question in all chats of all apps.
+    pub(in crate::gateway) owner: String,
+    pub(in crate::gateway) sent_at: Timestamp,
+    /// `None`: the channel does not know.
+    pub(in crate::gateway) is_answer_expected: Option<bool>,
 }
 
 impl ChatApp {

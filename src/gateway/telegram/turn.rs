@@ -60,6 +60,8 @@ use crate::gateway::{
 const RUN: &str = "gateway.run";
 const BASE: &str = "gateway.platforms.base";
 const TURN_ERROR: &str = "Sorry, I encountered an error.";
+/// The channel says this in a group where the bot overhears (`_TELEGRAM_OBSERVED_CONTEXT_PROMPT_MARKER`).
+pub(super) const OVERHEARD: &str = "observed Telegram group context";
 /// The stream gets this time to send its last part.
 const TIME_TO_FINISH: Duration = Duration::from_secs(5);
 const BETWEEN_LOOKS: Duration = Duration::from_secs(5);
@@ -396,6 +398,8 @@ impl OneTurn<'_> {
             app.actor_id.clone_from(id);
             app.actor_name = self.event.user_name.clone().unwrap_or_default();
         }
+        app.separates_overheard = prompt.is_some_and(|prompt| prompt.contains(OVERHEARD));
+        app.inbound = Some(message::inbound(self.event));
         session.set_chat_app(app);
     }
 

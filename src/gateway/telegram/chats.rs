@@ -449,5 +449,7 @@ fn chat_app(gateway: &Gateway, now: &Moment, place: &Place, source: &SessionSour
         origin: JsonObject::from(origin_of(source)),
         context,
         own_prompt: Room::of(&now.choices.settings, source).system_prompt,
+        inbound: None,
+        separates_overheard: false,
     }
 }

@@ -291,6 +291,19 @@ def names(home, case):
     return gateway.run.GatewayRunner._inbound_attachment_display_name(case["path"], case.get("original", ""))[0]
 
 
+def contexts(home, case):
+    rows = [{"role": role, "content": text, **({"observed": True} if kind == "overheard" else {})}
+            for role, kind, text in case["chat"]]
+    history, overheard = gateway.run._build_gateway_agent_history(rows, channel_prompt=case.get("prompt"))
+    message = gateway.run._wrap_current_message_with_observed_context(case["text"], overheard)
+    return {"history": [[row["role"], row["content"]] for row in history], "message": message}
+
+
+def times(home, case):
+    from gateway.message_timestamps import strip_leading_message_timestamps
+    return strip_leading_message_timestamps(case["text"])[0]
+
+
 def stores(home, case):
     start(home, case)
     clock = [1_767_225_600.0]
