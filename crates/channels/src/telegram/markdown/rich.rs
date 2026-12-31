@@ -8,7 +8,8 @@ use super::{code, latex, renderable};
 use crate::{python::strip, telegram::settings::Rich, text::first_characters};
 
 pub(in crate::telegram) const LOG: &str = "plugins.platforms.telegram.rich_parts";
-const LIMIT: usize = 32_768;
+/// The longest rich message of the Bot API 10.1.
+pub(in crate::telegram) const LIMIT: usize = 32_768;
 
 fn separator(line: &str) -> bool {
     re!(r"^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$").is_match(line)

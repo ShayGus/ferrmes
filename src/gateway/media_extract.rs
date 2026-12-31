@@ -214,8 +214,8 @@ static MEDIA_TAG_CLEANUP_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
         concat!(
             r#"(?i)[`"'*_]{{0,3}}MEDIA:\s*"#,
             r#"(?P<path>`[^`\n]+?`|"[^"\n]+?"|'[^'\n]+?'|{known}|{known}_(?:(?!MEDIA:)\S)+?)"#,
-            r#"(?:(?=_{{0,3}}(?:[\s`"'*,;:)\}}\[{cjk}]|MEDIA:|\.(?:\s|$)|$))[`"'*_]{{0,3}}\.?|"#,
-            r#"(?:\\[nrt])+(?=[\s`"'*_,;:)\}}\[{cjk}]|MEDIA:|$))"#
+            r#"(?:(?=_{{0,3}}(?:[\s`"'*,;:)\]\}}\[{cjk}]|MEDIA:|\.(?:\s|$)|$))[`"'*_]{{0,3}}\.?|"#,
+            r#"(?:\\[nrt])+(?=[\s`"'*_,;:)\]\}}\[{cjk}]|MEDIA:|$))"#
         ),
         known = known,
         cjk = cjk,
@@ -230,7 +230,7 @@ static MEDIA_EXTENSIONLESS_TAG_RE: LazyLock<FancyRegex> = LazyLock::new(|| {
             r#"(?i)[`"'*_]{{0,3}}MEDIA:\s*"#,
             r#"(?P<path>`[^`\n]+`|"[^"\n]+"|'[^'\n]+'|"#,
             r#"(?:~/|/|[A-Za-z]:[/\\])[^\s\n`"']+?)"#,
-            r#"(?=[`"'\s,;:)\}}{cjk}]|MEDIA:|$)"#,
+            r#"(?=[`"'\s,;:)\]\}}{cjk}]|MEDIA:|$)"#,
             r#"[`"'*_]{{0,3}}\s*"#
         ),
         cjk = cjk,
@@ -570,9 +570,16 @@ impl MediaPolicy {
             .collect();
         matched.sort_by_key(|(_, _, len)| std::cmp::Reverse(*len));
         for (host_root, container_root, _) in matched {
-            let rel = candidate.strip_prefix(container_root).ok()?;
-            let host_resolved = fs::canonicalize(host_root).ok()?;
-            let translated = fs::canonicalize(host_resolved.join(rel)).ok()?;
+            let Ok(rel) = candidate.strip_prefix(container_root) else {
+                continue;
+            };
+            // A file that is not in this mount can be in one with a shorter path.
+            let Ok(host_resolved) = fs::canonicalize(host_root) else {
+                continue;
+            };
+            let Ok(translated) = fs::canonicalize(host_resolved.join(rel)) else {
+                continue;
+            };
             if translated == host_resolved || translated.starts_with(&host_resolved) {
                 return Some(translated);
             }

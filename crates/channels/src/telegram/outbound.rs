@@ -344,6 +344,12 @@ impl Outbound {
         Some(sent)
     }
 
+    /// How long a text that grows may become, so that an answer that fits into one rich message is not split.
+    pub(super) fn streaming_overflow_limit(&self) -> Option<usize> {
+        let can_send = self.options.rich.enabled && !self.rich_disabled.load(Ordering::Relaxed);
+        can_send.then_some(rich::LIMIT)
+    }
+
     fn rich_parts(&self, text: &str) -> Option<Vec<String>> {
         if self.rich_disabled.load(Ordering::Relaxed) {
             return None;

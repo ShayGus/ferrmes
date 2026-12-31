@@ -17,7 +17,7 @@ use std::{
 };
 
 use ferrmes_channels::{
-    ChatKind, Recipient, SendError, SendResult, Sent, TelegramChannel, TelegramRoute,
+    ChatKind, Recipient, SendError, SendResult, Sent, TelegramChannel, TelegramRoute, TextUnit,
 };
 use ferrmes_redact::{KnownSecrets, Redactor};
 use ferrmes_yaml::Yaml;
@@ -331,16 +331,47 @@ pub fn ensure_closed_code_fences(text: &str) -> String {
 /// balance_fences=True)`).
 #[must_use]
 pub fn split_text_fence_aware(text: &str, limit: usize) -> Vec<String> {
+    split_by(text, limit, TextUnit::Character)
+}
+
+fn split_by(text: &str, limit: usize, unit: TextUnit) -> Vec<String> {
     if text.is_empty() {
         return Vec::new();
     }
-    let limit = limit.max(1);
-    let chunks = chunk_newline_preferred(text, limit);
-    balance_fences_across_chunks(chunks)
+    balance_fences_across_chunks(chunk_newline_preferred(text, limit.max(1), unit))
 }
 
-fn chunk_newline_preferred(text: &str, limit: usize) -> Vec<String> {
-    if text.chars().count() <= limit {
+fn length(text: &str, unit: TextUnit) -> usize {
+    match unit {
+        TextUnit::Character => text.chars().count(),
+        TextUnit::Utf16 => text.encode_utf16().count(),
+    }
+}
+
+/// The number of characters at the start of `text` that fit into `budget` (`_custom_unit_to_cp`).
+fn characters_within(text: &str, budget: usize, unit: TextUnit) -> usize {
+    let mut used = 0;
+    let fits = |sign: &char| {
+        used += match unit {
+            TextUnit::Character => 1,
+            TextUnit::Utf16 => sign.len_utf16(),
+        };
+        used <= budget
+    };
+    text.chars().take_while(fits).count()
+}
+
+/// The place in bytes where a part of at most `budget` ends: at a line break of its second half, or at the budget.
+fn place_to_split(text: &str, budget: usize, unit: TextUnit) -> usize {
+    let characters = characters_within(text, budget, unit);
+    let most = nth_char_byte_offset(text, characters);
+    let half = nth_char_byte_offset(text, characters / 2);
+    let line_end = text[..most].rfind('\n');
+    line_end.filter(|&place| place >= half).unwrap_or(most)
+}
+
+fn chunk_newline_preferred(text: &str, limit: usize, unit: TextUnit) -> Vec<String> {
+    if length(text, unit) <= limit {
         return vec![text.to_owned()];
     }
     let split_limit = if text.contains("```") {
@@ -350,13 +381,14 @@ fn chunk_newline_preferred(text: &str, limit: usize) -> Vec<String> {
     };
     let mut chunks = Vec::new();
     let mut remaining = text;
-    while remaining.chars().count() > split_limit {
-        let budget_bytes = nth_char_byte_offset(remaining, split_limit);
-        let half_bytes = nth_char_byte_offset(remaining, split_limit / 2);
-        let split_at = remaining[..budget_bytes]
-            .rfind('\n')
-            .filter(|&pos| pos >= half_bytes)
-            .unwrap_or(budget_bytes);
+    while length(remaining, unit) > split_limit {
+        // A sign that is wider than a very small limit still has to go into a part.
+        let split_at = place_to_split(remaining, split_limit, unit).max(
+            remaining
+                .chars()
+                .next()
+                .map_or(remaining.len(), char::len_utf8),
+        );
         chunks.push(remaining[..split_at].to_owned());
         remaining = remaining[split_at..].trim_start_matches('\n');
     }
@@ -394,15 +426,18 @@ fn balance_fences_across_chunks(chunks: Vec<String>) -> Vec<String> {
 
 fn fence_state_after(chunk: &str, mut in_code: bool, initial_lang: &str) -> (bool, String) {
     let mut lang = initial_lang.to_owned();
-    for line in chunk.lines() {
-        let trimmed = line.trim_start();
-        if let Some(after) = trimmed.strip_prefix("```") {
+    for line in chunk.split('\n') {
+        if let Some(after) = line.trim().strip_prefix("```") {
             if in_code {
                 in_code = false;
                 lang.clear();
             } else {
                 in_code = true;
-                after.trim().clone_into(&mut lang);
+                after
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or_default()
+                    .clone_into(&mut lang);
             }
         }
     }
@@ -806,6 +841,22 @@ pub trait StreamAdapter: Send + Sync {
         4096
     }
 
+    /// How the platform measures a text (`message_len_fn`).
+    fn text_unit(&self) -> TextUnit {
+        TextUnit::Character
+    }
+
+    /// The most that the text may grow to before it goes into more messages, if that is more than
+    /// [`Self::max_message_length`].
+    fn streaming_overflow_limit(&self) -> Option<usize> {
+        None
+    }
+
+    /// Splits a text that is too long for its first message (`truncate_message`).
+    fn split_first(&self, text: &str, limit: usize) -> Vec<String> {
+        split_by(text, limit, self.text_unit())
+    }
+
     /// Whether unchanged text still requires a `finalize=true` edit.
     fn requires_edit_finalize(&self) -> bool {
         false
@@ -901,6 +952,22 @@ impl StreamAdapter for TelegramChannel {
     }
 
     fn supports_delete(&self) -> bool {
+        true
+    }
+
+    fn text_unit(&self) -> TextUnit {
+        TextUnit::Utf16
+    }
+
+    fn streaming_overflow_limit(&self) -> Option<usize> {
+        Self::streaming_overflow_limit(self)
+    }
+
+    fn split_first(&self, text: &str, limit: usize) -> Vec<String> {
+        ferrmes_channels::split(text, limit, TextUnit::Utf16)
+    }
+
+    fn requires_edit_finalize(&self) -> bool {
         true
     }
 
@@ -1368,7 +1435,8 @@ impl<A: StreamAdapter> StreamConsumer<A> {
     /// Drive the streaming loop until `finish()` or channel close, returning [`StreamOutcome`].
     pub async fn run(mut self) -> StreamOutcome {
         let raw_limit = self.adapter.max_message_length(&self.recipient.chat_id);
-        let cursor_len = self.cfg.cursor.chars().count();
+        let raw_limit = raw_limit.max(self.adapter.streaming_overflow_limit().unwrap_or(0));
+        let cursor_len = length(&self.cfg.cursor, self.adapter.text_unit());
         self.safe_limit = raw_limit.saturating_sub(cursor_len + 100).max(500);
         self.start_transports().await;
 
@@ -1795,7 +1863,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
     }
 
     fn overflows(&self) -> bool {
-        self.accumulated.chars().count() > self.safe_limit
+        length(&self.accumulated, self.adapter.text_unit()) > self.safe_limit
     }
 
     fn first_send_overflows(&self) -> bool {
@@ -1809,13 +1877,8 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                 break;
             }
             let settled = self.redact_settled_text(done || final_tick);
-            let cp_budget = nth_char_byte_offset(&self.accumulated, self.safe_limit);
-            let half_budget = nth_char_byte_offset(&self.accumulated, self.safe_limit / 2);
-            let mut split_at = self.accumulated[..cp_budget]
-                .rfind('\n')
-                .filter(|&pos| pos >= half_budget)
-                .unwrap_or(cp_budget);
-            split_at = split_at.min(settled);
+            let unit = self.adapter.text_unit();
+            let split_at = place_to_split(&self.accumulated, self.safe_limit, unit).min(settled);
             if self.accumulated[..split_at].trim().is_empty() {
                 break;
             }
@@ -1845,8 +1908,9 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         if head.trim().is_empty() {
             return false;
         }
-        let chunks = if head.chars().count() > self.safe_limit {
-            split_text_fence_aware(&head, self.safe_limit)
+        let unit = self.adapter.text_unit();
+        let chunks = if length(&head, unit) > self.safe_limit {
+            self.adapter.split_first(&head, self.safe_limit)
         } else {
             vec![head, String::new()]
         };
@@ -2574,7 +2638,8 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         }
 
         let raw_limit = self.adapter.max_message_length(&self.recipient.chat_id);
-        let chunks = split_text_fence_aware(&continuation, raw_limit.saturating_sub(100).max(500));
+        let limit = raw_limit.saturating_sub(100).max(500);
+        let chunks = split_by(&continuation, limit, self.adapter.text_unit());
         let mut last_message_id: Option<String> = None;
         let mut last_successful_chunk = String::new();
         let mut sent_any_chunk = false;

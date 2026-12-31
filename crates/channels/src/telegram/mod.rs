@@ -212,6 +212,12 @@ impl TelegramChannel {
         kind == ChatKind::Direct && self.api().is_ok()
     }
 
+    /// How long a text that grows may become, if an answer of that length fits into one message.
+    #[must_use]
+    pub fn streaming_overflow_limit(&self) -> Option<usize> {
+        self.core.output.streaming_overflow_limit()
+    }
+
     /// Send an ephemeral preview. The gateway sends the final text separately.
     ///
     /// # Errors

@@ -187,7 +187,15 @@ fn images(event: &MessageEvent) -> impl Iterator<Item = &Path> {
 /// The message for `state.db`, if it is not the one for the model: the clients show an image for each `@image:` line
 /// (`durable_user_text`).
 pub(super) fn for_history(event: &MessageEvent, for_model: &str) -> Option<String> {
-    let authored = for_model.replacen(&image_note(event)?, "", 1);
+    let note = image_note(event)?;
+    // A text after the note has an empty line between.
+    let with_gap = format!("{note}\n\n");
+    let note = if for_model.contains(&with_gap) {
+        with_gap
+    } else {
+        note
+    };
+    let authored = for_model.replacen(&note, "", 1);
     let authored = authored.trim_end_matches('\n');
     let mut lines = Vec::new();
     for path in images(event).filter(|path| path.exists()) {
