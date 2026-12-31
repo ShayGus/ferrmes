@@ -52,6 +52,7 @@ import requests
 from gateway.config import Platform
 from gateway.platforms.base import MessageEvent
 from gateway.session import SessionSource
+from hermes_cli.plugins import discover_plugins
 from utils.files import fast_safe_load
 
 
@@ -92,6 +93,7 @@ def talks(home, case):
     (home / ".env").write_text(case.get("env", ""))
     os.environ.update(HERMES_HOME=str(home), HOME=str(home.parent), **case.get("process", {}))
     gateway.run._hermes_home = home
+    discover_plugins()  # Telegram brings its own defaults of `display`
     from hermes_cli import models
     import agent.models_dev
     agent.models_dev.fetch_models_dev = lambda *args, **kwargs: {}
