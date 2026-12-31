@@ -680,6 +680,10 @@
     [
       "Hermes could not reach the AI model service",
       "ferrmes could not reach the AI model service"
+    ],
+    [
+      "dashboard and run `hermes setup`",
+      "dashboard and run `ferrmes setup`"
     ]
   ]
 }

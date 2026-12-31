@@ -58,16 +58,38 @@ impl Variables {
         managed: Option<&Path>,
         process: &BTreeMap<String, String>,
     ) -> io::Result<Self> {
+        Self::first(home, managed, process, Warnings::BeforeTheLog)
+    }
+
+    /// The start in the gateway: the loader of the plugins read the same files before, and gave the warnings about them.
+    pub(super) fn start_after_the_loader(
+        home: &Path,
+        managed: Option<&Path>,
+        process: &BTreeMap<String, String>,
+    ) -> io::Result<Self> {
+        Self::first(home, managed, process, Warnings::Given)
+    }
+
+    fn first(
+        home: &Path,
+        managed: Option<&Path>,
+        process: &BTreeMap<String, String>,
+        warnings: Warnings,
+    ) -> io::Result<Self> {
         let mut variables = Self {
             values: process.clone(),
             ..Self::default()
         };
-        variables.read_files(home, managed)?;
+        variables.read(home, managed, warnings)?;
         Ok(variables)
     }
 
     /// `load_hermes_dotenv`. The file of an administrator replaces the one of the profile.
     pub(super) fn read_files(&mut self, home: &Path, managed: Option<&Path>) -> io::Result<()> {
+        self.read(home, managed, Warnings::InTheLog)
+    }
+
+    fn read(&mut self, home: &Path, managed: Option<&Path>, warnings: Warnings) -> io::Result<()> {
         // A line such as `PATH=/x:${PATH}` would grow with each read if it saw its own last value.
         let mut outer = self.values.clone();
         for (name, file) in &self.from_files {
@@ -85,15 +107,15 @@ impl Variables {
             }
             for (name, value) in env_values(folder, &outer)? {
                 if LAUNCH_ONLY.contains(&name.to_uppercase().as_str()) {
-                    warn_launch_only(folder, &name);
+                    warn_launch_only(folder, &name, warnings);
                     continue;
                 }
-                let value = clean_credential(&name, value);
+                let value = clean_credential(&name, value, warnings);
                 outer.insert(name.clone(), value.clone());
                 self.take_from_file(name, value);
             }
             for (name, value) in &mut self.values {
-                *value = clean_credential(name, std::mem::take(value));
+                *value = clean_credential(name, std::mem::take(value), warnings);
             }
         }
         Ok(())
@@ -187,22 +209,40 @@ pub(super) fn is_blank(value: &str) -> bool {
     super::strip(value).is_empty()
 }
 
+/// Where the warnings about these files go. Each comes once in a process.
+#[derive(Clone, Copy, PartialEq)]
+enum Warnings {
+    /// The person has them already.
+    Given,
+    /// Hermes reads the files of a command before it opens the log, so these are on stderr only.
+    BeforeTheLog,
+    InTheLog,
+}
+
 /// True for the first time in this process.
 fn is_new(warned: &Mutex<BTreeSet<String>>, what: String) -> bool {
     let mut warned = warned.lock().unwrap_or_else(PoisonError::into_inner);
     warned.insert(what)
 }
 
-fn warn_launch_only(folder: &Path, name: &str) {
+fn warn_launch_only(folder: &Path, name: &str, warnings: Warnings) {
     static WARNED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
     let file = folder.join(".env");
-    if is_new(&WARNED, format!("{} {name}", file.display())) {
-        warn!(target: "hermes_cli.env_loader", "dotenv {}: ignoring launch-only key {name} — only the launch environment may set it", file.display());
+    if is_new(&WARNED, format!("{} {name}", file.display())) && warnings != Warnings::Given {
+        let text = format!(
+            "dotenv {}: ignoring launch-only key {name} — only the launch environment may set it",
+            file.display()
+        );
+        if warnings == Warnings::BeforeTheLog {
+            eprintln!("{text}");
+        } else {
+            warn!(target: "hermes_cli.env_loader", "{text}");
+        }
     }
 }
 
 /// `cleaned_credential`: a key goes into a header of HTTP, and a copy from a web page can have signs that nobody sees.
-fn clean_credential(name: &str, value: String) -> String {
+fn clean_credential(name: &str, value: String, warnings: Warnings) -> String {
     static WARNED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
     let is_credential = ["_API_KEY", "_TOKEN", "_SECRET", "_KEY"]
         .iter()
@@ -210,7 +250,7 @@ fn clean_credential(name: &str, value: String) -> String {
     if value.is_ascii() || !is_credential {
         return value;
     }
-    if is_new(&WARNED, name.to_owned()) {
+    if is_new(&WARNED, name.to_owned()) && warnings != Warnings::Given {
         let mut shown: Vec<String> = Vec::new();
         for sign in value.chars().filter(|sign| !sign.is_ascii()) {
             let mut label = format!("U+{:04X}", u32::from(sign));

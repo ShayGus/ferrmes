@@ -115,7 +115,7 @@ impl LiveProfile {
     ) -> Result<Self, ProfileError> {
         // Before the read, so a change during the read counts as a change.
         let files = versions(home, managed.as_deref());
-        let mut variables = Variables::start(home, managed.as_deref(), process)?;
+        let mut variables = Variables::start_after_the_loader(home, managed.as_deref(), process)?;
         let profile = TelegramProfile::load(home, managed.as_deref(), &mut variables, Load::First)?;
         let state = State {
             profile: Arc::new(profile),
