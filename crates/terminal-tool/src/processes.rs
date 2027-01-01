@@ -159,6 +159,10 @@ impl Running {
             // Without a program in the group, nobody gets the signal.
             kill_process_group(self.pid, Signal::KILL).ok();
         }
+    }
+
+    /// Waits for the end of a shell that was killed, so that the system can forget it.
+    pub(crate) fn wait_after_kill(mut self) {
         let end = Instant::now() + KILL_WAIT;
         while !self.is_over() && Instant::now() < end {
             thread::sleep(SHORT_PAUSE);

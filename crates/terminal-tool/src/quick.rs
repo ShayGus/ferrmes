@@ -42,16 +42,16 @@ pub enum QuickEnd {
 }
 
 /// A command whose output has not ended. The end of this value kills it.
-struct Unfinished {
-    shell: Running,
-    is_finished: bool,
-}
+struct Unfinished(Option<Running>);
 
 impl Drop for Unfinished {
     fn drop(&mut self) {
-        if !self.is_finished {
-            self.shell.kill();
-        }
+        let Some(mut shell) = self.0.take() else {
+            return;
+        };
+        shell.kill();
+        // A busy system can take long to end it. Other work must not wait for that.
+        drop(thread::Builder::new().spawn(move || shell.wait_after_kill()));
     }
 }
 
@@ -66,20 +66,17 @@ impl TerminalTool {
             Ok(host) => host,
             Err(problem) => return QuickEnd::Failed(problem.to_string()),
         };
-        let shell = match self.start_quick(&host, &words) {
+        let mut shell = match self.start_quick(&host, &words) {
             Ok(shell) => shell,
             Err(problem) => return QuickEnd::Failed(problem.to_string()),
         };
+        let output = read_apart(shell.take_stdout());
+        let errors = read_apart(shell.take_stderr());
         // No wait before this value, so each drop of the future finds the shell.
-        let mut command = Unfinished {
-            shell,
-            is_finished: false,
-        };
-        let output = read_apart(command.shell.take_stdout());
-        let errors = read_apart(command.shell.take_stderr());
+        let mut command = Unfinished(Some(shell));
         let end = async {
             let (output, errors) = (output.await, errors.await);
-            while !command.shell.is_over() {
+            while command.0.as_mut().is_some_and(|shell| !shell.is_over()) {
                 sleep(PAUSE).await;
             }
             let output = output.unwrap_or_default();
@@ -92,7 +89,7 @@ impl TerminalTool {
         let Ok(output) = timeout(LIMIT, end).await else {
             return QuickEnd::TimedOut;
         };
-        command.is_finished = true;
+        command.0 = None;
         QuickEnd::Output(output)
     }
 
