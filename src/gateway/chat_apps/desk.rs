@@ -168,6 +168,12 @@ async fn process_pending_admit(item: PendingAdmit) {
     if let Some(typing) = typing {
         typing.stop().await;
     }
+    let turns = Turns {
+        gateway: Arc::clone(&gateway),
+        bot: Arc::clone(&bot),
+        place: place.clone(),
+        talk: Arc::clone(&talk),
+    };
     match admitted {
         Ok(AdmitOutcome::Admitted {
             owner,
@@ -177,6 +183,8 @@ async fn process_pending_admit(item: PendingAdmit) {
                 queue::cancel_fenced_admission(&gateway, &admission_id).await;
                 if waits {
                     talk.waiting.take(&request);
+                } else {
+                    talk.waiting.drop_copy(&request);
                 }
                 if let Some(run) = preclaimed_run {
                     talk.finish_drain_aborted(run);
@@ -192,18 +200,19 @@ async fn process_pending_admit(item: PendingAdmit) {
             }
             let drain_run = preclaimed_run.or_else(|| talk.wake_or_begin_drain());
             if let Some(run) = drain_run {
-                let turns = Turns {
-                    gateway,
-                    bot: Arc::clone(&bot),
-                    place,
-                    talk,
-                };
                 bot.desk.spawn(turns.drain(channel, run, owner));
             }
             return;
         }
         Ok(AdmitOutcome::Reply(text)) => {
-            send_admit_reply(&bot, &channel, &event, text, as_turn_reply, true);
+            let channel = Arc::clone(&channel);
+            bot.desk.spawn(tell_of_refused_admit(
+                turns,
+                channel,
+                event,
+                text,
+                as_turn_reply,
+            ));
         }
         Ok(AdmitOutcome::AlreadyTerminal | AdmitOutcome::UnknownSettled) => {
             if preclaimed_run.is_some() {
@@ -215,13 +224,7 @@ async fn process_pending_admit(item: PendingAdmit) {
         }
         Err(problem) => {
             error!(target: "gateway.platforms.base", "[{}] Error admitting message: {problem}", channel.log_name());
-            let text = if shows_warnings {
-                GENERIC_FAILURE
-            } else {
-                "Sorry, I encountered an error."
-            };
-            let text = text.to_owned();
-            send_admit_reply(&bot, &channel, &event, text, as_turn_reply, false);
+            tell_of_failed_admit(&bot, &channel, event, shows_warnings, as_turn_reply);
         }
     }
     if let Some(run) = preclaimed_run {
@@ -240,32 +243,58 @@ async fn admit(
     waiter: Waiter,
 ) -> (Result<AdmitOutcome, QueueError>, bool) {
     let (channel, event) = (Arc::clone(&waiter.channel), waiter.event.clone());
-    let waits = !event.message_id.is_empty() && talk.waiting.add(request, waiter);
+    let has_name = !event.message_id.is_empty();
+    let waits = has_name && talk.waiting.add(request, waiter.clone());
     let intent = AdmissionIntent::Queue;
     let admitted = queue::admit_message(gateway, bot, place, &event, Some(&channel), intent).await;
-    if waits && !matches!(admitted, Ok(AdmitOutcome::Admitted { .. })) {
-        talk.waiting.take(request);
+    match &admitted {
+        Ok(AdmitOutcome::Admitted { admission_id, .. }) if has_name && !waits => {
+            talk.waiting.add_copy(request, waiter);
+            // A turn that ended meanwhile sent its answer already.
+            if queue::is_settled(gateway, admission_id).await {
+                talk.waiting.drop_copy(request);
+            }
+        }
+        Ok(AdmitOutcome::Admitted { .. }) => {}
+        _ if waits => {
+            talk.waiting.take(request);
+        }
+        _ => {}
     }
     (admitted, waits)
 }
 
-fn send_admit_reply(
-    bot: &Bot,
-    channel: &Arc<Connection>,
-    event: &MessageEvent,
+async fn tell_of_refused_admit(
+    turns: Turns,
+    channel: Arc<Connection>,
+    event: MessageEvent,
     text: String,
     as_turn_reply: bool,
-    has_sound: bool,
 ) {
-    if text.is_empty() {
-        return;
+    if as_turn_reply {
+        channel.on_processing_start(&event).await;
     }
-    let channel = Arc::clone(channel);
-    let event = event.clone();
-    let to = Recipient {
-        notify: has_sound.then_some(true),
-        ..recipient(&event)
+    let outcome = turns.answer_to(&channel, &event).send(&text).await;
+    if as_turn_reply {
+        channel.on_processing_complete(&event, outcome, None).await;
+    }
+}
+
+fn tell_of_failed_admit(
+    bot: &Bot,
+    channel: &Arc<Connection>,
+    event: MessageEvent,
+    shows_warnings: bool,
+    as_turn_reply: bool,
+) {
+    let text = if shows_warnings {
+        GENERIC_FAILURE
+    } else {
+        "Sorry, I encountered an error."
     };
+    let text = text.to_owned();
+    let channel = Arc::clone(channel);
+    let to = recipient(&event);
     if as_turn_reply {
         bot.desk.spawn(async move {
             channel.on_processing_start(&event).await;

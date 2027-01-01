@@ -261,6 +261,7 @@ fn human_delay(settings: &Value) -> Duration {
 }
 
 /// One conversation while its messages get their answers.
+#[derive(Clone)]
 pub(super) struct Turns {
     pub(super) gateway: Arc<Gateway>,
     pub(super) bot: Arc<Bot>,
@@ -272,6 +273,8 @@ pub(super) struct Turns {
 struct Late {
     event: MessageEvent,
     waiter: Option<Waiter>,
+    /// The request of the turn, whose copies wait for this answer too.
+    request: Option<String>,
 }
 
 /// One step of [`Turns::drain`] after reading `session_admissions`.
@@ -312,7 +315,12 @@ impl Turns {
             }
             // A new connection takes the place of the one that the message came from.
             channel = self.bot.channel().unwrap_or(channel);
-            if let Some(Late { event, waiter }) = late.take() {
+            if let Some(Late {
+                event,
+                waiter,
+                request,
+            }) = late.take()
+            {
                 let Some(next_run) = self.advance(&channel, current_run, &event) else {
                     return;
                 };
@@ -324,9 +332,10 @@ impl Turns {
                     &event,
                     TurnAdmission::InternalNoLedger,
                     waiter.as_ref(),
+                    request.as_deref(),
                 ))
                 .await;
-                late = self.follows(current_run, &event, unheard, waiter);
+                late = self.follows(current_run, &event, unheard, waiter, request);
                 continue;
             }
             match Box::pin(self.drain_one_queued(&channel, current_run, &initial_owner)).await {
@@ -359,12 +368,22 @@ impl Turns {
         event: &MessageEvent,
         unheard: Option<String>,
         waiter: Option<Waiter>,
+        mut request: Option<String>,
     ) -> Option<Late> {
+        if unheard.is_none()
+            && let Some(request) = request.take()
+        {
+            self.talk.waiting.end(&request);
+        }
         let route = &self.place.route;
         let event = self.talk.follows(run, event, unheard, route)?;
         // A command answers its own sender.
         let waiter = waiter.filter(|_| Line::of(&event).is_none());
-        Some(Late { event, waiter })
+        Some(Late {
+            event,
+            waiter,
+            request,
+        })
     }
 
     /// Starts the next turn. `None`: somebody stopped the conversation.
@@ -425,10 +444,10 @@ impl Turns {
             return DrainStep::Stop;
         }
         if let Some(older) = self.talk.orphan_before(&event, &self.place.route) {
-            let waiter = None;
             let late = Late {
                 event: older,
-                waiter,
+                waiter: None,
+                request: None,
             };
             return DrainStep::Continue(current_run, Some(Box::new(late)));
         }
@@ -507,22 +526,42 @@ impl Turns {
         None
     }
 
-    /// The sender of the message waits no longer, and reads why.
-    fn refuse(&self, row: &AdmissionRow, text: impl FnOnce() -> Option<String>) {
-        let Some(waiter) = self.talk.waiting.take(&row.request_id) else {
-            return;
-        };
+    pub(super) const fn answer_to<'a>(
+        &'a self,
+        channel: &'a Arc<Connection>,
+        event: &'a MessageEvent,
+    ) -> Answer<'a> {
+        Answer {
+            gateway: &self.gateway,
+            bot: &self.bot,
+            channel,
+            place: &self.place,
+            event,
+        }
+    }
+
+    /// The senders of the message wait no longer, and read why.
+    fn refuse(&self, row: &AdmissionRow, text: impl Fn() -> Option<String>) {
+        let waiting = &self.talk.waiting;
+        let waiter = waiting.take(&row.request_id);
+        for waiter in waiter.into_iter().chain(waiting.end(&row.request_id)) {
+            self.refuse_one(waiter, &text);
+        }
+    }
+
+    fn refuse_one(&self, waiter: Waiter, text: impl Fn() -> Option<String>) {
         let token = waiter.channel.waiters.token();
         if waiter.has_ended() {
             return;
         }
         let text = text();
+        let turns = self.clone();
         self.bot.desk.spawn(async move {
             let _token = token;
             tokio::select! {
                 biased;
                 () = cut(Some(&waiter)) => if waiter.is_first { waiter.end().await },
-                () = waiter.refuse(text) => (),
+                () = waiter.refuse(&turns, text) => (),
             }
         });
     }
@@ -573,11 +612,13 @@ impl Turns {
                 return DrainStep::Stop;
             }
         };
-        let waiter = self.talk.waiting.take(&claimed.request_id);
+        let request = claimed.request_id;
+        let waiter = self.talk.waiting.begin(&request);
         self.talk.waiting.goes_on();
         let admission_id = claimed.admission_id;
         let generation = claimed.generation.unwrap_or(1);
         let Some(next_run) = self.advance(channel, current_run, &event) else {
+            self.talk.waiting.end(&request);
             queue::settle_claimed_fallback(
                 &self.gateway,
                 &admission_id,
@@ -598,6 +639,7 @@ impl Turns {
                 generation,
             },
             waiter.as_ref(),
+            Some(&request),
         ))
         .await;
         if !settled_by_session {
@@ -609,7 +651,7 @@ impl Turns {
             queue::settle_claimed_fallback(&self.gateway, &admission_id, generation, outcome).await;
         }
         let _ = queue::release_admission_media(&self.gateway, &admission_id).await;
-        let late = self.follows(next_run, &event, unheard, waiter);
+        let late = self.follows(next_run, &event, unheard, waiter, Some(request));
         DrainStep::Continue(next_run, late.map(Box::new))
     }
 
@@ -635,9 +677,10 @@ impl Turns {
             &event,
             TurnAdmission::InternalNoLedger,
             Some(&waiter),
+            None,
         ))
         .await;
-        let late = self.follows(run, &event, unheard, Some(waiter));
+        let late = self.follows(run, &event, unheard, Some(waiter), None);
         if self.talk.end_internal_or_drain(run, late.is_some()) {
             if let Ok(Some(entry)) = chats::entry(&self.gateway, &self.place).await
                 && let Some(sid) = entry["session_id"]
@@ -686,6 +729,7 @@ impl Turns {
         event: &MessageEvent,
         admission: TurnAdmission,
         waiter: Option<&Waiter>,
+        request: Option<&str>,
     ) -> (Option<String>, bool) {
         // The token comes before the look, so an end of the connection waits for this turn or is seen here.
         let token = waiter.map(|waiter| waiter.channel.waiters.token());
@@ -706,6 +750,7 @@ impl Turns {
             event,
             admission,
             waiter,
+            request,
             typing: &typing,
             is_once: AtomicBool::new(false),
         };
@@ -728,8 +773,14 @@ impl Turns {
             Err(problem) => {
                 error!(target: BASE, "[{}] Error handling message: {problem}", channel.log_name());
                 self.talk.has_worked(run, false);
-                if self.talk.is_current(run) && !turn.is_cut() {
-                    tell_of_error(&self.gateway, &self.bot, channel, &to).await;
+                if self.talk.is_current(run) {
+                    if !turn.is_cut() {
+                        tell_of_error(&self.gateway, &self.bot, channel, &to).await;
+                    }
+                    for copy in turn.copies() {
+                        let to = recipient(&copy.event);
+                        tell_of_error(&self.gateway, &self.bot, &copy.channel, &to).await;
+                    }
                 }
                 (ProcessingOutcome::Failure, None, false)
             }
@@ -827,6 +878,8 @@ struct OneTurn<'t> {
     event: &'t MessageEvent,
     admission: TurnAdmission,
     waiter: Option<&'t Waiter>,
+    /// The same message can come again under this id, and its sender waits too.
+    request: Option<&'t str>,
     typing: &'t Typing,
     /// Whether the model is only for this turn.
     is_once: AtomicBool,
@@ -844,17 +897,15 @@ impl OneTurn<'_> {
         if let Err(refusal) = self.take_slot().await {
             self.all.talk.has_worked(self.run, false);
             let is_settled = self.complete_without_a_turn().await;
-            if self.is_cut() {
-                return Ok((ProcessingOutcome::Success, None, is_settled));
+            let mut outcome = ProcessingOutcome::Success;
+            if !self.is_cut() {
+                let answer = self.all.answer_to(self.channel, self.event);
+                outcome = Box::pin(answer.send(&refusal)).await;
             }
-            let answer = Answer {
-                gateway: &self.all.gateway,
-                bot: &self.all.bot,
-                channel: self.channel,
-                place: &self.all.place,
-                event: self.event,
-            };
-            let outcome = Box::pin(answer.send(&refusal)).await;
+            for copy in self.copies() {
+                let answer = self.all.answer_to(&copy.channel, &copy.event);
+                Box::pin(answer.send(&refusal)).await;
+            }
             return Ok((outcome, None, is_settled));
         }
         let gateway = &self.all.gateway;
@@ -906,7 +957,7 @@ impl OneTurn<'_> {
         {
             warn!(target: RUN, "Session /model override provider {provider} unavailable: {problem}");
         }
-        self.complete_chat_app(look, &chat.session);
+        self.complete_chat_app(look, chat);
         if chat.entry["was_auto_reset"] == true {
             self.start_after_stop(look).await;
         }
@@ -1120,9 +1171,10 @@ impl OneTurn<'_> {
     }
 
     /// Adds what the chat has from this message: its text for the channel, and who wrote it.
-    fn complete_chat_app(&self, look: &Look, session: &Session) {
+    fn complete_chat_app(&self, look: &Look, chat: &Chat) {
         let all = self.all;
-        let mut app = chats::chat_app(&all.gateway, &look.now, &all.place, &self.event.source);
+        let source = &self.event.source;
+        let mut app = chats::chat_app(&all.gateway, &look.now, &all.place, source, &chat.entry);
         let prompt = self.event.channel_prompt.as_deref();
         if let Some(prompt) = prompt.filter(|prompt| !prompt.trim().is_empty()) {
             app.context = format!("{}\n\n{prompt}", app.context);
@@ -1136,7 +1188,7 @@ impl OneTurn<'_> {
         app.words = Some(self.event.text.clone()).filter(|text| !text.is_empty());
         app.on_title = Some(self.on_title());
         app.clock.clone_from(&look.clock);
-        session.set_chat_app(app);
+        chat.session.set_chat_app(app);
     }
 
     /// A topic gets the title that the model found for its chat.
@@ -1569,6 +1621,48 @@ impl OneTurn<'_> {
         }
     }
 
+    /// The same messages that came again before the answer. Without a waiter, the first of them has its place.
+    fn copies(&self) -> impl Iterator<Item = Waiter> {
+        let waiting = &self.all.talk.waiting;
+        let copies = self.request.map(|request| waiting.take_copies(request));
+        let others = usize::from(self.waiter.is_none());
+        copies.unwrap_or_default().into_iter().skip(others)
+    }
+
+    fn delivery<'d>(
+        &'d self,
+        look: &'d Look,
+        channel: &'d Arc<Connection>,
+        event: &'d MessageEvent,
+        turn_token: Option<String>,
+    ) -> Delivery<'d> {
+        let Turns {
+            gateway,
+            bot,
+            place,
+            ..
+        } = self.all;
+        Delivery {
+            channel,
+            to: recipient(event),
+            policy: &look.policy,
+            gateway,
+            place,
+            shows_warnings: look.display.shows_warnings(),
+            pause: look.pause,
+            ledger: Some(LedgerBracket {
+                gateway,
+                bot,
+                yaml: &look.yaml,
+                route: &place.route,
+                scope: &place.scope,
+                event,
+                is_ephemeral: false,
+                turn_token,
+            }),
+        }
+    }
+
     /// Sends the answer, or what is still missing of it. Returns whether there was one.
     async fn deliver(
         &self,
@@ -1606,12 +1700,24 @@ impl OneTurn<'_> {
         if reply.is_silent {
             return (ProcessingOutcome::Success, false);
         }
-        if self.is_cut() {
-            return (outcome_without_an_answer(end), !reply.text.is_empty());
-        }
         let is_model_text = !end.is_failed && is_answer(&end.response);
         let mut channel = self.all.bot.channel();
         let channel = channel.get_or_insert_with(|| Arc::clone(self.channel));
+        let has_footer = !end.is_failed && !reply.text.is_empty() && !self.is_for_bot();
+        let footer = if has_footer {
+            hider.hide(&footer(chat, look, end, took))
+        } else {
+            String::new()
+        };
+        // The answer to a text that came too late for the turn is the one that the copies wait for.
+        let goes_to_copies = end.unheard.is_none();
+        if self.is_cut() {
+            if goes_to_copies && shown.is_none() {
+                self.answer_copies(look, channel, &reply.text, &footer, is_model_text)
+                    .await;
+            }
+            return (outcome_without_an_answer(end), !reply.text.is_empty());
+        }
         let mut is_shown = false;
         if let Some(shown) = shown.filter(|_| is_model_text) {
             let check = reconcile::Check {
@@ -1628,33 +1734,16 @@ impl OneTurn<'_> {
                 return (ProcessingOutcome::Cancelled, false);
             }
         }
-        let footer = hider.hide(&footer(chat, look, end, took));
-        let has_footer = !end.is_failed && !reply.text.is_empty() && !self.is_for_bot();
-        let mut delivery = Delivery {
-            channel,
-            to: to.clone(),
-            policy: &look.policy,
-            gateway: &self.all.gateway,
-            place: &self.all.place,
-            shows_warnings: look.display.shows_warnings(),
-            pause: look.pause,
-            ledger: Some(LedgerBracket {
-                gateway: &self.all.gateway,
-                bot: &self.all.bot,
-                yaml: &look.yaml,
-                route,
-                scope: &self.all.place.scope,
-                event: self.event,
-                is_ephemeral: false,
-                turn_token: turn_token.take(),
-            }),
-        };
+        // The answer to a late text belongs to the message that opened the turn.
+        let opened = self.waiter.map_or(self.event, |waiter| &waiter.event);
+        let mut delivery = self.delivery(look, channel, opened, turn_token.take());
+        delivery.to = recipient(self.event);
         let delivery_uncertain =
             is_shown && is_model_text && shown.is_some_and(|s| s.outcome.delivery_uncertain);
         self.typing.pause(true);
         let send = delivery.send(
             &reply.text,
-            if has_footer { &footer } else { "" },
+            &footer,
             is_shown,
             !is_model_text,
             delivery_uncertain,
@@ -1667,8 +1756,32 @@ impl OneTurn<'_> {
         if let Some(remaining) = delivery.ledger.and_then(|ctx| ctx.turn_token) {
             *turn_token = Some(remaining);
         }
+        // An answer that grew in the chat is there for all of them.
+        if goes_to_copies && !is_shown {
+            self.answer_copies(look, channel, &reply.text, &footer, is_model_text)
+                .await;
+        }
         let is_answered = is_shown || !reply.text.is_empty();
         (outcome, is_answered)
+    }
+
+    async fn answer_copies(
+        &self,
+        look: &Look,
+        channel: &Arc<Connection>,
+        text: &str,
+        footer: &str,
+        is_model_text: bool,
+    ) {
+        for copy in self.copies() {
+            let mut delivery = self.delivery(look, channel, &copy.event, None);
+            let send = delivery.send(text, footer, false, !is_model_text, false);
+            tokio::select! {
+                biased;
+                () = cut(Some(&copy)) => {}
+                _ = send => {}
+            }
+        }
     }
 
     /// What the turn leaves behind for the next one.

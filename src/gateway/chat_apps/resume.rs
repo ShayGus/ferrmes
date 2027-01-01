@@ -1274,34 +1274,19 @@ async fn try_schedule_one_resume(
     Some(handle)
 }
 
+/// Whether the chat has an admission, also a settled one: then the queue decides what a restart does with its turn
+/// (`holds_admission`).
 async fn session_holds_admissions_fail_closed(
     gateway: &Gateway,
     sid: &SavedId,
     session_key: &str,
 ) -> bool {
-    let sid_q = sid.clone();
-    let Ok(owner) = gateway
-        .storage
-        .read(move |reader| reader.logical_owner(&sid_q))
-        .await
-    else {
-        return true;
-    };
-    let owner_q = owner.clone();
-    match gateway
-        .storage
-        .read(move |reader| {
-            reader.has_pending_admissions(
-                &[owner_q.as_str()],
-                Some(&[
-                    AdmissionStatus::Queued,
-                    AdmissionStatus::Started,
-                    AdmissionStatus::Unknown,
-                ]),
-            )
-        })
-        .await
-    {
+    let sid = sid.clone();
+    let held = gateway.storage.read(move |reader| {
+        let owner = reader.logical_owner(&sid)?;
+        reader.has_pending_admissions(&[sid.as_str(), owner.as_str()], None)
+    });
+    match held.await {
         Ok(flag) => flag,
         Err(problem) => {
             warn!(
@@ -1339,34 +1324,9 @@ async fn startup_resume_superseded(
     let same_interruption = live_entry
         .as_ref()
         .is_some_and(|entry| resume_interruption_token(entry) == expected_token);
-    let admitted = if let Ok(sid) = SavedId::new(expected_sid) {
-        let sid_q = sid.clone();
-        match gateway
-            .storage
-            .read(move |reader| reader.logical_owner(&sid_q))
-            .await
-        {
-            Ok(owner) => {
-                let owner_q = owner.clone();
-                gateway
-                    .storage
-                    .read(move |reader| {
-                        reader.has_pending_admissions(
-                            &[owner_q.as_str()],
-                            Some(&[
-                                AdmissionStatus::Queued,
-                                AdmissionStatus::Started,
-                                AdmissionStatus::Unknown,
-                            ]),
-                        )
-                    })
-                    .await
-                    .unwrap_or(true)
-            }
-            Err(_) => true,
-        }
-    } else {
-        true
+    let admitted = match SavedId::new(expected_sid) {
+        Ok(sid) => session_holds_admissions_fail_closed(gateway, &sid, session_key).await,
+        Err(_) => true,
     };
     if valid && same_interruption && !admitted && !human_waiting {
         return false;

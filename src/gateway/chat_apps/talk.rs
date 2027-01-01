@@ -1137,11 +1137,13 @@ fn join(first: &mut MessageEvent, second: MessageEvent) {
         first.text = format!("{}{between}{}", first.text, second.text);
     }
     // The marks belong to the files by their place, and a missing one means that nobody knows.
-    first
-        .media_text_inlined
-        .resize(first.attachments.len(), None);
-    first.attachments.extend(second.attachments);
-    first.media_text_inlined.extend(second.media_text_inlined);
+    if !second.attachments.is_empty() {
+        let (marks, mut more) = (&mut first.media_text_inlined, second.media_text_inlined);
+        marks.resize(first.attachments.len(), None);
+        more.resize(second.attachments.len(), None);
+        marks.append(&mut more);
+        first.attachments.extend(second.attachments);
+    }
     if takes_reply {
         first.reply_to = second.reply_to;
     }

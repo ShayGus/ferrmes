@@ -259,12 +259,7 @@ pub(super) async fn record_final(
     if skips_ledger(&event.text, is_ephemeral) || !ledger_enabled(yaml) {
         return None;
     }
-    let message_ref = if event.message_id.is_empty() {
-        format!("turn:{}", uuid::Uuid::new_v4().simple())
-    } else {
-        event.message_id.clone()
-    };
-    let obligation_id = compute_obligation_id(route, &message_ref, text);
+    let obligation_id = compute_obligation_id(route, &event.message_id, text);
     let session_key = route.to_owned();
     let chat_id = event.source.chat_id.clone();
     let thread_id = event.source.thread_id.clone().filter(|id| !id.is_empty());

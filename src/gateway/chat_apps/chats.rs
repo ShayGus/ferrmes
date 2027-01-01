@@ -8,9 +8,7 @@ use chrono::Local;
 use ferrmes_approval::{OsFamily, python_path::expanduser};
 use ferrmes_channels::{MessageEvent, SessionSource};
 use ferrmes_storage::{ChannelOpen, OpenedChannel, Store, StoreError};
-use ferrmes_types::{
-    Content, JsonObject, NewMessage, SessionId as SavedId, Source, Timestamp, UserMessage,
-};
+use ferrmes_types::{Content, NewMessage, SessionId as SavedId, Source, Timestamp, UserMessage};
 use serde_json::{Map, Value, json};
 use tracing::{info, warn};
 
@@ -169,7 +167,7 @@ pub(super) async fn open(
     };
     // A turn that runs keeps the person and the text that it began with.
     if !session.has_work(|_| false) {
-        session.set_chat_app(chat_app(gateway, now, place, source));
+        session.set_chat_app(chat_app(gateway, now, place, source, &entry));
     }
     Ok(Chat {
         session,
@@ -240,7 +238,7 @@ pub(super) async fn switch(
     old: SavedId,
     to: SavedId,
 ) -> Result<bool, ChatError> {
-    let mut wanted = new_open(place, source, None)?;
+    let mut wanted = open_from(place, origin_in(entry, source), false)?;
     let mut new: Value = serde_json::from_str(&wanted.entry_json).unwrap_or_default();
     new["session_id"] = to.to_string().into();
     for kept in ["origin", "display_name", "model_override", "yolo"] {
@@ -398,10 +396,12 @@ pub(super) async fn reset(
     source: &SessionSource,
     is_fresh: bool,
 ) -> Result<Option<(SavedId, SavedId)>, ChatError> {
-    let Some(old) = id_of(entry(gateway, place).await?) else {
+    let last = entry(gateway, place).await?.unwrap_or_default();
+    let origin = origin_in(&last, source);
+    let Some(old) = id_of(Some(last)) else {
         return Ok(None);
     };
-    let mut wanted = new_open(place, source, Some(is_fresh))?;
+    let mut wanted = open_from(place, origin, is_fresh)?;
     let mut entry: Value = serde_json::from_str(&wanted.entry_json).unwrap_or_default();
     entry["is_fresh_reset"] = is_fresh.into();
     wanted.entry_json = entry.to_string();
@@ -620,6 +620,12 @@ fn open_from(
     })
 }
 
+/// The sender that began the conversation. The saved chat and its route keep this one, whoever writes later.
+fn origin_in(entry: &Value, source: &SessionSource) -> Map<String, Value> {
+    let origin = entry["origin"].as_object().cloned();
+    origin.unwrap_or_else(|| origin_of(source))
+}
+
 /// `SessionSource.to_dict`.
 pub(super) fn origin_of(source: &SessionSource) -> Map<String, Value> {
     let mut origin = json!({
@@ -649,6 +655,7 @@ pub(super) fn chat_app(
     now: &Moment,
     place: &Place,
     source: &SessionSource,
+    entry: &Value,
 ) -> ChatApp {
     let home = crate::gateway::shown_path(gateway.home.path());
     let (connected, homes) = gateway.bots.places();
@@ -676,7 +683,7 @@ pub(super) fn chat_app(
         actor_name: text(&source.user_name),
         has_many_actors: Arc::default(),
         message_id: text(&source.message_id),
-        origin: JsonObject::from(origin_of(source)),
+        origin: origin_in(entry, source),
         context,
         own_prompt: Room::of(&now.choices.settings, source).system_prompt,
         inbound: None,

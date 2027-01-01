@@ -92,6 +92,8 @@ async fn a_saved_installation_goes_on() {
     .await
     .ok();
     assert_eq!(new(), old);
+    let topic = r#"["telegram","telegram","agent:main:telegram:dm:43:X","dm","X","#;
+    assert!(old[1][0].starts_with(topic), "{}", old[1][0]);
 }
 
 fn write_old_files(home: &Path, model: &Model, api: &BotApi) {
@@ -140,7 +142,7 @@ fn write_old_files(home: &Path, model: &Model, api: &BotApi) {
 fn rows_of(database: &Connection, route: &str, id: &str) -> Vec<String> {
     let mut rows = Vec::new();
     for query in [
-        "SELECT json_array(source, created_source, session_key, chat_type, display_name, \
+        "SELECT json_array(source, created_source, session_key, chat_type, thread_id, display_name, \
          json_remove(origin_json, '$.message_id')) FROM sessions WHERE session_key = ?",
         "SELECT json_remove(entry_json, '$.session_id', '$.created_at', '$.updated_at', '$.origin.message_id') \
          FROM gateway_routing WHERE session_key = ?",

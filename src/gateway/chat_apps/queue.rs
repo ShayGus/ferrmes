@@ -834,6 +834,21 @@ pub(super) async fn cancel_fenced_admission(gateway: &Gateway, admission_id: &st
     let _ = release_admission_media(gateway, admission_id).await;
 }
 
+/// Whether no turn takes the message any more, or takes it again.
+pub(super) async fn is_settled(gateway: &Gateway, admission_id: &str) -> bool {
+    let id = admission_id.to_owned();
+    let found = gateway
+        .storage
+        .read(move |reader| reader.get_session_admission(&id));
+    let row = found.await.ok().flatten();
+    row.is_none_or(|row| {
+        matches!(
+            row.status,
+            AdmissionStatus::Terminal | AdmissionStatus::Unknown
+        )
+    })
+}
+
 /// Fallback settlement for a claimed admission whose turn aborted before `Session::end_turn`.
 pub(super) async fn settle_claimed_fallback(
     gateway: &Gateway,
@@ -1652,14 +1667,11 @@ fn attach_native_media_fields(
         .map(|att| Value::String(att.media_type.clone()))
         .collect();
     ev.insert("media_types".to_owned(), Value::Array(media_types));
-    let mut inlined: Vec<Value> = event
+    let inlined: Vec<Value> = event
         .media_text_inlined
         .iter()
         .map(|flag| flag.map_or(Value::Null, Value::Bool))
         .collect();
-    if inlined.len() < media.len() {
-        inlined.resize(media.len(), Value::Null);
-    }
     ev.insert("media_text_inlined".to_owned(), Value::Array(inlined));
     if event
         .attachments

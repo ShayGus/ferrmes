@@ -199,7 +199,8 @@ impl Order<'_> {
             None
         });
         let source = &self.event.source;
-        let app = chats::chat_app(self.gateway, self.now, self.place, source);
+        let entry = chat.as_ref().unwrap_or(&Value::Null);
+        let app = chats::chat_app(self.gateway, self.now, self.place, source, entry);
         let asker = Asker {
             route: self.place.route.clone(),
             person: app.actor_id.clone(),
