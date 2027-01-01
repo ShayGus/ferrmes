@@ -229,8 +229,8 @@ Three more scripts record the commands and titles in Telegram:
 | Script | File in `tests/gateway/hermes` | What it records |
 |---|---|---|
 | `telegram_commands_oracle.py` | `telegram_commands.json` | `/model`, `/reasoning` and other commands with buttons: the answers, the cards, the questions to the model servers, the changed `config.yaml`, and the server, the model and the key of the next turn. Also the question before a new model for a large chat |
-| `telegram_talks_oracle.py` | `telegram_talks.json` | Talks with the whole gateway: commands of `quick_commands` and of a plugin, also during a turn, files in the answer of a command, and files that a message names with `@file:` and `@folder:` |
-| `titles_oracle.py` | `titles.json` | Which first message can give a title, what the title is, and the questions to the model for it |
+| `telegram_talks_oracle.py` | `telegram_talks.json` | Talks with the whole gateway: commands of `quick_commands` and of a plugin, also during a turn and with the sound of each message, files in the answer of a command or that an answer names again, and files that a message names with `@file:` and `@folder:` |
+| `titles_oracle.py` | `titles.json` | Which first message can give a title, what the title is, and the questions to the model for it, with the server and the headers that the settings give them |
 
 The tests are in `tests/gateway/telegram/commands.rs`, `src/gateway/telegram/model.rs`, `tests/gateway/telegram/talks.rs` and `src/gateway/titles.rs`. `telegram_talks_oracle.py` also takes names of talks behind the file, and then records only those. It waits after each step, so it takes longer than the other two. The function `record` is the one above:
 
