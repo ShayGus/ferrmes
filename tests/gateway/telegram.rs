@@ -191,11 +191,17 @@ impl BotApi {
 
     /// Waits for a text of the bot, and gives the call that sent it.
     async fn says(&self, part: &str) -> Value {
+        self.says_times(1, part).await
+    }
+
+    /// The message that is the last one of so many with this text.
+    async fn says_times(&self, times: usize, part: &str) -> Value {
         let shown = |call: &Value| call["text"].as_str().unwrap().replace('\\', "");
         let found = timeout(PATIENCE, async {
             loop {
                 let calls = self.calls("sendMessage");
-                if let Some(call) = calls.into_iter().find(|call| shown(call).contains(part)) {
+                let mut found = calls.into_iter().filter(|call| shown(call).contains(part));
+                if let Some(call) = found.nth(times - 1) {
                     return call;
                 }
                 tokio::time::sleep(A_MOMENT).await;

@@ -489,15 +489,17 @@ async fn a_model_with_a_warning_waits_for_a_yes() {
     let _gateway = start_with_parts(&model, &api, &variables, limit, "", &[], &[]).await;
     api.write(OWNER, "First");
     api.says("One").await;
-    for (answer, result) in [
+    for (time, answer, result) in [
         (
+            1,
             "/cancel",
             "Model switch cancelled. Current model unchanged (small).",
         ),
-        ("/approve", "Model switched to `big`"),
+        (2, "/approve", "Model switched to `big`"),
     ] {
         api.write(OWNER, "/model big");
-        api.says("This session holds ~100 tokens of context.").await;
+        let question = "This session holds ~100 tokens of context.";
+        api.says_times(time, question).await;
         api.write(OWNER, answer);
         api.says(result).await;
     }
