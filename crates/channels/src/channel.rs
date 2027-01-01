@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{any::Any, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
@@ -8,7 +8,7 @@ use tracing::{error, info, warn};
 
 use crate::{
     ChatKind, ConnectError, Connected, MessageEvent, Notices, Platform, Proxies, Recipient,
-    SendError, SendResult, Sent, url::url_for_log,
+    ScopedLockOwner, SendError, SendResult, Sent, TextUnit, url::url_for_log,
 };
 
 /// What the buttons of a card with choices do. The card keeps it, so a tap knows who opened the card and why.
@@ -245,10 +245,8 @@ pub trait Gateway: Send + Sync {
         None
     }
 
-    fn telegram_replacement(
-        &self,
-        _profile: Option<&str>,
-    ) -> Option<std::sync::Arc<crate::TelegramChannel>> {
+    /// The connection of now, for a channel that is not connected any more.
+    fn replacement(&self, _profile: Option<&str>) -> Option<Arc<dyn Channel>> {
         None
     }
 
@@ -293,7 +291,7 @@ pub enum ProcessingOutcome {
 /// A chat app does not need to have everything. Each method that is here with a body does what Hermes does for a chat
 /// app without that thing.
 #[async_trait]
-pub trait Channel: Send + Sync {
+pub trait Channel: Any + Send + Sync {
     fn platform(&self) -> Platform;
 
     fn gateway(&self) -> &dyn Gateway;
@@ -301,6 +299,20 @@ pub trait Channel: Send + Sync {
     /// Whether the channel has already authenticated and authorized the sender.
     fn authorization_is_upstream(&self) -> bool {
         false
+    }
+
+    /// Before the first start: the gateway may end the owner of the lock that this channel needs. `replace` checks the
+    /// owner, ends it and says whether it is gone.
+    fn allow_takeover(&self, _replace: Box<dyn Fn(&ScopedLockOwner) -> bool + Send + Sync>) {}
+
+    /// Before the start after a lost connection: takes the messages that `previous` has and that the chat app does not
+    /// send again.
+    fn adopt_held_inbound(&self, _previous: &dyn Channel) {}
+
+    /// A short hash of the secret of this account that a log or a saved message may hold. `None`: there is no secret
+    /// (`_adapter_credential_fingerprint` in `gateway/run_adapters.py`).
+    fn token_fingerprint(&self) -> Option<String> {
+        None
     }
 
     /// Starts to receive messages. After a lost connection, `is_reconnect` says that no waiting message may get lost.
@@ -332,16 +344,49 @@ pub trait Channel: Send + Sync {
         self.send(to, text).await
     }
 
+    /// Sends only the parts of a text that nobody tried yet. `None`: there are none.
     async fn resume_partial_send(&self, _to: &Recipient, _error: &SendError) -> Option<SendResult> {
         None
     }
 
+    /// Whether [`Self::send`] leaves out the end of this text, because it is too long.
+    fn cuts_off(&self, _text: &str) -> bool {
+        false
+    }
+
+    /// The longest text below a photo, in units of UTF-16, if the line below an answer can stand there
+    /// (`media_caption_limit`).
+    fn caption_limit(&self) -> Option<usize> {
+        None
+    }
+
+    /// Takes the place of the last status with this key. Without that, each status is a new message.
+    async fn send_or_update_status(&self, to: &Recipient, _key: &str, text: &str) -> SendResult {
+        self.send(to, text).await
+    }
+
+    /// How a text goes into this chat app while it grows.
+    fn streaming(&self) -> Streaming {
+        Streaming::default()
+    }
+
+    /// Whether a chat of this kind shows a text that grows as a draft.
+    fn supports_draft_streaming(&self, _kind: ChatKind) -> bool {
+        false
+    }
+
+    /// Shows a draft. The same id replaces the last one. The whole text comes later with [`Self::send`].
+    async fn send_draft(&self, _to: &Recipient, _id: i64, _text: &str) -> SendResult {
+        Err(SendError::not_supported())
+    }
+
     async fn chat_info(&self, chat_id: &str) -> ChatInfo;
 
-    /// Changes a message of ferrmes. `is_last` says that the text is complete.
+    /// Changes a message of ferrmes. `is_last` says that the text is complete. A text that is too long for the message
+    /// goes on in new messages to `to`.
     async fn edit_message(
         &self,
-        _chat_id: &str,
+        _to: &Recipient,
         _message_id: &str,
         _text: &str,
         _is_last: bool,
@@ -352,6 +397,11 @@ pub trait Channel: Send + Sync {
     /// Says if the message is gone.
     async fn delete_message(&self, _chat_id: &str, _message_id: &str) -> bool {
         false
+    }
+
+    /// The same for a message whose place a new one takes: it says `true` only if the message is gone now.
+    async fn delete_message_confirmed(&self, chat_id: &str, message_id: &str) -> bool {
+        self.delete_message(chat_id, message_id).await
     }
 
     /// Shows that an answer comes.
@@ -432,9 +482,71 @@ pub trait Channel: Send + Sync {
         Err(SendError::not_supported())
     }
 
+    /// Sends a card with one button for each choice: `value`, `label` and `is_current`.
+    async fn send_choice_picker(
+        &self,
+        _to: &Recipient,
+        _title: &str,
+        _choices: Vec<serde_json::Value>,
+        _picker: Arc<dyn Picker>,
+    ) -> SendResult {
+        Err(SendError::not_supported())
+    }
+
+    /// Sends the card with the providers and their models. `provider` is the name of the current one, as a person reads
+    /// it.
+    async fn send_model_picker(
+        &self,
+        _to: &Recipient,
+        _providers: Vec<serde_json::Value>,
+        _model: &str,
+        _provider: &str,
+        _picker: Arc<dyn Picker>,
+    ) -> SendResult {
+        Err(SendError::not_supported())
+    }
+
     /// Asks the question of an agent. Without buttons, the choices are a list with numbers.
     async fn send_question(&self, to: &Recipient, question: &Question) -> SendResult {
         send_question_default(self, to, question).await
+    }
+}
+
+/// How a text goes into a chat app while it grows. The usual values are those of `BasePlatformAdapter` in Hermes.
+#[derive(Clone, Copy, Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is a switch of an adapter of Hermes, and they say nothing about each other"
+)]
+pub struct Streaming {
+    /// The longest text of one message.
+    pub longest_message: usize,
+    /// How the chat app counts the length of a text.
+    pub unit: TextUnit,
+    /// How long a text that grows may become, if a whole answer of that length fits into one message.
+    pub overflow_limit: Option<usize>,
+    /// Whether [`Channel::delete_message`] works.
+    pub can_delete: bool,
+    /// Whether the last change must come, also if the text stays the same (`REQUIRES_EDIT_FINALIZE`).
+    pub needs_last_edit: bool,
+    /// Whether the answer comes as a new message when the chat app wants a pause before the last change
+    /// (`FALLBACK_ON_FINAL_EDIT_FLOOD`).
+    pub falls_back_at_flood: bool,
+    /// Whether the whole answer comes again when the last change failed (`RESEND_FINAL_ON_EMPTY_STREAM_FALLBACK`).
+    pub resends_last: bool,
+}
+
+impl Default for Streaming {
+    fn default() -> Self {
+        Self {
+            longest_message: 4096,
+            unit: TextUnit::Character,
+            overflow_limit: None,
+            can_delete: false,
+            needs_last_edit: false,
+            falls_back_at_flood: false,
+            resends_last: false,
+        }
     }
 }
 

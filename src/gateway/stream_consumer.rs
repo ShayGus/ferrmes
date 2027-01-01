@@ -17,7 +17,7 @@ use std::{
 };
 
 use ferrmes_channels::{
-    ChatKind, DeliveryIds, Recipient, SendError, SendResult, Sent, TelegramChannel, TelegramRoute,
+    ChatKind, DeliveryIds, Platform, Recipient, SendError, SendResult, Sent, TelegramRoute,
     TextUnit,
 };
 use ferrmes_redact::{KnownSecrets, Redactor};
@@ -261,15 +261,21 @@ impl Default for StreamConsumerConfig {
 }
 
 impl StreamConsumerConfig {
-    /// Build a consumer config from a parsed [`StreamingConfig`] and originating chat kind.
+    /// Build a consumer config from a parsed [`StreamingConfig`] and the originating chat.
+    /// Only Telegram gets a fresh final message, as on Hermes.
     #[must_use]
-    pub fn from_streaming(cfg: &StreamingConfig, chat_type: ChatKind) -> Self {
+    pub fn from_streaming(cfg: &StreamingConfig, platform: Platform, chat_type: ChatKind) -> Self {
+        let has_fresh_final = platform == Platform::Telegram;
         Self {
             edit_interval: cfg.edit_interval,
             buffer_threshold: cfg.buffer_threshold,
             cursor: cfg.cursor.clone(),
             buffer_only: false,
-            fresh_final_after_seconds: cfg.fresh_final_after_seconds,
+            fresh_final_after_seconds: if has_fresh_final {
+                cfg.fresh_final_after_seconds
+            } else {
+                0.0
+            },
             transport: cfg.transport.clone(),
             chat_type,
             keeps_phone_numbers: false,
@@ -795,7 +801,7 @@ pub fn ends_with_partial_silence_marker(text: &str) -> bool {
 
 /// Platform adapter seam for [`StreamConsumer`].
 ///
-/// Implemented for [`TelegramChannel`] and for deterministic test doubles.
+/// Implemented for the connection of a chat app and for deterministic test doubles.
 pub trait StreamAdapter: Send + Sync {
     /// Whether this adapter supports ephemeral draft streaming for `(chat_id, chat_type)`.
     fn supports_draft_streaming(&self, _chat_id: &str, _chat_type: ChatKind) -> bool {
@@ -816,7 +822,7 @@ pub trait StreamAdapter: Send + Sync {
     fn send(&self, to: &Recipient, text: &str) -> impl Future<Output = SendResult> + Send;
 
     /// Edit an existing message in place (with topic/thread metadata and `finalize` flag).
-    fn edit_in_topic(
+    fn edit_message(
         &self,
         to: &Recipient,
         message_id: &str,
@@ -927,83 +933,6 @@ pub trait StreamAdapter: Send + Sync {
         _turn_id: &str,
     ) -> impl Future<Output = bool> + Send {
         async { false }
-    }
-}
-
-impl StreamAdapter for TelegramChannel {
-    fn supports_draft_streaming(&self, _chat_id: &str, chat_type: ChatKind) -> bool {
-        Self::supports_draft_streaming(self, chat_type)
-    }
-
-    fn send_draft(
-        &self,
-        to: &Recipient,
-        draft_id: i64,
-        text: &str,
-    ) -> impl Future<Output = SendResult> + Send {
-        Self::send_draft(self, to, draft_id, text)
-    }
-
-    async fn send(&self, to: &Recipient, text: &str) -> SendResult {
-        ferrmes_channels::Channel::send(self, to, text).await
-    }
-
-    fn edit_in_topic(
-        &self,
-        to: &Recipient,
-        message_id: &str,
-        text: &str,
-        finalize: bool,
-    ) -> impl Future<Output = SendResult> + Send {
-        Self::edit_in_topic(self, to, message_id, text, finalize)
-    }
-
-    async fn delete_message(&self, chat_id: &str, message_id: &str) -> bool {
-        ferrmes_channels::Channel::delete_message(self, chat_id, message_id).await
-    }
-
-    fn delete_message_confirmed(
-        &self,
-        chat_id: &str,
-        message_id: &str,
-    ) -> impl Future<Output = bool> + Send {
-        Self::delete_message_confirmed(self, chat_id, message_id)
-    }
-
-    fn supports_delete(&self) -> bool {
-        true
-    }
-
-    fn text_unit(&self) -> TextUnit {
-        TextUnit::Utf16
-    }
-
-    fn streaming_overflow_limit(&self) -> Option<usize> {
-        Self::streaming_overflow_limit(self)
-    }
-
-    fn split_first(&self, text: &str, limit: usize) -> Vec<String> {
-        ferrmes_channels::split(text, limit, TextUnit::Utf16)
-    }
-
-    fn requires_edit_finalize(&self) -> bool {
-        true
-    }
-
-    fn fallback_on_final_edit_flood(&self) -> bool {
-        true
-    }
-
-    fn resend_final_on_empty_stream_fallback(&self) -> bool {
-        true
-    }
-
-    fn resume_partial_send(
-        &self,
-        to: &Recipient,
-        error: &SendError,
-    ) -> impl Future<Output = Option<SendResult>> + Send {
-        Self::resume_partial_send(self, to, error)
     }
 }
 
@@ -1297,7 +1226,7 @@ struct SegmentDelivery {
 // ── StreamConsumer ───────────────────────────────────────────────────────────
 
 /// Async streaming consumer driving DM drafts (`send_draft`) and progressive edits
-/// (`edit_in_topic`) with mandatory egress redaction, fence closing, think filtering,
+/// (`edit_message`) with mandatory egress redaction, fence closing, think filtering,
 /// flood backoff, segment breaks, approval boundaries, fresh-final replacement, and
 /// final delivery reconciliation.
 #[expect(
@@ -2407,7 +2336,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         let to = self.recipient_for_send(finalize, false);
         match self
             .adapter
-            .edit_in_topic(&to, &msg_id, text, finalize)
+            .edit_message(&to, &msg_id, text, finalize)
             .await
         {
             Ok(sent) => {
@@ -2810,7 +2739,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
             let to = self.recipient_for_send(false, false);
             if self
                 .adapter
-                .edit_in_topic(&to, &msg_id, &clean_text, false)
+                .edit_message(&to, &msg_id, &clean_text, false)
                 .await
                 .is_ok()
             {
@@ -3224,15 +3153,12 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         let to = self.recipient_for_send(false, false);
         let mut res = self
             .adapter
-            .edit_in_topic(&to, &msg_id, &prefix, false)
+            .edit_message(&to, &msg_id, &prefix, false)
             .await;
         if let Ok(sent) = &res
             && is_skipped_sent(sent)
         {
-            res = self
-                .adapter
-                .edit_in_topic(&to, &msg_id, &prefix, true)
-                .await;
+            res = self.adapter.edit_message(&to, &msg_id, &prefix, true).await;
         }
         if let Ok(sent) = res
             && !is_skipped_sent(&sent)

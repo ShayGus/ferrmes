@@ -2192,7 +2192,7 @@ impl Session {
     /// Gives the chat its next part, which has no messages. The old part keeps its own. The log line is from Hermes
     /// (MIT, see test-kit/HERMES-LICENSE).
     async fn start_new(&self) {
-        // The chat app gives its route another chat after the answer, see `telegram::chats`.
+        // The chat app gives its route another chat after the answer, see `chat_apps::chats`.
         if self.is_of_a_chat_app() {
             return;
         }

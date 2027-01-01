@@ -19,9 +19,9 @@ mod status;
 #[cfg(test)]
 mod tests;
 mod topics;
-mod waiters;
 
 use std::{
+    any::Any,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -30,6 +30,7 @@ use std::{
 };
 
 use async_trait::async_trait;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tokio::{
     sync::{Mutex, watch},
@@ -39,7 +40,8 @@ use tokio::{
 use crate::python::strip;
 use crate::{
     Channel, ChatInfo, ChatKind, CommandApproval, ConnectError, Connected, FileCache, Gateway,
-    Image, Platform, Question, Recipient, ScopedLockOwner, SendError, SendResult, SlashConfirm,
+    Image, Picker, Platform, Question, Recipient, ScopedLockOwner, SendError, SendResult,
+    SlashConfirm, Streaming, TextUnit,
 };
 
 use api::Api;
@@ -52,7 +54,6 @@ pub use outbound::wav_frames;
 pub use route::TelegramRoute;
 pub use settings::TelegramSettings;
 pub use topics::{TelegramTarget, TopicAbilities};
-pub use waiters::Waiters;
 
 struct Core {
     live_gates: tokio::sync::Mutex<settings::LiveGates>,
@@ -73,7 +74,6 @@ pub struct TelegramChannel {
     core: Arc<Core>,
     live: watch::Sender<Link>,
     running: Mutex<Option<Running>>,
-    waiters: Waiters,
 }
 
 impl TelegramChannel {
@@ -107,40 +107,7 @@ impl TelegramChannel {
             core,
             live: watch::Sender::new(Link::Offline),
             running: Mutex::default(),
-            waiters: Waiters::default(),
         }
-    }
-
-    /// Grant a single explicit startup attempt permission to replace the
-    /// verified owner. The gateway controls process intervention.
-    pub fn allow_takeover(
-        &self,
-        replace: impl Fn(&ScopedLockOwner) -> bool + Send + Sync + 'static,
-    ) {
-        self.core.settings.lock.allow_takeover(replace);
-    }
-
-    /// The gateway work that waits to send through this connection.
-    #[must_use]
-    pub fn waiters(&self) -> &Waiters {
-        &self.waiters
-    }
-
-    /// A short hash of the token that a log or a saved message may hold. `None`: there is no token
-    /// (`_adapter_credential_fingerprint` in `gateway/run_adapters.py`).
-    #[must_use]
-    pub fn token_fingerprint(&self) -> Option<String> {
-        let token = strip(&self.core.settings.token);
-        if token.is_empty() {
-            return None;
-        }
-        let digest = Sha256::digest(format!("hermes-mux:{token}"));
-        Some(base16ct::lower::encode_string(&digest[..8]))
-    }
-
-    /// Transfer unadmitted input from a disconnected adapter to its successor.
-    pub fn adopt_held_inbound(&self, previous: &Self) {
-        self.core.inbox.take_from(&previous.core.inbox);
     }
 
     /// Whether updates already acknowledged to Telegram await gateway admission.
@@ -184,10 +151,9 @@ impl TelegramChannel {
             return Some((Arc::clone(&self.core), api));
         }
         let profile = self.core.settings.output.profile.as_deref();
-        let live = self.gateway().telegram_replacement(profile)?;
-        if std::ptr::eq(self, live.as_ref())
-            || live.core.settings.output.profile.as_deref() != profile
-        {
+        let live = self.gateway().replacement(profile)?;
+        let live = (&*live as &dyn Any).downcast_ref::<Self>()?;
+        if std::ptr::eq(self, live) || live.core.settings.output.profile.as_deref() != profile {
             return None;
         }
         Some((Arc::clone(&live.core), live.api().ok()?))
@@ -230,70 +196,6 @@ impl TelegramChannel {
             }
         }
     }
-
-    /// Telegram previews animate in private chats when a draft id is reused.
-    #[must_use]
-    pub fn supports_draft_streaming(&self, kind: ChatKind) -> bool {
-        kind == ChatKind::Direct && self.api().is_ok()
-    }
-
-    /// How long a text that grows may become, if an answer of that length fits into one message.
-    #[must_use]
-    pub fn streaming_overflow_limit(&self) -> Option<usize> {
-        self.core.output.streaming_overflow_limit()
-    }
-
-    /// Send an ephemeral preview. The gateway sends the final text separately.
-    ///
-    /// # Errors
-    /// Returns a transport or Telegram refusal when the preview is rejected.
-    pub async fn send_draft(&self, to: &Recipient, draft_id: i64, text: &str) -> SendResult {
-        let api = self.api().map_err(|_| SendError::new("not_connected"))?;
-        self.core.output.draft(&api, to, draft_id, text).await
-    }
-
-    /// Whether `send` puts a notice in the place of the end of this text, because it needs too many messages.
-    #[must_use]
-    pub fn cuts_off(text: &str) -> bool {
-        outbound::cuts_off(text)
-    }
-
-    /// Resume only the unsubmitted tail of a partial delivery. An uncertain
-    /// part is never retried. Returns `None` if no tail is safe to send.
-    pub async fn resume_partial_send(
-        &self,
-        to: &Recipient,
-        error: &SendError,
-    ) -> Option<SendResult> {
-        let api = self.api().ok()?;
-        self.core.output.resume(&api, to, error).await
-    }
-
-    /// Edit with topic metadata for continuations of an oversized final.
-    ///
-    /// # Errors
-    /// Returns an edit failure or the number of chunks delivered before a refusal.
-    pub async fn edit_in_topic(
-        &self,
-        to: &Recipient,
-        id: &str,
-        text: &str,
-        finalize: bool,
-    ) -> SendResult {
-        let (core, api) = self
-            .active()
-            .ok_or_else(|| SendError::new("Not connected"))?;
-        core.output.edit(&api, to, id, text, finalize).await
-    }
-
-    /// Only report a deletion once Telegram confirms it. Long flood windows
-    /// leave the message intact and never enqueue a delayed delete.
-    pub async fn delete_message_confirmed(&self, chat: &str, id: &str) -> bool {
-        let Some((core, api)) = self.active() else {
-            return false;
-        };
-        core.output.delete(&api, chat, id, true).await
-    }
 }
 
 #[async_trait]
@@ -303,6 +205,22 @@ impl Channel for TelegramChannel {
     }
     fn gateway(&self) -> &dyn Gateway {
         self.core.gateway.as_ref()
+    }
+    fn allow_takeover(&self, replace: Box<dyn Fn(&ScopedLockOwner) -> bool + Send + Sync>) {
+        self.core.settings.lock.allow_takeover(replace);
+    }
+    fn adopt_held_inbound(&self, previous: &dyn Channel) {
+        if let Some(previous) = (previous as &dyn Any).downcast_ref::<Self>() {
+            self.core.inbox.take_from(&previous.core.inbox);
+        }
+    }
+    fn token_fingerprint(&self) -> Option<String> {
+        let token = strip(&self.core.settings.token);
+        if token.is_empty() {
+            return None;
+        }
+        let digest = Sha256::digest(format!("hermes-mux:{token}"));
+        Some(base16ct::lower::encode_string(&digest[..8]))
     }
     async fn connect(&self, is_reconnect: bool) -> Result<Connected, ConnectError> {
         self.start(is_reconnect).await
@@ -343,7 +261,37 @@ impl Channel for TelegramChannel {
             .await
     }
     async fn resume_partial_send(&self, to: &Recipient, error: &SendError) -> Option<SendResult> {
-        TelegramChannel::resume_partial_send(self, to, error).await
+        let api = self.api().ok()?;
+        self.core.output.resume(&api, to, error).await
+    }
+    fn caption_limit(&self) -> Option<usize> {
+        Some(1024)
+    }
+
+    fn cuts_off(&self, text: &str) -> bool {
+        outbound::cuts_off(text)
+    }
+    async fn send_or_update_status(&self, to: &Recipient, key: &str, text: &str) -> SendResult {
+        self.update_status(to, key, text).await
+    }
+    fn streaming(&self) -> Streaming {
+        Streaming {
+            unit: TextUnit::Utf16,
+            overflow_limit: self.core.output.streaming_overflow_limit(),
+            can_delete: true,
+            needs_last_edit: true,
+            falls_back_at_flood: true,
+            resends_last: true,
+            ..Streaming::default()
+        }
+    }
+    /// A draft moves in private chats only.
+    fn supports_draft_streaming(&self, kind: ChatKind) -> bool {
+        kind == ChatKind::Direct && self.api().is_ok()
+    }
+    async fn send_draft(&self, to: &Recipient, id: i64, text: &str) -> SendResult {
+        let api = self.api().map_err(|_| SendError::new("not_connected"))?;
+        self.core.output.draft(&api, to, id, text).await
     }
     async fn chat_info(&self, chat_id: &str) -> ChatInfo {
         let Ok(api) = self.api() else {
@@ -351,15 +299,30 @@ impl Channel for TelegramChannel {
         };
         outbound::info(&api, chat_id).await
     }
-    async fn edit_message(&self, chat_id: &str, id: &str, text: &str, is_last: bool) -> SendResult {
-        self.edit_in_topic(&Recipient::chat(chat_id), id, text, is_last)
-            .await
+    async fn edit_message(
+        &self,
+        to: &Recipient,
+        id: &str,
+        text: &str,
+        is_last: bool,
+    ) -> SendResult {
+        let (core, api) = self
+            .active()
+            .ok_or_else(|| SendError::new("Not connected"))?;
+        core.output.edit(&api, to, id, text, is_last).await
     }
     async fn delete_message(&self, chat_id: &str, id: &str) -> bool {
         let Some((core, api)) = self.active() else {
             return false;
         };
         core.output.delete(&api, chat_id, id, false).await
+    }
+    /// A long pause that Telegram wants leaves the message, and no later delete waits for its end.
+    async fn delete_message_confirmed(&self, chat_id: &str, id: &str) -> bool {
+        let Some((core, api)) = self.active() else {
+            return false;
+        };
+        core.output.delete(&api, chat_id, id, true).await
     }
     async fn send_typing(&self, to: &Recipient) {
         if let Ok(api) = self.api() {
@@ -425,6 +388,26 @@ impl Channel for TelegramChannel {
     async fn send_slash_confirm(&self, to: &Recipient, request: &SlashConfirm) -> SendResult {
         let api = self.api()?;
         self.core.confirm(&api, to, request).await
+    }
+    async fn send_choice_picker(
+        &self,
+        to: &Recipient,
+        title: &str,
+        choices: Vec<Value>,
+        picker: Arc<dyn Picker>,
+    ) -> SendResult {
+        self.choice_card(to, title, choices, picker).await
+    }
+    async fn send_model_picker(
+        &self,
+        to: &Recipient,
+        providers: Vec<Value>,
+        model: &str,
+        provider: &str,
+        picker: Arc<dyn Picker>,
+    ) -> SendResult {
+        self.model_card(to, providers, model, provider, picker)
+            .await
     }
     async fn send_question(&self, to: &Recipient, question: &Question) -> SendResult {
         let api = self.api()?;

@@ -805,7 +805,7 @@ impl StreamAdapter for MockAdapter {
         std::future::ready(Ok(Sent::new(id)))
     }
 
-    fn edit_in_topic(
+    fn edit_message(
         &self,
         _to: &Recipient,
         message_id: &str,

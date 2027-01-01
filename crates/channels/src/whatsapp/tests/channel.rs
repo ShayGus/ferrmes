@@ -46,7 +46,7 @@ async fn connected_adapter_formats_chunks_and_quotes_once() {
         serde_json::json!(["OUT2", "OUT3"])
     );
     let edited = channel
-        .edit_message(&to.chat_id, "OUT1", "**edited**", true)
+        .edit_message(&to, "OUT1", "**edited**", true)
         .await
         .unwrap();
     assert_eq!(edited.message_id.as_deref(), Some("OUT1"));

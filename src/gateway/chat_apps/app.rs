@@ -1,0 +1,115 @@
+//! What one chat app has to say about itself. All else in this folder is the same for each of them.
+//!
+//! It is the part of `PlatformEntry` in `gateway/platform_registry.py` of Hermes Agent v1.0.8 that this gateway needs.
+
+use std::{sync::Arc, time::Duration};
+
+use ferrmes_channels::{Channel, FileCache, Gateway, Platform, SettingsError};
+use serde_json::{Map, Value};
+
+use super::{
+    config::{AppProfile, Bridge, Warned},
+    display::Shown,
+    live::LiveProfile,
+    variables::Variables,
+};
+
+/// A chat app of the gateway. A new one implements the methods without a body. The others are for an app that differs
+/// from what Hermes does for all of them.
+pub(crate) trait App: Send + Sync {
+    fn platform(&self) -> Platform;
+
+    /// The variable with the chat that gets the messages which answer nobody (`cron_deliver_env_var`).
+    fn home_variable(&self) -> &'static str;
+
+    /// What a chat shows while no setting says it (`display_tier` and `display_overrides`).
+    fn shown(&self) -> Shown;
+
+    /// Takes the settings that only this app has from the variables. What the app needs to connect turns it on, see
+    /// [`AppProfile::turn_on`].
+    fn take_variables(&self, profile: &mut AppProfile, variables: &Variables, warned: &Warned);
+
+    /// Whether the settings have all that the app needs to connect (`is_connected`).
+    fn can_connect(&self, profile: &AppProfile) -> bool;
+
+    /// A new connection with the settings of now (`adapter_factory`).
+    fn channel(
+        &self,
+        live: &Arc<LiveProfile>,
+        gateway: Arc<dyn Gateway>,
+        files: FileCache,
+    ) -> Arc<dyn Channel>;
+
+    /// The name in the settings and in the files.
+    fn name(&self) -> &'static str {
+        self.platform().as_str()
+    }
+
+    /// The name in the log lines of its connection.
+    fn log_name(&self) -> &'static str {
+        self.platform().log_name()
+    }
+
+    /// The name of a variable of this app, such as `ALLOWED_USERS`.
+    fn variable(&self, rest: &str) -> String {
+        format!("{}_{rest}", self.name().to_uppercase())
+    }
+
+    /// The variable of the only key that the app needs. The start of the gateway says if it cannot be right.
+    fn token_variable(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// The settings of a block that go into `extra` for this app and for no other one.
+    fn own_keys(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// Gives the variables what the block of this app in `config.yaml` sets, and returns what belongs into `extra`
+    /// (`apply_yaml_config_fn`).
+    fn bridge(
+        &self,
+        _bridge: &mut Bridge,
+        _yaml: &Value,
+        _block: &Map<String, Value>,
+    ) -> Result<Map<String, Value>, SettingsError> {
+        Ok(Map::new())
+    }
+
+    /// The same for a setting of this app at the top of `config.yaml`.
+    fn bridge_top(
+        &self,
+        _bridge: &mut Bridge,
+        _yaml: &Value,
+        _platforms: &mut Map<String, Value>,
+    ) -> Result<(), SettingsError> {
+        Ok(())
+    }
+
+    /// Whether variables name the groups, and the people of groups, that may use the bot.
+    fn has_group_lists(&self) -> bool {
+        false
+    }
+
+    /// Whether the people of `allow_from` may also use the bot in groups (`allow_from_covers_groups`).
+    fn allow_from_covers_groups(&self) -> bool {
+        false
+    }
+
+    /// Whether a setting can let other bots in (`allow_bots_env`).
+    fn can_allow_bots(&self) -> bool {
+        false
+    }
+
+    /// The time of a try to connect at the start, and of each later one. At the start, the gateway waits for it.
+    fn times_to_connect(&self) -> (Duration, Duration) {
+        const USUAL: Duration = Duration::from_secs(30);
+        (USUAL, USUAL)
+    }
+
+    /// A message that comes so soon after the first one of a turn belongs to it, so it does not stop the turn. Gives the
+    /// variable with the seconds, and the usual ones.
+    fn followup_grace(&self) -> Option<(&'static str, f64)> {
+        None
+    }
+}

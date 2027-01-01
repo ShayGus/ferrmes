@@ -56,10 +56,7 @@ impl Statuses {
 impl TelegramChannel {
     /// Update the last status for this key. If Telegram cannot edit that
     /// message, start a new one and remember its id for the next update.
-    ///
-    /// # Errors
-    /// Returns the send error when the replacement cannot be delivered.
-    pub async fn send_or_update_status(
+    pub(super) async fn update_status(
         &self,
         to: &Recipient,
         status_key: &str,
@@ -76,7 +73,7 @@ impl TelegramChannel {
             .get(&key)
             .cloned();
         if let Some(id) = previous {
-            let result = self.edit_in_topic(to, &id, content, true).await;
+            let result = self.edit_message(to, &id, content, true).await;
             let mut cache = statuses
                 .messages
                 .lock()

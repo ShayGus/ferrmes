@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 use futures_util::future::BoxFuture;
 
 use crate::{
-    ApprovalAnswer, ChannelSettings, ChatKind, Gateway, MessageEvent, Notices, Picker, Recipient,
+    ApprovalAnswer, Channel, ChannelSettings, ChatKind, Gateway, MessageEvent, Notices, Picker,
+    Recipient,
     telegram::{api::Api, runtime::Link},
 };
 

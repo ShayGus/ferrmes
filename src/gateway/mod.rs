@@ -9,6 +9,7 @@ mod auxiliary;
 #[cfg(test)]
 mod bridge;
 mod catalog;
+mod chat_apps;
 mod command;
 mod config;
 mod control;
@@ -47,7 +48,6 @@ mod stopping;
 mod storage;
 pub mod stream_consumer;
 mod takeover;
-mod telegram;
 mod text;
 mod thoughts;
 mod tickets;
@@ -84,6 +84,7 @@ use tracing::level_filters::LevelFilter;
 use crate::logging::Log;
 
 pub(crate) use agent::prompt_size;
+pub(crate) use chat_apps::{PairingError, PairingStore};
 pub(crate) use command::{CommandHome, start_log};
 pub(crate) use home::{HomeSources, root_of};
 pub(crate) use host::Manner;
@@ -92,11 +93,11 @@ pub(crate) use ownership::replace_lifecycle_file;
 pub use plugins::end_gateway;
 pub(crate) use plugins::program_folder;
 pub(crate) use profiles::Profiles;
-pub(crate) use telegram::{PairingError, PairingStore};
 
 use active_sessions::ActiveSessions;
 use agent::{Agent, ChatAgent, Start};
 use catalog::Catalog;
+use chat_apps::{Bot, Telegram};
 use config::{Config, ConfigError, Environment};
 use control::{ControlError, ControlSocket};
 use home::{HomeError, ProfileHome};
@@ -111,7 +112,6 @@ use session::{About, Halt, Part, Request, Session, Shared};
 use settings_reads::{Moment, SettingsReads};
 use stopping::{Asked, Signals, StopRequests};
 use storage::{Storage, StorageError};
-use telegram::Bot;
 use tickets::Tickets;
 
 use ferrmes_channels::HERMES_VERSION;
@@ -366,7 +366,7 @@ struct Gateway {
     loop_limits: Option<LoopLimits>,
     /// The turns of all chats, also in other programs.
     active: Arc<ActiveSessions>,
-    /// Telegram. `None`: its settings cannot be read.
+    /// The chat app of this profile. `None`: its settings cannot be read.
     bot: Option<Arc<Bot>>,
     bot_end: SetOnce<BotEnd>,
 }
@@ -532,7 +532,7 @@ fn start_agent(home: &ProfileHome) -> Result<Arc<Agent>, Problem> {
 
 async fn open_bot(home: &ProfileHome, manner: Manner) -> Result<Option<Arc<Bot>>, Problem> {
     let home = home.path().to_owned();
-    tokio::task::spawn_blocking(move || Bot::new(&home, manner))
+    tokio::task::spawn_blocking(move || Bot::new(&Telegram, &home, manner))
         .await
         .map_err(Problem::HomeTask)
 }
@@ -654,7 +654,7 @@ async fn begin_epoch(
         .await
         .unwrap_or_else(|problem| session::warn_unsaved(&problem));
     session::warn_about_lost_turns(storage, &home.id().to_string()).await;
-    if let Err(problem) = telegram::startup_recovery(storage, home.path(), env).await {
+    if let Err(problem) = chat_apps::startup_recovery(storage, home.path(), env).await {
         ownership.remove_process();
         return Err(Problem::Recovery(problem));
     }
@@ -1228,12 +1228,10 @@ impl Gateway {
     /// The connected platforms in the order in which they came. From the first chat of this computer on, Hermes has one
     /// for these chats too.
     fn platforms(&self) -> Vec<&'static str> {
-        let bot = self.bot.as_ref().and_then(|bot| bot.connected_since());
-        let local = self.local_since.get().copied();
-        let platforms = [(bot, "telegram"), (local, "local")].into_iter();
-        let mut platforms: Vec<_> = platforms
-            .filter_map(|(since, name)| Some((since?, name)))
-            .collect();
+        let bot = self.bot.as_ref();
+        let bot = bot.and_then(|bot| Some((bot.connected_since()?, bot.name())));
+        let local = self.local_since.get().map(|since| (*since, "local"));
+        let mut platforms: Vec<_> = bot.into_iter().chain(local).collect();
         platforms.sort_unstable();
         platforms.into_iter().map(|(_, name)| name).collect()
     }
@@ -1437,17 +1435,14 @@ impl Gateway {
         if let Some(bot) = &self.bot {
             bot.flush_held_bursts(self).await;
         }
-        let active_telegram = self
-            .bot
-            .as_ref()
-            .map_or_default(|bot| bot.active_telegram_routes());
+        let active_chats = self.bot.as_ref().map_or_default(|bot| bot.active_routes());
         let resume_reason = if self.ownership.wants_restart() {
             "restart_timeout"
         } else {
             "shutdown_timeout"
         };
         let pre_marked =
-            telegram::mark_active_sessions_resume_pending(self, &active_telegram, resume_reason)
+            chat_apps::mark_active_sessions_resume_pending(self, &active_chats, resume_reason)
                 .await;
         self.turns.close();
         if sends_a_message {
@@ -1478,12 +1473,9 @@ impl Gateway {
                 "Gateway drain timed out after {took:.1}s with {now} active agent(s), 0 in-flight cron job(s), \
                  0 api_server run(s), and 0 deferred agent worker(s); interrupting remaining work."
             );
-            stuck_routes = self
-                .bot
-                .as_ref()
-                .map_or_default(|bot| bot.active_telegram_routes());
+            stuck_routes = self.bot.as_ref().map_or_default(|bot| bot.active_routes());
             let _ =
-                telegram::mark_active_sessions_resume_pending(self, &stuck_routes, resume_reason)
+                chat_apps::mark_active_sessions_resume_pending(self, &stuck_routes, resume_reason)
                     .await;
         }
         // Also without a claim: from here on, no task of a chat may hold up the end.
@@ -1525,11 +1517,11 @@ impl Gateway {
     /// Three stops in a row that end the same turn take it out of the next start.
     async fn count_stuck_turns(&self, is_too_late: bool, pre_marked: &[String], stuck: &[String]) {
         if is_too_late {
-            telegram::record_shutdown_stuck_strikes(self, stuck).await;
+            chat_apps::record_shutdown_stuck_strikes(self, stuck).await;
             return;
         }
-        telegram::clear_pre_drain_resume_pending(self, pre_marked).await;
-        telegram::record_shutdown_stuck_strikes(self, &[]).await;
+        chat_apps::clear_pre_drain_resume_pending(self, pre_marked).await;
+        chat_apps::record_shutdown_stuck_strikes(self, &[]).await;
     }
 
     /// Tells the next start whether all turns ended by themselves.
@@ -1542,7 +1534,7 @@ impl Gateway {
             );
             return;
         }
-        let marker = telegram::clean_shutdown_marker_path(self.home.path());
+        let marker = chat_apps::clean_shutdown_marker_path(self.home.path());
         if let Err(problem) = std::fs::OpenOptions::new()
             .create(true)
             .truncate(false)
