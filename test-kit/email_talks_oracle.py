@@ -14,6 +14,8 @@ server. `config` is more of `config.yaml`, `env` more of `.env`, and a variable 
 A step with "until" also waits until the log has this text once more.
 The model answers a text that ends with a key of `answers` with its entry, or with "Fine". An entry is a text, or
 {"calls": [[TOOL, ARGUMENTS], ...], "then": TEXT} for calls and the answer after them. HOME is the home folder.
+With `streaming` for email, Hermes can send an answer of four characters or more before its end, as the time falls. So an
+answer that is not held is shorter there.
 Each step gets in `expected` the letters of the agent and what the model got before the next step: how many
 messages, and the last text of the person. `log` has the
 warnings and errors of the parts in LOGGERS, `state` is the state of email at the end, and `hint` is the line about email
