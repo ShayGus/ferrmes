@@ -707,7 +707,7 @@ impl Step {
                 content,
             } => {
                 channel
-                    .edit_message(chat_id, message_id, content, true)
+                    .edit_message(&to(chat_id), message_id, content, true)
                     .await
             }
             Self::SendSlashConfirm {

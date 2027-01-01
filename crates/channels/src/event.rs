@@ -277,7 +277,8 @@ impl Platform {
     }
 
     /// The name in the log lines that Hermes writes for each channel.
-    pub(crate) fn log_name(self) -> &'static str {
+    #[must_use]
+    pub fn log_name(self) -> &'static str {
         match self {
             Self::A2A => "A2A",
             Self::ApiServer => "Api_Server",

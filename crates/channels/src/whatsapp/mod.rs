@@ -94,15 +94,6 @@ impl WhatsAppChannel {
         self
     }
 
-    /// Only a runner explicitly started with `--replace` should grant takeover,
-    /// and only after validating the exact identity of the recorded owner.
-    pub fn allow_takeover(
-        &self,
-        replace: impl Fn(&ScopedLockOwner) -> bool + Send + Sync + 'static,
-    ) {
-        self.adapter.settings.lock.allow_takeover(replace);
-    }
-
     async fn bridge(&self) -> Result<Endpoint, SendError> {
         self.running
             .lock()
@@ -219,6 +210,9 @@ impl Channel for WhatsAppChannel {
     fn gateway(&self) -> &dyn Gateway {
         self.adapter.gateway.as_ref()
     }
+    fn allow_takeover(&self, replace: Box<dyn Fn(&ScopedLockOwner) -> bool + Send + Sync>) {
+        self.adapter.settings.lock.allow_takeover(replace);
+    }
 
     async fn connect(&self, _is_reconnect: bool) -> Result<Connected, ConnectError> {
         let mut running = self.running.lock().await;
@@ -280,9 +274,15 @@ impl Channel for WhatsAppChannel {
         })
     }
 
-    async fn edit_message(&self, chat: &str, id: &str, text: &str, _is_last: bool) -> SendResult {
+    async fn edit_message(
+        &self,
+        to: &Recipient,
+        id: &str,
+        text: &str,
+        _is_last: bool,
+    ) -> SendResult {
         let bridge = self.bridge().await?;
-        let data = json!({"chatId":identity::target(chat),"messageId":id,"message":text});
+        let data = json!({"chatId":identity::target(&to.chat_id),"messageId":id,"message":text});
         post(&bridge, "edit", &data, 15).await?;
         Ok(Sent::new(id))
     }

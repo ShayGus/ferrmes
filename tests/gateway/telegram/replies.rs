@@ -10,7 +10,7 @@ use super::{BotApi, OWNER, command, logs, now, requests, start, start_without_gr
 use crate::kit::{A_MOMENT, Model, Reply, soon};
 
 impl BotApi {
-    fn write_with(&self, name: &str, value: &Value, text: &str) {
+    pub(super) fn write_with(&self, name: &str, value: &Value, text: &str) {
         self.put(
             "message",
             json!({
@@ -341,7 +341,7 @@ async fn a_chat_goes_on_after_a_restart() {
     assert_eq!(sources, "telegram");
 }
 
-const PHOTO: &str =
+pub(super) const PHOTO: &str =
     r#"[{"file_id": "photo", "file_unique_id": "1", "width": 9, "height": 9, "file_size": 8}]"#;
 
 /// The user messages of the last question to the model.

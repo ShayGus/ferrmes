@@ -33,7 +33,7 @@ use tokio::{
 };
 use tokio_util::task::TaskTracker;
 
-use super::{live_settings::LiveSettings, python_gate, telegram};
+use super::{chat_apps, live_settings::LiveSettings, python_gate};
 use crate::logging;
 
 /// A process can start Python once.
@@ -296,7 +296,7 @@ fn start_python(
         command,
         home,
         log_level,
-        taken_commands: telegram::taken_commands(),
+        taken_commands: chat_apps::taken_commands(),
     };
     let root = folder.root().to_owned();
     let read_rules = move |home: &Path| Rules {

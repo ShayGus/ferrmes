@@ -149,7 +149,7 @@ pub(super) async fn operate(peer: &Peer, channel: &TelegramChannel, input: &Valu
         "send" => channel.send(to, &text).await,
         "edit" => {
             channel
-                .edit_message(chat, "45", &text, input["last"] == true)
+                .edit_message(to, "45", &text, input["last"] == true)
                 .await
         }
         "draft" => channel.send_draft(to, 51, &text).await,
@@ -980,9 +980,9 @@ async fn hermes_retired_adapter_waits_only_for_its_own_profile() {
         fn settings(&self) -> crate::ChannelSettings {
             crate::Gateway::settings(recorder().as_ref())
         }
-        fn telegram_replacement(&self, profile: Option<&str>) -> Option<Arc<TelegramChannel>> {
+        fn replacement(&self, profile: Option<&str>) -> Option<Arc<dyn Channel>> {
             assert_eq!(profile, Some("secondary"));
-            Some(Arc::clone(&self.0.lock().unwrap()))
+            Some(self.0.lock().unwrap().clone())
         }
     }
     let input = json!({"env":{"HERMES_PROFILE":"secondary"},"extra":{"rich_messages":true}});
@@ -1010,7 +1010,7 @@ async fn hermes_retired_adapter_waits_only_for_its_own_profile() {
             .any(|line| line.contains("waiting for reconnection"))
     );
     retired
-        .edit_message("42", "211", "changed", true)
+        .edit_message(&to, "211", "changed", true)
         .await
         .unwrap();
     assert!(retired.delete_message_confirmed("42", "211").await);
@@ -1065,7 +1065,7 @@ async fn hermes_edit_continuations_keep_the_last_target_and_rich_wait() {
     let text = details(2);
     crate::testing::Log::start();
     let error = channel
-        .edit_message("-12", "12", &text, true)
+        .edit_message(&Recipient::chat("-12"), "12", &text, true)
         .await
         .unwrap_err();
     assert_eq!(error.retry_after, Some(Duration::from_secs(90)));
@@ -1084,7 +1084,7 @@ async fn hermes_edit_continuations_keep_the_last_target_and_rich_wait() {
             .is_none()
     );
     let sent = channel
-        .edit_message("-12", "12", &text, true)
+        .edit_message(&Recipient::chat("-12"), "12", &text, true)
         .await
         .unwrap();
     assert_eq!(sent.continuation_message_ids, ["213"]);
@@ -1129,7 +1129,7 @@ async fn hermes_refused_rich_edit_tail_returns_only_edit_ids() {
     );
     crate::testing::Log::start();
     let sent = channel
-        .edit_message("-12", "12", &text, true)
+        .edit_message(&Recipient::chat("-12"), "12", &text, true)
         .await
         .unwrap();
     assert_eq!(

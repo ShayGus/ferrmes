@@ -322,12 +322,12 @@ impl Channel for RelayChannel {
 
     async fn edit_message(
         &self,
-        chat_id: &str,
+        to: &Recipient,
         message_id: &str,
         text: &str,
         _is_last: bool,
     ) -> SendResult {
-        self.edit_with_metadata(chat_id, message_id, text, json!({}))
+        self.edit_with_metadata(&to.chat_id, message_id, text, json!({}))
             .await
     }
 

@@ -136,11 +136,11 @@ async fn two_gateways_need_explicit_one_time_authority_to_replace_the_bot_owner(
         let calls = Arc::new(AtomicUsize::new(0));
         if step["replace"] == true {
             let count = calls.clone();
-            lock.allow_takeover(move |owner| {
+            lock.allow_takeover(Box::new(move |owner| {
                 assert_eq!(owner.pid, pid);
                 count.fetch_add(1, Ordering::SeqCst);
                 true
-            });
+            }));
         }
         let mut results = Vec::new();
         for _ in 0..2 {

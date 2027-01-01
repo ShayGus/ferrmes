@@ -24,7 +24,8 @@ async fn status_names_the_chats_of_this_computer_too() {
     );
 }
 
-/// Nobody takes connections at the address of the model server, so the turn waits for the network.
+/// Nobody takes connections at the address of the model server, so the turn waits for the network. The line about it
+/// changes when the server is there.
 #[tokio::test]
 async fn status_tells_how_long_a_turn_waits_for_the_network() {
     let model = Model::start([]).await;
@@ -56,6 +57,15 @@ async fn status_tells_how_long_a_turn_waits_for_the_network() {
     assert!((begin..=end).contains(&time(since)), "{since}");
     let limit = time(limit) - TimeDelta::minutes(90);
     assert!((begin..=end).contains(&limit), "{limit}");
+
+    let _server = TcpListener::bind(address).await.unwrap();
+    let change = api.call("editMessageText").await;
+    assert!(
+        change["text"].as_str().unwrap().contains("Network back"),
+        "{change}"
+    );
+    let wait = api.says("Waiting for network").await;
+    assert_eq!(change["message_id"], wait["sent"].to_string());
 }
 
 /// What a server says about its limits is the first line of `/usage`.

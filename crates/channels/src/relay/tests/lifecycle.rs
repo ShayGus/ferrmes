@@ -322,7 +322,8 @@ async fn request_ids_correlate_out_of_order_replies_and_isolate_lost_writes() {
     });
     assert_eq!(a.unwrap().message_id.as_deref(), Some("one"));
     assert_eq!(b.unwrap().message_id.as_deref(), Some("two"));
-    let (late, ()) = tokio::join!(channel.edit_message("42", "mid", "edit", false), async {
+    let chat = Recipient::chat("42");
+    let (late, ()) = tokio::join!(channel.edit_message(&chat, "mid", "edit", false), async {
         assert_eq!(next(&mut peer).await["action"]["op"], "edit");
         pause();
         advance(Duration::from_secs(31)).await;
@@ -333,7 +334,7 @@ async fn request_ids_correlate_out_of_order_replies_and_isolate_lost_writes() {
     assert_eq!(late.text, "relay outbound timed out");
     assert_eq!(late.raw_response.unwrap()["ambiguous"], true);
     let (lost, ()) = tokio::join!(
-        channel.edit_message("42", "mid", "another edit", true),
+        channel.edit_message(&chat, "mid", "another edit", true),
         async {
             let mut frame = raw(&mut peer).await;
             if frame.opcode() == OpCode::Ping {
@@ -383,7 +384,7 @@ async fn disconnect_drains_inflight_replies_and_a_silent_connector_cannot_strand
         });
         assert_eq!(
             channel
-                .edit_message("42", "1", "final", true)
+                .edit_message(&Recipient::chat("42"), "1", "final", true)
                 .await
                 .unwrap_err()
                 .text,

@@ -762,11 +762,8 @@ impl super::TelegramChannel {
         Ok(self.core.remember(key, to, message, body, action, markup))
     }
 
-    /// Sends a card with one button for each choice: `value`, `label` and `is_current`.
-    ///
-    /// # Errors
-    /// Returns an error if the list is empty, the bot is offline or Telegram cannot deliver the keyboard.
-    pub async fn send_choice_picker(
+    /// An empty list gets no card.
+    pub(super) async fn choice_card(
         &self,
         to: &Recipient,
         title: &str,
@@ -809,11 +806,7 @@ impl super::TelegramChannel {
         .await
     }
 
-    /// Sends the card with the providers and their models. `provider` is the name of the current one, as a person reads it.
-    ///
-    /// # Errors
-    /// Returns an error if the bot is offline or Telegram cannot deliver the keyboard.
-    pub async fn send_model_picker(
+    pub(super) async fn model_card(
         &self,
         to: &Recipient,
         providers: Vec<Value>,

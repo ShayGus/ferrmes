@@ -1,0 +1,18 @@
+{
+  "telegram:42": {
+    "intervals": [
+      [
+        {time}.1865778,
+        {time}.2328706
+      ]
+    ]
+  },
+  "telegram:77": {
+    "intervals": [
+      [
+        {time}.2359765,
+        null
+      ]
+    ]
+  }
+}

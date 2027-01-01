@@ -89,9 +89,9 @@ impl PlatformLock {
 
     pub(crate) fn allow_takeover(
         &self,
-        replace: impl Fn(&ScopedLockOwner) -> bool + Send + Sync + 'static,
+        replace: Box<dyn Fn(&ScopedLockOwner) -> bool + Send + Sync>,
     ) {
-        self.permission.replace.get_or_init(|| Box::new(replace));
+        self.permission.replace.get_or_init(|| replace);
     }
 
     pub(crate) async fn acquire(

@@ -50,7 +50,7 @@ pub use atomic::publish_private;
 pub use channel::{
     Admission, ApprovalAnswer, Channel, ChannelSettings, ChatInfo, CommandApproval, Gateway, Image,
     Picker, ProcessingOutcome, Question, RelayAnswerPolicy, RelayPromptAuthority, RelayPromptKind,
-    SlashConfirm,
+    SlashConfirm, Streaming,
 };
 pub use connect::{ConnectError, Connected};
 pub use email::{EmailAccounts, EmailChannel, EmailConfig, EmailSettings};
@@ -75,8 +75,7 @@ pub use seen::SeenMessages;
 pub use send::{Delivered, DeliveryIds, Recipient, SendError, SendErrorKind, SendResult, Sent};
 pub use sms::{PortError, SmsChannel, SmsSettings};
 pub use telegram::{
-    TelegramChannel, TelegramRoute, TelegramSettings, TelegramTarget, TopicAbilities, Waiters,
-    wav_frames,
+    TelegramChannel, TelegramRoute, TelegramSettings, TelegramTarget, TopicAbilities, wav_frames,
 };
 pub use telegram_onboarding::{TelegramBot, TelegramOnboarding};
 pub use text::{TextUnit, command_text, split, without_markdown};

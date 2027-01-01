@@ -58,6 +58,8 @@ pub enum Reply {
     },
     /// The parts of an answer that ends after [`Model::go_on`].
     Held(Vec<String>),
+    /// The start of an answer, and its rest after [`Model::go_on`].
+    Halves(&'static str, &'static str),
     /// The chat is too long for the model. It says so after [`Model::go_on`].
     TooLong,
     /// The start of an answer. Then the server closes the connection.
@@ -316,6 +318,15 @@ async fn answer(script: Script, request: Value) -> Response {
             let body = Body::from_stream(parts.map(Ok::<_, Infallible>));
             return ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response();
         }
+        Reply::Halves(start, rest) => {
+            let (start, rest) = (part(start), part(rest));
+            let parts = stream::once(async { start }).chain(stream::once(async move {
+                script.go_on.notified().await;
+                rest + COMPLETE + DONE
+            }));
+            let body = Body::from_stream(parts.map(Ok::<_, Infallible>));
+            return ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response();
+        }
         Reply::Deltas(deltas, end) => {
             if number == 1 {
                 script.go_on.notified().await;
@@ -507,12 +518,15 @@ impl Gateway {
     /// Waits until the log of the gateway has this text.
     pub async fn wait_for_the_log(&self, text: &str) {
         let log = self.home.join("logs/gateway.log");
-        soon(async {
+        let found = tokio::time::timeout(PATIENCE, async {
             while !std::fs::read_to_string(&log).is_ok_and(|log| log.contains(text)) {
                 tokio::time::sleep(A_MOMENT).await;
             }
-        })
-        .await;
+        });
+        if found.await.is_err() {
+            let log = std::fs::read_to_string(&log).unwrap_or_default();
+            panic!("the log has no {text}:\n{log}");
+        }
     }
 
     /// Waits until the program takes connections or ends. Returns whether it takes them.
