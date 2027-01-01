@@ -441,6 +441,17 @@ pub(super) struct Choice {
     pub(super) is_pinned: bool,
 }
 
+/// Where the address and the key of a choice are (`_resolve_switch_credentials`).
+#[derive(Debug)]
+pub(super) enum Way {
+    /// The chat stays at its server. Hermes looks for it again by its name.
+    Same,
+    /// In this entry of `providers:`, also while it is off.
+    Entry(Box<Server>),
+    /// Only the name says it. Two servers can have the same one, and then the first one gets the chat.
+    Name,
+}
+
 /// What a chat uses while the person chose nothing with `/model`.
 pub(super) struct Shown {
     pub(super) model: Option<String>,
@@ -1140,29 +1151,39 @@ impl Config {
 
     /// The model and the server for the words of `/model`: `switch_model` of Hermes. The chat now uses the provider `now`.
     /// `base_url` is its address if a person chose it. Without a model, the error has the address to ask for one.
+    /// `is_free`: the text before a `/` in the name of the model can be another server.
     pub(super) fn choose(
         &self,
         model: &str,
         provider: Option<&str>,
         now: Option<&str>,
         base_url: Option<&str>,
-    ) -> Result<Choice, RouteError> {
+        is_free: bool,
+    ) -> Result<(Choice, Way), RouteError> {
         let now = now.map_or_else(|| self.usual_name(), |name| name.trim().to_owned());
-        let (model, name) = match provider {
-            Some(provider) => (model.to_owned(), provider.trim().to_lowercase()),
-            None => self.with_model(&self.with_slash(model, &now), now)?,
+        let (model, name, source) = match provider {
+            Some(provider) => {
+                let name = provider.trim().to_lowercase();
+                (model.to_owned(), name, Source::Words)
+            }
+            None => self.with_model(&self.with_slash(model, &now), now, is_free)?,
         };
         let wanted = name.to_lowercase();
+        let provider_text = || provider.unwrap_or(&name).to_owned();
         let choice = |provider: String, label: String, shown: &str, address: &str| {
             let model = self.without_server(&model, &provider);
             if model.is_empty() {
                 return Err(RouteError::NoModelOfServer {
                     server: shown.to_owned(),
                     address: address.to_owned(),
-                    name: name.clone(),
+                    name: provider_text(),
                 });
             }
-            Ok(self.choice_at(model, provider, label, address))
+            let way = match source {
+                Source::Chat => Way::Same,
+                Source::Words | Source::Settings | Source::Model => Way::Name,
+            };
+            Ok((self.choice_at(model, provider, label, address), way))
         };
         if provider.is_none() && servers::has_no_address(&self.file, &name) {
             return Err(RouteError::NotConnected {
@@ -1173,10 +1194,17 @@ impl Config {
         }
         if let Some(server) = servers::of_key(&self.file, &name) {
             let key = server.key.clone().unwrap_or_default();
-            let label = key.to_lowercase();
+            let label = servers::label(&key);
             let is_of_vendor = servers::is_name_of_vendor(&key);
             let provider = if is_of_vendor { server.slug() } else { key };
-            return choice(provider, label, &server.name, &server.base_url);
+            let (choice, way) = choice(provider, label, &server.name, &server.base_url)?;
+            let is_whole = match source {
+                Source::Words => true,
+                Source::Settings => !is_of_vendor,
+                Source::Chat | Source::Model => false,
+            };
+            let entry = || Way::Entry(Box::new(server));
+            return Ok((choice, if is_whole { entry() } else { way }));
         }
         if wanted != "custom" && servers::is_name_of_vendor(&wanted) {
             return Err(RouteError::Provider(wanted));
@@ -1209,8 +1237,7 @@ impl Config {
             };
             choice(name.to_owned(), label.to_owned(), label, &base_url)
         } else {
-            let written = provider.map(str::to_owned);
-            Err(RouteError::UnknownChoice(written.unwrap_or(wanted)))
+            Err(RouteError::UnknownChoice(provider_text()))
         }
     }
 
@@ -1267,19 +1294,51 @@ impl Config {
         found.unwrap_or_else(|| model.to_owned())
     }
 
-    /// Finds the provider for a model without the name of one: the one whose settings name the model, or else `now`.
-    fn with_model(&self, model: &str, now: String) -> Result<(String, String), RouteError> {
+    /// The server of a new choice, with its key.
+    pub(super) fn route_of(&self, choice: &Choice, way: &Way) -> Result<Route, RouteError> {
+        let (model, provider) = (Some(&*choice.model), Some(&*choice.provider));
+        let Way::Entry(entry) = way else {
+            return self.route_to(model, provider, None);
+        };
+        let wanted = choice.provider.to_lowercase();
+        if servers::is_off(&self.file, &choice.provider) {
+            return Err(RouteError::Off(wanted));
+        }
+        // Another server can have the same name. Hermes takes from it all that is not in the entry, also the key.
+        let found = servers::find(&self.file, || self.servers(), &wanted);
+        let mut server = found.unwrap_or_else(|| (**entry).clone());
+        if self.credential_of(entry).is_some() {
+            server.secret = entry.secret.clone();
+        }
+        server.base_url.clone_from(&entry.base_url);
+        server.headers.clone_from(&entry.headers);
+        let place = self.place_of(&server, &wanted)?;
+        Ok(self.route_at(choice.model.clone(), place))
+    }
+
+    /// Finds the provider for a model without the name of one: the one whose settings name the model, or else the one
+    /// whose key is before the model (`_resolve_provider_prefix`), or else `now`.
+    fn with_model(
+        &self,
+        model: &str,
+        now: String,
+        is_free: bool,
+    ) -> Result<(String, String, Source), RouteError> {
         let found = servers::with_model(&self.file, self.servers(), model);
         let is_now = |name: &str| {
             let server = servers::of_key(&self.file, name);
             name == now || server.is_some_and(|server| server.is_named(&now.to_lowercase()))
         };
         if let Some((_, model)) = found.iter().find(|(name, _)| is_now(name)) {
-            return Ok((model.clone(), now));
+            return Ok((model.clone(), now, Source::Chat));
         }
         match &found[..] {
-            [] => Ok((model.to_owned(), now)),
-            [(name, model)] => Ok((model.clone(), name.clone())),
+            [] => Ok(match self.before_model(model).filter(|_| is_free) {
+                Some((name, model)) if name == now => (model, name, Source::Chat),
+                Some((name, model)) => (model, name, Source::Model),
+                None => (model.to_owned(), now, Source::Chat),
+            }),
+            [(name, model)] => Ok((model.clone(), name.clone(), Source::Settings)),
             several => Err(RouteError::Several {
                 model: model.to_owned(),
                 names: several
@@ -1289,6 +1348,25 @@ impl Config {
                     .join(", "),
             }),
         }
+    }
+
+    /// The key of `providers:` in front of a model, and the model.
+    fn before_model(&self, model: &str) -> Option<(String, String)> {
+        let (name, model) = model.split_once('/')?;
+        let (name, model) = (name.trim().to_lowercase(), model.trim());
+        let has = |name: &str| {
+            let mut entries = servers::entries(&self.file).iter();
+            entries.any(|(key, _)| key.to_text().trim().to_lowercase() == name)
+        };
+        let of_custom = || Some("custom").filter(|name| has(name));
+        let name = if has(&name) {
+            name
+        } else {
+            of_custom()
+                .filter(|_| is_word_for_custom(&name))?
+                .to_owned()
+        };
+        (!name.is_empty() && !model.is_empty()).then(|| (name, model.to_owned()))
     }
 
     /// Only a clear no turns the guard off.
@@ -1307,6 +1385,19 @@ impl Config {
         let count = self.setting("agent", name)?.to_integer()?.max(0);
         Some(u32::try_from(count).unwrap_or(u32::MAX))
     }
+}
+
+/// What named the server of a choice.
+#[derive(Clone, Copy)]
+enum Source {
+    /// The words after the command.
+    Words,
+    /// The models in the settings of a server.
+    Settings,
+    /// The text before the model.
+    Model,
+    /// Nothing did, so the chat stays.
+    Chat,
 }
 
 /// See [`Config::is_standalone`].

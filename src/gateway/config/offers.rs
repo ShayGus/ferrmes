@@ -14,8 +14,8 @@ use reqwest::Url;
 
 use super::{ApiKey, Config, Environment, apply_overlay, filled};
 use crate::gateway::{
-    catalog::{Endpoint, Header, Ollama, Source},
-    servers::{self, Secret},
+    catalog::{AUTO, Endpoint, Header, Ollama, Source},
+    servers::{self, Secret, Server},
 };
 
 const CUSTOM: &str = "custom";
@@ -601,20 +601,22 @@ impl Config {
         }
     }
 
-    /// The server of a choice, as `/model` asks it about a name. `named` is the word that the person wrote for it.
+    /// The server of a choice, as `/model` asks it about a name. `headers` are those of the server that Hermes found.
     pub(in crate::gateway) fn endpoint(
         &self,
         provider: &str,
-        named: Option<&str>,
         base_url: &str,
         key: &ApiKey,
+        headers: Vec<(String, String)>,
     ) -> Endpoint {
-        let words = [named, Some(provider)].into_iter().flatten();
-        let mut entries = words.filter_map(|name| self.entry_of(name));
-        let headers = entries.next().map(servers::headers);
+        let of_entry = || self.entry_of(provider).map(servers::headers);
+        let has_headers = !headers.is_empty();
+        let headers = has_headers.then_some(headers).or_else(of_entry);
         let provider = provider.to_lowercase();
+        let is_auto = provider == AUTO;
+        let headers = headers.filter(|_| !is_auto);
         Endpoint {
-            name: if provider.starts_with(CUSTOM) {
+            name: if is_auto || provider.starts_with(CUSTOM) {
                 provider
             } else {
                 format!("custom:{provider}")
@@ -633,15 +635,14 @@ impl Config {
         entry.map(|(_, entry)| entry)
     }
 
-    /// The key that the settings write for a server of `providers:`, also while it is off.
-    pub(in crate::gateway) fn key_of_entry(&self, name: &str) -> Option<ApiKey> {
-        let server = servers::of_key(&self.file, name)?;
-        self.credential_of(&server).map(ApiKey)
+    /// Whether the name finds a server of the settings.
+    pub(in crate::gateway) fn has_server(&self, name: &str) -> bool {
+        servers::find(&self.file, || self.servers(), name).is_some()
     }
 
-    /// Whether the name is a key of `providers:`, which finds this server and no other.
-    pub(in crate::gateway) fn has_entry(&self, name: &str) -> bool {
-        servers::of_key(&self.file, name).is_some()
+    /// The key that the settings write for a server, also while it is off.
+    pub(in crate::gateway) fn key_of_entry(&self, server: &Server) -> Option<ApiKey> {
+        self.credential_of(server).map(ApiKey)
     }
 
     /// Whether the settings name the model for this server (`_config_declares_model`). Each letter counts.

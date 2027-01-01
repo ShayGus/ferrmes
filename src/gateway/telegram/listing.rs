@@ -11,12 +11,13 @@ use tokio::task::spawn_blocking;
 use super::{
     cards::{Does, Shows},
     commands::{Order, Reply},
-    model::{Pick, USAGE, label, or_custom, or_unknown},
+    model::{Pick, USAGE, or_custom, or_unknown},
     saving::save_models,
 };
 use crate::gateway::{
     catalog::Source,
     config::{Config, Current, Offer},
+    servers::label,
 };
 
 /// A server with the models that the person can take.
@@ -138,7 +139,6 @@ impl Order<'_> {
                     self.keep_models(&mut offer).await;
                 }
             }
-            offer.models.retain(|model| !catalog.draws(model));
             rows.push(Row {
                 offer,
                 is_empty_ollama,

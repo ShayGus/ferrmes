@@ -70,6 +70,9 @@ pub(super) struct Ollama {
     pub(super) key: Option<String>,
 }
 
+/// The provider that stands for the server of the `model` section. Its list decides which names a person can choose.
+pub(super) const AUTO: &str = "auto";
+
 /// A model server, with what a question about its models carries.
 #[derive(Clone)]
 pub(super) struct Endpoint {
@@ -598,10 +601,15 @@ impl Catalog {
         if self.is_ollama(server).await {
             return Ok(self.check_ollama(server, model).await);
         }
+        let is_auto = server.name == AUTO;
         let note = match self.probe(server, LONGEST_FOR_A_NAME).await {
             Probe::Malformed(problem) => {
                 return Err(format!("Could not validate `{model}`: {problem}"));
             }
+            Probe::Unreachable if is_auto => Some(format!(
+                "Note: could not reach the {AUTO} API to validate `{model}`. If the service isn't down, this model may \
+                 not be valid."
+            )),
             Probe::Unreachable => Some(format!(
                 "Note: could not reach this custom endpoint's model listing at `{}/models`. `{model}` was accepted \
                  without verification — if this endpoint does not serve it, inference will fail; check the \
@@ -610,6 +618,12 @@ impl Catalog {
                 server.other_base()
             )),
             Probe::Listed { models, .. } if models.iter().any(|name| name == wanted) => None,
+            Probe::Listed { models, .. } if is_auto => {
+                return Err(format!(
+                    "Model `{model}` was not found in this provider's model listing.{}",
+                    similar("Similar models", model, &models)
+                ));
+            }
             Probe::Listed {
                 models,
                 url,

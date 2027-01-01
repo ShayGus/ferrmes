@@ -1,6 +1,6 @@
 //! `/model`: another model for the next turn, for this conversation or for all.
 //!
-//! The rules and the texts are from `hermes_cli/model_switch_args.py` and `gateway/slash_commands_model.py` of Hermes
+//! The rules and the texts are from `hermes_cli/model_switch.py` and `gateway/slash_commands_model.py` of Hermes
 //! Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
 use std::{
@@ -26,9 +26,9 @@ use super::{
     strip,
 };
 use crate::gateway::{
-    config::{ApiKey, Choice, Config, RouteError, Shown},
+    config::{ApiKey, Choice, Config, Route, RouteError, Shown, Way},
     dialect::{Thinking, is_host},
-    servers::is_same_address,
+    servers::{is_same_address, label},
     session::Session,
     stopping::whole_number,
 };
@@ -196,10 +196,34 @@ struct Kept {
     base_url: String,
     key: ApiKey,
     body: Map<String, Value>,
+    /// For the question about the name. Each turn looks for them again.
+    headers: Vec<(String, String)>,
+}
+
+impl From<Route> for Kept {
+    fn from(route: Route) -> Self {
+        let headers = route.extras.headers.iter().map(|(name, value)| {
+            let value = String::from_utf8_lossy(value.as_bytes());
+            (name.to_string(), value.into_owned())
+        });
+        Self {
+            headers: headers.collect(),
+            base_url: route.base_url,
+            key: route.key,
+            body: route.extras.body,
+        }
+    }
 }
 
 pub(super) fn or_unknown(model: &str) -> &str {
     if model.is_empty() { "unknown" } else { model }
+}
+
+/// Hermes knows only these two names of this computer here.
+fn is_this_computer(address: &str) -> bool {
+    let url = Url::parse(address).ok();
+    let host = url.as_ref().and_then(Url::host_str);
+    host.is_some_and(|host| ["localhost", "127.0.0.1"].contains(&host))
 }
 
 /// The provider when the settings can name none: ferrmes has no other server for such a model.
@@ -215,25 +239,6 @@ pub(super) fn or_custom(provider: &str) -> &str {
 fn short(model: &str) -> &str {
     let rest = model.strip_prefix("ri.language-model-service..language-model.");
     rest.filter(|rest| !rest.is_empty()).unwrap_or(model)
-}
-
-/// `get_label`
-pub(super) fn label(provider: &str) -> String {
-    const LOCAL: [&str; 7] = [
-        CUSTOM,
-        "local",
-        "ollama",
-        "vllm",
-        "llamacpp",
-        "llama.cpp",
-        "llama-cpp",
-    ];
-    let provider = strip(provider).to_lowercase();
-    if LOCAL.contains(&&*provider) {
-        "Custom endpoint".to_owned()
-    } else {
-        provider
-    }
 }
 
 /// What the person must know before the model answers for the first time, whatever the conversation is.
@@ -452,7 +457,9 @@ impl Order<'_> {
         let config = self.gateway.read_settings().await;
         let config = config.map_err(|error| error.to_string())?;
         let (choice, kept) = self.place_for(&config, pick, strip(name), named).await?;
-        let Kept { key, body, .. } = kept;
+        let Kept {
+            key, body, headers, ..
+        } = kept;
         let catalog = &self.gateway.catalog;
         let model = &choice.model;
         if catalog.draws(model) {
@@ -462,7 +469,7 @@ impl Order<'_> {
             ));
         }
         let (provider, base_url) = (&choice.provider, &choice.base_url);
-        let server = config.endpoint(provider, named, base_url, &key);
+        let server = config.endpoint(provider, base_url, &key, headers);
         let note = match catalog.check(&server, model).await {
             Err(problem) if config.names_model(model, provider, base_url) => Some(problem),
             note => note?,
@@ -494,7 +501,14 @@ impl Order<'_> {
         let (unnamed, problem) = self.unnamed_server(config, pick, name, named).await;
         let address = unnamed.as_ref().map(|server| &*server.base_url);
         let now = or_custom(&pick.current.provider);
-        let choose = |name: &str| config.choose(name, named, Some(now), address);
+        let is_here = pick
+            .current
+            .base_url
+            .as_deref()
+            .is_some_and(is_this_computer);
+        let is_unnamed = [CUSTOM, "local"].contains(&now) || now.starts_with("custom:");
+        let is_free = !(is_here || is_unnamed && self.has_provider(config, pick));
+        let choose = |name: &str| config.choose(name, named, Some(now), address, is_free);
         let mut choice = choose(name);
         if let Err(RouteError::NoModelOfServer { address, .. }) = &choice
             && let Some(only) = self.gateway.catalog.only_model(address).await
@@ -502,11 +516,12 @@ impl Order<'_> {
             choice = choose(&only);
         }
         let current = || Self::kept_now(pick);
-        let choice = match choice {
+        let (choice, way) = match choice {
             Ok(choice) => choice,
             // The settings do not have the server of the conversation any more.
-            Err(RouteError::UnknownChoice(_) | RouteError::NotConnected { .. })
+            Err(RouteError::UnknownChoice(lost) | RouteError::NotConnected { name: lost, .. })
                 if named.is_none()
+                    && lost.eq_ignore_ascii_case(now)
                     && let Some(kept) = current() =>
             {
                 let (name, now) = (name.to_owned(), now.to_owned());
@@ -515,7 +530,12 @@ impl Order<'_> {
             }
             Err(problem) => return Err(problem.to_string()),
         };
-        if [CUSTOM, "auto"].contains(&&*choice.provider) {
+        let has_no_entry = match way {
+            Way::Same => true,
+            Way::Entry(_) => false,
+            Way::Name => named.is_some(),
+        };
+        if has_no_entry && [CUSTOM, "auto"].contains(&&*choice.provider) {
             let kept = unnamed.ok_or_else(|| {
                 let problem =
                     problem.unwrap_or_else(|| RouteError::NoCredentials(CUSTOM.to_owned()));
@@ -523,40 +543,57 @@ impl Order<'_> {
             })?;
             return Ok((choice, kept));
         }
-        // Hermes looks for any other server again by its name. That can find another one, which then gets the chat.
-        let base_url = config
-            .has_entry(&choice.provider)
-            .then_some(&*choice.base_url);
-        let mut kept = Kept {
+        let found = match config.route_of(&choice, &way) {
+            Ok(route) => Ok(Kept::from(route)),
+            Err(
+                problem @ (RouteError::Off(_)
+                | RouteError::Unknown(_)
+                | RouteError::NoEndpoint(_)
+                | RouteError::NoCredentials(_)),
+            ) => Err(problem),
+            Err(problem) => return Err(problem.to_string()),
+        };
+        let nothing = || Kept {
             base_url: choice.base_url.clone(),
             key: ApiKey::unknown(),
             body: Map::new(),
+            headers: Vec::new(),
         };
-        let mut found = None;
-        match config.route_to(Some(&choice.model), Some(&choice.provider), base_url) {
-            Ok(route) => {
-                kept = Kept {
-                    base_url: route.base_url,
-                    key: route.key,
-                    body: route.extras.body,
-                };
-                found = Some(config.choice_at(
-                    choice.model.clone(),
-                    choice.provider.clone(),
-                    choice.label.clone(),
-                    &kept.base_url,
-                ));
-            }
+        let kept = match (found, way) {
+            (Ok(kept), _) => kept,
             // A person can choose a server that is off. Each turn without a key of its own then says so.
-            Err(RouteError::Off(_)) if named.is_some() => {
-                let key = config.key_of_entry(&choice.provider);
-                kept.key = key.unwrap_or(kept.key);
+            (Err(_), Way::Entry(server)) => Kept {
+                key: config.key_of_entry(&server).unwrap_or_else(ApiKey::unknown),
+                headers: server.headers,
+                ..nothing()
+            },
+            (Err(_), Way::Same) => current().unwrap_or_else(nothing),
+            (Err(problem), Way::Name) => {
+                let Choice {
+                    label, provider, ..
+                } = choice;
+                let problem = RouteError::NotConnected {
+                    label,
+                    name: provider,
+                    reason: problem.to_string(),
+                };
+                return Err(problem.to_string());
             }
-            Err(RouteError::Off(_)) => kept = current().unwrap_or(kept),
-            Err(RouteError::NoCredentials(_)) => {}
-            Err(problem) => return Err(problem.to_string()),
-        }
-        Ok((found.unwrap_or(choice), kept))
+        };
+        let Choice {
+            model,
+            provider,
+            label,
+            ..
+        } = choice;
+        let choice = config.choice_at(model, provider, label, &kept.base_url);
+        Ok((choice, kept))
+    }
+
+    /// Without the name of a provider in the settings or from a person, Hermes is not on `custom`.
+    fn has_provider(&self, config: &Config, pick: &Pick) -> bool {
+        let has_own = pick.own.is_some() || self.room().provider.is_some();
+        has_own || config.usual_model().1.is_some()
     }
 
     fn kept_now(pick: &Pick) -> Option<Kept> {
@@ -570,6 +607,7 @@ impl Order<'_> {
             base_url: base_url.clone()?,
             key: key.clone().unwrap_or_else(ApiKey::unknown),
             body: body.clone(),
+            headers: Vec::new(),
         })
     }
 
@@ -584,15 +622,13 @@ impl Order<'_> {
     ) -> (Option<Kept>, Option<RouteError>) {
         let now = or_custom(&pick.current.provider);
         let current = Self::kept_now(pick);
-        let has_own = pick.own.is_some() || self.room().provider.is_some();
-        // Without the name of a provider in the settings, Hermes is not on `custom`.
-        let has_name = has_own || config.usual_model().1.is_some();
+        let has_name = self.has_provider(config, pick);
         let is_here = has_name && now.eq_ignore_ascii_case(CUSTOM);
         if is_here && let Some(mut kept) = current.clone() {
             if named.is_some() {
                 return (Some(kept), None);
             }
-            let server = config.endpoint(CUSTOM, None, &kept.base_url, &kept.key);
+            let server = config.endpoint(CUSTOM, &kept.base_url, &kept.key, Vec::new());
             if self.gateway.catalog.is_ollama(&server).await {
                 if kept.key.is_unknown() {
                     kept.key = ApiKey::none();
@@ -606,11 +642,11 @@ impl Order<'_> {
         };
         match config.route_to(Some(name), wanted, None) {
             Ok(route) => {
-                let kept = Kept {
-                    base_url: route.base_url,
-                    key: route.key,
-                    body: route.extras.body,
-                };
+                let mut kept = Kept::from(route);
+                // Hermes asks a server without a name only with its key.
+                if !wanted.is_some_and(|name| config.has_server(name)) {
+                    kept.headers.clear();
+                }
                 (Some(kept), None)
             }
             Err(problem) => (current, Some(problem)),
@@ -878,7 +914,7 @@ impl Order<'_> {
 mod tests {
     use super::*;
 
-    /// The arguments of `/model` in Hermes: `hermes_cli/model_switch_args.py`.
+    /// The arguments of `/model` in Hermes: `hermes_cli/model_switch.py`.
     #[test]
     fn the_words_after_the_command_are_a_model_and_flags() {
         let request = Request::parse("big-model —global --provider custom").unwrap();

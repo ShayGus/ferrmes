@@ -8,6 +8,7 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
+use ferrmes_redact::python::is_space;
 use ferrmes_yaml::Yaml;
 use reqwest::Url;
 use serde_json::{Map, Value};
@@ -269,23 +270,24 @@ pub(super) fn find<'s>(
 /// The entry of `providers:` whose key a person wrote after `/model --provider` (`resolve_user_provider`). It can be off:
 /// Hermes finds that out with the next message.
 pub(super) fn of_key(file: &Yaml, wanted: &str) -> Option<Server> {
+    let (key, entry) = entry_at(file, wanted)?;
+    Server::as_written(key, entry)
+}
+
+fn entry_at<'f>(file: &'f Yaml, wanted: &str) -> Option<&'f (Yaml, Yaml)> {
     let entries = entries(file);
     let lower = wanted.to_lowercase();
     let is_exact = |key: &Yaml| matches!(key, Yaml::Text(key) if key == wanted);
     let is_alike =
         |key: &Yaml| matches!(key, Yaml::Text(key) if key.trim().to_lowercase() == lower);
-    let (key, entry) = entries
-        .iter()
-        .find(|(key, _)| is_exact(key))
-        .or_else(|| entries.iter().find(|(key, _)| is_alike(key)))?;
-    Server::as_written(key, entry)
+    let mut exact = entries.iter().filter(|(key, _)| is_exact(key));
+    let alike = || entries.iter().find(|(key, _)| is_alike(key));
+    exact.next().or_else(alike)
 }
 
 /// Whether `name` is the key of an entry in `providers:` that has no address.
 pub(super) fn has_no_address(file: &Yaml, name: &str) -> bool {
-    let mut entries = entries(file).iter();
-    let entry = entries.find(|(key, _)| matches!(key, Yaml::Text(key) if key == name));
-    entry.is_some_and(|(key, entry)| Server::as_written(key, entry).is_none())
+    entry_at(file, name).is_some_and(|(key, entry)| Server::as_written(key, entry).is_none())
 }
 
 /// The servers whose settings name the model, each with the name that `/model` gives it and the model as it is written
@@ -325,9 +327,7 @@ pub(super) fn with_model(file: &Yaml, all: &[Server], model: &str) -> Vec<(Strin
 
 /// The model in `models`, `model` or `default_model` of an entry, as the entry writes it.
 fn declared_as_written(entry: &Yaml, model: &str) -> Option<String> {
-    let of_list = models(entry.get("models"))
-        .into_iter()
-        .map(|(name, _)| name);
+    let of_list = listed_models(entry.get("models")).into_iter();
     let usual = ["model", "default_model"].map(|name| match entry.get(name) {
         Some(Yaml::Text(name)) => name.trim().to_owned(),
         _ => String::new(),
@@ -392,6 +392,25 @@ pub(super) fn is_same_address(one: &str, other: &str) -> bool {
         parsed.trim_end_matches('/').to_owned()
     };
     !one.trim().is_empty() && plain(one) == plain(other)
+}
+
+/// `get_label`
+pub(super) fn label(provider: &str) -> String {
+    const LOCAL: [&str; 7] = [
+        "custom",
+        "local",
+        "ollama",
+        "vllm",
+        "llamacpp",
+        "llama.cpp",
+        "llama-cpp",
+    ];
+    let provider = provider.trim_matches(is_space).to_lowercase();
+    if LOCAL.contains(&&*provider) {
+        "Custom endpoint".to_owned()
+    } else {
+        provider
+    }
 }
 
 /// `custom_provider_slug`.

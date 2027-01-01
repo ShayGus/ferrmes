@@ -467,7 +467,7 @@ async fn a_command_with_a_card_does_what_hermes_does() {
     let cases = include_str!("../hermes/telegram_commands.json");
     let cases = brand_oracle::apply_json(serde_json::from_str(cases).unwrap());
     let cases = cases["talks"].as_array().unwrap();
-    assert_eq!(cases.len(), 144);
+    assert_eq!(cases.len(), 182);
     let differences: Vec<_> = stream::iter(cases)
         .map(|case| async { Talk::start(case).await.run().await })
         .buffer_unordered(8)
