@@ -42,7 +42,7 @@ const BETWEEN_NOTICES: Duration = Duration::from_secs(30);
 
 /// So many turns with a command or a late text can follow a turn (`_MAX_INTERRUPT_DEPTH`). The next one of them goes the
 /// way of a new message.
-const MOST_FOLLOWING: u8 = 3;
+pub(in crate::gateway) const MOST_FOLLOWING: u8 = 3;
 
 /// All conversations by their route.
 #[derive(Default)]
@@ -56,6 +56,12 @@ impl Talks {
         }
         talks.retain(|_, talk| Arc::strong_count(talk) > 1 || !talk.is_blank());
         Arc::clone(talks.entry(route.to_owned()).or_default())
+    }
+
+    /// The conversation, if it has something in memory.
+    pub(super) fn find(&self, route: &str) -> Option<Arc<Talk>> {
+        let talks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        talks.get(route).cloned()
     }
 
     /// The conversations with a turn.

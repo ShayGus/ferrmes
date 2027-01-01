@@ -8,7 +8,7 @@ use super::{local::WAIT, turns::find_lost};
 use crate::{Reader, Store, StoreError, schema::meta};
 
 /// In `state_meta`, before the name of a chat: the questions that its turns asked a person.
-const PROMPTS_PREFIX: &str = "gateway.prompts.v1.";
+pub(super) const PROMPTS_PREFIX: &str = "gateway.prompts.v1.";
 
 impl Store {
     /// Counts this start of a gateway and returns the new number. The caller must own the profile. A consent that a

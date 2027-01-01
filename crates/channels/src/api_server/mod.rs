@@ -1,9 +1,11 @@
 //! The API listener and health endpoints of Hermes v1.0.8.
 //! Source texts and wire formats are covered by test-kit/HERMES-LICENSE.
 
+mod call;
 mod http;
 mod metrics;
 mod readiness;
+mod routes;
 mod settings;
 #[cfg(test)]
 mod tests;
@@ -15,6 +17,7 @@ use std::{
 };
 
 use async_trait::async_trait;
+use axum::response::Response;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use tokio::{sync::Mutex as AsyncMutex, task::JoinHandle, time::sleep};
@@ -26,8 +29,11 @@ use crate::{
     SendResult, listener::Listener, web_client::names,
 };
 
+pub use call::{ApiCall, ApiFront, BodyError};
+pub use http::{broken as api_broken, cut_off as api_cut_off, response as api_json};
 use metrics::Metrics;
-pub use settings::ApiServerSettings;
+pub use routes::ApiRoute;
+pub use settings::{ApiModelRoute, ApiServerSettings, api_bool, usable as usable_api_key};
 
 const LOG: &str = "gateway.platforms.api_server";
 const HEARTBEAT: Duration = Duration::from_secs(30);
@@ -76,7 +82,11 @@ pub struct ApiProfile {
 
 /// Current state owned by the gateway. Implementations return snapshots
 /// without blocking the executor. The listener does its file I/O off-thread.
-pub trait ApiRuntime: Gateway {
+#[async_trait]
+pub trait ApiRuntime: Send + Sync {
+    /// The gateway as the connections of all chat apps see it.
+    fn gateway(&self) -> &dyn Gateway;
+
     /// Resolve a canonical profile name against the profiles currently served.
     /// A missing entry is a 404, including on the public health routes.
     ///
@@ -98,6 +108,9 @@ pub trait ApiRuntime: Gateway {
     fn local_terminal(&self) -> bool {
         true
     }
+
+    /// Answers a request of a caller who may use its route. Health has its answer already.
+    async fn answer(&self, call: ApiCall) -> Response;
 }
 
 struct State {
@@ -151,34 +164,10 @@ impl ApiServer {
         }
     }
 
-    /// Check the agent concurrency cap after authentication. Health requests
-    /// never reserve a slot or consume this limit.
+    /// What the answer to a request needs of the server.
     #[must_use]
-    pub fn concurrency_limited_response(
-        &self,
-        reservation: ApiReservation,
-    ) -> Option<axum::response::Response> {
-        let cap = self.state.settings.max_concurrent_runs;
-        if cap == 0 {
-            return None;
-        }
-        let count = self.state.runtime.work().active_agent_work_count();
-        let others = match reservation {
-            ApiReservation::None => count,
-            ApiReservation::Active => count.saturating_sub(1),
-        };
-        (others >= cap).then(|| http::limit_exceeded(cap))
-    }
-
-    /// Publish the usage of a completed agent request. Health checks and
-    /// unsuccessful authentication do not increment these counters.
-    pub fn record_run(&self, total_tokens: u64, latency: Duration) {
-        self.state
-            .metrics
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .record((self.state.now)(), total_tokens, latency);
-        self.state.publish();
+    pub fn front(&self) -> ApiFront {
+        ApiFront(Arc::clone(&self.state))
     }
 
     async fn listen(&self) -> Result<Listener, ConnectError> {
@@ -233,7 +222,7 @@ impl Channel for ApiServer {
     }
 
     fn gateway(&self) -> &dyn Gateway {
-        self.state.runtime.as_ref()
+        self.state.runtime.gateway()
     }
 
     async fn connect(&self, _is_reconnect: bool) -> Result<Connected, ConnectError> {

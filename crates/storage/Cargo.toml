@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 base16ct.workspace = true
+base64.workspace = true
 blake2.workspace = true
 chrono.workspace = true
 fastrand = "2.5.0"

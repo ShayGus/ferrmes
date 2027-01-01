@@ -707,7 +707,7 @@ pub(super) fn turns_of(gateway: &Gateway) -> Vec<Value> {
             let (elapsed, idle) = session.running_for()?;
             Some(json!({
                 "kind": "chat",
-                "session": format!("agent:main:local:dm:{}", session.id()),
+                "session": session.route(),
                 "pid": pid,
                 "elapsed_s": in_tenths(elapsed),
                 "model": session.model(),
@@ -715,6 +715,10 @@ pub(super) fn turns_of(gateway: &Gateway) -> Vec<Value> {
                 "idle_s": in_tenths(idle),
             }))
         })
+        .chain(std::iter::repeat_n(
+            json!({"kind": "api", "pid": pid}),
+            gateway.requests_of_programs(),
+        ))
         .collect()
 }
 

@@ -17,9 +17,9 @@ use crate::{
 
 pub(super) fn session(id: &SessionId, row: &Row<'_>) -> Result<Session, StoreError> {
     let mut cells = Cells::new(row)?;
-    let model_config = model_config(&cells)?;
-    let started_at = time(&cells, "started_at", id)?.unwrap_or_default();
-    let ended_at = time(&cells, "ended_at", id)?;
+    let model_config = model_config(cells.get("model_config")?)?;
+    let started_at = time(cells.get("started_at")?, "started_at", id.as_str()).unwrap_or_default();
+    let ended_at = time(cells.get("ended_at")?, "ended_at", id.as_str());
     for column in [
         "git_metadata_generation",
         "compression_fallback_streak",
@@ -106,8 +106,8 @@ fn origin(cells: &mut Cells<'_>) -> rusqlite::Result<JsonObject> {
 }
 
 /// The settings from their text. A value that is no text, and JSON that is no object, count as no settings.
-fn model_config(cells: &Cells<'_>) -> Result<ModelConfig, StoreError> {
-    let text = cells.get("model_config")?.as_str().unwrap_or_default();
+pub(super) fn model_config(cell: ValueRef<'_>) -> Result<ModelConfig, StoreError> {
+    let text = cell.as_str().unwrap_or_default();
     if is_blank(text) {
         return Ok(ModelConfig::Known(JsonObject::default()));
     }
@@ -119,14 +119,9 @@ fn model_config(cells: &Cells<'_>) -> Result<ModelConfig, StoreError> {
 }
 
 /// A time of the chat. `None` if the cell is empty or damaged.
-fn time(
-    cells: &Cells<'_>,
-    column: &'static str,
-    id: &SessionId,
-) -> rusqlite::Result<Option<Timestamp>> {
-    let cell = cells.get(column)?;
+pub(super) fn time(cell: ValueRef<'_>, column: &str, id: &str) -> Option<Timestamp> {
     if matches!(cell, ValueRef::Null | ValueRef::Text(b"")) {
-        return Ok(None);
+        return None;
     }
     let time = cell_to_f64(cell)
         .map(Timestamp::from_secs_f64)
@@ -135,5 +130,5 @@ fn time(
         let value = cell_repr(cell);
         warn!(target: "persistence.core.conventions", "Ignoring corrupt {column} {value} on session {id}");
     }
-    Ok(time)
+    time
 }

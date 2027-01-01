@@ -1,6 +1,7 @@
 //! Runs the program as the `hermes` command runs it, with a model server that follows a script.
 
 mod agent;
+mod api;
 #[path = "../common/mod.rs"]
 mod brand_oracle;
 mod chats;
@@ -11,6 +12,8 @@ mod kit;
 #[cfg(target_os = "linux")]
 mod plugin_install;
 mod plugins;
+#[path = "../../crates/channels/src/testing/port.rs"]
+mod port;
 mod program_folder;
 mod python_runtime;
 mod relay;

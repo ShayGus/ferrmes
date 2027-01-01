@@ -22,11 +22,11 @@ use ferrmes_approval::ApprovalState;
 use ferrmes_channels::media_types;
 use ferrmes_file_tools::{Attached, ChatOfReferences, ChatShell, FileToolSettings, FileTools};
 use ferrmes_prompt::{
-    EnvironmentProbeCache, SessionPromptCache, StoredSessionPrompt, SubdirectoryHints,
-    ensure_default_soul_md,
+    EnvironmentProbeCache, RebuildReason, SessionPromptCache, StoredSessionPrompt,
+    SubdirectoryHints, ensure_default_soul_md,
 };
 use ferrmes_redact::{KnownSecrets, Redactor};
-use ferrmes_terminal_tool::{OpenShell, TerminalTool};
+use ferrmes_terminal_tool::{OpenShell, Program, TerminalTool};
 use ferrmes_tools::{
     FinalAnswerRules, FinalAnswerSettings, FolderRules, RegistryError, SchemaContext, ToolRegistry,
     WorkingDir, get_tool_definitions,
@@ -79,6 +79,11 @@ pub(super) struct Agent {
 }
 
 impl Agent {
+    /// The groups of tools for the chats of `platform`.
+    pub(super) fn toolsets_on(&self, platform: &str, settings: &Value) -> Vec<Value> {
+        toolsets::list(platform, settings, &self.registry)
+    }
+
     pub(super) fn new(home: &Path) -> Result<Self, RegistryError> {
         prepare_soul(home);
         let root = super::home::named_profile(home).map_or(home, |(root, _)| root);
@@ -179,6 +184,33 @@ impl Agent {
 
     fn variable(&self, name: &str) -> Option<String> {
         live_settings().variables(&self.home).value(name)
+    }
+
+    /// The most requests of a turn if `agent.max_turns` does not say it. Hermes: `LocalSessionPolicy.max_turns`, and
+    /// `_current_max_iterations` for the chats of other apps.
+    fn other_limit(&self, settings: &Yaml, platform: &str) -> Option<Yaml> {
+        if toolsets::is_chat_app(platform) {
+            self.variable("HERMES_MAX_ITERATIONS").map(Yaml::Text)
+        } else {
+            settings.get("max_turns").cloned()
+        }
+    }
+}
+
+fn log_the_rebuild(reason: RebuildReason, head: [&str; 3], was_null: bool) {
+    let [part, model, provider] = head;
+    match reason {
+        RebuildReason::StaleRuntime => tracing::info!(
+            target: "agent.conversation_loop",
+            "Stored system prompt for session {part} has stale runtime identity; rebuilding for model={model} provider={provider}."
+        ),
+        RebuildReason::StoredMissingOrEmpty => tracing::warn!(
+            target: "agent.conversation_loop",
+            "Stored system prompt for session {part} is {}; rebuilding from scratch this turn. Prefix cache will miss \
+             until the rebuild persists. Investigate the previous turn's update_system_prompt write path.",
+            if was_null { "null" } else { "empty" }
+        ),
+        _ => {}
     }
 }
 
@@ -398,7 +430,8 @@ impl ChatAgent {
             }
             Start::Saved(policy) => Launch::read(&policy, &platform, source, is_one_shot),
         };
-        let followed = launch.follow(&settings, &platform, is_one_shot, registry);
+        let limit = agent.other_limit(&settings, &platform);
+        let followed = launch.follow(&settings, &platform, limit.as_ref(), is_one_shot, registry);
         let own = || std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
         Ok(Self {
             agent,
@@ -421,9 +454,11 @@ impl ChatAgent {
     /// What the settings say for this chat now. It reads files. [`Self::take_settings`] makes it count.
     pub(super) fn new_settings(&self) -> Followed {
         let settings = self.agent.settings();
+        let limit = self.agent.other_limit(&settings, &self.platform);
         self.launch.follow(
             &settings,
             &self.platform,
+            limit.as_ref(),
             self.is_one_shot,
             &self.agent.registry,
         )
@@ -461,6 +496,11 @@ impl ChatAgent {
 
     pub(in crate::gateway) fn known_secrets(&self) -> &Arc<KnownSecrets> {
         &self.agent.known_secrets
+    }
+
+    /// The programs in the background that the chat of this route has now.
+    pub(super) fn programs(&self, route: &str) -> Vec<Arc<Program>> {
+        self.agent.terminal.programs_of(route)
     }
 
     /// Clears per-turn file tool memory (read tracking, failed patches, repeat searches) at the end of a turn,
@@ -527,6 +567,10 @@ impl ChatAgent {
         );
         for warning in &prompt.warnings {
             tracing::warn!(target: "agent.prompt_builder", "{warning}");
+        }
+        if let Some(reason) = prompt.rebuild_reason {
+            let head = [before.part.as_str(), before.model, before.provider];
+            log_the_rebuild(reason, head, stored.system_prompt.is_none());
         }
         if prompt.rebuilt {
             ready.unsaved = ToSave {

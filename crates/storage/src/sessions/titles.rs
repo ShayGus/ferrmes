@@ -17,9 +17,10 @@ use crate::{
 
 const LONGEST: usize = 100;
 /// The chat of a bot. Hermes finds it by its name.
-const BOT_CHAT: &str = "Bot Chat";
+/// The title of the chat that other bots and programs use to reach the bot.
+pub const BOT_CHAT: &str = "Bot Chat";
 /// After these ends, Hermes can open the chat again.
-const RECOVERABLE: [&str; 4] = [
+pub(super) const RECOVERABLE: [&str; 4] = [
     "agent_close",
     "ws_orphan_reap",
     "superseded_by_resume",
@@ -113,6 +114,15 @@ impl Reader {
         })
     }
 
+    /// The title for a chat that goes on from one with this title: it gets a number.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn next_title(&self, title: &str) -> Result<String, StoreError> {
+        self.read(|conn| Ok(next_title(conn, title)?))
+    }
+
     /// The same, with the one who gave the title.
     ///
     /// # Errors
@@ -162,6 +172,28 @@ impl Store {
             Ok(true)
         })?;
         refusal.map_or(Ok(is_set), Err)
+    }
+
+    /// Takes the title away from a chat. Returns false if there is no such chat.
+    ///
+    /// # Errors
+    ///
+    /// If it is the chat of a bot, or if the file does not work.
+    pub fn clear_title(&mut self, session: &SessionId) -> Result<bool, TitleError> {
+        let now = self.write(|tx| {
+            let now = Now::of(tx, session)?;
+            if now.as_ref().is_some_and(|now| !now.is_of_the_bot) {
+                tx.prepare_cached(
+                    "UPDATE sessions SET title = NULL, title_source = NULL WHERE id = ?",
+                )?
+                .execute([session.as_str()])?;
+            }
+            Ok(now)
+        })?;
+        match now {
+            Some(now) if now.is_of_the_bot => Err(TitleError::OfTheBot),
+            now => Ok(now.is_some()),
+        }
     }
 
     /// Gives a chat a title that no person wrote. Returns the title that the chat has now, or `None` if it keeps
@@ -250,7 +282,7 @@ fn set(
 }
 
 /// Takes the title away from a chat that needs it no more. Returns the chat that keeps it.
-fn free(
+pub(super) fn free(
     tx: &Transaction<'_>,
     session: &SessionId,
     title: &str,
@@ -290,7 +322,7 @@ fn free(
     Ok(None)
 }
 
-fn is_recoverable(tx: &Transaction<'_>, chat: &str) -> Result<bool, StoreError> {
+pub(super) fn is_recoverable(tx: &Transaction<'_>, chat: &str) -> Result<bool, StoreError> {
     let last = match SessionId::new(chat) {
         Ok(chat) => tip(tx, &chat)?.to_string(),
         Err(_) => chat.to_owned(),

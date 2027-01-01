@@ -88,6 +88,7 @@ pub(super) fn gate(
         (&*chat.platform, &*chat.chat_type)
     });
     let actor_name = app.map(|chat| chat.actor_name.clone());
+    let nobody_answers = app.and_then(|chat| Some(chat.api.as_ref()?.observers.nobody_answers()));
     let has_many_actors = app.map(|chat| Arc::clone(&chat.has_many_actors));
     Arc::new(ToolGate::new(ToolGateParts {
         state,
@@ -99,6 +100,7 @@ pub(super) fn gate(
             actor_id: asker.person,
             actor_name: actor_name.unwrap_or_default(),
             has_many_actors: has_many_actors.unwrap_or_default(),
+            api_turn_without_approver: nobody_answers.unwrap_or_default(),
             chat_type: chat_type.to_owned(),
             interrupt,
             ..ApprovalContext::gateway(asker.route, platform)

@@ -237,7 +237,7 @@ impl<'a> Statement<'a> {
 }
 
 /// An old file can lack this index, and then it takes too long to look up each message.
-fn has_uid_index(conn: &Connection) -> rusqlite::Result<bool> {
+pub(crate) fn has_uid_index(conn: &Connection) -> rusqlite::Result<bool> {
     conn.prepare_cached(
         "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_messages_session_any_uid'",
     )?
@@ -298,7 +298,7 @@ fn copies() -> String {
     format!("{} AND {}", is_copy("f"), is_no_later_copy("f"))
 }
 
-fn is_for_people(row: &str) -> String {
+pub(crate) fn is_for_people(row: &str) -> String {
     format!(
         "COALESCE(json_extract((CASE WHEN json_valid({row}.display_metadata) THEN {row}.display_metadata \
          ELSE json_object() END), '$.model_only'), 0) = 0"
@@ -306,7 +306,7 @@ fn is_for_people(row: &str) -> String {
 }
 
 /// A row that can be one of the copies of a message.
-fn is_copy(row: &str) -> String {
+pub(crate) fn is_copy(row: &str) -> String {
     let for_people = is_for_people(row);
     format!(
         "{row}.message_uid IS NOT NULL AND {row}.message_uid != '' AND {row}._compressed_summary = 0 \
@@ -317,7 +317,7 @@ fn is_copy(row: &str) -> String {
 }
 
 /// Not a copy with a small change, for example without the spaces at the ends.
-fn is_no_later_copy(row: &str) -> String {
+pub(crate) fn is_no_later_copy(row: &str) -> String {
     let for_people = is_for_people("original");
     format!(
         "NOT ({row}.role IN ('tool', 'user', 'assistant') AND {row}.message_uid IS NOT NULL AND {row}.message_uid != '' \

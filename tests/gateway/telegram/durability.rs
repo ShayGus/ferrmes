@@ -104,6 +104,7 @@ fn save_as_an_older_version(home: &Path) {
         request_id: &request,
         payload: &Json::parse(&payload).unwrap(),
         intent: AdmissionIntent::Queue,
+        api: None,
     });
     assert!(saved.unwrap().1);
 }

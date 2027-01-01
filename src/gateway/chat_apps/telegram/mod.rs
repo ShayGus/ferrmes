@@ -6,7 +6,7 @@ pub(super) mod topics;
 
 use std::{any::Any, sync::Arc, time::Duration};
 
-use ferrmes_channels::{Channel, FileCache, Gateway, Platform, SettingsError, TelegramChannel};
+use ferrmes_channels::{Channel, FileCache, Platform, SettingsError, TelegramChannel};
 use serde_json::{Map, Value};
 
 use super::{
@@ -15,6 +15,7 @@ use super::{
     connection::Connection,
     display::{Shown, ToolMode},
     live::LiveProfile,
+    port::Port,
     variables::{Variables, is_blank},
 };
 
@@ -55,7 +56,7 @@ impl App for Telegram {
     fn channel(
         &self,
         live: &Arc<LiveProfile>,
-        gateway: Arc<dyn Gateway>,
+        gateway: Arc<Port>,
         files: FileCache,
     ) -> Result<Arc<dyn Channel>, NoChannel> {
         let settings = settings::of(live);

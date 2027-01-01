@@ -29,6 +29,7 @@ ferrmes-types = { path = "crates/types" }
 ferrmes-yaml = { path = "crates/yaml" }
 # The versions of the libraries that more than one package uses.
 assert-json-diff = "2.0.2"
+async-trait = "0.1.92"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base16ct = { version = "1.0.0", features = ["alloc"] }
 base64 = "0.23.1"
@@ -114,9 +115,10 @@ let_underscore_must_use = "deny"
 workspace = true
 
 [dependencies]
-async-trait = "0.1.92"
+async-trait.workspace = true
 axum = { workspace = true, features = ["ws"] }
 base16ct.workspace = true
+base64.workspace = true
 blake2.workspace = true
 chrono = { workspace = true, features = ["serde"] }
 clap = { version = "4.6.10", default-features = false, features = ["derive", "std", "help", "usage", "error-context"] }
@@ -148,6 +150,7 @@ percent-encoding.workspace = true
 pyo3-ffi.workspace = true
 regex.workspace = true
 reqwest = { workspace = true, features = ["json", "stream"] }
+rusqlite.workspace = true
 rustix = { workspace = true, features = ["fs", "param", "process", "time"] }
 serde = { workspace = true, features = ["rc"] }
 serde-aux = { version = "4.7.0", default-features = false }
@@ -173,7 +176,6 @@ ferrmes-program-folder = { path = "crates/program-folder" }
 hmac.workspace = true
 mail-parser.workspace = true
 openssl.workspace = true
-rusqlite.workspace = true
 rustix = { workspace = true, features = ["pty"] }
 # Tokio has no option for the segment size of TCP.
 socket2 = { version = "0.6.7", features = ["all"] }

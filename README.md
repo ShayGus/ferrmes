@@ -93,7 +93,7 @@ Each call and its result are in `state.db`. Long results go into a file, and the
 
 ## The channels today
 
-A channel connects a chat app or another program with the gateway. The gateway starts [Telegram](#telegram-in-the-gateway), [WhatsApp](#whatsapp-in-the-gateway), [email](#email-in-the-gateway), [SMS](#sms-in-the-gateway), [webhooks](#webhooks-in-the-gateway) and [Relay](#relay-in-the-gateway), also at the same time, and runs agent turns for them. **It does not yet start the other connections.** The library exposes them separately. The `whatsapp` setup command, the `webhook` subscription commands and `pairing` can run without the gateway.
+A channel connects a chat app or another program with the gateway. The gateway starts [Telegram](#telegram-in-the-gateway), [WhatsApp](#whatsapp-in-the-gateway), [email](#email-in-the-gateway), [SMS](#sms-in-the-gateway), [webhooks](#webhooks-in-the-gateway), the [API server](#api-server-in-the-gateway) and [Relay](#relay-in-the-gateway), also at the same time, and runs agent turns for them. **It does not yet start the other connections.** The library exposes them separately. The `whatsapp` setup command, the `webhook` subscription commands and `pairing` can run without the gateway.
 
 | Connection | What the library handles |
 | --- | --- |
@@ -104,7 +104,7 @@ A channel connects a chat app or another program with the gateway. The gateway s
 | Webhooks | Signed requests, subscriptions, duplicate delivery, admission and the HTTP response to the sender. The CLI follows redirects to FTP when testing a webhook or sending a batch, as Hermes does. Plugin destinations require a registration lookup through `run_with_plugins`. The standalone CLI does not yet load the Python plugin registry. It rejects plugin targets on subscribe and marks them invalid on list. The integration is tracked in ferrmes-e9y.6.3. |
 | Relay | WebSocket setup, provisioning, platform policies, incoming events, media, delivery and reconnects. The default Nous login needs a login in ferrmes, which does not exist yet. Slack parent commands use the built-in command table and query the gateway for plugin commands through `Gateway::has_slack_plugin_command`. Connecting that lookup to the Python registry is pending (ferrmes-e9y.7.3). |
 | Agent2Agent | Agent cards, JSON-RPC, streaming updates, task records and push callbacks |
-| API server | Listener, key and profile checks, request limits, health, readiness and metrics. Run and chat routes are still pending. |
+| API server | The routes of Hermes for programs: chats and runs of the agent, in the form of the OpenAI API and in that of Hermes, with the key and profile checks, request limits, health, readiness and metrics |
 
 - The shared part has the form of a message, the splitting of long texts, the removal of Markdown, retries for failed sends, the list of messages that were already seen, [translated notices](crates/channels/src/notices.json), and the folder for files that came in.
 - Saved [comparisons with Hermes](test-kit/README.md#answers-for-the-channels-in-rust) check requests, replies, state files, command output, selected notices and log lines.
@@ -186,6 +186,30 @@ The parts that are missing for Telegram are missing for email too. Before it sto
 - The commands, the waiting messages, the settings of a chat and the changes of settings in a running gateway work as for [Telegram](#telegram-in-the-gateway), without the buttons and the menu. `SMS_HOME_CHANNEL` is the home channel, and `/sethome` sets it.
 
 The parts that are missing for Telegram and email are missing for SMS too.
+
+## API server in the gateway
+
+`ferrmes gateway run` opens an HTTP server for programs when the Hermes home has a key for it. A program that can talk with the API of OpenAI can use ferrmes as its model: the base URL is `http://127.0.0.1:8642/v1`. The requests, answers, errors and limits are those of Hermes v1.0.8.
+
+- `API_SERVER_ENABLED=true` and `API_SERVER_KEY` in `.env` turn it on. The key needs at least 16 characters. `API_SERVER_HOST` and `API_SERVER_PORT` change the address. Each request has the header `Authorization: Bearer <key>`. A web page can use the server only when its address is in `API_SERVER_CORS_ORIGINS`.
+- Everybody with the key can run commands on this computer through the agent. Thus keep it secret, and use another address than `127.0.0.1` only in a network that you trust.
+
+| Routes | What they do |
+| --- | --- |
+| `POST /v1/chat/completions` | An answer to a list of messages, as a whole or as a stream. `X-Hermes-Session-Id` continues a chat that ferrmes keeps |
+| `/v1/responses` | The same in the form of the Responses API. `previous_response_id` or `conversation` continues a talk. ferrmes keeps the last 100 responses |
+| `/v1/runs` | Starts a turn and answers at once. The program asks for its state, follows its events, sends it a message, answers its questions about permissions, or stops it |
+| `/api/sessions` | The chats: list, make, read, change, branch and delete them, lock a model for one, and talk in it |
+| `/v1/models`, `/api/model/options`, `/v1/capabilities`, `/v1/toolsets` | What the server can do |
+| `/health`, `/health/detailed`, `/v1/health` | If the server works |
+
+- Each chat is in `state.db` with the chats of the other channels. `X-Hermes-Session-Key` gives a chat a name that a program chooses, and the same name finds the same chat again.
+- With the header `Idempotency-Key`, a program can send a request again after a lost connection. The agent does the work one time, and the program gets the same answer.
+- A turn takes the model of `config.yaml`. `gateway.api_server.model_routes` gives names to other models, and `direct_model_requests: true` lets a program ask for a model by its own name.
+- At most 10 requests run at the same time, or as many as `gateway.api_server.max_concurrent_runs` says. More get the error 429.
+- A request that the gateway accepted is saved. When the gateway stops, the running turn gets time to end, and a request that waits runs after the next start. After a crash in the middle of a turn, `POST /v1/runs/{run_id}/resolve-unknown` says that the work is lost and lets the chat go on. While another program keeps `state.db` busy, a request waits.
+
+These parts of Hermes are missing: pictures, sounds and files in a request, the lists of skills, timed jobs (`/api/jobs`), rooms and the agents of other gateways, Bot Chats, profiles below `/p/<profile>/`, memory, and the questions of the clarify tool. `/v1/toolsets` lists only the tools that ferrmes has. A local program, such as the desktop app, cannot open a chat of the API server yet.
 
 ## Webhooks in the gateway
 

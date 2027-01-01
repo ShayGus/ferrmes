@@ -15,7 +15,7 @@ test-kit = []
 
 [dependencies]
 async-compression = { version = "0.4.55", features = ["brotli", "deflate", "gzip", "tokio", "zlib", "zstd"] }
-async-trait = "0.1.92"
+async-trait.workspace = true
 axum = { workspace = true, features = ["json"] }
 base16ct.workspace = true
 base64.workspace = true

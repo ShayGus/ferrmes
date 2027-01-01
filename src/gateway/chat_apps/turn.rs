@@ -50,7 +50,7 @@ use super::{
     reconcile,
     registry::{Command, Found, Line},
     relay::threads,
-    resume,
+    resume::{self, Interruption},
     rooms::Room,
     runner::Bot,
     talk::{Ended, Run, Talk},
@@ -76,7 +76,7 @@ use crate::gateway::{
     plugins::live_settings,
     root_of,
     session::{
-        EndOfTurn, MessageOptions, NewMessage, OnTitle, Session, StopCause, TurnAdmission, Work,
+        ClaimPauses, EndOfTurn, MessageOptions, NewMessage, OnTitle, Session, TurnAdmission, Work,
     },
     stream_consumer::{
         StreamConsumer, StreamConsumerConfig, StreamHandle, StreamOutcome, StreamingConfig,
@@ -89,7 +89,7 @@ const RUN: &str = "gateway.run";
 const BASE: &str = "gateway.platforms.base";
 /// The next model reads the note about the model of one turn in the history, so it gets this one too.
 const END_OF_ONCE: &str = "[Note: the one-turn model override has ended. The temporary model no longer applies; use the current model and provider in your instructions.]";
-const AFTER_STOP: &str = "[System note: The user's previous session was stopped and suspended. This is a fresh conversation with no prior context.]";
+pub(in crate::gateway) const AFTER_STOP: &str = "[System note: The user's previous session was stopped and suspended. This is a fresh conversation with no prior context.]";
 const STOPPED_BEFORE: &str = "◐ Session reset after being stopped. Conversation history cleared.\nUse /resume to browse and restore a previous session.\n";
 const TURN_ERROR: &str = "Sorry, I encountered an error.";
 /// The stream gets this time to send its last part.
@@ -215,15 +215,24 @@ struct Silence {
 }
 
 /// The turn did nothing for too long.
-struct GaveUp {
-    limit: Duration,
-    silent: Duration,
-    tool: Option<String>,
-    work: Work,
+pub(in crate::gateway) struct GaveUp {
+    pub(in crate::gateway) limit: Duration,
+    pub(in crate::gateway) silent: Duration,
+    pub(in crate::gateway) tool: Option<String>,
+    pub(in crate::gateway) work: Work,
 }
 
 impl GaveUp {
-    fn text(&self) -> String {
+    pub(in crate::gateway) fn log(&self, route: &str) {
+        let (silent, limit, work) = (self.silent.as_secs(), self.limit.as_secs(), &self.work);
+        error!(
+            target: RUN,
+            "Agent idle for {silent}s (timeout {limit}s) in session {route} | last_activity={} | iteration={}/{} | tool={}",
+            work.last, work.calls, work.most, self.tool.as_deref().unwrap_or("none"),
+        );
+    }
+
+    pub(in crate::gateway) fn text(&self) -> String {
         let (minutes, seconds) = (minutes(self.limit), self.silent.as_secs());
         let (last, iteration) = (&self.work.last, self.work.iteration());
         let reason = match &self.tool {
@@ -642,19 +651,29 @@ impl Turns {
         event: MessageEvent,
     ) -> DrainStep {
         let epoch: i64 = self.gateway.identity.epoch.into();
-        let owner_claim = owner.clone();
-        let expected_id = expected_admission.to_owned();
-        let claim = self
-            .gateway
-            .storage
-            .write(move |store| {
-                Ok(store.claim_session_input(
-                    epoch,
-                    &owner_claim,
-                    ExpectedHead::Admission(&expected_id),
-                ))
-            })
-            .await;
+        let (storage, drain) = (&self.gateway.storage, &self.gateway.drain);
+        let mut pauses = ClaimPauses::default();
+        let claim = loop {
+            let (owner_claim, expected_id) = (owner.clone(), expected_admission.to_owned());
+            let claim = storage.write(move |store| {
+                let head = ExpectedHead::Admission(&expected_id);
+                match store.claim_session_input(epoch, &owner_claim, head) {
+                    Err(AdmissionError::Store(problem)) => Err(problem),
+                    claim => Ok(claim),
+                }
+            });
+            let claim = claim.await;
+            // The message waits while the file does not take the change, until the gateway stops.
+            let Err(problem) = &claim else { break claim };
+            let error = problem.repr().filter(|_| problem.can_pass());
+            let Some(error) = error.filter(|_| !drain.is_cancelled()) else {
+                break claim;
+            };
+            let pause = pauses.after(owner.as_str(), &error, problem.is_disk_full());
+            if timeout(pause, drain.cancelled()).await.is_ok() {
+                break claim;
+            }
+        };
         let claimed = match claim {
             Ok(Ok(ClaimOutcome::Claimed(row))) => *row,
             Ok(Ok(ClaimOutcome::HeadChanged)) => return DrainStep::Retry,
@@ -1590,21 +1609,15 @@ impl OneTurn<'_> {
         let limit = silence.limit?;
         let (_, silent) = session.running_for()?;
         if silent >= limit {
-            let route = &self.all.place.route;
-            let tool = self.all.talk.doing().and_then(|doing| doing.tool);
-            let work = session.work_so_far()?;
-            error!(
-                target: RUN,
-                "Agent idle for {}s (timeout {}s) in session {route} | last_activity={} | iteration={}/{} | tool={}",
-                silent.as_secs(), limit.as_secs(), work.last, work.calls, work.most, tool.as_deref().unwrap_or("none"),
-            );
-            session.stop_turn(StopCause::Silence);
-            return Some(GaveUp {
+            let gave_up = GaveUp {
                 limit,
                 silent,
-                tool,
-                work,
-            });
+                tool: self.all.talk.doing().and_then(|doing| doing.tool),
+                work: session.work_so_far()?,
+            };
+            gave_up.log(&self.all.place.route);
+            session.give_up_turn(None);
+            return Some(gave_up);
         }
         let warning = silence
             .warning
@@ -1714,54 +1727,36 @@ impl OneTurn<'_> {
             saved.get_or_insert(mem::replace(&mut whole, noted));
         }
 
-        let resume_pending = chat.entry["resume_pending"].as_bool() == Some(true);
         let window = resume::auto_continue_freshness_window(&look.yaml, |name| {
             look.now.variable(name).map(str::to_owned)
         });
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs_f64();
-        let (last_msg_ts, last_is_tool) =
-            raw_messages.map_or((None, false), resume::last_message_info);
-        let mark_val = chat.entry.get("last_resume_marked_at");
-        let mark_is_fresh = resume::is_fresh_interruption(mark_val, now, window);
-        let interruption_is_fresh =
-            last_msg_ts.is_none_or(|ts| window <= 0.0 || now - ts <= window);
-        let separates_overheard = self
-            .event
-            .channel_prompt
-            .as_deref()
-            .is_some_and(|prompt| prompt.contains(OVERHEARD));
-
-        if resume_pending && (interruption_is_fresh || mark_is_fresh) {
+        let interrupted = Interruption {
+            entry: &chat.entry,
+            last: raw_messages,
+            unanswered_in: raw_messages,
+            separates_overheard: self
+                .event
+                .channel_prompt
+                .as_deref()
+                .is_some_and(|prompt| prompt.contains(OVERHEARD)),
+            window,
+            is_interactive: self.is_for_people(),
+        };
+        let ends_with_result =
+            raw_messages.is_some_and(|messages| resume::last_message_info(messages).1);
+        if let Some((for_model, for_history)) = interrupted.note(&whole) {
             let had_text = !whole.trim().is_empty();
-            let unanswered =
-                resume::unanswered_tool_calls_record(raw_messages, separates_overheard);
-            let reason = chat.entry["resume_reason"].as_str();
-            let has_person = self.is_for_people();
-            let (for_model, for_history) =
-                resume::prepare_resume_pending_message(reason, &whole, has_person, &unanswered);
-            if had_text {
-                saved.get_or_insert(for_history);
-                whole = for_model;
-            } else {
-                whole = for_model;
-                saved = Some(for_history);
+            whole = for_model;
+            match for_history {
+                Some(text) if had_text => {
+                    saved.get_or_insert(text);
+                }
+                Some(text) => saved = Some(text),
+                None => {}
             }
-        } else if !resume_pending && last_is_tool && interruption_is_fresh {
+        } else if !interrupted.is_marked() && ends_with_result && interrupted.is_recent() {
             let wrapped = resume::wrap_fresh_tool_tail(&whole);
             saved.get_or_insert(mem::replace(&mut whole, wrapped));
-        } else if whole.trim().is_empty() && resume_pending {
-            let unanswered =
-                resume::unanswered_tool_calls_record(raw_messages, separates_overheard);
-            let note = resume::build_resume_recovery_note(
-                chat.entry["resume_reason"].as_str(),
-                "",
-                self.is_for_people(),
-                &unanswered,
-            );
-            whole = note;
         }
         let wire = |text: &str| WireText::from(Wtf8::new(text));
         NewMessage {
@@ -2028,9 +2023,13 @@ impl OneTurn<'_> {
         if !self.all.talk.is_current(self.run) {
             return;
         }
+        let next = self
+            .all
+            .talk
+            .before_another(self.run, self.event, end.unheard.is_some());
         let is_kept = end.failure_reason != Some("content_policy_blocked")
             && !wording::is_context_overflow(end);
-        if is_first
+        if chat.session.leaves_note(is_first, next.is_some())
             && is_kept
             && let Some(id) = saved_id(chat)
         {

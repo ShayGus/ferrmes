@@ -157,6 +157,8 @@ pub struct TurnEnd {
     pub answer: String,
     /// The text of the new last row, from the assistant.
     pub row: String,
+    /// The row stands for the answer of the model, so it has the finish reason and the thoughts of it.
+    pub is_answer: bool,
     pub exit_reason: &'static str,
     /// The person reads this at once.
     pub line: Option<&'static str>,
@@ -335,6 +337,7 @@ impl FinalAnswerRules {
                 answer: String::new(),
                 // Without a row, the next message of the person would join the one of the machine.
                 row: "[SILENT]".to_owned(),
+                is_answer: true,
                 exit_reason: "notification_no_reply",
                 line: None,
             });
@@ -384,6 +387,7 @@ impl TurnEnd {
         Self {
             row: text.clone(),
             answer: text,
+            is_answer: false,
             exit_reason: "fallback_prior_turn_content",
             line,
         }

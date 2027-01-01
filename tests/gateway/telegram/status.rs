@@ -2,7 +2,7 @@
 //! Hermes v1.0.8 (`gateway/slash_commands_status.py`).
 
 use chrono::{Local, NaiveDateTime, TimeDelta};
-use tokio::net::TcpListener;
+use tokio::net::TcpSocket;
 
 use super::{BotApi, OWNER, logs, start};
 use crate::kit::{Model, Reply};
@@ -30,9 +30,10 @@ async fn status_names_the_chats_of_this_computer_too() {
 async fn status_tells_how_long_a_turn_waits_for_the_network() {
     let model = Model::start([]).await;
     let api = BotApi::start().await;
-    let gone = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    // The address stays taken, so that no other test gets it and answers there.
+    let gone = TcpSocket::new_v4().unwrap();
+    gone.bind("127.0.0.1:0".parse().unwrap()).unwrap();
     let address = gone.local_addr().unwrap();
-    drop(gone);
     let more = format!(
         "    channel_overrides:\n      '{OWNER}': {{provider: gone, model: small}}\n\
          providers:\n  gone: {{base_url: 'http://{address}/v1', api_key: x}}\nagent:\n  offline_wait_minutes: 90\n"
@@ -58,7 +59,7 @@ async fn status_tells_how_long_a_turn_waits_for_the_network() {
     let limit = time(limit) - TimeDelta::minutes(90);
     assert!((begin..=end).contains(&limit), "{limit}");
 
-    let _server = TcpListener::bind(address).await.unwrap();
+    let _server = gone.listen(8).unwrap();
     let change = api.call("editMessageText").await;
     assert!(
         change["text"].as_str().unwrap().contains("Network back"),

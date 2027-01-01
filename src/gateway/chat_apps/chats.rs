@@ -8,9 +8,7 @@ use chrono::Local;
 use ferrmes_approval::{OsFamily, python_path::expanduser};
 use ferrmes_channels::{ChatKind, MessageEvent, Platform, RelaySource, SessionSource};
 use ferrmes_storage::{ChannelOpen, OpenedChannel, Store, StoreError};
-use ferrmes_types::{
-    Content, NewMessage, OtherMessage, Role, SessionId as SavedId, Source, Timestamp, UserMessage,
-};
+use ferrmes_types::{Content, NewMessage, SessionId as SavedId, Source, Timestamp, UserMessage};
 use serde_json::{Map, Value, json};
 use tracing::{info, warn};
 
@@ -30,6 +28,7 @@ use crate::gateway::{
     config::Route,
     home_of_the_person,
     ids::random_hex,
+    saved,
     session::{About, ChatApp, Part, Request, Session, scope_in},
     storage::StorageError,
 };
@@ -118,7 +117,7 @@ pub(super) async fn open(
     let saved = saved.ok_or(ChatError::Gone)?;
     let room = Room::of(&now.choices.settings, source);
     let own = recall(gateway, talk, place, &entry).await;
-    let (mut route, mut missing) = next_route(gateway, room, own).await;
+    let (mut route, mut missing) = next_route(gateway, &place.route, room, own).await;
     if let Ok(route) = &mut route {
         let thinking = talk.thinking.lock();
         let thinking = thinking.unwrap_or_else(PoisonError::into_inner);
@@ -278,7 +277,7 @@ pub(super) async fn switch(
 }
 
 /// Where a chat works: `terminal.cwd`, or the variable for all commands, or the one for chat apps, or the home folder.
-pub(super) fn folder_of(now: &Moment) -> Option<String> {
+pub(in crate::gateway) fn folder_of(now: &Moment) -> Option<String> {
     let home = home_of_the_person();
     let is_a_word = |text: &str| [".", "auto", "cwd"].contains(&text);
     let set = match now.choices.settings.pointer("/terminal/cwd") {
@@ -344,23 +343,44 @@ pub(super) async fn route_for(gateway: &Gateway, wanted: &Wanted) -> Result<Rout
     route.map_err(|error| error.to_string())
 }
 
+/// The same for the next turn of a conversation. Its last model goes on when the settings name none now.
+pub(super) async fn route_for_turn(
+    gateway: &Gateway,
+    chat: &str,
+    mut wanted: Wanted,
+) -> Result<Route, String> {
+    let models = &gateway.last_models;
+    let mut named = wanted.model.take();
+    if named.is_none() {
+        let config = gateway.read_settings().await;
+        named = config.map_err(|error| error.to_string())?.usual_model().0;
+    }
+    wanted.model = named.clone().or_else(|| models.recover(chat));
+    let route = route_for(gateway, &wanted).await?;
+    if let Some(named) = named {
+        models.note(chat, &named);
+    }
+    Ok(route)
+}
+
 /// The server for the next turn: the one of `own`, the choice of a person, or else the one of the place
 /// (`_resolve_session_agent_runtime`).
 pub(super) async fn next_route(
     gateway: &Gateway,
+    chat: &str,
     room: Room,
     own: Option<Own>,
 ) -> (Result<Route, String>, Option<Missing>) {
     let Some(own) = own else {
-        return (route_for(gateway, &room.into()).await, None);
+        return (route_for_turn(gateway, chat, room.into()).await, None);
     };
-    let route = own.route(gateway).await;
+    let route = own.route(gateway, chat).await;
     let problem = match &route {
         Err(problem) if !own.provider.is_empty() => problem.clone(),
         _ => return (route, None),
     };
     let has_server = room.provider.is_some();
-    let route = route_for(gateway, &room.into()).await;
+    let route = route_for_turn(gateway, chat, room.into()).await;
     let notice = route.as_ref().ok().filter(|_| !has_server).map(|route| {
         format!(
             "⚠️ Provider fallback: {}/{} unavailable; using {}/{} for this response.",
@@ -426,6 +446,7 @@ pub(super) async fn reset(
         .await?;
     gateway.remove_session(&old.to_string().into());
     gateway.agent.approvals().clear_session(&place.route);
+    gateway.last_models.forget(&place.route);
     topics::follow_new_chat(gateway, place, source, &made.id).await;
     Ok(Some((old, made.id)))
 }
@@ -537,10 +558,9 @@ pub(super) async fn forget_model_after_stop(gateway: &Gateway, place: &Place) ->
 /// chat have it.
 pub(super) async fn mark_first_turn(gateway: &Gateway, chat: SavedId) {
     let id = chat.clone();
-    let mark = OtherMessage::new(Role::from("session_meta"), Content::Empty);
     let saved = gateway
         .storage
-        .write(move |store| store.append(&id, &NewMessage::from(mark)));
+        .write(move |store| store.append(&id, &saved::first_note()));
     if let Err(problem) = saved.await {
         warn!(
             target: "gateway.session",
@@ -657,8 +677,34 @@ fn origin_in(entry: &Value, source: &SessionSource) -> Map<String, Value> {
     origin.unwrap_or_else(|| origin_of(source))
 }
 
+/// The chat of a program, as `state.db` gets it: the sender, and the entry of its route. `None`: the sender has no usable
+/// name of a platform.
+pub(in crate::gateway) fn entry_of_program(
+    route: &str,
+    source: &SessionSource,
+    id: &SavedId,
+) -> Option<(Value, Value)> {
+    let open = open_of_program(route, "", source)?;
+    let mut entry: Value = serde_json::from_str(&open.entry_json).ok()?;
+    entry["session_id"] = id.to_string().into();
+    Some((origin_of(source).into(), entry))
+}
+
+/// A new chat in the place of a program.
+pub(in crate::gateway) fn open_of_program(
+    route: &str,
+    scope: &str,
+    source: &SessionSource,
+) -> Option<ChannelOpen> {
+    let place = Place {
+        route: route.to_owned(),
+        scope: scope.to_owned(),
+    };
+    new_open(&place, source, None).ok()
+}
+
 /// `SessionSource.to_dict`.
-pub(super) fn origin_of(source: &SessionSource) -> Map<String, Value> {
+pub(in crate::gateway) fn origin_of(source: &SessionSource) -> Map<String, Value> {
     let mut origin = json!({
         "platform": source.platform.as_str(),
         "chat_id": source.chat_id,
@@ -779,6 +825,7 @@ pub(super) fn chat_app(
         on_title: None,
         separates_overheard: false,
         clock: None,
+        api: None,
     }
 }
 

@@ -255,6 +255,17 @@ impl StoreError {
         self.name_in_python() == "OperationalError"
     }
 
+    /// Nobody can open the file. A file that opens and then is no database is another problem: `sqlite3.connect` of
+    /// Python does not see it.
+    #[must_use]
+    pub fn is_of_opening(&self) -> bool {
+        match self {
+            Self::File { .. } => true,
+            Self::Sqlite(error) => error.sqlite_error_code() == Some(ErrorCode::CannotOpen),
+            _ => false,
+        }
+    }
+
     /// The name of the exception and its text, as Hermes writes them.
     pub(crate) fn in_python(&self) -> String {
         format!("{}: {self}", self.name_in_python())
@@ -266,7 +277,8 @@ impl StoreError {
     }
 
     /// The name of the exception that Hermes raises here. Some texts for the user start with it.
-    pub(crate) fn name_in_python(&self) -> &'static str {
+    #[must_use]
+    pub fn name_in_python(&self) -> &'static str {
         match self {
             Self::Sqlite(error) => match error.sqlite_error_code() {
                 Some(ErrorCode::ConstraintViolation | ErrorCode::TypeMismatch) => "IntegrityError",

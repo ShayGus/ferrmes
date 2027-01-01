@@ -9,6 +9,10 @@ use crate::gateway::{
 };
 
 #[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each one is its own fact about the text, and more than one can be true"
+)]
 pub(super) struct Delivered {
     /// Tools ran since the last text for the clients, so an empty line comes before the next one.
     needs_break: bool,
@@ -22,6 +26,8 @@ pub(super) struct Delivered {
     has_begun: bool,
     /// White space at the start of an answer. The clients get it with the first word.
     waiting: String,
+    /// The server sends the thoughts of the running request beside its text.
+    has_thoughts_beside: bool,
     /// The length of the text of this segment that the clients have, in UTF-16 units.
     length: usize,
 }
@@ -29,6 +35,7 @@ pub(super) struct Delivered {
 impl Delivered {
     pub(super) fn start_request(&mut self) {
         self.has_begun = false;
+        self.has_thoughts_beside = false;
         self.waiting.clear();
     }
 }
@@ -69,6 +76,18 @@ impl Turn {
             self.without_first_lines(text)
         };
         (!text.is_empty()).then(|| self.count(text))
+    }
+
+    /// The server sent thoughts beside the text.
+    pub(in crate::gateway) fn add_thoughts(&mut self) {
+        self.hide_face();
+        self.sent.has_thoughts_beside = true;
+    }
+
+    /// The thoughts that stood between marks in the last part of the text, if the server sends none beside it.
+    pub(in crate::gateway) fn take_thoughts_in_text(&mut self) -> Option<String> {
+        let hidden = self.filter.take_hidden();
+        Some(hidden).filter(|hidden| !hidden.is_empty() && !self.sent.has_thoughts_beside)
     }
 
     /// The model begins to write a call of this tool.

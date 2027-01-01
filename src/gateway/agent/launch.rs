@@ -166,10 +166,12 @@ impl Launch {
         self
     }
 
+    /// `limit` is the most requests of a turn if `agent.max_turns` does not say it.
     pub(super) fn follow(
         &self,
         settings: &Yaml,
         platform: &str,
+        limit: Option<&Yaml>,
         is_one_shot: bool,
         registry: &ToolRegistry,
     ) -> Followed {
@@ -188,7 +190,7 @@ impl Launch {
                     )
                 }
             },
-            limit: self.limit.unwrap_or_else(|| limit_in(settings)),
+            limit: self.limit.unwrap_or_else(|| limit_in(settings, limit)),
         }
     }
 
@@ -197,12 +199,11 @@ impl Launch {
     }
 }
 
-/// `LocalSessionPolicy.max_turns`. The variable `HERMES_MAX_ITERATIONS` is only for chats of other platforms.
-fn limit_in(settings: &Yaml) -> i64 {
+fn limit_in(settings: &Yaml, other: Option<&Yaml>) -> i64 {
     let of_agent = settings
         .get("agent")
         .and_then(|agent| agent.get("max_turns"));
-    resolve_turn_limit(of_agent.or_else(|| settings.get("max_turns")))
+    resolve_turn_limit(of_agent.or(other))
 }
 
 fn saved_limit(config: &Value) -> i64 {

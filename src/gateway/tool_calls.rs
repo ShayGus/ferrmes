@@ -461,6 +461,7 @@ fn pair(messages: Vec<Message>) -> Vec<Message> {
                 }
             }
             Role::User => close(&mut open, &mut paired),
+            Role::System | Role::Developer | Role::Function | Role::Unknown => {}
         }
         paired.push(message);
     }

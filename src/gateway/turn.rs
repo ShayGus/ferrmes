@@ -30,7 +30,7 @@ pub(super) use self::rules::{Places, TurnRules};
 use self::shown::Delivered;
 use super::{
     agent::Notes,
-    config::Route,
+    config::{Route, names_unknown_provider},
     ids::random_hex,
     llm::{AnswerKind, Answered, Ending, ForServer, LlmError, Message, Reason, Role},
     reasoning::{Carriers, Items, Received, Thoughts},
@@ -84,6 +84,16 @@ const ONLY_THOUGHTS: &str = "⚠️ **Thinking Budget Exhausted**\n\nThe model u
 const ANSWER_NOW: &str = "[System: Your previous response contained only internal reasoning and never produced \
     a visible answer or tool call. Do not keep thinking. Produce your final answer as plain text now (or make \
     the tool call you were planning).]";
+/// Why Hermes finds no model for a chat of a program whose place a new chat got
+/// (`gateway/session_api_turn.py`).
+pub(super) const NO_MODEL_WITHOUT_PLACE: &str =
+    "'LocalSessionAdapter' object has no attribute '_model_routes'";
+/// What the person reads after an error of the program. Hermes: `gateway.errors.generic_failed_with_hint`.
+const BROKE_OFF: &str = "⚠️ Something went wrong and I couldn't finish this reply.\nUse /retry to try again, or /new to \
+    start a fresh conversation. Technical details are in the gateway log (`ferrmes logs`).";
+/// What the person reads without a model. Hermes: `gateway.errors.no_credentials` in `locales/en.yaml`.
+const NOT_CONNECTED: &str = "⚠️ I couldn't connect to the AI model service, so this message wasn't processed. Use \
+    /login to sign in again, or /model to pick a different model. If it keeps failing, run `ferrmes doctor` on the host.";
 /// Stands in the chat after a turn that the end of the gateway stopped.
 pub(super) const GATEWAY_STOPS: &str = "Gateway shutting down: this turn was interrupted and will not be run again. \
     Send your message again once ferrmes is back.";
@@ -208,6 +218,11 @@ impl Added {
         }
         message.kind = AnswerKind::of(self.finish_reason.as_deref(), Items::None);
         message
+    }
+
+    /// Whether the message only says that there is no answer.
+    pub(super) fn is_notice(&self) -> bool {
+        self.display_kind == Some(FAILED_TURN)
     }
 
     fn with_thoughts(mut self, thoughts: Thoughts) -> Self {
@@ -339,10 +354,14 @@ pub(super) struct Turn {
     recovery: Recovery,
     /// What the chat knows about its model server.
     health: Health,
+    /// The part of the gateway that ends the turn, if it is no person.
+    pub(super) issuer: Option<&'static str>,
     rules: TurnRules,
     places: Places,
     /// Ends the last message of the next request, because the answer before was none.
     hint: Option<&'static str>,
+    /// The `display_kind` of a question that no person wrote.
+    question_kind: Option<&'static str>,
     /// The thoughts took all the space for the last answer, so the next request asks for none.
     wants_no_thoughts: bool,
     /// A tool ran, and it may have changed something.
@@ -401,8 +420,9 @@ pub(super) enum Stop {
     Empty(String, Thoughts),
     /// The whole answer has no text without its thoughts, but the person saw this text of it.
     Recovered(String),
-    /// The turn needs no answer of the model.
-    Ended(EndByRule),
+    /// The turn needs no answer of the model. These are the word of the server for the end of the last answer, and its
+    /// thoughts, if the new row is that answer.
+    Ended(EndByRule, Option<(String, Thoughts)>),
     /// The turn used all its requests. The text sums it up.
     OutOfRequests(String),
     /// The chat became too large for the model during the answer. A request for the next part would be larger.
@@ -410,8 +430,12 @@ pub(super) enum Stop {
     Failed(LlmError),
     /// The settings name no model server that this port can use.
     NoRoute(String),
+    /// The same before the turn asked a model.
+    NoModel(String),
     /// Nobody can read the chat, so the turn did not begin.
     NoHistory,
+    /// Hermes breaks off with an error of the program before it asks the model.
+    Broken,
     /// Too many chats have a turn now, so this one did not begin.
     Full {
         refusal: String,
@@ -456,6 +480,38 @@ pub(super) enum Found {
     AfterACut,
     InTheWholeAnswer,
 }
+
+/// Whether a turn failed because the chat is too long (`is_context_overflow_failure_result`). The last guess of Hermes, for
+/// a failure without a reason, is not here: each failure of this port has one.
+pub(super) fn is_about_length(reason: Option<&str>, error: Option<&str>) -> bool {
+    const TOO_LONG: [&str; 3] = ["context_overflow", "payload_too_large", "long_context_tier"];
+    const SAY_NOTHING: [&str; 2] = ["format_error", "unknown"];
+    const PHRASES: [&str; 12] = [
+        "context length",
+        "context size",
+        "context window",
+        "maximum context",
+        "token limit",
+        "too many tokens",
+        "reduce the length",
+        "exceeds the limit",
+        "request entity too large",
+        "prompt is too long",
+        "payload too large",
+        "input is too long",
+    ];
+    match reason {
+        Some(reason) if TOO_LONG.contains(&reason) => true,
+        Some(reason) if !SAY_NOTHING.contains(&reason) => false,
+        _ => {
+            let error = error.unwrap_or_default().to_lowercase();
+            PHRASES.iter().any(|phrase| error.contains(phrase))
+        }
+    }
+}
+
+/// The reason of a turn whose chat names a provider that nobody knows.
+const UNKNOWN_PROVIDER: &str = "invalid_provider";
 
 /// What the model gets of the chat with the next question.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -505,6 +561,10 @@ enum Ran {
     NoPlace,
     /// The turn did not begin.
     Nothing,
+    /// The settings gave no model, so the turn asked nobody.
+    NoModel,
+    /// An error of the program ended the turn before it asked the model.
+    Broke,
     Model,
     Tools,
 }
@@ -513,6 +573,11 @@ impl Turn {
     pub(super) fn new(history: Vec<Message>, question: Message, health: Health) -> Self {
         let mut older = repaired(history);
         older.retain(|message| !is_left_out(message));
+        Self::after(older, question, health)
+    }
+
+    /// A turn after these messages, also the empty ones.
+    pub(super) fn after(older: Vec<Message>, question: Message, health: Health) -> Self {
         let history = older.len();
         let mut asked = repaired(older);
         let is_open = |last: &Message| last.role == Role::User && !last.is_summary;
@@ -545,11 +610,13 @@ impl Turn {
             shows_face: false,
             filter: Filter::new(),
             asked_at: None,
+            issuer: None,
             recovery: Recovery::new(fastrand::f64),
             health,
             rules: TurnRules::default(),
             places: Places::default(),
             hint: None,
+            question_kind: None,
             wants_no_thoughts: false,
             may_have_acted: false,
             failed_edits: None,
@@ -566,6 +633,11 @@ impl Turn {
         {
             question.replace_text(text);
         }
+    }
+
+    /// The question has this `display_kind`, because no person wrote it.
+    pub(super) fn set_question_kind(&mut self, kind: &'static str) {
+        self.question_kind = Some(kind);
     }
 
     /// The number of messages before the question.
@@ -642,9 +714,12 @@ impl Turn {
     /// `drop_thinking_only_and_merge_users` in `agent/agent_runtime_helpers.py`.
     fn messages(&self) -> Vec<Message> {
         let has_no_text = |message: &Message| {
-            message.of_tools.is_empty() && message.content.trim_matches(is_space).is_empty()
+            matches!(message.role, Role::User | Role::Assistant)
+                && message.of_tools.is_empty()
+                && message.content.trim_matches(is_space).is_empty()
         };
         let mut all = self.counted_messages();
+        all.retain(|message| message.role != Role::Unknown);
         if let Some((_, older)) = all.split_last_mut() {
             for message in older {
                 if has_no_text(message) && !self.carriers.shape(message).has_payload() {
@@ -658,6 +733,12 @@ impl Turn {
             // Some servers refuse an answer that has only thoughts.
             if !(has_no_text(&message) && self.carriers.shape(&message).is_thought()) {
                 merge_for_send(&mut chat, message);
+            }
+        }
+        for message in &mut chat {
+            let text = message.content.trim_matches(is_space);
+            if text.len() < message.content.len() {
+                message.content = text.into();
             }
         }
         if let Some(hint) = self.hint
@@ -1212,11 +1293,17 @@ impl Turn {
                     end.because_of(&problem, &explanation, &text)
                 }
             }
-            Stop::NoRoute(problem) => TurnEnd {
-                response: format!("This chat cannot ask a model: {problem}."),
-                failure_reason: Some("configuration"),
-                error: Some(problem),
-                exit_reason: Some("configuration_error".into()),
+            Stop::NoRoute(problem) => end.without_route(problem),
+            Stop::NoModel(problem) => TurnEnd {
+                added: Vec::new(),
+                ran: Ran::NoModel,
+                ..end.without_route(problem)
+            },
+            // The text comes as the error, and there is no answer.
+            Stop::Broken => TurnEnd {
+                error: Some(format!("{BROKE_OFF}\n\n{PARTLY_DONE}")),
+                added: vec![Added::no_answer(PARTLY_DONE)],
+                ran: Ran::Broke,
                 ..end
             },
             Stop::NoHistory => TurnEnd {
@@ -1299,11 +1386,15 @@ impl Turn {
                 let last = row(&text);
                 (text, last, "partial_stream_recovery".into())
             }
-            Stop::Ended(by_rule) => (
-                by_rule.answer,
-                row(&by_rule.row),
-                by_rule.exit_reason.into(),
-            ),
+            Stop::Ended(by_rule, answer) => {
+                let (reason, thoughts) = answer.unzip();
+                let last = Added {
+                    finish_reason: reason.map(Cow::Owned),
+                    ..Added::new(Role::Assistant, &by_rule.row, None)
+                        .with_thoughts(thoughts.unwrap_or_default())
+                };
+                (by_rule.answer, Some(last), by_rule.exit_reason.into())
+            }
             Stop::OutOfRequests(summary) => {
                 messages.push(Added::new(Role::User, SUMMARY_REQUEST, None));
                 let last = row(&summary);
@@ -1387,8 +1478,14 @@ impl Turn {
             added: with(messages, last),
             exit_reason: match waits_for {
                 Some(_) => None,
-                None if was_in_tools => Some("interrupted_by_user".into()),
-                None => Some("interrupted_during_api_call".into()),
+                None => Some(match (was_in_tools, self.issuer) {
+                    (true, None) => "interrupted_by_user".into(),
+                    (true, Some(issuer)) => format!("interrupted_by_system({issuer})").into(),
+                    (false, None) => "interrupted_during_api_call".into(),
+                    (false, Some(issuer)) => {
+                        format!("interrupted_during_api_call({issuer})").into()
+                    }
+                }),
             },
             ..end
         }
@@ -1511,26 +1608,16 @@ fn merge_answer(last: &mut Message, message: Message) {
     }
 }
 
-/// Pass 2 of Hermes (`agent/agent_runtime_helpers.py:drop_thinking_only_and_merge_users`): joins
-/// any remaining adjacent messages of the same side right before sending, keeping `content`.
+/// Joins what the person wrote in two messages after each other, right before sending. Two answers stay apart.
+///
+/// Hermes: `drop_thinking_only_and_merge_users` in `agent/agent_runtime_helpers.py`.
 fn merge_for_send(chat: &mut Vec<Message>, message: Message) {
-    let Some(last) = chat.last_mut().filter(|last| can_join(last, &message)) else {
-        return chat.push(message);
-    };
-    let between = if last.role == Role::User {
-        "\n\n"
-    } else {
-        "\n"
-    };
-    if last.role == Role::User {
-        let merged = join_texts(&last.content, &message.content, between);
-        last.content = merged;
-        return;
-    }
-    if last.content.is_empty() {
-        *last = message;
-    } else if !message.content.is_empty() {
-        last.append(&format!("{between}{}", message.content));
+    let last = chat.last_mut().filter(|last| last.role == Role::User);
+    match last {
+        Some(last) if message.role == Role::User => {
+            last.content = join_texts(&last.content, &message.content, "\n\n");
+        }
+        _ => chat.push(message),
     }
 }
 
@@ -1542,16 +1629,6 @@ fn join_texts(prev: &str, next: &str, between: &str) -> Arc<str> {
     } else {
         next.into()
     }
-}
-
-fn can_join(last: &Message, message: &Message) -> bool {
-    last.role == message.role
-        && last.role != Role::Tool
-        && ![last, message]
-            .iter()
-            .any(|one| one.kind == AnswerKind::Interim)
-        && last.of_tools.is_empty()
-        && message.of_tools.is_empty()
 }
 
 fn with(mut messages: Vec<Added>, last: Added) -> Vec<Added> {
@@ -1718,9 +1795,52 @@ impl TurnEnd {
         last.filter(|text| !text.is_empty())
     }
 
+    fn without_route(self, problem: String) -> Self {
+        // A chat can name a provider that the settings have no more. Only another choice helps.
+        if names_unknown_provider(&problem) {
+            return Self {
+                response: format!("⚠️ {problem}"),
+                failure_reason: Some(UNKNOWN_PROVIDER),
+                can_retry: false,
+                error: Some(problem),
+                ..self
+            };
+        }
+        if problem == NO_MODEL_WITHOUT_PLACE {
+            return Self {
+                response: NOT_CONNECTED.to_owned(),
+                failure_reason: Some("auth_permanent"),
+                can_retry: false,
+                error: Some(problem),
+                ..self
+            };
+        }
+        Self {
+            response: format!("This chat cannot ask a model: {problem}."),
+            failure_reason: Some("configuration"),
+            error: Some(problem),
+            exit_reason: Some("configuration_error".into()),
+            ..self
+        }
+    }
+
     /// Whether the turn began at all.
     pub(super) fn has_run(&self) -> bool {
-        matches!(self.ran, Ran::Model | Ran::Tools)
+        !matches!(self.ran, Ran::NoPlace | Ran::Nothing)
+    }
+
+    pub(super) fn broke_off(&self) -> bool {
+        self.ran == Ran::Broke
+    }
+
+    /// Whether the settings gave a model to the turn.
+    pub(super) fn had_model(&self) -> bool {
+        self.ran != Ran::NoModel
+    }
+
+    /// The last message of a chat whose question got no answer.
+    pub(super) fn no_answer(&self) -> Added {
+        Added::no_answer(notice_after(self.ran))
     }
 
     pub(super) fn had_place(&self) -> bool {
@@ -1776,10 +1896,17 @@ impl TurnEnd {
         let note = json!({"error": error, "error_surface": self.error_surface(route)});
         let last = self.added.last_mut();
         let is_failed = self.outcome == Outcome::Failed;
-        let is_note = |last: &&mut Added| is_failed && last.display_kind == Some(FAILED_TURN);
+        let is_note = |last: &&mut Added| is_failed && last.is_notice();
         if let Some(last) = last.filter(is_note) {
             last.display_metadata = Some(note);
         }
+    }
+
+    /// Whether the turn failed because the chat is too long.
+    pub(super) fn is_too_long(&self) -> bool {
+        self.outcome == Outcome::Failed
+            && (self.kept == Kept::Nothing
+                || is_about_length(self.failure_reason, self.error.as_deref()))
     }
 
     /// What a client needs to show the error, as in `agent/error_surface.py` of Hermes.
@@ -1812,6 +1939,9 @@ impl TurnEnd {
             if layer == "auth" {
                 surface["auth_kind"] = "api_key".into();
             }
+        }
+        if code == UNKNOWN_PROVIDER {
+            surface["message"] = error.into();
         }
         if let Some(resets_at) = self.resets_at.filter(|_| layer != "disk") {
             surface["resets_at"] = resets_at.into();
@@ -1879,6 +2009,28 @@ impl TurnEnd {
         ];
         let says_it = is_closed.map(Some).contains(&self.failure_reason);
         (self.outcome == Outcome::Failed && !says_it).then(|| self.notice())
+    }
+
+    /// Makes a failure of an ended turn. Its messages stay. `explain` says it to the person.
+    pub(super) fn fail(&mut self, problem: String, explain: impl FnOnce(&str) -> String) {
+        self.response = explain(&problem);
+        self.outcome = Outcome::Failed;
+        self.is_complete = false;
+        self.error = Some(problem);
+    }
+
+    /// Makes a failure of a turn that did nothing for too long. `text` says so. Its messages stay.
+    /// Hermes: `_run_agent_timeout_result` in `gateway/run_turn.py`.
+    pub(super) fn give_up(&mut self, text: Option<String>) {
+        if let Some(text) = text
+            && self.outcome == Outcome::Interrupted
+        {
+            self.response = text;
+            self.outcome = Outcome::Failed;
+            self.is_partial = false;
+            self.error = None;
+            self.exit_reason = None;
+        }
     }
 
     /// The text of the last event of the turn. It says when the request was not carried out.

@@ -14,6 +14,7 @@ use crate::gateway::{
     media_extract::terminal_sentinel_start,
     session::EndOfTurn,
     stream_consumer::{is_intentional_silence_response, strip_trailing_silence_marker},
+    turn::is_about_length,
 };
 
 const RUN: &str = "gateway.run";
@@ -323,6 +324,13 @@ pub(super) fn reply(
     }
 }
 
+/// The text for a turn that failed without an answer. The log has the reason.
+pub(in crate::gateway) fn hide_failure(problem: &str) -> String {
+    let start: String = problem.chars().take(500).collect();
+    warn!(target: RUN, "Agent turn failed; reply sanitized for chat. Detail: {start}");
+    GENERIC_FAILURE.to_owned()
+}
+
 /// `_normalize_empty_agent_response`.
 pub(super) fn explain_nothing(end: &EndOfTurn, text: String) -> String {
     let is_too_long = is_context_overflow(end);
@@ -337,9 +345,7 @@ pub(super) fn explain_nothing(end: &EndOfTurn, text: String) -> String {
         if is_too_long {
             return CONTEXT_OVERFLOW.to_owned();
         }
-        let error = end.error.as_deref().unwrap_or("unknown error");
-        warn!(target: RUN, "Agent turn failed; reply sanitized for chat. Detail: {}", start(error, 500));
-        return GENERIC_FAILURE.to_owned();
+        return hide_failure(end.error.as_deref().unwrap_or("unknown error"));
     }
     if end.is_interrupted {
         return if end.calls == 0 {
@@ -376,36 +382,9 @@ pub(super) fn explain_nothing(end: &EndOfTurn, text: String) -> String {
     stopped(&format!(": {}", start(error, 200)))
 }
 
-/// Whether the turn failed because the chat is too long (`is_context_overflow_failure_result`). The last guess of
-/// Hermes, for a failure without a reason, is not here: each failure of this port has one.
+/// Whether the turn failed because the chat is too long.
 pub(super) fn is_context_overflow(end: &EndOfTurn) -> bool {
-    const TOO_LONG: [&str; 3] = ["context_overflow", "payload_too_large", "long_context_tier"];
-    const SAY_NOTHING: [&str; 2] = ["format_error", "unknown"];
-    const PHRASES: [&str; 12] = [
-        "context length",
-        "context size",
-        "context window",
-        "maximum context",
-        "token limit",
-        "too many tokens",
-        "reduce the length",
-        "exceeds the limit",
-        "request entity too large",
-        "prompt is too long",
-        "payload too large",
-        "input is too long",
-    ];
-    if !end.is_failed || end.is_exhausted {
-        return end.is_failed;
-    }
-    match end.failure_reason {
-        Some(reason) if TOO_LONG.contains(&reason) => true,
-        Some(reason) if !SAY_NOTHING.contains(&reason) => false,
-        _ => {
-            let error = end.error.as_deref().unwrap_or_default().to_lowercase();
-            PHRASES.iter().any(|phrase| error.contains(phrase))
-        }
-    }
+    end.is_failed && (end.is_exhausted || is_about_length(end.failure_reason, end.error.as_deref()))
 }
 
 /// `storage_failure_reply`.

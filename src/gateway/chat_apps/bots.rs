@@ -21,6 +21,7 @@ use tokio_util::task::task_tracker::TaskTrackerToken;
 use tracing::{error, info, warn};
 
 use super::{
+    api_server::ApiServer,
     app::App,
     commands::BusyMode,
     config::{HomeChannel, StartGate, Warned},
@@ -47,7 +48,9 @@ const RUN: &str = "gateway.run";
 const PAUSE: Duration = Duration::from_secs(10);
 
 /// The chat apps that the agent can talk through. They start, stop and stand in an answer in this order.
-pub(super) const APPS: [&dyn App; 6] = [&Telegram, &WhatsApp, &Email, &Sms, &Webhook, &Relay];
+pub(super) const APPS: [&dyn App; 7] = [
+    &Telegram, &WhatsApp, &Email, &Sms, &ApiServer, &Webhook, &Relay,
+];
 
 /// The platforms whose lists of allowed people count for [`Bots::check_who_may_write`] (`_ALLOWLIST_ENV_PLATFORMS`).
 const WITH_LISTS: [&str; 11] = [
@@ -397,6 +400,18 @@ impl Bots {
             .iter()
             .filter_map(|bot| Some((bot, bot.prepare(gateway)?)));
         let (bots, adapters): (Vec<_>, Vec<_>) = ready.unzip();
+        // Nothing in Hermes takes an error of the constructor of its API server, so the start of the gateway breaks off.
+        if let Err(problem) = gateway.api.begin().await
+            && !gateway.runtime_ready.initialized()
+        {
+            eprintln!("{problem}");
+            gateway.end_for_the_bot(BotEnd {
+                reason: problem,
+                state: "startup_failed",
+                exit_code: 1,
+            });
+            return None;
+        }
         let tries = bots.iter().zip(adapters);
         let tries = tries.map(|(bot, adapter)| bot.try_first(gateway, adapter, takes_over));
         let tries = join_all(tries).await;
@@ -572,13 +587,20 @@ fn tell_of_failures(
 /// 4. Bounded wait (default 30s), then open the inbound gate, drain queued inbound, and run canonical
 ///    `session_admissions` recovery.
 async fn restore(gateway: &Arc<Gateway>, bots: &[Arc<Bot>]) {
+    let (own, bots): (Vec<_>, Vec<_>) = bots
+        .iter()
+        .cloned()
+        .partition(|bot| bot.live.app.has_own_queue());
+    for bot in own {
+        bot.let_messages_go();
+    }
     let mut claimed = Vec::new();
-    for bot in bots {
+    for bot in &bots {
         bot.desk.wait_ready().await;
         claimed.push(ledger::claim_boot_obligations(gateway, bot).await);
     }
     let boot_sends = {
-        let (gateway, bots) = (Arc::clone(gateway), bots.to_vec());
+        let (gateway, bots) = (Arc::clone(gateway), bots.clone());
         tokio::spawn(async move {
             for (bot, claimed) in bots.iter().zip(claimed) {
                 if claimed.is_empty() {
@@ -597,7 +619,7 @@ async fn restore(gateway: &Arc<Gateway>, bots: &[Arc<Bot>]) {
     let drain_limit = resume::startup_restore_drain_timeout(&yaml, |name| {
         now_moment.variable(name).map(str::to_owned)
     });
-    let (gateway, bots) = (Arc::clone(gateway), bots.to_vec());
+    let (gateway, first) = (Arc::clone(gateway), Arc::clone(first));
     first.spawn(async move {
         let started = Instant::now();
         match drain_limit {

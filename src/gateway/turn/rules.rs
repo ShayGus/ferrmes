@@ -201,7 +201,8 @@ impl Turn {
                 if let Some(line) = end.line {
                     self.recovery.show(line.to_owned());
                 }
-                ControlFlow::Break(Stop::Ended(end))
+                let answer = end.is_answer.then(|| (reason.to_owned(), thoughts));
+                ControlFlow::Break(Stop::Ended(end, answer))
             }
         }
     }
@@ -256,8 +257,14 @@ impl Turn {
         let chat = self.counted_messages();
         let before = self.asked.len().saturating_sub(READ_BEFORE_TURN);
         let rows = chat[before..].iter();
-        let rows = rows.map(|message| serde_json::to_value(message).unwrap_or_default());
-        (rows.collect(), self.asked.len().saturating_sub(before + 1))
+        let mut rows: Vec<_> = rows
+            .map(|message| serde_json::to_value(message).unwrap_or_default())
+            .collect();
+        let question = self.asked.len().saturating_sub(before + 1);
+        if let (Some(kind), Some(row)) = (self.question_kind, rows.get_mut(question)) {
+            row["display_kind"] = kind.into();
+        }
+        (rows, question)
     }
 
     /// `text` is the last part of the answer, and `last` is its text for the chat.

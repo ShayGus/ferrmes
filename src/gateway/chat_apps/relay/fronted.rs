@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use ferrmes_channels::{Channel, FileCache, Gateway, Platform};
+use ferrmes_channels::{Channel, FileCache, Platform};
 
 use super::super::{
     app::{App, NoChannel},
@@ -14,6 +14,7 @@ use super::super::{
     config::{AppProfile, Warned},
     display::{Shown, Thoughts, ToolMode},
     live::LiveProfile,
+    port::Port,
     variables::Variables,
 };
 
@@ -65,14 +66,8 @@ const OF_SLACK: Shown = Shown {
     ..Shown::MEDIUM
 };
 
-static FRONTED: [Fronted; 20] = [
+static FRONTED: [Fronted; 19] = [
     app(Platform::A2A, "A2A", "A2A_HOME_CHANNEL", Shown::UNTOLD),
-    app(
-        Platform::ApiServer,
-        "Api_Server",
-        "API_SERVER_HOME_CHANNEL",
-        Shown::UNTOLD,
-    ),
     safe(
         Platform::BlueBubbles,
         "BlueBubbles (iMessage)",
@@ -184,7 +179,7 @@ impl App for Fronted {
     fn channel(
         &self,
         _: &Arc<LiveProfile>,
-        _: Arc<dyn Gateway>,
+        _: Arc<Port>,
         _: FileCache,
     ) -> Result<Arc<dyn Channel>, NoChannel> {
         Err("only a relay connects this chat app".into())

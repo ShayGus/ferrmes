@@ -31,6 +31,7 @@ use super::{
     dialect::Thinking,
     servers::{self, Server},
     stopping::whole_number,
+    text::strip,
     windows::{Pin, Window, window},
 };
 use crate::logging::{Limit, LogSettings};
@@ -42,6 +43,7 @@ const DEFAULT_ATTEMPTS: NonZeroU32 = NonZeroU32::new(3).unwrap();
 const DEFAULT_RECONNECTIONS: u32 = 2;
 const DEFAULT_ROUNDS: u32 = 5;
 const DEFAULT_NETWORK_WAIT: Duration = Duration::from_hours(6);
+const DEFAULT_TIME_OF_PROGRAMS: Duration = Duration::from_secs(30);
 const DEFAULT_RESTART_WARNING: Duration = Duration::from_mins(30);
 const DEFAULT_SILENCE: Duration = Duration::from_mins(30);
 const DEFAULT_LOOP_LIMITS: LoopLimits = LoopLimits {
@@ -52,6 +54,11 @@ const DEFAULT_LOOP_LIMITS: LoopLimits = LoopLimits {
 /// Hermes sends this text to a server that needs no key.
 pub(super) const NO_KEY: &str = "no-key-required";
 const PROVIDER_VARIABLE: &str = "HERMES_INFERENCE_PROVIDER";
+
+/// Whether the text of a [`RouteError`] says that nobody knows the provider.
+pub(super) fn names_unknown_provider(problem: &str) -> bool {
+    problem.starts_with("Unknown provider '")
+}
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ConfigError {
@@ -351,6 +358,8 @@ pub(super) struct Route {
     pub(super) key: ApiKey,
     /// The name of the server in `/new`: the one that the settings of a chat use for it.
     pub(super) shown_provider: String,
+    /// The name of the server in `state.db`, if `provider` is only `custom`.
+    pub(super) saved_provider: String,
     pub(super) extras: Extras,
     /// The size that a turn uses.
     pub(super) window: Window,
@@ -501,6 +510,10 @@ struct Place {
 pub(super) struct ApiKey(String);
 
 impl ApiKey {
+    pub(super) fn of(key: String) -> Self {
+        Self(key)
+    }
+
     pub(super) fn secret(&self) -> &str {
         &self.0
     }
@@ -540,6 +553,7 @@ impl Route {
             url: Url::parse("http://127.0.0.1:1/v1").unwrap(),
             key: ApiKey(NO_KEY.to_owned()),
             shown_provider: "custom".to_owned(),
+            saved_provider: "custom".to_owned(),
             extras: Extras::default(),
             window: Window::UNKNOWN,
             shown_window: Window::UNKNOWN,
@@ -843,6 +857,12 @@ impl Config {
             .unwrap_or_default()
     }
 
+    /// How long a stop waits for the requests of programs.
+    pub(super) fn drain_time_of_programs(&self) -> Duration {
+        self.copied_time("cron_drain_timeout", "HERMES_CRON_DRAIN_TIMEOUT")
+            .unwrap_or(DEFAULT_TIME_OF_PROGRAMS)
+    }
+
     /// How long a restart waits for the turns before the log names them. Here the environment comes first.
     pub(super) fn restart_warning_time(&self) -> Duration {
         let variable = self.env.get("HERMES_RESTART_AFTER_TURN_TIMEOUT");
@@ -921,7 +941,7 @@ impl Config {
         if !is_named {
             "custom".clone_into(&mut place.shown);
         }
-        Ok(self.route_at("custom", model, place))
+        Ok(self.route_at("custom", &model, place))
     }
 
     /// The server that a person chose, while the gateway still knows the key of that choice. It counts whole, also when
@@ -949,12 +969,14 @@ impl Config {
             base_url,
             url,
         };
-        Ok(self.route_at(&wanted, model.to_owned(), place))
+        Ok(self.route_at(&wanted, model, place))
     }
 
     /// `model` on this server, with the settings that all servers have.
-    fn route_at(&self, provider: &str, model: String, place: Place) -> Route {
+    fn route_at(&self, provider: &str, model: &str, place: Place) -> Route {
+        let model = without_own_prefix(provider, model);
         let body_of_address = self.fields_at(provider, &model, &place.base_url);
+        let saved_provider = self.saved_provider(&place.base_url);
         Route {
             provider: provider.to_owned(),
             thinking: Thinking::from_settings(self.file.get("agent"), &model),
@@ -965,6 +987,7 @@ impl Config {
             url: place.url,
             key: ApiKey(place.key),
             shown_provider: place.shown,
+            saved_provider,
             extras: Extras {
                 body_of_address,
                 ..place.extras
@@ -1030,6 +1053,20 @@ impl Config {
     /// `model.provider`.
     fn written_provider(&self) -> Option<String> {
         filled(self.model.provider.clone()).map(|name| name.to_lowercase())
+    }
+
+    /// The name that `state.db` has for a server at this address: the usual one of the settings if it is there, or else
+    /// the first one that is (`session_provider_identity`).
+    fn saved_provider(&self, base_url: &str) -> String {
+        let usual = self.usual_provider();
+        let is_usual_here = !["", "custom", "auto"].contains(&&*usual)
+            && servers::find(&self.file, || self.servers(), &usual)
+                .is_some_and(|server| servers::is_same_address(&server.base_url, base_url));
+        if is_usual_here {
+            return usual;
+        }
+        let here = self.servers_at(base_url).next();
+        here.map_or_else(|| "custom".to_owned(), Server::slug)
     }
 
     /// `_custom_provider_extra_body_for_agent` with the servers of the settings.
@@ -1359,7 +1396,7 @@ impl Config {
         server.base_url.clone_from(&entry.base_url);
         server.headers.clone_from(&entry.headers);
         let place = self.place_of(&server, &wanted)?;
-        Ok(self.route_at("custom", choice.model.clone(), place))
+        Ok(self.route_at("custom", &choice.model, place))
     }
 
     /// Finds the provider for a model without the name of one: the one whose settings name the model, or else the one
@@ -1562,6 +1599,20 @@ fn is_word_for_custom(name: &str) -> bool {
     ["local", "ollama", "vllm"].contains(&name)
 }
 
+/// `normalize_model_for_provider` of Hermes: with a server of one's own, `custom/` or `custom:` is no part of the name.
+fn without_own_prefix(provider: &str, model: &str) -> String {
+    let name = strip(model);
+    let is_own = provider == "custom" || is_word_for_custom(provider);
+    match name.split_once(['/', ':']) {
+        Some((prefix, rest))
+            if is_own && strip(prefix).to_lowercase() == "custom" && !strip(rest).is_empty() =>
+        {
+            strip(rest).to_owned()
+        }
+        _ => name.to_owned(),
+    }
+}
+
 /// `has_usable_secret` of Hermes: a word that stands in the examples of the documentation is no key.
 pub(super) fn is_key(key: &str) -> bool {
     let key = key.trim().to_lowercase();
@@ -1655,6 +1706,26 @@ mod tests {
     }
 
     #[test]
+    fn the_name_of_a_model_loses_only_the_prefix_custom() {
+        for (model, name) in [
+            ("custom/other", "other"),
+            ("custom:other", "other"),
+            ("Custom/ a b ", "a b"),
+            (" custom /x", "x"),
+            ("custom/a/b", "a/b"),
+            ("custom/", "custom/"),
+            ("custom: ", "custom:"),
+            ("a:custom/b", "a:custom/b"),
+            ("ollama/x", "ollama/x"),
+            ("/x", "/x"),
+        ] {
+            assert_eq!(without_own_prefix("custom", model), name, "{model}");
+            assert_eq!(without_own_prefix("ollama", model), name, "{model}");
+        }
+        assert_eq!(without_own_prefix("other", " custom/x "), "custom/x");
+    }
+
+    #[test]
     fn a_custom_provider_gives_the_address_the_model_and_the_key() {
         let yaml = "
 model:
@@ -1680,6 +1751,7 @@ unknown_section: {a: [1, 2]}
                 url: Url::parse("http://127.0.0.1:8080/v1/chat/completions").unwrap(),
                 key: ApiKey("secret-1".to_owned()),
                 shown_provider: "custom".to_owned(),
+                saved_provider: "custom".to_owned(),
                 extras: Extras::default(),
                 window: Window {
                     tokens: 200_000,
@@ -2022,19 +2094,22 @@ unknown_section: {a: [1, 2]}
     /// `_bridge_section_to_env` and `_load_env_or_agent_cfg_timeout` in Hermes.
     #[test]
     fn each_time_for_a_stop_has_its_own_order_of_settings() {
-        let env = "HERMES_RESTART_DRAIN_TIMEOUT=30\nHERMES_RESTART_AFTER_TURN_TIMEOUT=0\nHERMES_AGENT_TIMEOUT=40\n";
+        let env = "HERMES_RESTART_DRAIN_TIMEOUT=30\nHERMES_CRON_DRAIN_TIMEOUT=20\nHERMES_RESTART_AFTER_TURN_TIMEOUT=0\nHERMES_AGENT_TIMEOUT=40\n";
         let times = |yaml: &str| {
             let config = config(yaml, env);
             let silence = config.longest_silence().unwrap().as_secs();
-            let times = [config.drain_time(), config.restart_warning_time()];
+            let times = [
+                config.drain_time(),
+                config.drain_time_of_programs(),
+                config.restart_warning_time(),
+            ];
             (times.map(|time| time.as_secs()), silence)
         };
-        assert_eq!(times(""), ([30, 0], 40));
-        let in_file =
-            "agent: {restart_drain_timeout: 5, restart_after_turn_timeout: 6, gateway_timeout: 7}";
-        assert_eq!(times(in_file), ([5, 0], 7));
-        let nothing = "agent: {restart_drain_timeout: null, restart_after_turn_timeout: null, gateway_timeout: null}";
-        assert_eq!(times(nothing), ([0, 0], DEFAULT_SILENCE.as_secs()));
+        assert_eq!(times(""), ([30, 20, 0], 40));
+        let in_file = "agent: {restart_drain_timeout: 5, cron_drain_timeout: 0, restart_after_turn_timeout: 6, gateway_timeout: 7}";
+        assert_eq!(times(in_file), ([5, 0, 0], 7));
+        let nothing = "agent: {restart_drain_timeout: null, cron_drain_timeout: null, restart_after_turn_timeout: null, gateway_timeout: null}";
+        assert_eq!(times(nothing), ([0, 30, 0], DEFAULT_SILENCE.as_secs()));
     }
 
     /// Cases of `test_empty_response_guard.py` in Hermes.

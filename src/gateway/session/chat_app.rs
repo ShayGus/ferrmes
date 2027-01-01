@@ -1,14 +1,16 @@
 //! What a chat of a chat app knows about its last message. A chat of this computer has none of it.
 
 use std::{
+    mem,
     sync::{Arc, PoisonError, atomic::AtomicBool},
     time::Duration,
 };
 
-use ferrmes_types::{Route as SavedRoute, Timestamp};
+use ferrmes_terminal_tool::{Program, stop_programs};
+use ferrmes_types::{Json, Route as SavedRoute, Timestamp};
 use serde_json::{Map, Value};
 
-use super::{OnTitle, Progress, Session, StopCause};
+use super::{ApiTurn, Late, OnTitle, Progress, QuestionFrom, Session, StopCause};
 use crate::gateway::{
     config::Route, ids::SubmissionId, message_times::Clock, turn::Kept, wire::Outcome,
 };
@@ -49,6 +51,8 @@ pub(in crate::gateway) struct ChatApp {
     pub(in crate::gateway) separates_overheard: bool,
     /// Puts the times before the messages of the people. `None`: they come without a time.
     pub(in crate::gateway) clock: Option<Clock>,
+    /// What a request of the API server adds.
+    pub(in crate::gateway) api: Option<ApiTurn>,
 }
 
 /// The message of the platform behind a question, as `state.db` has it.
@@ -64,6 +68,14 @@ pub(in crate::gateway) struct Inbound {
 }
 
 impl ChatApp {
+    /// The `display_kind` of a question that no person typed. For Hermes, each request of the API server is one, but not
+    /// a text that came too late for the turn before.
+    pub(super) fn question_kind(&self) -> Option<&'static str> {
+        let api = self.api.as_ref();
+        let api = api.filter(|api| api.question != QuestionFrom::TooLate);
+        api.map(|_| "internal_notification")
+    }
+
     pub(super) fn saved_route(&self) -> SavedRoute {
         let text = |name: &str| self.origin.get(name)?.as_str();
         let known = |name: &str| {
@@ -110,6 +122,41 @@ impl Session {
         true
     }
 
+    /// Gives up a turn that did nothing for too long, and ends the programs that it left in the background.
+    /// `text` is the result of the turn then, if its chat app does not make its own.
+    /// Hermes: `_abandon_timed_out_gateway_turn` in `gateway/run.py` (MIT, see test-kit/HERMES-LICENSE).
+    pub(in crate::gateway) fn give_up_turn(&self, text: Option<String>) -> bool {
+        let before = match &mut self.state().running {
+            Some(running) => {
+                running.gave_up = text;
+                running.programs.clone()
+            }
+            None => return false,
+        };
+        self.stop_turn(StopCause::Silence);
+        let mut programs = self.programs();
+        programs.retain(|program| !before.iter().any(|id| id == program.id()));
+        let part = self.part();
+        // A program has some seconds to end by itself.
+        tokio::task::spawn_blocking(move || {
+            let count = stop_programs(&programs);
+            if count > 0 {
+                tracing::warn!(
+                    target: "gateway.run",
+                    parent: None,
+                    "Reaped {count} background process(es) created by abandoned turn {part} (gateway_turn_timeout)"
+                );
+            }
+        });
+        true
+    }
+
+    /// The programs in the background that the chat has now.
+    pub(super) fn programs(&self) -> Vec<Arc<Program>> {
+        let agent = self.about.agent.as_ref();
+        agent.map_or_else(Vec::new, |agent| agent.programs(&self.route()))
+    }
+
     /// Whether the turns of this chat go to this model server.
     pub(in crate::gateway) fn goes_to(&self, route: &Result<Route, String>) -> bool {
         self.about.route == *route
@@ -127,6 +174,19 @@ impl Session {
 
     pub(in crate::gateway) fn is_of_a_chat_app(&self) -> bool {
         self.chat_app().is_some()
+    }
+
+    /// Whether a program talks over the API server.
+    pub(super) fn is_of_a_program(&self) -> bool {
+        self.chat_app().is_some_and(|chat| chat.api.is_some())
+    }
+
+    /// Whether this turn leaves the note of the first turn of its chat. The last turn of a row does it for the first.
+    pub(in crate::gateway) fn leaves_note(&self, is_first: bool, goes_on: bool) -> bool {
+        let owes_note = &mut self.state().later.owes_note;
+        let is_first = mem::take(owes_note) || is_first;
+        *owes_note = is_first && goes_on;
+        is_first && !goes_on
     }
 
     /// The platform and the chat, as the log has them.
@@ -172,8 +232,12 @@ pub(in crate::gateway) struct EndOfTurn {
     pub(in crate::gateway) resets_at: Option<f64>,
     /// What the person said to the turn after its last request. It is the next message.
     pub(in crate::gateway) unheard: Option<String>,
+    /// The same in a turn of a program.
+    pub(in crate::gateway) late: Option<Late>,
     /// Whether the turn's admission was durably settled in `state.db`.
     pub(in crate::gateway) admission_settled: bool,
+    /// The result of the turn, if the file did not take it.
+    pub(in crate::gateway) unsaved: Option<Arc<Json>>,
 }
 
 impl Session {
@@ -222,7 +286,9 @@ impl Session {
             can_retry: end.can_retry,
             resets_at: end.resets_at,
             unheard: ended.unheard.clone(),
+            late: ended.late.clone(),
             admission_settled: ended.admission_settled,
+            unsaved: ended.unsaved.clone(),
         })
     }
 }

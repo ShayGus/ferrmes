@@ -6,7 +6,7 @@ use std::{sync::Arc, time::Instant};
 
 use ferrmes_tools::{limit_notices, limit_summary, without_limit_summary};
 
-use super::{AnswerPart, Session, to_body};
+use super::{AnswerPart, Session, to_body, waiting::Waits};
 use crate::gateway::{
     config::Route,
     llm::{AnswerForm, LlmClient, Question},
@@ -42,7 +42,8 @@ impl Session {
                 std::ops::ControlFlow::Continue(body) => body,
                 std::ops::ControlFlow::Break(stop) => return stop,
             };
-            let answer = match llm.whole_answer(route, body, on_part).await {
+            let request = llm.whole_answer(route, body, on_part);
+            let answer = match self.wait(Waits::of(route, false), request).await {
                 Ok(answer) => answer,
                 Err(problem) => {
                     return Stop::OutOfRequests(summary_failure(limit, &problem));

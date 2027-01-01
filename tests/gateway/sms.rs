@@ -1,7 +1,5 @@
 //! Conversations by SMS. `test-kit/sms_talks_oracle.py` recorded them with a stand-in for Twilio, and here is the same one.
 
-#[path = "../../crates/channels/src/testing/port.rs"]
-pub mod port;
 #[expect(dead_code, reason = "other tests use the certificate for localhost")]
 #[path = "../../crates/channels/src/testing/tls.rs"]
 mod tls;
@@ -30,7 +28,10 @@ use tokio::{
 };
 use tokio_native_tls::{TlsAcceptor, TlsStream};
 
-use crate::talks::{self, Servers};
+use crate::{
+    port,
+    talks::{self, Servers},
+};
 
 const HOST: &str = "api.twilio.com";
 const ACCOUNT: &str = "AC0";

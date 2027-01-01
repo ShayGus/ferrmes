@@ -222,8 +222,12 @@ impl Session {
         let Ok(route) = &self.about.route else {
             return;
         };
+        let provider = match &*route.provider {
+            "custom" => &route.saved_provider,
+            provider => provider,
+        };
         let runtime = json!({
-            "provider": route.provider, "base_url": route.base_url, "api_mode": "chat_completions",
+            "provider": provider, "base_url": route.base_url, "api_mode": "chat_completions",
             "model": route.model, "fallback_active": false,
         });
         let Some(runtime) = Json::from(runtime).to_object() else {
@@ -354,7 +358,7 @@ impl Session {
 fn anchor(usage: TokenUsage, messages: &[Message]) -> Value {
     let marks: Vec<_> = messages
         .iter()
-        .map(|message| (role(message), mark(message)))
+        .map(|message| (message.role.as_str(), mark(message)))
         .collect();
     let last = marks.last();
     let all: Value = marks
@@ -396,11 +400,11 @@ pub(super) fn counted_answer(anchor: &Value, messages: &[Message]) -> Option<Cou
 
 /// Hermes: `message_fingerprint` in `agent/usage_anchor.py`.
 fn mark(message: &Message) -> String {
-    let mut fields = Map::from_iter([("role".to_owned(), Value::from(role(message)))]);
+    let mut fields = Map::from_iter([("role".to_owned(), Value::from(message.role.as_str()))]);
     // Hermes removes the space around the texts of both sides when it reads them again.
     let stored = match message.role {
-        Role::Tool => &*message.stored,
         Role::User | Role::Assistant => message.stored.trim(),
+        _ => &*message.stored,
     };
     if !message.is_null {
         fields.insert("content".to_owned(), stored.into());
@@ -415,14 +419,6 @@ fn mark(message: &Message) -> String {
     }
     let fields = Json::from(Value::from(fields));
     sha256(&compact_ascii_json(&sorted_ascii_json(&fields)))
-}
-
-fn role(message: &Message) -> &'static str {
-    match message.role {
-        Role::User => "user",
-        Role::Assistant => "assistant",
-        Role::Tool => "tool",
-    }
 }
 
 fn sha256(text: &str) -> String {

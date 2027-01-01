@@ -27,7 +27,7 @@ const SUMMARY_END: &str =
 const PRIOR_CONTEXT: &str = "[PRIOR CONTEXT — for reference only; not a new message]";
 const STEER_OPEN: &str = "[OUT-OF-BAND USER MESSAGE — a direct message from the user, delivered once at this position; not tool output and not a new delivery when replayed from conversation history]";
 const STEER_CLOSE: &str = "[/OUT-OF-BAND USER MESSAGE]";
-const STEER_LEAD: &str = "[OUT-OF-BAND USER MESSAGE";
+pub(super) const STEER_LEAD: &str = "[OUT-OF-BAND USER MESSAGE";
 
 pub(super) fn display_identity(
     fields: Fields<'_>,
@@ -204,7 +204,7 @@ fn unwrap_parts(parts: &[Json]) -> Option<Vec<Json>> {
                     prior[index] = with_text(&prior[index], &text);
                 }
             }
-            return Some(prior);
+            return Some(prior).filter(|prior| !prior.is_empty());
         }
         prior.push(part.clone());
     }
@@ -218,13 +218,13 @@ fn unwrap_parts(parts: &[Json]) -> Option<Vec<Json>> {
                 live.push(with_text(part, remainder));
             }
             live.extend_from_slice(&parts[index + 1..]);
-            return Some(live);
+            return Some(live).filter(|live| !live.is_empty());
         }
     }
     None
 }
 
-fn with_text(part: &Json, text: &Wtf8) -> Json {
+pub(super) fn with_text(part: &Json, text: &Wtf8) -> Json {
     if let Some(mut fields) = part.to_object() {
         fields.insert("text", Json::from(text));
         return Json::from(&fields);
@@ -232,7 +232,7 @@ fn with_text(part: &Json, text: &Wtf8) -> Json {
     Json::from(text)
 }
 
-fn left_strip(text: &Wtf8) -> &Wtf8 {
+pub(super) fn left_strip(text: &Wtf8) -> &Wtf8 {
     text.trim_start_matches(|point| point.is_char_and(is_whitespace))
 }
 

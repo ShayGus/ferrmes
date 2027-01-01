@@ -9,7 +9,7 @@
 
 mod context;
 mod query;
-mod sql;
+pub(crate) mod sql;
 
 use std::time::Instant;
 

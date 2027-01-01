@@ -1,23 +1,28 @@
 //! Wire protocol of the health endpoints. A rejected profile takes precedence
 //! over CORS. Errors raised by the router skip response middleware in aiohttp.
 
-use std::{net::SocketAddr, sync::Arc};
+use std::{future::ready, io, net::SocketAddr, sync::Arc};
 
 use axum::{
     Router,
+    body::{Body, Bytes},
     extract::{ConnectInfo, Request, State as AxumState},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse as _, Response},
 };
+use futures_util::stream;
 use percent_encoding::percent_decode_str;
 use serde_json::{Value, json};
 use subtle::ConstantTimeEq as _;
-use tracing::warn;
+use tracing::{error, warn};
 
-use super::{ApiProfile, LOG, State, readiness, settings::usable};
+use super::{
+    ApiCall, ApiFront, ApiProfile, LOG, State, call, readiness,
+    routes::{self, Entry},
+    settings::usable,
+};
 use crate::{HERMES_VERSION, python, text::first_characters, wire_json};
 
-const BODY_LIMIT: u64 = 10_000_000;
 const HEADERS: [(&str, &str); 7] = [
     (
         "content-security-policy",
@@ -41,7 +46,9 @@ pub(super) fn router(state: Arc<State>) -> Router {
     Router::new().fallback(handle).with_state(state)
 }
 
-fn response(status: StatusCode, value: &Value) -> Response {
+/// An answer with this JSON, in the form of `json.dumps`.
+#[must_use]
+pub fn response(status: StatusCode, value: &Value) -> Response {
     (
         status,
         [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
@@ -166,23 +173,15 @@ fn rejection(request: &Request) -> Option<Response> {
         return None;
     }
     let length = request.headers().get(header::CONTENT_LENGTH)?;
-    let (status, message, code) = match length.to_str().ok().and_then(|v| v.parse::<u64>().ok()) {
-        Some(n) if n <= BODY_LIMIT => return None,
-        Some(_) => (
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "Request body too large.",
-            "body_too_large",
-        ),
-        None => (
+    match length.to_str().ok().and_then(|v| v.parse::<u64>().ok()) {
+        Some(n) if n <= call::BODY_LIMIT as u64 => None,
+        Some(_) => Some(call::too_large()),
+        None => Some(response(
             StatusCode::BAD_REQUEST,
-            "Invalid Content-Length header.",
-            "invalid_content_length",
-        ),
-    };
-    Some(response(
-        status,
-        &json!({"error":{"message":message,"type":"invalid_request_error","param":null,"code":code}}),
-    ))
+            &json!({"error":{"message":"Invalid Content-Length header.","type":"invalid_request_error",
+                "param":null,"code":"invalid_content_length"}}),
+        )),
+    }
 }
 
 fn audit(peer: SocketAddr, request: &Request) -> String {
@@ -255,12 +254,87 @@ async fn details(state: &State, profile: ApiProfile) -> Response {
     .await
     {
         Ok(response) => response,
-        Err(_) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "500 Internal Server Error\n\nServer got itself in trouble",
-        )
-            .into_response(),
+        Err(_) => broken(None),
     }
+}
+
+/// Marks the answer to a request whose handler broke, with the reason.
+#[derive(Clone)]
+struct Broken(Option<String>);
+
+/// What aiohttp answers when a handler breaks. Nothing adds a head to it. The log gets the reason.
+#[must_use]
+pub fn broken(reason: Option<String>) -> Response {
+    let mut answer = (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "500 Internal Server Error\n\nServer got itself in trouble",
+    )
+        .into_response();
+    answer.extensions_mut().insert(Broken(reason));
+    answer
+}
+
+/// Marks an answer that never goes out.
+#[derive(Clone)]
+struct CutOff;
+
+/// What a program gets when a head of the answer has a control character, such as the line break of an error text.
+/// aiohttp sees that only when it sends the answer, and then it closes the connection without a word.
+#[must_use]
+pub fn cut_off() -> Response {
+    let end = stream::once(ready(Err::<Bytes, _>(io::Error::other("no answer"))));
+    let mut answer = Response::new(Body::from_stream(end));
+    answer.extensions_mut().insert(CutOff);
+    answer
+}
+
+fn no_key() -> Response {
+    response(
+        StatusCode::UNAUTHORIZED,
+        &json!({"error":{"message":"Invalid gateway API key (API_SERVER_KEY)",
+        "type":"gateway_auth_error","code":"gateway_auth_failed"}}),
+    )
+}
+
+fn shows_a_room_grant(request: &Request) -> bool {
+    request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|value| str::from_utf8(value.as_bytes()).ok())
+        .and_then(|value| value.split_once(' '))
+        .is_some_and(|(scheme, token)| {
+            scheme.eq_ignore_ascii_case("hermesroom") && !python::strip(token).is_empty()
+        })
+}
+
+/// The routes of one path, by method.
+fn methods_of(path: &str) -> Vec<(Method, Option<routes::ApiRoute>)> {
+    if matches!(path, "/health" | "/v1/health" | "/health/detailed") {
+        return vec![(Method::GET, None)];
+    }
+    let found = routes::find(path).into_iter();
+    found.map(|(method, route)| (method, Some(route))).collect()
+}
+
+/// Whether the work of a route failed. The log gets what aiohttp writes then.
+fn is_from_a_failure(answer: &Response, peer: SocketAddr) -> bool {
+    if let Some(Broken(reason)) = answer.extensions().get() {
+        error!(
+            target: "aiohttp.server",
+            { python.details = reason.as_deref().unwrap_or_default() },
+            "Error handling request from {}", peer.ip()
+        );
+        return true;
+    }
+    let is_cut_off = answer.extensions().get::<CutOff>().is_some();
+    if is_cut_off {
+        error!(
+            target: "aiohttp.server",
+            { python.details = "ValueError: Forbidden control character detected in headers." },
+            "Unhandled exception"
+        );
+    }
+    is_cut_off
 }
 
 async fn handle(
@@ -284,38 +358,73 @@ async fn handle(
     } else if let Some(rejected) = rejection(&request) {
         rejected
     } else {
-        let health = matches!(path, "/health" | "/v1/health" | "/health/detailed");
-        if !health || request.method() != Method::GET {
-            // The prefixed wildcard route also accepts non-GET requests.
+        let mut methods = methods_of(path);
+        let Some(at) = methods.iter().position(|(m, _)| m == request.method()) else {
+            // The prefixed wildcard route also accepts each other path and method.
             if prefix.is_some() {
                 return (StatusCode::NOT_FOUND, "Unknown or unconfigured profile").into_response();
             }
-            return if health {
-                (
-                    StatusCode::METHOD_NOT_ALLOWED,
-                    [(header::ALLOW, "GET")],
-                    "405: Method Not Allowed",
-                )
-                    .into_response()
-            } else {
-                (StatusCode::NOT_FOUND, "404: Not Found").into_response()
-            };
-        }
-        let mut answer = if path != "/health/detailed" {
-            response(
+            if methods.is_empty() {
+                return (StatusCode::NOT_FOUND, "404: Not Found").into_response();
+            }
+            let methods: Vec<&str> = methods.iter().map(|(m, _)| m.as_str()).collect();
+            return (
+                StatusCode::METHOD_NOT_ALLOWED,
+                [(header::ALLOW, methods.join(","))],
+                "405: Method Not Allowed",
+            )
+                .into_response();
+        };
+        let mut answer = match methods.swap_remove(at).1 {
+            None if path != "/health/detailed" => response(
                 StatusCode::OK,
                 &json!({"status":"ok","platform":"hermes-agent","version":HERMES_VERSION}),
-            )
-        } else if authorized(&state, name, &profile, peer, &request) {
-            details(&state, profile).await
-        } else {
-            response(
-                StatusCode::UNAUTHORIZED,
-                &json!({"error":{"message":"Invalid gateway API key (API_SERVER_KEY)",
-                "type":"gateway_auth_error","code":"gateway_auth_failed"}}),
-            )
+            ),
+            None if authorized(&state, name, &profile, peer, &request) => {
+                details(&state, profile).await
+            }
+            None => no_key(),
+            Some(route) => {
+                let has_room_grant =
+                    route.entry() == Entry::KeyOrGrant && shows_a_room_grant(&request);
+                let may_enter = has_room_grant
+                    || route.entry() == Entry::Own
+                    || authorized(&state, name, &profile, peer, &request);
+                if may_enter {
+                    let runtime = Arc::clone(&state.runtime);
+                    let caller = audit(peer, &request);
+                    let (parts, body) = request.into_parts();
+                    let call = ApiCall {
+                        route,
+                        prefix: prefix.clone(),
+                        profile: name.to_owned(),
+                        home: profile.home,
+                        has_room_grant,
+                        headers: parts.headers,
+                        server: ApiFront(Arc::clone(&state)),
+                        caller,
+                        query: parts.uri.query().unwrap_or_default().to_owned(),
+                        body,
+                    };
+                    // As in aiohttp, the work goes on when the caller ends the connection.
+                    tokio::spawn(async move { runtime.answer(call).await })
+                        .await
+                        .unwrap_or_else(|_| broken(None))
+                } else {
+                    no_key()
+                }
+            }
         };
-        for (key, value) in HEADERS {
+        if is_from_a_failure(&answer, peer) {
+            return answer;
+        }
+        let is_stream = answer
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .is_some_and(|kind| kind == "text/event-stream");
+        // aiohttp sends the head of a stream before these are added.
+        let added = if is_stream { &[][..] } else { &HEADERS[..] };
+        for &(key, value) in added {
             answer
                 .headers_mut()
                 .insert(key, HeaderValue::from_static(value));

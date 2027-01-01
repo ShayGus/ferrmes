@@ -1,5 +1,7 @@
 //! The messages of a chat in their form in `state.db`: what a turn saves, and what the gateway reads back.
 
+use std::borrow::Cow;
+
 use ferrmes_storage::{ShownMessage, has_notes};
 use ferrmes_tools::{
     LoggedRow,
@@ -83,6 +85,11 @@ pub(super) fn question(
     question
 }
 
+/// Leaves a question without content.
+pub(super) fn take_text(question: &mut BatchMessage) {
+    question.message.body = OtherMessage::new(StoredRole::User, Content::Empty).into_role_type();
+}
+
 /// The text for the model in the next turns, if a read of the message gives another one back.
 fn again(text: &str) -> Option<String> {
     has_notes(text).then(|| text.to_owned())
@@ -108,11 +115,7 @@ pub(super) fn answer(added: &Added) -> BatchMessage {
     if let Some(logged) = &added.logged {
         return logged.row.clone();
     }
-    let role = match added.message.role {
-        Role::User => StoredRole::User,
-        Role::Assistant => StoredRole::Assistant,
-        Role::Tool => StoredRole::Tool,
-    };
+    let role = StoredRole::from(added.message.role.as_str().to_owned());
     let thoughts = added.message.thoughts.as_deref();
     let body = OtherMessage {
         reasoning: thoughts.map_or_default(reasoning),
@@ -133,6 +136,27 @@ pub(super) fn answer(added: &Added) -> BatchMessage {
         ..MessageDetails::default()
     };
     new_message(body, details)
+}
+
+/// Hermes puts the tools, the model and the platform into this note, but its table keeps only the role.
+pub(super) fn first_note() -> NewMessage {
+    let body = OtherMessage::new(StoredRole::from("session_meta"), Content::Empty);
+    new_message(body, MessageDetails::default()).message
+}
+
+/// Whether the model still has to answer after this message. A note is no part of the talk.
+pub(super) fn waits(message: &Body) -> Option<bool> {
+    let role = match message {
+        Body::User(_) | Body::Tool(_) => return Some(true),
+        Body::Assistant(_) => return Some(false),
+        Body::System(_) => return None,
+        Body::Other(message) => &message.role,
+    };
+    match role {
+        StoredRole::User | StoredRole::Tool => Some(true),
+        StoredRole::Assistant => Some(false),
+        _ => None,
+    }
 }
 
 /// The thoughts as the file has them.
@@ -239,19 +263,38 @@ impl Past {
                 && stored.details.observed
                 && matches!(&stored.body, Body::User(message) if !text_of(&message.content).is_empty())
         };
-        let (overheard, chat): (Vec<_>, _) = chat.into_iter().partition(is_overheard);
+        let (overheard, mut chat): (Vec<_>, Vec<_>) = chat.into_iter().partition(is_overheard);
         let overheard = overheard.iter().filter_map(|stored| match &stored.body {
             Body::User(message) => Some(text_of(&message.content).trim().to_owned()),
             _ => None,
         });
         let overheard = overheard.collect::<Vec<_>>().join("\n").trim().to_owned();
-        let messages = for_model(chat, now);
+        chat.retain(|stored| is_for_model(&stored.body));
+        let messages = for_model(chat, now, message_for_model);
         let ends_with_result = messages.last().is_some_and(|last| last.role == Role::Tool);
         Self {
             messages,
             last_row: last_row.map_or(0, MessageId::get),
             unanswered: ends_with_result.then_some(LastResult { time }),
             overheard: Some(overheard).filter(|text| !text.is_empty()),
+        }
+    }
+
+    /// The chat that a program of the API server sent with its question. Each message counts, also an empty one and one
+    /// of another role (`_load_turn_history` in `gateway/run_turn_runner.py` of Hermes). `saved` is the chat in the
+    /// file.
+    pub(super) fn of_a_program(
+        chat: Vec<StoredMessage>,
+        saved: &[StoredMessage],
+        now: Timestamp,
+    ) -> Self {
+        let ends_with_result = matches!(chat.last().map(|last| &last.body), Some(Body::Tool(_)));
+        let last = saved.iter().rfind(|stored| is_for_model(&stored.body));
+        let time = last.and_then(|last| last.timestamp);
+        Self {
+            messages: for_model(chat, now, message_of_a_program),
+            unanswered: ends_with_result.then_some(LastResult { time }),
+            ..Self::default()
         }
     }
 }
@@ -279,16 +322,39 @@ fn stamp(stored: &mut StoredMessage, clock: &Clock) {
 ///
 /// Hermes: `canonicalize_replay_history` in `agent/replay_cleanup.py`, and the first pass of `repair_message_sequence` in
 /// `session_rules/turns.py`.
-fn for_model(messages: Vec<StoredMessage>, now: Timestamp) -> Vec<Message> {
-    let messages = messages
-        .into_iter()
-        .filter(|stored| is_for_model(&stored.body));
-    let messages = sanitize_replay_history(messages.map(ReplayMessage::from).collect());
+fn for_model(
+    messages: Vec<StoredMessage>,
+    now: Timestamp,
+    shown: impl Fn(&Body, &MessageDetails) -> Option<Message>,
+) -> Vec<Message> {
+    let messages = messages.into_iter().map(ReplayMessage::from);
+    let messages = sanitize_replay_history(messages.collect());
     let (messages, _) = note_unanswered_calls(expire_dangerous_confirmations(messages, now));
     let messages = messages.iter();
-    let messages =
-        messages.filter_map(|message| message_for_model(&message.body, &message.details));
+    let messages = messages.filter_map(|message| shown(&message.body, &message.details));
     messages.collect()
+}
+
+/// A message in the chat that a program sent.
+fn message_of_a_program(body: &Body, details: &MessageDetails) -> Option<Message> {
+    let (role, content) = match body {
+        Body::User(message) => (Role::User, &message.content),
+        Body::System(message) => (Role::System, &message.content),
+        Body::Other(message) => {
+            let role = match message.role.as_str() {
+                "developer" => Role::Developer,
+                "function" => Role::Function,
+                _ => Role::Unknown,
+            };
+            (role, &message.content)
+        }
+        Body::Assistant(_) | Body::Tool(_) => return message_for_model(body, details),
+    };
+    // As in Hermes, the model reads the same text of a person again.
+    let for_model = details.api_content.as_deref();
+    let for_model = for_model.filter(|text| role == Role::User && !text.is_empty());
+    let text = for_model.map_or_else(|| text_of(content).into(), Cow::Borrowed);
+    Some(Message::new(role, &text))
 }
 
 /// Hermes keeps notes about the chat under a role of their own.
@@ -492,7 +558,7 @@ pub(super) fn in_result(added: &[Added], now: Timestamp) -> Vec<Value> {
         if added.life == Life::PartOfCut {
             let mark = match added.message.role {
                 Role::Assistant => "_length_continuation_fragment",
-                Role::User | Role::Tool => "_length_continuation_nudge",
+                _ => "_length_continuation_nudge",
             };
             fields.set(mark, true);
         }
@@ -501,6 +567,7 @@ pub(super) fn in_result(added: &[Added], now: Timestamp) -> Vec<Value> {
         if let Some(row) = row {
             fields.set("_db_persisted", true);
             fields.set("_row_id", row.id.get());
+            fields.set_text("_db_row_snapshot", row.snapshot.as_deref());
             fields.set_links(&row.links);
             if let Some(uid) = &row.uid {
                 fields.set("message_uid", to_value(&Json::from(uid.as_wtf8())));

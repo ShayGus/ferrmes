@@ -393,7 +393,7 @@ impl LiveProfile {
     }
 
     /// A variable as the gateway has it now. This reads no file, so it says nothing about a mistake in one.
-    pub(super) fn variable(&self, name: &str) -> Option<String> {
+    pub(in crate::gateway) fn variable(&self, name: &str) -> Option<String> {
         self.state().variables.value(name).map(str::to_owned)
     }
 

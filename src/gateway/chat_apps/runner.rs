@@ -517,9 +517,8 @@ impl Bot {
         let most =
             live_settings().all(&home).to_json()["gateway"]["max_inbound_media_bytes"].as_u64();
         let cache = FileCache::new(home, most, Some(close));
-        let gateway: Arc<dyn ferrmes_channels::Gateway> = Arc::clone(&port) as _;
         self.live.settle_own_rules();
-        let channel = match app.channel(&self.live, gateway, cache) {
+        let channel = match app.channel(&self.live, Arc::clone(&port), cache) {
             Ok(channel) => Arc::new(Connection::new(channel, profile.token.as_deref())),
             Err(error) => {
                 error!(target: REGISTRY, "Failed to create adapter for platform '{label}': {error}");
@@ -788,6 +787,9 @@ impl Bot {
         slot.adapter = Some(adapter.clone());
         slot.connected_since = Some(Instant::now());
         slot.queued = None;
+        if self.live.app.has_own_queue() {
+            gateway.api.go_on();
+        }
         Ok(self.write_connected(gateway, adapter))
     }
 
@@ -803,6 +805,7 @@ impl Bot {
                 error: Some((why.and_then(|why| why.code), why.map(|why| &*why.text))),
                 needs_attention: Some(false),
                 retrying: Some(Retrying::No),
+                ..PlatformChange::default()
             },
         );
         is_degraded

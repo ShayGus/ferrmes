@@ -4,8 +4,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use ferrmes_approval::SlashAccessPolicy;
 use ferrmes_channels::{
-    Channel, ChatKind, FileCache, Gateway, MessageEvent, MessageKind, Platform, RawMessage,
-    SessionSource,
+    Channel, ChatKind, FileCache, MessageEvent, MessageKind, Platform, RawMessage, SessionSource,
 };
 use serde_json::{Value, json};
 
@@ -18,6 +17,7 @@ use crate::gateway::{
         delivery::recipient,
         display::Shown,
         live::LiveProfile,
+        port::Port,
         registry,
         variables::Variables,
     },
@@ -49,7 +49,7 @@ impl App for Other {
     fn channel(
         &self,
         _: &Arc<LiveProfile>,
-        _: Arc<dyn Gateway>,
+        _: Arc<Port>,
         _: FileCache,
     ) -> Result<Arc<dyn Channel>, NoChannel> {
         unreachable!("no test here connects")

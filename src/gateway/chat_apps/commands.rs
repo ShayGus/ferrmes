@@ -558,8 +558,10 @@ impl Order<'_> {
     /// The model server that the next turn uses.
     pub(super) async fn current_route(&self, entry: &Value) -> Result<Route, String> {
         match recall(self.gateway, self.talk, self.place, entry).await {
-            Some(own) => own.route(self.gateway).await,
-            None => chats::route_for(self.gateway, &self.room().into()).await,
+            Some(own) => own.route(self.gateway, &self.place.route).await,
+            None => {
+                chats::route_for_turn(self.gateway, &self.place.route, self.room().into()).await
+            }
         }
     }
 

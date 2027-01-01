@@ -228,6 +228,7 @@ mod tests {
                 request_id: request,
                 payload: &payload,
                 intent: AdmissionIntent::Queue,
+                api: None,
             })
             .unwrap();
         let claimed = store
@@ -242,6 +243,7 @@ mod tests {
             generation: claimed.generation.unwrap(),
             outcome: TurnOutcome::Completed,
             stop_note: None,
+            result: None,
         };
         store.settle_session_input(settle).unwrap().0
     }
@@ -277,6 +279,7 @@ mod tests {
             request_id: "d3",
             payload: &payload,
             intent: AdmissionIntent::Queue,
+            api: None,
         };
         store.admit_session_input(waiting).unwrap();
         assert!(

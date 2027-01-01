@@ -79,7 +79,8 @@ async fn the_next_call_of_a_tool_goes_into_the_same_message() {
         text: String::new(),
         calls: vec![(
             "terminal".to_owned(),
-            json!({"command": format!("echo {text}; sleep 2")}).to_string(),
+            // The list changes only 1.5 seconds after it came, and it came up to a second after its call.
+            json!({"command": format!("echo {text}; sleep 3")}).to_string(),
         )],
     };
     let model = Model::start([call("one"), call("two"), Reply::Text(&["Finished"])]).await;

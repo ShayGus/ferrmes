@@ -154,6 +154,8 @@ pub(super) struct PlatformChange<'a> {
     pub(super) error: Option<(Option<&'a str>, Option<&'a str>)>,
     pub(super) needs_attention: Option<bool>,
     pub(super) retrying: Option<Retrying>,
+    /// The numbers that the API server shows about itself.
+    pub(super) metrics: Option<Value>,
 }
 
 impl Ownership {
@@ -250,6 +252,9 @@ impl Ownership {
                 Retrying::Since(since) => json!(since),
                 Retrying::No => Value::Null,
             };
+        }
+        if let Some(metrics) = &change.metrics {
+            platform["metrics"] = metrics.clone();
         }
         platform["updated_at"] = json!(Utc::now());
         platform["writer_pid"] = self.process.pid.into();

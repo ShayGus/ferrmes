@@ -35,7 +35,7 @@ mod hermes_texts;
 
 pub use host::{CloseFolder, CommandRules, EnvMap, Host};
 pub use lifecycle_guard::{gateway_lifecycle_block, scan_gateway_lifecycle};
-pub use programs::{Program, Programs, Stop};
+pub use programs::{Program, Programs, Stop, stop_programs};
 pub use quick::QuickEnd;
 pub use sudo::{SudoPrompt, SudoUser};
 pub use terminal::{OpenShell, TerminalTool};

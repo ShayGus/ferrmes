@@ -40,6 +40,8 @@ pub(super) struct Filter {
     held: String,
     /// Whether the visible text is empty or ends with a line break. A mark in a sentence begins no thoughts.
     is_new_line: bool,
+    /// The thoughts of the last part.
+    hidden: String,
 }
 
 /// A mark in a text.
@@ -66,7 +68,13 @@ impl Filter {
             is_in_thoughts: false,
             held: String::new(),
             is_new_line: true,
+            hidden: String::new(),
         }
+    }
+
+    /// The thoughts that the last part had between the marks.
+    pub(super) fn take_hidden(&mut self) -> String {
+        mem::take(&mut self.hidden)
     }
 
     /// Returns what a person may see of the next part.
@@ -74,12 +82,14 @@ impl Filter {
         let text = mem::take(&mut self.held) + part;
         let mut rest = text.as_str();
         let mut visible = String::new();
+        self.hidden.clear();
         loop {
             let marks = marks_in_small_letters(rest);
             if self.is_in_thoughts {
                 let Some(end) = marks.iter().find(|mark| mark.is_closing) else {
                     break;
                 };
+                self.hidden += &rest[..end.start];
                 rest = &rest[end.end..];
                 self.is_in_thoughts = false;
                 continue;
@@ -87,20 +97,25 @@ impl Filter {
             // A pair of marks has thoughts everywhere, an open mark only at the start of a line.
             let next = marks.iter().enumerate().find_map(|(place, mark)| {
                 if let Some(end) = mark.end_in(&marks[place..]) {
-                    return Some((mark.start, end.end, false));
+                    let thoughts = rest.get(mark.end..end.start).unwrap_or_default();
+                    return Some((mark.start, end.end, Some(thoughts)));
                 }
                 let is_open = !mark.is_closing && self.is_start_of_line(&rest[..mark.start]);
-                is_open.then_some((mark.start, mark.end, true))
+                is_open.then_some((mark.start, mark.end, None))
             });
-            let Some((start, end, is_open)) = next else {
+            let Some((start, end, thoughts)) = next else {
                 break;
             };
+            let is_open = thoughts.is_none();
+            self.hidden += thoughts.unwrap_or_default();
             self.show(&rest[..start], &mut visible);
             self.is_in_thoughts = is_open;
             rest = &rest[end..];
         }
         let held = start_of_mark(rest);
-        if !self.is_in_thoughts {
+        if self.is_in_thoughts {
+            self.hidden += &rest[..held];
+        } else {
             self.show(&rest[..held], &mut visible);
         }
         rest[held..].clone_into(&mut self.held);

@@ -6,6 +6,7 @@
 use std::{mem, sync::Arc, time::Instant};
 
 use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
 
 use super::{Session, Step, log_unsaved};
 
@@ -16,6 +17,8 @@ pub(super) enum Stage {
     Between,
     /// The model answers.
     Asks,
+    /// The answer is whole, and the file gets it.
+    HasAnswer,
     RunsTools,
 }
 
@@ -33,6 +36,14 @@ pub(super) struct Guide {
 }
 
 impl Guide {
+    /// `notes`: what the turn before did not take.
+    pub(super) fn with(notes: Vec<String>) -> Self {
+        Self {
+            notes,
+            ..Self::default()
+        }
+    }
+
     /// What the turn did not take before its end.
     pub(super) fn rest(&mut self) -> Option<String> {
         let mut rest = mem::take(&mut self.notes);
@@ -68,7 +79,7 @@ impl Session {
                 guide.corrections.push(text.to_owned());
                 guide.corrected.notify_one();
             }
-            Stage::Asks | Stage::Between => return false,
+            Stage::Asks | Stage::HasAnswer | Stage::Between => return false,
         }
         true
     }
@@ -87,6 +98,14 @@ impl Session {
     fn with_guide<T>(&self, change: impl FnOnce(&mut Guide) -> T) -> Option<T> {
         let mut state = self.state();
         Some(change(&mut state.running.as_mut()?.guide))
+    }
+
+    /// Waits until a stop ends the work of the turn. It comes too late for a whole answer that the file gets now.
+    pub(super) async fn is_stopped(&self, cancel: &CancellationToken) {
+        cancel.cancelled().await;
+        if self.with_guide(|guide| guide.stage == Stage::HasAnswer) == Some(true) {
+            std::future::pending::<()>().await;
+        }
     }
 
     /// Waits until a correction ends the request that runs.
@@ -136,6 +155,7 @@ impl Session {
             guide.stage = Stage::Between;
             let is_old = !guide.corrections.is_empty();
             if !is_old && answered.is_ok() {
+                guide.stage = Stage::HasAnswer;
                 guide.restarts = 0;
             }
             is_old

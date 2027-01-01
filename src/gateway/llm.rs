@@ -26,7 +26,7 @@ use super::{
     limits::{self, Limit, Words},
     network::Network,
     rate_limits::RateLimits,
-    reasoning::{self, Carriers, Items, Received, Shape, Thoughts},
+    reasoning::{self, Carriers, Items, Parts, Received, Shape, Thoughts},
     repetition::Watch,
     text::{self, read_json},
     tool_calls::{self, CallPart, Calls},
@@ -59,6 +59,28 @@ pub(super) enum Role {
     Assistant,
     /// What a tool gave back.
     Tool,
+    /// Rules that a program of the API server put among the messages of its chat.
+    System,
+    /// The newer name of [`System`](Self::System).
+    Developer,
+    /// The older name of [`Tool`](Self::Tool).
+    Function,
+    /// A role that no model server knows, so no request has the message.
+    Unknown,
+}
+
+impl Role {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Assistant => "assistant",
+            Self::Tool => "tool",
+            Self::System => "system",
+            Self::Developer => "developer",
+            Self::Function => "function",
+            Self::Unknown => "unknown",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -295,8 +317,8 @@ pub(super) enum Part<'a> {
     /// The server took the question.
     Began(&'a Head),
     Text(&'a str),
-    /// The model still thinks.
-    Thoughts,
+    /// The model still thinks. Hermes shows the details of the thoughts when a chunk has both forms.
+    Thoughts(&'a str),
     /// The model begins to write a call of the tool with this name.
     Call(&'a str),
     Other,
@@ -823,6 +845,8 @@ struct Arrived {
     reason: String,
     usage: Option<TokenUsage>,
     thoughts: Received,
+    /// The details of the thoughts as a person sees them.
+    shown_details: Parts,
     calls: Calls,
 }
 
@@ -848,6 +872,7 @@ impl Arrived {
             reason,
             usage,
             mut thoughts,
+            shown_details: _,
             calls,
         } = self;
         thoughts.end(&text);
@@ -1017,11 +1042,23 @@ impl LlmClient {
                     lost_calls: Vec::new(),
                 });
             }
-            on_part(match &new {
-                Some((said, _)) if !said.text.is_empty() => Part::Text(&said.text),
-                Some((said, _)) if said.has_thoughts() => Part::Thoughts,
-                _ => Part::Other,
-            });
+            match &new {
+                Some((said, _)) if said.has_thoughts() || !said.text.is_empty() => {
+                    if said.has_thoughts() {
+                        let details = arrived.shown_details.part(&said.detailed_thoughts);
+                        let has_details = !details.is_empty();
+                        on_part(Part::Thoughts(if has_details {
+                            &details
+                        } else {
+                            &said.thoughts
+                        }));
+                    }
+                    if !said.text.is_empty() {
+                        on_part(Part::Text(&said.text));
+                    }
+                }
+                _ => on_part(Part::Other),
+            }
             if let Some((said, new_reason)) = new {
                 arrived.text += &said.text;
                 arrived.refusal += &said.refusal;
@@ -1244,7 +1281,7 @@ fn served_model(headers: &header::HeaderMap) -> Option<String> {
     Some(text.trim().to_owned())
 }
 
-fn longest_silence(url: &Url) -> Duration {
+pub(super) fn longest_silence(url: &Url) -> Duration {
     if is_this_computer(url) {
         SILENCE_ON_THIS_COMPUTER
     } else {

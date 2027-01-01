@@ -7,7 +7,7 @@
 use ferrmes_types::{SessionId, Timestamp};
 use rusqlite::{Connection, OptionalExtension, Transaction, named_params};
 
-use super::{compression::tip, local::WAIT, routing::DELEGATE_CHILD_SQL};
+use super::{compression::tip, local::WAIT, preview, routing::DELEGATE_CHILD_SQL};
 use crate::{Reader, Store, StoreError};
 
 const TABLES: &str = include_str!("../recovery/topics.sql");
@@ -17,10 +17,6 @@ const MODE_COLUMNS: &str = "chat_id, user_id, enabled, activated_at, updated_at,
     allows_users_to_create_topics, capability_checked_at, intro_message_id, pinned_message_id";
 const BINDING_COLUMNS: &str =
     "chat_id, thread_id, user_id, session_key, session_id, managed_mode, linked_at, updated_at";
-/// `PREVIEW_MAX_CHARS` in Hermes.
-const PREVIEW_CHARS: usize = 60;
-/// Stands between the start and the end of a long text (`SKILL_EXCERPT_JOINT` in Hermes).
-const JOINT: char = '\u{1e}';
 
 /// One topic of a direct chat with a bot. `profile` is the name that Hermes gives the bot, `default` for the only one.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -343,7 +339,9 @@ impl Reader {
             } else {
                 "AND :profile IS NOT NULL"
             };
-            let sql = include_str!("unlinked.sql").replace("/*scope*/", scope);
+            let sql = include_str!("unlinked.sql")
+                .replace("/*scope*/", scope)
+                .replace("/*preview*/", preview::SQL);
             let mut query = conn.prepare(&sql)?;
             let chats = query.query_map(
                 named_params! { ":user": user, ":profile": profile, ":limit": limit },
@@ -351,23 +349,12 @@ impl Reader {
                     Ok(UnlinkedChat {
                         id: row.get(0)?,
                         title: row.get(1)?,
-                        preview: preview(&row.get::<_, String>(2)?),
+                        preview: preview::preview(&row.get::<_, String>(2)?),
                     })
                 },
             )?;
             Ok(chats.collect::<rusqlite::Result<_>>()?)
         })
-    }
-}
-
-fn preview(text: &str) -> String {
-    // Python also strips the four separators, and `trim` does not.
-    let is_space = |c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c);
-    let text = text.trim_matches(is_space).replace(['\n', '\r'], " ");
-    let text = text.split(JOINT).next().unwrap_or_default();
-    match text.char_indices().nth(PREVIEW_CHARS) {
-        Some((end, _)) => format!("{}...", &text[..end]),
-        None => text.to_owned(),
     }
 }
 

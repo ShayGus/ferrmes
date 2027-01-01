@@ -30,6 +30,7 @@ use super::{
     config::{AppProfile, Warned},
     display::Shown,
     live::LiveProfile,
+    port::Port,
     queue::{self, Preflight},
     runner::Bot,
     variables::Variables,
@@ -71,7 +72,7 @@ impl App for Webhook {
     fn channel(
         &self,
         live: &Arc<LiveProfile>,
-        gateway: Arc<dyn ChannelGateway>,
+        gateway: Arc<Port>,
         _files: FileCache,
     ) -> Result<Arc<dyn Channel>, NoChannel> {
         let runtime = gateway

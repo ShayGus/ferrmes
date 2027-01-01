@@ -880,6 +880,27 @@ async fn requests(model: &Model, count: usize) {
     .await;
 }
 
+/// Another program can keep `state.db` busy for longer than one try takes. The message waits for it, as in Hermes.
+#[tokio::test]
+async fn a_message_waits_while_the_database_is_busy() {
+    let model = Model::start([Reply::Text(&["One"]), Reply::Text(&["Two"])]).await;
+    let api = BotApi::start().await;
+    let gateway = start(&model, &api, "").await;
+    api.write(OWNER, "First");
+    api.says("One").await;
+    let db = rusqlite::Connection::open(gateway.home().join("state.db")).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER busy BEFORE UPDATE OF status ON session_admissions WHEN NEW.status = 'started'
+         BEGIN SELECT RAISE(ABORT, 'database is locked'); END",
+    )
+    .unwrap();
+    api.write(OWNER, "Second");
+    logs(&gateway, "retrying in 0.5s\n").await;
+    assert_eq!(model.requests().len(), 1);
+    db.execute_batch("DROP TRIGGER busy").unwrap();
+    api.says("Two").await;
+}
+
 #[tokio::test]
 async fn stop_ends_the_turn_and_the_next_message_goes_on() {
     let model = Model::start([Reply::Stuck("Never"), Reply::Text(&["Back"])]).await;

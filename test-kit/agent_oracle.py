@@ -43,8 +43,6 @@ OF_RESULT = {"final_response", "completed", "failed", "partial", "interrupted", 
              "history_offset", "messages", "persisted_turn", "turn_exit_reason", "input_tokens", "output_tokens", "total_tokens"}
 # What a client that shows the queue reads. The other fields are of parts that ferrmes does not have yet.
 OF_PENDING = ("admission_id", "authority_epoch", "execution_generation", "input_id", "outcome", "ref", "sequence", "status", "text")
-# What a message has from parts that ferrmes does not have yet.
-OF_OTHER_PARTS = {"_db_row_snapshot"}
 # These change with each run.
 TIMES = {"timestamp", "created_at", "deadline_at", "started_at", "remaining_s", "duration_s", "last_sequence",
          "sequence", "duration", "elapsed", "ts", "time", "avg_latency_s", "avg_tps"}
@@ -266,8 +264,7 @@ class Run:
             if value.get("estimated_total"):
                 value = {**value, "estimated_total": "<count>"}
             # In one order, so that a name has the same number for each gateway.
-            return {key: self.clean(one, key) for key, one in sorted(value.items())
-                    if key not in OF_OTHER_PARTS}
+            return {key: self.clean(one, key) for key, one in sorted(value.items())}
         if isinstance(value, list):
             return [self.clean(one) for one in value]
         if isinstance(value, bytes):
