@@ -37,7 +37,7 @@ pub struct Mail {
     pub sent: Vec<(Vec<String>, String)>,
     refuses: bool,
     /// The IMAP server closes each connection.
-    is_away: bool,
+    pub is_away: bool,
 }
 
 pub type Shared = Arc<Mutex<Mail>>;

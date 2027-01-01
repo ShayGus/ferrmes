@@ -12,13 +12,14 @@ const LETTER: &str = "Authentication-Results: mx.example.test; dmarc=pass header
     From: Ann <ann@example.test>\r\nTo: agent@example.test\r\nSubject: Plans\r\nMessage-ID: <one@example.test>\r\n\r\n\
     By letter\r\n";
 
-/// Each person gets the answer in the own chat app, also while a turn of the other app runs. The log has a warning about
-/// the whole `config.yaml` once.
+/// Each person gets the answer in the own chat app, also while a turn of the other app runs, and when the other app lost
+/// its server. The log has a warning about the whole `config.yaml` once.
 #[tokio::test]
 async fn each_answer_goes_back_to_its_own_chat_app() {
     let model = Model::start([
         Reply::Held(vec!["For the chat".to_owned()]),
         Reply::Text(&["For the letter"]),
+        Reply::Text(&["Still here"]),
     ])
     .await;
     let (api, mail) = (BotApi::start().await, Shared::default());
@@ -55,10 +56,33 @@ async fn each_answer_goes_back_to_its_own_chat_app() {
     assert!(!api.texts().contains(&"For the letter".to_owned()));
     assert!(!letters().contains(&for_ann("For the chat")));
 
+    mail.lock().unwrap().is_away = true;
+    gateway
+        .wait_for_the_log("email queued for background reconnection")
+        .await;
+    api.write(OWNER, "By chat again");
+    api.says("Still here").await;
+
+    // No line says that all chat apps are gone.
     let about_all = warnings(gateway.home(), &["gateway.config", "gateway.run"]);
-    assert_eq!(about_all.len(), 1, "{about_all:?}");
+    assert_eq!(about_all.len(), 2, "{about_all:?}");
+    assert!(
+        about_all[1].contains("Fatal email adapter error (email_imap_fetch_failed)"),
+        "{about_all:?}"
+    );
     assert!(
         about_all[0].contains("allow_all_users: true grants every sender"),
         "{about_all:?}"
     );
+
+    // The apps end in the order in which they came. The mail server is away, so email is not among them.
+    gateway.connect().await.new_chat().await;
+    gateway.send_signal(Signal::TERM);
+    gateway.wait_for_the_log("Gateway stopped").await;
+    let log = std::fs::read_to_string(gateway.home().join("logs/gateway.log")).unwrap();
+    let ends = log.lines().filter_map(|line| line.split_once("✓ "));
+    let ends = ends.filter_map(|(_, end)| end.split_once(" disconnected ("));
+    let ends: Vec<_> = ends.map(|(name, _)| name).collect();
+    assert_eq!(ends, ["telegram", "local"]);
+    assert!(!log.contains("auto-resume"), "{log}");
 }
