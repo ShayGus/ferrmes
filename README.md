@@ -56,7 +56,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 These things are not ported:
 
-- The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [chat apps](#the-channels-today) other than Telegram, and timed jobs.
+- The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [chat apps](#the-channels-today) other than Telegram and email, and timed jobs.
 - Commands in Docker, over SSH or in another place than this computer.
 - Hooks in `config.yaml`. The gateway does not run them. A `pre_tool_call` hook that stops a tool in Hermes stops nothing here. With `--accept-hooks`, the gateway refuses a chat that has hooks. Without it, the chat starts and the hooks do not run.
 - Most of what a plugin can add. The gateway [loads plugins](#the-loader-for-plugins), but nothing calls their hooks yet, and they cannot add tools. A plugin can add [a command for Telegram](#telegram-in-the-gateway).
@@ -152,7 +152,7 @@ These parts of Hermes are missing for Telegram: skills, memory, voice, timed job
 - `EMAIL_ALLOWED_USERS` says who may write, with full addresses. `EMAIL_ALLOW_ALL_USERS=true` allows each person. Without one of them, nobody can use the mailbox. A stranger gets no answer, unless `unauthorized_dm_behavior` of email in `config.yaml` is `pair` or `decline`. With `pair` the stranger gets a code for `ferrmes pairing approve email <code>`.
 - A sender address is easy to forge. The gateway takes a letter only when the mail server of the mailbox says in `Authentication-Results` that the sender is real. `EMAIL_AUTHSERV_ID` is the name of that server. `EMAIL_TRUST_FROM_HEADER=true`, or `require_authenticated_sender: false` for email in `config.yaml`, turns this check off. Letters from machines, such as newsletters and automatic replies, start no turn.
 - The answer goes into the thread of the letter that started the turn. Each sender address has one chat, also for a letter with another subject. `/new` starts a new chat.
-- A file that comes with a letter goes to the model as a path. `skip_attachments: true` for email leaves the files out. A line `MEDIA:<path>` in an answer sends that file as an attachment.
+- A file that comes with a letter goes to the model as a path. The model cannot see what a picture shows: it reads that a picture came and where the file is. It can work on the file with commands. Hermes shows the picture to a model that can see it, or gives the model a description. `skip_attachments: true` for email leaves the files out. A line `MEDIA:<path>` in an answer sends that file as an attachment.
 - A letter cannot change after it is sent. Thus the answer comes as a whole, also with `streaming.enabled`, and the chat does not show the calls of tools. When a command needs a permission, the gateway asks in a letter, and the person answers with `/approve` or `/deny`.
 - The commands, the waiting messages, the settings of a chat and the changes of settings in a running gateway work as for [Telegram](#telegram-in-the-gateway), without the buttons and the menu. `EMAIL_HOME_ADDRESS` is the home channel, and `/sethome` sets it.
 
