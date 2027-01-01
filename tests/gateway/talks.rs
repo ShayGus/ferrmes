@@ -44,12 +44,24 @@ pub trait Servers: Sized {
     const APP: &'static str;
     /// What the saved answers call the messages to a person.
     const SENT: &'static str;
+    /// The parts of the log that only this app has, beside the one with its name.
+    const LOGGERS: &'static [&'static str] = &[];
 
     /// Starts them for a talk. `folder` is the home folder of the user.
     async fn start(case: &Value, folder: &Path) -> Self;
 
     /// The variables in `.env` of an agent that uses them.
     fn variables(&self) -> Value;
+
+    /// More of `config.yaml`.
+    fn config(&self) -> String {
+        String::new()
+    }
+
+    /// The name that the saved talks have for the address of these servers, and the address.
+    fn address(&self) -> Option<(&'static str, String)> {
+        None
+    }
 
     /// The variables that only the process of the agent has.
     fn environment(&self) -> Vec<(&'static str, String)> {
@@ -63,6 +75,11 @@ pub trait Servers: Sized {
     fn sent(&self) -> Vec<Value>;
 
     fn sent_count(&self) -> usize;
+
+    /// What else the saved answers of this app have.
+    fn more(&self, _case: &Value) -> Value {
+        json!({})
+    }
 
     /// The text without what is different in each run and only these servers know.
     fn clean(&self, text: String) -> String {
@@ -92,8 +109,8 @@ fn texts(value: &Value) -> Vec<&str> {
     texts.map(|text| text.as_str().unwrap()).collect()
 }
 
-pub struct Talk<'c, S> {
-    case: &'c Value,
+pub struct Talk<S> {
+    case: Value,
     pub servers: S,
     variables: Value,
     pub model: Model,
@@ -101,7 +118,7 @@ pub struct Talk<'c, S> {
     pub gateway: Gateway,
 }
 
-impl<'c, S: Servers> Talk<'c, S> {
+impl<S: Servers> Talk<S> {
     /// What the model says to each question that Hermes sent to it.
     fn replies(case: &Value, folder: &str) -> Vec<Reply> {
         let steps = case["expected"].as_array().unwrap().iter();
@@ -126,6 +143,11 @@ impl<'c, S: Servers> Talk<'c, S> {
             if waits.any(|end| text.ends_with(end)) {
                 return Reply::Held(vec![whole(&answer)]);
             }
+            if let Some(status) = answer["refused"].as_u64() {
+                let status = u16::try_from(status).unwrap();
+                let status = StatusCode::from_u16(status).unwrap();
+                return Reply::Refused(status, "The key is wrong");
+            }
             let calls = answer["calls"].as_array();
             let Some(calls) = calls.filter(|_| with_result.insert(text.to_owned())) else {
                 let answer = answer.get("then").unwrap_or(&answer);
@@ -147,16 +169,24 @@ impl<'c, S: Servers> Talk<'c, S> {
         asked.map(reply).collect()
     }
 
-    pub async fn start(case: &'c Value) -> Self {
+    pub async fn start(case: &Value) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let home = folder.path().join("home");
         fs::create_dir(&home).unwrap();
-        let model = Model::start(Self::replies(case, folder.path().to_str().unwrap())).await;
+        let servers = S::start(case, folder.path()).await;
+        let case = match servers.address() {
+            Some((name, address)) => {
+                serde_json::from_str(&case.to_string().replace(name, &address)).unwrap()
+            }
+            None => case.clone(),
+        };
+        let model = Model::start(Self::replies(&case, folder.path().to_str().unwrap())).await;
         let config = format!(
             "model: {{default: small, provider: custom, base_url: '{}', api_key: test-key, context_length: 200000}}\n\
-             auxiliary: {{title_generation: {{enabled: false}}}}\n{}",
+             auxiliary: {{title_generation: {{enabled: false}}}}\n{}{}",
             model.base_url(),
-            case["config"].as_str().unwrap_or_default()
+            case["config"].as_str().unwrap_or_default(),
+            servers.config()
         );
         fs::write(home.join("config.yaml"), config).unwrap();
         for (name, content) in case["files"].as_object().into_iter().flatten() {
@@ -165,7 +195,6 @@ impl<'c, S: Servers> Talk<'c, S> {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, content).unwrap();
         }
-        let servers = S::start(case, folder.path()).await;
         let mut variables = servers.variables();
         replace(&mut variables, &case["env"]);
         fs::write(home.join(".env"), env_file(&variables)).unwrap();
@@ -315,9 +344,10 @@ impl<'c, S: Servers> Talk<'c, S> {
     /// Does the steps, and says what is not as in Hermes.
     async fn run(mut self) -> Option<String> {
         let (mut told, mut asked) = (0, 0);
-        let steps = self.case["steps"].as_array().unwrap();
+        let case = self.case.clone();
+        let steps = case["steps"].as_array().unwrap().clone();
         let mut found = Vec::new();
-        for (step, wanted) in steps.iter().zip(self.case["expected"].as_array().unwrap()) {
+        for (step, wanted) in steps.iter().zip(case["expected"].as_array().unwrap()) {
             self.act(step).await;
             let count = |name: &str| wanted[name].as_array().unwrap().len();
             let (sent, questions) = (count(S::SENT), count("model"));
@@ -355,14 +385,26 @@ impl<'c, S: Servers> Talk<'c, S> {
             lines.find(|line| line.starts_with("You are communicating via"))
         });
         let adapter = format!("hermes_plugins.platforms__{}.adapter", S::APP);
-        let log = warnings(self.gateway.home(), &[&PARTS[..], &[&adapter]].concat());
+        let log = warnings(
+            self.gateway.home(),
+            &[&PARTS[..], S::LOGGERS, &[&adapter]].concat(),
+        );
         let log = log.iter().filter(|line| !line.contains("Shutdown context"));
         let log: Vec<_> = log.map(|line| self.clean(line)).collect();
         let mut found = json!({"expected": found, "log": log, "state": state, "hint": hint});
         if !rows.is_null() {
             found["rows"] = self.rows();
         }
-        difference(self.case, found)
+        let mut more = self.servers.more(&case);
+        self.clean_all(&mut more);
+        replace(&mut found, &more);
+        let mut wanted = case;
+        for (place, step) in steps.iter().enumerate() {
+            for talk in [&mut found, &mut wanted] {
+                in_any_order(&mut talk["expected"][place][S::SENT], step);
+            }
+        }
+        difference(&wanted, found)
     }
 }
 
@@ -382,11 +424,42 @@ pub fn difference(case: &Value, mut found: Value) -> Option<String> {
     differs.err().map(|text| format!("{name}:\n{text}"))
 }
 
+/// Puts messages in one order when the time decides which of them is first.
+fn in_any_order(sent: &mut Value, step: &Value) {
+    let sent = sent.as_array_mut().unwrap();
+    if step["at_once"] == true {
+        // Two things end: each message and sign belongs to one of them.
+        sent.sort_by_key(|own| {
+            let place = ["message_id", "reply_to"].map(|name| own[name].as_str());
+            place.into_iter().flatten().next().map(str::to_owned)
+        });
+    } else if step.get("open").is_some() {
+        sent.sort_by_key(|own| own["op"].to_string());
+    }
+}
+
 /// Has each saved talk with ferrmes, and compares.
 pub async fn go_as_with_hermes<S: Servers>(saved: &str, count: usize) {
     let cases = brand_oracle::apply_json(serde_json::from_str(saved).unwrap());
     let cases = cases.as_array().unwrap();
     assert_eq!(cases.len(), count);
+    compare::<S>(cases).await;
+}
+
+/// Compares the talks with an open difference, and nothing about them is excused.
+pub async fn have_no_open_difference<S: Servers>(saved: &str) {
+    let mut cases = brand_oracle::apply_json(serde_json::from_str(saved).unwrap());
+    let cases = cases.as_array_mut().unwrap();
+    cases.retain_mut(|case| {
+        let steps = case["steps"].as_array_mut().unwrap().iter_mut();
+        let open = steps.filter_map(|step| step.as_object_mut().unwrap().shift_remove("open"));
+        open.count() > 0
+    });
+    assert_ne!(cases.len(), 0);
+    compare::<S>(cases).await;
+}
+
+async fn compare<S: Servers>(cases: &[Value]) {
     let differences: Vec<_> = stream::iter(cases)
         .map(|case| async { Talk::<S>::start(case).await.run().await })
         .buffer_unordered(12)

@@ -1362,6 +1362,13 @@
           }
         }
       }
+    },
+    {
+      "config": {
+        "gateway": {
+          "relay_route_keys": 123456789012345678
+        }
+      }
     }
   ],
   "filename": [

@@ -224,6 +224,31 @@ impl Model {
     }
 }
 
+/// The path of the control socket of a gateway: in the home, or the path that a file in the home names.
+fn socket_of(home: &Path) -> PathBuf {
+    match std::fs::read_to_string(home.join("gateway.sock.path")) {
+        Ok(path) => path.into(),
+        Err(_) => home.join("gateway.sock"),
+    }
+}
+
+/// Sends one line to the control socket of the gateway with this home, and returns the line that comes back.
+pub async fn control_line(home: &Path, request: &Value) -> String {
+    soon(async {
+        // No `await` before the line is sent: the gateway waits only two seconds for it, and the other parts
+        // of a test can hold this thread.
+        let mut socket = std::os::unix::net::UnixStream::connect(socket_of(home)).unwrap();
+        let line = format!("{request}\n");
+        std::io::Write::write_all(&mut socket, line.as_bytes()).unwrap();
+        socket.set_nonblocking(true).unwrap();
+        let mut socket = UnixStream::from_std(socket).unwrap();
+        let mut reply = String::new();
+        socket.read_to_string(&mut reply).await.unwrap();
+        reply
+    })
+    .await
+}
+
 /// The messages of a request without the system text. The scripts that save the answers of Hermes leave it out too.
 pub fn chat_in(request: &Value) -> Vec<Value> {
     let messages = request["messages"].as_array().unwrap().iter();
@@ -549,12 +574,8 @@ impl Gateway {
         &self.home
     }
 
-    /// The path of the control socket: in the home, or the path that a file in the home names.
     pub fn socket_path(&self) -> PathBuf {
-        match std::fs::read_to_string(self.home.join("gateway.sock.path")) {
-            Ok(path) => path.into(),
-            Err(_) => self.home.join("gateway.sock"),
-        }
+        socket_of(&self.home)
     }
 
     /// Sends one line to the control socket and returns the line that comes back.
@@ -564,19 +585,7 @@ impl Gateway {
 
     /// As [`Self::control`], but the answer is text. It is empty when the gateway ends without one.
     pub async fn control_line(&self, request: &Value) -> String {
-        soon(async {
-            // No `await` before the line is sent: the gateway waits only two seconds for it, and the other parts
-            // of a test can hold this thread.
-            let mut socket = std::os::unix::net::UnixStream::connect(self.socket_path()).unwrap();
-            let line = format!("{request}\n");
-            std::io::Write::write_all(&mut socket, line.as_bytes()).unwrap();
-            socket.set_nonblocking(true).unwrap();
-            let mut socket = UnixStream::from_std(socket).unwrap();
-            let mut reply = String::new();
-            socket.read_to_string(&mut reply).await.unwrap();
-            reply
-        })
-        .await
+        control_line(&self.home, request).await
     }
 
     pub async fn identity(&self) -> Value {

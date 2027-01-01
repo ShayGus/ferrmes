@@ -10,7 +10,8 @@ pub enum TextUnit {
 }
 
 impl TextUnit {
-    pub(super) fn length(self, text: &str) -> usize {
+    #[must_use]
+    pub fn length(self, text: &str) -> usize {
         match self {
             Self::Character => text.chars().count(),
             Self::Utf16 => text.encode_utf16().count(),

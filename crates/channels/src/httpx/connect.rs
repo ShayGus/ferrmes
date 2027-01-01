@@ -1,3 +1,4 @@
+use futures_util::{StreamExt as _, stream::FuturesUnordered};
 use http_body_util::Empty;
 use hyper::{Request, body::Bytes, client::conn::http1, ext::ReasonPhrase};
 use hyper_util::{client::legacy::connect::proxy::SocksV5, rt::TokioIo};
@@ -15,7 +16,10 @@ use super::{
     progress::{Progress, Stream},
     proxy,
 };
-use crate::{certificates, web_client::names};
+use crate::{
+    certificates, python,
+    web_client::{faults, names},
+};
 
 fn connect_error(error: impl std::error::Error + Send + Sync + 'static) -> HttpError {
     HttpError::from_error(ErrorKind::ConnectError, error)
@@ -34,7 +38,96 @@ fn hostname(url: &Url) -> &str {
     url.host_str().unwrap_or_default().trim_matches(['[', ']'])
 }
 
-async fn tcp(url: &Url, options: &ClientOptions, direct: bool) -> Result<TcpStream, HttpError> {
+/// How long an address may take before the next one starts too.
+const HEAD_START: Duration = Duration::from_millis(250);
+
+/// The addresses of both families in turn, as `asyncio` takes them with `happy_eyeballs_delay`.
+fn in_turn(addresses: &[SocketAddr]) -> Vec<SocketAddr> {
+    let is_first = |address: &&SocketAddr| address.is_ipv6() == addresses[0].is_ipv6();
+    let (first, second): (Vec<_>, Vec<_>) = addresses.iter().partition(is_first);
+    let (mut first, mut second) = (first.into_iter(), second.into_iter());
+    std::iter::from_fn(|| Some([first.next(), second.next()]))
+        .take(addresses.len())
+        .flatten()
+        .flatten()
+        .copied()
+        .collect()
+}
+
+/// Connects to the first address that answers, so one that goes nowhere costs no more than [`HEAD_START`]. Otherwise
+/// gives the error of each address in their order.
+async fn race(addresses: &[SocketAddr]) -> Result<TcpStream, Vec<(SocketAddr, io::Error)>> {
+    let mut waiting = in_turn(addresses).into_iter().enumerate();
+    let mut tries = FuturesUnordered::new();
+    let mut failed = Vec::new();
+    loop {
+        if let Some((place, address)) = waiting.next() {
+            tries.push(async move { (place, address, TcpStream::connect(address).await) });
+        }
+        let limit = if waiting.len() == 0 {
+            Duration::MAX
+        } else {
+            HEAD_START
+        };
+        match timeout(limit, tries.next()).await {
+            Ok(Some((_, _, Ok(socket)))) => return Ok(socket),
+            Ok(Some((place, address, Err(error)))) => failed.push((place, address, error)),
+            Ok(None) => break,
+            Err(_) => {}
+        }
+    }
+    failed.sort_by_key(|(place, ..)| *place);
+    Err(failed
+        .into_iter()
+        .map(|(_, address, error)| (address, error))
+        .collect())
+}
+
+/// What `loop.create_connection` says when no address answers.
+fn refusal(errors: &[(SocketAddr, io::Error)]) -> String {
+    let mut texts: Vec<_> = errors
+        .iter()
+        .map(|(address, error)| {
+            error.raw_os_error().map_or_else(
+                || error.to_string(),
+                |number| format!("[Errno {number}] {}", faults::refusal(number, &[*address])),
+            )
+        })
+        .collect();
+    if texts.iter().all(|text| *text == texts[0]) {
+        texts.truncate(1);
+    }
+    match texts.as_slice() {
+        [text] => text.clone(),
+        _ => format!("Multiple exceptions: {}", texts.join(", ")),
+    }
+}
+
+/// Connects as the library of Hermes does, and fails with its words.
+async fn reach(addresses: &[SocketAddr], style: Tunnel) -> Result<TcpStream, HttpError> {
+    if matches!(style, Tunnel::WebSocket(_)) {
+        let failed = |errors: Vec<_>| HttpError::new(ErrorKind::ConnectError, refusal(&errors));
+        return race(addresses).await.map_err(failed);
+    }
+    TcpStream::connect(addresses).await.map_err(|error| {
+        let number = error.raw_os_error();
+        let mut cause = connect_error(error);
+        cause.text = match (style, number) {
+            (Tunnel::Urllib, Some(number)) => {
+                format!("[Errno {number}] {}", python::os_error_text(number))
+            }
+            _ => "All connection attempts failed".to_owned(),
+        };
+        cause
+    })
+}
+
+async fn tcp(
+    url: &Url,
+    options: &ClientOptions,
+    direct: bool,
+    style: Tunnel,
+) -> Result<TcpStream, HttpError> {
     let name = hostname(url);
     let port = url.port_or_known_default().unwrap_or(1080);
     let addresses = if direct && let Some(policy) = &options.url_policy {
@@ -65,13 +158,7 @@ async fn tcp(url: &Url, options: &ClientOptions, direct: bool) -> Result<TcpStre
         addresses.iter().all(|addr| addr.ip().is_loopback()),
         "test tried to leave loopback"
     );
-    let socket = TcpStream::connect(addresses.as_slice())
-        .await
-        .map_err(|error| {
-            let mut cause = connect_error(error);
-            "All connection attempts failed".clone_into(&mut cause.text);
-            cause
-        })?;
+    let socket = reach(&addresses, style).await?;
     socket.set_nodelay(true).map_err(connect_error)?;
     if options.tcp_keepalive {
         use std::time::Duration;
@@ -174,7 +261,7 @@ pub(super) async fn open(
 ) -> Result<Stream, HttpError> {
     let socket = connecting(
         limits.connect,
-        tcp(route.unwrap_or(url), options, route.is_none()),
+        tcp(route.unwrap_or(url), options, route.is_none(), tunnel_style),
     )
     .await?;
     let mut stream: Stream = match route {
@@ -277,4 +364,60 @@ async fn tunnel(
         .limit(limits, None, async { tokio::try_join!(exchange, driver) })
         .await?;
     Ok(parts.io.into_inner().unmetered())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::net::TcpListener;
+
+    #[test]
+    fn the_address_families_take_turns() {
+        let parse = |text: &&str| text.parse::<SocketAddr>().unwrap();
+        let found = ["[::1]:1", "[::2]:1", "[::3]:1", "127.0.0.1:1"].map(|text| parse(&text));
+        let expected = ["[::1]:1", "127.0.0.1:1", "[::2]:1", "[::3]:1"].map(|text| parse(&text));
+        assert_eq!(in_turn(&found), expected);
+    }
+
+    #[tokio::test]
+    async fn a_websocket_that_nobody_answers_fails_with_the_words_of_asyncio() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let closed = listener.local_addr().unwrap();
+        drop(listener);
+        let (one, two) = (
+            closed,
+            SocketAddr::new([127, 0, 0, 2].into(), closed.port()),
+        );
+        let text = async |addresses: &[SocketAddr], style| {
+            let error = reach(addresses, style).await.map(drop).unwrap_err();
+            error.text.replace(&closed.port().to_string(), "1")
+        };
+        let style = Tunnel::WebSocket("");
+        assert_eq!(
+            text(&[one], style).await,
+            "[Errno 111] Connect call failed ('127.0.0.1', 1)"
+        );
+        assert_eq!(
+            text(&[one, two], style).await,
+            "Multiple exceptions: [Errno 111] Connect call failed ('127.0.0.1', 1), \
+             [Errno 111] Connect call failed ('127.0.0.2', 1)"
+        );
+        assert_eq!(
+            text(&[one], Tunnel::Urllib).await,
+            "[Errno 111] Connection refused"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_address_that_goes_nowhere_does_not_stop_the_next_one() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        // No computer has this address (RFC 5737).
+        let nowhere = "192.0.2.1:9".parse().unwrap();
+        let began = std::time::Instant::now();
+        let socket = race(&[nowhere, listener.local_addr().unwrap()])
+            .await
+            .unwrap();
+        assert_eq!(socket.peer_addr().unwrap(), listener.local_addr().unwrap());
+        assert!(began.elapsed() < Duration::from_secs(5));
+    }
 }

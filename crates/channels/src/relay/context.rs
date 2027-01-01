@@ -1,6 +1,7 @@
 //! Routing learnt from inbound messages belongs to the adapter, so it
 //! survives an ordinary websocket reconnect.
 
+use futures_util::future::BoxFuture;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
 use std::{
@@ -32,11 +33,31 @@ pub(super) struct Route {
 
 type Labels = (Option<String>, Option<String>);
 
+/// The Discord authors whose message the connector brought here. Every other Discord sender is a stranger, because the
+/// connector passes a press of a button on to each gateway. All connections of a profile share this record.
+#[derive(Clone, Default)]
+pub(super) struct Admitted(Arc<Mutex<IndexSet<String>>>);
+
+impl Admitted {
+    pub fn note(&self, user: &str) {
+        let mut users = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        users.shift_remove(user);
+        users.insert(user.to_owned());
+        if users.len() > 4096 {
+            users.shift_remove_index(0);
+        }
+    }
+
+    pub fn has(&self, user: &str) -> bool {
+        let users = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        users.contains(user)
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Routing {
     chats: HashMap<String, Route>,
     seen: IndexSet<String>,
-    pub admitted: IndexSet<String>,
     labels: IndexMap<(String, String), Labels>,
     recorded: IndexMap<(String, String), Labels>,
     pub drafts: IndexMap<String, i64>,
@@ -90,16 +111,9 @@ impl Routing {
         }
     }
 
-    fn remember_author(&mut self, src: &SessionSource) {
+    fn remember_labels(&mut self, src: &SessionSource) {
         if src.platform != Platform::Discord {
             return;
-        }
-        if let Some(user) = src.user_id.as_ref().filter(|u| !u.is_empty()) {
-            self.admitted.shift_remove(user);
-            self.admitted.insert(user.clone());
-            if self.admitted.len() > 4096 {
-                self.admitted.shift_remove_index(0);
-            }
         }
         if !src.chat_id.is_empty() {
             self.labels.insert(
@@ -111,6 +125,13 @@ impl Routing {
             }
         }
     }
+}
+
+/// What became of a message. The connector keeps it until the relay says that it is safe.
+pub(super) enum Arrival {
+    Taken,
+    Refused,
+    Admitting(BoxFuture<'static, Admission>),
 }
 
 pub(super) struct Context {
@@ -239,10 +260,10 @@ impl Context {
             })
             .await;
         let recorded: Option<Labels> = match result {
-            Ok(Ok(Some(raw))) => Some(serde_json::from_str(&raw).inspect_err(|_|tracing::debug!(target:super::LOG,"relay: recorded Discord chat labels unreadable")).ok()?),
+            Ok(Ok(Some(raw))) => Some(serde_json::from_str(&raw).inspect_err(|_|tracing::debug!(target:super::INTERACTION_LOG,"relay: recorded Discord chat labels unreadable")).ok()?),
             Ok(Ok(None)) => current,
             _ => {
-                tracing::debug!(target:super::LOG,"{}",if save {"relay: Discord chat labels not recorded"}else{"relay: recorded Discord chat labels unreadable"});
+                tracing::debug!(target:super::INTERACTION_LOG,"{}",if save {"relay: Discord chat labels not recorded"}else{"relay: recorded Discord chat labels unreadable"});
                 return None;
             }
         };
@@ -264,7 +285,7 @@ impl Context {
         recorded
     }
 
-    pub async fn inbound(&self, Incoming { mut event, prompt }: Incoming) -> bool {
+    pub async fn inbound(&self, Incoming { mut event, prompt }: Incoming) -> Arrival {
         // Only commands use this FIFO when the runner owns session admission.
         let dedupe = !self.settings.session_authority
             || (event.allow_gateway_control
@@ -273,23 +294,32 @@ impl Context {
             event.timestamp = std::time::UNIX_EPOCH;
         }
         let Some(mut receipt) = Receipt::start(self, &event, dedupe) else {
-            return true;
+            return Arrival::Taken;
         };
         let owner = event.source.relay.as_ref().and_then(|r| r.profile.clone());
         self.capture(&mut event);
-        self.routing().remember_author(&event.source);
+        let source = &event.source;
+        if let Some(user) = source.user_id.as_deref().filter(|user| !user.is_empty())
+            && source.platform == Platform::Discord
+        {
+            self.settings.admitted.note(user);
+        }
+        self.routing().remember_labels(source);
         self.slack_thread(&mut event);
         drop(self.labels(&event.source, true).await);
         if let Some(answer) = prompt.filter(|(id, option)| !id.is_empty() && !option.is_empty()) {
             self.answer(&event, answer, owner);
         } else {
             media::localize(&self.settings, self.media(), &mut event).await;
+            if !dedupe {
+                return Arrival::Admitting(self.gateway.admit_relayed(event));
+            }
             if self.gateway.admit_message(event) == Admission::Retry {
-                return false;
+                return Arrival::Refused;
             }
         }
         receipt.commit();
-        true
+        Arrival::Taken
     }
 
     pub(super) fn answer_policy(&self, source: &SessionSource) -> crate::RelayAnswerPolicy {
@@ -307,7 +337,7 @@ impl Context {
         }
         let sender = event.source.user_id.as_deref().unwrap_or_default();
         let known = !sender.is_empty()
-            && (self.routing().admitted.contains(sender)
+            && (self.settings.admitted.has(sender)
                 || self
                     .answer_policy(&event.source)
                     .admins
@@ -320,7 +350,7 @@ impl Context {
             .unwrap_or_default();
         let admitted = known || matches!(command, "/approve" | "/deny");
         if !admitted {
-            tracing::info!(target:super::LOG,"relay: Discord interaction from a sender not admitted here dropped");
+            tracing::info!(target:super::INTERACTION_LOG,"relay: Discord interaction from a sender not admitted here dropped");
             return;
         }
         event.timestamp = std::time::UNIX_EPOCH;
@@ -352,7 +382,7 @@ impl<'a> Receipt<'a> {
             );
             let mut state = context.routing();
             if !state.seen.insert(id.clone()) {
-                tracing::info!(target: "gateway.relay.adapter", "relay inbound dropped as replay (dedupe key={id})");
+                tracing::info!(target: super::ADAPTER_LOG, "relay inbound dropped as replay (dedupe key={id})");
                 return None;
             }
             if state.seen.len() > 512 {

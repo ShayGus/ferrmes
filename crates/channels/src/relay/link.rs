@@ -338,9 +338,12 @@ impl RelaySettings {
             }
         };
         match response {
-            Ok(mut value) => {
-                value["ok"] = json!(true);
-                value
+            Ok(value) => {
+                let mut answer = json!({"ok":true});
+                for (key, value) in value.as_object().into_iter().flatten() {
+                    answer[key] = value.clone();
+                }
+                answer
             }
             Err(error) => {
                 json!({"ok":false,"error":error.code,"message":error.message,"status":error.status})

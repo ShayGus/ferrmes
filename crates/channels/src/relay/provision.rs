@@ -191,7 +191,11 @@ impl RelaySettings {
         let Some(url) = self.url() else {
             return RelayProvision::Skipped;
         };
-        if self.pool_unclaimed().await || self.credentials().is_some() {
+        if self.pool_unclaimed().await {
+            return RelayProvision::Skipped;
+        }
+        if self.credentials().is_some() {
+            info!(target:LOG,"relay self-provision skipped: GATEWAY_RELAY_SECRET already set");
             return RelayProvision::Skipped;
         }
         let endpoint = match provision_url(&url) {
@@ -243,6 +247,7 @@ impl RelaySettings {
         let gateway_id = self.gateway_id();
         let identities = self.identities();
         let mut successes = Vec::new();
+        let mut tenant = None;
         let mut refusals = 0;
         let mut last_error = None;
         let mut issued = self
@@ -260,6 +265,7 @@ impl RelaySettings {
                 }
             };
             successes.push(identity.platform.as_str());
+            tenant = nonempty(&text(&result["tenant"]));
             if !issued && truth(&result["secret"]) {
                 let id =
                     nonempty(&text(&result["gatewayId"])).unwrap_or_else(|| gateway_id.clone());
@@ -272,6 +278,8 @@ impl RelaySettings {
             }
         }
         if successes.is_empty() {
+            let all: Vec<_> = identities.iter().map(|one| one.platform.as_str()).collect();
+            warn!(target:LOG,"relay self-provision failed for ALL platforms ({}); gateway will boot without relay auth and retry in the background",all.join(","));
             self.problem.send_replace(last_error);
             return if refusals == identities.len() {
                 RelayProvision::Refused
@@ -279,13 +287,32 @@ impl RelaySettings {
                 RelayProvision::Failed
             };
         }
+        let successes = successes.join(",");
         if !issued {
+            warn!(target:LOG,"relay self-provision withheld credentials for ALL platforms ({successes}): the connector holds a binding for gateway_id={gateway_id} this caller could not prove ownership of; gateway will boot without relay auth. Recover with POST /relay/rotate or pin GATEWAY_RELAY_SECRET");
             self.problem.send_replace(Some(format!(
                 "connector withheld credentials for gateway_id={gateway_id}"
             )));
             return RelayProvision::Refused;
         }
-        info!(target:LOG,"relay self-provisioned (gateway_id={gateway_id} platforms={})",successes.join(","));
+        let issued = self.auth.borrow().clone();
+        let given = |name: &str, yes: &'static str, no: &'static str| {
+            if self.setting(name).trim_end_matches('/').is_empty() {
+                no
+            } else {
+                yes
+            }
+        };
+        info!(
+            target: LOG,
+            "relay self-provisioned (gateway_id={} tenant={} platforms={successes} routes={} inbound={} instance={} wake={})",
+            issued.map_or(gateway_id, |issued| issued.gateway_id),
+            tenant.as_deref().unwrap_or("?"),
+            self.route_keys().len(),
+            given("relay_endpoint", "yes", "outbound-only"),
+            nonempty(&self.setting("relay_instance_id")).as_deref().unwrap_or("unbound"),
+            given("relay_wake_url", "yes", "none"),
+        );
         self.problem.send_replace(None);
         RelayProvision::Provisioned
     }
@@ -356,8 +383,17 @@ impl RelaySettings {
                 state=self.self_provision()=>state
             };
             if state == RelayProvision::Provisioned {
+                info!(target:LOG,"relay credentials obtained on self-provision retry {attempt}; reconnecting the relay");
                 self.send_policy().await;
                 return true;
+            }
+            if let Some(next) = state.retry(attempt) {
+                let outcome = if state == RelayProvision::Refused {
+                    "refused"
+                } else {
+                    "failed"
+                };
+                info!(target:LOG,"relay self-provision retry {attempt} {outcome}; next attempt in {}s",next.as_secs());
             }
         }
         false
@@ -368,8 +404,12 @@ impl RelaySettings {
         let (Some(url), Some(credentials)) = (self.url(), self.credentials()) else {
             return false;
         };
-        let Ok(base) = media_base(&url) else {
-            return false;
+        let base = match media_base(&url) {
+            Ok(base) => base,
+            Err(error) => {
+                warn!(target:LOG,"relay policy not declared: GATEWAY_RELAY_URL {error}");
+                return false;
+            }
         };
         let url = format!("{base}/relay/policy");
         let token = credentials.upgrade_token();
@@ -385,7 +425,18 @@ impl RelaySettings {
                 api: Api::Provision,
             };
             match request.send(self).await {
-                Ok(reply) if reply.status == 200 => posted = true,
+                Ok(reply) if reply.status == 200 => {
+                    let in_python = |is_on: &Value| if truth(is_on) { "True" } else { "False" };
+                    info!(
+                        target: LOG,
+                        "relay policy declared (platform={} require_address={} free_scopes={} allow_bots={})",
+                        identity.platform,
+                        in_python(&body["requireAddress"]),
+                        body["freeResponseScopes"].as_array().map_or(0, Vec::len),
+                        in_python(&body["allowOtherBots"]),
+                    );
+                    posted = true;
+                }
                 Ok(reply) => {
                     warn!(target:LOG,"relay policy declaration for platform={} returned HTTP {}; connector keeps prior/default policy",identity.platform,reply.status);
                 }

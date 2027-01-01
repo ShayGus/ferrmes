@@ -449,9 +449,9 @@ impl Talk {
     }
 
     /// Takes back a note whose message does not go to the model. A newer note stays.
-    pub(super) fn forget_note(&self, text: &str) {
+    pub(super) fn forget_note(&self, start: &str) {
         let mut note = self.note.lock().unwrap_or_else(PoisonError::into_inner);
-        note.take_if(|note| note == text);
+        note.take_if(|note| note.starts_with(start));
     }
 
     pub(super) fn choices(&self) -> MutexGuard<'_, Choices> {
@@ -838,6 +838,11 @@ impl Talk {
             return false;
         }
         absorb(&mut running.event, event);
+        if matches!(way, Way::Redirect) && event.source.relay.is_some() {
+            // The answer belongs to the newer message now (`_redirect_active_turn`). In the other chat apps, it stays
+            // below the message that opened the turn, because there Hermes changes only a copy.
+            running.event.message_id.clone_from(&event.message_id);
+        }
         if running.event.user_id.as_deref() == Some("")
             && let Some(app) = running.session.as_ref().and_then(|chat| chat.chat_app())
         {
@@ -877,6 +882,13 @@ impl Talk {
             state.overtake()
         };
         if let Some(session) = session {
+            session.stop_turn(StopCause::NewMessage);
+        }
+    }
+
+    /// Stops the turn, and nothing takes its place.
+    pub(super) fn interrupt_without_a_message(&self) {
+        if let Some(session) = self.session() {
             session.stop_turn(StopCause::NewMessage);
         }
     }

@@ -4,6 +4,7 @@
 //! v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
 use std::{
+    borrow::Cow,
     env, mem,
     path::Path,
     pin::pin,
@@ -14,7 +15,9 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use ferrmes_channels::{ChatKind, MessageEvent, ProcessingOutcome, Recipient};
+use ferrmes_channels::{
+    ChatKind, MessageEvent, Platform, ProcessingOutcome, Recipient, RelayChannel, SessionSource,
+};
 use ferrmes_file_tools::Attached;
 use ferrmes_storage::{
     AdmissionError, AdmissionIntent, AdmissionRow, AdmissionStatus, ClaimOutcome, ExpectedHead,
@@ -38,18 +41,21 @@ use super::{
     chats::{self, Chat, ChatError, Missing, Place},
     commands::about_route,
     connection::Connection,
-    delivery::{Delivered, Delivery, LedgerBracket, recipient},
-    display::{self, Display, Switch},
+    delivery::{Delivered, Delivery, LedgerBracket, notice_to, recipient, recipient_of_notice},
+    display::{self, Display, LiveStatus, Switch, ToolMode},
+    lanes,
     live::Moment,
     message,
-    progress::{Bubble, Heartbeat, Traces, Way},
+    progress::{self, Bubble, Heartbeat, Hide, Traces, Way},
     queue::{self, Preflight},
     reconcile,
     registry::{Command, Found, Line},
+    relay::threads,
     resume,
     rooms::Room,
     runner::Bot,
     talk::{Ended, Run, Talk},
+    task_card::{IsStopped, Step},
     telegram::{
         observed::OVERHEARD,
         topics::{self, Area},
@@ -120,11 +126,11 @@ struct Look {
 
 impl Look {
     /// It reads files. Only a turn also reads `.env` again.
-    fn of(gateway: &Gateway, bot: &Bot, is_for_turn: bool) -> Self {
+    fn of(gateway: &Gateway, bot: &Bot, source: &SessionSource, is_for_turn: bool) -> Self {
         if is_for_turn && let Err(problem) = gateway.bots.read_variables() {
             warn!(target: RUN, "Reading .env again failed: {problem}");
         }
-        let now = bot.live.now();
+        let now = bot.live_of(source).now();
         let home = gateway.home.path();
         let yaml = live_settings().all(home);
         let settings = yaml.to_json();
@@ -179,6 +185,27 @@ impl Look {
             is_warned: false,
         }
     }
+}
+
+/// Names the chat before this one to the model, in the apps whose channels live long
+/// (`build_channel_continuity_note`).
+fn about_before(entry: &Value, source: &SessionSource) -> String {
+    let is_long_lived = [Platform::Slack, Platform::Discord].contains(&source.platform);
+    let before = entry["prev_session_id"].as_str();
+    let Some(before) = before.filter(|id| !id.is_empty()) else {
+        return String::new();
+    };
+    if !is_long_lived || entry["reset_had_activity"] != true {
+        return String::new();
+    }
+    let place = if source.thread_id.as_ref().is_some_and(|id| !id.is_empty()) {
+        "thread"
+    } else {
+        "channel"
+    };
+    format!(
+        "\n\n[System note: This {place} had an earlier ferrmes session (session_id: {before}) that was auto-reset. If the user refers to earlier work here, or the request depends on this {place}'s history, use the session_search tool to recall that prior session before acting — do not assume an unrelated recent session is the right context.]"
+    )
 }
 
 /// How long a turn may do nothing.
@@ -750,17 +777,17 @@ impl Turns {
         let token = waiter.map(|waiter| waiter.channel.waiters.token());
         let living = waiter.filter(|waiter| !waiter.has_ended());
         let token = token.filter(|_| living.is_some());
-        let mut is_hidden = waiter.is_some_and(|waiter| waiter.is_first) && living.is_none();
-        let to = recipient(event);
+        let is_hidden = waiter.is_some_and(|waiter| waiter.is_first) && living.is_none();
+        let (to, of_turn) = (recipient(event), recipient_of_notice(event));
         let shows_typing = !is_hidden && self.bot.live.profile().typing_indicator;
-        let typing = Typing::start(Arc::clone(channel), to.clone(), shows_typing);
+        let typing = Typing::start(Arc::clone(channel), to, shows_typing);
         if !is_hidden && !waiter.is_some_and(|waiter| waiter.is_marked) {
             channel.on_processing_start(event).await;
         }
         let turn = OneTurn {
             all: self,
             channel,
-            to: &to,
+            to: &of_turn,
             run,
             event,
             admission,
@@ -768,17 +795,17 @@ impl Turns {
             request,
             typing: &typing,
             is_once: AtomicBool::new(false),
+            has_told_end: AtomicBool::new(is_hidden),
         };
         let mut work = Box::pin(turn.work());
         let done = tokio::select! {
             biased;
             () = cut(living) => {
                 typing.stop().await;
-                if let Some(waiter) = living {
+                if let Some(waiter) = living.filter(|_| !turn.has_told_end.swap(true, Relaxed)) {
                     waiter.end().await;
                 }
                 drop(token);
-                is_hidden = true;
                 work.await
             }
             done = &mut work => done,
@@ -786,24 +813,23 @@ impl Turns {
         let (outcome, unheard, settled) = match done {
             Ok(done) => done,
             Err(problem) => {
+                turn.stop_typing().await;
+                turn.tell_end(ProcessingOutcome::Failure).await;
                 error!(target: BASE, "[{}] Error handling message: {problem}", channel.log_name());
                 self.talk.has_worked(run, false);
                 if self.talk.is_current(run) {
                     if !turn.is_cut() {
-                        tell_of_error(&self.gateway, &self.bot, channel, &to).await;
+                        tell_of_error(&self.gateway, &self.bot, channel, event).await;
                     }
                     for copy in turn.copies() {
-                        let to = recipient(&copy.event);
-                        tell_of_error(&self.gateway, &self.bot, &copy.channel, &to).await;
+                        tell_of_error(&self.gateway, &self.bot, &copy.channel, &copy.event).await;
                     }
                 }
                 (ProcessingOutcome::Failure, None, false)
             }
         };
-        if !is_hidden {
-            typing.stop().await;
-            channel.on_processing_complete(event, outcome, None).await;
-        }
+        turn.tell_end(outcome).await;
+        typing.stop().await;
         (unheard, settled)
     }
 }
@@ -820,15 +846,21 @@ pub(super) struct Answer<'a> {
 impl Answer<'_> {
     /// It goes the way of the answer of a turn, with the files that it names (`_process_message_in_task`).
     pub(super) async fn send(&self, text: &str) -> ProcessingOutcome {
+        self.send_as(text, is_ephemeral(self.event)).await
+    }
+
+    /// `is_ephemeral`: no later start of the gateway sends this text again.
+    pub(super) async fn send_as(&self, text: &str, is_ephemeral: bool) -> ProcessingOutcome {
         let (gateway, bot) = (Arc::clone(self.gateway), Arc::clone(self.bot));
-        let look = match spawn_blocking(move || Look::of(&gateway, &bot, false)).await {
+        let source = self.event.source.clone();
+        let look = spawn_blocking(move || Look::of(&gateway, &bot, &source, false));
+        let look = match look.await {
             Ok(look) => look,
             Err(problem) => {
                 error!(target: BASE, "[{}] Error handling message: {problem}", self.channel.log_name());
                 return ProcessingOutcome::Failure;
             }
         };
-        let is_ephemeral = is_ephemeral(self.event);
         let mut delivery = Delivery {
             channel: self.channel,
             to: recipient(self.event),
@@ -866,10 +898,11 @@ pub(super) async fn tell_of_error(
     gateway: &Gateway,
     bot: &Bot,
     channel: &Connection,
-    to: &Recipient,
+    event: &MessageEvent,
 ) {
+    let to = &recipient(event);
     let settings = live_settings().all(gateway.home.path()).to_json();
-    let text = if Display::new(settings, bot.live.app).shows_warnings() {
+    let text = if Display::new(settings, bot.live_of(&event.source).app).shows_warnings() {
         GENERIC_FAILURE
     } else {
         TURN_ERROR
@@ -898,6 +931,8 @@ struct OneTurn<'t> {
     typing: &'t Typing,
     /// Whether the model is only for this turn.
     is_once: AtomicBool,
+    /// Whether the sender sees already how the turn ended, or must not see it.
+    has_told_end: AtomicBool,
 }
 
 /// A text that grows in the chat.
@@ -914,6 +949,9 @@ impl OneTurn<'_> {
             let is_settled = self.complete_without_a_turn().await;
             let mut outcome = ProcessingOutcome::Success;
             if !self.is_cut() {
+                if self.is_relayed() {
+                    self.typing.stop().await;
+                }
                 let answer = self.all.answer_to(self.channel, self.event);
                 outcome = Box::pin(answer.send(&refusal)).await;
             }
@@ -926,7 +964,8 @@ impl OneTurn<'_> {
         let gateway = &self.all.gateway;
         let look = {
             let (gateway, bot) = (Arc::clone(gateway), Arc::clone(&self.all.bot));
-            spawn_blocking(move || Look::of(&gateway, &bot, true)).await?
+            let source = self.event.source.clone();
+            spawn_blocking(move || Look::of(&gateway, &bot, &source, true)).await?
         };
         let source = &self.event.source;
         let floor = self.all.talk.floor.lock().await;
@@ -974,7 +1013,7 @@ impl OneTurn<'_> {
         }
         self.complete_chat_app(look, chat);
         if chat.entry["was_auto_reset"] == true {
-            self.start_after_stop(look).await;
+            self.start_after_stop(look, chat).await;
         }
         if chat.is_empty && self.is_for_people() {
             self.offer_a_home(look).await;
@@ -1164,13 +1203,6 @@ impl OneTurn<'_> {
         }
     }
 
-    /// The place of a message about the turn. It answers no message.
-    fn beside(&self) -> Recipient {
-        let mut to = self.to.clone();
-        to.reply_to = None;
-        to
-    }
-
     /// Whether the connection ended that the sender waits at.
     fn is_cut(&self) -> bool {
         self.waiter.is_some_and(Waiter::has_ended)
@@ -1191,6 +1223,64 @@ impl OneTurn<'_> {
             known: agent.known_secrets(),
             keeps_phone_numbers,
             keeps_all: !self.is_for_people(),
+        }
+    }
+
+    /// Whether a relay brought the message. A turn that goes on after a restart takes the usual way also there.
+    fn is_relayed(&self) -> bool {
+        let is_new = !matches!(self.admission, TurnAdmission::InternalNoLedger);
+        self.event.source.relay.is_some() && is_new
+    }
+
+    /// The place of the questions and the notices of the running turn.
+    fn place(&self) -> Recipient {
+        lanes::of_turn(self.event, self.channel)
+    }
+
+    /// Takes the line "typing…" away at the end of the work, in the thread of the turn (`_hmwa_stop_typing_for_turn`).
+    async fn stop_typing(&self) {
+        let channel = self.all.bot.channel();
+        let channel = channel.as_ref().unwrap_or(self.channel);
+        let place = channel.typing_place(recipient_of_notice(&self.answered()));
+        channel.stop_typing(&place).await;
+    }
+
+    /// The message of this turn, with what the texts that joined the turn changed.
+    fn answered(&self) -> Cow<'_, MessageEvent> {
+        let now = self.all.talk.answered(self.run);
+        now.map_or(Cow::Borrowed(self.event), Cow::Owned)
+    }
+
+    /// What the chat sees when the model is done and the answer is not there yet. A message through a relay shows now that
+    /// its turn went wrong, and not first after the words about it (`producer_turn`).
+    async fn end_work(&self, end: &EndOfTurn) {
+        if self.is_cut() {
+            return;
+        }
+        self.stop_typing().await;
+        if self.is_relayed() {
+            self.typing.stop().await;
+            let outcome = outcome_without_an_answer(end);
+            if outcome != ProcessingOutcome::Success {
+                self.tell_end(outcome).await;
+            }
+        }
+    }
+
+    /// Marks the message with the end of its turn, once. The line "typing…" of a message through a relay stops before,
+    /// because nothing shows after such a turn (`_Bracket.close`).
+    async fn tell_end(&self, outcome: ProcessingOutcome) {
+        if self.has_told_end.swap(true, Relaxed) {
+            return;
+        }
+        if self.is_relayed() {
+            self.typing.stop().await;
+        }
+        self.channel
+            .on_processing_complete(self.event, outcome, None)
+            .await;
+        if !self.is_relayed() {
+            self.typing.finish().await;
         }
     }
 
@@ -1215,24 +1305,25 @@ impl OneTurn<'_> {
         app.separates_overheard = prompt.is_some_and(|prompt| prompt.contains(OVERHEARD));
         app.inbound = Some(message::inbound(self.event));
         app.words = Some(self.event.text.clone()).filter(|text| !text.is_empty());
-        app.on_title = Some(self.on_title());
+        app.on_title = Some(self.on_title(look));
         app.clock.clone_from(&look.clock);
         chat.session.set_chat_app(app);
     }
 
-    /// A topic gets the title that the model found for its chat.
-    fn on_title(&self) -> OnTitle {
+    /// A topic or a thread gets the title that the model found for its chat.
+    fn on_title(&self, look: &Look) -> OnTitle {
         let (gateway, bot) = (Arc::clone(&self.all.gateway), Arc::clone(&self.all.bot));
         let source = self.event.source.clone();
+        let limit = look.silence().limit.unwrap_or(Duration::from_mins(30));
         OnTitle(Arc::new(move |chat, title| {
             let (gateway, of_rename) = (Arc::clone(&gateway), Arc::clone(&bot));
-            bot.desk.spawn(topics::rename(
-                gateway,
-                of_rename,
-                source.clone(),
-                chat,
-                title,
-            ));
+            let source = source.clone();
+            if source.platform == Platform::Discord {
+                bot.spawn_until_stop(threads::rename(of_rename, source, title, limit));
+                return;
+            }
+            bot.desk
+                .spawn(topics::rename(gateway, of_rename, source, chat, title));
         }))
     }
 
@@ -1249,20 +1340,26 @@ impl OneTurn<'_> {
             .all
             .bot
             .access
-            .commands(source.chat_kind)
+            .commands(source)
             .is_ok_and(|policy| policy.can_run(user, "sethome"));
         if has_home || !can_set || self.is_for_bot() {
             return;
         }
+        // All commands of Slack go through `/hermes`.
+        let command = if source.platform == Platform::Slack {
+            "/hermes sethome"
+        } else {
+            "/sethome"
+        };
         let text = format!(
-            "📬 No home channel is set for {}. A home channel is where ferrmes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.",
-            self.channel.log_name()
+            "📬 No home channel is set for {}. A home channel is where ferrmes delivers cron job results and cross-platform messages.\n\nType {command} to make this chat your home channel, or ignore to skip.",
+            source.platform.log_name()
         );
-        say(self.channel, &self.beside(), &text).await;
+        say(self.channel, &notice_to(source, None), &text).await;
     }
 
     /// Tells the model and the person that a new chat replaced the one that the person stopped.
-    async fn start_after_stop(&self, look: &Look) {
+    async fn start_after_stop(&self, look: &Look, chat: &Chat) {
         let all = self.all;
         let (gateway, place) = (&all.gateway, &all.place);
         gateway.agent.approvals().clear_session(&place.route);
@@ -1274,7 +1371,8 @@ impl OneTurn<'_> {
             warn!(target: "gateway.session", "Session store save failed: {}", problem.log_message());
         }
         let talk = &all.talk;
-        let note = Some(AFTER_STOP.to_owned());
+        let about_before = about_before(&chat.entry, &self.event.source);
+        let note = Some(AFTER_STOP.to_owned() + &about_before);
         *talk.note.lock().unwrap_or_else(PoisonError::into_inner) = note;
         if self.is_for_bot() {
             return;
@@ -1283,14 +1381,14 @@ impl OneTurn<'_> {
         let route = chats::route_for(gateway, &room.into()).await;
         let about = route.map_or_default(|route| format!("\n\n{}", about_route(&route)));
         let text = format!("{STOPPED_BEFORE}{about}");
-        say(self.channel, &self.beside(), &text).await;
+        say(self.channel, &notice_to(&self.event.source, None), &text).await;
     }
 
     /// Starts the text that grows in the chat, if the settings want one.
     fn grow(&self, look: &Look, bubble: Option<&Bubble>) -> Option<Growing> {
         let settings = StreamingConfig::from_yaml(look.yaml.get("streaming"));
         let display = &look.display;
-        let takes_parts = settings.enabled_for_platform(Some(&look.yaml), self.all.bot.name())
+        let takes_parts = settings.enabled_for_platform(Some(&look.yaml), look.now.app.name())
             && !display.is_on(Switch::ShowsReasoning);
         let takes_comments =
             display.is_on(Switch::ShowsComments) && !self.is_for_bot() && self.is_for_people();
@@ -1302,9 +1400,13 @@ impl OneTurn<'_> {
             StreamConsumerConfig::from_streaming(&settings, source.platform, source.chat_kind);
         settings.keeps_phone_numbers = look.display.keeps_phone_numbers();
         let agent = &self.all.gateway.agent;
+        let to = Recipient {
+            reply_to: self.to.reply_to.clone(),
+            ..self.place()
+        };
         let (consumer, handle) = StreamConsumer::new(
             Arc::clone(self.channel),
-            self.to.clone(),
+            to,
             settings,
             Arc::clone(agent.redactor()),
             Arc::clone(agent.known_secrets()),
@@ -1352,6 +1454,8 @@ impl OneTurn<'_> {
             growing,
             errands,
             bubble,
+            display: &look.display,
+            hide: self.hide(look),
             shows_warnings: look.display.shows_warnings(),
             keeps_phone_numbers: look.display.keeps_phone_numbers(),
             is_stopped: false,
@@ -1421,7 +1525,7 @@ impl OneTurn<'_> {
         )?;
         Some(Heartbeat::start(
             Arc::clone(self.channel),
-            self.beside(),
+            lanes::as_notice(self.place(), &self.event.source).interim(),
             pause,
             kind == display::Heartbeat::General,
             (Arc::clone(&self.all.talk), self.run),
@@ -1467,7 +1571,7 @@ impl OneTurn<'_> {
             minutes(warning),
             minutes(limit.saturating_sub(warning)),
         );
-        let (channel, to) = (Arc::clone(self.channel), self.beside());
+        let (channel, to) = (Arc::clone(self.channel), self.place().interim());
         show.send(async move {
             if let Err(problem) = channel.send(&to, &text).await {
                 debug!(target: RUN, "Inactivity warning send error: {}", problem.text);
@@ -1483,13 +1587,45 @@ impl OneTurn<'_> {
         }
         let mode = look.now.variable("HERMES_TOOL_PROGRESS_MODE");
         let logs = self.all.gateway.home.path().join("logs");
+        let has_card = self.event.source.platform == Platform::Slack
+            && !self.is_for_bot()
+            && self
+                .channel
+                .relay()
+                .is_some_and(RelayChannel::supports_native_task_cards)
+            && look.display.chosen_tool_mode(mode) != Some(ToolMode::Off);
+        let to = lanes::of_work(self.event, self.channel, has_card);
+        let typing_at = Recipient {
+            reply_to: self.to.reply_to.clone(),
+            ..to.clone()
+        };
+        let card = has_card.then(|| {
+            let (talk, run) = (Arc::clone(&self.all.talk), self.run);
+            Box::new(move || talk.stopped_by(run).is_some()) as IsStopped
+        });
+        Bubble::start(
+            Arc::clone(self.channel),
+            &look.display,
+            mode,
+            &logs,
+            self.is_for_bot(),
+            card,
+            Way {
+                to,
+                typing_at: self.channel.typing_place(typing_at),
+                hide: self.hide(look),
+                is_current: Box::new(self.is_current()),
+                traces: Arc::clone(traces),
+            },
+        )
+    }
+
+    fn hide(&self, look: &Look) -> Hide {
         let agent = &self.all.gateway.agent;
-        let (redactor, known) = (
-            Arc::clone(agent.redactor()),
-            Arc::clone(agent.known_secrets()),
-        );
+        let redactor = Arc::clone(agent.redactor());
+        let known = Arc::clone(agent.known_secrets());
         let keeps_phone_numbers = look.display.keeps_phone_numbers();
-        let hide = move |text: &str| {
+        Arc::new(move |text: &str| {
             let hider = Hider {
                 redactor: &redactor,
                 known: &known,
@@ -1497,20 +1633,7 @@ impl OneTurn<'_> {
                 keeps_all: false,
             };
             hider.hide(text)
-        };
-        Bubble::start(
-            Arc::clone(self.channel),
-            self.beside(),
-            &look.display,
-            mode,
-            &logs,
-            self.is_for_bot(),
-            Way {
-                hide: Arc::new(hide),
-                is_current: Box::new(self.is_current()),
-                traces: Arc::clone(traces),
-            },
-        )
+        })
     }
 
     async fn new_message(
@@ -1709,21 +1832,19 @@ impl OneTurn<'_> {
         took: Duration,
         turn_token: &mut Option<String>,
     ) -> (ProcessingOutcome, bool) {
+        self.end_work(end).await;
         let talk = &self.all.talk;
         let route = &self.all.place.route;
         if talk.is_overtaken(self.run) {
             info!(target: BASE, "[{}] Suppressing stale response for interrupted session {route}", self.channel.log_name());
             return (ProcessingOutcome::Cancelled, false);
         }
-        let answered = talk.answered(self.run);
-        let answered = answered.as_ref().unwrap_or(self.event);
-        // The answer stays below the message that opened the turn, also after a correction: `_redirect_active_turn` of
-        // Hermes moves the anchor of a copy of this message, and `_send_final_text` does not see it.
-        let to = &recipient(self.event);
+        let answered = self.answered();
+        let to = &recipient(&answered);
         let hider = self.hider(look.display.keeps_phone_numbers());
         let reader = Reader {
             is_bot: self.is_for_bot(),
-            may_be_silent: Self::may_be_silent(look, answered),
+            may_be_silent: Self::may_be_silent(look, &answered),
             shows_reasoning: look.display.is_on(Switch::ShowsReasoning),
         };
         let place = &self.event.source.chat_id;
@@ -1766,9 +1887,9 @@ impl OneTurn<'_> {
             }
         }
         // The answer to a late text belongs to the message that opened the turn.
-        let opened = self.waiter.map_or(self.event, |waiter| &waiter.event);
+        let opened = self.waiter.map_or(&*answered, |waiter| &waiter.event);
         let mut delivery = self.delivery(look, channel, opened, turn_token.take());
-        delivery.to = recipient(self.event);
+        delivery.to = to.clone();
         let delivery_uncertain =
             is_shown && is_model_text && shown.is_some_and(|s| s.outcome.delivery_uncertain);
         self.typing.pause(true);
@@ -1935,6 +2056,10 @@ struct Shown {
     took_parts: bool,
 }
 
+fn id_of_call(payload: &Value) -> String {
+    payload["tool_id"].as_str().unwrap_or_default().to_owned()
+}
+
 type Errand = futures_util::future::BoxFuture<'static, ()>;
 
 /// Sends the notices of a turn in their order. The turn does not wait for them.
@@ -1952,6 +2077,8 @@ struct Show<'t> {
     growing: Option<&'t Growing>,
     errands: mpsc::UnboundedSender<Errand>,
     bubble: Option<Bubble>,
+    display: &'t Display,
+    hide: Hide,
     shows_warnings: bool,
     keeps_phone_numbers: bool,
     is_stopped: bool,
@@ -2003,17 +2130,56 @@ impl Show<'_> {
             "tool.start" => {
                 let name = payload["name"].as_str().unwrap_or_default();
                 talk.uses_tool(self.turn.run, Some(name));
+                let preview = payload["context"].as_str().unwrap_or_default();
+                self.says_what_it_does(Some((name, preview)));
                 if !self.is_stopped
                     && let Some(bubble) = &self.bubble
                 {
-                    let preview = payload["context"].as_str().unwrap_or_default();
                     bubble.tool(name, preview, &payload["args"]);
+                    bubble.step(|| Step::Started {
+                        id: id_of_call(payload),
+                        tool: name.to_owned(),
+                        preview: preview.to_owned(),
+                    });
                 }
             }
-            "tool.complete" => talk.uses_tool(self.turn.run, None),
+            "tool.complete" => {
+                talk.uses_tool(self.turn.run, None);
+                self.says_what_it_does(None);
+                if !self.is_stopped
+                    && let Some(bubble) = &self.bubble
+                {
+                    bubble.step(|| Step::Ended {
+                        id: id_of_call(payload),
+                        tool: payload["name"].as_str().unwrap_or_default().to_owned(),
+                        is_error: payload["is_error"] == true,
+                    });
+                }
+            }
             "approval.request" => self.ask(payload),
             "approval.settled" => self.turn.typing.pause(false),
             _ => {}
+        }
+    }
+
+    /// Puts the running tool into the line "typing…", where the chat app shows a text there (`_progress_live_status`).
+    fn says_what_it_does(&self, tool: Option<(&str, &str)>) {
+        let turn = self.turn;
+        if !turn
+            .channel
+            .relay()
+            .is_some_and(RelayChannel::shows_status_text)
+            || self.display.live_status() == LiveStatus::Off
+        {
+            return;
+        }
+        let Some((name, preview)) = tool else {
+            turn.channel.set_doing(&turn.to.chat_id, None);
+            return;
+        };
+        if turn.all.talk.is_current(turn.run) {
+            let phrase = progress::phrase(self.display, name, &(self.hide)(preview));
+            turn.channel.set_doing(&turn.to.chat_id, phrase);
         }
     }
 
@@ -2040,7 +2206,7 @@ impl Show<'_> {
         let Some(text) = hider.status(payload["text"].as_str().unwrap_or_default()) else {
             return;
         };
-        let (channel, to) = (Arc::clone(turn.channel), turn.beside());
+        let (channel, to) = (Arc::clone(turn.channel), turn.place());
         let key = format!("{}:run:{:?}:{kind}", turn.all.place.route, turn.run);
         let is_current = turn.is_current();
         self.send(async move {
@@ -2066,7 +2232,7 @@ impl Show<'_> {
         turn.typing.pause(true);
         let asker = Arc::new(Asker {
             channel: Arc::clone(turn.channel),
-            to: turn.beside(),
+            to: turn.place(),
             route: route.clone(),
             state: Arc::clone(state),
             known: Arc::clone(agent.known_secrets()),

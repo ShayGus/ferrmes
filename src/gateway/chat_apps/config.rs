@@ -273,7 +273,7 @@ impl Warned {
     }
 
     /// Does work whose lines in the log are about all apps.
-    fn for_all<T>(&self, work: impl FnOnce() -> T) -> T {
+    pub(super) fn for_all<T>(&self, work: impl FnOnce() -> T) -> T {
         if self.is_told {
             with_default(NoSubscriber::default(), work)
         } else {
@@ -400,7 +400,7 @@ impl AppProfile {
             let name = variables.value(&format!("{home}_NAME"));
             let thread = variables.filled(&format!("{home}_THREAD_ID"));
             self.home_channel = Some(HomeChannel {
-                chat_id: chat_id.to_owned(),
+                chat_id: home_id(app.name(), chat_id),
                 name: name.unwrap_or("Home").to_owned(),
                 thread_id: thread.map(str::to_owned),
             });
@@ -412,7 +412,8 @@ impl AppProfile {
         if relay && !relay_is_on && !warned.is_told && !warned.relay.swap(true, Relaxed) {
             warn!(target: LOG, "Platform 'relay' is explicitly disabled by platforms.relay.enabled: false in config.yaml, so the credentials found in the environment (GATEWAY_RELAY_URL) will NOT start its adapter. Environment credentials no longer override an explicit disable. Remove the key or set platforms.relay.enabled: true to turn it back on.");
         }
-        if self.enabled && relay && relay_is_on && !allows_both && app.is_for_people() {
+        let is_direct = app.is_for_people() && app.name() != RELAY;
+        if self.enabled && relay && relay_is_on && !allows_both && is_direct {
             let name = app.name();
             if is_explicit {
                 warn!(target: LOG, "Relay connector is configured via GATEWAY_RELAY_URL; disabling directly-connected platform '{name}' even though it is explicitly enabled in this profile's configuration. All inbound messaging goes through the connector on this deployment. Set GATEWAY_RELAY_ALLOW_DIRECT_PLATFORMS=true to keep direct platforms alongside the relay.");
@@ -438,8 +439,13 @@ impl AppProfile {
             let name = app.name();
             warn!(target: LOG, "Platform '{name}' is explicitly disabled by platforms.{name}.enabled: false in config.yaml, so the credentials found in the environment ({found}) will NOT start its adapter. Environment credentials no longer override an explicit disable. Remove the key or set platforms.{name}.enabled: true to turn it back on.");
         }
+        self.switch_on();
+    }
+
+    /// The same for an app whose warning the log has already.
+    pub(super) fn switch_on(&mut self) {
         self.is_known = true;
-        self.enabled |= !is_explicit;
+        self.enabled |= !self.is_explicit();
     }
 
     pub(super) fn set_token(&mut self, token: &str) {
@@ -569,6 +575,31 @@ impl AppProfile {
     }
 }
 
+/// Discord copies the link to a channel beside its id, and a person can have put the link in the settings
+/// (`discord_channel_id_from_link`). A link to a message has one more part, and stays as it is.
+fn home_id(platform: &str, chat: &str) -> String {
+    const SITES: [&str; 6] = [
+        "https://discord.com/",
+        "https://discordapp.com/",
+        "https://ptb.discord.com/",
+        "https://ptb.discordapp.com/",
+        "https://canary.discord.com/",
+        "https://canary.discordapp.com/",
+    ];
+    let is_number = |id: &str| !id.is_empty() && id.bytes().all(|sign| sign.is_ascii_digit());
+    let channel = || {
+        let link = strip(chat);
+        let path = SITES.iter().find_map(|site| link.strip_prefix(site))?;
+        let (server, channel) = path.strip_prefix("channels/")?.split_once('/')?;
+        let channel = channel.strip_suffix('/').unwrap_or(channel);
+        ((server == "@me" || is_number(server)) && is_number(channel)).then(|| channel.to_owned())
+    };
+    (platform == "discord")
+        .then(channel)
+        .flatten()
+        .unwrap_or_else(|| chat.to_owned())
+}
+
 impl HomeChannel {
     /// `Platform(home["platform"])`: whether Hermes has this chat app or a plugin for it.
     fn names_platform(home: &Map<String, Value>) -> Result<bool, ProfileError> {
@@ -582,8 +613,9 @@ impl HomeChannel {
         let chat = home
             .get("chat_id")
             .ok_or(ProfileError::HomeChannel("chat_id"))?;
+        let platform = home.get("platform").and_then(Value::as_str);
         Ok(Self {
-            chat_id: python_text(chat),
+            chat_id: home_id(platform.unwrap_or_default(), &python_text(chat)),
             name: home
                 .get("name")
                 .map_or_else(|| "Home".to_owned(), python_text),
@@ -698,7 +730,9 @@ fn merge(
         );
     };
     share(name, app.own_keys());
-    told.for_all(|| share(RELAY, &[]));
+    if name != RELAY {
+        told.for_all(|| share(RELAY, &[]));
+    }
     if let Some((block, is_root)) = section(yaml, name) {
         let ours = authored.get(name);
         let mut block = effective(ours, block, name, is_root, &mut warned);

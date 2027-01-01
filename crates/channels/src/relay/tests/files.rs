@@ -1,18 +1,24 @@
 use futures_util::SinkExt as _;
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
-use yawc::Frame;
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::TcpListener,
+    time::sleep,
+};
+use yawc::{Frame, OpCode};
 
 use super::{
     recorder,
     server::Server,
     settings,
-    wire::{close, next, open, put, result},
+    wire::{close, next, open, put, raw, result},
 };
 use crate::{
     Attachment, Channel, MessageEvent, MessageKind, Platform, RawMessage, Recipient, RelayChannel,
     RelaySettings, SessionSource,
     relay::media::{self, Media},
+    testing::Log,
 };
 
 fn profile(home: &Path, server: &Server, proxy: Option<&Server>) -> RelaySettings {
@@ -42,7 +48,7 @@ fn message(urls: &[&str]) -> MessageEvent {
 }
 
 #[tokio::test]
-async fn pending_inbound_media_delays_ack_but_allows_independent_sends() {
+async fn pending_inbound_media_delays_ack_but_allows_independent_sends_and_pongs() {
     let home = tempfile::tempdir().unwrap();
     let mut server = Server::start(None).await;
     let channel = RelayChannel::new(profile(home.path(), &server, None), recorder());
@@ -60,6 +66,12 @@ async fn pending_inbound_media_delays_ack_but_allows_independent_sends() {
         .await
         .unwrap()
         .unwrap();
+    peer.send(Frame::ping("fixture")).await.unwrap();
+    let pong = raw(&mut peer).await;
+    assert_eq!(
+        (pong.opcode(), pong.payload().as_ref()),
+        (OpCode::Pong, &b"fixture"[..])
+    );
     let recipient = Recipient::chat("42");
     let (sent, ()) = tokio::join!(channel.send(&recipient, "hello"), async {
         let frame = next(&mut peer).await;
@@ -78,6 +90,45 @@ async fn pending_inbound_media_delays_ack_but_allows_independent_sends() {
     assert_eq!(sent.unwrap().message_id.as_deref(), Some("first"));
     close(&channel, peer).await;
     server.finish().await;
+}
+
+/// Each part of a file can take half a minute, as in urllib.
+#[tokio::test(start_paused = true)]
+async fn a_slow_download_ends_only_when_nothing_comes() {
+    let home = tempfile::tempdir().unwrap();
+    for (pause, is_there) in [(20, true), (31, false)] {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let config = settings(
+            home.path(),
+            &Value::Null,
+            &json!({"GATEWAY_RELAY_URL":base,"GATEWAY_RELAY_ID":"mock","GATEWAY_RELAY_SECRET":"fake"}),
+        );
+        let client = Media::new(&config).unwrap();
+        let url = format!("{base}/relay/media/slow");
+        let connector = async {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0; 4096];
+            let _size = stream.read(&mut request).await.unwrap();
+            let parts = [
+                "HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n",
+                "ab",
+                "cd",
+                "ef",
+            ];
+            for part in parts {
+                sleep(Duration::from_secs(pause)).await;
+                // The gateway can be gone.
+                stream.write_all(part.as_bytes()).await.ok();
+            }
+        };
+        Log::start();
+        let (found, ()) = tokio::join!(client.download(&config, &url, None), connector);
+        assert_eq!(found.is_some(), is_there);
+        let warning = format!("relay media download failed for {url}: timed out");
+        let is_told = Log::lines().iter().any(|line| line.ends_with(&warning));
+        assert_eq!(is_told, !is_there);
+    }
 }
 
 #[tokio::test]
@@ -129,7 +180,10 @@ async fn inbound_files_keep_original_names_but_use_distinct_paths_and_only_local
     let mut event = message(&[&url, &url, &url, &url, &external]);
     event.attachments[1].original_name = Some("suggested.txt".into());
     event.media_text_inlined = vec![Some(true), Some(false), None, Some(true), Some(false)];
+    Log::start();
     media::localize(&config, Some(&client), &mut event).await;
+    let warning = format!("relay media: {} serves a /relay/media/ path", foreign.base);
+    assert!(Log::lines().iter().any(|line| line.contains(&warning)));
     assert_eq!(event.attachments.len(), 4);
     assert_eq!(
         event.media_text_inlined,
@@ -217,6 +271,7 @@ async fn media_upload_retries_a_transient_hop_then_sends_the_reference_once() {
             .is_err()
     );
     assert!(server.calls().is_empty());
+    Log::start();
     server.queue(&json!([[403,"transient"],[200,{"id":"file-id"}]]));
     let (sent, ()) = tokio::join!(
         channel.send_attachment_for_platform(
@@ -246,6 +301,8 @@ async fn media_upload_retries_a_transient_hop_then_sends_the_reference_once() {
         }
     );
     assert_eq!(sent.unwrap().message_id.as_deref(), Some("sent"));
+    let success = "relay media upload of display.pdf succeeded on attempt 2";
+    assert!(Log::lines().iter().any(|line| line.ends_with(success)));
     let calls = server.calls();
     assert_eq!(calls.len(), 2);
     for call in calls {
@@ -255,6 +312,31 @@ async fn media_upload_retries_a_transient_hop_then_sends_the_reference_once() {
         assert!(call.header("authorization").is_some());
         assert_eq!(call.body, b"report");
     }
+    let client = Media::new(channel.settings()).unwrap();
+    for (answer, reason) in [
+        (json!({}), "connector answered without a media id"),
+        (json!("<html>"), "unreadable connector response: "),
+    ] {
+        server.queue(&json!([[200, answer]]));
+        Log::start();
+        let path = file.path.to_str().unwrap();
+        let refused = client.upload(channel.settings(), path, Some("display.pdf"));
+        assert!(refused.await.unwrap_err().starts_with(reason));
+        let warning = format!("relay media upload of display.pdf failed (attempt 1/3): {reason}");
+        assert!(Log::lines().iter().any(|line| line.contains(&warning)));
+    }
+    server.calls();
+    server.queue(&json!([[200, {"id":"file-id"}]]));
+    let path = file.path.to_str().unwrap();
+    let sent = client.upload(channel.settings(), path, Some("résumé.pdf"));
+    sent.await.unwrap();
+    let name = &server.calls()[0].headers["x-media-filename"];
+    assert_eq!(name.as_bytes(), b"r\xe9sum\xe9.pdf");
+    // Hermes cannot send a name with other letters, and does not try it again.
+    let refused = client.upload(channel.settings(), path, Some("דוח.pdf"));
+    let reason = "unreadable connector response: 'latin-1' codec can't encode characters in position 0-2: ordinal not in range(256)";
+    assert_eq!(refused.await.unwrap_err(), reason);
+    assert!(server.calls().is_empty());
     close(&channel, peer).await;
     server.finish().await;
 }

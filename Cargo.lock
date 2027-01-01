@@ -1233,6 +1233,7 @@ dependencies = [
  "chrono",
  "encoding_rs",
  "fancy-regex",
+ "ferrmes-redact",
  "ferrmes-settings",
  "ferrmes-storage",
  "ferrmes-types",

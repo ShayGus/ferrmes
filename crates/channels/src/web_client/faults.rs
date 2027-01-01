@@ -6,6 +6,7 @@ use std::{
     error::Error,
     io::{self, ErrorKind},
     iter,
+    net::SocketAddr,
 };
 
 use reqwest::Url;
@@ -63,7 +64,7 @@ impl Attempt<'_> {
         }
         let url = self.proxy.unwrap_or(self.url);
         let reason = match number {
-            Some(number) => refusal(number, url, self.names),
+            Some(number) => refusal(number, &self.names.last_tried(url)),
             // The text that Rust puts before the reason of the name server.
             None => reason
                 .trim_start_matches("failed to lookup address information: ")
@@ -111,20 +112,19 @@ fn system_error(causes: &[&(dyn Error + 'static)]) -> Option<i32> {
         .find_map(|cause| cause.downcast_ref::<io::Error>()?.raw_os_error())
 }
 
-/// The reason why no address of a host answers. `reqwest` has only the last error, so this is right when all addresses
-/// have the same one.
-fn refusal(number: i32, url: &Url, names: &Names) -> String {
+/// The reason why none of these addresses answers. `reqwest` has only the last error, so this is right when all
+/// addresses have the same one.
+pub(crate) fn refusal(number: i32, tried: &[SocketAddr]) -> String {
     // The system gives these errors at once, and then Python says nothing about the address.
     let is_immediate = matches!(
         io::Error::from_raw_os_error(number).kind(),
         ErrorKind::NetworkUnreachable | ErrorKind::AddrNotAvailable | ErrorKind::PermissionDenied
     );
-    let tried = names.last_tried(url);
     if is_immediate || tried.is_empty() {
         return python::os_error_text(number);
     }
     let failed = |address| format!("Connect call failed {}", python::address_repr(address));
-    match tried.as_slice() {
+    match tried {
         [address] => failed(*address),
         addresses => {
             let each: Vec<_> = addresses
@@ -151,8 +151,7 @@ mod tests {
 
     #[test]
     fn a_connection_that_fails_at_once_has_no_address_in_its_text() {
-        let url = "http://192.0.2.1/".parse().unwrap();
-        let refusal = |number| refusal(number, &url, &Names::default());
+        let refusal = |number| refusal(number, &["192.0.2.1:80".parse().unwrap()]);
         // The numbers of Linux.
         assert_eq!(refusal(101), "Network is unreachable");
         assert_eq!(refusal(111), "Connect call failed ('192.0.2.1', 80)");

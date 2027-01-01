@@ -2,7 +2,12 @@ use std::{sync::Arc, time::Duration};
 
 use futures_util::SinkExt as _;
 use serde_json::{Value, json};
-use tokio::time::{advance, pause, resume, timeout};
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::TcpListener,
+    time::{advance, pause, resume, timeout},
+};
+use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
 use yawc::{Frame, OpCode};
 
 use super::{
@@ -17,20 +22,29 @@ use crate::{
     testing::{Log, read_json},
 };
 
-fn check_socket_log(case: &str) {
-    let recorded = read_json::<Value>("relay_answers.json")["transport_logs"][case].take();
+fn socket_lines() -> Vec<String> {
     let mut lines = Log::lines();
     lines.retain(|line| line.contains(" gateway.relay.ws_transport: "));
+    lines
+}
+
+fn check_socket_log(case: &str) {
+    let recorded = read_json::<Value>("relay_answers.json")["transport_logs"][case].take();
+    check_socket_lines(case, socket_lines(), &recorded);
+}
+
+fn check_socket_lines(case: &str, mut lines: Vec<String>, recorded: &Value) {
     // The Python recorder draws zero jitter. Only the delay varies here.
     let delay = regex::Regex::new(r"re-dialing in (\d+\.\d)s").unwrap();
     for line in &mut lines {
         if let Some(values) = delay.captures(line) {
-            let max = if case == "busy" { 10.0 } else { 5.0 };
+            let is_later = case == "busy" || line.contains("(attempt 2)");
+            let max = if is_later { 10.0 } else { 5.0 };
             assert!((0.0..=max).contains(&values[1].parse().unwrap()));
             *line = delay.replace(line, "re-dialing in 0.0s").into_owned();
         }
     }
-    assert_eq!(json!(lines), recorded, "{case}");
+    assert_eq!(&json!(lines), recorded, "{case}");
 }
 
 #[test]
@@ -152,6 +166,103 @@ async fn only_a_repeat_4401_on_the_fresh_socket_revokes_a_live_connection() {
     assert_eq!(error.text, "relay transport not connected");
     channel.disconnect().await;
     server.finish().await;
+}
+
+/// A connector that ends connection `short` with `code`, in the packet that accepts it.
+async fn end_at_once(server: TcpListener, code: u16, short: usize) {
+    let end = [&[0x88, 2][..], &code.to_be_bytes()].concat();
+    let descriptor = json!({"type": "descriptor", "descriptor": cases("descriptor")[0].0});
+    let descriptor = format!("{descriptor}\n");
+    let size = u16::try_from(descriptor.len()).unwrap().to_be_bytes();
+    let descriptor = [&[0x81, 126][..], &size, descriptor.as_bytes()].concat();
+    let mut peers = Vec::new();
+    loop {
+        let (mut peer, _) = server.accept().await.unwrap();
+        let mut request = Vec::new();
+        while !request.ends_with(b"\r\n\r\n") {
+            request.push(peer.read_u8().await.unwrap());
+        }
+        let request = String::from_utf8(request).unwrap();
+        let headers = request.lines().filter_map(|line| line.split_once(": "));
+        let mut keys = headers.filter(|(name, _)| name.eq_ignore_ascii_case("sec-websocket-key"));
+        let accept = derive_accept_key(keys.next().unwrap().1.as_bytes());
+        let mut answer = format!(
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+             Sec-WebSocket-Accept: {accept}\r\n\r\n"
+        )
+        .into_bytes();
+        peers.push(peer);
+        let (number, peer) = (peers.len(), peers.last_mut().unwrap());
+        if number == short {
+            answer.extend(&end);
+            peer.write_all(&answer).await.unwrap();
+            continue;
+        }
+        peer.write_all(&answer).await.unwrap();
+        peer.read_u8().await.unwrap();
+        peer.write_all(&descriptor).await.unwrap();
+        if number < short {
+            peer.write_all(&end).await.unwrap();
+        }
+    }
+}
+
+/// Waits for a line that says when the next dial comes, as line `count`, and lets that time pass.
+async fn pass_the_delay(count: usize) {
+    wait_for_lines(count).await;
+    assert!(socket_lines()[count - 1].contains("re-dialing in"));
+    pause();
+    advance(Duration::from_secs(11)).await;
+    resume();
+}
+
+async fn wait_for_lines(count: usize) {
+    let wait = async {
+        while socket_lines().len() < count {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    };
+    timeout(Duration::from_secs(5), wait).await.unwrap();
+}
+
+#[tokio::test]
+async fn an_end_that_comes_with_the_acceptance_is_told_as_on_hermes() {
+    let home = tempfile::tempdir().unwrap();
+    for (case, code, short) in [
+        ("gone at once", 1000, 2),
+        ("revoked at once", 4401, 2),
+        ("gone at the start", 1000, 1),
+    ] {
+        Log::start();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let env = json!({
+            "GATEWAY_RELAY_URL": format!("ws://{}", listener.local_addr().unwrap()),
+            "GATEWAY_RELAY_PLATFORMS": "telegram", "GATEWAY_RELAY_ID": "mock", "GATEWAY_RELAY_SECRET": "fake"
+        });
+        let channel = RelayChannel::new(settings(home.path(), &Value::Null, &env), recorder());
+        let connector = tokio::spawn(end_at_once(listener, code, short));
+        let connected = channel.connect(false).await;
+        let mut recorded = read_json::<Value>("relay_answers.json")["transport_logs"][case].take();
+        let recorded_lines = recorded.as_array_mut().unwrap();
+        let mut lines = match connected {
+            Ok(_) => {
+                if code == 1000 {
+                    pass_the_delay(1).await;
+                    pass_the_delay(3).await;
+                } else {
+                    // The dial that Hermes still makes comes after a random time here.
+                    recorded_lines.truncate(4);
+                }
+                wait_for_lines(4).await;
+                socket_lines()
+            }
+            Err(error) => [socket_lines(), vec![error.to_string()]].concat(),
+        };
+        lines.truncate(recorded_lines.len());
+        check_socket_lines(case, lines, &recorded);
+        channel.disconnect().await;
+        connector.abort();
+    }
 }
 
 async fn release_outage(channel: &RelayChannel) {
@@ -351,6 +462,37 @@ async fn request_ids_correlate_out_of_order_replies_and_isolate_lost_writes() {
     server.finish().await;
 }
 
+/// The times are those of the library of Hermes: a ping after 30 seconds, and 60 seconds for its answer.
+#[tokio::test]
+async fn a_connector_that_answers_no_ping_is_told_so() {
+    let home = tempfile::tempdir().unwrap();
+    let mut server = Server::start(None).await;
+    let channel = RelayChannel::new(configured(home.path(), &server), recorder());
+    let mut peer = open(&channel, &mut server, &["telegram"]).await;
+    Log::start();
+    pause();
+    for seconds in [31, 61] {
+        advance(Duration::from_secs(seconds)).await;
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+    }
+    resume();
+    assert_eq!(raw(&mut peer).await.opcode(), OpCode::Ping);
+    let goodbye = raw(&mut peer).await;
+    assert_eq!(goodbye.close_code().map(u16::from), Some(1011));
+    assert_eq!(
+        goodbye.close_reason().unwrap(),
+        Some("keepalive ping timeout")
+    );
+    drop(peer);
+    wait_for_lines(1).await;
+    let end = "relay ws read loop ended: sent 1011 (internal error) keepalive ping timeout; no close frame received";
+    assert!(Log::lines().iter().any(|line| line.contains(end)));
+    channel.disconnect().await;
+    server.finish().await;
+}
+
 #[tokio::test]
 async fn disconnect_drains_inflight_replies_and_a_silent_connector_cannot_strand_callers() {
     let home = tempfile::tempdir().unwrap();
@@ -411,7 +553,8 @@ async fn credentialed_redirects_stay_on_tls_or_loopback() {
     route.push_str("/prefix");
     server.queue(
         &json!([[302,"",{"Location":"/relay"}],[302,"",{"Location":"ws://outside.test/relay"}],
-            [302,"",{"Location":"//127.0.0.1.:8901/relay"}]]),
+            [302,"",{"Location":"//127.0.0.1.:8901/relay"}],[302,"",{"Location":"http://localhost/relay"}],
+            [302,"",{}]]),
     );
     let profile = settings(
         home.path(),
@@ -421,12 +564,16 @@ async fn credentialed_redirects_stay_on_tls_or_loopback() {
     let channel = RelayChannel::new(profile, recorder());
     let peer = open(&channel, &mut server, &["relay"]).await;
     close(&channel, peer).await;
-    for _ in 0..2 {
-        let error = channel.connect(true).await.unwrap_err();
-        assert!(error.to_string().contains("must use https://"));
+    for error in [
+        "relay redirect to ws://outside.test refused: credentials go only over wss:// or to localhost",
+        "relay redirect to ws://127.0.0.1. refused: credentials go only over wss:// or to localhost",
+        "http://localhost/relay isn't a valid URI: scheme isn't ws or wss",
+        "server rejected WebSocket connection: HTTP 302",
+    ] {
+        assert_eq!(channel.connect(true).await.unwrap_err().to_string(), error);
     }
     let calls = server.calls();
-    assert_eq!(calls.len(), 3);
+    assert_eq!(calls.len(), 5);
     for call in calls {
         assert!(call.header("authorization").is_some());
     }

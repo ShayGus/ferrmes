@@ -13,6 +13,7 @@ mod plugin_install;
 mod plugins;
 mod program_folder;
 mod python_runtime;
+mod relay;
 mod repair;
 mod saved;
 mod sms;
@@ -1307,11 +1308,20 @@ async fn the_control_socket_answers_and_is_private() {
             "active-work",
             "identify",
             "reconcile-platforms",
+            "relay-link",
             "reload-plugins",
             "rescan-profiles",
             "status"
         ])
     );
+
+    // Hermes gives this answer too when it has no connector.
+    let links = gateway
+        .control(&json!({"protocol": 1, "verb": "relay-link", "params": {"action": "status"}}))
+        .await;
+    let none = json!({"ok": true, "managed_by": "connector",
+        "portal_url": "https://portal.nousresearch.com/agents", "platforms": []});
+    assert_eq!(links["result"], none);
 
     let found = std::fs::metadata(gateway.socket_path()).unwrap();
     assert_eq!(found.permissions().mode() & 0o777, 0o600);

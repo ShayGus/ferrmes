@@ -2,17 +2,27 @@
 //! of WebSocket message boundaries. Only this generation can settle its sends.
 
 use super::{
-    RelayDescriptor, SOCKET_LOG, discord,
+    RelayDescriptor, SOCKET_LOG,
+    context::{Arrival, Context},
+    diagnostics::close_frame,
+    discord,
     driver::Driver,
     event::Incoming,
     settings::text,
     socket::{self, Socket},
     transport::{Command, REQUEST_TIMEOUT, disconnected},
 };
-use crate::python::{strip, truth};
-use futures_util::SinkExt as _;
+use crate::{
+    Admission,
+    python::{strip, truth},
+};
+use futures_util::{FutureExt as _, SinkExt as _};
 use serde_json::{Value, json};
-use std::{collections::HashMap, sync::atomic::Ordering, time::Duration};
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
 use tokio::{
     sync::oneshot,
     time::{Instant, sleep_until, timeout},
@@ -32,6 +42,9 @@ pub(super) struct Line {
     acknowledgements: tokio::task::JoinSet<()>,
     pending: HashMap<String, Pending>,
     idle: Option<(bool, oneshot::Sender<bool>)>,
+    pulse: Pulse,
+    /// What came while a message waited for its files.
+    waiting: VecDeque<Result<Frame, End>>,
 }
 
 impl Drop for Line {
@@ -46,11 +59,136 @@ impl Drop for Line {
     }
 }
 
+/// The library of Hermes reads no more than this ahead (`max_queue`).
+const FRAMES_AHEAD: usize = 16;
+const BETWEEN_PINGS: Duration = Duration::from_secs(30);
+const ANSWER_TO_A_PING: Duration = Duration::from_secs(60);
+/// The time that a connector without an answer gets to close (`close_timeout`).
+const TIME_TO_CLOSE: Duration = Duration::from_secs(10);
+const SILENT: (u16, &str) = (1011, "keepalive ping timeout");
+
+/// The pings of the agent, which go out also while a message waits for its files (`keepalive` in websockets 15.0.1).
+struct Pulse {
+    next: Instant,
+    sent: Option<(Vec<u8>, Instant)>,
+}
+
+impl Default for Pulse {
+    fn default() -> Self {
+        Self {
+            next: Instant::now() + BETWEEN_PINGS,
+            sent: None,
+        }
+    }
+}
+
+impl Pulse {
+    /// The next frame of the connector.
+    async fn frame(&mut self, socket: &mut Socket) -> Result<Frame, End> {
+        loop {
+            tokio::select! {
+                frame = socket.next_frame() => {
+                    let frame = frame.map_err(|_| End::default())?;
+                    let is_answer = |sent: &mut (Vec<u8>, Instant)| {
+                        frame.opcode() == OpCode::Pong && sent.0 == frame.payload().as_ref()
+                    };
+                    if let Some((_, at)) = self.sent.take_if(is_answer) {
+                        self.next = at + BETWEEN_PINGS;
+                    }
+                    return Ok(frame);
+                }
+                () = sleep_until(self.next) => {
+                    if self.sent.is_some() {
+                        return Err(End { is_silent: true, ..End::default() });
+                    }
+                    let (data, now) = (rand::random::<[u8; 4]>().to_vec(), Instant::now());
+                    self.sent = Some((data.clone(), now));
+                    self.next = now + ANSWER_TO_A_PING;
+                    let sent = socket.send(Frame::ping(data)).await;
+                    sent.map_err(|_| End::default())?;
+                }
+            }
+        }
+    }
+}
+
+/// How a connection ended.
 #[derive(Debug, Default)]
 pub(super) struct End {
+    /// The code of the connector. None: it did not say that it closes.
     pub code: Option<u16>,
     pub dormant: bool,
     pub reason: String,
+    /// The connector did not answer a ping.
+    pub is_silent: bool,
+}
+
+impl End {
+    fn of_close(frame: &Frame) -> Self {
+        Self {
+            // A close without a code.
+            code: Some(frame.close_code().map_or(1005, u16::from)),
+            reason: frame
+                .close_reason()
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .to_owned(),
+            ..Self::default()
+        }
+    }
+
+    pub fn is_clean(&self) -> bool {
+        self.dormant || matches!(self.code, Some(1000 | 1001 | 1005))
+    }
+}
+
+/// As the error of websockets 15.0.1 says it.
+impl std::fmt::Display for End {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.is_silent {
+            let sent = close_frame(SILENT.0, SILENT.1);
+            return write!(f, "sent {sent}; no close frame received");
+        }
+        let Some(code) = self.code else {
+            return f.write_str("no close frame received or sent");
+        };
+        let close = close_frame(code, &self.reason);
+        write!(f, "received {close}; then sent {close}")
+    }
+}
+
+/// Tells the connector who we are. A close that came together with the answer to the
+/// upgrade ends this dial. A frame that came before the first word is for [`Line::serve`].
+pub(super) async fn greet(
+    context: &Context,
+    writes: &AtomicU64,
+    socket: &mut Socket,
+) -> Result<Option<Frame>, End> {
+    let first = match socket.next_frame().now_or_never() {
+        None => None,
+        Some(Ok(frame)) if frame.opcode() == OpCode::Close => {
+            let _flushed = socket.flush().await;
+            return Err(End::of_close(&frame));
+        }
+        Some(Ok(frame)) => Some(frame),
+        Some(Err(_)) => return Err(End::default()),
+    };
+    for identity in &context.identities {
+        writes.fetch_add(1, Ordering::Relaxed);
+        if socket::send(socket, &identity.hello()).await.is_err() {
+            return Err(End::default());
+        }
+    }
+    Ok(first)
+}
+
+/// Waits for the end of the first request without an answer.
+async fn expiry(deadline: Option<Instant>) {
+    match deadline {
+        Some(deadline) => sleep_until(deadline).await,
+        None => std::future::pending().await,
+    }
 }
 
 impl Line {
@@ -59,43 +197,73 @@ impl Line {
         socket::send(socket, frame).await
     }
 
-    pub async fn serve(&mut self, driver: &mut Driver, socket: &mut Socket) -> End {
-        for identity in &driver.context.identities {
-            if Self::write(driver, socket, &identity.hello())
-                .await
-                .is_err()
-            {
-                return End::default();
-            }
+    /// Tells the connector that the message is safe. False: the socket is gone.
+    async fn acknowledge(driver: &Driver, socket: &mut Socket, buffer: &Value) -> bool {
+        if !truth(buffer) {
+            return true;
         }
-        let mut ping = Instant::now() + Duration::from_secs(30);
-        let mut outstanding = None;
+        let ack = json!({"type":"inbound_ack","bufferId":text(buffer)});
+        Self::write(driver, socket, &ack).await.is_ok()
+    }
+
+    pub async fn serve(
+        &mut self,
+        driver: &mut Driver,
+        socket: &mut Socket,
+        first: Option<Frame>,
+    ) -> End {
+        let end = self.listen(driver, socket, first).await;
+        if end.is_silent {
+            let goodbye = async {
+                let frame = Frame::close(SILENT.0.into(), SILENT.1);
+                if socket.send(frame).await.is_ok() {
+                    while socket.next_frame().await.is_ok() {}
+                }
+            };
+            timeout(TIME_TO_CLOSE, goodbye).await.ok();
+        }
+        end
+    }
+
+    async fn read(&mut self, socket: &mut Socket) -> Result<Frame, End> {
+        match self.waiting.pop_front() {
+            Some(frame) => frame,
+            None => self.pulse.frame(socket).await,
+        }
+    }
+
+    async fn listen(
+        &mut self,
+        driver: &mut Driver,
+        socket: &mut Socket,
+        first: Option<Frame>,
+    ) -> End {
+        // Without a socket nobody heard of these. The connector sends them again.
+        driver.admissions.detach_all();
+        if let Some(frame) = first
+            && let Some(end) = self.frame(driver, socket, &frame).await
+        {
+            return end;
+        }
         loop {
-            let deadline = self.deadline().unwrap_or(ping);
+            let deadline = self.deadline();
             tokio::select! {
-                frame=socket.next_frame()=>{
-                    let Ok(frame)=frame else{return End::default();};
-                    if frame.opcode()==OpCode::Pong && outstanding.as_deref()==Some(frame.payload().as_ref()){
-                        outstanding=None;
-                        ping=Instant::now()+Duration::from_secs(30);
-                    }
+                frame=self.read(socket)=>{
+                    let frame=match frame{Ok(frame)=>frame,Err(end)=>return end};
                     if let Some(end)=self.frame(driver,socket,&frame).await{return end;}
                 }
                 command=driver.commands.recv()=>{
                     let Some(command)=command else{return End::default();};
                     if !self.command(driver,socket,command).await{return End::default();}
                 }
-                ()=sleep_until(deadline.min(ping))=>{
-                    let now=Instant::now();
-                    self.expire(now);
-                    if now>=ping{
-                        if outstanding.is_some(){return End::default();}
-                        let data=rand::random::<[u8;4]>().to_vec();
-                        if socket.send(Frame::ping(data.clone())).await.is_err(){return End::default();}
-                        outstanding=Some(data);
-                        ping=now+Duration::from_secs(60);
+                Some(admitted)=driver.admissions.join_next()=>{
+                    if let Ok((buffer,admission))=admitted
+                        && admission!=Admission::Retry
+                        && !Self::acknowledge(driver,socket,&buffer).await{
+                        return End::default();
                     }
                 }
+                ()=expiry(deadline)=>self.expire(Instant::now()),
             }
         }
     }
@@ -124,7 +292,7 @@ impl Line {
         if !grace.is_zero() {
             let _within_budget = timeout(grace, async {
                 while !self.pending.is_empty() {
-                    let Ok(frame) = socket.next_frame().await else {
+                    let Ok(frame) = self.read(socket).await else {
                         break;
                     };
                     if self.frame(driver, socket, &frame).await.is_some() {
@@ -204,10 +372,7 @@ impl Line {
                 self.pending.insert(
                     id,
                     Pending {
-                        ambiguous_on_loss: matches!(
-                            action["op"].as_str(),
-                            Some("send_media" | "draft")
-                        ),
+                        ambiguous_on_loss: action["op"] == "send_media",
                         deadline: Instant::now() + REQUEST_TIMEOUT,
                         reply,
                     },
@@ -225,19 +390,8 @@ impl Line {
     ) -> Option<End> {
         match frame.opcode() {
             OpCode::Close => {
-                let code = frame.close_code().map(u16::from);
-                let reason = frame
-                    .close_reason()
-                    .ok()
-                    .flatten()
-                    .unwrap_or_default()
-                    .to_owned();
                 let _flushed = socket.flush().await;
-                return Some(End {
-                    code,
-                    reason,
-                    dormant: false,
-                });
+                return Some(End::of_close(frame));
             }
             OpCode::Text | OpCode::Binary => {}
             _ => return None,
@@ -287,13 +441,21 @@ impl Line {
                     &driver.context.settings.config,
                     Some(driver.context.gateway.as_ref()),
                 );
-                let Some(admitted) = self.inbound(driver, socket, event).await else {
+                let Some(arrival) = self.inbound(driver, socket, event).await else {
                     return Some(End::default());
                 };
-                if admitted && truth(&frame["bufferId"]) {
-                    let ack = json!({"type":"inbound_ack","bufferId":text(&frame["bufferId"])});
-                    if Self::write(driver, socket, &ack).await.is_err() {
-                        return Some(End::default());
+                let buffer = frame["bufferId"].take();
+                match arrival {
+                    Arrival::Refused => {}
+                    Arrival::Admitting(admission) => {
+                        driver
+                            .admissions
+                            .spawn(async move { (buffer, admission.await) });
+                    }
+                    Arrival::Taken => {
+                        if !Self::acknowledge(driver, socket, &buffer).await {
+                            return Some(End::default());
+                        }
                     }
                 }
             }
@@ -327,7 +489,7 @@ impl Line {
                     driver.context.interaction(event).await;
                 } else {
                     let forward = &frame["forward"];
-                    tracing::info!(target:super::LOG,"relay passthrough_forward dropped (no handler): platform={} method={} path={}",text(&forward["platform"]),forward["method"].as_str().unwrap_or("?"),forward["path"].as_str().unwrap_or("?"));
+                    tracing::info!(target:super::INTERACTION_LOG,"relay passthrough_forward dropped (no handler): platform={} method={} path={}",text(&forward["platform"]),forward["method"].as_str().unwrap_or("?"),forward["path"].as_str().unwrap_or("?"));
                 }
             }
             _ => {}
@@ -351,7 +513,7 @@ impl Line {
                     .send_with_metadata(&to, &content, json!({"_interim_send":true}))
                     .await
                 {
-                    tracing::debug!(target:super::LOG,"relay lifecycle ack failed: {error}");
+                    tracing::debug!(target:super::ADAPTER_LOG,"relay lifecycle ack failed: {error}");
                 }
             });
         }
@@ -360,26 +522,28 @@ impl Line {
 
     // Hermes awaits media downloads on its reader, while independent senders
     // can still write. Preserve that ordering and their post-write deadlines.
+    // Its library answers pings in that time, and keeps the other frames for later.
     async fn inbound(
         &mut self,
         driver: &mut Driver,
         socket: &mut Socket,
         event: Incoming,
-    ) -> Option<bool> {
+    ) -> Option<Arrival> {
         let admitting = driver.context.inbound(event);
         tokio::pin!(admitting);
         loop {
-            let deadline = self
-                .deadline()
-                .unwrap_or_else(|| Instant::now() + REQUEST_TIMEOUT);
+            let deadline = self.deadline();
+            let reads =
+                self.waiting.len() <= FRAMES_AHEAD && !matches!(self.waiting.back(), Some(Err(_)));
             tokio::select! {
                 admitted = &mut admitting => return Some(admitted),
+                frame = self.pulse.frame(socket), if reads => self.waiting.push_back(frame),
                 command = driver.commands.recv(), if !driver.state.borrow().closed() => {
                     if !self.command(driver, socket, command?).await {
                         return None;
                     }
                 }
-                () = sleep_until(deadline) => self.expire(Instant::now()),
+                () = expiry(deadline) => self.expire(Instant::now()),
             }
         }
     }

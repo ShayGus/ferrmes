@@ -55,16 +55,21 @@ struct Seen {
 
 impl Seen {
     /// Reads the files and says what each bot must do now. `env` are the values of `.env`, and the flag of a bot says
-    /// whether it has a connection or waits for its next try. After a mistake, nothing changes.
+    /// whether it has a connection or waits for its next try. `others` are the chat apps that only the relay serves.
+    /// After a mistake, nothing changes.
     fn look(
         &mut self,
         bots: &[(&LiveProfile, bool)],
+        others: &[Arc<LiveProfile>],
         env: BTreeMap<String, String>,
     ) -> Result<Vec<(Plan, Newer)>, ProfileError> {
         let newer = bots
             .iter()
             .map(|(live, _)| live.reload(&self.env, &env))
             .collect::<Result<Vec<_>, _>>()?;
+        for live in others {
+            live.reload(&self.env, &env)?;
+        }
         self.env = env;
         let plans = bots.iter().zip(newer).map(|((live, is_live), newer)| {
             let name = live.app.name();
@@ -394,7 +399,7 @@ impl Bots {
         let (signature, env) = reading(|| (Signature::of(home), literal_env_values(home)));
         let bots = self.all().iter();
         let bots: Vec<_> = bots.map(|bot| (&*bot.live, bot.is_live())).collect();
-        let found = match seen.look(&bots, env) {
+        let found = match seen.look(&bots, &self.without_a_bot(), env) {
             Ok(found) => found,
             Err(problem) => {
                 let mistake = problem.in_python();
@@ -493,7 +498,7 @@ mod tests {
                 is_live &= step["is_live"] != false;
                 let mut ledger = Ledger::default();
                 let env = literal_env_values(&home.path());
-                let (changed, mistake) = match seen.look(&[(&live, is_live)], env) {
+                let (changed, mistake) = match seen.look(&[(&live, is_live)], &[], env) {
                     Ok(found) => {
                         let [(plan, newer)] = found.try_into().ok().unwrap();
                         let changed = Changed::of([(app.name(), plan)]);

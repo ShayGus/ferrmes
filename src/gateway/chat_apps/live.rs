@@ -5,10 +5,11 @@ use std::{
     fs, io,
     os::unix::fs::MetadataExt as _,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
     time::Duration,
 };
 
+use ferrmes_channels::{Platform, RelaySettings, warn_unusable_yaml, yaml_layers};
 use ferrmes_tools::is_truthy_value;
 use ferrmes_yaml::Yaml;
 use serde_json::Value;
@@ -16,7 +17,7 @@ use tokio::{
     runtime::{Handle, RuntimeFlavor},
     task::block_in_place,
 };
-use tracing::warn;
+use tracing::{debug, warn};
 
 use super::{
     app::App,
@@ -24,6 +25,7 @@ use super::{
     commands::{Busy, BusyMode},
     config::{AppProfile, HomeChannel, Load, ProfileError, Warned},
     display::Display,
+    relay,
     talk::Pauses,
     variables::{Variables, is_blank},
 };
@@ -60,6 +62,64 @@ pub(crate) struct LiveProfile {
     pauses: Pauses,
     warned: Warned,
     state: Mutex<State>,
+    /// The credentials that a connector gives are only here, so each connection has the same ones.
+    pub(super) relay: OnceLock<RelaySettings>,
+}
+
+/// The settings of each chat app of the gateway. The bots have theirs here, and so has each app that has no bot, because
+/// its messages come through the relay.
+#[derive(Default)]
+pub(super) struct Profiles(Mutex<Vec<Arc<LiveProfile>>>);
+
+impl Profiles {
+    fn known(&self) -> MutexGuard<'_, Vec<Arc<LiveProfile>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn find(&self, platform: Platform) -> Option<Arc<LiveProfile>> {
+        let known = self.known();
+        let mut known = known.iter();
+        known
+            .find(|live| live.app.platform() == platform)
+            .map(Arc::clone)
+    }
+
+    pub(super) fn add(&self, live: &Arc<LiveProfile>) {
+        self.known().push(Arc::clone(live));
+    }
+
+    /// Reads the files the first time that an app without a bot is asked for. `None`: they have a mistake now.
+    pub(super) fn of(&self, platform: Platform, home: &Path) -> Option<Arc<LiveProfile>> {
+        if let Some(live) = self.find(platform) {
+            return Some(live);
+        }
+        let loaded = Self::read(platform, home)?;
+        // Another message of the same app can be faster.
+        if let Some(live) = self.find(platform) {
+            return Some(live);
+        }
+        self.add(&loaded);
+        Some(loaded)
+    }
+
+    /// The settings of the relay, also when no connector is set.
+    pub(super) fn relay(&self, home: &Path) -> Option<Arc<LiveProfile>> {
+        self.find(Platform::Relay)
+            .or_else(|| Self::read(Platform::Relay, home))
+    }
+
+    fn read(platform: Platform, home: &Path) -> Option<Arc<LiveProfile>> {
+        let app = relay::app_of(platform);
+        let loaded = reading(|| LiveProfile::load(app, home, Warned::of_the_next_app()));
+        let loaded = loaded.inspect_err(|problem| {
+            debug!(target: "gateway.run", "{} has no settings: {}", app.name(), crate::with_causes(problem));
+        });
+        loaded.ok().map(Arc::new)
+    }
+
+    pub(super) fn all(&self) -> Vec<Arc<LiveProfile>> {
+        self.known().clone()
+    }
 }
 
 struct State {
@@ -76,8 +136,8 @@ struct State {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Choices {
     pub(crate) bot_loops: BotLoopSettings,
-    /// `privacy.redact_pii`: the model gets no ids.
-    pub(crate) hides_ids: bool,
+    /// `privacy.redact_pii`, see [`Moment::hides_ids`].
+    hides_ids: bool,
     /// The whole `config.yaml`.
     pub(crate) settings: Value,
 }
@@ -132,6 +192,11 @@ impl Moment {
 
     pub(super) fn display(&self) -> Display {
         Display::new(self.choices.settings.clone(), self.app)
+    }
+
+    /// Whether the model gets a hash in place of each id.
+    pub(super) fn hides_ids(&self) -> bool {
+        self.choices.hides_ids && self.app.is_pii_safe()
     }
 
     pub(super) fn variables(&self) -> &Variables {
@@ -190,6 +255,7 @@ impl LiveProfile {
             pauses: Pauses::of(&settings["display"]),
             warned,
             state: Mutex::new(state),
+            relay: OnceLock::new(),
         })
     }
 
@@ -301,6 +367,21 @@ impl LiveProfile {
     /// A variable as the gateway has it now. This reads no file, so it says nothing about a mistake in one.
     pub(super) fn variable(&self, name: &str) -> Option<String> {
         self.state().variables.value(name).map(str::to_owned)
+    }
+
+    /// `config.yaml` with the administrator overlay. It is empty when the gateway cannot use it (`with_yaml_fallback`).
+    pub(super) fn usable_yaml(&self) -> Value {
+        let variables = Arc::clone(&self.state().variables);
+        // The log has the lines about the text of the file already, from the load of the settings.
+        let layers = Warned::of_the_next_app()
+            .for_all(|| yaml_layers(&self.home, self.managed.as_deref(), variables.all()));
+        match layers {
+            Ok((yaml, _)) => yaml,
+            Err(error) => {
+                warn_unusable_yaml(&self.home, &error);
+                Value::Null
+            }
+        }
     }
 
     /// How long the turns have before their connection goes down (`_get_restart_drain_timeout`).

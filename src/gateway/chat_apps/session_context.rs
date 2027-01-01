@@ -12,6 +12,13 @@ use super::{config::HomeChannel, pairing::hex, strip};
 
 pub(super) const MAX_SIGNS: usize = 240;
 
+const MATRIX_BOUNDARY: &str = "**Matrix room boundary:** Treat this turn as scoped to the current Matrix room/thread only. Do not assume unresolved references are about other Matrix rooms or projects unless the user explicitly says so.";
+const OF_SLACK: &str = "**Platform notes:** You are running inside Slack. You do NOT have access to Slack-specific APIs — you cannot search channel history, pin/unpin messages, manage channels, or list users. Do not promise to perform these actions. The gateway may inline the current message's Slack block/attachment payload when available, but you still cannot call Slack APIs yourself.";
+const SHARED_SLACK: &str = "In shared Slack threads, use the current turn's sender prefix as the only verified current-author mention target. Do not guess or reuse `<@U...>` mentions from names, memory, or prior conversation history.";
+const OF_DISCORD: &str = "**Platform notes:** You are running inside Discord. You do NOT have access to Discord-specific APIs — you cannot search channel history, pin messages, manage roles, or list server members. Do not promise to perform these actions. If the user asks, explain that you can only read messages sent directly to you and respond.";
+const DISCORD_VOICE: &str = "Voice-channel state, when relevant, appears in the current message as a `[Voice channel now: ...]` note.";
+const OF_BLUEBUBBLES: &str = "**Platform notes:** You are responding via iMessage. Keep responses short and conversational — think texts, not essays. Structure longer replies as separate short thoughts, each separated by a blank line (double newline). Each block between blank lines will be delivered as its own iMessage bubble, so write accordingly: one idea per bubble, 1–3 sentences each. If the user needs a detailed answer, give the short version first and offer to elaborate.";
+
 /// What the gateway knows about the chat and about its other platforms.
 pub(crate) struct SessionContext<'a> {
     pub(crate) source: &'a SessionSource,
@@ -55,6 +62,21 @@ impl SessionContext<'_> {
         if let Some(topic) = set(&source.chat_topic) {
             lines.push(format!("**Channel Topic:** {}", quoted(&topic)));
         }
+        if source.platform == Platform::Matrix {
+            let room = source.chat_name.as_ref().filter(|name| !name.is_empty());
+            lines.extend([
+                String::new(),
+                format!(
+                    "**Matrix Room:** {}",
+                    quoted(room.unwrap_or(&source.chat_id))
+                ),
+                format!("**Matrix Room ID:** {}", self.chat(&source.chat_id)),
+            ]);
+            if let Some(thread) = set(&source.thread_id) {
+                lines.push(format!("**Matrix Thread:** {}", self.chat(&thread)));
+            }
+            lines.push(MATRIX_BOUNDARY.to_owned());
+        }
         if self.is_shared {
             // The name of one person would change in each turn, and the provider could not reuse its copy of the text.
             let kind = if set(&source.thread_id).is_some() {
@@ -68,6 +90,7 @@ impl SessionContext<'_> {
         } else if let Some(user) = user {
             lines.push(format!("**User ID:** {}", quoted(&user)));
         }
+        lines.extend(self.notes().iter().map(|&note| note.to_owned()));
         let mut platforms = "**Connected Platforms:** local (files on this machine)".to_owned();
         for platform in self.connected {
             write_to(
@@ -111,6 +134,17 @@ impl SessionContext<'_> {
             "*For explicit targeting, use `\"platform:chat_id\"` format if the user provides a specific chat ID.*".to_owned(),
         ]);
         lines.join("\n")
+    }
+
+    /// What the model can do in this chat app (`_PLATFORM_NOTES`). ferrmes has no tools for Slack and for Discord.
+    fn notes(&self) -> &'static [&'static str] {
+        match self.source.platform {
+            Platform::Slack if self.is_shared => &["", OF_SLACK, SHARED_SLACK],
+            Platform::Slack => &["", OF_SLACK],
+            Platform::Discord => &["", OF_DISCORD, "", DISCORD_VOICE],
+            Platform::BlueBubbles => &["", OF_BLUEBUBBLES],
+            _ => &[],
+        }
     }
 
     /// The id of a chat, or its hash. The name of the platform before it stays.

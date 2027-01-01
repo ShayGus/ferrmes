@@ -61,7 +61,7 @@ impl App for Other {
 fn the_people_of_direct_messages_and_bots_get_no_way_into_its_groups() {
     let lists = "  allow_from: ['7']\n  group_allow_from: ['8']\n  allow_bots: all\n";
     let may = |live: Arc<LiveProfile>, user, kind, is_bot| {
-        let access = Access::new(live).unwrap();
+        let access = Access::new(live, Arc::default()).unwrap();
         access.may_press(user, kind, "-100", is_bot)
     };
     let home = Home::of(&json!({"files": {"config.yaml": format!("sms:\n{lists}")}}));

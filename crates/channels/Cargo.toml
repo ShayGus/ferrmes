@@ -22,6 +22,7 @@ base64.workspace = true
 chrono.workspace = true
 encoding_rs.workspace = true
 fancy-regex.workspace = true
+ferrmes-redact.workspace = true
 ferrmes-settings.workspace = true
 ferrmes-storage = { path = "../storage" }
 ferrmes-types.workspace = true

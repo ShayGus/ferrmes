@@ -3,7 +3,9 @@
     telegram_access_oracle.py HERMES tests/gateway/hermes/telegram_access.json > NEW
 
 The name of the file begins with the name of the app. `email_access.json` and `sms_access.json` have the parts
-`profiles`, `changes`, `chats`, `prompts` and `displays` for email and for SMS. The text below says Telegram for the app.
+`profiles`, `changes`, `chats`, `prompts` and `displays` for email and for SMS. `relay_access.json` has `keys`, `prompts`,
+`origins` and `displays` for the apps that a relay connects, with the name of each one in `platform`, `threads` and
+`names`. The text below says Telegram for the app.
 Each part of the file is a list of cases, and each case gets `expected`:
   variables  a `.env` file, or `steps` that write and read it again -> the variables that it sets
   profiles   the files and variables of a profile -> the Telegram settings of the gateway
@@ -18,6 +20,8 @@ Each part of the file is a list of cases, and each case gets `expected`:
   voices     voice clips while `stt.enabled` is off -> the note for the model
   origins    a message during a turn -> the text that joins the turn
   displays   a `display` section and the mode of the environment -> what the chat of Telegram shows
+  threads    the title of a chat in Discord -> the name that a thread gets, and how the gateway asks for it. `sent` is the
+             thread in the result of the answer
   approvals, long_approvals   a command that needs a yes -> the question, also where it is too long for one message
   quotes     an answered text -> the line that names it for the model
   names      the name of a file in the cache and the one of the sender -> the name for the model
@@ -318,6 +322,8 @@ def loops(home, case):
 
 
 def keys(home, case):
+    write(home, case.get("files", {}))
+    os.environ["HERMES_HOME"] = str(home)
     profile = {"group_sessions_per_user": case.get("group", True), "thread_sessions_per_user": case.get("thread", False)}
     origin = sender(case["source"])
     routing = SimpleNamespace(is_topic_mode_enabled=lambda **_: case.get("topic_mode", False))
@@ -349,20 +355,42 @@ def origins(home, case):
 def displays(home, case):
     from gateway.display_config import resolve_display_setting, resolve_tool_progress
     from gateway.runtime_footer import resolve_footer_config
-    config = {"display": case["display"]}
+    config, app = {"display": case["display"]}, case.get("platform", APP)
     names = ("tool_progress", "tool_progress_grouping", "show_reasoning", "reasoning_style", "tool_preview_length",
              "interim_assistant_messages", "suppress_warning_notifications", "long_running_notifications",
              "busy_ack_detail", "busy_steer_ack_enabled", "cleanup_progress", "friendly_tool_labels")
+    names += ("live_status",) * (APP == "relay")
     lines.clear()
-    mode = resolve_tool_progress(config, APP, case.get("mode"))[0]
-    answer = {name: resolve_display_setting(config, APP, name) for name in names}
+    mode = resolve_tool_progress(config, app, case.get("mode"))[0]
+    answer = {name: resolve_display_setting(config, app, name) for name in names}
     # `gateway/run_turn.py` gives these casts and this default.
     answer["tool_preview_length"] = max(int(answer["tool_preview_length"] or 0), 0)
     labels = answer["friendly_tool_labels"]
     answer["friendly_tool_labels"] = True if labels is None else bool(labels)
-    answer["thinking_progress"] = bool(resolve_display_setting(config, APP, "thinking_progress", False))
-    footer = resolve_footer_config(config, APP)
+    answer["thinking_progress"] = bool(resolve_display_setting(config, app, "thinking_progress", False))
+    footer = resolve_footer_config(config, app)
     return {**answer, "mode": mode, "footer": [footer["enabled"], footer["fields"]], "logs": lines[:]}
+
+
+def threads(home, case):
+    asked = []
+
+    async def rename(thread, name, **more):
+        asked.append([thread, name, more])
+        return True
+
+    async def wait(chat, timeout):
+        return case.get("sent") and (case["sent"], "")
+
+    runner = object.__new__(gateway.run.GatewayRunner)
+    adapter = SimpleNamespace(rename_thread=rename, auto_thread_info_for_chat=lambda chat: None, wait_for_auto_thread_info=wait)
+    runner.adapters = {PLATFORM: adapter}
+    runner._delivery_adapter_for = lambda _: adapter
+    origin = sender(case["source"])
+    if runner._is_discord_auto_thread_lane(origin) or runner._is_relay_discord_channel_lane(origin):
+        known = None if runner._is_discord_auto_thread_lane(origin) else runner._relay_auto_thread_info(origin)
+        asyncio.run(runner._rename_discord_auto_thread_for_session_title(origin, "s", case["title"], known))
+    return asked
 
 
 def quotes(home, case):

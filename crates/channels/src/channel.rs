@@ -143,6 +143,7 @@ pub trait Gateway: Send + Sync {
         None
     }
 
+    /// Who may answer a question with buttons. `None`: nothing waits for the answer any more, so nobody is refused.
     fn relay_prompt_authority(
         &self,
         _source: &crate::SessionSource,
@@ -150,8 +151,8 @@ pub trait Gateway: Send + Sync {
         _session: &str,
         _id: Option<&str>,
         _option: &str,
-    ) -> RelayPromptAuthority {
-        RelayPromptAuthority::default()
+    ) -> Option<RelayPromptAuthority> {
+        Some(RelayPromptAuthority::default())
     }
 
     fn telegram_control_allowed(&self, _actor: &str, _session: &str) -> bool {
@@ -265,6 +266,13 @@ pub trait Gateway: Send + Sync {
     fn admit_message(&self, event: MessageEvent) -> Admission {
         self.handle_message(event);
         Admission::Accepted
+    }
+
+    /// Saves a message that is no command, and then the connector of the relay may forget it. The relay calls this for
+    /// each message in the order of their arrival and waits for none, because the gateway can send something first.
+    fn admit_relayed(&self, event: MessageEvent) -> BoxFuture<'static, Admission> {
+        let admission = self.admit_message(event);
+        Box::pin(async move { admission })
     }
 }
 

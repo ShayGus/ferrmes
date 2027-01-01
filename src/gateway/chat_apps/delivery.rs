@@ -11,7 +11,7 @@ use ferrmes_channels::{
 use ferrmes_prompt::python_repr;
 use ferrmes_yaml::Yaml;
 use percent_encoding::percent_decode_str;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tokio::time::sleep;
 use tracing::{debug, error, info, warn};
 
@@ -62,13 +62,55 @@ pub(super) fn to(source: &SessionSource, anchor: Option<String>) -> Recipient {
         reply_to_message_id: anchor.clone().or_else(|| set(&source.message_id)),
         ..TelegramRoute::default()
     });
+    let mut metadata = Map::new();
+    if let Some(relay) = &source.relay {
+        let team = set(&relay.scope_id).filter(|_| source.platform == Platform::Slack);
+        let has_place = source.thread_id.is_some() || team.is_some();
+        let profile = relay.profile.as_deref().map(super::strip);
+        let profile = profile.filter(|profile| has_place && !profile.is_empty());
+        metadata.extend(team.map(|team| ("slack_team_id".to_owned(), team.into())));
+        metadata.extend(profile.map(|name| ("hermes_profile".to_owned(), name.into())));
+    }
     Recipient {
         chat_id: source.chat_id.clone(),
         thread_id,
         reply_to: anchor,
         notify: None,
         telegram,
+        metadata,
     }
+}
+
+/// The place of what the gateway says itself about a message (`_thread_metadata_for_source` of `gateway/run.py`). The
+/// answer goes to [`recipient`].
+pub(super) fn recipient_of_notice(event: &MessageEvent) -> Recipient {
+    notice_to(&event.source, recipient(event).reply_to)
+}
+
+/// [`to`] for what the gateway says itself. A relay gets the ids of the chat and of the person, because the connector
+/// knows only those of the last message.
+pub(super) fn notice_to(source: &SessionSource, anchor: Option<String>) -> Recipient {
+    let mut place = to(source, anchor);
+    let Some(relay) = &source.relay else {
+        return place;
+    };
+    let filled = |id: &Option<String>| id.clone().filter(|id| !id.is_empty());
+    let mut add = |name: &str, id: Option<String>| {
+        if let Some(id) = id {
+            place.metadata.insert(name.to_owned(), id.into());
+        }
+    };
+    if source.platform == Platform::Slack {
+        let answered = place.reply_to.clone().or_else(|| source.message_id.clone());
+        add(
+            "message_id",
+            answered.filter(|_| source.thread_id.is_some()),
+        );
+        add("user_id", filled(&source.user_id));
+    }
+    add("scope_id", filled(&relay.scope_id));
+    add("parent_chat_id", filled(&relay.parent_chat_id));
+    place
 }
 
 /// What came out of all sends for one answer.
@@ -166,17 +208,12 @@ impl Delivery<'_> {
                 notify: Some(true),
                 ..self.to.clone()
             };
-            self.channel.stop_typing(&to).await;
+            let to = match &self.ledger {
+                Some(ctx) => self.channel.answer_place(&ctx.event.source, to),
+                None => to,
+            };
             let obligation_id = if let Some(ctx) = &mut self.ledger {
-                let id = ledger::record_final(
-                    ctx.gateway,
-                    ctx.yaml,
-                    ctx.route,
-                    ctx.event,
-                    &text,
-                    ctx.is_ephemeral,
-                )
-                .await;
+                let id = ledger::record_final(ctx, &to, &text).await;
                 if id.is_some()
                     && let Some(token) = ctx.turn_token.take()
                 {
@@ -189,7 +226,7 @@ impl Delivery<'_> {
             info!(target: BASE, "[{app}] Sending response ({} chars) to {}", text.chars().count(), to.chat_id);
             let sent = send_with_retry(&*self.channel.channel, &to, &text).await;
             if let (Some(ctx), Some(id)) = (&self.ledger, obligation_id) {
-                ledger::finalize_final(ctx.gateway, ctx.bot, &id, &sent, self.channel).await;
+                ledger::finalize_final(ctx, &id, &sent, self.channel).await;
             }
             delivered.note(&sent);
         }
@@ -226,7 +263,12 @@ impl Delivery<'_> {
         parts.images = take_photos(&mut parts, |_| true);
         parts.images.extend(images.into_iter().map(image));
         let captioned = put_caption(&mut parts.images, footer, self.channel.caption_limit());
-        let to = self.beside();
+        let mut to = self.beside();
+        let mut platform = self.channel.platform();
+        if let Some(ctx) = &self.ledger {
+            to.metadata = recipient_of_notice(ctx.event).metadata;
+            platform = ctx.event.source.platform;
+        }
         let mut has_caption = false;
         if !parts.images.is_empty() {
             let sent = self
@@ -239,7 +281,7 @@ impl Delivery<'_> {
             }
         }
         for file in &parts.files {
-            if let Err(problem) = self.send_file(&to, file).await {
+            if let Err(problem) = self.send_file(&to, file, platform).await {
                 warn!(target: "gateway.run", "[{app}] Post-stream media delivery failed: {}", problem.text);
             }
         }
@@ -248,12 +290,11 @@ impl Delivery<'_> {
             if !extracted.is_empty()
                 && let Some(ctx) = &mut self.ledger
             {
+                let place = Recipient::chat(ctx.event.source.chat_id.as_str());
+                let place = self.channel.answer_place(&ctx.event.source, place);
                 let saved = ledger::ledger_attempted_final(
-                    ctx.gateway,
-                    ctx.bot,
-                    ctx.yaml,
-                    ctx.route,
-                    ctx.event,
+                    ctx,
+                    &place,
                     &extracted,
                     "Timed out: the streamed send may not have landed",
                 )
@@ -391,7 +432,7 @@ impl Delivery<'_> {
             if !self.pause.is_zero() {
                 sleep(self.pause).await;
             }
-            let sent = self.send_file(&to, file).await;
+            let sent = self.send_file(&to, file, platform).await;
             delivered.note(&sent);
             if let Err(problem) = sent {
                 let is_told = raw(problem.raw_response.as_deref(), "failure_notice_sent");
@@ -428,9 +469,10 @@ impl Delivery<'_> {
         }
     }
 
-    async fn send_file(&self, to: &Recipient, file: &File) -> SendResult {
+    /// `platform` is the one that decides which files are sounds.
+    async fn send_file(&self, to: &Recipient, file: &File, platform: Platform) -> SendResult {
         let (path, ending) = (&*file.path, ending(&file.path));
-        if file.is_tagged && is_sound(self.channel.platform(), &ending, file.is_voice) {
+        if file.is_tagged && is_sound(platform, &ending, file.is_voice) {
             self.channel.send_audio(to, path, None, file.is_voice).await
         } else if VIDEOS.contains(&&*ending) {
             self.channel.send_video(to, path, None).await

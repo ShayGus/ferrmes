@@ -11,7 +11,7 @@ use std::{
 };
 
 use ferrmes_approval::SlashAccessPolicy;
-use ferrmes_channels::{ChatKind, SessionSource, python_text};
+use ferrmes_channels::{ChatKind, Platform, SessionSource, python_text};
 use ferrmes_tools::is_truthy_value;
 use serde_json::Value;
 use tracing::{info, warn};
@@ -19,7 +19,7 @@ use tracing::{info, warn};
 use super::{
     bot_loops::{BotLoopGuard, Chain, Count},
     config::{DM_BEHAVIOR, UnauthorizedDm},
-    live::{LiveProfile, Moment},
+    live::{LiveProfile, Moment, Profiles},
     pairing::{PairingError, PairingStore},
     strangers::Seen,
     strip,
@@ -35,6 +35,7 @@ const EVERYWHERE: &str = "GATEWAY_ALLOWED_USERS";
 /// The check of each person who writes to the bot.
 pub(crate) struct Access {
     pub(super) live: Arc<LiveProfile>,
+    others: Arc<Profiles>,
     pub(super) pairing: PairingStore,
     pub(super) bot_loops: BotLoopGuard,
     pub(super) seen: Seen,
@@ -42,11 +43,12 @@ pub(crate) struct Access {
 }
 
 impl Access {
-    pub(crate) fn new(live: Arc<LiveProfile>) -> Result<Self, PairingError> {
+    pub(super) fn new(live: Arc<LiveProfile>, others: Arc<Profiles>) -> Result<Self, PairingError> {
         // A bot only makes codes. The program that approves one changes the allowlist.
         let pairing = PairingStore::open(live.home(), |_| None)?;
         Ok(Self {
             live,
+            others,
             pairing,
             bot_loops: BotLoopGuard::default(),
             seen: Seen::default(),
@@ -54,9 +56,32 @@ impl Access {
         })
     }
 
+    /// The settings of the chat app that a message comes from. A relay brings the messages of other apps.
+    pub(super) fn live_of(&self, source: &SessionSource) -> Arc<LiveProfile> {
+        let own = || Arc::clone(&self.live);
+        if source.relay.is_none() {
+            return own();
+        }
+        let live = self.others.of(source.platform, self.live.home());
+        live.unwrap_or_else(own)
+    }
+
+    /// The settings of these apps count as they are now, and not as they are at the first message.
+    pub(super) fn get_to_know(&self, platforms: impl IntoIterator<Item = Platform>) {
+        for platform in platforms {
+            self.others.of(platform, self.live.home());
+        }
+    }
+
     /// Whether the sender may use the bot. Another bot may not while it repeats itself in a chat.
     pub(crate) fn may_use(&self, source: &SessionSource) -> bool {
-        let now = self.live.at_an_event();
+        let live = self.live_of(source);
+        // The connector of a relay checks its people. Hermes does not read the lists for them again.
+        let now = if source.relay.is_some() {
+            live.now()
+        } else {
+            live.at_an_event()
+        };
         self.is_allowed(&now, source)
             && !(source.is_bot
                 && self
@@ -208,12 +233,22 @@ impl Access {
         }
     }
 
-    /// Which slash commands the people of this kind of chat may run.
+    /// Which slash commands the people of this chat may run.
     pub(crate) fn commands(
+        &self,
+        source: &SessionSource,
+    ) -> Result<SlashAccessPolicy, ferrmes_yaml::YamlError> {
+        self.live_of(source).commands(source.chat_kind)
+    }
+}
+
+impl LiveProfile {
+    /// Which slash commands the people of this kind of chat may run.
+    pub(super) fn commands(
         &self,
         kind: ChatKind,
     ) -> Result<SlashAccessPolicy, ferrmes_yaml::YamlError> {
-        let extra = Value::Object(self.live.profile().extra.clone());
+        let extra = Value::Object(self.profile().extra.clone());
         // JSON is YAML, and the policy reads YAML.
         let extra = ferrmes_yaml::safe_load(&extra.to_string())?;
         Ok(SlashAccessPolicy::for_chat_type(&extra, kind.as_str()))

@@ -1,15 +1,22 @@
 //! One connection of a chat app, and the work that waits to send through it.
 
-use std::{ops::Deref, sync::Arc};
+use std::{
+    any::Any,
+    collections::HashMap,
+    ops::Deref,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use ferrmes_channels::{
-    Channel, ChatKind, Recipient, SendError, SendResult, TextUnit, credential_fingerprint,
-    split as split_text,
+    Channel, ChatKind, MessageEvent, MessageKind, RawMessage, Recipient, RelayChannel, SendError,
+    SendResult, SessionSource, Streaming, TextUnit, credential_fingerprint, split as split_text,
 };
+use serde_json::Value;
 use tokio_util::{
     sync::{CancellationToken, WaitForCancellationFuture},
     task::{TaskTracker, task_tracker::TaskTrackerToken},
 };
+use tracing::debug;
 
 use crate::gateway::stream_consumer::StreamAdapter;
 
@@ -18,6 +25,8 @@ pub(crate) struct Connection {
     pub(super) waiters: Waiters,
     /// What a saved message knows of the account of this connection.
     pub(super) connector: String,
+    /// What the bot does now in a chat, for a chat app whose line "typing…" shows a text.
+    doing: Mutex<HashMap<String, String>>,
 }
 
 impl Connection {
@@ -31,6 +40,7 @@ impl Connection {
             channel,
             connector,
             waiters: Waiters::default(),
+            doing: Mutex::default(),
         }
     }
 
@@ -48,13 +58,95 @@ impl Deref for Connection {
     }
 }
 
+impl Connection {
+    /// A relay serves several chat apps through one connection, so what it can do differs between its chats.
+    pub(super) fn relay(&self) -> Option<&RelayChannel> {
+        (&*self.channel as &dyn Any).downcast_ref()
+    }
+
+    /// Notes what the next line "typing…" in this chat says (`set_status_text`).
+    pub(super) fn set_doing(&self, chat_id: &str, doing: Option<String>) {
+        let mut all = self.doing.lock().unwrap_or_else(PoisonError::into_inner);
+        match doing {
+            Some(doing) => all.insert(chat_id.to_owned(), doing),
+            None => all.remove(chat_id),
+        };
+    }
+
+    pub(super) async fn send_typing(&self, to: &Recipient) {
+        let Some(relay) = self.relay() else {
+            return self.channel.send_typing(to).await;
+        };
+        let doing = {
+            let all = self.doing.lock().unwrap_or_else(PoisonError::into_inner);
+            all.get(&to.chat_id).cloned()
+        };
+        relay.typing(to, doing.as_deref()).await;
+    }
+
+    /// The place of the line "typing…" for the whole turn.
+    pub(super) fn typing_place(&self, to: Recipient) -> Recipient {
+        match self.relay() {
+            Some(relay) => relay.typing_place(to),
+            None => to,
+        }
+    }
+
+    /// Tells a relay who wrote last in this chat, because it learns that only from a new message and its connector
+    /// refuses an answer without it (`prime_revived_egress` in `gateway/delivery.py`).
+    pub(super) fn prime(&self, source: &SessionSource) {
+        if let Some(relay) = self.relay() {
+            let event = MessageEvent::new(source.clone(), "", MessageKind::Text, RawMessage::None);
+            relay.prime_routing_cache(&event);
+        }
+    }
+
+    /// The place of the last answer of a turn, for the person of that turn.
+    pub(super) fn answer_place(&self, source: &SessionSource, to: Recipient) -> Recipient {
+        match self.relay() {
+            Some(relay) => relay.answer_place(source, to),
+            None => to,
+        }
+    }
+
+    /// Whether the chat can lose the end of this text although the message arrives (`send_cannot_prove_whole`). A
+    /// connector splits a long text and does not say if each part arrived.
+    pub(super) fn cuts_off_in(&self, chat_id: &str, text: &str) -> bool {
+        if self.relay().is_none() {
+            return self.channel.cuts_off(text);
+        }
+        let chat = self.streaming_in(chat_id);
+        chat.unit.length(text) > chat.longest_message
+    }
+
+    /// What a text that grows in this chat can do.
+    pub(super) fn streaming_in(&self, chat_id: &str) -> Streaming {
+        let relay = self.relay();
+        relay.map_or_else(
+            || self.channel.streaming(),
+            |relay| relay.streaming_in(chat_id),
+        )
+    }
+}
+
 impl StreamAdapter for Connection {
-    fn supports_draft_streaming(&self, _chat_id: &str, chat_type: ChatKind) -> bool {
-        self.channel.supports_draft_streaming(chat_type)
+    fn supports_draft_streaming(&self, chat_id: &str, chat_type: ChatKind) -> bool {
+        match self.relay() {
+            Some(relay) => relay.supports_draft_streaming(chat_id),
+            None => self.channel.supports_draft_streaming(chat_type),
+        }
     }
 
     async fn send_draft(&self, to: &Recipient, draft_id: i64, text: &str) -> SendResult {
-        self.channel.send_draft(to, draft_id, text).await
+        match self.relay() {
+            Some(relay) => {
+                let metadata = RelayChannel::metadata(to);
+                relay
+                    .send_draft(&to.chat_id, draft_id, text, metadata)
+                    .await
+            }
+            None => self.channel.send_draft(to, draft_id, text).await,
+        }
     }
 
     async fn send(&self, to: &Recipient, text: &str) -> SendResult {
@@ -82,27 +174,32 @@ impl StreamAdapter for Connection {
     }
 
     fn supports_delete(&self) -> bool {
-        self.channel.streaming().can_delete
+        self.relay().is_some() || self.channel.streaming().can_delete
     }
 
-    fn max_message_length(&self, _chat_id: &str) -> usize {
-        self.channel.streaming().longest_message
+    fn max_message_length(&self, chat_id: &str) -> usize {
+        self.streaming_in(chat_id).longest_message
     }
 
-    fn text_unit(&self) -> TextUnit {
-        self.channel.streaming().unit
+    fn text_unit(&self, chat_id: &str) -> TextUnit {
+        self.streaming_in(chat_id).unit
     }
 
     fn streaming_overflow_limit(&self) -> Option<usize> {
         self.channel.streaming().overflow_limit
     }
 
-    fn split_first(&self, text: &str, limit: usize) -> Vec<String> {
-        split_text(text, limit, self.text_unit())
+    fn split_first(&self, text: &str, limit: usize, unit: TextUnit) -> Vec<String> {
+        split_text(text, limit, unit)
     }
 
     fn requires_edit_finalize(&self) -> bool {
         self.channel.streaming().needs_last_edit
+    }
+
+    fn prefers_fresh_final_streaming(&self, text: &str, chat_id: &str) -> Option<bool> {
+        let relay = self.relay()?;
+        Some(relay.prefers_fresh_final_streaming(text, &Value::Null, Some(chat_id)))
     }
 
     fn fallback_on_final_edit_flood(&self) -> bool {
@@ -111,6 +208,20 @@ impl StreamAdapter for Connection {
 
     fn resend_final_on_empty_stream_fallback(&self) -> bool {
         self.channel.streaming().resends_last
+    }
+
+    fn stream_is_message(&self, chat_id: &str) -> bool {
+        self.relay()
+            .is_some_and(|relay| relay.stream_is_message(chat_id))
+    }
+
+    async fn abandon_open_draft(&self, to: &Recipient, text: &str) {
+        if let Some(relay) = self.relay() {
+            let metadata = RelayChannel::metadata(to);
+            if let Err(error) = relay.abandon_open_draft(&to.chat_id, text, metadata).await {
+                debug!(target: "gateway.stream_consumer", "abandon_open_draft failed (best-effort): {error}");
+            }
+        }
     }
 
     async fn resume_partial_send(&self, to: &Recipient, error: &SendError) -> Option<SendResult> {

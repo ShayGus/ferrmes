@@ -53,10 +53,11 @@ use super::{
 
 const PROTOCOL: u32 = 1;
 /// As in Hermes, `session-ticket` is not in the list.
-const VERBS: [&str; 6] = [
+const VERBS: [&str; 7] = [
     "active-work",
     "identify",
     "reconcile-platforms",
+    "relay-link",
     "reload-plugins",
     "rescan-profiles",
     "status",
@@ -545,6 +546,12 @@ fn handle(
             ticket(gateway, request).map_err(|reason| format!("PermissionError: {reason}"))?
         }
         Some("reconcile-platforms") => reconcile(gateway, params)?,
+        Some("relay-link") => {
+            let linked = gateway
+                .bots
+                .link(gateway.home.path(), params.unwrap_or(&Value::Null));
+            Handle::current().block_on(linked)
+        }
         Some("reload-plugins") => {
             let params = params.map_or_else(|| "{}".to_owned(), Value::to_string);
             let answer = plugins.reload(&params, gateway.platforms().len(), connection);

@@ -382,6 +382,15 @@ impl SessionSource {
             message_id: None,
         }
     }
+
+    /// The type of the chat as Hermes saves it. A connector can send one that [`ChatKind`] does not have.
+    #[must_use]
+    pub fn chat_type(&self) -> &str {
+        let relay = self.relay.as_ref();
+        relay
+            .and_then(|relay| relay.chat_type.as_deref())
+            .unwrap_or_else(|| self.chat_kind.as_str())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -398,6 +407,21 @@ pub enum ChatKind {
 }
 
 impl ChatKind {
+    /// The kind with this name. A connector may use names of its own.
+    #[must_use]
+    pub fn from_name(name: &str) -> Self {
+        match crate::python::strip(name).to_lowercase().as_str() {
+            "" => Self::Ambiguous,
+            "dm" | "private" | "direct" => Self::Direct,
+            "channel" => Self::Channel,
+            "thread" => Self::Thread,
+            "webhook" => Self::Webhook,
+            "forum" => Self::Forum,
+            "api" => Self::Api,
+            _ => Self::Group,
+        }
+    }
+
     /// The name that Hermes gives to the kind.
     #[must_use]
     pub fn as_str(self) -> &'static str {

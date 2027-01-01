@@ -14,6 +14,8 @@ pub struct Recipient {
     pub notify: Option<bool>,
     /// Telegram-specific reply, direct-message and forum topic routing.
     pub telegram: Option<crate::TelegramRoute>,
+    /// What a relay hands on to the connector with the message. Nobody else reads it.
+    pub metadata: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Recipient {
@@ -23,6 +25,15 @@ impl Recipient {
             chat_id: chat_id.into(),
             ..Self::default()
         }
+    }
+
+    /// Marks a message in the middle of a turn. In a chat where the growing answer is the message, the first one without
+    /// this mark is its end.
+    #[must_use]
+    pub fn interim(mut self) -> Self {
+        self.metadata
+            .insert("_interim_send".to_owned(), true.into());
+        self
     }
 }
 
@@ -123,6 +134,18 @@ impl SendError {
     #[must_use]
     pub fn kind(&self) -> SendErrorKind {
         SendErrorKind::of(&self.text)
+    }
+
+    /// If the connector of a relay does not let this agent write to the chat. Then no other message may go there.
+    #[must_use]
+    pub fn is_declined(&self) -> bool {
+        match self.raw_response.as_deref() {
+            Some(raw) if raw.is_object() => crate::relay::declined(raw),
+            _ => {
+                let text = self.text.to_lowercase();
+                !text.contains("ack lost") && text.contains("egress declined:")
+            }
+        }
     }
 
     /// If the connection failed. Then the message did not arrive, and a second try is safe.

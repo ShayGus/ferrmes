@@ -18,7 +18,7 @@ use super::{
     commands::Order,
     confirm::authority_of,
     connection::Connection,
-    delivery::recipient,
+    delivery::recipient_of_notice,
     live::Moment,
     model::{self, Pick},
     runner::{Bot, both},
@@ -101,7 +101,7 @@ impl Order<'_> {
 impl Card {
     /// Returns what the chat gets as a text, because no card reached it.
     pub(super) async fn show(self, channel: &Connection) -> Option<String> {
-        let to = recipient(&self.opened.event);
+        let to = recipient_of_notice(&self.opened.event);
         let picker = Arc::new(self.opened);
         let sent: SendResult = match self.shows {
             Shows::Choices { title, choices } => {
@@ -127,8 +127,10 @@ impl Opened {
     async fn now(&self) -> Option<Now> {
         let (gateway, bot) = both(&self.gateway, &self.bot)?;
         let of_read = Arc::clone(&bot);
-        let moment = spawn_blocking(move || of_read.live.now()).await.ok()?;
-        let policy = bot.access.commands(self.event.source.chat_kind).ok()?;
+        let source = self.event.source.clone();
+        let moment = spawn_blocking(move || of_read.live_of(&source).now());
+        let moment = moment.await.ok()?;
+        let policy = bot.access.commands(&self.event.source).ok()?;
         Some(Now {
             area: Area::of(&gateway, &self.event.source).await,
             gateway,
@@ -163,7 +165,7 @@ impl Picker for Opened {
     fn refusal(&self, actor: &str) -> Option<String> {
         let opener = self.opener.as_ref()?;
         let bot = self.bot.upgrade()?;
-        let policy = match bot.access.commands(self.event.source.chat_kind) {
+        let policy = match bot.access.commands(&self.event.source) {
             Ok(policy) => policy,
             Err(problem) => return Some(problem.to_string()),
         };

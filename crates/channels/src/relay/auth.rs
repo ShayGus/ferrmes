@@ -4,7 +4,10 @@
 use base64::prelude::{BASE64_URL_SAFE_NO_PAD, Engine as _};
 use chrono::Utc;
 use hmac::{Hmac, KeyInit as _, Mac as _};
+use serde_json::Value;
 use sha2::Sha256;
+
+use crate::wire_json;
 
 #[derive(Clone)]
 pub(super) struct Credentials {
@@ -28,16 +31,25 @@ impl Credentials {
     pub fn upgrade_token(&self) -> String {
         token(&self.gateway_id, &self.secret, Utc::now().timestamp(), 300)
     }
+
+    /// The signature of a value that the gateway saves and checks again after a restart.
+    pub fn sign(&self, value: Value) -> String {
+        sign(&self.secret, &wire_json::canonical(value))
+    }
 }
 
-#[expect(clippy::expect_used, reason = "HMAC accepts keys of every length")]
 pub(super) fn token(payload: &str, secret: &str, now: i64, ttl: i64) -> String {
     let expiry = if ttl > 0 { now.saturating_add(ttl) } else { 0 };
     let signed = format!("{payload}:{expiry}");
+    let signature = sign(secret, &signed);
+    BASE64_URL_SAFE_NO_PAD.encode(format!("{signed}:{signature}"))
+}
+
+#[expect(clippy::expect_used, reason = "HMAC accepts keys of every length")]
+fn sign(secret: &str, text: &str) -> String {
     // The HMAC constructor accepts any key length, including long UTF-8 keys.
     let mut mac =
         Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC accepts every key length");
-    mac.update(signed.as_bytes());
-    let signature = base16ct::lower::encode_string(&mac.finalize().into_bytes());
-    BASE64_URL_SAFE_NO_PAD.encode(format!("{signed}:{signature}"))
+    mac.update(text.as_bytes());
+    base16ct::lower::encode_string(&mac.finalize().into_bytes())
 }

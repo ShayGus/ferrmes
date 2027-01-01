@@ -42,6 +42,7 @@ struct Receivers {
     twilio: Option<Twilio>,
     bot: BotApi,
     variables: Value,
+    config: String,
     port: u16,
     /// Another program that listens at the address.
     _other: Option<TcpListener>,
@@ -81,14 +82,12 @@ impl Servers for Receivers {
             let names = json!({"TELEGRAM_BOT_TOKEN": "123456:made-up-token", "TELEGRAM_ALLOWED_USERS": "42"});
             replace(&mut variables, &names);
         }
-        let config = folder.join("home/config.yaml");
-        let text = fs::read_to_string(&config).unwrap();
-        fs::write(config, format!("{text}\nplatforms: {platforms}\n")).unwrap();
         Self {
             post: mail,
             twilio,
             bot,
             variables,
+            config: format!("\nplatforms: {platforms}\n"),
             port,
             _other: other,
         }
@@ -96,6 +95,10 @@ impl Servers for Receivers {
 
     fn variables(&self) -> Value {
         self.variables.clone()
+    }
+
+    fn config(&self) -> String {
+        self.config.clone()
     }
 
     fn environment(&self) -> Vec<(&'static str, String)> {
@@ -155,7 +158,7 @@ impl Servers for Receivers {
 
 struct Hooks<'c> {
     case: &'c Value,
-    talk: Talk<'c, Receivers>,
+    talk: Talk<Receivers>,
     client: reqwest::Client,
 }
 
@@ -391,7 +394,7 @@ async fn a_webhook_goes_as_with_hermes() {
     let cases = serde_json::from_str(&cases).unwrap();
     let cases = brand_oracle::apply_json(cases);
     let cases = cases.as_array().unwrap();
-    assert_eq!(cases.len(), 56);
+    assert_eq!(cases.len(), 57);
     let differences: Vec<_> = stream::iter(cases)
         .map(run)
         .buffer_unordered(12)

@@ -504,3 +504,15 @@ fn a_mode_that_was_not_saved_is_told() {
         assert_eq!(output, told);
     }
 }
+
+/// The chat app can refuse a question after it took it. Then the tool must not wait until the time is over.
+#[test]
+fn a_question_that_the_chat_refuses_late_ends_as_not_delivered() {
+    let state = Arc::new(ApprovalState::new(false));
+    let question = json!({"command": "rm -rf old", "pattern_key": "recursive delete"});
+    let mut wait = Wait::start(&state, &question, PromptAuthority::default(), 300, |_| ());
+    state.give_up_gateway_approval(ROUTE, &wait.id, "the chat refused it");
+    let decision = wait.tool.take().unwrap().join().unwrap();
+    assert!(decision.notify_failed && !decision.resolved);
+    assert_eq!(state.pending_gateway_approval_count(), 0);
+}

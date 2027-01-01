@@ -36,6 +36,7 @@ pub(crate) use decode::SizeLimit;
 pub(crate) use error::{ErrorKind, HttpError};
 pub(crate) use payload::{Body, Field};
 use pool::{Connection, Pool};
+pub(crate) use progress::{Progress, Stream};
 pub(crate) use proxy::authorization as proxy_authorization;
 pub(crate) use response::Response;
 
@@ -46,7 +47,7 @@ pub(crate) async fn open_stream(
     proxy: Option<&Url>,
     limit: Duration,
     style: Tunnel,
-) -> Result<impl tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + use<>, HttpError> {
+) -> Result<Stream, HttpError> {
     connect::open(
         url,
         proxy,

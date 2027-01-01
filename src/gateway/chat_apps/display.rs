@@ -15,8 +15,10 @@ use crate::gateway::config::says_yes;
 
 const YES: [&str; 4] = ["true", "1", "yes", "on"];
 const YES_OR_RAW: [&str; 6] = ["true", "1", "yes", "on", "raw", "verbose"];
-/// The words that the log named before.
-static TOLD: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
+/// The app, the setting and the word of a warning.
+type Warning = (&'static str, &'static str, String);
+/// The warnings that the log has.
+static TOLD: LazyLock<Mutex<HashSet<Warning>>> = LazyLock::new(Mutex::default);
 
 /// A setting that is on or off.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,6 +66,7 @@ impl Switch {
 }
 
 /// What a chat app shows while no setting says it. It differs between the apps, because some cannot change a message.
+#[derive(Clone, Copy)]
 pub(crate) struct Shown {
     pub(super) tools: ToolMode,
     /// What the model says between two tools.
@@ -74,6 +77,7 @@ pub(crate) struct Shown {
     pub(super) busy_detail: bool,
     /// The most signs of what a tool works on. 0 is no limit.
     pub(super) preview: usize,
+    pub(super) thoughts: Thoughts,
 }
 
 impl Shown {
@@ -84,15 +88,34 @@ impl Shown {
         heartbeats: true,
         busy_detail: true,
         preview: 40,
+        thoughts: Thoughts::Code,
     };
 
-    /// `_TIER_MINIMAL`: for an app where each message is a letter of its own. Only the answer comes.
-    pub(super) const MINIMAL: Self = Self {
+    /// `_TIER_MEDIUM`: the same where strangers read along.
+    pub(super) const MEDIUM: Self = Self {
+        tools: ToolMode::New,
+        ..Self::HIGH
+    };
+
+    /// `_TIER_LOW`: for an app that cannot change a message. Each one stays in the chat, so few come.
+    pub(super) const LOW: Self = Self {
         tools: ToolMode::Off,
         comments: false,
         heartbeats: false,
         busy_detail: false,
+        ..Self::HIGH
+    };
+
+    /// `_GLOBAL_DEFAULTS`: for an app that says nothing about itself.
+    pub(super) const UNTOLD: Self = Self {
         preview: 0,
+        ..Self::HIGH
+    };
+
+    /// `_TIER_MINIMAL`: for an app where each message is a letter of its own. Only the answer comes.
+    pub(super) const MINIMAL: Self = Self {
+        preview: 0,
+        ..Self::LOW
     };
 }
 
@@ -178,9 +201,10 @@ impl Display {
 
     pub(super) fn thoughts(&self) -> Thoughts {
         match self.word("reasoning_style").as_deref() {
+            None => self.app.shown().thoughts,
             Some("blockquote") => Thoughts::Quote,
             Some("subtext") => Thoughts::Small,
-            _ => Thoughts::Code,
+            Some(_) => Thoughts::Code,
         }
     }
 
@@ -223,18 +247,35 @@ impl Display {
 
     /// Which calls of tools the chat shows (`resolve_tool_progress`). A word that is no mode counts for nothing.
     pub(super) fn tool_mode(&self, of_environment: Option<&str>) -> ToolMode {
+        self.chosen_tool_mode(of_environment)
+            .unwrap_or_else(|| self.app.shown().tools)
+    }
+
+    /// [`Self::tool_mode`] if somebody chose one. What a chat app shows by itself is nobody's choice.
+    pub(super) fn chosen_tool_mode(&self, of_environment: Option<&str>) -> Option<ToolMode> {
         let of_environment = of_environment
             .filter(|mode| !mode.is_empty())
             .map(Value::from);
         let mut all = self.values("tool_progress").chain(&of_environment);
-        let mode = all.find_map(|value| {
+        all.find_map(|value| {
             let mode = ToolMode::parse(value);
             if mode.is_none() {
-                warn_of_mode(self.app.name(), value);
+                warn_of_value(self.app.name(), "tool_progress", value);
             }
             mode
+        })
+    }
+
+    /// What the line "typing…" says of a running tool. Only some chat apps show a text there.
+    pub(super) fn live_status(&self) -> LiveStatus {
+        let chosen = self.values("live_status").find_map(|value| {
+            let status = LiveStatus::parse(value);
+            if status.is_none() {
+                warn_of_value(self.app.name(), "live_status", value);
+            }
+            status
         });
-        mode.unwrap_or_else(|| self.app.shown().tools)
+        chosen.unwrap_or(LiveStatus::Full)
     }
 
     /// `display.tool_progress_command`: whether a person may change with `/verbose` what the chat shows.
@@ -268,6 +309,26 @@ impl Display {
             }
         }
         (is_on, fields)
+    }
+}
+
+/// What the line "typing…" says while a tool runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum LiveStatus {
+    Off,
+    /// What the tool does, without what it works on.
+    Verb,
+    Full,
+}
+
+impl LiveStatus {
+    fn parse(value: &Value) -> Option<Self> {
+        Some(match &*word_of(value)? {
+            "off" | "false" | "no" | "0" => Self::Off,
+            "verb" => Self::Verb,
+            "full" | "all" | "true" | "yes" | "on" | "1" => Self::Full,
+            _ => return None,
+        })
     }
 }
 
@@ -324,14 +385,7 @@ impl ToolMode {
     }
 
     fn parse(value: &Value) -> Option<Self> {
-        let text = match value {
-            Value::Bool(true) => return Some(Self::All),
-            Value::Bool(false) => return Some(Self::Off),
-            Value::String(text) => super::strip(text).to_lowercase(),
-            Value::Number(number) => number.to_string(),
-            _ => return None,
-        };
-        Some(match &*text {
+        Some(match &*word_of(value)? {
             "off" | "false" | "no" | "0" => Self::Off,
             "new" => Self::New,
             "all" | "true" | "yes" | "on" | "1" => Self::All,
@@ -342,16 +396,26 @@ impl ToolMode {
     }
 }
 
+/// The word of a setting that takes yes, no or a word.
+fn word_of(value: &Value) -> Option<String> {
+    match value {
+        Value::Bool(is_on) => Some(is_on.to_string()),
+        Value::String(text) => Some(super::strip(text).to_lowercase()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
 /// `_warn_unsupported_value`: once for each word.
-fn warn_of_mode(app: &str, value: &Value) {
+fn warn_of_value(app: &'static str, name: &'static str, value: &Value) {
     let shown = python_repr(value);
     let key = value.as_str().unwrap_or(&shown);
     let key = super::strip(key).to_lowercase();
     let mut told = TOLD.lock().unwrap_or_else(PoisonError::into_inner);
-    if told.insert(key) {
+    if told.insert((app, name, key)) {
         warn!(
             target: "gateway.display_config",
-            "display.tool_progress for platform '{app}' is set to unsupported value {shown}; ignoring it and \
+            "display.{name} for platform '{app}' is set to unsupported value {shown}; ignoring it and \
              inheriting the platform default (accepted values are listed in \
              apps/docs/content/en/user-guide/messaging/index.md)"
         );

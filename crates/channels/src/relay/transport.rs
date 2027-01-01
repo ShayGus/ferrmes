@@ -13,7 +13,7 @@ use std::{
 use super::{
     LOG, RelayDescriptor,
     context::Context,
-    driver::{Backoff, Driver},
+    driver::{Backoff, Driver, Failure, Opened, judge},
     settings::truth,
     socket,
 };
@@ -21,7 +21,7 @@ use crate::ConnectError;
 use serde_json::{Value, json};
 use tokio::{
     sync::{mpsc, oneshot, watch},
-    task::JoinHandle,
+    task::{JoinHandle, JoinSet},
     time::{Instant, timeout},
 };
 use tokio_util::sync::CancellationToken;
@@ -117,14 +117,25 @@ impl Running {
             ConnectError::Connection("RelayAdapter has no transport configured".into())
         })?;
         let url = socket::dial_url(&url);
-        let (socket, authenticated) = socket::dial(&context.settings, &url, false).await?;
+        let writes = Arc::new(AtomicU64::new(0));
+        let opened = match Opened::dial(&context, &url, &writes, false).await {
+            Ok(opened) => opened,
+            Err(Failure::Unreachable(error)) => return Err(error),
+            Err(Failure::Closed { end, authenticated }) => {
+                judge(&context, &url, &end, (authenticated, false, false))?;
+                // Hermes plans the next dial, and then the gateway closes this connection.
+                let mut backoff = Backoff::default();
+                backoff.down(end.code);
+                let _planned = backoff.announced();
+                return Err(ConnectError::Connection(end.to_string()));
+            }
+        };
         let (tx, commands) = mpsc::channel(128);
         let (state, progress) = watch::channel(Progress::default());
         let hold = watch::Sender::new(false);
         let shutdown = watch::Sender::new(None);
         let (hello, handshake) = oneshot::channel();
         let cancel = CancellationToken::new();
-        let writes = Arc::new(AtomicU64::new(0));
         let driver = Driver {
             running,
             context,
@@ -137,8 +148,11 @@ impl Running {
             cancel: cancel.clone(),
             writes: Arc::clone(&writes),
             backoff: Backoff::default(),
+            watched_since: Instant::now(),
+            withdrawn: None,
+            admissions: JoinSet::new(),
         };
-        let task = tokio::spawn(driver.run(socket, authenticated));
+        let task = tokio::spawn(driver.run(opened));
         let wire = Wire {
             progress,
             commands: tx,

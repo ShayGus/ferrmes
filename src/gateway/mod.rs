@@ -2029,11 +2029,8 @@ pub(super) fn platform_of(source: &str) -> Option<&'static str> {
         "acp" => Some("acp"),
         "cron" => Some("cron"),
         "bot_room" => Some("bot_room"),
-        "telegram" => Some("telegram"),
-        "email" => Some("email"),
-        "sms" => Some("sms"),
-        "webhook" => Some("webhook"),
-        _ => None,
+        "local" => None,
+        _ => ferrmes_channels::Platform::from_name(source).map(ferrmes_channels::Platform::as_str),
     }
 }
 

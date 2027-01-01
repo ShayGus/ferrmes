@@ -13,18 +13,18 @@ use std::{
     time::Duration,
 };
 use tokio::{task::spawn_blocking, time::sleep};
-use tracing::warn;
+use tracing::{info, warn};
 
 use super::{
     RelaySettings,
     auth::Credentials,
     event::clean_filename,
-    http::{Api, Body, MEDIA_LIMIT, Origin, Request, loopback, media_base},
+    http::{Api, Body, MEDIA_LIMIT, Origin, Reply, Request, loopback, media_base},
     settings::{nonempty, text},
 };
 use crate::{
     Attachment, MessageEvent,
-    python::{mime, strip},
+    python::{latin1_error, mime, strip},
     url::SplitUrl,
 };
 
@@ -117,7 +117,7 @@ impl Media {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(origin)
         {
-            warn!(target:LOG,"relay media: {}://{} serves a /relay/media/ path but is not on the relay origin {}, so it is fetched without the gateway bearer; if it is the connector, its PUBLIC_BASE_URL must share GATEWAY_RELAY_URL's origin",parsed.scheme,parsed.host().unwrap_or_default(),self.base);
+            warn!(target:LOG,"relay media: {}://{} serves a /relay/media/ path but is not on the relay origin {}, so it is fetched without the gateway bearer; if it is the connector, its PUBLIC_BASE_URL must share GATEWAY_RELAY_URL's origin",parsed.scheme,parsed.authority,self.base);
         }
     }
 
@@ -223,6 +223,18 @@ impl Media {
         let url = format!("{}/relay/media", self.base);
         let delays = [2, 5];
         let attempts = delays.len() + 1;
+        let accepted = |reply: &Reply| match reply.json() {
+            Ok(payload) => match text(&payload["id"]) {
+                id if id.is_empty() => Err("connector answered without a media id".to_owned()),
+                id => Ok(format!("{url}/{id}")),
+            },
+            Err(error) => Err(format!("unreadable connector response: {error}")),
+        };
+        if let Some(error) = latin1_error(name) {
+            let reason = format!("unreadable connector response: {error}");
+            warn!(target:LOG,"relay media upload of {name} failed (attempt 1/{attempts}): {reason}");
+            return Err(reason);
+        }
         let mut retries = delays.iter();
         loop {
             let bearer = self.credentials.upgrade_token();
@@ -237,24 +249,23 @@ impl Media {
                 body,
                 api: Api::Media,
             };
+            let attempt = attempts - retries.len();
             let (reason, retry) = match request.send(settings).await {
-                Ok(reply) if reply.success() => {
-                    let payload = reply
-                        .json()
-                        .map_err(|error| format!("unreadable connector response: {error}"))?;
-                    let id = text(&payload["id"]);
-                    if id.is_empty() {
-                        return Err("connector answered without a media id".into());
+                Ok(reply) if reply.success() => match accepted(&reply) {
+                    Ok(reference) => {
+                        if attempt > 1 {
+                            info!(target:LOG,"relay media upload of {name} succeeded on attempt {attempt}");
+                        }
+                        return Ok(reference);
                     }
-                    return Ok(format!("{url}/{id}"));
-                }
+                    Err(reason) => (reason, false),
+                },
                 Ok(reply) => (
                     reply.description(&[&bearer, &self.credentials.secret]),
                     matches!(reply.status, 403 | 408 | 429 | 500 | 502..=504),
                 ),
                 Err(error) => (format!("transport error: {error}"), true),
             };
-            let attempt = attempts - retries.len();
             let Some(&seconds) = retries.next().filter(|_| retry) else {
                 warn!(target:LOG,"relay media upload of {name} failed (attempt {attempt}/{attempts}): {reason}");
                 return Err(reason);

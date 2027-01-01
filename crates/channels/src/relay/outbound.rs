@@ -8,21 +8,42 @@ use super::{
     settings::{flag, nonempty, text},
 };
 use crate::{
-    DeliveryIds, Recipient, SendError, SendResult, Sent,
+    DeliveryIds, Recipient, SendError, SendResult, Sent, SessionSource,
     python::{strip, truth},
 };
 use serde_json::{Value, json};
 
-pub(super) fn recipient_metadata(to: &Recipient, mut metadata: Value) -> Value {
-    if !metadata.is_object() {
-        metadata = json!({});
+pub(super) fn recipient_metadata(to: &Recipient, metadata: Value) -> Value {
+    let mut all = to.metadata.clone();
+    if let Value::Object(own) = metadata {
+        all.extend(own);
     }
-    if let Some(thread) = &to.thread_id
-        && metadata.get("thread_id").is_none()
-    {
-        metadata["thread_id"] = json!(thread);
+    let mut add = |name: &str, value: Value| {
+        if !all.contains_key(name) {
+            all.insert(name.to_owned(), value);
+        }
+    };
+    if let Some(thread) = &to.thread_id {
+        add("thread_id", json!(thread));
     }
-    metadata
+    if to.notify == Some(true) {
+        add("notify", json!(true));
+    }
+    if let Some(route) = &to.telegram {
+        if route.dm_topic_reply_fallback {
+            add("telegram_dm_topic_reply_fallback", json!(true));
+        }
+        if let Some(topic) = &route.direct_messages_topic_id {
+            add("direct_messages_topic_id", json!(topic));
+        }
+        if let Some(message) = &route.reply_to_message_id {
+            add("telegram_reply_to_message_id", json!(message));
+        }
+        if route.expect_edits {
+            add("expect_edits", json!(true));
+        }
+    }
+    all.into()
 }
 
 pub(super) fn send_result(result: Value, default_id: Option<&str>, raw: bool) -> SendResult {
@@ -75,6 +96,34 @@ fn profile(session_key: &str) -> Option<&str> {
 }
 
 impl RelayChannel {
+    /// What goes to the connector with a message for this place.
+    #[must_use]
+    pub fn metadata(to: &Recipient) -> Value {
+        recipient_metadata(to, json!({}))
+    }
+
+    /// The place of the last answer of a turn. It names the person of that turn, because somebody else can have written
+    /// in the chat since then (`_final_delivery_metadata`).
+    #[must_use]
+    pub fn answer_place(&self, source: &SessionSource, mut to: Recipient) -> Recipient {
+        let relay = source.relay.as_ref();
+        for (name, id) in [
+            ("scope_id", relay.and_then(|relay| relay.scope_id.as_ref())),
+            ("user_id", source.user_id.as_ref()),
+            ("profile", relay.and_then(|relay| relay.profile.as_ref())),
+        ] {
+            if let Some(id) = id.filter(|id| !id.is_empty()) {
+                let slot = to.metadata.entry(name);
+                slot.or_insert_with(|| id.as_str().into());
+            }
+        }
+        let route = self.context.route(&to.chat_id);
+        let mut metadata = Value::Object(to.metadata);
+        route.scope(&to.chat_id, &mut metadata, None);
+        to.metadata = metadata.as_object().cloned().unwrap_or_default();
+        to
+    }
+
     fn format_hints(&self, metadata: &mut Value, platform: &str, supported: bool) {
         if !supported || metadata.get("format_hints").is_some() {
             return;
@@ -394,7 +443,7 @@ impl RelayChannel {
     }
 }
 
-pub(super) fn declined(result: &Value) -> bool {
+pub(crate) fn declined(result: &Value) -> bool {
     !truth(&result["success"])
         && !truth(&result["ambiguous"])
         && (result["code"] == "egress_declined"

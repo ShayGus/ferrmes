@@ -3,9 +3,15 @@
 //! Ported from `gateway/session.py` and `gateway/session_dm_threads.py` of Hermes Agent v1.0.8 (MIT, see
 //! test-kit/HERMES-LICENSE). The key is a contract: `state.db` and `sessions.json` have it.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::{
+    borrow::Cow,
+    path::Path,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
-use ferrmes_channels::{ChatKind, Platform, SessionSource, python_text};
+use ferrmes_channels::{
+    ChatKind, Platform, RelaySource, SessionSource, python_text, whatsapp_aliases,
+};
 use ferrmes_tools::is_truthy_value;
 use ferrmes_types::str_repr;
 use serde_json::Value;
@@ -19,6 +25,38 @@ fn is_set(id: Option<&String>) -> Option<&str> {
     id.map(String::as_str).filter(|id| !id.is_empty())
 }
 
+/// The id of the person that stays the same, if the chat app has one beside the usual id.
+fn participant(source: &SessionSource) -> Option<&str> {
+    let relay = source.relay.as_ref();
+    is_set(relay.and_then(|relay| relay.user_id_alt.as_ref()))
+        .or_else(|| is_set(source.user_id.as_ref()))
+}
+
+/// `WhatsApp` names a person by a telephone number or by another id. The key has always the same one of them, so one
+/// person has one conversation. `home` has the files that say which ids belong together.
+pub(super) fn with_one_id<'a>(source: &'a SessionSource, home: &Path) -> Cow<'a, SessionSource> {
+    if source.platform != Platform::WhatsApp {
+        return Cow::Borrowed(source);
+    }
+    let one = |id: &str| {
+        let ids = whatsapp_aliases(home, id).into_iter();
+        ids.min_by_key(|id| id.chars().count()).unwrap_or_default()
+    };
+    let mut source = source.clone();
+    if source.chat_kind == ChatKind::Direct {
+        source.chat_id = one(&source.chat_id);
+    }
+    let person = participant(&source).map(|id| {
+        let same = one(id);
+        if same.is_empty() { id.to_owned() } else { same }
+    });
+    source.user_id = person;
+    if let Some(relay) = &mut source.relay {
+        relay.user_id_alt = None;
+    }
+    Cow::Owned(source)
+}
+
 impl AppProfile {
     /// The key of the conversation. `profile` is the name of the profile, and nothing for the default one.
     /// `is_topic_mode` tells whether the person turned on `/topic` in this chat: then each thread is a conversation.
@@ -29,7 +67,17 @@ impl AppProfile {
         is_topic_mode: impl FnOnce() -> bool,
     ) -> String {
         let is_direct = source.chat_kind == ChatKind::Direct;
+        let relay = source.relay.as_ref();
+        let of_relay = |id: fn(&RelaySource) -> Option<&String>| is_set(relay.and_then(id));
         let mut thread = is_set(source.thread_id.as_ref());
+        let mut chat_type = source.chat_type();
+        if thread.is_none() && !is_direct {
+            // The answer starts a thread on Discord. The next messages come from there, and belong to this conversation.
+            thread = of_relay(|relay| relay.prospective_thread_id.as_ref());
+            if thread.is_some() {
+                chat_type = ChatKind::Thread.as_str();
+            }
+        }
         if is_direct
             && source.platform == Platform::Telegram
             && let Some(id) = thread
@@ -39,7 +87,7 @@ impl AppProfile {
         {
             thread = None;
         }
-        let user = is_set(source.user_id.as_ref()).filter(|_| {
+        let user = participant(source).filter(|_| {
             if is_direct {
                 // Without a chat, all people would share one conversation.
                 source.chat_id.is_empty()
@@ -61,15 +109,12 @@ impl AppProfile {
         } else {
             (thread, user)
         };
-        let start = [
-            "agent",
-            name,
-            source.platform.as_str(),
-            source.chat_kind.as_str(),
-        ];
+        let workspace = of_relay(|relay| relay.scope_id.as_ref())
+            .filter(|_| source.platform == Platform::Slack);
+        let start = ["agent", name, source.platform.as_str(), chat_type];
         let parts = start
             .into_iter()
-            .chain([chat, first, second].into_iter().flatten());
+            .chain([workspace, chat, first, second].into_iter().flatten());
         parts.collect::<Vec<_>>().join(":")
     }
 
@@ -128,7 +173,11 @@ impl AppProfile {
                 // Without these signs a name cannot end the tag early.
                 let name =
                     one_line(name, super::session_context::MAX_SIGNS).replace(['[', ']', '|'], "");
-                let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+                let mut name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+                let id = is_set(source.user_id.as_ref());
+                if let Some(id) = id.filter(|_| source.platform == Platform::Slack) {
+                    name = format!("{name} | Slack user <@{id}>");
+                }
                 format!("[{name}] {text}")
             }
         }

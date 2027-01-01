@@ -9,10 +9,8 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use ferrmes_approval::{
-    AnswerPolicy, Answerer, PromptAuthority, SlashAccessPolicy, command_refusal,
-};
-use ferrmes_channels::{ApprovalAnswer, ChatKind, MessageEvent};
+use ferrmes_approval::{Answerer, PromptAuthority, command_refusal};
+use ferrmes_channels::{ApprovalAnswer, MessageEvent, SessionSource};
 
 use super::{model::Switch, talk::Talk};
 
@@ -158,13 +156,8 @@ impl Confirm {
     }
 
     /// Why this person may not answer.
-    fn refusal(&self, actor: &str, policy: &SlashAccessPolicy) -> Option<String> {
-        let answerer = Answerer {
-            actor_id: actor,
-            policy: AnswerPolicy::Chat(policy),
-            admitted: true,
-        };
-        command_refusal(&self.authority, &answerer, self.asks.name())
+    fn refusal(&self, answerer: &Answerer<'_>) -> Option<String> {
+        command_refusal(&self.authority, answerer, self.asks.name())
     }
 }
 
@@ -190,18 +183,25 @@ impl Talk {
             .is_some()
     }
 
-    /// The kind of the chat with the question.
-    pub(super) fn question_kind(&self) -> Option<ChatKind> {
+    /// The chat with the question.
+    pub(super) fn question_source(&self) -> Option<SessionSource> {
         let waiting = self.confirm.lock().unwrap_or_else(PoisonError::into_inner);
-        waiting
-            .as_ref()
-            .map(|confirm| confirm.event.source.chat_kind)
+        let confirm = waiting.as_ref()?;
+        Some(confirm.event.source.clone())
+    }
+
+    /// Who may answer this question, and the command that it is about.
+    pub(super) fn question_authority(&self, id: &str) -> Option<(PromptAuthority, Vec<String>)> {
+        let waiting = self.confirm.lock().unwrap_or_else(PoisonError::into_inner);
+        let confirm = waiting.as_ref().filter(|confirm| confirm.id == id)?;
+        let command = confirm.asks.name().to_owned();
+        Some((confirm.authority.clone(), vec![command]))
     }
 
     /// `/stop` ends a question that this person may answer. Returns whether the question still counted.
-    pub(super) fn revoke_question(&self, actor: &str, policy: &SlashAccessPolicy) -> bool {
+    pub(super) fn revoke_question(&self, answerer: &Answerer<'_>) -> bool {
         let mut waiting = self.confirm.lock().unwrap_or_else(PoisonError::into_inner);
-        let revoked = waiting.take_if(|confirm| confirm.refusal(actor, policy).is_none());
+        let revoked = waiting.take_if(|confirm| confirm.refusal(answerer).is_none());
         revoked.is_some_and(|confirm| !confirm.is_stale())
     }
 
@@ -210,18 +210,12 @@ impl Talk {
     }
 
     /// A button below the question.
-    pub(super) fn press(
-        &self,
-        id: &str,
-        said: Said,
-        actor: &str,
-        policy: &SlashAccessPolicy,
-    ) -> Answered {
+    pub(super) fn press(&self, id: &str, said: Said, answerer: &Answerer<'_>) -> Answered {
         let mut waiting = self.confirm.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(confirm) = waiting.take_if(|confirm| confirm.id == id) else {
             return Answered::Nothing;
         };
-        if let Some(refusal) = confirm.refusal(actor, policy) {
+        if let Some(refusal) = confirm.refusal(answerer) {
             *waiting = Some(confirm);
             return Answered::Refused(refusal);
         }
@@ -236,8 +230,7 @@ impl Talk {
         &self,
         event: &MessageEvent,
         command: Option<&str>,
-        actor: &str,
-        policy: &SlashAccessPolicy,
+        answerer: &Answerer<'_>,
     ) -> Answered {
         let mut waiting = self.confirm.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(confirm) = waiting.take() else {
@@ -259,7 +252,7 @@ impl Talk {
             }
             return Answered::Nothing;
         };
-        if let Some(refusal) = confirm.refusal(actor, policy) {
+        if let Some(refusal) = confirm.refusal(answerer) {
             *waiting = Some(confirm);
             return Answered::Refused(refusal);
         }

@@ -3642,6 +3642,32 @@
       "display": null,
       "routes": [],
       "drain": 1.5
+    },
+    {
+      "disabled": false,
+      "url": null,
+      "identities": [
+        [
+          "relay",
+          ""
+        ]
+      ],
+      "fronted": [],
+      "exclusive": false,
+      "policies": [
+        null
+      ],
+      "bots": [
+        null
+      ],
+      "endpoint": null,
+      "instance": null,
+      "wake": null,
+      "display": null,
+      "routes": [
+        "123456789012345678"
+      ],
+      "drain": 1.5
     }
   ],
   "filename": [
@@ -5428,6 +5454,23 @@
       "WARNING gateway.relay.ws_transport: relay ws read loop ended: received 1013 (try again later) busy; then sent 1013 (try again later) busy",
       "INFO gateway.relay.ws_transport: relay ws re-dialing in 0.0s (attempt 2)",
       "INFO gateway.relay.ws_transport: relay ws reconnected"
+    ],
+    "gone at once": [
+      "INFO gateway.relay.ws_transport: relay ws re-dialing in 0.0s (attempt 1)",
+      "WARNING gateway.relay.ws_transport: relay ws reconnect failed: received 1000 (OK); then sent 1000 (OK)",
+      "INFO gateway.relay.ws_transport: relay ws re-dialing in 0.0s (attempt 2)",
+      "INFO gateway.relay.ws_transport: relay ws reconnected"
+    ],
+    "revoked at once": [
+      "WARNING gateway.relay.ws_transport: relay ws closed 4401 (unauthorized) after a successful handshake — re-dialing once with a fresh upgrade token before treating it as a revoked credential (the token may simply have expired)",
+      "WARNING gateway.relay.ws_transport: relay ws closed 4401 (unauthorized) again on a re-dial with a freshly minted token — treating as a revoked relay credential (opt-out); not reconnecting",
+      "WARNING gateway.relay.ws_transport: relay ws fresh-token re-dial failed: received 4401 (private use); then sent 4401 (private use)",
+      "INFO gateway.relay.ws_transport: relay ws re-dialing in 0.0s (attempt 1)",
+      "INFO gateway.relay.ws_transport: relay ws reconnected"
+    ],
+    "gone at the start": [
+      "INFO gateway.relay.ws_transport: relay ws re-dialing in 0.0s (attempt 1)",
+      "received 1000 (OK); then sent 1000 (OK)"
     ]
   }
 }

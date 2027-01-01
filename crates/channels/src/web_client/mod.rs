@@ -1,7 +1,7 @@
 //! Sends requests as `aiohttp` does, and gives its texts to the errors.
 
 pub(crate) mod charset;
-mod faults;
+pub(crate) mod faults;
 pub(crate) mod json;
 pub(crate) mod names;
 mod packing;
