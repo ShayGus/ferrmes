@@ -5,6 +5,7 @@ use std::{fs, path::Path, sync::Arc};
 
 use axum::http::StatusCode;
 use rusqlite::Connection;
+use rustix::process::Signal;
 use serde_json::{Map, Value, json};
 use tokio::{
     sync::Semaphore,
@@ -12,7 +13,7 @@ use tokio::{
     time::timeout,
 };
 
-use super::{BotApi, OWNER, command};
+use super::{BotApi, OWNER, command, requests, start};
 use crate::kit::{A_MOMENT, Gateway, Model, PATIENCE, Reply};
 
 /// More programs at once make a small computer so slow that a connection misses its time.
@@ -513,4 +514,35 @@ async fn the_bot_follows_its_settings_as_in_hermes() {
         failures += usize::from(end.is_err());
     }
     assert_eq!(failures, 0, "the messages above name the cases");
+}
+
+/// The task: "ferrmes starts or stops that chat app as Hermes v1.0.8 does". `_start_connect_pending` of Hermes looks for a
+/// stop of the gateway first, so a bot that went down for a new token does not connect again then.
+#[tokio::test]
+async fn a_gateway_that_stops_does_not_connect_the_bot_again() {
+    let model = Model::start([Reply::Held(vec!["Done".to_owned()])]).await;
+    let api = BotApi::start().await;
+    let mut gateway = start(&model, &api, "agent:\n  restart_drain_timeout: 60\n").await;
+    api.write(OWNER, "Hi");
+    requests(&model, 1).await;
+    let another =
+        format!("TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS={OWNER}\n");
+    fs::write(gateway.home().join(".env"), another).unwrap();
+    let request = json!({"verb": "reconcile-platforms"});
+    let stop = async {
+        gateway
+            .wait_for_the_log("waits for 1 in-flight turn(s)")
+            .await;
+        gateway.send_signal(Signal::TERM);
+        gateway.wait_for_the_log("✓ telegram disconnected").await;
+        model.go_on();
+    };
+    tokio::join!(gateway.control(&request), stop);
+    gateway.wait().await;
+    assert_eq!(
+        gateway.state()["platforms"]["telegram"]["state"],
+        "disabled"
+    );
+    let log = fs::read_to_string(gateway.home().join("logs/gateway.log")).unwrap();
+    assert_eq!(log.matches("Connecting to telegram...").count(), 1, "{log}");
 }

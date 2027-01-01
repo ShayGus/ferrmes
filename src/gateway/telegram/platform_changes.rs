@@ -329,6 +329,8 @@ impl Bot {
         gateway: &Arc<Gateway>,
         reason: &str,
     ) -> Result<(), Value> {
+        // The stop waits for this, so no connection is left half closed.
+        let _work = self.token();
         if !gateway.runtime_ready.initialized() || gateway.drain.is_cancelled() {
             return Err(
                 json!({"applied": false, "pending": true, "error": "gateway is not running yet"}),
@@ -442,8 +444,8 @@ mod tests {
                 }
                 let now = live.now();
                 let variables = now.variables().all().iter().filter(|(name, _)| {
-                    let rest = ["TELEGRAM_", "GATEWAY_"].into_iter();
-                    let rest = rest.filter_map(|start| name.strip_prefix(start)).next();
+                    let mut rest = ["TELEGRAM_", "GATEWAY_"].into_iter();
+                    let rest = rest.find_map(|start| name.strip_prefix(start));
                     let is_sign = |sign: char| sign.is_ascii_uppercase() || sign == '_';
                     rest.is_some_and(|rest| !rest.is_empty() && rest.chars().all(is_sign))
                 });
@@ -457,6 +459,7 @@ mod tests {
             case["steps"].as_array().unwrap().iter().map(step).collect()
         });
     }
+
     /// The task asked that a client reads each change once. The cases are those of
     /// `test_every_applied_change_is_reported_to_exactly_one_ask` and `test_a_drained_change_comes_with_the_state_after_it`
     /// of Hermes.

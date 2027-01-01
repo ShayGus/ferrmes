@@ -410,6 +410,9 @@ impl Turns {
             .iter()
             .any(|row| row.status == AdmissionStatus::Unknown)
         {
+            for row in &rows {
+                self.refuse(row, || None);
+            }
             self.talk.finish_drain_aborted(current_run);
             return None;
         }
@@ -421,16 +424,9 @@ impl Turns {
             return None;
         }
         let head = head.clone();
-        match queue::preflight_head(&self.gateway, &self.bot, &self.place, owner, &head).await {
-            Preflight::Ready(event) => Some((head, *event)),
-            Preflight::Unauthorized => {
-                info!(
-                    target: RUN,
-                    "Telegram admission {} paused: sender is no longer authorized (kept queued)",
-                    head.admission_id
-                );
-                None
-            }
+        let refused = queue::preflight_head(&self.gateway, &self.bot, &self.place, owner, &head);
+        let (reason, check) = match refused.await {
+            Preflight::Ready(event) => return Some((head, *event)),
             Preflight::RouteMoved => {
                 info!(
                     target: RUN,
@@ -438,28 +434,31 @@ impl Turns {
                     head.admission_id
                 );
                 queue::cancel_fenced_admission(&self.gateway, &head.admission_id).await;
-                None
+                self.refuse(&head, || {
+                    Some("⚠️ ferrmes did not answer this message (admission_conflict): the conversation it was queued for moved, so it was dropped. Send it again to continue.".to_owned())
+                });
+                return None;
             }
-            Preflight::BrokenMedia(reason) => {
-                warn!(
-                    target: RUN,
-                    "Telegram admission {} paused: {reason}",
-                    head.admission_id
-                );
-                None
+            Preflight::Unauthorized => ("permission_denied", "[user_not_authorized]".to_owned()),
+            Preflight::BrokenMedia(problem) => {
+                ("storage_unavailable", format!(", caused by {problem}"))
             }
-            Preflight::Paused(reason) => {
-                warn!(target: "gateway.session_authority", "Session {owner} paused: {reason}");
-                for row in &rows {
-                    self.refuse(row, reason);
-                }
-                None
-            }
+            Preflight::Paused(reason) => (reason, String::new()),
+        };
+        warn!(target: "gateway.session_authority", "Session {owner} paused: {reason}{check}");
+        // The messages stay queued, but nobody waits for them any longer (`_pause`).
+        for row in &rows {
+            self.refuse(row, || {
+                self.talk.waiting.may_tell().then(|| format!(
+                    "⏸️ This conversation is paused: a queued message could not be re-authorized ({reason}). Your message is saved but will not be answered here. Send /reset to start a fresh conversation, or ask the operator to resume this one."
+                ))
+            });
         }
+        None
     }
 
-    /// The message stays queued, and its sender waits no longer (`_pause`).
-    fn refuse(&self, row: &AdmissionRow, reason: &str) {
+    /// The sender of the message waits no longer, and reads why.
+    fn refuse(&self, row: &AdmissionRow, text: impl FnOnce() -> Option<String>) {
         let Some(waiter) = self.talk.waiting.take(&row.request_id) else {
             return;
         };
@@ -467,9 +466,7 @@ impl Turns {
         if waiter.has_ended() {
             return;
         }
-        let text = self.talk.waiting.may_tell().then(|| format!(
-            "⏸️ This conversation is paused: a queued message could not be re-authorized ({reason}). Your message is saved but will not be answered here. Send /reset to start a fresh conversation, or ask the operator to resume this one."
-        ));
+        let text = text();
         self.bot.desk.spawn(async move {
             let _token = token;
             tokio::select! {

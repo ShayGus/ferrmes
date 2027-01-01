@@ -622,6 +622,12 @@ pub(super) async fn preflight_head(
     };
     // Verify current allowlist authorization BEFORE claiming or consuming the row.
     if !bot.access.may_use(&event.source) {
+        warn!(
+            target: "gateway.session_envelope",
+            "Native admission refused: permission_denied (user_not_authorized) platform=telegram chat={} message={}",
+            event.source.chat_id,
+            event.message_id
+        );
         return Preflight::Unauthorized;
     }
     let stored_route = row

@@ -23,7 +23,10 @@ use tokio::{
     task::JoinHandle,
     time::{Instant, sleep, timeout},
 };
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::{
+    sync::CancellationToken,
+    task::{TaskTracker, task_tracker::TaskTrackerToken},
+};
 use tracing::{debug, error, info, warn};
 
 use super::{
@@ -353,6 +356,11 @@ impl Bot {
         self.tasks.spawn(work)
     }
 
+    /// Counts one piece of work until the token is dropped. [`Self::stop`] waits for it.
+    pub(super) fn token(&self) -> TaskTrackerToken {
+        self.tasks.token()
+    }
+
     /// Whether the bot has a connection or waits for its next try.
     pub(super) fn is_live(&self) -> bool {
         let slot = self.slot();
@@ -552,6 +560,9 @@ impl Bot {
         gateway: &Arc<Gateway>,
         takes_over: bool,
     ) -> Option<Result<(), Box<(Adapter, Failure)>>> {
+        if gateway.drain.is_cancelled() {
+            return None;
+        }
         info!(target: RUN, "Connecting to {NAME}...");
         {
             let (bot, gateway) = (Arc::clone(self), Arc::clone(gateway));

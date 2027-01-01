@@ -436,8 +436,8 @@ struct Reply<'a> {
     ok: bool,
     #[serde(flatten)]
     problem: Request,
-    /// Plugins can have names that only Python can hold. The JSON of Python then stays as it is.
     protocol: u32,
+    /// Plugins can have names that only Python can hold. The JSON of Python then stays as it is.
     #[serde(skip_serializing_if = "Option::is_none")]
     result: Option<Box<RawValue>>,
     #[serde(skip_serializing_if = "Option::is_none")]
