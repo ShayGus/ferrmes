@@ -31,13 +31,12 @@ use std::{
 
 use async_trait::async_trait;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use tokio::{
     sync::{Mutex, watch},
     time::{Instant, sleep},
 };
 
-use crate::python::strip;
+use crate::channel::credential_fingerprint;
 use crate::{
     Channel, ChatInfo, ChatKind, CommandApproval, ConnectError, Connected, FileCache, Gateway,
     Image, Picker, Platform, Question, Recipient, ScopedLockOwner, SendError, SendResult,
@@ -215,12 +214,7 @@ impl Channel for TelegramChannel {
         }
     }
     fn token_fingerprint(&self) -> Option<String> {
-        let token = strip(&self.core.settings.token);
-        if token.is_empty() {
-            return None;
-        }
-        let digest = Sha256::digest(format!("hermes-mux:{token}"));
-        Some(base16ct::lower::encode_string(&digest[..8]))
+        credential_fingerprint(&self.core.settings.token)
     }
     async fn connect(&self, is_reconnect: bool) -> Result<Connected, ConnectError> {
         self.start(is_reconnect).await

@@ -2,6 +2,7 @@
 
 pub(crate) mod chain;
 mod oracle;
+pub(crate) mod port;
 pub(crate) mod tls;
 pub(crate) use oracle::{Oracle, compare_generated};
 use std::{

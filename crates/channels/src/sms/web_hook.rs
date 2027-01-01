@@ -150,6 +150,14 @@ impl WebHook {
         }
     }
 
+    /// Knows the messages that `previous` took, because Twilio can send one again.
+    pub(super) fn take_seen_from(&self, previous: &Self) {
+        let previous = previous.seen.lock();
+        let previous = previous.unwrap_or_else(PoisonError::into_inner);
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        seen.absorb(&previous, SystemTime::now());
+    }
+
     fn check_signature(&self, headers: &HeaderMap, form: &Form) -> Result<(), Rejection> {
         if self.url.is_empty() {
             return Ok(());

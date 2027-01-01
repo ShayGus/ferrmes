@@ -7,14 +7,14 @@ use std::{
     fs,
     os::unix::fs::PermissionsExt as _,
     path::{Path, PathBuf},
-    sync::{Arc, LazyLock, Mutex, mpsc},
+    sync::{Arc, LazyLock, Mutex, Weak, mpsc},
     thread,
     time::Duration,
 };
 
 use ferrmes_approval::{GatewayApprovalRequest, SlashAccessPolicy};
 use ferrmes_channels::{
-    Attachment, ChatKind, MessageEvent, MessageKind, Platform, RawMessage, RelaySource,
+    Attachment, ChatKind, FileCache, MessageEvent, MessageKind, Platform, RawMessage, RelaySource,
     RepliedMessage, SessionSource, env_values,
 };
 use ferrmes_plugins::PluginCommand;
@@ -37,16 +37,19 @@ use super::{
     commands::{Busy, BusyMode},
     config::{AppProfile, HomeChannel, ProfileError, StartGate, Warned},
     confirm::Said,
+    connection::Connection,
     display::{Display, Heartbeat, Switch, Thoughts},
     email::Email,
     live::LiveProfile,
     message::{for_model, reply_pointer, shown_name, voice_clips},
     origin::with_origin,
     pairing::{PairingStore, TEST_CLOCK},
+    port::Port,
     progress::Style,
     registry::{self, Found, Line},
     saving::save,
     session_context::SessionContext,
+    sms::Sms,
     strangers::Entry,
     telegram::{Telegram, observed::OVERHEARD, settings},
     variables::Variables,
@@ -81,10 +84,17 @@ static SAVED_OF_EMAIL: LazyLock<Value> = LazyLock::new(|| {
     brand::apply_json(serde_json::from_str(saved).unwrap())
 });
 
+/// The answers for SMS, in the same form.
+static SAVED_OF_SMS: LazyLock<Value> = LazyLock::new(|| {
+    let saved = include_str!("../../../tests/gateway/hermes/sms_access.json");
+    brand::apply_json(serde_json::from_str(saved).unwrap())
+});
+
 /// Runs all cases of a part of each app.
 pub(super) fn compare_apps(part: &str, answer: impl Fn(&'static dyn App, &Value) -> Value) {
     compare_all(&SAVED[part], |case| answer(&Telegram, case));
     compare_all(&SAVED_OF_EMAIL[part], |case| answer(&Email, case));
+    compare_all(&SAVED_OF_SMS[part], |case| answer(&Sms, case));
 }
 
 /// Runs all cases of a part, and names each one that differs.
@@ -173,7 +183,7 @@ impl Home {
         let home = self.path();
         let text = text.replace(home.to_str().unwrap(), "HOME");
         let mut clean = text;
-        for app in ["telegram", "email"] {
+        for app in ["telegram", "email", "sms"] {
             let approve = format!("approve {app} ");
             let mut parts = clean.split(&approve);
             let mut text = parts.next().unwrap().to_owned();
@@ -714,6 +724,27 @@ fn live_with(config: &str, env: &str) -> (Home, Arc<LiveProfile>) {
     let home = Home::of(&case);
     let live = home.live(&case).unwrap();
     (home, live)
+}
+
+/// What a saved message knows of the account: Hermes takes the token from the settings when the channel has none. The
+/// number is the one of `_adapter_credential_fingerprint`.
+#[test]
+fn a_saved_message_knows_the_token_of_the_settings() {
+    let variables = "TWILIO_ACCOUNT_SID=AC0\nTWILIO_AUTH_TOKEN=made-up\n";
+    for (config, connector) in [
+        ("platforms: {sms: {token: synthetic}}\n", "68f89ec29bb00c93"),
+        ("platforms: {sms: {token: ' '}}\n", "adapter:sms:"),
+        ("sms: {token: synthetic}\n", "adapter:sms:"),
+    ] {
+        let case = json!({"files": {"config.yaml": config, ".env": variables}, "process": {}});
+        let home = Home::of(&case);
+        let live = home.live_of(&Sms, &case).unwrap();
+        let gateway = Arc::new(Port::new(1, Weak::new(), Weak::new()));
+        let files = FileCache::new(home.path(), None, None);
+        let channel = Sms.channel(&live, gateway, files).unwrap();
+        let connection = Connection::new(channel, live.profile().token.as_deref());
+        assert_eq!(connection.connector, connector, "{config}");
+    }
 }
 
 /// The task asked that a message during a turn does the same as in Hermes: the start reads what it does, and `/busy`

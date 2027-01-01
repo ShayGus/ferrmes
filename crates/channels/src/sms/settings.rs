@@ -1,3 +1,5 @@
+use serde_json::Value;
+
 use crate::{
     ConnectError,
     python::{parse_int, strip},
@@ -26,7 +28,7 @@ pub struct SmsSettings {
 pub struct PortError(String);
 
 impl SmsSettings {
-    /// Reads the variables of the profile that the channel belongs to. `bots` is `bot_users` from `config.yaml`.
+    /// Reads the variables of the profile that the channel belongs to. `bot_users` is the setting from `config.yaml`.
     ///
     /// The channel keeps these settings across reconnects. To apply changes, read them again and create a new channel.
     ///
@@ -35,7 +37,7 @@ impl SmsSettings {
     /// If the port is not a number.
     pub fn read(
         variable: impl Fn(&str) -> Option<String>,
-        bots: impl IntoIterator<Item = String>,
+        bot_users: &Value,
     ) -> Result<Self, PortError> {
         let text = |name| variable(name).unwrap_or_default();
         let port = variable("SMS_WEBHOOK_PORT")
@@ -49,7 +51,7 @@ impl SmsSettings {
             port: port.map_err(PortError)?,
             web_hook_url: strip(&text("SMS_WEBHOOK_URL")).to_owned(),
             allows_no_signature: text("SMS_INSECURE_NO_SIGNATURE").to_lowercase() == "true",
-            bots: bots.into_iter().map(|bot| strip(&bot).to_owned()).collect(),
+            bots: crate::event::bot_users(bot_users),
         })
     }
 

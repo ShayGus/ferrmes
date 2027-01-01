@@ -10,7 +10,7 @@ use ferrmes_channels::{Channel, FileCache, Gateway, Platform, SettingsError, Tel
 use serde_json::{Map, Value};
 
 use super::{
-    app::App,
+    app::{App, NoChannel},
     config::{AppProfile, Bridge, Warned},
     connection::Connection,
     display::{Shown, ToolMode},
@@ -57,8 +57,9 @@ impl App for Telegram {
         live: &Arc<LiveProfile>,
         gateway: Arc<dyn Gateway>,
         files: FileCache,
-    ) -> Arc<dyn Channel> {
-        Arc::new(TelegramChannel::new(settings::of(live), gateway, files))
+    ) -> Result<Arc<dyn Channel>, NoChannel> {
+        let settings = settings::of(live);
+        Ok(Arc::new(TelegramChannel::new(settings, gateway, files)))
     }
 
     fn token_variable(&self) -> Option<&'static str> {

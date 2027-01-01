@@ -7,11 +7,8 @@ use std::{
     collections::{HashMap, VecDeque},
     fs, io, mem,
     net::TcpListener as StdListener,
-    process, str,
-    sync::{
-        Mutex as StdMutex,
-        atomic::{AtomicU16, Ordering},
-    },
+    str,
+    sync::Mutex as StdMutex,
     thread,
     time::Duration,
 };
@@ -31,7 +28,7 @@ use tokio::{
 use super::*;
 use crate::{
     Image, MessageEvent, Proxies, Question, RawMessage, SlashConfirm, send_with_retry,
-    testing::{Log, Recorder, read_json},
+    testing::{Log, Recorder, port::free_port, read_json},
 };
 
 #[derive(Deserialize)]
@@ -480,33 +477,7 @@ fn shown_event(event: &MessageEvent) -> Value {
     shown
 }
 
-/// A port that no program uses, and that no other scenario gets. The system gives higher numbers to a program that asks
-/// for any port, so nobody takes it before the scenario needs it.
-fn free_port() -> u16 {
-    static NEXT: AtomicU16 = AtomicU16::new(0);
-    loop {
-        // Two runs of this test at the same time start at different numbers.
-        let number =
-            (process::id() * 500 + u32::from(NEXT.fetch_add(1, Ordering::Relaxed))) % 12_000;
-        let port = 20_000 + u16::try_from(number).unwrap();
-        if StdListener::bind(("0.0.0.0", port)).is_ok() {
-            return port;
-        }
-    }
-}
-
 impl Scenario {
-    fn bots(&self) -> Vec<String> {
-        match &self.extra.bot_users {
-            Value::String(bots) => bots.split(',').map(str::to_owned).collect(),
-            Value::Array(bots) => bots
-                .iter()
-                .map(|bot| bot.as_str().unwrap().to_owned())
-                .collect(),
-            _ => Vec::new(),
-        }
-    }
-
     async fn run(mut self) -> Outcome {
         Log::start();
         let twilio = FalseTwilio::start(std::mem::take(&mut self.twilio)).await;
@@ -566,7 +537,7 @@ impl Scenario {
             name: self.name.clone(),
             ..Outcome::default()
         };
-        match SmsSettings::read(|name| variables.get(name).cloned(), self.bots()) {
+        match SmsSettings::read(|name| variables.get(name).cloned(), &self.extra.bot_users) {
             Ok(settings) => {
                 let mut channel = SmsChannel::new(settings, recorder.clone());
                 let address = if self.twilio_is_down {
@@ -860,4 +831,43 @@ fn the_channel_does_what_hermes_does() {
             });
         }
     });
+}
+
+/// Twilio brings a message again when it gets no answer in time. After a reconnect, Hermes still knows it
+/// (`carry_inbound_dedup`).
+#[tokio::test]
+async fn a_new_channel_knows_what_the_old_one_took() {
+    let port = free_port();
+    let variables = HashMap::from([
+        ("TWILIO_PHONE_NUMBER", "+15550100".to_owned()),
+        ("SMS_WEBHOOK_PORT", port.to_string()),
+        ("SMS_INSECURE_NO_SIGNATURE", "true".to_owned()),
+    ]);
+    let recorder = Arc::new(Recorder::new(&Value::Null, Proxies::default()));
+    let channel = || {
+        let settings = SmsSettings::read(|name| variables.get(name).cloned(), &Value::Null);
+        SmsChannel::new(settings.unwrap(), recorder.clone())
+    };
+    let bring = async |id: &str| {
+        let form = format!("From=%2B15550111&To=%2B15550100&Body={id}&MessageSid={id}");
+        let url = format!("http://127.0.0.1:{port}/webhooks/twilio");
+        let request = reqwest::Client::new().post(url).body(form);
+        let answer = request.send().await.unwrap();
+        assert_eq!(answer.status(), StatusCode::OK);
+    };
+
+    let old = channel();
+    old.connect(false).await.unwrap();
+    bring("SM1").await;
+    old.disconnect().await;
+    let new = channel();
+    new.adopt_held_inbound(&old);
+    new.connect(true).await.unwrap();
+    bring("SM1").await;
+    bring("SM2").await;
+    new.disconnect().await;
+
+    let events = recorder.events.lock().unwrap();
+    let texts: Vec<_> = events.iter().map(|event| event.text.as_str()).collect();
+    assert_eq!(texts, ["SM1", "SM2"]);
 }

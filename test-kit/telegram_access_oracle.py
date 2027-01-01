@@ -2,8 +2,8 @@
 
     telegram_access_oracle.py HERMES tests/gateway/hermes/telegram_access.json > NEW
 
-The name of the file begins with the name of the app. `email_access.json` has the parts `profiles`, `changes`, `chats`,
-`prompts` and `displays` for email. The text below says Telegram for the app.
+The name of the file begins with the name of the app. `email_access.json` and `sms_access.json` have the parts
+`profiles`, `changes`, `chats`, `prompts` and `displays` for email and for SMS. The text below says Telegram for the app.
 Each part of the file is a list of cases, and each case gets `expected`:
   variables  a `.env` file, or `steps` that write and read it again -> the variables that it sets
   profiles   the files and variables of a profile -> the Telegram settings of the gateway
@@ -80,6 +80,7 @@ from gateway.session import (SessionContext, SessionSource, build_session_contex
 from gateway.session_dm_threads import dm_thread_key_source
 from hermes_cli.env_loader import load_hermes_dotenv
 from plugins.platforms.email.adapter import EmailAdapter
+from plugins.platforms.sms.adapter import SmsAdapter
 from plugins.platforms.telegram.adapter import TelegramAdapter
 from plugins.platforms.telegram.telegram_live_gates import refresh_telegram_gates
 
@@ -88,7 +89,7 @@ LOGGERS = ("gateway.config", "gateway.config_env", "gateway.config_loader", "gat
            "gateway.display_config",
            "hermes_cli.config")
 PLATFORM = Platform(APP)
-VARIABLES = re.compile(f"({APP.upper()}|GATEWAY)_[A-Z_]+")
+VARIABLES = re.compile(f"({APP.upper()}|GATEWAY{'|TWILIO' * (APP == 'sms')})_[A-Z_]+")
 lines = []
 
 
@@ -250,7 +251,7 @@ def chats(home, case):
     config = load_gateway_config()
     runner = object.__new__(gateway.run.GatewayRunner)
     runner.config = config
-    adapter = {"email": EmailAdapter, "telegram": TelegramAdapter}[APP](config.platforms[PLATFORM])
+    adapter = {"email": EmailAdapter, "sms": SmsAdapter, "telegram": TelegramAdapter}[APP](config.platforms[PLATFORM])
     sent = []
 
     async def send(chat_id, content, reply_to=None, metadata=None):

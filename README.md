@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, the model can read and change files and run commands with your permission, and the gateway returns the answer and saves the chat. A person can do the same through a Telegram bot and by email, see [Telegram in the gateway](#telegram-in-the-gateway) and [Email in the gateway](#email-in-the-gateway). It has no other tools, no skills and no long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, the model can read and change files and run commands with your permission, and the gateway returns the answer and saves the chat. A person can do the same through a Telegram bot, by email and by SMS, see [Telegram in the gateway](#telegram-in-the-gateway), [Email in the gateway](#email-in-the-gateway) and [SMS in the gateway](#sms-in-the-gateway). It has no other tools, no skills and no long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -56,7 +56,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 These things are not ported:
 
-- The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [chat apps](#the-channels-today) other than Telegram and email, and timed jobs.
+- The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [chat apps](#the-channels-today) other than Telegram, email and SMS, and timed jobs.
 - Commands in Docker, over SSH or in another place than this computer.
 - Hooks in `config.yaml`. The gateway does not run them. A `pre_tool_call` hook that stops a tool in Hermes stops nothing here. With `--accept-hooks`, the gateway refuses a chat that has hooks. Without it, the chat starts and the hooks do not run.
 - Most of what a plugin can add. The gateway [loads plugins](#the-loader-for-plugins), but nothing calls their hooks yet, and they cannot add tools. A plugin can add [a command for Telegram](#telegram-in-the-gateway).
@@ -93,19 +93,19 @@ Each call and its result are in `state.db`. Long results go into a file, and the
 
 ## The channels today
 
-A channel connects a chat app or another program with the gateway. The gateway starts [Telegram](#telegram-in-the-gateway) and [email](#email-in-the-gateway) and runs agent turns for them. **It does not yet start the other connections.** The library exposes them separately. The `whatsapp` setup command, the `webhook` subscription commands and `pairing` can run without the gateway.
+A channel connects a chat app or another program with the gateway. The gateway starts [Telegram](#telegram-in-the-gateway), [email](#email-in-the-gateway) and [SMS](#sms-in-the-gateway) and runs agent turns for them. **It does not yet start the other connections.** The library exposes them separately. The `whatsapp` setup command, the `webhook` subscription commands and `pairing` can run without the gateway.
 
 | Connection | What the library handles |
 | --- | --- |
 | Telegram | Bot setup, long polling, webhooks, private and group messages, topics, media, formatted replies and buttons. A gateway that replaces a disconnected adapter supplies the active channel for its profile through `Gateway::replacement`. |
 | WhatsApp | A personal account through `whatsapp-rust`, the local bridge HTTP interface, account files and delivery. The bridge is compiled into ferrmes without Node.js (ferrmes-h03), so setup checks the native transport and SQLite store before pairing and has no npm packages to refresh. Migrating an existing Hermes account requires scanning a new QR code once. Pairing and delivery with a real account **require a joint test with the owner before merge. This check is pending.** |
 | Email | IMAP, SMTP, message parsing, attachments, sender checks and replies. The gateway keeps the list of the letters that it saw when a new connection replaces the old one. |
+| SMS | Twilio, with the same variables as Hermes: a web hook that checks the signatures, and plain text in parts of at most 1,600 characters. If the client cannot decompress an answer of Twilio, the error names the encoding, such as `gzip`. |
 | Webhooks | Signed requests, subscriptions, duplicate delivery, admission and the HTTP response to the sender. The CLI follows redirects to FTP when testing a webhook or sending a batch, as Hermes does. Plugin destinations require a registration lookup through `run_with_plugins`. The standalone CLI does not yet load the Python plugin registry. It rejects plugin targets on subscribe and marks them invalid on list. The integration is tracked in ferrmes-e9y.6.3. |
 | Relay | WebSocket setup, provisioning, platform policies, incoming events, media, delivery and reconnects. The gateway supplies the default Nous login. Slack parent commands use the built-in command table and query the gateway for plugin commands through `Gateway::has_slack_plugin_command`. Connecting that lookup to the Python registry is pending (ferrmes-e9y.7.3). |
 | Agent2Agent | Agent cards, JSON-RPC, streaming updates, task records and push callbacks |
 | API server | Listener, key and profile checks, request limits, health, readiness and metrics. Run and chat routes are still pending. |
 
-- SMS uses Twilio, with the same variables as Hermes, for example `TWILIO_ACCOUNT_SID` and `SMS_WEBHOOK_PORT`. The web hook checks Twilio signatures by default. The answers go out as plain text, in parts of at most 1,600 characters. If the SMS client cannot decompress a Twilio response, the error names the encoding, such as `gzip`.
 - The shared part has the form of a message, the splitting of long texts, the removal of Markdown, retries for failed sends, the list of messages that were already seen, [translated notices](crates/channels/src/notices.json), and the folder for files that came in.
 - Saved [comparisons with Hermes](test-kit/README.md#answers-for-the-channels-in-rust) check requests, replies, state files, command output, selected notices and log lines.
 
@@ -113,7 +113,7 @@ The shared HTTP clients keep a successful response when its JSON contains a lone
 
 Email uses the [six approved replacements](crates/channels/hermes/email_decisions.json) for damaged filenames and body text. The Hermes recordings retain the original values. A malformed boundary that hides all text parts still gives the agent the raw mail. User-facing brand replacements across oracle suites live in [`brand_decisions.json`](brand_decisions.json), while saved Hermes recordings remain untouched and log lines keep Hermes parity (`ferrmes-3fk`).
 
-The library can send SMS without starting the web hook. Sending SMS from timed jobs and tools without a running gateway is still unported. Support is also missing for SMS settings in `config.yaml`, `SMS_HOME_CHANNEL`, sharing one port across profiles and keeping the list of seen messages when a new channel replaces the old one.
+The library can send SMS without starting the web hook. Sending SMS from timed jobs and tools without a running gateway is still unported, and so is sharing one port across profiles.
 
 ## Telegram in the gateway
 
@@ -156,7 +156,22 @@ These parts of Hermes are missing for Telegram: skills, memory, voice, timed job
 - A letter cannot change after it is sent. Thus the answer comes as a whole, also with `streaming.enabled`, and the chat does not show the calls of tools. When a command needs a permission, the gateway asks in a letter, and the person answers with `/approve` or `/deny`.
 - The commands, the waiting messages, the settings of a chat and the changes of settings in a running gateway work as for [Telegram](#telegram-in-the-gateway), without the buttons and the menu. `EMAIL_HOME_ADDRESS` is the home channel, and `/sethome` sets it.
 
-The parts that are missing for Telegram are missing for email too. Before it stops, Hermes also writes to each chat with an open turn and to the home channel. ferrmes does not do this yet, for both apps.
+The parts that are missing for Telegram are missing for email too. Before it stops, Hermes also writes to each chat with an open turn and to the home channel. ferrmes does not do this yet, for any chat app.
+
+## SMS in the gateway
+
+`ferrmes gateway run` takes SMS through Twilio when `.env` has `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` and `SMS_WEBHOOK_URL`. A message to that number starts a turn, and the answer is an SMS. SMS works at the same time as Telegram and email. The rules, texts and settings are those of Hermes v1.0.8, with the name ferrmes in the texts.
+
+- Twilio brings each message to a web hook. ferrmes listens for it at `/webhooks/twilio`, on port 8080 of this computer only. `SMS_WEBHOOK_PORT` and `SMS_WEBHOOK_HOST` change that. `SMS_WEBHOOK_URL` is the public address of the web hook, as in the settings of the number at Twilio.
+- ferrmes checks with that address that a message comes from Twilio, and refuses it otherwise. Without the address, `SMS_INSECURE_NO_SIGNATURE=true` turns the check off. Use this only for a test. A message that Twilio brings again within a day starts no second turn, also after a new connection.
+- `SMS_ALLOWED_USERS` says who may write, with full numbers such as `+15550111`. `SMS_ALLOW_ALL_USERS=true` allows each person. With `SMS_ALLOWED_USERS`, a stranger gets no answer. Without one of them, a stranger gets a code for `ferrmes pairing approve sms <code>`. `unauthorized_dm_behavior` of SMS in `config.yaml` can be `pair`, `ignore` or `decline`.
+- The answer is plain text without Markdown. A long answer goes out in parts with numbers, such as `(1/3)`. Each phone number has one chat.
+- An SMS cannot change after it is sent. Thus the chat never shows the calls of tools, also when `display.tool_progress` asks for them. The answer comes as a whole, also with `streaming.enabled`. Only when `display.platforms.sms.streaming` is on too, the start of an answer goes out early, and the rest follows in new messages.
+- When a command needs a permission, the gateway asks in an SMS. The person answers with `/approve` or `/deny`, or with "yes" or "no".
+- An SMS has no files. For a line `MEDIA:<path>` in an answer, the person reads that the file did not arrive. A picture from the web goes out as its address. ferrmes ignores the files of a message that comes in, as Hermes does.
+- The commands, the waiting messages, the settings of a chat and the changes of settings in a running gateway work as for [Telegram](#telegram-in-the-gateway), without the buttons and the menu. `SMS_HOME_CHANNEL` is the home channel, and `/sethome` sets it.
+
+The parts that are missing for Telegram and email are missing for SMS too.
 
 ## The database today
 
