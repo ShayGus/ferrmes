@@ -256,6 +256,19 @@ pub fn env_values(
     Ok(parse_env_bytes_inner(&bytes, outer, false))
 }
 
+/// The values of `<folder>/.env` as they stand there: `${NAME}` stays as it is. A file that is missing or that nobody can
+/// read has none (`load_env_file` in `hermes_cli/profile_env.py`).
+#[must_use]
+pub fn literal_env_values(folder: &Path) -> BTreeMap<String, String> {
+    let Ok(bytes) = fs::read(folder.join(".env")) else {
+        return BTreeMap::new();
+    };
+    parse_assignments(&decode_env_bytes(&bytes))
+        .into_iter()
+        .filter_map(|part| Some((part.name?.to_owned(), part.value?)))
+        .collect()
+}
+
 /// Rewrites `<folder>/.env` as Hermes does before reading it, if it is UTF-16 or has padding
 /// around assignments or NUL bytes. Failures are ignored because [`env_values`] still reads it.
 pub fn tidy_env_file(folder: &Path) {

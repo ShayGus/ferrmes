@@ -16,7 +16,8 @@ mod profile;
 mod python;
 
 pub use dotenv::{
-    Assignment, Environment, env_values, parse_assignments, publication_target, tidy_env_file,
+    Assignment, Environment, env_values, literal_env_values, parse_assignments, publication_target,
+    tidy_env_file,
 };
 pub use expand::{expand_json, expand_texts, expand_variables};
 pub use live::{
@@ -29,4 +30,4 @@ pub use managed::{
     read_managed_config, reset_managed_warning,
 };
 pub use profile::{read_optional_utf8, warn_unusable_yaml, yaml_layers};
-pub use python::{PythonError, os_error, os_error_text, utf8_error};
+pub use python::{PythonError, SettingsError, os_error, os_error_class, os_error_text, utf8_error};

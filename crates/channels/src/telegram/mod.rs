@@ -19,6 +19,7 @@ mod status;
 #[cfg(test)]
 mod tests;
 mod topics;
+mod waiters;
 
 use std::{
     sync::{
@@ -29,11 +30,13 @@ use std::{
 };
 
 use async_trait::async_trait;
+use sha2::{Digest, Sha256};
 use tokio::{
     sync::{Mutex, watch},
     time::{Instant, sleep},
 };
 
+use crate::python::strip;
 use crate::{
     Channel, ChatInfo, ChatKind, CommandApproval, ConnectError, Connected, FileCache, Gateway,
     Image, Platform, Question, Recipient, ScopedLockOwner, SendError, SendResult, SlashConfirm,
@@ -49,6 +52,7 @@ pub use outbound::wav_frames;
 pub use route::TelegramRoute;
 pub use settings::TelegramSettings;
 pub use topics::{TelegramTarget, TopicAbilities};
+pub use waiters::Waiters;
 
 struct Core {
     live_gates: tokio::sync::Mutex<settings::LiveGates>,
@@ -69,6 +73,7 @@ pub struct TelegramChannel {
     core: Arc<Core>,
     live: watch::Sender<Link>,
     running: Mutex<Option<Running>>,
+    waiters: Waiters,
 }
 
 impl TelegramChannel {
@@ -102,6 +107,7 @@ impl TelegramChannel {
             core,
             live: watch::Sender::new(Link::Offline),
             running: Mutex::default(),
+            waiters: Waiters::default(),
         }
     }
 
@@ -112,6 +118,24 @@ impl TelegramChannel {
         replace: impl Fn(&ScopedLockOwner) -> bool + Send + Sync + 'static,
     ) {
         self.core.settings.lock.allow_takeover(replace);
+    }
+
+    /// The gateway work that waits to send through this connection.
+    #[must_use]
+    pub fn waiters(&self) -> &Waiters {
+        &self.waiters
+    }
+
+    /// A short hash of the token that a log or a saved message may hold. `None`: there is no token
+    /// (`_adapter_credential_fingerprint` in `gateway/run_adapters.py`).
+    #[must_use]
+    pub fn token_fingerprint(&self) -> Option<String> {
+        let token = strip(&self.core.settings.token);
+        if token.is_empty() {
+            return None;
+        }
+        let digest = Sha256::digest(format!("hermes-mux:{token}"));
+        Some(base16ct::lower::encode_string(&digest[..8]))
     }
 
     /// Transfer unadmitted input from a disconnected adapter to its successor.

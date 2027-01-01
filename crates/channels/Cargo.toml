@@ -69,7 +69,7 @@ tokio-io-timeout = "1.2.1"
 tokio-native-tls.workspace = true
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
 tokio-tungstenite = { workspace = true, features = ["connect"] }
-tokio-util = { workspace = true, features = ["io"] }
+tokio-util = { workspace = true, features = ["io", "rt"] }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 tracing.workspace = true
 unicode-general-category.workspace = true

@@ -34,6 +34,36 @@ pub fn os_error(number: i32) -> String {
     format!("[Errno {number}] {}", os_error_text(number))
 }
 
+/// The class of the error that Python raises for `error`.
+#[must_use]
+pub fn os_error_class(error: &io::Error) -> &'static str {
+    match error.kind() {
+        io::ErrorKind::PermissionDenied => "PermissionError",
+        io::ErrorKind::IsADirectory => "IsADirectoryError",
+        io::ErrorKind::NotADirectory => "NotADirectoryError",
+        _ => "OSError",
+    }
+}
+
+/// Why nobody can use a file with settings, as the error that Python raises for it.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{text}")]
+pub struct SettingsError {
+    /// The class of the error, such as `ParserError`.
+    pub class: &'static str,
+    pub text: String,
+}
+
+impl SettingsError {
+    #[must_use]
+    pub fn new(class: &'static str, text: impl Into<String>) -> Self {
+        Self {
+            class,
+            text: text.into(),
+        }
+    }
+}
+
 /// Formats an I/O error the way Python formats `OSError(errno, strerror, filename)`.
 pub struct PythonError<'a>(pub &'a io::Error, pub &'a Path);
 

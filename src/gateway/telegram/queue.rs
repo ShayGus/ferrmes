@@ -22,7 +22,7 @@ use std::{
 
 use ferrmes_channels::{
     Attachment, AutoSkill, ChatKind, MessageEvent, MessageKind, Platform, RawMessage,
-    RepliedMessage, SessionSource, send_with_retry,
+    RepliedMessage, SessionSource, TelegramChannel, send_with_retry,
 };
 use ferrmes_storage::{
     AdmissionError, AdmissionIntent, AdmissionRow, AdmissionStatus, MediaRef, NewAdmission,
@@ -48,6 +48,8 @@ use super::{
 use crate::gateway::{Gateway, plugins::live_settings, session::scope_in};
 
 const RUN: &str = "gateway.run";
+/// The reason of a pause while the bot has no connection.
+const NOT_FOUND: &str = "not_found";
 const INGRESS_LOG: &str = "gateway.session_ingress";
 const UNATTENDED_LOG: &str = "gateway.session_unattended_unknown";
 
@@ -185,6 +187,8 @@ pub(super) enum Preflight {
     RouteMoved,
     /// Retained media missing or corrupted; leave paused.
     BrokenMedia(String),
+    /// The connection that the message came through is not there (`AuthorityRefusal`); leave queued untouched.
+    Paused(&'static str),
 }
 
 /// `<home>/cache/documents/native-inputs` (unresolved).
@@ -250,6 +254,7 @@ pub(super) async fn admit_telegram_message(
     bot: &Arc<Bot>,
     place: &Place,
     event: &MessageEvent,
+    channel: Option<&TelegramChannel>,
     intent: AdmissionIntent,
 ) -> Result<AdmitOutcome, QueueError> {
     let (chat_id, _entry) = chats::route(gateway, place, &event.source).await?;
@@ -269,7 +274,8 @@ pub(super) async fn admit_telegram_message(
 
     let principal = principal_id(&cleaned.source);
     let req_id = request_id(&cleaned);
-    let raw_payload = build_native_payload(&place.route, &cleaned, &fresh_media);
+    let provenance = channel.map(|channel| provenance(gateway, channel));
+    let raw_payload = build_native_payload(&place.route, &cleaned, &fresh_media, provenance);
     let payload = match reconcile_native_retry(
         gateway,
         &principal,
@@ -598,6 +604,15 @@ pub(super) async fn preflight_head(
     owner: &SavedId,
     row: &AdmissionRow,
 ) -> Preflight {
+    let provenance = provenance_of(&row.payload);
+    if let Some(provenance) = &provenance {
+        let Some(channel) = bot.channel() else {
+            return Preflight::Paused(NOT_FOUND);
+        };
+        if *provenance != self::provenance(gateway, &channel) {
+            return Preflight::Paused("profile_mismatch");
+        }
+    }
     let home = gateway.home.path().to_owned();
     let payload = row.payload.clone();
     let event = match spawn_blocking(move || restore_native_event(&home, &payload)).await {
@@ -634,6 +649,9 @@ pub(super) async fn preflight_head(
         .ok();
     if current_owner.as_ref() != Some(owner) {
         return Preflight::RouteMoved;
+    }
+    if provenance.is_none() && bot.channel().is_none() {
+        return Preflight::Paused(NOT_FOUND);
     }
     Preflight::Ready(Box::new(event))
 }
@@ -770,6 +788,14 @@ async fn recover_one_native_route(
                 gateway.home.id()
             );
             cancel_fenced_admission(gateway, &head.admission_id).await;
+            false
+        }
+        Preflight::Paused(reason) => {
+            info!(
+                target: "gateway.run_runtime",
+                "Native session startup recovery {owner} ({}): {reason}",
+                gateway.home.id()
+            );
             false
         }
         Preflight::BrokenMedia(reason) => {
@@ -1430,8 +1456,35 @@ fn unlink_unheld(
     released
 }
 
+/// What a saved message knows of the connection that it came through (`_binding` in
+/// `gateway/session_ingress_context.py`). The message waits until the gateway has the same connection, so the bot of
+/// another token never answers it.
+fn provenance(gateway: &Gateway, channel: &TelegramChannel) -> Value {
+    let home = gateway.home.id().to_string();
+    let connector = channel
+        .token_fingerprint()
+        .unwrap_or_else(|| "adapter:telegram:".to_owned());
+    json!({
+        "transport_home": home,
+        "runtime_home": home,
+        "platform": "telegram",
+        "connector": connector,
+    })
+}
+
+fn provenance_of(payload: &Json) -> Option<Value> {
+    let payload = serde_json::from_str::<Value>(payload.as_str()).ok()?;
+    payload.pointer("/native_text_v1/provenance").cloned()
+}
+
 /// Builds the Hermes-compatible `native_text_v1` payload for a Telegram `MessageEvent`.
-pub(super) fn build_native_payload(route: &str, event: &MessageEvent, media: &[MediaRef]) -> Json {
+/// `provenance` is the [`provenance`] of the connection that the message came through.
+pub(super) fn build_native_payload(
+    route: &str,
+    event: &MessageEvent,
+    media: &[MediaRef],
+    provenance: Option<Value>,
+) -> Json {
     let encoded_source = encode_native_source(&event.source);
     let mut ev = encode_native_event(event);
     let ts = event
@@ -1443,6 +1496,9 @@ pub(super) fn build_native_payload(route: &str, event: &MessageEvent, media: &[M
     envelope.insert("source".to_owned(), encoded_source);
     envelope.insert("route".to_owned(), Value::String(route.to_owned()));
     envelope.insert("timestamp".to_owned(), Value::String(iso_local(ts)));
+    if let Some(provenance) = provenance {
+        envelope.insert("provenance".to_owned(), provenance);
+    }
     if !matches!(event.kind, MessageKind::Text | MessageKind::Command) {
         envelope.insert(
             "message_type".to_owned(),
@@ -1858,7 +1914,8 @@ mod tests {
         // Original staging file can be deleted without affecting retained copy.
         fs::remove_file(&src_file).unwrap();
 
-        let payload = build_native_payload("agent:main:telegram:forum:-10042:7", &event, &media);
+        let payload =
+            build_native_payload("agent:main:telegram:forum:-10042:7", &event, &media, None);
         let restored = restore_native_event(home.path(), &payload).unwrap();
         assert_eq!(restored.text, "look at this");
         assert_eq!(restored.kind, MessageKind::Photo);

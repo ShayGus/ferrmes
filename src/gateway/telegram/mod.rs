@@ -18,6 +18,7 @@ mod mute;
 mod origin;
 mod pairing;
 mod pause;
+mod platform_changes;
 mod port;
 mod progress;
 mod queue;
@@ -36,6 +37,7 @@ mod turn;
 mod typing;
 mod variables;
 mod voices;
+mod waiting;
 mod wording;
 
 pub(crate) use pairing::{PairingError, PairingStore};

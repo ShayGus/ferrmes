@@ -3,6 +3,7 @@
 //! The rules are those of the Telegram gateway of Hermes v1.0.8: `gateway/run_inbound.py`, `gateway/run_busy.py`,
 //! `gateway/slash_commands.py` and `plugins/platforms/telegram/adapter.py`. The texts name ferrmes.
 
+mod changes;
 mod choices;
 mod connection;
 mod durability;
@@ -55,6 +56,8 @@ struct Script {
     me: Value,
     /// A method that fails, and how.
     refused: Option<(&'static str, StatusCode)>,
+    /// A method without an answer for now.
+    held: Option<&'static str>,
     /// A `sendMessage` containing this substring returns HTTP 429 with `retry_after`.
     flood_on_text: Option<(String, u64)>,
     /// A `sendMessage` or `editMessageText` containing this substring returns this HTTP status.
@@ -239,6 +242,10 @@ async fn receive(
     if method == "getUpdates" {
         script.lock().unwrap().polls += 1;
     }
+    if method == "getMe" {
+        let token = uri.path().trim_start_matches("/bot").split('/').next();
+        fields["token"] = token.into();
+    }
     let (refused, flood_on, status_on) = {
         let guard = script.lock().unwrap();
         (
@@ -295,7 +302,8 @@ async fn receive(
         let text = script.lock().unwrap().unconfirmed;
         method == "sendMessage" && text.is_some_and(|text| fields["text"] == text)
     };
-    while is_unconfirmed() {
+    let is_held = || script.lock().unwrap().held == Some(&*method);
+    while is_unconfirmed() || is_held() {
         tokio::time::sleep(A_MOMENT).await;
     }
     axum::Json(json!({"ok": true, "result": result})).into_response()

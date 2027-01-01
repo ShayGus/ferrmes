@@ -924,9 +924,15 @@ impl Gateway {
             () = self.runtime_ready.wait() => {}
         }
         let reads = Arc::clone(&self.reads);
+        let watch_settings = async {
+            if let Some(bot) = &self.bot {
+                bot.watch_settings(&self).await;
+            }
+        };
         tokio::join!(
             Arc::clone(&reads).go_on(self.drain.clone()),
-            disk::keep_reserve(reads, self.hang_up.clone())
+            disk::keep_reserve(reads, self.hang_up.clone()),
+            watch_settings
         );
     }
 

@@ -4,7 +4,6 @@
 
 use std::{collections::BTreeMap, fs, io, path::Path};
 
-use ferrmes_types::str_repr;
 use ferrmes_yaml::{YamlError, granit_parser::ErrorKind, safe_load};
 use serde_json::Value;
 use tracing::warn;
@@ -12,28 +11,29 @@ use tracing::warn;
 use crate::{
     expand::expand_json,
     managed::overlay_json,
-    python::{json_type, os_error, utf8_error},
+    python::{PythonError, SettingsError, json_type, os_error_class, utf8_error},
 };
 
 /// Reads an optional UTF-8 file, stripping a leading UTF-8 BOM and normalizing line endings.
 ///
 /// # Errors
 ///
-/// Returns a Python-formatted `OSError` or `UnicodeDecodeError` string when the file exists but
-/// cannot be read or decoded as UTF-8.
-pub fn read_optional_utf8(path: &Path) -> Result<Option<String>, String> {
+/// Returns the `OSError` or `UnicodeDecodeError` of Python when the file exists but cannot be read or
+/// decoded as UTF-8.
+pub fn read_optional_utf8(path: &Path) -> Result<Option<String>, SettingsError> {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => {
-            return Err(error.raw_os_error().map_or_else(
-                || error.to_string(),
-                |n| format!("{}: {}", os_error(n), str_repr(&*path.to_string_lossy())),
+            return Err(SettingsError::new(
+                os_error_class(&error),
+                PythonError(&error, path).to_string(),
             ));
         }
     };
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
-    let text = std::str::from_utf8(bytes).map_err(|e| utf8_error(bytes, e))?;
+    let text = std::str::from_utf8(bytes)
+        .map_err(|error| SettingsError::new("UnicodeDecodeError", utf8_error(bytes, error)))?;
     Ok(Some(text.replace("\r\n", "\n").replace('\r', "\n")))
 }
 
@@ -60,12 +60,12 @@ fn yaml_error(text: &str, error: &YamlError) -> String {
     error.to_string()
 }
 
-fn layer(path: &Path, values: &BTreeMap<String, String>) -> Result<Value, String> {
+fn layer(path: &Path, values: &BTreeMap<String, String>) -> Result<Value, SettingsError> {
     let Some(yaml) = read_optional_utf8(path)? else {
         return Ok(Value::Null);
     };
     let mut parsed = safe_load(&yaml)
-        .map_err(|error| yaml_error(&yaml, &error))?
+        .map_err(|error| SettingsError::new(error.class(), yaml_error(&yaml, &error)))?
         .to_json();
     if parsed.is_object() {
         expand_json(&mut parsed, &|name| values.get(name).cloned());
@@ -88,7 +88,7 @@ fn managed_layer(dir: Option<&Path>, values: &BTreeMap<String, String>) -> Value
     })
 }
 
-fn validate_blocks(yaml: &Value, is_platform: impl Fn(&str) -> bool) -> Result<(), String> {
+fn validate_blocks(yaml: &Value, is_platform: impl Fn(&str) -> bool) -> Result<(), SettingsError> {
     fn entries(layer: &Value) -> impl Iterator<Item = (&String, &Value)> {
         layer.as_object().into_iter().flatten()
     }
@@ -98,7 +98,10 @@ fn validate_blocks(yaml: &Value, is_platform: impl Fn(&str) -> bool) -> Result<(
         .chain(entries(gateway).filter(|(name, _)| is_platform(name)))
     {
         if let Some(extra) = block.get("extra").filter(|extra| !extra.is_object()) {
-            return Err(format!("'{}' object is not a mapping", json_type(extra)));
+            return Err(SettingsError::new(
+                "TypeError",
+                format!("'{}' object is not a mapping", json_type(extra)),
+            ));
         }
     }
     Ok(())
@@ -114,7 +117,7 @@ pub fn yaml_layers(
     managed_dir: Option<&Path>,
     values: &BTreeMap<String, String>,
     is_platform: impl Fn(&str) -> bool,
-) -> Result<(Value, Value), String> {
+) -> Result<(Value, Value), SettingsError> {
     let mut yaml = layer(&home.join("config.yaml"), values)?;
     let overlay = managed_layer(managed_dir, values);
     if overlay.is_object() {
@@ -127,7 +130,7 @@ pub fn yaml_layers(
 }
 
 /// Logs that the gateway continues without `config.yaml`.
-pub fn warn_unusable_yaml(home: &Path, error: &str) {
+pub fn warn_unusable_yaml(home: &Path, error: &SettingsError) {
     warn!(
         target: "gateway.config",
         "Failed to process config.yaml — falling back to .env / gateway.json values. Check {} for syntax errors. Error: {error}",

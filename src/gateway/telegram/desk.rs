@@ -37,7 +37,7 @@ use super::{
     mute::{self, Mutes},
     origin::with_origin,
     pause::Paused,
-    queue::{self, AdmitOutcome},
+    queue::{self, AdmitOutcome, QueueError},
     registry::{self, Command, Found, Line},
     runner::Bot,
     strangers::Entry,
@@ -45,6 +45,7 @@ use super::{
     topics::{self, Area, Cooldowns, texts},
     turn::Turns,
     typing::Typing,
+    waiting::Waiter,
     wording::GENERIC_FAILURE,
 };
 use crate::gateway::Gateway;
@@ -147,8 +148,14 @@ async fn process_pending_admit(item: PendingAdmit) {
         let shows_typing = bot.live.profile().typing_indicator;
         Typing::start(Arc::clone(&channel), to, shows_typing)
     });
-    let admitted =
-        queue::admit_telegram_message(&gateway, &bot, &place, &event, AdmissionIntent::Queue).await;
+    let waiter = Waiter {
+        channel: Arc::clone(&channel),
+        event: event.clone(),
+        is_first: preclaimed_run.is_some(),
+        is_marked: false,
+    };
+    let request = queue::request_id(&event);
+    let (admitted, waits) = admit(&gateway, &bot, &place, &talk, &request, waiter).await;
     if let Some(typing) = typing {
         typing.stop().await;
     }
@@ -159,6 +166,9 @@ async fn process_pending_admit(item: PendingAdmit) {
         }) => {
             if talk.admit_epoch() != admit_epoch {
                 queue::cancel_fenced_admission(&gateway, &admission_id).await;
+                if waits {
+                    talk.waiting.take(&request);
+                }
                 if let Some(run) = preclaimed_run {
                     talk.finish_drain_aborted(run);
                 }
@@ -181,12 +191,10 @@ async fn process_pending_admit(item: PendingAdmit) {
                 };
                 bot.desk.spawn(turns.drain(channel, run, owner));
             }
+            return;
         }
         Ok(AdmitOutcome::Reply(text)) => {
             send_admit_reply(&bot, &channel, &event, text, as_turn_reply);
-            if let Some(run) = preclaimed_run {
-                release_unused_drain(&gateway, &bot, &channel, &place, &talk, run).await;
-            }
         }
         Ok(AdmitOutcome::AlreadyTerminal | AdmitOutcome::UnknownSettled) => {
             if preclaimed_run.is_some() {
@@ -194,9 +202,6 @@ async fn process_pending_admit(item: PendingAdmit) {
                 channel
                     .on_processing_complete(&event, ProcessingOutcome::Success, None)
                     .await;
-            }
-            if let Some(run) = preclaimed_run {
-                release_unused_drain(&gateway, &bot, &channel, &place, &talk, run).await;
             }
         }
         Err(problem) => {
@@ -207,11 +212,33 @@ async fn process_pending_admit(item: PendingAdmit) {
                 "Sorry, I encountered an error."
             };
             send_admit_reply(&bot, &channel, &event, text.to_owned(), as_turn_reply);
-            if let Some(run) = preclaimed_run {
-                release_unused_drain(&gateway, &bot, &channel, &place, &talk, run).await;
-            }
         }
     }
+    if let Some(run) = preclaimed_run {
+        release_unused_drain(&gateway, &bot, &channel, &place, &talk, run).await;
+    }
+}
+
+/// Saves the message, and says if its sender waits for the turn. The wait begins first, because the turn can take the
+/// message before this task hears that it is saved.
+async fn admit(
+    gateway: &Arc<Gateway>,
+    bot: &Arc<Bot>,
+    place: &Place,
+    talk: &Talk,
+    request: &str,
+    waiter: Waiter,
+) -> (Result<AdmitOutcome, QueueError>, bool) {
+    let (channel, event) = (Arc::clone(&waiter.channel), waiter.event.clone());
+    let waits = !event.message_id.is_empty() && talk.waiting.add(request, waiter);
+    let intent = AdmissionIntent::Queue;
+    let admitted =
+        queue::admit_telegram_message(gateway, bot, place, &event, Some(&channel), intent).await;
+    let is_saved = matches!(admitted, Ok(AdmitOutcome::Admitted { .. }));
+    if waits && !is_saved {
+        talk.waiting.take(request);
+    }
+    (admitted, waits && is_saved)
 }
 
 fn send_admit_reply(
@@ -620,7 +647,7 @@ pub(super) async fn respond(channel: Arc<TelegramChannel>, to: Recipient, text: 
     send(channel, to, text).await;
 }
 
-async fn send(channel: Arc<TelegramChannel>, to: Recipient, text: String) {
+pub(super) async fn send(channel: Arc<TelegramChannel>, to: Recipient, text: String) {
     if let Err(problem) = send_with_retry(&*channel, &to, &text).await {
         error!(target: "gateway.platforms.base", "[{NAME}] Failed to send response: {}", problem.text);
     }

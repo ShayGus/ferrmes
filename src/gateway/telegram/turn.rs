@@ -18,7 +18,8 @@ use ferrmes_channels::{
     Channel as _, ChatKind, MessageEvent, ProcessingOutcome, Recipient, TelegramChannel,
 };
 use ferrmes_storage::{
-    AdmissionError, AdmissionIntent, AdmissionStatus, ClaimOutcome, ExpectedHead, TurnOutcome,
+    AdmissionError, AdmissionIntent, AdmissionRow, AdmissionStatus, ClaimOutcome, ExpectedHead,
+    TurnOutcome,
 };
 use ferrmes_tools::NO_TURN_LIMIT;
 use ferrmes_types::{SessionId as SavedId, StoredMessage, Wtf8};
@@ -52,6 +53,7 @@ use super::{
     topics::{self, Area},
     typing::Typing,
     voices,
+    waiting::{Waiter, cut},
     wording::{self, FooterFacts, GENERIC_FAILURE, Hider, MayBeSilent, Reader},
 };
 use crate::gateway::{
@@ -263,9 +265,15 @@ pub(super) struct Turns {
     pub(super) talk: Arc<Talk>,
 }
 
+/// A text that came too late for its turn. The sender of the turn waits for its answer too.
+struct Late {
+    event: MessageEvent,
+    waiter: Option<Waiter>,
+}
+
 /// One step of [`Turns::drain`] after reading `session_admissions`.
 enum DrainStep {
-    Continue(Run, Option<Box<MessageEvent>>),
+    Continue(Run, Option<Box<Late>>),
     Retry,
     Stop,
 }
@@ -287,18 +295,19 @@ impl Turns {
         mut channel: Arc<TelegramChannel>,
         mut current_run: Run,
         initial_owner: SavedId,
-        mut late_event: Option<MessageEvent>,
+        mut late: Option<Late>,
     ) {
         const MAX_CONSECUTIVE_RETRIES: usize = 8;
         let mut retries = 0;
         loop {
             if self.gateway.drain.is_cancelled() {
-                if let Some(late) = late_event.take()
+                if let Some(late) = late.take()
                     && let Err(problem) = queue::admit_telegram_message(
                         &self.gateway,
                         &self.bot,
                         &self.place,
-                        &late,
+                        &late.event,
+                        Some(&channel),
                         AdmissionIntent::Queue,
                     )
                     .await
@@ -310,8 +319,8 @@ impl Turns {
             }
             // A new connection takes the place of the one that the message came from.
             channel = self.bot.channel().unwrap_or(channel);
-            if let Some(late) = late_event.take() {
-                let Some(next_run) = self.talk.advance_drain(current_run, &late) else {
+            if let Some(Late { event, waiter }) = late.take() {
+                let Some(next_run) = self.talk.advance_drain(current_run, &event) else {
                     return;
                 };
                 current_run = next_run;
@@ -319,19 +328,23 @@ impl Turns {
                 let (unheard, _) = Box::pin(self.answer(
                     &channel,
                     current_run,
-                    &late,
+                    &event,
                     TurnAdmission::InternalNoLedger,
+                    waiter.as_ref(),
                 ))
                 .await;
-                let answered = self.talk.answered(current_run).unwrap_or(late);
-                late_event = unheard.map(|text| talk::carry_over(&answered, text));
+                let answered = self.talk.answered(current_run).unwrap_or(event);
+                late = unheard.map(|text| Late {
+                    event: talk::carry_over(&answered, text),
+                    waiter,
+                });
                 continue;
             }
             match Box::pin(self.drain_one_queued(&channel, current_run, &initial_owner)).await {
-                DrainStep::Continue(next_run, late) => {
+                DrainStep::Continue(next_run, next) => {
                     retries = 0;
                     current_run = next_run;
-                    late_event = late.map(|event| *event);
+                    late = next.map(|late| *late);
                 }
                 DrainStep::Retry => {
                     retries += 1;
@@ -400,9 +413,14 @@ impl Turns {
             self.talk.finish_drain_aborted(current_run);
             return None;
         }
-        let head = queue::select_fifo_head(&rows)
-            .filter(|row| queue::is_self_settling_chat_turn(row))?
-            .clone();
+        let Some(head) = queue::select_fifo_head(&rows) else {
+            self.talk.waiting.goes_on();
+            return None;
+        };
+        if !queue::is_self_settling_chat_turn(head) {
+            return None;
+        }
+        let head = head.clone();
         match queue::preflight_head(&self.gateway, &self.bot, &self.place, owner, &head).await {
             Preflight::Ready(event) => Some((head, *event)),
             Preflight::Unauthorized => {
@@ -430,7 +448,36 @@ impl Turns {
                 );
                 None
             }
+            Preflight::Paused(reason) => {
+                warn!(target: "gateway.session_authority", "Session {owner} paused: {reason}");
+                for row in &rows {
+                    self.refuse(row, reason);
+                }
+                None
+            }
         }
+    }
+
+    /// The message stays queued, and its sender waits no longer (`_pause`).
+    fn refuse(&self, row: &AdmissionRow, reason: &str) {
+        let Some(waiter) = self.talk.waiting.take(&row.request_id) else {
+            return;
+        };
+        let token = waiter.channel.waiters().token();
+        if waiter.has_ended() {
+            return;
+        }
+        let text = self.talk.waiting.may_tell().then(|| format!(
+            "⏸️ This conversation is paused: a queued message could not be re-authorized ({reason}). Your message is saved but will not be answered here. Send /reset to start a fresh conversation, or ask the operator to resume this one."
+        ));
+        self.bot.desk.spawn(async move {
+            let _token = token;
+            tokio::select! {
+                biased;
+                () = cut(Some(&waiter)) => if waiter.is_first { waiter.end().await },
+                () = waiter.refuse(text) => (),
+            }
+        });
     }
 
     async fn claim_and_run_head(
@@ -483,6 +530,8 @@ impl Turns {
                 return DrainStep::Stop;
             }
         };
+        let waiter = self.talk.waiting.take(&claimed.request_id);
+        self.talk.waiting.goes_on();
         let admission_id = claimed.admission_id;
         let generation = claimed.generation.unwrap_or(1);
         let Some(next_run) = self.talk.advance_drain(current_run, &event) else {
@@ -496,6 +545,7 @@ impl Turns {
             let _ = queue::release_admission_media(&self.gateway, &admission_id).await;
             return DrainStep::Stop;
         };
+        self.talk.waiting.mark().await;
         let (unheard, settled_by_session) = Box::pin(self.answer(
             channel,
             next_run,
@@ -504,6 +554,7 @@ impl Turns {
                 admission_id: admission_id.clone(),
                 generation,
             },
+            waiter.as_ref(),
         ))
         .await;
         if !settled_by_session {
@@ -516,7 +567,10 @@ impl Turns {
         }
         let _ = queue::release_admission_media(&self.gateway, &admission_id).await;
         let answered = self.talk.answered(next_run).unwrap_or(event);
-        let late = unheard.map(|text| Box::new(talk::carry_over(&answered, text)));
+        let late = unheard.map(|text| {
+            let event = talk::carry_over(&answered, text);
+            Box::new(Late { event, waiter })
+        });
         DrainStep::Continue(next_run, late)
     }
 
@@ -530,10 +584,25 @@ impl Turns {
         event: MessageEvent,
     ) {
         let channel = self.bot.channel().unwrap_or(channel);
-        let (unheard, _) =
-            Box::pin(self.answer(&channel, run, &event, TurnAdmission::InternalNoLedger)).await;
+        let waiter = Waiter {
+            channel: Arc::clone(&channel),
+            event: event.clone(),
+            is_first: true,
+            is_marked: false,
+        };
+        let (unheard, _) = Box::pin(self.answer(
+            &channel,
+            run,
+            &event,
+            TurnAdmission::InternalNoLedger,
+            Some(&waiter),
+        ))
+        .await;
         let answered = self.talk.answered(run).unwrap_or(event);
-        let late = unheard.map(|text| talk::carry_over(&answered, text));
+        let late = unheard.map(|text| Late {
+            event: talk::carry_over(&answered, text),
+            waiter: Some(waiter),
+        });
         let keep_draining = self.talk.end_internal_or_drain(run);
         if keep_draining || late.is_some() {
             if let Ok(Some(entry)) = chats::entry(&self.gateway, &self.place).await
@@ -581,17 +650,29 @@ impl Turns {
 
     /// Returns what the person said to the turn too late, and whether `Session::end_turn` settled
     /// the admission.
+    ///
+    /// The turn goes on when the connection of its `waiter` ends, but the chat gets no answer
+    /// (`cancel_background_tasks` ends only the wait of the adapter). Without a waiter, the answer goes through the
+    /// connection of now.
     async fn answer(
         &self,
         channel: &Arc<TelegramChannel>,
         run: Run,
         event: &MessageEvent,
         admission: TurnAdmission,
+        waiter: Option<&Waiter>,
     ) -> (Option<String>, bool) {
+        // The token comes before the look, so an end of the connection waits for this turn or is seen here.
+        let token = waiter.map(|waiter| waiter.channel.waiters().token());
+        let living = waiter.filter(|waiter| !waiter.has_ended());
+        let token = token.filter(|_| living.is_some());
+        let mut is_hidden = waiter.is_some_and(|waiter| waiter.is_first) && living.is_none();
         let to = recipient(event);
-        let shows_typing = self.bot.live.profile().typing_indicator;
+        let shows_typing = !is_hidden && self.bot.live.profile().typing_indicator;
         let typing = Typing::start(Arc::clone(channel), to.clone(), shows_typing);
-        channel.on_processing_start(event).await;
+        if !is_hidden && !waiter.is_some_and(|waiter| waiter.is_marked) {
+            channel.on_processing_start(event).await;
+        }
         let turn = OneTurn {
             all: self,
             channel,
@@ -599,22 +680,39 @@ impl Turns {
             run,
             event,
             admission,
+            waiter,
             typing: &typing,
             is_once: AtomicBool::new(false),
         };
-        let (outcome, unheard, settled) = match Box::pin(turn.work()).await {
+        let mut work = Box::pin(turn.work());
+        let done = tokio::select! {
+            biased;
+            () = cut(living) => {
+                typing.stop().await;
+                if let Some(waiter) = living {
+                    waiter.end().await;
+                }
+                drop(token);
+                is_hidden = true;
+                work.await
+            }
+            done = &mut work => done,
+        };
+        let (outcome, unheard, settled) = match done {
             Ok(done) => done,
             Err(problem) => {
                 error!(target: BASE, "[Telegram] Error handling message: {problem}");
                 self.talk.has_worked(run, false);
-                if self.talk.is_current(run) {
+                if self.talk.is_current(run) && !turn.is_cut() {
                     self.tell_of_error(channel, &to).await;
                 }
                 (ProcessingOutcome::Failure, None, false)
             }
         };
-        typing.stop().await;
-        channel.on_processing_complete(event, outcome, None).await;
+        if !is_hidden {
+            typing.stop().await;
+            channel.on_processing_complete(event, outcome, None).await;
+        }
         (unheard, settled)
     }
 
@@ -638,6 +736,7 @@ struct OneTurn<'t> {
     run: Run,
     event: &'t MessageEvent,
     admission: TurnAdmission,
+    waiter: Option<&'t Waiter>,
     typing: &'t Typing,
     /// Whether the model is only for this turn.
     is_once: AtomicBool,
@@ -655,7 +754,9 @@ impl OneTurn<'_> {
         if let Err(refusal) = self.take_slot().await {
             self.all.talk.has_worked(self.run, false);
             self.settle_without_a_turn().await;
-            respond(Arc::clone(self.channel), self.to.clone(), refusal).await;
+            if !self.is_cut() {
+                respond(Arc::clone(self.channel), self.to.clone(), refusal).await;
+            }
             return Ok((ProcessingOutcome::Success, None, true));
         }
         let gateway = &self.all.gateway;
@@ -740,7 +841,7 @@ impl OneTurn<'_> {
             turn_token,
         );
         let (outcome, is_answered) = Box::pin(deliver).await;
-        if look.display.is_on(Switch::CleansUp) && !end.is_failed {
+        if look.display.is_on(Switch::CleansUp) && !end.is_failed && !self.is_cut() {
             self.remove(&traces).await;
         }
         self.settle(look, &end, is_answered);
@@ -855,6 +956,11 @@ impl OneTurn<'_> {
         let mut to = self.to.clone();
         to.reply_to = None;
         to
+    }
+
+    /// Whether the connection ended that the sender waits at.
+    fn is_cut(&self) -> bool {
+        self.waiter.is_some_and(Waiter::has_ended)
     }
 
     fn is_for_bot(&self) -> bool {
@@ -1338,6 +1444,9 @@ impl OneTurn<'_> {
         if reply.is_silent {
             return (ProcessingOutcome::Success, false);
         }
+        if self.is_cut() {
+            return (outcome_without_an_answer(end), !reply.text.is_empty());
+        }
         let is_model_text = !end.is_failed && is_answer(&end.response);
         let mut channel = self.all.bot.channel();
         let channel = channel.get_or_insert_with(|| Arc::clone(self.channel));
@@ -1357,22 +1466,7 @@ impl OneTurn<'_> {
                 return (ProcessingOutcome::Cancelled, false);
             }
         }
-        let folder = chat.session.folder().map(Path::new);
-        let user_home = env::home_dir();
-        let footer = wording::footer(
-            &FooterFacts {
-                model: end.model.as_deref(),
-                served_model: end.served_model.as_deref(),
-                context_tokens: end.context_tokens,
-                context_length: end.context_length,
-                folder,
-                user_home: user_home.as_deref(),
-                turn: took,
-            },
-            &look.display,
-        );
-        // The name of a model or a folder can hold a key.
-        let footer = hider.hide(&footer);
+        let footer = hider.hide(&footer(chat, look, end, took));
         let has_footer = !end.is_failed && !reply.text.is_empty() && !self.is_for_bot();
         let mut delivery = Delivery {
             channel,
@@ -1395,20 +1489,23 @@ impl OneTurn<'_> {
         let delivery_uncertain =
             is_shown && is_model_text && shown.is_some_and(|s| s.outcome.delivery_uncertain);
         self.typing.pause(true);
-        let delivered = delivery
-            .send(
-                &reply.text,
-                if has_footer { &footer } else { "" },
-                is_shown,
-                !is_model_text,
-                delivery_uncertain,
-            )
-            .await;
+        let send = delivery.send(
+            &reply.text,
+            if has_footer { &footer } else { "" },
+            is_shown,
+            !is_model_text,
+            delivery_uncertain,
+        );
+        let outcome = tokio::select! {
+            biased;
+            () = cut(self.waiter) => outcome_without_an_answer(end),
+            delivered = send => outcome_of(delivered, &reply.text),
+        };
         if let Some(remaining) = delivery.ledger.and_then(|ctx| ctx.turn_token) {
             *turn_token = Some(remaining);
         }
         let is_answered = is_shown || !reply.text.is_empty();
-        (outcome_of(delivered, &reply.text), is_answered)
+        (outcome, is_answered)
     }
 
     /// What the turn leaves behind for the next one.
@@ -1469,6 +1566,34 @@ const fn outcome_of(delivered: Delivered, text: &str) -> ProcessingOutcome {
         ProcessingOutcome::Success
     } else {
         ProcessingOutcome::Failure
+    }
+}
+
+/// The line below the answer. The name of a model or a folder in it can hold a key.
+fn footer(chat: &Chat, look: &Look, end: &EndOfTurn, took: Duration) -> String {
+    let user_home = env::home_dir();
+    wording::footer(
+        &FooterFacts {
+            model: end.model.as_deref(),
+            served_model: end.served_model.as_deref(),
+            context_tokens: end.context_tokens,
+            context_length: end.context_length,
+            folder: chat.session.folder().map(Path::new),
+            user_home: user_home.as_deref(),
+            turn: took,
+        },
+        &look.display,
+    )
+}
+
+/// As `_executed_outcome` in `gateway/session_producer_lifecycle.py`.
+const fn outcome_without_an_answer(end: &EndOfTurn) -> ProcessingOutcome {
+    if end.is_interrupted {
+        ProcessingOutcome::Cancelled
+    } else if end.is_failed || end.error.is_some() {
+        ProcessingOutcome::Failure
+    } else {
+        ProcessingOutcome::Success
     }
 }
 

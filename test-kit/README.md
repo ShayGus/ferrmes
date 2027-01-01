@@ -206,7 +206,7 @@ test-kit/venv/bin/python -B test-kit/backup_oracle.py test-kit/hermes
 cargo test --locked -p ferrmes-storage --test backup
 ```
 
-`telegram_access_oracle.py` records what the gateway of Hermes decides before a message of Telegram starts a turn: the variables of `.env`, the settings from the files, who may use the bot, the guard against loops of bots, the session key, the "Current Session Context" text and the pairing store. It also records texts of a turn: what the chat shows for a failure, a turn without an answer, a call of a tool, a question about a permission, the thoughts and the line below the answer, and what the model reads for a message. The script explains the parts at its top. `pairing_cli_oracle.py` runs `hermes pairing` in homes that it makes itself. The tests in `src/gateway/telegram/tests.rs` and `tests/cli_pairing.rs` compare with the files. To add a case, write it without its answers. Each script takes about ten seconds. From the repository root:
+`telegram_access_oracle.py` records what the gateway of Hermes decides before a message of Telegram starts a turn: the variables of `.env`, the settings from the files, who may use the bot, the guard against loops of bots, the session key, the "Current Session Context" text and the pairing store. It also records texts of a turn: what the chat shows for a failure, a turn without an answer, a call of a tool, a question about a permission, the thoughts and the line below the answer, and what the model reads for a message. The script explains the parts at its top. `pairing_cli_oracle.py` runs `hermes pairing` in homes that it makes itself. The tests in `src/gateway/telegram/tests.rs` and `tests/cli_pairing.rs` compare with the files. To add a case, write it without its answers. Each script but the last one takes less than a minute. From the repository root:
 
 ```sh
 record() { test-kit/venv/bin/python -B "test-kit/$1" test-kit/hermes "$2" > "$2".tmp && mv "$2".tmp "$2"; }
@@ -215,7 +215,12 @@ record pairing_cli_oracle.py tests/fixtures/pairing_cli.json
 record telegram_routes_oracle.py tests/gateway/hermes/telegram_routes.json
 record model_routes_oracle.py tests/gateway/hermes/model_routes.json
 record active_sessions_oracle.py tests/gateway/hermes/active_sessions.json
+record platform_changes_oracle.py tests/gateway/hermes/platform_changes.json
 ```
+
+`platform_changes_oracle.py` records what a running gateway of Hermes does when the settings of Telegram change: the log, the calls of the Bot API, the state of Telegram and the answers of `reconcile-platforms` on the control socket. It starts `hermes gateway run` for each case, with a stand-in for the Bot API and one for the model server, and takes some minutes. The script explains the steps at its top. The test in `tests/gateway/telegram/changes.rs` does the same steps with ferrmes and compares. The part `changes` of `telegram_access.json` has the settings that need a new connection, one change in each case.
+
+Some moments depend on the clock. Hermes looks each half second if a turn goes on. In the case "a message waits and both have time", the saved answer is that of a run in which this look did not come between the two turns. Otherwise Hermes ends the connection there, and the second message gets no answer. ferrmes always waits until no chat has a turn. In the cases with `finder: either`, the look of each 30 seconds and the question of the client come at the same moment, so the test takes either reason in the log.
 
 `telegram_routes_oracle.py` records which saved chat the gateway of Hermes goes on in after a new start, and what it does to the routes, the rows of `sessions` and the log. The test in `src/gateway/telegram/chats/tests.rs` compares with the file.
 

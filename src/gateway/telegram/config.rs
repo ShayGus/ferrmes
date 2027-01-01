@@ -7,12 +7,15 @@ use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     io,
     path::Path,
+    sync::atomic::{AtomicBool, Ordering::Relaxed},
 };
 
 use ferrmes_channels::{
-    TelegramSettings, legacy_settings, overlay, python_text, warn_unusable_yaml, yaml_layers,
+    SettingsError, TelegramSettings, legacy_settings, overlay, python_text, warn_unusable_yaml,
+    yaml_layers,
 };
-use ferrmes_tools::is_truthy_value;
+use ferrmes_settings::os_error_class;
+use ferrmes_tools::{is_truthy_value, json_fmt::python_int};
 use ferrmes_types::str_repr;
 use serde_json::{Map, Value};
 use tracing::{error, info, warn};
@@ -136,9 +139,25 @@ pub(crate) enum ProfileError {
     #[error(transparent)]
     Io(#[from] io::Error),
     #[error("config.yaml has a mistake: {0}")]
-    Yaml(String),
+    Yaml(SettingsError),
+    /// The setting that is missing.
     #[error("the home_channel of a platform needs a `platform` and a `chat_id`")]
-    HomeChannel,
+    HomeChannel(&'static str),
+}
+
+impl ProfileError {
+    /// The class and the text of the error that Hermes has here, on one line.
+    pub(super) fn in_python(&self) -> String {
+        let (class, text) = match self {
+            Self::Io(error) => (os_error_class(error), error.to_string()),
+            Self::Yaml(error) => (error.class, error.text.clone()),
+            Self::HomeChannel(name) => ("KeyError", str_repr(name)),
+        };
+        let words = text
+            .split(|sign: char| strip(sign.encode_utf8(&mut [0; 4])).is_empty())
+            .filter(|word| !word.is_empty());
+        format!("{class}: {}", words.collect::<Vec<_>>().join(" "))
+    }
 }
 
 impl From<ProfileError> for io::Error {
@@ -205,6 +224,8 @@ pub(crate) enum StartGate {
     reason = "each one is a switch of the owner in config.yaml"
 )]
 pub(crate) struct TelegramProfile {
+    /// Whether the files or the variables say anything about Telegram.
+    pub(super) is_known: bool,
     pub(crate) enabled: bool,
     token: Option<String>,
     reply_to_mode: Option<&'static str>,
@@ -212,6 +233,8 @@ pub(crate) struct TelegramProfile {
     pub(crate) gateway_restart_notification: bool,
     pub(crate) typing_indicator: bool,
     pub(crate) typing_status_text: Option<String>,
+    /// The settings that Hermes compares as they stand in the file.
+    as_written: Map<String, Value>,
     pub(crate) extra: Map<String, Value>,
     /// A relay carries all chats, so this bot stays off.
     pub(crate) disabled_by_relay: bool,
@@ -224,13 +247,20 @@ pub(crate) struct TelegramProfile {
     pub(crate) hears_voices: bool,
 }
 
-/// How a load speaks. A running gateway reads the files again after each change.
+/// What a wrong `config.yaml` means. A running gateway reads the files again after each change.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Load {
     /// A wrong `config.yaml` counts as no file.
     First,
-    /// A wrong `config.yaml` is an error, so the bot keeps the lists that it has.
+    /// A wrong `config.yaml` is an error, so the bot stays as it is.
     Again,
+}
+
+/// The warnings that a gateway writes once, however often it reads its files (`_EXPLICIT_DISABLE_WARNED`).
+#[derive(Default)]
+pub(super) struct Warned {
+    telegram: AtomicBool,
+    relay: AtomicBool,
 }
 
 impl TelegramProfile {
@@ -240,6 +270,7 @@ impl TelegramProfile {
         managed: Option<&Path>,
         variables: &mut Variables,
         load: Load,
+        warned: &Warned,
     ) -> Result<Self, ProfileError> {
         let legacy = legacy_settings(home);
         let mut bridge = Bridge {
@@ -264,7 +295,7 @@ impl TelegramProfile {
             }
         };
         let mut profile = Self::typed(&base)?;
-        profile.take_variables(&bridge.variables, load);
+        profile.take_variables(&bridge.variables, warned);
         profile.check_token();
         *variables = bridge.variables;
         Ok(profile)
@@ -297,6 +328,7 @@ impl TelegramProfile {
             disabled_by_relay: !relay_is_off,
             ..Self::default()
         };
+        profile.as_written = as_written(&Map::new(), None);
         let Some(block) = block_of(base, TELEGRAM).and_then(Value::as_object) else {
             return Ok(profile);
         };
@@ -306,6 +338,7 @@ impl TelegramProfile {
             Some(home) if !HomeChannel::names_platform(home)? => return Ok(profile),
             Some(home) => Some(HomeChannel::from_file(home)?),
         };
+        profile.is_known = true;
         profile.home_channel = home_channel;
         let mut extra = block.clone();
         extra.retain(|name, _| !TYPED_KEYS.contains(&name.as_str()));
@@ -322,15 +355,15 @@ impl TelegramProfile {
         profile.reply_to_mode = block.get("reply_to_mode").and_then(reply_mode);
         profile.gateway_restart_notification = flag(either("gateway_restart_notification"), true);
         profile.typing_indicator = flag(either("typing_indicator"), true);
-        profile.typing_status_text = either("typing_status_text")
-            .filter(|text| !text.is_null())
-            .map(python_text);
+        let status_text = either("typing_status_text").filter(|text| !text.is_null());
+        profile.typing_status_text = status_text.map(python_text);
+        profile.as_written = as_written(block, status_text);
         profile.extra = extra;
         Ok(profile)
     }
 
     /// `_apply_env_overrides`: a token in the variables turns Telegram on, if no file turns it off.
-    fn take_variables(&mut self, variables: &Variables, load: Load) {
+    fn take_variables(&mut self, variables: &Variables, warned: &Warned) {
         let value = |name| {
             variables
                 .value(name)
@@ -340,13 +373,17 @@ impl TelegramProfile {
         let relay_is_on = std::mem::take(&mut self.disabled_by_relay);
         let is_explicit = self.extra.get(EXPLICIT).is_some_and(is_truthy_value);
         if let Some(token) = value(TOKEN).filter(|token| !is_blank(token)) {
-            if !self.enabled && is_explicit && load == Load::First {
+            if !self.enabled && is_explicit && !warned.telegram.swap(true, Relaxed) {
                 warn!(target: LOG, "Platform 'telegram' is explicitly disabled by platforms.telegram.enabled: false in config.yaml, so the credentials found in the environment ({TOKEN}) will NOT start its adapter. Environment credentials no longer override an explicit disable. Remove the key or set platforms.telegram.enabled: true to turn it back on.");
             }
+            self.is_known = true;
             self.enabled |= !is_explicit;
+            self.as_written
+                .insert("token".to_owned(), token.clone().into());
             self.token = Some(token);
         }
         if let Some(mode) = value(REPLY_MODE).and_then(|mode| known_mode(&mode.to_lowercase())) {
+            self.is_known = true;
             self.reply_to_mode = Some(mode);
         }
         if let Some(addresses) = value("TELEGRAM_FALLBACK_IPS") {
@@ -354,10 +391,11 @@ impl TelegramProfile {
                 .split(',')
                 .map(strip)
                 .filter(|part| !part.is_empty());
+            self.is_known = true;
             self.extra
                 .insert("fallback_ips".to_owned(), addresses.collect());
         }
-        if let Some(chat_id) = value(HOME_CHANNEL) {
+        if let Some(chat_id) = value(HOME_CHANNEL).filter(|_| self.is_known) {
             self.home_channel = Some(HomeChannel {
                 chat_id,
                 name: variables
@@ -370,7 +408,7 @@ impl TelegramProfile {
         let relay = value("GATEWAY_RELAY_URL").is_some_and(|url| !is_blank(&url));
         let allows_both = value("GATEWAY_RELAY_ALLOW_DIRECT_PLATFORMS")
             .is_some_and(|value| truth_token(&value) == Some(true));
-        if relay && !relay_is_on && load == Load::First {
+        if relay && !relay_is_on && !warned.relay.swap(true, Relaxed) {
             warn!(target: LOG, "Platform 'relay' is explicitly disabled by platforms.relay.enabled: false in config.yaml, so the credentials found in the environment (GATEWAY_RELAY_URL) will NOT start its adapter. Environment credentials no longer override an explicit disable. Remove the key or set platforms.relay.enabled: true to turn it back on.");
         }
         if self.enabled && relay && relay_is_on && !allows_both {
@@ -440,7 +478,37 @@ impl TelegramProfile {
         self.extra.get(name).cloned().or(ours)
     }
 
-    /// Takes the lists of a newer load. Everything else stays until the gateway starts again.
+    /// What decides whether the bot must start again after a change of the files (`BuildPrint` in
+    /// `gateway/run_platform_reconcile.py`). The home channel does not, because the gateway reads it for each message.
+    pub(super) fn build(&self) -> Value {
+        let mut extra = self.extra.clone();
+        extra.retain(|name, _| {
+            !["group_sessions_per_user", "thread_sessions_per_user"].contains(&name.as_str())
+        });
+        serde_json::json!([
+            self.enabled,
+            self.as_written,
+            self.reply_to_mode.unwrap_or("first"),
+            self.gateway_restart_notification,
+            self.typing_indicator,
+            self.disabled_by_relay,
+            extra,
+        ])
+    }
+
+    /// Takes what a newer load says about Telegram. The settings of the whole gateway stay until it starts again.
+    pub(super) fn take_platform(&mut self, newer: Self) {
+        *self = Self {
+            group_sessions_per_user: self.group_sessions_per_user,
+            thread_sessions_per_user: self.thread_sessions_per_user,
+            unauthorized_dm: self.unauthorized_dm,
+            decline_message: std::mem::take(&mut self.decline_message),
+            hears_voices: self.hears_voices,
+            ..newer
+        };
+    }
+
+    /// Takes the lists of a newer load. Everything else stays until the bot or the gateway starts again.
     pub(super) fn take_lists(&mut self, newer: &mut Self) {
         for name in LIVE_KEYS {
             match newer.extra.shift_remove(name) {
@@ -480,7 +548,9 @@ impl TelegramProfile {
 impl HomeChannel {
     /// `Platform(home["platform"])`: whether Hermes has this chat app or a plugin for it.
     fn names_platform(home: &Map<String, Value>) -> Result<bool, ProfileError> {
-        let name = home.get("platform").ok_or(ProfileError::HomeChannel)?;
+        let name = home
+            .get("platform")
+            .ok_or(ProfileError::HomeChannel("platform"))?;
         let name = name.as_str().map(|name| strip(name).to_lowercase());
         Ok(name.is_some_and(|name| {
             let of_plugin = name.strip_suffix("-platform").unwrap_or(&name);
@@ -489,7 +559,9 @@ impl HomeChannel {
     }
 
     fn from_file(home: &Map<String, Value>) -> Result<Self, ProfileError> {
-        let chat = home.get("chat_id").ok_or(ProfileError::HomeChannel)?;
+        let chat = home
+            .get("chat_id")
+            .ok_or(ProfileError::HomeChannel("chat_id"))?;
         Ok(Self {
             chat_id: python_text(chat),
             name: home
@@ -509,12 +581,15 @@ fn merge(
     yaml: &Value,
     managed: &Value,
     bridge: &mut Bridge,
-) -> Result<Map<String, Value>, String> {
+) -> Result<Map<String, Value>, SettingsError> {
     if !is_truthy_value(yaml) {
         return Ok(object(base));
     }
     if is_truthy_value(&base) && !base.is_object() {
-        return Err("gateway.json is not a mapping".to_owned());
+        return Err(SettingsError::new(
+            "TypeError",
+            "gateway.json is not a mapping",
+        ));
     }
     let mut base = object(base);
     let gateway = &yaml["gateway"];
@@ -759,10 +834,16 @@ fn share_keys(
         shared.insert(key.clone(), value);
     }
     let enabled = block.get("enabled").filter(|_| is_root);
-    if shared.is_empty() && enabled.is_none() {
+    let places = block.get("channel_overrides");
+    if shared.is_empty() && enabled.is_none() && places.is_none() {
         return;
     }
     let target = slot(platforms, name);
+    if let Some(places) = places.and_then(Value::as_object) {
+        let mut places = places.clone();
+        places.retain(|_, settings| settings.is_object());
+        target.insert("channel_overrides".to_owned(), places.into());
+    }
     if let Some(enabled) = enabled {
         target.insert("enabled".to_owned(), enabled.clone());
         shared.insert(EXPLICIT.to_owned(), true.into());
@@ -780,7 +861,7 @@ struct Bridge {
 }
 
 impl Bridge {
-    fn set(&mut self, name: &'static str, value: &Value) -> Result<(), String> {
+    fn set(&mut self, name: &'static str, value: &Value) -> Result<(), SettingsError> {
         let text = match value {
             Value::Array(items) => items.iter().map(python_text).collect::<Vec<_>>().join(","),
             other => python_text(other),
@@ -788,16 +869,16 @@ impl Bridge {
         self.set_text(name, text)
     }
 
-    fn set_text(&mut self, name: &'static str, text: String) -> Result<(), String> {
+    fn set_text(&mut self, name: &'static str, text: String) -> Result<(), SettingsError> {
         if text.contains('\0') {
-            return Err("embedded null byte".to_owned());
+            return Err(SettingsError::new("ValueError", "embedded null byte"));
         }
         self.seen.insert(name);
         self.variables.bridge(name, text);
         Ok(())
     }
 
-    fn set_lower(&mut self, name: &'static str, value: &Value) -> Result<(), String> {
+    fn set_lower(&mut self, name: &'static str, value: &Value) -> Result<(), SettingsError> {
         self.set_text(name, python_text(value).to_lowercase())
     }
 
@@ -806,7 +887,7 @@ impl Bridge {
         &mut self,
         block: &Map<String, Value>,
         inner: &Map<String, Value>,
-    ) -> Result<(), String> {
+    ) -> Result<(), SettingsError> {
         let of_groups = |name| {
             let direct = block.get(name).filter(|value| is_truthy_value(value));
             direct
@@ -839,7 +920,7 @@ impl Bridge {
         &mut self,
         yaml: &Value,
         block: &Map<String, Value>,
-    ) -> Result<Map<String, Value>, String> {
+    ) -> Result<Map<String, Value>, SettingsError> {
         let mut extra = Map::new();
         let present = |name| block.get(name).filter(|value: &&Value| !value.is_null());
         let empty = Map::new();
@@ -930,7 +1011,7 @@ impl Bridge {
         &mut self,
         yaml: &Value,
         platforms: &mut Map<String, Value>,
-    ) -> Result<(), String> {
+    ) -> Result<(), SettingsError> {
         let everyone = yaml.get("allow_all_users").filter(|value| !value.is_null());
         let everyone = everyone.or_else(|| yaml["gateway"].get("allow_all_users"));
         let is_open = everyone.is_some_and(|value| {
@@ -945,14 +1026,17 @@ impl Bridge {
             Value::Array(items) => items.iter().any(|item| item == "require_mention"),
             Value::String(text) => text.contains("require_mention"),
             other if is_truthy_value(other) => {
-                return Err("the `telegram` section is not a mapping".to_owned());
+                return Err(SettingsError::new(
+                    "TypeError",
+                    "the `telegram` section is not a mapping",
+                ));
             }
             _ => false,
         };
         if has_own {
             return Ok(());
         }
-        let wrong = || "platforms.telegram is not a mapping".to_owned();
+        let wrong = || SettingsError::new("TypeError", "platforms.telegram is not a mapping");
         let block = platforms
             .entry(TELEGRAM)
             .or_insert_with(|| Map::new().into());
@@ -965,6 +1049,48 @@ impl Bridge {
         }
         Ok(())
     }
+}
+
+/// The settings of a block that the typed ones do not show exactly.
+fn as_written(block: &Map<String, Value>, status_text: Option<&Value>) -> Map<String, Value> {
+    let written = [
+        ("token", block.get("token").cloned()),
+        ("api_key", block.get("api_key").cloned()),
+        ("typing_status_text", status_text.cloned()),
+        ("channel_overrides", Some(overrides_of(block))),
+    ];
+    let written = written.into_iter();
+    written
+        .map(|(name, value)| (name.to_owned(), value.unwrap_or_default()))
+        .collect()
+}
+
+/// `ChannelOverride.from_dict` of each place.
+fn overrides_of(block: &Map<String, Value>) -> Value {
+    let places = block.get("channel_overrides").and_then(Value::as_object);
+    let places = places.into_iter().flatten();
+    let places = places.filter_map(|(place, settings)| {
+        let settings = settings.as_object()?;
+        let of = |name: &str| settings.get(name).cloned().unwrap_or_default();
+        let idle = match of("idle_compact_after_seconds") {
+            Value::String(text) => python_int(&text),
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "no conversation waits for longer than an i128 of seconds"
+            )]
+            Value::Number(number) => number.as_i128().or_else(|| Some(number.as_f64()? as i128)),
+            _ => None,
+        };
+        let settings = serde_json::json!([
+            of("model"),
+            of("provider"),
+            of("system_prompt"),
+            of("allow_silence"),
+            idle.map(|idle| idle.max(0).to_string()),
+        ]);
+        Some((place.clone(), settings))
+    });
+    Value::Object(places.collect())
 }
 
 /// Adds a setting that is not there yet.
