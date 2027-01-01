@@ -7,7 +7,8 @@ Each part of the file is a list of cases, and each case gets `expected`:
   answers    a first message and what the model says -> the title, and the lines of the log
   chats      a `config.yaml`, the questions of a chat and what the model server replies -> the titles after each step,
              the requests, the pauses between them, the lines of the log and the saved usage. Other chats can have a
-             title already. A question can come with a title that a person gives the chat before it.
+             title already. A question can come with a title that a person gives the chat before it. `server` has other
+             names for the server of the chat, as after a choice with `/model`.
 Each case of `chats` runs in a process of its own with a temporary home and a server of its own.
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -126,7 +127,7 @@ def chats(home, case):
         store.sessions.set_title(f"other{place}", title)
     store.sessions.create(NewSession(session_id="chat", source="telegram"))
     runtime = {"model": "test-model", "provider": "custom", "base_url": address, "api_key": "test-key",
-               "api_mode": "chat_completions", "session_id": "chat"}
+               "api_mode": "chat_completions", "session_id": "chat", **case.get("server", {})}
     file = sqlite3.connect(home / "state.db")
     now = lambda: list(file.execute("SELECT title, title_source FROM sessions WHERE id = 'chat'").fetchone())
     history, steps = [], []

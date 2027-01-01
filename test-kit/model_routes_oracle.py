@@ -72,15 +72,20 @@ def start(home, case):
 
 
 def server(model, runtime, requested):
+    from agent.agent_init import _merge_custom_provider_extra_body
     from agent.custom_entry_pool import custom_header_name
+    from hermes_cli.config import get_compatible_custom_providers, load_config
     from hermes_cli.config_providers import get_custom_provider_extra_headers
     key = runtime.get("api_key")
     name = custom_header_name(runtime.get("provider"), requested, runtime.get("base_url"), key)
+    # An agent adds these fields when it starts.
+    agent = SimpleNamespace(model=model, **{name: runtime.get(name) for name in ("provider", "base_url", "request_overrides")})
+    _merge_custom_provider_extra_body(agent, get_compatible_custom_providers(load_config()))
     return {
         "model": model, "provider": runtime.get("provider"), "base_url": runtime.get("base_url"),
         "api_key": "a command" if callable(key) else key, "api_mode": runtime.get("api_mode"),
         "headers": get_custom_provider_extra_headers(runtime.get("base_url"), provider_name=name),
-        "body": (runtime.get("request_overrides") or {}).get("extra_body") or {},
+        "body": (agent.request_overrides or {}).get("extra_body") or {},
     }
 
 

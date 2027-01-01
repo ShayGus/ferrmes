@@ -404,7 +404,10 @@ mod tests {
             };
             storage.write(make).await.unwrap();
         }
-        let route = Config::read(home).await.unwrap().route(None).unwrap();
+        let config = Config::read(home).await.unwrap();
+        let provider = case["server"]["provider"].as_str();
+        let route = config.route_to(None, provider, None).unwrap();
+        let route = route.named(provider.unwrap_or("custom"));
         let llm = Arc::new(LlmClient::new().unwrap());
         let mut replies = case["replies"].as_array().cloned().unwrap_or_default();
         for reply in &mut replies {

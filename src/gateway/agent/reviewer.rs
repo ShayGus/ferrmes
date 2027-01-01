@@ -71,9 +71,10 @@ mod tests {
         let name = &case["name"];
         let folder = tempfile::tempdir().unwrap();
         let config = &case["config"];
-        fs::write(folder.path().join("config.yaml"), config.to_string()).unwrap();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}/v1", listener.local_addr().unwrap());
+        let file = config.to_string().replace("SERVER", &address);
+        fs::write(folder.path().join("config.yaml"), file).unwrap();
         let route = Route {
             model: "test-model".to_owned(),
             ..Route::example()

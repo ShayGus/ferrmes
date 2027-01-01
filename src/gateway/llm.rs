@@ -224,12 +224,13 @@ impl Question {
             ),
             max_tokens: self.max_tokens,
         };
-        if route.extras.body.is_empty() {
+        let fields = route.extras.fields();
+        if fields.is_empty() {
             return serde_json::to_vec(&request);
         }
         let mut request = serde_json::to_value(&request)?;
         if let Value::Object(request) = &mut request {
-            request.extend(route.extras.body.clone());
+            request.extend(fields);
         }
         serde_json::to_vec(&request)
     }

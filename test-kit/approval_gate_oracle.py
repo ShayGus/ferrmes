@@ -42,9 +42,10 @@ each tool got: the choice and the reason.
 `people.json`: a command of someone in a chat of a messenger, with the questions that wait there, who asked them, and the
 `extra` settings of the platform. "managed" is true for a computer whose settings come from a package manager.
 
-`reviewer.json`: the requests to the model for `approvals.mode: smart`. "config" is a part of `config.yaml`, and "replies"
-is what the server sends: a status with a body, or "closes" for a connection that ends. An answer has the requests, the
-pauses between them in seconds, and the verdict. "shows_log" adds the lines in the log.
+`reviewer.json`: the requests to the model for `approvals.mode: smart`. "config" is a part of `config.yaml`, where SERVER
+is the address of the server, and "replies" is what the server sends: a status with a body, or "closes" for a connection
+that ends. An answer has the requests, the pauses between them in seconds, and the verdict. "shows_log" adds the lines in
+the log.
 
 A command can have half of a surrogate pair (`\\ud83d`). The error of Python for it has a place in the script around the
 command. That depends on the path of `<root>`, so the answers of `turns.json` do not have it.
@@ -407,7 +408,8 @@ def review(case, root):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     model = {"default": "test-model", "provider": "custom", "base_url": f"http://127.0.0.1:{server.server_port}/v1",
              "api_key": "test-key"}
-    (root / "home/.hermes/config.yaml").write_text(json.dumps({"model": model, **case.get("config", {})}))
+    config = json.dumps({"model": model, **case.get("config", {})}).replace("SERVER", model["base_url"])
+    (root / "home/.hermes/config.yaml").write_text(config)
 
     from agent import auxiliary_client
     from approval import smart

@@ -345,6 +345,15 @@ impl<'a> Auxiliary<'a> {
                 .filter(|key| !key.trim().is_empty())
         });
         let base_url = text("base_url");
+        let config = Config::from_expanded(self.file.clone(), (*self.variables).clone(), false);
+        let config = config.map_err(|problem| problem.to_string())?;
+        // Each server has fields of its own, and those of the chat stay with the turns.
+        let with_fields = |mut route: Route| {
+            route.extras.body.clear();
+            route.extras.body_of_address =
+                config.fields_at(&route.provider, &route.model, &route.base_url);
+            route
+        };
         let own = match (provider, &base_url, &key) {
             (provider, Some(_), Some(_)) => provider
                 .filter(|name| is_program(name))
@@ -356,11 +365,9 @@ impl<'a> Auxiliary<'a> {
                     let is_of_router = |model: &str| model.contains('/');
                     !is_of_router(model) || is_of_router(&self.chat.model)
                 });
-                return Ok(with_model(self.chat.clone(), model));
+                return Ok(with_fields(with_model(self.chat.clone(), model)));
             }
         };
-        let config = Config::from_expanded(self.file.clone(), (*self.variables).clone(), false);
-        let config = config.map_err(|problem| problem.to_string())?;
         let server = OwnServer {
             provider: own.clone(),
             base_url,
@@ -369,17 +376,17 @@ impl<'a> Auxiliary<'a> {
         let route = config.route_beside(self.chat, server);
         let route = route.map_err(|problem| problem.to_string())?;
         let route = route.ok_or_else(|| no_server(&own))?;
-        Ok(with_model(route, model))
+        Ok(with_fields(with_model(route, model)))
     }
 
     /// Hermes: `_build_call_kwargs`.
     fn body(&self, question: &Question<'_>, route: &Route) -> Map<String, Value> {
         let task = self.task.name();
         let dialect = Dialect::new(&route.model, &route.url);
-        let mut more = match self.own().get("extra_body").map(Yaml::to_json) {
-            Some(Value::Object(more)) => more,
-            _ => Map::new(),
-        };
+        let mut more = route.extras.fields();
+        if let Some(Value::Object(own)) = self.own().get("extra_body").map(Yaml::to_json) {
+            more.extend(own);
+        }
         let mut thinking = if question.can_think {
             self.thinking(&mut more)
         } else {
@@ -443,7 +450,7 @@ impl<'a> Auxiliary<'a> {
     }
 
     /// What the settings of the task say about thoughts. The field for it goes out of the body, except in a form that
-    /// only this server knows.
+    /// only this server knows. The fields of the server count only beside a level of the task that nobody knows.
     ///
     /// Hermes: `_get_task_extra_body` and `_verdict_reasoning`.
     fn thinking(&self, more: &mut Map<String, Value>) -> Thinking {
@@ -459,7 +466,11 @@ impl<'a> Auxiliary<'a> {
                 more.shift_remove("reasoning");
                 Thinking::from_setting(setting).unwrap_or(Thinking::Unsaid)
             }
-            (None, Some(level)) => Thinking::from_setting(level).unwrap_or_else(|| {
+            (None, Some(level)) => {
+                if let Some(level) = Thinking::from_setting(level) {
+                    more.shift_remove("reasoning");
+                    return level;
+                }
                 tracing::warn!(
                     target: "agent.auxiliary_client",
                     "auxiliary.{}.reasoning_effort {} is not a valid level (none, minimal, low, medium, high, xhigh, \
@@ -467,8 +478,15 @@ impl<'a> Auxiliary<'a> {
                     self.task.name(),
                     python_repr(&level.to_json()),
                 );
-                Thinking::Unsaid
-            }),
+                let of_server = more.get("reasoning");
+                if of_server.is_none_or(|setting| setting.get("enabled").is_none()) {
+                    return Thinking::Unsaid;
+                }
+                let setting = more.shift_remove("reasoning").unwrap_or_default();
+                let setting = ferrmes_yaml::safe_load(&setting.to_string());
+                let setting = setting.ok().as_ref().and_then(Thinking::from_setting);
+                setting.unwrap_or(Thinking::Unsaid)
+            }
         }
     }
 

@@ -373,6 +373,16 @@ pub(super) struct Route {
 }
 
 impl Route {
+    /// The same after a choice with `/model`: the chat then uses the name of the choice. The fields of a server with a
+    /// name are in `body` already.
+    pub(super) fn named(mut self, provider: &str) -> Self {
+        self.provider = provider.trim().to_lowercase();
+        if self.provider != "custom" {
+            self.extras.body_of_address.clear();
+        }
+        self
+    }
+
     /// The same for another server. `None` if this is no address of one.
     pub(super) fn at(self, base_url: &str, key: String) -> Option<Self> {
         Some(Self {
@@ -389,7 +399,10 @@ impl Route {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(super) struct Extras {
     pub(super) headers: HeaderMap,
+    /// The fields of the server with the name that the chat uses. A choice with `/model` keeps them.
     pub(super) body: Map<String, Value>,
+    /// The fields of the address for this model, as the settings are now. Those in `body` go before them.
+    pub(super) body_of_address: Map<String, Value>,
 }
 
 impl Extras {
@@ -397,7 +410,15 @@ impl Extras {
         Ok(Self {
             headers: Self::headers_of(server)?,
             body: server.body.clone(),
+            ..Self::default()
         })
+    }
+
+    /// The fields that go into each request.
+    pub(super) fn fields(&self) -> Map<String, Value> {
+        let mut fields = self.body_of_address.clone();
+        fields.extend(self.body.clone());
+        fields
     }
 
     fn headers_of(server: &Server) -> Result<HeaderMap, RouteError> {
@@ -422,9 +443,11 @@ impl fmt::Debug for Extras {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let headers: Vec<_> = self.headers.keys().collect();
         let body: Vec<_> = self.body.keys().collect();
+        let body_of_address: Vec<_> = self.body_of_address.keys().collect();
         f.debug_struct("Extras")
             .field("headers", &headers)
             .field("body", &body)
+            .field("body_of_address", &body_of_address)
             .finish()
     }
 }
@@ -898,7 +921,7 @@ impl Config {
         if !is_named {
             "custom".clone_into(&mut place.shown);
         }
-        Ok(self.route_at(model, place))
+        Ok(self.route_at("custom", model, place))
     }
 
     /// The server that a person chose, while the gateway still knows the key of that choice. It counts whole, also when
@@ -918,20 +941,22 @@ impl Config {
         let place = Place {
             shown: wanted.clone(),
             key: key.0,
-            extras: Extras { headers, body },
+            extras: Extras {
+                headers,
+                body,
+                ..Extras::default()
+            },
             base_url,
             url,
         };
-        Ok(Route {
-            provider: wanted,
-            ..self.route_at(model.to_owned(), place)
-        })
+        Ok(self.route_at(&wanted, model.to_owned(), place))
     }
 
     /// `model` on this server, with the settings that all servers have.
-    fn route_at(&self, model: String, place: Place) -> Route {
+    fn route_at(&self, provider: &str, model: String, place: Place) -> Route {
+        let body_of_address = self.fields_at(provider, &model, &place.base_url);
         Route {
-            provider: "custom".to_owned(),
+            provider: provider.to_owned(),
             thinking: Thinking::from_settings(self.file.get("agent"), &model),
             window: self.window_with(self.pin_of_turn(), &model, &place.base_url),
             shown_window: self.window_with(self.pin(), &model, &place.base_url),
@@ -940,7 +965,10 @@ impl Config {
             url: place.url,
             key: ApiKey(place.key),
             shown_provider: place.shown,
-            extras: place.extras,
+            extras: Extras {
+                body_of_address,
+                ..place.extras
+            },
             reconnections: self
                 .env
                 .get("HERMES_STREAM_RETRIES")
@@ -984,7 +1012,7 @@ impl Config {
             },
             extras: Extras {
                 headers: headers.unwrap_or_default(),
-                body: place.extras.body.clone(),
+                ..place.extras.clone()
             },
             shown: place.shown.clone(),
             base_url,
@@ -1002,6 +1030,18 @@ impl Config {
     /// `model.provider`.
     fn written_provider(&self) -> Option<String> {
         filled(self.model.provider.clone()).map(|name| name.to_lowercase())
+    }
+
+    /// `_custom_provider_extra_body_for_agent` with the servers of the settings.
+    pub(super) fn fields_at(
+        &self,
+        provider: &str,
+        model: &str,
+        base_url: &str,
+    ) -> Map<String, Value> {
+        let is_here = |server: &&Server| unnamed::is_same_text(&server.base_url, base_url);
+        let here = self.servers().iter().filter(is_here);
+        servers::fields(here, provider, model).unwrap_or_default()
     }
 
     /// All servers with a name. The log gets the mistakes in them once for each reading of the file.
@@ -1319,7 +1359,7 @@ impl Config {
         server.base_url.clone_from(&entry.base_url);
         server.headers.clone_from(&entry.headers);
         let place = self.place_of(&server, &wanted)?;
-        Ok(self.route_at(choice.model.clone(), place))
+        Ok(self.route_at("custom", choice.model.clone(), place))
     }
 
     /// Finds the provider for a model without the name of one: the one whose settings name the model, or else the one

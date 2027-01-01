@@ -60,7 +60,6 @@ impl Own {
         route.map_err(|error| error.to_string())
     }
 
-    /// The chat then uses the name of the choice, and not `custom`.
     async fn route_of_settings(&self, gateway: &Gateway) -> Result<Route, String> {
         let filled = |text: &str| Some(text.to_owned()).filter(|text| !text.is_empty());
         let wanted = Wanted {
@@ -68,11 +67,11 @@ impl Own {
             provider: filled(&self.provider),
             base_url: self.base_url.clone(),
         };
-        let mut route = chats::route_for(gateway, &wanted).await?;
-        if let Some(provider) = wanted.provider {
-            route.provider = provider.trim().to_lowercase();
-        }
-        Ok(route)
+        let route = chats::route_for(gateway, &wanted).await?;
+        Ok(match wanted.provider {
+            Some(provider) => route.named(&provider),
+            None => route,
+        })
     }
 }
 

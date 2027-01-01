@@ -93,7 +93,7 @@ fn server(route: &Route) -> Value {
         "api_key": route.key.secret(),
         "api_mode": "chat_completions",
         "headers": headers,
-        "body": route.extras.body,
+        "body": route.extras.fields(),
         "about": about_route(route),
     })
 }
@@ -145,17 +145,14 @@ fn a_saved_choice_goes_after_a_restart_where_hermes_sends_it() {
         let (provider, address) = (saved["provider"].as_str(), saved["base_url"].as_str());
         let (answer, _) = with_config(case, |config, _| {
             match config.route_to(saved["model"].as_str(), provider, address) {
-                Ok(route) => server(&route),
+                Ok(route) => server(&route.named(provider.unwrap())),
                 Err(error) => json!({"error": error.to_string()}),
             }
         });
         let mut answer = with_names_of(&case["expected"], answer);
         if let Some(answer) = answer.as_object_mut() {
-            // The chat shows the name of the choice, and only a new chat tells about its server.
+            // Only a new chat tells about its server.
             answer.remove("about");
-            if let Some(shown) = answer.get_mut("provider") {
-                *shown = saved["provider"].clone();
-            }
         }
         answer
     });

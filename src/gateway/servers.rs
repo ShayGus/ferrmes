@@ -587,6 +587,45 @@ fn models(models: Option<&Yaml>) -> Vec<(String, Option<i64>)> {
     }
 }
 
+/// The fields for `model` on one of the servers at an address. Only a chat whose provider is `custom` or
+/// `custom:<name>` gets some (`_custom_provider_extra_body_for_agent` in `agent/agent_init.py`).
+pub(super) fn fields<'s>(
+    here: impl Iterator<Item = &'s Server>,
+    provider: &str,
+    model: &str,
+) -> Option<Map<String, Value>> {
+    let provider = provider.trim().to_lowercase();
+    let wanted = match provider.split_once(':') {
+        None if provider == "custom" => "",
+        Some(("custom", name)) => name.trim(),
+        _ => return None,
+    };
+    let is = |name: &str, other: &str| name.trim().to_lowercase() == other.trim().to_lowercase();
+    let is_wanted = |server: &&Server| {
+        let names = [Some(&server.name), server.key.as_ref()];
+        wanted.is_empty() || names.into_iter().flatten().any(|name| is(name, wanted))
+    };
+    let mut of_all_models = None;
+    for server in here
+        .filter(is_wanted)
+        .filter(|server| !server.body.is_empty())
+    {
+        let usual = server.usual_model.as_deref();
+        match usual.filter(|usual| !usual.trim().is_empty()) {
+            None => {
+                of_all_models.get_or_insert(&server.body);
+            }
+            Some(usual) => {
+                let mut models = server.models.iter().map(|(name, _)| &**name);
+                if is(usual, model) || models.any(|name| is(name, model)) {
+                    return Some(server.body.clone());
+                }
+            }
+        }
+    }
+    of_all_models.cloned()
+}
+
 /// `${NAME}` and `{region}` get their values later.
 fn has_place_for_a_value(address: &str) -> bool {
     address

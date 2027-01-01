@@ -462,7 +462,7 @@ The gateway finds its home as Hermes does: `HERMES_HOME`, or `~/.hermes`. The pa
 | --- | --- |
 | `model.default`, `model.base_url`, `model.api_key`, `model.key_env` | The model, its server and the key |
 | `model.provider` | `custom`, `auto` or omitted, with a server URL, or the name of a server from `providers` or `custom_providers` |
-| `providers`, `custom_providers` | Model servers with a name: the address, the key (`api_key` or `key_env`), `extra_headers`, `extra_body`, the usual model and the size of each model. Only servers with `chat_completions` work. ferrmes refuses a turn on a server that needs `key_cmd` or another `api_mode` |
+| `providers`, `custom_providers` | Model servers with a name: the address, the key (`api_key` or `key_env`), `extra_headers`, `extra_body`, the usual model and the size of each model. `provider: custom` with the address of such a server sends its `extra_body` too. If the server has a usual model, this is only for that model and those in `models`. Only servers with `chat_completions` work. ferrmes refuses a turn on a server that needs `key_cmd` or another `api_mode` |
 | `model.context_length` | How many tokens the model can read. Without it, the size comes from `model_overrides`, the server in `providers`, a table of known models, or it is 256,000. The gateway stops continuations when the server's prompt token count leaves fewer than 512 tokens |
 | `max_concurrent_sessions` | How many chats can have a turn at the same time, in all programs with the same home. 0 or omitted: no limit. The gateway reads it when it starts |
 | `agent.api_max_retries` | How many times the gateway sends one request before it gives up or starts a round. Default: 3 |
