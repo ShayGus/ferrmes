@@ -181,7 +181,7 @@ async fn process_pending_admit(item: PendingAdmit) {
                 }
                 return;
             }
-            if let Some(text) = ack {
+            if let Some(text) = ack.filter(|_| !event.source.is_bot) {
                 let to = recipient(&event);
                 bot.desk.spawn(send(Arc::clone(&channel), to, text));
             }
@@ -201,7 +201,7 @@ async fn process_pending_admit(item: PendingAdmit) {
             return;
         }
         Ok(AdmitOutcome::Reply(text)) => {
-            send_admit_reply(&bot, &channel, &event, text, as_turn_reply);
+            send_admit_reply(&bot, &channel, &event, text, as_turn_reply, true);
         }
         Ok(AdmitOutcome::AlreadyTerminal | AdmitOutcome::UnknownSettled) => {
             if preclaimed_run.is_some() {
@@ -218,7 +218,8 @@ async fn process_pending_admit(item: PendingAdmit) {
             } else {
                 "Sorry, I encountered an error."
             };
-            send_admit_reply(&bot, &channel, &event, text.to_owned(), as_turn_reply);
+            let text = text.to_owned();
+            send_admit_reply(&bot, &channel, &event, text, as_turn_reply, false);
         }
     }
     if let Some(run) = preclaimed_run {
@@ -253,22 +254,26 @@ fn send_admit_reply(
     event: &MessageEvent,
     text: String,
     as_turn_reply: bool,
+    has_sound: bool,
 ) {
     if text.is_empty() {
         return;
     }
     let channel = Arc::clone(channel);
     let event = event.clone();
+    let to = Recipient {
+        notify: has_sound.then_some(true),
+        ..recipient(&event)
+    };
     if as_turn_reply {
         bot.desk.spawn(async move {
             channel.on_processing_start(&event).await;
-            send(Arc::clone(&channel), recipient(&event), text).await;
+            send(Arc::clone(&channel), to, text).await;
             channel
                 .on_processing_complete(&event, ProcessingOutcome::Success, None)
                 .await;
         });
     } else {
-        let to = recipient(&event);
         bot.desk.spawn(send(channel, to, text));
     }
 }
@@ -380,8 +385,8 @@ enum Shown {
 }
 
 impl Shown {
-    /// `is_beside`: Hermes sends the text around the way of an answer to a message.
-    async fn send(self, answer: Answer<'_>, is_beside: bool) -> ProcessingOutcome {
+    /// `beside`: a text goes straight to this place, and not the way of an answer to a message.
+    async fn send(self, answer: Answer<'_>, beside: Option<Recipient>) -> ProcessingOutcome {
         let (channel, to) = (answer.channel, recipient(answer.event));
         let text = match self {
             Self::Text(text) => Some(text),
@@ -398,12 +403,11 @@ impl Shown {
         let Some(text) = text.filter(|text| !text.is_empty()) else {
             return ProcessingOutcome::Success;
         };
-        if is_beside {
-            send(Arc::clone(channel), to, text).await;
-            ProcessingOutcome::Success
-        } else {
-            answer.send(&text).await
-        }
+        let Some(to) = beside else {
+            return answer.send(&text).await;
+        };
+        send(Arc::clone(channel), to, text).await;
+        ProcessingOutcome::Success
     }
 }
 
@@ -876,6 +880,8 @@ struct Visit<'v> {
     of_plugins: Vec<PluginCommand>,
     /// A turn or another command has the conversation. The answer to this message then has no marks of its own.
     is_beside: bool,
+    /// The command takes the way of a message to a busy conversation, whose answers are notices.
+    is_noted: bool,
 }
 
 impl<'v> Visit<'v> {
@@ -905,6 +911,7 @@ impl<'v> Visit<'v> {
             channel,
             now,
             is_beside: talk.is_parked() || talk.has_turn(),
+            is_noted: false,
             talk,
             of_plugins: Vec::new(),
             area,
@@ -929,8 +936,30 @@ impl<'v> Visit<'v> {
         }
     }
 
+    /// The place of an answer beside a turn or a command.
+    fn beside(&self) -> Option<Recipient> {
+        self.is_beside.then(|| Recipient {
+            notify: (!self.is_noted).then_some(true),
+            ..recipient(&self.event)
+        })
+    }
+
     fn say(&self, text: String) {
         if !text.is_empty() {
+            let to = Recipient {
+                notify: Some(true),
+                ..recipient(&self.event)
+            };
+            self.bot
+                .desk
+                .spawn(send(Arc::clone(self.channel), to, text));
+        }
+    }
+
+    /// Says what happens to a message while the conversation is busy. It comes without a sound, and another bot gets
+    /// none, because it would answer (`_send_busy_reply`).
+    fn note(&self, text: String) {
+        if !text.is_empty() && !self.event.source.is_bot {
             let (channel, to) = (Arc::clone(self.channel), recipient(&self.event));
             self.bot.desk.spawn(send(channel, to, text));
         }
@@ -944,8 +973,9 @@ impl<'v> Visit<'v> {
     fn show(&self, shown: Shown) {
         let (gateway, bot) = (Arc::clone(self.gateway), Arc::clone(self.bot));
         let (channel, event) = (Arc::clone(self.channel), self.event.clone());
-        let (talk, place) = (Arc::clone(&self.talk), self.place.clone());
-        let has_marks = !self.is_beside;
+        let place = self.place.clone();
+        let beside = self.beside();
+        let has_marks = beside.is_none();
         self.bot.desk.spawn(async move {
             if has_marks {
                 channel.on_processing_start(&event).await;
@@ -954,11 +984,10 @@ impl<'v> Visit<'v> {
                 gateway: &gateway,
                 bot: &bot,
                 channel: &channel,
-                talk: &talk,
                 place: &place,
                 event: &event,
             };
-            let outcome = Box::pin(shown.send(answer, !has_marks)).await;
+            let outcome = Box::pin(shown.send(answer, beside)).await;
             if has_marks {
                 channel.on_processing_complete(&event, outcome, None).await;
             }
@@ -1000,6 +1029,7 @@ impl<'v> Visit<'v> {
             policy,
             of_plugins,
             is_beside,
+            is_noted,
             ..
         } = self;
         let desk = &self.bot.desk;
@@ -1018,6 +1048,7 @@ impl<'v> Visit<'v> {
                 policy,
                 of_plugins,
                 is_beside,
+                is_noted,
             };
             Box::pin(visit.wait_for(slow, end.unwrap_or_default())).await;
         });
@@ -1065,16 +1096,16 @@ impl<'v> Visit<'v> {
             Some(Reply::Question(question)) => Some(self.question(question)),
             Some(Reply::Nothing | Reply::Turn(_)) | None => None,
         };
-        if let Some(shown) = shown {
+        let is_heard = !self.is_noted || !event.source.is_bot;
+        if let Some(shown) = shown.filter(|_| is_heard) {
             let answer = Answer {
                 gateway: self.gateway,
                 bot: self.bot,
                 channel,
-                talk: &self.talk,
                 place: &self.place,
                 event: &event,
             };
-            outcome = Box::pin(shown.send(answer, self.is_beside)).await;
+            outcome = Box::pin(shown.send(answer, self.beside())).await;
         }
         typing.stop().await;
         if has_marks {
@@ -1364,9 +1395,9 @@ impl<'v> Visit<'v> {
 
     /// A command of the settings or a plugin that comes while a turn or another command has the conversation. Some
     /// commands of plugins run at once (`_hm_busy_plugin_command`). Returns the message if it has to wait.
-    fn own_command_beside(self, line: Line) -> Option<Self> {
+    fn own_command_beside(mut self, line: Line) -> Option<Self> {
         if let Some(refusal) = refusal_at_the_end(self.gateway, true) {
-            self.say(refusal);
+            self.note(refusal);
             return None;
         }
         let quick = Quick::of(&self.now.profile.quick_commands, &line.name);
@@ -1377,9 +1408,11 @@ impl<'v> Visit<'v> {
             return Some(self);
         };
         let name = command.name.clone();
-        match self.denial(&name) {
-            Some(refusal) => self.say(refusal),
-            None => self.run_apart(Slow::Plugin(name, line)),
+        if let Some(refusal) = self.denial(&name) {
+            self.note(refusal);
+        } else {
+            self.is_noted = true;
+            self.run_apart(Slow::Plugin(name, line));
         }
         None
     }
@@ -1396,7 +1429,7 @@ impl<'v> Visit<'v> {
         }
         if let Some(notice) = self.ack_if_due(done, None) {
             self.talk.block_later();
-            self.say(notice);
+            self.note(notice);
         }
     }
 
@@ -1728,7 +1761,7 @@ impl<'v> Visit<'v> {
             "Approval response via plain text: session={} verb={} args='{args}'",
             self.place.route, command.name()
         );
-        self.say(text);
+        self.note(text);
         true
     }
 
@@ -1741,7 +1774,7 @@ impl<'v> Visit<'v> {
             return;
         }
         if let Some(refusal) = refusal_at_the_end(self.gateway, true) {
-            return self.say(refusal);
+            return self.note(refusal);
         }
         let mode = BusyMode::of(&self.now);
         let is_only_queued = self.event.kind == MessageKind::Text
@@ -1758,13 +1791,13 @@ impl<'v> Visit<'v> {
         }
         let ack = done.and_then(|done| self.ack_if_due(done, Some(&doing)));
         if matches!(done, Some(Joined::Steered | Joined::Redirected)) {
-            return self.say(ack.unwrap_or_default());
+            return self.note(ack.unwrap_or_default());
         }
         let interrupts = done == Some(Joined::Interrupts);
         if row == Row::Messages {
             return self.enqueue_admit(None, false, ack, interrupts);
         }
-        self.say(ack.unwrap_or_default());
+        self.note(ack.unwrap_or_default());
         let waits = if interrupts {
             self.talk.interrupt_with(&self.event)
         } else {
@@ -1807,7 +1840,7 @@ impl<'v> Visit<'v> {
             && waited.as_secs_f64() >= limit
             && self.talk.may_notice()
         {
-            self.say(format!(
+            self.note(format!(
                 "⏳ Still starting this turn ({} min, no agent activity yet). Your message is queued. Use /stop to cancel it and everything queued.",
                 (waited.as_secs() / 60).max(1)
             ));

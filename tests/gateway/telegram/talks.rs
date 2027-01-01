@@ -79,11 +79,16 @@ impl<'c> Talk<'c> {
             let list = case[name].as_array();
             list.is_some_and(|list| list.iter().any(|one| one == text))
         };
+        let folder = tempfile::tempdir().unwrap();
+        let here = folder.path().to_str().unwrap();
         let replies = steps.flat_map(|step| texts(&step["model"])).map(|text| {
             if has("holds", &text) {
                 Reply::Held(vec!["done".to_owned()])
             } else if has("overflows", &text) {
                 Reply::TooLong
+            } else if let Some(answer) = case["answers"][&text].as_str() {
+                let (text, calls) = (answer.replace("HOME", here), Vec::new());
+                Reply::Calls { text, calls }
             } else {
                 Reply::Text(&["Fine"])
             }
@@ -92,7 +97,6 @@ impl<'c> Talk<'c> {
         let api = BotApi::start().await;
         let unconfirmed = case["holds_sends"][0].as_str();
         api.script.lock().unwrap().unconfirmed = unconfirmed.map(str::to_owned);
-        let folder = tempfile::tempdir().unwrap();
         let home = folder.path().join("home");
         let plugin = home.join("plugins/sidecar");
         fs::create_dir_all(&plugin).unwrap();
@@ -140,14 +144,20 @@ impl<'c> Talk<'c> {
         let folder = self.gateway.home().parent().unwrap().to_str().unwrap();
         let script = self.api.script.lock().unwrap();
         let said = script.calls.iter().filter_map(|(method, fields)| {
+            let is_silent = fields.get("disable_notification").is_some()
+                || fields["parts"]
+                    .as_str()
+                    .is_some_and(|parts| parts.contains(r#"name="disable_notification""#));
+            let sound = if is_silent { "<silent> " } else { "" };
             if method == "sendMessage" {
                 let text = plain(fields["text"].as_str().unwrap());
-                return Some(text.replace(port, "PORT").replace(folder, "HOME"));
+                let text = text.replace(port, "PORT").replace(folder, "HOME");
+                return Some(format!("{sound}{text}"));
             }
             let media = fields["media"].as_str().or(fields["parts"].as_str())?;
             let media = media.replace(' ', "");
             let count = media.matches(r#""type":"photo""#).count();
-            Some(format!("<{method}: {count}>"))
+            Some(format!("{sound}<{method}: {count}>"))
         });
         said.collect()
     }
@@ -173,7 +183,9 @@ impl<'c> Talk<'c> {
 
     fn act(&self, step: &Value) {
         if let Some(text) = step.as_str() {
-            self.api.write(OWNER, text);
+            let folder = self.gateway.home().parent().unwrap();
+            let text = text.replace("HOME", folder.to_str().unwrap());
+            self.api.write(OWNER, &text);
         } else if let Some(name) = step["tap"].as_str() {
             let mut calls = self.api.calls("sendMessage").into_iter().rev();
             let card = calls.find(|call| call.get("reply_markup").is_some());
@@ -278,7 +290,7 @@ async fn a_talk_goes_as_with_hermes() {
     }
     let cases = brand_oracle::apply_json(cases);
     let cases = cases.as_array().unwrap();
-    assert_eq!(cases.len(), 56);
+    assert_eq!(cases.len(), 57);
     let differences: Vec<_> = stream::iter(cases)
         .map(|case| async { Talk::start(&shared, case).await.run().await })
         .buffer_unordered(16)

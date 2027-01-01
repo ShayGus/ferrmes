@@ -70,7 +70,7 @@
     },
     {
      "says": [
-      "⚠️ Something went wrong and I couldn't finish this reply\\. Use /retry to try again, or /new to start a fresh conversation\\. Technical details are in the gateway log \\(`hermes logs`\\)\\."
+      "<silent> ⚠️ Something went wrong and I couldn't finish this reply\\. Use /retry to try again, or /new to start a fresh conversation\\. Technical details are in the gateway log \\(`hermes logs`\\)\\."
      ],
      "model": []
     },
@@ -94,7 +94,7 @@
     },
     {
      "says": [
-      "⚠️ Something went wrong and I couldn't finish this reply\\. Use /retry to try again, or /new to start a fresh conversation\\. Technical details are in the gateway log \\(`hermes logs`\\)\\."
+      "<silent> ⚠️ Something went wrong and I couldn't finish this reply\\. Use /retry to try again, or /new to start a fresh conversation\\. Technical details are in the gateway log \\(`hermes logs`\\)\\."
      ],
      "model": []
     }
@@ -438,7 +438,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -468,7 +468,7 @@
    "expected": [
     {
      "says": [
-      "⚠️ Something went wrong and I couldn't finish this reply\\. Use /retry to try again, or /new to start a fresh conversation\\. Technical details are in the gateway log \\(`hermes logs`\\)\\."
+      "<silent> ⚠️ Something went wrong and I couldn't finish this reply\\. Use /retry to try again, or /new to start a fresh conversation\\. Technical details are in the gateway log \\(`hermes logs`\\)\\."
      ],
      "model": []
     }
@@ -503,7 +503,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -529,31 +529,31 @@
     },
     {
      "says": [
-      "side: a"
+      "<silent> side: a"
      ],
      "model": []
     },
     {
      "says": [
-      "side: b"
+      "<silent> side: b"
      ],
      "model": []
     },
     {
      "says": [
-      "side snake: c"
+      "<silent> side snake: c"
      ],
      "model": []
     },
     {
      "says": [
-      "side snake: d"
+      "<silent> side snake: d"
      ],
      "model": []
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
       "Fine"
      ],
      "model": [
@@ -589,7 +589,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -597,7 +597,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
       "Fine"
      ],
      "model": [
@@ -623,7 +623,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -631,7 +631,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
       "Fine"
      ],
      "model": [
@@ -658,7 +658,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -666,7 +666,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
       "Fine"
      ],
      "model": [
@@ -708,7 +708,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -716,7 +716,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": [
       "/bell a"
@@ -780,7 +780,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -792,13 +792,13 @@
     },
     {
      "says": [
-      "Queued for the next turn\\."
+      "<silent> Queued for the next turn\\."
      ],
      "model": []
     },
     {
      "says": [
-      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+      "<silent> ⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
      ],
      "model": []
     },
@@ -851,7 +851,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -863,7 +863,7 @@
     },
     {
      "says": [
-      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+      "<silent> ⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
      ],
      "model": []
     },
@@ -911,7 +911,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -919,7 +919,7 @@
     },
     {
      "says": [
-      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+      "<silent> ⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
      ],
      "model": []
     },
@@ -935,7 +935,7 @@
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -965,7 +965,7 @@
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -1002,7 +1002,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
@@ -1190,7 +1190,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
@@ -1234,13 +1234,13 @@
     },
     {
      "says": [
-      "side: a"
+      "<silent> side: a"
      ],
      "model": []
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
@@ -1290,7 +1290,7 @@
     },
     {
      "says": [
-      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+      "<silent> ⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
      ],
      "model": []
     },
@@ -1329,7 +1329,7 @@
     },
     {
      "says": [
-      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+      "<silent> ⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
      ],
      "model": []
     },
@@ -1364,13 +1364,13 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine",
       "Fine"
      ],
@@ -1412,7 +1412,7 @@
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -1420,7 +1420,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
       "Fine"
      ],
      "model": [
@@ -1460,7 +1460,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
@@ -1481,7 +1481,7 @@
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine",
       "Fine",
       "Fine"
@@ -1533,7 +1533,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
@@ -1577,7 +1577,7 @@
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine",
       "Fine"
      ],
@@ -1613,7 +1613,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
@@ -1636,7 +1636,7 @@
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine",
       "Fine"
      ],
@@ -1672,7 +1672,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
@@ -1695,7 +1695,7 @@
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine",
       "Fine"
      ],
@@ -1733,13 +1733,13 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -1790,7 +1790,7 @@
     },
     {
      "says": [
-      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+      "<silent> ⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
      ],
      "model": []
     },
@@ -1800,7 +1800,7 @@
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -1860,13 +1860,13 @@
     },
     {
      "says": [
-      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+      "<silent> ⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
      ],
      "model": []
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -1918,7 +1918,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
@@ -1931,7 +1931,7 @@
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -1969,7 +1969,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -1977,7 +1977,7 @@
     },
     {
      "says": [
-      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+      "<silent> ⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
      ],
      "model": []
     },
@@ -2071,7 +2071,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -2079,7 +2079,7 @@
     },
     {
      "says": [
-      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+      "<silent> ⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
      ],
      "model": []
     },
@@ -2153,7 +2153,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -2198,14 +2198,14 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
-      "@ context injection refused: 135020 tokens exceeds the 50% hard limit \\(100000\\)\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> @ context injection refused: 135020 tokens exceeds the 50% hard limit \\(100000\\)\\."
      ],
      "model": []
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -2245,7 +2245,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "Wait"
@@ -2253,7 +2253,7 @@
     },
     {
      "says": [
-      "↪ Redirected current run\\. I'll adjust using your correction\\.",
+      "<silent> ↪ Redirected current run\\. I'll adjust using your correction\\.",
       "Fine"
      ],
      "model": [
@@ -2307,7 +2307,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "Wait"
@@ -2324,7 +2324,7 @@
     {
      "says": [
       "done",
-      "@ context injection refused: 135020 tokens exceeds the 50% hard limit \\(100000\\)\\.",
+      "<silent> @ context injection refused: 135020 tokens exceeds the 50% hard limit \\(100000\\)\\.",
       "Fine"
      ],
      "model": [
@@ -2362,8 +2362,8 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
-      "@ context injection refused: 110020 tokens exceeds the 50% hard limit \\(100000\\)\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> @ context injection refused: 110020 tokens exceeds the 50% hard limit \\(100000\\)\\."
      ],
      "model": []
     },
@@ -2375,7 +2375,7 @@
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -2413,7 +2413,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -2428,7 +2428,7 @@
     },
     {
      "says": [
-      "@ context injection refused: 135020 tokens exceeds the 50% hard limit \\(128000\\)\\."
+      "<silent> @ context injection refused: 135020 tokens exceeds the 50% hard limit \\(128000\\)\\."
      ],
      "model": []
     },
@@ -2473,7 +2473,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
@@ -2502,7 +2502,7 @@
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -2535,7 +2535,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
@@ -2589,7 +2589,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
@@ -2612,7 +2612,7 @@
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -2646,7 +2646,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -2667,7 +2667,7 @@
     },
     {
      "says": [
-      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+      "<silent> ⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
      ],
      "model": []
     },
@@ -2677,14 +2677,14 @@
     },
     {
      "says": [
-      "never",
-      "✨ Session reset\\! Starting fresh\\.\n\n◆ Model: `small`\n◆ Provider: custom\n◆ Context: 200K tokens \\(config\\)\n◆ Endpoint: http://127\\.0\\.0\\.1:PORT/v1"
+      "✨ Session reset\\! Starting fresh\\.\n\n◆ Model: `small`\n◆ Provider: custom\n◆ Context: 200K tokens \\(config\\)\n◆ Endpoint: http://127\\.0\\.0\\.1:PORT/v1",
+      "never"
      ],
      "model": []
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -2714,7 +2714,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -2735,7 +2735,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
       "Fine"
      ],
      "model": [
@@ -2778,7 +2778,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -2799,7 +2799,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
       "Fine"
      ],
      "model": [
@@ -2841,7 +2841,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -2856,7 +2856,7 @@
     },
     {
      "says": [
-      "⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
+      "<silent> ⏳ Queued for the next turn\\. I'll respond once the current task finishes\\."
      ],
      "model": []
     },
@@ -2871,7 +2871,7 @@
     {
      "says": [
       "This conversation has grown too long for small to read, and Hermes couldn't shrink it enough automatically\\. Start a new session with /new \\(your history is kept\\), or try /compress once more\\. Switching to a model with a bigger context window also works\\.\n\n🔄 Session auto\\-reset — the conversation exceeded the maximum context size and could not be compressed further\\. Your next message will start a fresh session\\.",
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine",
       "Fine",
       "Fine"
@@ -2916,7 +2916,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -2937,7 +2937,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
       "hello /bin/sh",
       "*You* — telegram \\(DM\\)\nUser ID: `42`\nTier: unrestricted \\(no admin list configured for this scope\\)\nSlash commands: all available",
       "never"
@@ -2981,7 +2981,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -2994,7 +2994,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
       "Unknown command `/nowhere`\\. Type /help to see what's available, or resend without the leading slash to send as a regular message\\."
      ],
      "model": []
@@ -3030,7 +3030,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -3047,7 +3047,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\.",
       "hello /bin/sh",
       "No active task to stop\\."
      ],
@@ -3083,7 +3083,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -3100,7 +3100,7 @@
     },
     {
      "says": [
-      "side: a",
+      "<silent> side: a",
       "hello /bin/sh"
      ],
      "model": []
@@ -3166,7 +3166,7 @@
     },
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\."
      ],
      "model": [
       "work long"
@@ -3174,7 +3174,7 @@
     },
     {
      "says": [
-      "look\nMEDIA:HOME/shot\\.png"
+      "<silent> look\nMEDIA:HOME/shot\\.png"
      ],
      "model": []
     },
@@ -3218,7 +3218,7 @@
     },
     {
      "says": [
-      "⚡ Interrupting current task\\. I'll respond to your message shortly\\."
+      "<silent> ⚡ Interrupting current task\\. I'll respond to your message shortly\\."
      ],
      "model": []
     },
@@ -3261,7 +3261,7 @@
    "expected": [
     {
      "says": [
-      "📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
       "Fine"
      ],
      "model": [
@@ -3304,6 +3304,109 @@
     "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
     "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name.",
     "WARNING gateway.run: Rescued orphaned FIFO overflow event for idle session agent:main:telegram:dm:42 — it was queued during a busy window but the post-turn drain never promoted it (#99882)"
+   ]
+  },
+  {
+   "name": "files that an answer names again",
+   "files": {
+    "one.png": "a picture",
+    "two.png": "another picture"
+   },
+   "answers": {
+    "first": "Here.\nMEDIA:HOME/one.png",
+    "second": "It is at HOME/one.png now.",
+    "third": "See HOME/two.png now.",
+    "fourth": "See HOME/two.png again.",
+    "fifth": "Once more.\nMEDIA:HOME/one.png"
+   },
+   "steps": [
+    "first",
+    "second",
+    "third",
+    "fourth",
+    "/side-look HOME/two.png",
+    "/side-look HOME/two.png",
+    "/side-look HOME/one.png",
+    "fifth"
+   ],
+   "expected": [
+    {
+     "says": [
+      "<silent> 📬 No home channel is set for Telegram\\. A home channel is where Hermes delivers cron job results and cross\\-platform messages\\.\n\nType /sethome to make this chat your home channel, or ignore to skip\\.",
+      "Here\\.",
+      "<sendMediaGroup: 1>"
+     ],
+     "model": [
+      "first"
+     ]
+    },
+    {
+     "says": [
+      "It is at  now\\."
+     ],
+     "model": [
+      "second"
+     ]
+    },
+    {
+     "says": [
+      "See  now\\.",
+      "<sendMediaGroup: 1>"
+     ],
+     "model": [
+      "third"
+     ]
+    },
+    {
+     "says": [
+      "See  again\\.",
+      "<sendMediaGroup: 1>"
+     ],
+     "model": [
+      "fourth"
+     ]
+    },
+    {
+     "says": [
+      "side:",
+      "<sendMediaGroup: 1>"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "side:",
+      "<sendMediaGroup: 1>"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "side:"
+     ],
+     "model": []
+    },
+    {
+     "says": [
+      "Once more\\.",
+      "<sendMediaGroup: 1>"
+     ],
+     "model": [
+      "fifth"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/status' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register command '/config' which conflicts with a built-in command. Skipping.",
+    "WARNING hermes_cli.plugins: Plugin 'sidecar' tried to register a command with an empty name."
+   ],
+   "saved": [
+    "first",
+    "second",
+    "third",
+    "fourth",
+    "fifth"
    ]
   }
  ]
