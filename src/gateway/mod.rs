@@ -652,7 +652,7 @@ async fn begin_epoch(
     voids
         .await
         .unwrap_or_else(|problem| session::warn_unsaved(&problem));
-    session::warn_about_lost_turns(storage, &home.id().to_string()).await;
+    session::look_at_lost_turns(storage, &home.id().to_string(), epoch).await;
     if let Err(problem) = chat_apps::startup_recovery(storage, home.path(), env).await {
         ownership.remove_process();
         return Err(Problem::Recovery(problem));
@@ -2032,6 +2032,7 @@ pub(super) fn platform_of(source: &str) -> Option<&'static str> {
         "telegram" => Some("telegram"),
         "email" => Some("email"),
         "sms" => Some("sms"),
+        "webhook" => Some("webhook"),
         _ => None,
     }
 }

@@ -28,10 +28,8 @@ use ferrmes_storage::{
     AdmissionError, AdmissionIntent, AdmissionRow, AdmissionStatus, MediaRef, NewAdmission,
     SettleAdmission, TurnOutcome, UnknownBoundary, iso_local, parse_iso_epoch,
 };
-use ferrmes_types::{
-    AssistantMessage, BatchMessage, BatchReplay, Json, MessageDetails, MessageLinks, NewMessage,
-    SessionId as SavedId,
-};
+use ferrmes_tools::json_fmt::compact_ascii_json;
+use ferrmes_types::{Json, SessionId as SavedId};
 use rustix::fs::{Mode, OFlags};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -45,12 +43,19 @@ use super::{
     delivery::to as recipient_to,
     runner::Bot,
     turn::Turns,
+    webhook,
 };
-use crate::gateway::{Gateway, plugins::live_settings, session::scope_in};
+use crate::gateway::{
+    Gateway,
+    plugins::live_settings,
+    session::{AUTOMATION_INTERRUPTED_NOTICE, boundary_with, is_unattended, scope_in},
+};
 
 const RUN: &str = "gateway.run";
 /// The reason of a pause while the bot has no connection.
-const NOT_FOUND: &str = "not_found";
+pub(super) const NOT_FOUND: &str = "not_found";
+/// The reason if the saved message and its conversation no longer fit.
+pub(super) const CONFLICT: &str = "admission_conflict";
 const INGRESS_LOG: &str = "gateway.session_ingress";
 const UNATTENDED_LOG: &str = "gateway.session_unattended_unknown";
 
@@ -197,16 +202,16 @@ pub(super) fn native_inputs_store(home: &Path) -> PathBuf {
     home.join("cache").join("documents").join("native-inputs")
 }
 
-/// Stable principal ID for a sender and chat (`messaging:[null,platform,chat,thread,user]`).
+/// Stable principal ID for a sender and chat (`messaging:[null,platform,chat,thread,user]`, in ASCII).
 pub(super) fn principal_id(source: &SessionSource) -> String {
-    let tuple = json!([
+    let tuple = Json::from(json!([
         null,
         source.platform.as_str(),
         source.chat_id,
         source.thread_id,
         source.user_id,
-    ]);
-    format!("messaging:{tuple}")
+    ]));
+    format!("messaging:{}", compact_ascii_json(&tuple))
 }
 
 /// Stable request ID for a message event.
@@ -233,19 +238,9 @@ pub(super) fn is_self_settling_chat_turn(row: &AdmissionRow) -> bool {
     row.payload.get("native_text_v1").is_some() && !row.request_id.starts_with("hosted:")
 }
 
-/// Assistant boundary message recorded when a lost chat turn self-settles (`display_kind = 'failed_turn'`).
-pub(super) fn lost_chat_boundary() -> BatchMessage {
-    let mut message = NewMessage::from(AssistantMessage::new(LOST_CHAT_TURN_NOTICE));
-    message.details = MessageDetails {
-        display_kind: Some("failed_turn".to_owned()),
-        ..MessageDetails::default()
-    };
-    BatchMessage {
-        message,
-        links: MessageLinks::default(),
-        data_use: Vec::new(),
-        replay: BatchReplay::Fresh,
-    }
+/// Whether nobody can send the message of this row again, see [`is_unattended`].
+fn has_no_person(row: &AdmissionRow) -> bool {
+    is_unattended(&row.principal_id, &row.payload)
 }
 
 /// Admits a `MessageEvent` into `session_admissions`, capturing any local attachments
@@ -377,9 +372,8 @@ async fn capture_event_media(
     .map_err(|err| QueueError::StorageUnavailable(err.to_string()))?
 }
 
-/// Settles all self-settling `unknown` chat turns on `owner` (`owner_settle = true`) and
-/// notifies the chat once per winning resolution. Returns `true` if at least one row settled (here
-/// or by a concurrent caller).
+/// Settles all self-settling `unknown` turns on `owner` and tells the person of each one once per winning
+/// resolution. Returns `true` if at least one row settled (here or by a concurrent caller).
 pub(super) async fn settle_unknown_chat_turns(
     gateway: &Arc<Gateway>,
     bot: &Arc<Bot>,
@@ -409,9 +403,10 @@ pub(super) async fn settle_unknown_chat_turns(
     let epoch: i64 = gateway.identity.epoch.into();
     let mut settled_any = false;
     for group in groups.into_values() {
-        if !group.iter().all(is_self_settling_chat_turn) {
+        if !(group.iter()).all(|row| has_no_person(row) || is_self_settling_chat_turn(row)) {
             continue;
         }
+        let has_person = !group.iter().all(has_no_person);
         let Some(head) = group.into_iter().next() else {
             continue;
         };
@@ -422,13 +417,17 @@ pub(super) async fn settle_unknown_chat_turns(
         let res = gateway
             .storage
             .write(move |store| {
-                let boundary = lost_chat_boundary();
+                let notice = if has_person {
+                    LOST_CHAT_TURN_NOTICE
+                } else {
+                    AUTOMATION_INTERRUPTED_NOTICE
+                };
                 Ok(store.resolve_unknown_session_input(
                     epoch,
                     &admission_id,
                     generation,
-                    UnknownBoundary::Always(&boundary),
-                    true,
+                    UnknownBoundary::Always(&boundary_with(notice)),
+                    has_person,
                 ))
             })
             .await;
@@ -436,7 +435,7 @@ pub(super) async fn settle_unknown_chat_turns(
             Ok(Ok((resolved, _rev))) => {
                 settled_any = true;
                 let _ = release_admission_media(gateway, &head.admission_id).await;
-                if resolved.outcome.as_deref() == Some("interrupted") {
+                if has_person && resolved.outcome.as_deref() == Some("interrupted") {
                     info!(
                         target: UNATTENDED_LOG,
                         "Lost chat turn {} on session {} settled interrupted (not replayed); telling the chat",
@@ -446,7 +445,7 @@ pub(super) async fn settle_unknown_chat_turns(
                     dispatch_lost_turn_notice(bot, head);
                 }
             }
-            Ok(Err(AdmissionError::StaleGeneration)) => {
+            Ok(Err(AdmissionError::StaleGeneration)) if has_person => {
                 // Another caller won this exact transition and owns its chat notice.
                 settled_any = true;
             }
@@ -633,13 +632,18 @@ pub(super) async fn preflight_head(
         );
         return Preflight::Unauthorized;
     }
-    let stored_route = row
-        .payload
-        .get("native_text_v1")
+    let is_webhook = event.source.platform == Platform::Webhook;
+    let envelope = row.payload.get("native_text_v1");
+    let of_webhook = |name| envelope.as_ref()?.get(name);
+    let stored_route = envelope
+        .as_ref()
         .and_then(|env| env.get("route"))
         .and_then(|val| val.to_text())
         .and_then(|text| text.as_str().ok().map(str::to_owned));
-    if stored_route.as_deref() != Some(place.route.as_str()) {
+    if stored_route.as_deref() != Some(place.route.as_str())
+        || (is_webhook
+            && Place::of(gateway, &bot.live.now(), &event.source, false).route != place.route)
+    {
         return Preflight::RouteMoved;
     }
     let Ok(Some(entry)) = chats::entry(gateway, place).await else {
@@ -659,18 +663,35 @@ pub(super) async fn preflight_head(
     if current_owner.as_ref() != Some(owner) {
         return Preflight::RouteMoved;
     }
-    if provenance.is_none() && bot.channel().is_none() {
+    let Some(channel) = bot.channel() else {
         return Preflight::Paused(NOT_FOUND);
+    };
+    if is_webhook {
+        let digest = of_webhook("webhook_route").and_then(|digest| digest.to_text());
+        let digest = digest.as_ref().and_then(|digest| digest.as_str().ok());
+        let destination = of_webhook("webhook_delivery");
+        let destination = destination.and_then(|json| serde_json::from_str(json.as_str()).ok());
+        let destination = destination.unwrap_or_default();
+        let chat = &event.source.chat_id;
+        if let Err(reason) = channel.check_delivery(chat, digest, &destination).await {
+            return match reason {
+                CONFLICT => Preflight::RouteMoved,
+                reason => Preflight::Paused(reason),
+            };
+        }
     }
     Preflight::Ready(Box::new(event))
 }
 
-/// Recovers queued and unknown native sessions of this chat app after connect or reconnect
+/// Recovers queued and unknown native sessions of this chat app at the start, and never after a later connection
 /// (`recover_gateway_native_sessions` in `gateway/run_runtime.py`).
 pub(super) async fn recover_native_sessions(gateway: &Arc<Gateway>, bot: &Arc<Bot>) -> usize {
     let Some(channel) = bot.channel() else {
         return 0;
     };
+    if bot.live.app.platform() == Platform::Webhook {
+        webhook::end_settled(gateway, bot).await;
+    }
     let pending: HashSet<String> = match gateway
         .storage
         .read(|reader| {
@@ -793,7 +814,6 @@ async fn recover_one_native_route(
                 "Native session startup recovery {owner} ({}): admission_conflict",
                 gateway.home.id()
             );
-            cancel_fenced_admission(gateway, &head.admission_id).await;
             false
         }
         Preflight::Paused(reason) => {
@@ -815,23 +835,27 @@ async fn recover_one_native_route(
     }
 }
 
-/// Cancels a single queued admission by id (used when `/stop` or `/new` fenced an in-flight admit).
-pub(super) async fn cancel_fenced_admission(gateway: &Gateway, admission_id: &str) {
+/// Cancels a single queued admission by id (used when `/stop` or `/new` fenced an in-flight admit). Returns whether it
+/// waits no longer.
+pub(super) async fn cancel_fenced_admission(gateway: &Gateway, admission_id: &str) -> bool {
     let epoch: i64 = gateway.identity.epoch.into();
     let id = admission_id.to_owned();
-    if let Err(problem) = gateway
+    let cancelled = gateway
         .storage
         .write(move |store| {
-            if let Err(err) = store.cancel_session_input(epoch, &id) {
+            let cancelled = store.cancel_session_input(epoch, &id);
+            if let Err(err) = &cancelled {
                 debug!(target: RUN, "Cancelling fenced admission {id} skipped: {err}");
             }
-            Ok(())
+            Ok(cancelled.is_ok())
         })
         .await
-    {
-        debug!(target: RUN, "Cancelling fenced admission failed: {problem}");
-    }
+        .unwrap_or_else(|problem| {
+            debug!(target: RUN, "Cancelling fenced admission failed: {problem}");
+            false
+        });
     let _ = release_admission_media(gateway, admission_id).await;
+    cancelled
 }
 
 /// Whether no turn takes the message any more, or takes it again.
@@ -1484,7 +1508,7 @@ fn unlink_unheld(
 /// What a saved message knows of the connection that it came through (`_binding` in
 /// `gateway/session_ingress_context.py`). The message waits until the gateway has the same connection, so the bot of
 /// another token never answers it.
-fn provenance(gateway: &Gateway, channel: &Connection) -> Value {
+pub(super) fn provenance(gateway: &Gateway, channel: &Connection) -> Value {
     let home = gateway.home.id().to_string();
     json!({
         "transport_home": home,
@@ -1503,7 +1527,7 @@ fn without_provenance(payload: &Value) -> Option<Value> {
     Some(payload)
 }
 
-fn provenance_of(payload: &Json) -> Option<Value> {
+pub(super) fn provenance_of(payload: &Json) -> Option<Value> {
     let payload = serde_json::from_str::<Value>(payload.as_str()).ok()?;
     payload.pointer("/native_text_v1/provenance").cloned()
 }
@@ -1516,6 +1540,18 @@ pub(super) fn build_native_payload(
     media: &[MediaRef],
     provenance: Option<Value>,
 ) -> Json {
+    Json::from(json!({
+        "text": event.text,
+        "native_text_v1": native_envelope(route, event, media, provenance),
+    }))
+}
+
+pub(super) fn native_envelope(
+    route: &str,
+    event: &MessageEvent,
+    media: &[MediaRef],
+    provenance: Option<Value>,
+) -> Map<String, Value> {
     let encoded_source = encode_native_source(&event.source);
     let mut ev = encode_native_event(event);
     let ts = event
@@ -1540,10 +1576,7 @@ pub(super) fn build_native_payload(
         attach_native_media_fields(&mut envelope, &mut ev, event, media);
     }
     envelope.insert("event".to_owned(), Value::Object(ev));
-    Json::from(json!({
-        "text": event.text,
-        "native_text_v1": Value::Object(envelope),
-    }))
+    envelope
 }
 
 fn encode_native_source(source: &SessionSource) -> Value {
@@ -1771,10 +1804,12 @@ pub(super) fn restore_native_event(
     event.message_id = opt_str("message_id").unwrap_or_default();
     event.platform_update_id = ev.get("platform_update_id").and_then(Value::as_i64);
     event.reply_to = restore_replied_message(ev);
-    event.allow_gateway_control = ev
-        .get("allow_gateway_control")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
+    // An older version of Hermes saved that a webhook may give commands.
+    event.allow_gateway_control = event.source.platform != Platform::Webhook
+        && ev
+            .get("allow_gateway_control")
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
     event.auto_skill = restore_auto_skill(ev.get("auto_skill"));
     event.channel_prompt = opt_str("channel_prompt");
     event.channel_context = opt_str("channel_context");

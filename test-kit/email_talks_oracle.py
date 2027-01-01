@@ -25,13 +25,14 @@ in the instructions of the model. With `shows_rows`, `rows` has what state.db ha
 tests/gateway/hermes/rows_of_a_talk.json. They leave out what depends on parts that ferrmes does not have yet: the
 messages `session_meta`, and the number of a message in `transcript_mark`. Random parts of a name are zeros. What is left
 out is the same as in telegram_talks_oracle.py. The script opens no connection to another computer.
-sms_talks_oracle.py uses `Talk` and `record` for SMS.
+sms_talks_oracle.py uses `Talk` and `record` for SMS, and webhook_talks_oracle.py both for webhooks.
 """
 import concurrent.futures
 import contextlib
 import email
 import email.policy
 import http.server
+import io
 import json
 import os
 from pathlib import Path
@@ -59,7 +60,7 @@ root = Path(root).resolve()
 
 
 class Talk:
-    app, sent_name = "email", "letters"
+    app, sent_name, levels = "email", "letters", "WARNING|ERROR"
 
     def __init__(self, case):
         self.case, self.lock = case, threading.Lock()
@@ -273,6 +274,13 @@ class Talk:
             self.note(self.inbox, step.replace("\n", "\r\n").encode())
         return isinstance(step, str)
 
+    def loggers(self):
+        return [*LOGGERS, f"plugins.platforms.{self.app}.adapter", f"hermes_plugins.platforms__{self.app}.adapter"]
+
+    def more(self, home):
+        """What a step shows beside the messages and the questions to the model."""
+        return {}
+
     def write_variables(self, others):
         self.variables |= others
         lines = (f"{name}={value}\n" for name, value in self.variables.items() if value is not None)
@@ -337,7 +345,7 @@ class Talk:
                     if not expected:
                         self.wait(lambda: self.sent or self.asked or time.time() - self.last > SLOW, 60)
                     self.wait(lambda: time.time() - self.last > QUIET, 90)
-                    expected.append({self.sent_name: self.sent[sent:], "model": self.asked[asked:]})
+                    expected.append({self.sent_name: self.sent[sent:], "model": self.asked[asked:], **self.more(home)})
                 state = json.loads((home / "gateway_state.json").read_text())["platforms"].get(self.app) or {}
                 rows = {"rows": self.rows()} if self.case.get("shows_rows") else {}
             finally:
@@ -350,9 +358,9 @@ class Talk:
                     self.process.wait()
                 for server in (*servers, brain):
                     server.shutdown()
-            loggers = [*LOGGERS, f"plugins.platforms.{self.app}.adapter", f"hermes_plugins.platforms__{self.app}.adapter"]
-            kept = re.compile(rf"\S+ \S+ ((?:WARNING|ERROR) (?:{'|'.join(map(re.escape, loggers))}): .*)")
-            lines = (kept.fullmatch(line) for line in (home / "logs/errors.log").read_text().splitlines())
+            kept = re.compile(rf"\S+ \S+ ((?:{self.levels}) (?:{'|'.join(map(re.escape, self.loggers()))}): .*)")
+            log = home / ("logs/gateway.log" if "INFO" in self.levels else "logs/errors.log")
+            lines = (kept.fullmatch(line) for line in log.read_text().splitlines())
             lines = [self.clean(line[1]) for line in lines if line and "Shutdown context" not in line[1]]
         given = {k: v for k, v in self.case.items() if k not in ("expected", "log", "state", "hint", "rows")}
         state = [state.get(name) and self.clean(state[name]) for name in ("state", "error_code", "error_message")]

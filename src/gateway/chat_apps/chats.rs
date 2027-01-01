@@ -133,8 +133,14 @@ pub(super) async fn open(
         _ => {
             gateway.remove_session(&id);
             let cwd = folder_of(now);
+            let connection = gateway.bots.connection(source.platform);
+            let toolsets = match connection {
+                Some(connection) => connection.toolsets_for_source(source).await,
+                None => None,
+            };
             let start = Start::New {
                 wanted: None,
+                toolsets,
                 has_named_folder: false,
             };
             let agent = gateway
@@ -665,7 +671,7 @@ pub(super) fn chat_app(
         connected: &connected,
         home_channels: &homes,
         home: &home,
-        hides_ids: now.choices.hides_ids,
+        hides_ids: now.choices.hides_ids && now.app.is_for_people(),
     }
     .prompt();
     let text = |value: &Option<String>| value.clone().unwrap_or_default();
@@ -679,6 +685,7 @@ pub(super) fn chat_app(
         thread_id: source.thread_id.clone(),
         user_id: text(&source.user_id),
         user_name: text(&source.user_name),
+        is_automated: !now.app.is_for_people(),
         actor_id: text(&source.user_id),
         actor_name: text(&source.user_name),
         has_many_actors: Arc::default(),

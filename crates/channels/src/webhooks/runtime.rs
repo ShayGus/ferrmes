@@ -4,6 +4,7 @@
 use std::{
     collections::HashMap,
     ffi::OsString,
+    io,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -35,14 +36,14 @@ pub struct WebhookDelivery {
     pub targets: Option<Vec<String>>,
     pub toolsets: Option<Vec<String>>,
     pub destination: Result<Value, &'static str>,
-    pub route_digest: String,
+    pub route_digest: Result<String, &'static str>,
     /// Set to the Unix epoch for a stable admission across redeliveries.
     pub timestamp: f64,
 }
 
 impl WebhookDelivery {
     /// Freeze the current profile's home chat for a new committed delivery.
-    /// Redeliveries use the earlier receipt before looking up current settings.
+    /// A delivery that comes again needs it too: what it gets now is compared with its earlier receipt.
     ///
     /// # Errors
     /// Returns the authority refusal if the destination is invalid or this
@@ -208,22 +209,19 @@ pub trait WebhookRuntime: Gateway {
         Ok(None)
     }
 
+    /// The variables of the process, with those that the files of the profile add to them.
+    fn variables(&self) -> HashMap<String, String>;
+
     /// Profile-scoped secret resolution for a secondary's GitHub client.
     fn github_secret(&self, _profile: &str, _name: &str) -> Option<OsString> {
         None
     }
 
     /// Provide the scrubbed child environment of the active profile.
-    fn script_environment(&self, home: &Path) -> HashMap<OsString, OsString> {
-        let mut env = HashMap::new();
-        for key in ["PATH", "LANG", "LC_ALL", "TMPDIR", "HOME"] {
-            if let Some(value) = std::env::var_os(key) {
-                env.insert(OsString::from(key), value);
-            }
-        }
-        env.insert("HERMES_HOME".into(), home.as_os_str().to_owned());
-        env
-    }
+    ///
+    /// # Errors
+    /// If the computer cannot tell what belongs into it.
+    fn script_environment(&self, home: &Path) -> io::Result<HashMap<OsString, OsString>>;
 
     /// The profile's interpreter for non-shell route scripts.
     fn script_python(&self) -> OsString {

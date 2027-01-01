@@ -80,6 +80,7 @@ pub use sessions::turns::{
     AdmissionStatus, ClaimOutcome, ExpectedHead, LostTurn, MediaRef, NewAdmission, SettleAdmission,
     TurnInput, TurnOutcome, UnknownBoundary,
 };
+pub use sessions::webhooks::Origin;
 pub use small::open_small;
 pub use store::{
     ClearedMarks, SmallValue, StorageProbe, Store,

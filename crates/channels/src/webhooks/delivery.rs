@@ -240,11 +240,13 @@ impl Adapter {
                 .home_chat(target, profile)
                 .ok_or_else(|| SendError::new(format!("No chat_id or home channel for {target}")))?
         };
-        let thread = ["message_thread_id", "thread_id"]
-            .iter()
-            .map(|key| &extra[*key])
-            .find(|v| truth(v))
-            .map(text);
+        let thread = match &extra["message_thread_id"] {
+            thread if truth(thread) => thread,
+            _ => &extra["thread_id"],
+        };
+        // The copy looks for an empty thread, and the chat app gets none.
+        let copied = Some(thread).filter(|thread| !thread.is_null()).map(text);
+        let thread = copied.clone().filter(|_| truth(thread));
         if !self
             .runtime
             .target_allowed(target, profile, &chat, thread.as_deref())
@@ -268,13 +270,7 @@ impl Adapter {
             let mirrored = format!("[Webhook delivery: {name}]\n{content}");
             if self
                 .runtime
-                .mirror_webhook(
-                    target,
-                    profile,
-                    &to.chat_id,
-                    to.thread_id.as_deref(),
-                    &mirrored,
-                )
+                .mirror_webhook(target, profile, &to.chat_id, copied.as_deref(), &mirrored)
                 .await
             {
                 info!(target:LOG,"[webhook] Route '{name}' delivery mirrored into {target}:{} session",to.chat_id);
@@ -304,6 +300,7 @@ impl Adapter {
         let mut command = Command::new(&self.github);
         #[cfg(test)]
         command.env_clear().env("TMPDIR", &self.settings.home);
+        command.envs(self.runtime.variables());
         command.kill_on_drop(true).args([
             "pr",
             "comment",

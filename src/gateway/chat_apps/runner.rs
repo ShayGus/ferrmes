@@ -145,15 +145,16 @@ impl Failure {
             ConnectError::Fatal {
                 code, is_retryable, ..
             } => (Some(*code), *is_retryable),
-            ConnectError::Connection(_) | ConnectError::Listen(_) | ConnectError::WebClient(_) => {
-                (None, true)
-            }
+            ConnectError::Connection(_)
+            | ConnectError::Listen(_)
+            | ConnectError::Logged
+            | ConnectError::WebClient(_) => (None, true),
         };
         Self {
             code,
             text: error.to_string(),
             is_retryable,
-            is_unexpected: code.is_none(),
+            is_unexpected: code.is_none() && !matches!(error, ConnectError::Logged),
             holds_our_lock: error.is_lock_of_our_home(),
         }
     }
@@ -974,7 +975,6 @@ impl Bot {
                     let _ = ledger::redeliver_failed(&gw, &bot).await;
                     let resumed = resume::schedule_resume_pending_sessions(&gw, &bot).await;
                     resume::tell_of_resumed(resumed.len());
-                    let _ = queue::recover_native_sessions(&gw, &bot).await;
                 });
                 return;
             }
@@ -1039,12 +1039,17 @@ impl Bot {
         }
     }
 
-    /// Ends the connection after the last turn. The answers on their way have the rest of the time for the turns.
-    pub(in crate::gateway) async fn stop(&self, rest: Duration) {
-        let began = Instant::now();
+    /// Waits for the answers on their way. They have the rest of the time for the turns.
+    pub(super) async fn end_turns(&self, rest: Duration) {
         self.redelivery_cancel.cancel();
+        let limit = self.time_to_disconnect().map(|limit| limit.max(rest));
+        within(limit, self.desk.close()).await;
+    }
+
+    /// Ends the connection after the last turn.
+    pub(in crate::gateway) async fn stop(&self) {
+        let began = Instant::now();
         let limit = self.time_to_disconnect();
-        within(limit.map(|limit| limit.max(rest)), self.desk.close()).await;
         self.lost_turn_notices.close();
         if timeout(queue::NOTICE_SHUTDOWN_GRACE, self.lost_turn_notices.wait())
             .await

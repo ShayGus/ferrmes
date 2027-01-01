@@ -184,7 +184,7 @@ pub async fn start_the_servers(mail: &Shared, others: &Value) -> String {
 }
 
 /// The mail servers of a talk.
-struct Post {
+pub struct Post {
     mail: Shared,
     variables: Value,
 }

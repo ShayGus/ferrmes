@@ -23,6 +23,7 @@ use super::{
     app::App,
     commands::BusyMode,
     config::{HomeChannel, StartGate, Warned},
+    connection::Connection,
     email::Email,
     ledger,
     platform_changes::Changes,
@@ -30,6 +31,7 @@ use super::{
     runner::{Bot, Failure, WRONG_SETTINGS},
     sms::Sms,
     telegram::Telegram,
+    webhook::Webhook,
 };
 use crate::gateway::{BotEnd, Gateway, Manner, plugins::live_settings};
 
@@ -38,7 +40,7 @@ const RUN: &str = "gateway.run";
 const PAUSE: Duration = Duration::from_secs(10);
 
 /// The chat apps that the agent can talk through. They start, stop and stand in an answer in this order.
-pub(super) const APPS: [&dyn App; 3] = [&Telegram, &Email, &Sms];
+pub(super) const APPS: [&dyn App; 4] = [&Telegram, &Email, &Sms, &Webhook];
 
 /// The platforms whose lists of allowed people count for [`Bots::warn_without_a_list`] (`_ALLOWLIST_ENV_PLATFORMS`).
 const WITH_LISTS: [&str; 11] = [
@@ -162,6 +164,13 @@ impl Bots {
                 .any(|bot| bot.is_live() || (could_run && bot.live.profile().enabled))
     }
 
+    /// The connection of a chat app, if it has one now.
+    pub(super) fn connection(&self, platform: Platform) -> Option<Arc<Connection>> {
+        let mut bots = self.all.iter();
+        bots.find(|bot| bot.live.app.platform() == platform)?
+            .channel()
+    }
+
     /// The chat apps that the model reads about, by their names, and the home channels of these
     /// (`get_connected_platforms` in `gateway/config.py`).
     pub(super) fn places(&self) -> (Vec<Platform>, Vec<(Platform, HomeChannel)>) {
@@ -235,8 +244,20 @@ impl Bots {
             gate != StartGate::Off
         });
         let wanted: Vec<_> = wanted.cloned().collect();
-        if self.all.iter().any(|bot| bot.live.profile().enabled) {
+        let takes_people =
+            |bot: &Arc<Bot>| bot.live.app.is_for_people() && bot.live.profile().enabled;
+        if self.all.iter().any(takes_people) {
             self.warn_without_a_list();
+        }
+        let mut wrong = wanted.iter();
+        if let Some(reason) = wrong.find_map(|bot| bot.live.app.wrong_setting(&bot.live)) {
+            eprintln!("ValueError: {reason}");
+            gateway.end_for_the_bot(BotEnd {
+                reason,
+                state: "starting",
+                exit_code: 1,
+            });
+            return None;
         }
         self.changes.note_start(&wanted).await;
         for bot in &wanted {
@@ -389,12 +410,14 @@ impl Bots {
         let named = |name: &&str| self.all.iter().find(|bot| bot.name() == *name);
         let others = self.all.iter();
         let others = others.filter(|bot| !platforms.contains(&bot.name()));
+        // An answer can go out through the connection of another app, so no connection ends before the last turn.
+        join_all(self.all.iter().map(|bot| bot.end_turns(rest()))).await;
         for bot in platforms.iter().map(named).chain(others.map(Some)) {
             let Some(bot) = bot else {
                 end_other();
                 continue;
             };
-            bot.stop(rest()).await;
+            bot.stop().await;
             bot.save_waiting_commands(gateway).await;
         }
     }

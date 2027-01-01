@@ -388,6 +388,7 @@ impl Adapter {
         let raw_headers = headers(fields, names);
         let filters = Filters {
             root: &self.settings.home,
+            variables: &self.runtime.variables(),
             payload: &payload,
             event: &event,
             headers: &raw_headers,

@@ -2,6 +2,8 @@
 //!
 //! The rules are copied from `gateway/run_inbound_hooks.py` of Hermes Agent v1.0.8 (MIT, see `test-kit/HERMES-LICENSE`).
 
+use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io::{self, Read};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -15,7 +17,7 @@ use tokio::time::{sleep, timeout};
 
 use crate::child_env::{KeyRules, Place, command_env};
 use crate::errors::of_start;
-use crate::host::Host;
+use crate::host::{EnvMap, Host};
 use crate::processes::Running;
 use crate::terminal::TerminalTool;
 
@@ -93,7 +95,17 @@ impl TerminalTool {
         QuickEnd::Output(output)
     }
 
-    fn start_quick(&self, host: &Host, words: &[String]) -> io::Result<Running> {
+    /// The environment of a program that the settings name: no key of Hermes and no name of a chat. It reads the settings.
+    ///
+    /// # Errors
+    ///
+    /// If the computer does not tell the home folder of the user.
+    pub fn environment_for_settings(&self) -> io::Result<HashMap<OsString, OsString>> {
+        let env = self.quick_env(&(self.host)(None))?;
+        Ok(env.into_iter().collect())
+    }
+
+    fn quick_env(&self, host: &Host) -> io::Result<EnvMap> {
         let keys = KeyRules::new(host, &self.passthrough);
         let mut env = command_env(host, &keys, Place::Background)?;
         // No turn of a chat starts this command, and what the variables say about a chat around this program is not true
@@ -102,6 +114,11 @@ impl TerminalTool {
             let name = name.to_string_lossy();
             !OF_A_TURN.iter().any(|start| name.starts_with(start))
         });
+        Ok(env)
+    }
+
+    fn start_quick(&self, host: &Host, words: &[String]) -> io::Result<Running> {
+        let env = self.quick_env(host)?;
         let mut command = Command::new(SHELL);
         command.arg("-c").args(words).env_clear().envs(&env);
         command.stdout(Stdio::piped()).stderr(Stdio::piped());

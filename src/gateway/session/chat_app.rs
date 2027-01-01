@@ -27,6 +27,8 @@ pub(in crate::gateway) struct ChatApp {
     pub(in crate::gateway) thread_id: Option<String>,
     pub(in crate::gateway) user_id: String,
     pub(in crate::gateway) user_name: String,
+    /// A program sent the message, so nobody can be asked to send it again.
+    pub(in crate::gateway) is_automated: bool,
     /// Who wrote the message. In a group that shares its chat, `user_id` is empty.
     pub(in crate::gateway) actor_id: String,
     pub(in crate::gateway) actor_name: String,

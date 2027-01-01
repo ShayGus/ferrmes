@@ -974,8 +974,17 @@ async fn adopt_one_crash_left_reply(
     let silence_decision = entry
         .get("metadata")
         .and_then(|meta| meta.get("room_silence_decision"));
-    let Some(text) = crash_left_reply(&messages, started, policy, silence_decision, Some(token))
-    else {
+    // Another program reads what a webhook sends, so nothing in it is hidden.
+    let keeps_all = platform == Platform::Webhook.as_str();
+    let token_of_turn = Some(token);
+    let Some(text) = crash_left_reply(
+        &messages,
+        started,
+        policy,
+        silence_decision,
+        token_of_turn,
+        keeps_all,
+    ) else {
         return false;
     };
     if !text.is_empty() && !ledger_on {
@@ -1026,6 +1035,7 @@ pub(super) fn crash_left_reply(
     policy: &MediaPolicy,
     silence_decision: Option<&Value>,
     active_token: Option<&str>,
+    keeps_all: bool,
 ) -> Option<String> {
     let visible: Vec<&StoredMessage> = messages
         .iter()
@@ -1073,25 +1083,21 @@ pub(super) fn crash_left_reply(
     }
     let stripped = strip_trailing_silence_marker(raw_text);
     let no_think = without_thoughts(&stripped);
-    let redacted = Redactor::new(true).redact(&no_think, ferrmes_redact::Options::default());
-    let cleaned = strip_media_directives_for_display(&redacted, policy);
+    let hidden = if keeps_all {
+        stripped.clone()
+    } else {
+        Redactor::new(true).redact(&no_think, ferrmes_redact::Options::default())
+    };
+    let cleaned = strip_media_directives_for_display(&hidden, policy);
     let trimmed = cleaned.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
+/// An answer that the program cut short. A text about a turn that failed is a whole answer.
 fn is_interrupted_fragment(msg: &StoredMessage) -> bool {
-    if matches!(
-        msg.details.display_kind.as_deref(),
-        Some("interrupted" | "failed_turn")
-    ) {
-        return true;
-    }
-    if let Message::Assistant(a) = &msg.body
-        && a.finish_reason.as_deref() == Some("interrupted")
-    {
-        return true;
-    }
-    false
+    let note = msg.details.display_metadata.get("interrupted");
+    note == Some(&ferrmes_types::Json::from(true))
+        || matches!(&msg.body, Message::Assistant(answer) if answer.finish_reason.as_deref() == Some("interrupted"))
 }
 
 /// Schedules synthetic empty-text auto-resume turns for fresh authorized `resume_pending`
@@ -1592,7 +1598,7 @@ mod tests {
             stored_msg(Message::from(AssistantMessage::new("Final answer")), 105.0),
         ];
         assert_eq!(
-            crash_left_reply(&good, 100.0, &policy, None, None).as_deref(),
+            crash_left_reply(&good, 100.0, &policy, None, None, false).as_deref(),
             Some("Final answer")
         );
         // Strips <think> blocks and redacts API keys.
@@ -1605,19 +1611,30 @@ mod tests {
                 105.0,
             ),
         ];
-        let cleaned = crash_left_reply(&leaky, 100.0, &policy, None, None).unwrap();
+        let cleaned = crash_left_reply(&leaky, 100.0, &policy, None, None, false).unwrap();
         assert!(!cleaned.contains("internal"), "{cleaned}");
         assert!(!cleaned.contains("abcdefghijklmnopqr"), "{cleaned}");
         assert!(cleaned.starts_with("Visible "), "{cleaned}");
 
         // Older than active_turn_started_at -> None.
-        assert_eq!(crash_left_reply(&good, 110.0, &policy, None, None), None);
-        // Interrupted fragment -> None.
-        let mut interrupted = stored_msg(Message::from(AssistantMessage::new("half")), 105.0);
-        interrupted.details.display_kind = Some("interrupted".to_owned());
         assert_eq!(
-            crash_left_reply(&[interrupted], 100.0, &policy, None, None),
+            crash_left_reply(&good, 110.0, &policy, None, None, false),
             None
+        );
+        // Interrupted fragment -> None.
+        let mut half = AssistantMessage::new("half");
+        half.finish_reason = Some("interrupted".to_owned());
+        let interrupted = stored_msg(Message::from(half), 105.0);
+        assert_eq!(
+            crash_left_reply(&[interrupted], 100.0, &policy, None, None, false),
+            None
+        );
+        // What the chat says about a failed turn is a whole answer.
+        let mut failed = stored_msg(Message::from(AssistantMessage::new("It failed")), 105.0);
+        failed.details.display_kind = Some("failed_turn".to_owned());
+        assert_eq!(
+            crash_left_reply(&[failed], 100.0, &policy, None, None, false).as_deref(),
+            Some("It failed")
         );
     }
 

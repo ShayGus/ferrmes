@@ -6,7 +6,7 @@ use std::{
     io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     pin::pin,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{Mutex, PoisonError},
     time::Duration,
 };
 
@@ -27,6 +27,7 @@ use hyper_util::rt::TokioIo;
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::{
     net::{TcpListener, TcpStream, lookup_host},
+    task::AbortHandle,
     time::timeout,
 };
 use tokio_util::{
@@ -204,13 +205,11 @@ async fn serve_connection(
     stop: CancellationToken,
     preserve_names: bool,
 ) {
-    let captured = std::sync::Mutex::new((Vec::<u8>::new(), 0usize));
+    let captured = Mutex::new((Vec::<u8>::new(), 0usize));
     let (read, write) = stream.into_split();
     let reader = tokio_util::io::InspectReader::new(read, |data: &[u8]| {
         if preserve_names {
-            let mut bytes = captured
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut bytes = captured.lock().unwrap_or_else(PoisonError::into_inner);
             let skipped = bytes.1.min(data.len());
             bytes.1 -= skipped;
             bytes.0.extend_from_slice(&data[skipped..]);
@@ -219,14 +218,11 @@ async fn serve_connection(
         }
     });
     let stream = tokio::io::join(reader, write);
-    let had_request = AtomicBool::new(false);
+    let open = Mutex::new(None::<AbortHandle>);
     let service = service_fn(|mut request: hyper::Request<Incoming>| {
-        had_request.store(true, Ordering::Relaxed);
         request.extensions_mut().insert(ConnectInfo(client));
         if preserve_names {
-            let mut bytes = captured
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut bytes = captured.lock().unwrap_or_else(PoisonError::into_inner);
             let start = format!(
                 "{} {} {:?}\r\n",
                 request.method(),
@@ -261,7 +257,10 @@ async fn serve_connection(
                 }
             }
         }
-        app.clone().oneshot(request)
+        // The request goes on when its client leaves, as with `aiohttp`.
+        let answer = tokio::spawn(app.clone().oneshot(request));
+        *open.lock().unwrap_or_else(PoisonError::into_inner) = Some(answer.abort_handle());
+        async { answer.await.map(|Ok(response)| response) }
     });
     let connection = http1::Builder::new().serve_connection(TokioIo::new(stream), service);
     let mut connection = pin!(connection);
@@ -269,11 +268,16 @@ async fn serve_connection(
     if stop
         .run_until_cancelled(connection.as_mut())
         .await
-        .is_none()
-        && had_request.load(Ordering::Relaxed)
+        .is_some()
     {
+        return;
+    }
+    let answer = open.lock().unwrap_or_else(PoisonError::into_inner).take();
+    if let Some(answer) = answer {
         connection.as_mut().graceful_shutdown();
-        timeout(LAST_REQUESTS, connection).await.ok();
+        if timeout(LAST_REQUESTS, connection).await.is_err() {
+            answer.abort();
+        }
     }
 }
 

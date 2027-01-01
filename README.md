@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, the model can read and change files and run commands with your permission, and the gateway returns the answer and saves the chat. A person can do the same through a Telegram bot, by email and by SMS, see [Telegram in the gateway](#telegram-in-the-gateway), [Email in the gateway](#email-in-the-gateway) and [SMS in the gateway](#sms-in-the-gateway). It has no other tools, no skills and no long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, the model can read and change files and run commands with your permission, and the gateway returns the answer and saves the chat. A person can do the same through a Telegram bot, by email and by SMS, see [Telegram in the gateway](#telegram-in-the-gateway), [Email in the gateway](#email-in-the-gateway) and [SMS in the gateway](#sms-in-the-gateway). Another program can start a turn with a web request, see [Webhooks in the gateway](#webhooks-in-the-gateway). It has no other tools, no skills and no long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -56,7 +56,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 These things are not ported:
 
-- The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [chat apps](#the-channels-today) other than Telegram, email and SMS, and timed jobs.
+- The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [connections](#the-channels-today) other than Telegram, email, SMS and webhooks, and timed jobs.
 - Commands in Docker, over SSH or in another place than this computer.
 - Hooks in `config.yaml`. The gateway does not run them. A `pre_tool_call` hook that stops a tool in Hermes stops nothing here. With `--accept-hooks`, the gateway refuses a chat that has hooks. Without it, the chat starts and the hooks do not run.
 - Most of what a plugin can add. The gateway [loads plugins](#the-loader-for-plugins), but nothing calls their hooks yet, and they cannot add tools. A plugin can add [a command for Telegram](#telegram-in-the-gateway).
@@ -93,7 +93,7 @@ Each call and its result are in `state.db`. Long results go into a file, and the
 
 ## The channels today
 
-A channel connects a chat app or another program with the gateway. The gateway starts [Telegram](#telegram-in-the-gateway), [email](#email-in-the-gateway) and [SMS](#sms-in-the-gateway) and runs agent turns for them. **It does not yet start the other connections.** The library exposes them separately. The `whatsapp` setup command, the `webhook` subscription commands and `pairing` can run without the gateway.
+A channel connects a chat app or another program with the gateway. The gateway starts [Telegram](#telegram-in-the-gateway), [email](#email-in-the-gateway), [SMS](#sms-in-the-gateway) and [webhooks](#webhooks-in-the-gateway) and runs agent turns for them. **It does not yet start the other connections.** The library exposes them separately. The `whatsapp` setup command, the `webhook` subscription commands and `pairing` can run without the gateway.
 
 | Connection | What the library handles |
 | --- | --- |
@@ -172,6 +172,20 @@ The parts that are missing for Telegram are missing for email too. Before it sto
 - The commands, the waiting messages, the settings of a chat and the changes of settings in a running gateway work as for [Telegram](#telegram-in-the-gateway), without the buttons and the menu. `SMS_HOME_CHANNEL` is the home channel, and `/sethome` sets it.
 
 The parts that are missing for Telegram and email are missing for SMS too.
+
+## Webhooks in the gateway
+
+`ferrmes gateway run` takes web requests of other programs, such as GitHub, when `.env` has `WEBHOOK_ENABLED=true` or `platforms.webhook.enabled` in `config.yaml` is `true`. A request starts a turn, and the answer goes where the subscription says. The rules, texts and settings are those of Hermes v1.0.8, with the name ferrmes in the texts.
+
+- A subscription has an address of its own, `/webhooks/<name>`, on port 8644 of each network of this computer. `WEBHOOK_PORT`, or `port` and `host` below `platforms.webhook.extra`, change that. Subscriptions stand below `platforms.webhook.extra.routes` in `config.yaml`, or `ferrmes webhook subscribe` makes them. A running gateway sees those of the command with the next request.
+- Each subscription needs a secret: its own `secret`, or `WEBHOOK_SECRET` for all. ferrmes refuses a request without the right signature. It knows the signatures of GitHub, GitLab, Linear, Svix, Standard Webhooks and its own one.
+- `prompt` is the text for the model, with parts of the request such as `{issue.title}`. `events`, `filters` and `script` say which requests count and can change them. A text such as `/new` is no command.
+- `deliver` says where the answer goes: `log`, `github_comment`, or the name of a chat app with `deliver_extra.chat_id`, and with `message_thread_id` for a topic of Telegram. Without the `chat_id` it goes to the home channel. Today the chat apps are Telegram, email and SMS. Without a home channel, the sender gets status 503. An answer for an app that is not connected reaches nobody.
+- `deliver_only: true` sends the text without a turn. With `mirror_to_session: true`, the agent of that chat knows what the person was told. `coalesce` makes one turn of requests that come soon after each other.
+- Each request has a chat of its own, and it ends with the answer. A request that comes again starts no second turn, also after a restart. A turn that a restart stopped goes on.
+- `toolsets` gives one subscription its own tools. `platform_toolsets.webhook` says it for all. Nobody can give a permission in such a chat, so a command that needs one does not run. With `approvals.unattended_mode: approve` it runs.
+
+These parts of Hermes are missing for webhooks: `skills` of a subscription, which ferrmes reports in the log, `cron_job` with its `batch`, because there are no timed jobs, other profiles below `/p/<profile>/`, the chat apps that ferrmes does not connect yet, and the hooks of plugins.
 
 ## The database today
 

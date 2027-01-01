@@ -82,15 +82,15 @@ struct Script {
 }
 
 /// The Bot API: it gives the messages of a test and keeps all calls.
-struct BotApi {
-    base_url: String,
+pub struct BotApi {
+    pub base_url: String,
     script: Arc<Mutex<Script>>,
     /// The log of the gateway, for the message of a test that fails.
     log: Mutex<PathBuf>,
 }
 
 impl BotApi {
-    async fn start() -> Self {
+    pub async fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base_url = format!("http://{}/bot", listener.local_addr().unwrap());
         let script = Arc::<Mutex<Script>>::default();
@@ -166,7 +166,7 @@ impl BotApi {
         );
     }
 
-    fn calls(&self, method: &str) -> Vec<Value> {
+    pub fn calls(&self, method: &str) -> Vec<Value> {
         let script = self.script.lock().unwrap();
         let calls = script.calls.iter().filter(|(name, _)| name == method);
         calls.map(|(_, fields)| fields.clone()).collect()

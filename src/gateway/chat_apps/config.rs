@@ -412,7 +412,7 @@ impl AppProfile {
         if relay && !relay_is_on && !warned.is_told && !warned.relay.swap(true, Relaxed) {
             warn!(target: LOG, "Platform 'relay' is explicitly disabled by platforms.relay.enabled: false in config.yaml, so the credentials found in the environment (GATEWAY_RELAY_URL) will NOT start its adapter. Environment credentials no longer override an explicit disable. Remove the key or set platforms.relay.enabled: true to turn it back on.");
         }
-        if self.enabled && relay && relay_is_on && !allows_both {
+        if self.enabled && relay && relay_is_on && !allows_both && app.is_for_people() {
             let name = app.name();
             if is_explicit {
                 warn!(target: LOG, "Relay connector is configured via GATEWAY_RELAY_URL; disabling directly-connected platform '{name}' even though it is explicitly enabled in this profile's configuration. All inbound messaging goes through the connector on this deployment. Set GATEWAY_RELAY_ALLOW_DIRECT_PLATFORMS=true to keep direct platforms alongside the relay.");
@@ -434,7 +434,7 @@ impl AppProfile {
     /// these variables.
     pub(super) fn turn_on(&mut self, app: &dyn App, found: &str, warned: &Warned) {
         let is_explicit = self.is_explicit();
-        if !self.enabled && is_explicit && !warned.app.swap(true, Relaxed) {
+        if !self.enabled && is_explicit && app.is_for_people() && !warned.app.swap(true, Relaxed) {
             let name = app.name();
             warn!(target: LOG, "Platform '{name}' is explicitly disabled by platforms.{name}.enabled: false in config.yaml, so the credentials found in the environment ({found}) will NOT start its adapter. Environment credentials no longer override an explicit disable. Remove the key or set platforms.{name}.enabled: true to turn it back on.");
         }

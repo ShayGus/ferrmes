@@ -225,7 +225,7 @@ pub fn platform_streaming_override(root_config: Option<&Yaml>, platform: &str) -
     }
     match platform.to_ascii_lowercase().as_str() {
         "telegram" => Some(true),
-        "discord" | "slack" | "email" | "sms" => Some(false),
+        "discord" | "slack" | "email" | "sms" | "webhook" => Some(false),
         _ => None,
     }
 }

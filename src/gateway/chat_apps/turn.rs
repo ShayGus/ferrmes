@@ -57,6 +57,7 @@ use super::{
     typing::Typing,
     voices,
     waiting::{Waiter, cut},
+    webhook,
     wording::{self, FooterFacts, GENERIC_FAILURE, Hider, MayBeSilent, Reader},
 };
 use crate::gateway::{
@@ -310,6 +311,10 @@ impl Turns {
                 if let Some(late) = late.take() {
                     self.keep_at_the_end(&channel, late.event).await;
                 }
+                warn!(
+                    target: "gateway.session_authority",
+                    "Session {initial_owner} paused: runtime_draining at _require_admission_open:338"
+                );
                 self.talk.finish_drain_aborted(current_run);
                 return;
             }
@@ -460,70 +465,77 @@ impl Turns {
         current_run: Run,
         owner: &SavedId,
     ) -> Option<(ferrmes_storage::AdmissionRow, MessageEvent)> {
-        let owner_q = owner.clone();
-        let rows = match self
-            .gateway
-            .storage
-            .read(move |reader| reader.list_session_admissions(&owner_q, true))
-            .await
-        {
-            Ok(rows) => rows,
-            Err(problem) => {
-                warn!(target: RUN, "Reading pending {} admissions failed: {problem}", self.bot.live.app.log_name());
+        let mut conflicted = None;
+        loop {
+            let owner_q = owner.clone();
+            let rows = match self
+                .gateway
+                .storage
+                .read(move |reader| reader.list_session_admissions(&owner_q, true))
+                .await
+            {
+                Ok(rows) => rows,
+                Err(problem) => {
+                    warn!(target: RUN, "Reading pending {} admissions failed: {problem}", self.bot.live.app.log_name());
+                    self.talk.finish_drain_aborted(current_run);
+                    return None;
+                }
+            };
+            if rows
+                .iter()
+                .any(|row| row.status == AdmissionStatus::Unknown)
+            {
+                for row in &rows {
+                    self.refuse(row, || None);
+                }
                 self.talk.finish_drain_aborted(current_run);
                 return None;
             }
-        };
-        if rows
-            .iter()
-            .any(|row| row.status == AdmissionStatus::Unknown)
-        {
-            for row in &rows {
-                self.refuse(row, || None);
-            }
-            self.talk.finish_drain_aborted(current_run);
-            return None;
-        }
-        let Some(head) = queue::select_fifo_head(&rows) else {
-            self.talk.waiting.goes_on();
-            return None;
-        };
-        if !queue::is_self_settling_chat_turn(head) {
-            return None;
-        }
-        let head = head.clone();
-        let refused = queue::preflight_head(&self.gateway, &self.bot, &self.place, owner, &head);
-        let (reason, check) = match refused.await {
-            Preflight::Ready(event) => return Some((head, *event)),
-            Preflight::RouteMoved => {
-                info!(
-                    target: RUN,
-                    "{} admission {} cancelled: conversation route moved",
-                    self.bot.live.app.log_name(),
-                    head.admission_id
-                );
-                queue::cancel_fenced_admission(&self.gateway, &head.admission_id).await;
-                self.refuse(&head, || {
-                    Some("⚠️ ferrmes did not answer this message (admission_conflict): the conversation it was queued for moved, so it was dropped. Send it again to continue.".to_owned())
-                });
+            let Some(head) = queue::select_fifo_head(&rows) else {
+                self.talk.waiting.goes_on();
+                return None;
+            };
+            if !queue::is_self_settling_chat_turn(head) {
                 return None;
             }
-            Preflight::Unauthorized => ("permission_denied", "[user_not_authorized]".to_owned()),
-            Preflight::BrokenMedia(problem) => {
-                ("storage_unavailable", format!(", caused by {problem}"))
+            let head = head.clone();
+            let checked =
+                queue::preflight_head(&self.gateway, &self.bot, &self.place, owner, &head);
+            let (reason, check) = match checked.await {
+                Preflight::Ready(event) => return Some((head, *event)),
+                Preflight::RouteMoved => {
+                    // The route can move during the check, so only the second conflict counts (`_claim_with_retry`).
+                    if conflicted.as_ref() != Some(&head.admission_id) {
+                        conflicted = Some(head.admission_id);
+                        continue;
+                    }
+                    if queue::cancel_fenced_admission(&self.gateway, &head.admission_id).await {
+                        self.refuse(&head, || {
+                            Some("⚠️ ferrmes did not answer this message (admission_conflict): the conversation it was queued for moved, so it was dropped. Send it again to continue.".to_owned())
+                        });
+                        continue;
+                    }
+                    (queue::CONFLICT, String::new())
+                }
+                Preflight::Unauthorized => {
+                    ("permission_denied", "[user_not_authorized]".to_owned())
+                }
+                Preflight::BrokenMedia(problem) => {
+                    ("storage_unavailable", format!(", caused by {problem}"))
+                }
+                Preflight::Paused(reason) => (reason, String::new()),
+            };
+            warn!(target: "gateway.session_authority", "Session {owner} paused: {reason}{check}");
+            // The messages stay queued, but nobody waits for them any longer (`_pause`).
+            for row in &rows {
+                self.refuse(row, || {
+                    self.talk.waiting.may_tell().then(|| format!(
+                        "⏸️ This conversation is paused: a queued message could not be re-authorized ({reason}). Your message is saved but will not be answered here. Send /reset to start a fresh conversation, or ask the operator to resume this one."
+                    ))
+                });
             }
-            Preflight::Paused(reason) => (reason, String::new()),
-        };
-        warn!(target: "gateway.session_authority", "Session {owner} paused: {reason}{check}");
-        // The messages stay queued, but nobody waits for them any longer (`_pause`).
-        for row in &rows {
-            self.refuse(row, || {
-                self.talk.waiting.may_tell().then(|| format!(
-                    "⏸️ This conversation is paused: a queued message could not be re-authorized ({reason}). Your message is saved but will not be answered here. Send /reset to start a fresh conversation, or ask the operator to resume this one."
-                ))
-            });
+            return None;
         }
-        None
     }
 
     pub(super) const fn answer_to<'a>(
@@ -542,6 +554,7 @@ impl Turns {
 
     /// The senders of the message wait no longer, and read why.
     fn refuse(&self, row: &AdmissionRow, text: impl Fn() -> Option<String>) {
+        self.bot.desk.deliveries.give_up(&row.admission_id);
         let waiting = &self.talk.waiting;
         let waiter = waiting.take(&row.request_id);
         for waiter in waiter.into_iter().chain(waiting.end(&row.request_id)) {
@@ -627,6 +640,7 @@ impl Turns {
             )
             .await;
             let _ = queue::release_admission_media(&self.gateway, &admission_id).await;
+            webhook::end(&self.gateway, &self.bot, &admission_id).await;
             return DrainStep::Stop;
         };
         self.talk.waiting.mark().await;
@@ -651,6 +665,7 @@ impl Turns {
             queue::settle_claimed_fallback(&self.gateway, &admission_id, generation, outcome).await;
         }
         let _ = queue::release_admission_media(&self.gateway, &admission_id).await;
+        webhook::end(&self.gateway, &self.bot, &admission_id).await;
         let late = self.follows(next_run, &event, unheard, waiter, Some(request));
         DrainStep::Continue(next_run, late.map(Box::new))
     }
@@ -961,7 +976,7 @@ impl OneTurn<'_> {
         if chat.entry["was_auto_reset"] == true {
             self.start_after_stop(look).await;
         }
-        if chat.is_empty {
+        if chat.is_empty && self.is_for_people() {
             self.offer_a_home(look).await;
         }
         let Some(attached) = self.attach(look, &chat.session).await else {
@@ -1165,6 +1180,20 @@ impl OneTurn<'_> {
         self.event.source.is_bot
     }
 
+    fn is_for_people(&self) -> bool {
+        self.all.bot.live.app.is_for_people()
+    }
+
+    fn hider(&self, keeps_phone_numbers: bool) -> Hider<'_> {
+        let agent = &self.all.gateway.agent;
+        Hider {
+            redactor: agent.redactor(),
+            known: agent.known_secrets(),
+            keeps_phone_numbers,
+            keeps_all: !self.is_for_people(),
+        }
+    }
+
     fn is_current(&self) -> impl Fn() -> bool + Send + Sync + 'static {
         let (talk, run) = (Arc::clone(&self.all.talk), self.run);
         move || talk.is_current(run)
@@ -1263,7 +1292,8 @@ impl OneTurn<'_> {
         let display = &look.display;
         let takes_parts = settings.enabled_for_platform(Some(&look.yaml), self.all.bot.name())
             && !display.is_on(Switch::ShowsReasoning);
-        let takes_comments = display.is_on(Switch::ShowsComments) && !self.is_for_bot();
+        let takes_comments =
+            display.is_on(Switch::ShowsComments) && !self.is_for_bot() && self.is_for_people();
         if !takes_parts && !takes_comments {
             return None;
         }
@@ -1447,6 +1477,10 @@ impl OneTurn<'_> {
     }
 
     fn bubble(&self, look: &Look, traces: &Traces) -> Option<Bubble> {
+        // Hermes writes no log of the tools for a webhook either, and no list of them can grow there.
+        if !self.is_for_people() {
+            return None;
+        }
         let mode = look.now.variable("HERMES_TOOL_PROGRESS_MODE");
         let logs = self.all.gateway.home.path().join("logs");
         let agent = &self.all.gateway.agent;
@@ -1460,6 +1494,7 @@ impl OneTurn<'_> {
                 redactor: &redactor,
                 known: &known,
                 keeps_phone_numbers,
+                keeps_all: false,
             };
             hider.hide(text)
         };
@@ -1534,8 +1569,9 @@ impl OneTurn<'_> {
             let unanswered =
                 resume::unanswered_tool_calls_record(raw_messages, separates_overheard);
             let reason = chat.entry["resume_reason"].as_str();
+            let has_person = self.is_for_people();
             let (for_model, for_history) =
-                resume::prepare_resume_pending_message(reason, &whole, true, &unanswered);
+                resume::prepare_resume_pending_message(reason, &whole, has_person, &unanswered);
             if had_text {
                 saved.get_or_insert(for_history);
                 whole = for_model;
@@ -1552,7 +1588,7 @@ impl OneTurn<'_> {
             let note = resume::build_resume_recovery_note(
                 chat.entry["resume_reason"].as_str(),
                 "",
-                true,
+                self.is_for_people(),
                 &unanswered,
             );
             whole = note;
@@ -1684,12 +1720,7 @@ impl OneTurn<'_> {
         // The answer stays below the message that opened the turn, also after a correction: `_redirect_active_turn` of
         // Hermes moves the anchor of a copy of this message, and `_send_final_text` does not see it.
         let to = &recipient(self.event);
-        let agent = &self.all.gateway.agent;
-        let hider = Hider {
-            redactor: agent.redactor(),
-            known: agent.known_secrets(),
-            keeps_phone_numbers: look.display.keeps_phone_numbers(),
-        };
+        let hider = self.hider(look.display.keeps_phone_numbers());
         let reader = Reader {
             is_bot: self.is_for_bot(),
             may_be_silent: Self::may_be_silent(look, answered),
@@ -2005,12 +2036,7 @@ impl Show<'_> {
         if turn.is_for_bot() || !self.shows_warnings {
             return;
         }
-        let agent = &turn.all.gateway.agent;
-        let hider = Hider {
-            redactor: agent.redactor(),
-            known: agent.known_secrets(),
-            keeps_phone_numbers: self.keeps_phone_numbers,
-        };
+        let hider = turn.hider(self.keeps_phone_numbers);
         let Some(text) = hider.status(payload["text"].as_str().unwrap_or_default()) else {
             return;
         };

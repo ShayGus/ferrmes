@@ -14,6 +14,7 @@ pub(crate) mod routing;
 pub(crate) mod titles;
 pub(crate) mod topics;
 pub(crate) mod turns;
+pub(crate) mod webhooks;
 
 use ferrmes_types::{Json, NewSession, Session, SessionId, SessionLineageKind, Timestamp};
 use rusqlite::{Connection, Transaction, named_params};

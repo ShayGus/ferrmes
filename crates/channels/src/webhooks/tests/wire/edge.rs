@@ -4,6 +4,7 @@
 use super::{Fixture, client, replace, request, settle};
 use crate::{
     Channel, Platform, Recipient, SessionSource,
+    testing::Log,
     webhooks::{Incoming, Route, delivery::targets, signature::Identity},
 };
 use serde_json::{Value, json};
@@ -246,7 +247,9 @@ async fn disconnect_hands_off_all_coalesced_groups_before_waiting() {
 
 #[tokio::test(start_paused = true)]
 async fn coalescing_quiet_window_cannot_starve() {
-    let fixture = Arc::new(Fixture::new(&json!({})));
+    let fixture = Arc::new(Fixture::new(
+        &json!({"extra":{"routes":{"r":{"prompt":"ok"}}}}),
+    ));
     let (channel, _) = fixture.start().await;
     let route = Arc::new(Route {
         name: "r".to_owned(),
@@ -278,7 +281,10 @@ async fn coalescing_quiet_window_cannot_starve() {
     tokio::task::yield_now().await;
     assert_eq!(fixture.facts.lock().unwrap().events, Vec::<Value>::new());
     advance(Duration::from_secs(1)).await;
-    tokio::task::yield_now().await;
+    // The route is read again before the delivery goes on.
+    while fixture.facts.lock().unwrap().events.is_empty() {
+        tokio::task::yield_now().await;
+    }
     assert_eq!(fixture.facts.lock().unwrap().events[0]["id"], "last");
     channel.disconnect().await;
     assert_eq!(fixture.facts.lock().unwrap().events.len(), 1);
@@ -315,6 +321,38 @@ async fn direct_only_masks_session_and_final_thread_is_checked() {
     channel.disconnect().await;
 }
 
+#[tokio::test]
+async fn an_empty_topic_counts_only_for_the_copy() {
+    let fixture = Arc::new(Fixture::new(
+        &json!({"connected":["telegram"],"extra":{"routes":{"r":{"deliver_only":true,"mirror_to_session":true,
+            "deliver":"telegram","deliver_extra":{"chat_id":"chat","thread_id":"{topic}"}}}}}),
+    ));
+    let (channel, base) = fixture.start().await;
+    request(&client(), &base, &json!({"body":"{\"topic\":\"\"}"})).await;
+    channel.disconnect().await;
+    let effects = &fixture.facts.lock().unwrap().effects;
+    let [sent, copied] = effects.as_slice() else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(sent[4], Value::Null);
+    assert_eq!(copied[5]["thread_id"], "");
+}
+
+#[tokio::test]
+async fn a_delivery_that_the_storage_cannot_take_is_an_error() {
+    Log::start();
+    let fixture = Arc::new(Fixture::new(
+        &json!({"extra":{"routes":{"r":{"prompt":"ok"}}}}),
+    ));
+    fixture.facts.lock().unwrap().step = json!({"admission":"broken"});
+    let (channel, base) = fixture.start().await;
+    assert_eq!(request(&client(), &base, &json!({})).await[0], 503);
+    channel.disconnect().await;
+    let line = "ERROR gateway.platforms.webhook: [webhook] Durable admission failed for sample: database is locked";
+    let lines = Log::lines();
+    assert!(lines.iter().any(|found| found == line), "{lines:?}");
+}
+
 #[test]
 fn moved_platform_command_survives_the_authority_bound() {
     use crate::webhooks::WebhookRuntime as _;
@@ -343,7 +381,7 @@ async fn live_port_is_not_reused_and_disconnect_releases_it() {
             .unwrap();
     let other = super::WebhookChannel::new(settings, fixture);
     let error = other.connect(false).await.unwrap_err();
-    assert!(matches!(error,crate::ConnectError::Listen(e) if e.in_use()));
+    assert!(matches!(error, crate::ConnectError::Logged), "{error}");
     assert_eq!(request(&client(), &base, &json!({})).await[0], 202);
     channel.disconnect().await;
     other.connect(true).await.unwrap();

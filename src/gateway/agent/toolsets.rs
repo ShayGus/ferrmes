@@ -14,7 +14,7 @@ use ferrmes_tools::{
 };
 use ferrmes_types::str_repr;
 use ferrmes_yaml::Yaml;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::gateway::python_type_name;
 
@@ -31,22 +31,30 @@ pub(in crate::gateway) struct Toolsets {
 /// The programs of this computer share the tools of the command line.
 fn platform_of_tools(platform: &str) -> &str {
     match platform {
-        "acp" | "telegram" | "email" | "sms" => platform,
+        "acp" | "telegram" | "email" | "sms" | "webhook" => platform,
         _ => "cli",
     }
 }
 
 impl Toolsets {
-    /// The groups that the settings name for `platform`. In a chat `for_code`, the person can want fewer of them
-    /// (`agent.coding_context: focus`).
+    /// The groups that the settings name for `platform`, or the ones of `named`. In a chat `for_code`, the person can want
+    /// fewer of them (`agent.coding_context: focus`).
     pub(super) fn of_settings(
         config: &Yaml,
         platform: &str,
+        named: Option<&[String]>,
         for_code: bool,
         is_one_shot: bool,
         registry: &ToolRegistry,
     ) -> Self {
-        let (settings, facts) = (config.to_json(), ToolsetFacts::default());
+        let (mut settings, facts) = (config.to_json(), ToolsetFacts::default());
+        if let (Some(named), Some(all)) = (named, settings.as_object_mut()) {
+            let of_platforms = all.entry("platform_toolsets").or_insert(Value::Null);
+            if !of_platforms.is_object() {
+                *of_platforms = Value::Object(Map::new());
+            }
+            of_platforms[platform] = named.into();
+        }
         let fewer = for_code.then(|| CodingContextMode::from_config(Some(config)));
         let fewer = fewer.and_then(|mode| {
             let servers = enabled_mcp_server_names(&settings, &facts);

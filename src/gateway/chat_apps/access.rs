@@ -74,7 +74,7 @@ impl Access {
     }
 
     pub(super) fn is_allowed(&self, now: &Moment, source: &SessionSource) -> bool {
-        if source.relay.is_some() {
+        if source.relay.is_some() || !now.app.is_for_people() {
             return true;
         }
         let is_true = |list: String| ["true", "1", "yes"].contains(&&*list.to_lowercase());

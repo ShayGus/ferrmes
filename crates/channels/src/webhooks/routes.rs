@@ -13,7 +13,7 @@ use crate::{
 use serde_json::{Map, Value};
 use std::{
     os::unix::fs::MetadataExt as _,
-    time::{Duration, SystemTime},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::fs;
 use tracing::{debug, error, info};
@@ -72,12 +72,15 @@ impl Routes {
             digest: None,
         };
         // File signatures can miss in-place edits on a coarse filesystem.
-        // Compare the contents as well for the first two seconds.
-        let recent = stat
-            .modified()
-            .ok()
-            .and_then(|t| SystemTime::now().duration_since(t).ok())
-            .is_none_or(|age| age < Duration::from_secs(2));
+        // Compare the contents as well for the first two seconds. A program can set back the time of the last change of
+        // the contents, but not the one of the file itself.
+        let (seconds, rest) = version.modified.max(version.changed);
+        let touched = Duration::new(
+            seconds.try_into().unwrap_or(0),
+            rest.try_into().unwrap_or(0),
+        );
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        let recent = now.map_or(true, |now| now < touched + Duration::from_secs(2));
         if !recent && self.version.as_ref() == Some(&version) {
             return;
         }

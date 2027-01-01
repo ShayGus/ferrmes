@@ -134,7 +134,6 @@ impl Moment {
         Display::new(self.choices.settings.clone(), self.app)
     }
 
-    #[cfg(test)]
     pub(super) fn variables(&self) -> &Variables {
         &self.variables
     }

@@ -77,6 +77,13 @@ pub trait Gateway: Send + Sync {
         false
     }
 
+    /// The rest of the gateway that only webhooks need.
+    fn webhook_runtime(
+        self: std::sync::Arc<Self>,
+    ) -> Option<std::sync::Arc<dyn crate::WebhookRuntime>> {
+        None
+    }
+
     /// Says that the next text of the user can be the answer to this question.
     fn await_typed_answer(&self, question_id: &str);
 
@@ -322,6 +329,26 @@ pub trait Channel: Any + Send + Sync {
     /// The [`credential_fingerprint`] of this account. `None`: the channel has no secret that says which account it is.
     fn token_fingerprint(&self) -> Option<String> {
         None
+    }
+
+    /// The tools that the settings of this account name for one sender, instead of the usual ones of the chat app.
+    async fn toolsets_for_source(&self, _source: &crate::SessionSource) -> Option<Vec<String>> {
+        None
+    }
+
+    /// Whether a saved message of the chat can still have its turn. `digest` and `destination` are what the gateway saved
+    /// with it, see [`crate::WebhookDelivery`].
+    ///
+    /// # Errors
+    ///
+    /// The reason if its route is gone or changed, or if its answer could go nowhere.
+    async fn check_delivery(
+        &self,
+        _chat_id: &str,
+        _digest: Option<&str>,
+        _destination: &serde_json::Value,
+    ) -> Result<(), &'static str> {
+        Ok(())
     }
 
     /// Starts to receive messages. After a lost connection, `is_reconnect` says that no waiting message may get lost.
