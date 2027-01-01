@@ -275,9 +275,13 @@ fn free(
     let Some((holder, is_archived_by_hand, is_empty)) = holder else {
         return Ok(None);
     };
-    let is_free = is_empty
-        || earlier_parts(tx, session.as_str())?.contains(&holder)
-        || title == BOT_CHAT && is_archived_by_hand && !is_recoverable(tx, &holder)?;
+    if earlier_parts(tx, session.as_str())?.contains(&holder) {
+        tx.prepare_cached("UPDATE sessions SET title = NULL WHERE id = ?")?
+            .execute([&holder])?;
+        return Ok(None);
+    }
+    let is_free =
+        is_empty || title == BOT_CHAT && is_archived_by_hand && !is_recoverable(tx, &holder)?;
     if !is_free {
         return Ok(Some(holder));
     }
@@ -371,6 +375,37 @@ mod tests {
         let reader = store.reader().unwrap();
         assert_eq!(reader.title(&third).unwrap(), None);
         assert_eq!(reader.title(&second).unwrap().as_deref(), Some("Empty"));
+    }
+
+    /// Intent: a chat that goes on after a compression takes the title of its earlier part, and leaves the rows as Hermes
+    /// v1.0.8 does. An empty chat that ended also loses who gave the title.
+    #[test]
+    fn a_chat_takes_the_title_of_its_earlier_part() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        let [first, empty, next] = chats(&mut store, ["first", "empty", "next"]);
+        store.set_title(&first, "proj").unwrap();
+        store.set_title(&empty, "ghost").unwrap();
+        let other = Connection::open(&path).unwrap();
+        other
+            .execute_batch(
+                "UPDATE sessions SET ended_at = 5 WHERE id != 'next';
+                 UPDATE sessions SET end_reason = 'compression' WHERE id = 'first';
+                 UPDATE sessions SET parent_session_id = 'first' WHERE id = 'next';",
+            )
+            .unwrap();
+        let row = |id: &str| -> (Option<String>, Option<String>) {
+            let read = "SELECT title, title_source FROM sessions WHERE id = ?";
+            let row = other.query_row(read, [id], |row| Ok((row.get(0)?, row.get(1)?)));
+            row.unwrap()
+        };
+        let person = || Some("user".to_owned());
+        assert!(store.set_title(&next, "proj").unwrap());
+        assert_eq!(row("first"), (None, person()));
+        assert_eq!(row("next"), (Some("proj".to_owned()), person()));
+        assert!(store.set_title(&next, "ghost").unwrap());
+        assert_eq!(row("empty"), (None, None));
     }
 
     fn chats<const COUNT: usize>(store: &mut Store, names: [&str; COUNT]) -> [SessionId; COUNT] {
