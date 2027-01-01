@@ -876,6 +876,75 @@
   ]
  },
  {
+  "name": "config.yaml breaks while the bot connects",
+  "config": "",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "held": "getMe",
+  "during_the_start": [
+   {
+    "call": "getMe"
+   },
+   {
+    "whole_config": "platforms: [\n"
+   },
+   {
+    "hold": null
+   }
+  ],
+  "steps": [
+   {
+    "log": "set_my_commands OK for scope BotCommandScopeAllGroupChats"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected",
+     "WARNING gateway.run_platform_reconcile: Platform reconcile: profile 'default' config.yaml cannot be read; keeping its current platforms until it is fixed: ParserError: while parsing a flow node expected the node content, but found '<stream end>' in \"<unicode string>\", line 2, column 1: ^ (line: 2)"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": false,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "reason": "config_unreadable",
+      "error": "config.yaml cannot be read; the running gateway kept its current platforms (ParserError: while parsing a flow node expected the node content, but found '<stream end>' in \"<unicode string>\", line 2, column 1: ^ (line: 2))",
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   }
+  ]
+ },
+ {
   "name": "only the home channel changes",
   "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
   "steps": [

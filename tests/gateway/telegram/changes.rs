@@ -1,7 +1,7 @@
 //! What a running gateway does when the settings of Telegram change, compared with the answers of Hermes v1.0.8 in
 //! `hermes/platform_changes.json`. `test-kit/platform_changes_oracle.py` made them and explains the steps.
 
-use std::{fs, path::Path, sync::Arc};
+use std::{fs, path::Path, sync::Arc, time::Duration};
 
 use axum::http::StatusCode;
 use rusqlite::Connection;
@@ -14,10 +14,13 @@ use tokio::{
 };
 
 use super::{BotApi, OWNER, command, requests, start};
-use crate::kit::{A_MOMENT, Gateway, Model, PATIENCE, Reply};
+use crate::kit::{A_MOMENT, Gateway, Model, PATIENCE, Reply, chat_in};
 
 /// More programs at once make a small computer so slow that a connection misses its time.
 const AT_THE_SAME_TIME: usize = 8;
+/// The gateway looks at its files for the first time a moment after its start, and names a change that it finds then in
+/// another way. The script that made the answers waits as long.
+const FIRST_LOOK: Duration = Duration::from_secs(3);
 /// The lines about the bot as a whole.
 const LOGGERS: [&str; 4] = [
     "gateway.run",
@@ -110,6 +113,7 @@ impl Run {
             run.step(step).await;
         }
         run.gateway.wait_for_the_start().await;
+        tokio::time::sleep(FIRST_LOOK).await;
         run
     }
 
@@ -541,4 +545,32 @@ async fn a_gateway_that_stops_does_not_connect_the_bot_again() {
     );
     let log = fs::read_to_string(gateway.home().join("logs/gateway.log")).unwrap();
     assert_eq!(log.matches("Connecting to telegram...").count(), 1, "{log}");
+}
+
+/// As in the case "a command waits and the turn has no time": Hermes ends the work of the connection, and with it the
+/// task that takes the first command that waits (`cancel_background_tasks`). So no turn answers this command later.
+#[tokio::test]
+async fn the_first_command_that_waits_is_lost_when_the_bot_connects_again() {
+    let held = Reply::Held(vec!["Done".to_owned()]);
+    let model = Model::start([held, Reply::Text(&["Done"])]).await;
+    let api = BotApi::start().await;
+    let settings = "display:\n  busy_input_mode: queue\n";
+    let gateway = start(&model, &api, settings).await;
+    api.write(OWNER, "Hi");
+    requests(&model, 1).await;
+    api.write(OWNER, "/nosuch");
+    api.says("Queued for the next turn").await;
+    let env = format!(
+        "TELEGRAM_BOT_TOKEN={}\nTELEGRAM_ALLOWED_USERS={OWNER}\nTELEGRAM_REPLY_TO_MODE=all\n",
+        super::TOKEN
+    );
+    fs::write(gateway.home().join(".env"), env).unwrap();
+    let request = json!({"verb": "reconcile-platforms"});
+    gateway.control(&request).await;
+    gateway.wait_for_the_log("✓ telegram disconnected").await;
+    model.go_on();
+    api.write(OWNER, "Again");
+    requests(&model, 2).await;
+    let chat = chat_in(&model.requests()[1]);
+    assert_eq!(chat.last().unwrap()["content"], "Again", "{chat:#?}");
 }

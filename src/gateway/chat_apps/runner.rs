@@ -645,6 +645,7 @@ impl Bot {
             join_all(marked.iter().map(Waiter::end)).await;
             // Nobody waits any more for more of these messages.
             drop(self.desk.talks.drain_all_held());
+            self.desk.talks.lose_first_commands();
         };
         if !within(limit, end_waiters).await {
             warn!(

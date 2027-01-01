@@ -115,6 +115,15 @@ impl Talks {
         });
         waiting.collect()
     }
+
+    /// The first command that waits in each conversation is lost with its connection, as in Hermes: the task that takes
+    /// it ends too (`cancel_background_tasks`). The others stay.
+    pub(super) fn lose_first_commands(&self) {
+        let talks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        for talk in talks.values() {
+            talk.lose_first_command();
+        }
+    }
 }
 
 /// One conversation.
@@ -886,12 +895,14 @@ impl Talk {
     /// the caller. Returns whether a turn ran.
     pub(super) fn stop(&self) -> bool {
         self.stop_command();
-        {
-            let mut state = self.state();
-            state.commands.first = None;
-            state.after_answer.commands.first = None;
-        }
+        self.lose_first_command();
         self.stop_turn()
+    }
+
+    fn lose_first_command(&self) {
+        let mut state = self.state();
+        state.commands.first = None;
+        state.after_answer.commands.first = None;
     }
 
     /// As `stop`, but the command that has the conversation goes on, and the first one that waits for it stays.

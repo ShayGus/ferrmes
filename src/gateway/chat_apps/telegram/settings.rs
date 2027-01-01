@@ -86,7 +86,7 @@ pub(in crate::gateway::chat_apps) fn newer(
     live: &LiveProfile,
     seen: &Mutex<Arc<AppProfile>>,
 ) -> Option<TelegramSettings> {
-    let now = live.now();
+    let now = live.at_an_event();
     let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
     if Arc::ptr_eq(&seen, &now.profile) {
         return None;
