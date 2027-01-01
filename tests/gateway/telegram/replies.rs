@@ -6,7 +6,7 @@ use rusqlite::Connection;
 use rustix::process::Signal;
 use serde_json::{Value, json};
 
-use super::{BotApi, OWNER, command, now, requests, start, start_without_grace};
+use super::{BotApi, OWNER, command, logs, now, requests, start, start_without_grace};
 use crate::kit::{A_MOMENT, Model, Reply, soon};
 
 impl BotApi {
@@ -317,13 +317,18 @@ fn questions(model: &Model) -> Vec<String> {
 async fn a_picture_stops_the_turn_and_gets_the_next_one() {
     let model = Model::start([Reply::Stuck("Never"), Reply::Text(&["A cat"])]).await;
     let api = BotApi::start().await;
-    let _gateway = start_without_grace(&model, &api, "").await;
+    let gateway = start_without_grace(&model, &api, "").await;
     api.write(OWNER, "Long");
     requests(&model, 1).await;
     let photo = serde_json::from_str(PHOTO).unwrap();
     api.write_with("photo", &photo, "What is this?");
     api.says("Interrupting current task").await;
     api.says("A cat").await;
+    logs(
+        &gateway,
+        " INFO run_agent: Interrupt requested (soft): user sent a new message\n",
+    )
+    .await;
     let asked = questions(&model);
     assert_eq!(asked.len(), 2);
     assert!(asked[1].ends_with("\n\nWhat is this?"), "{asked:?}");

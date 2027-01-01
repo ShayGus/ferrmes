@@ -10,7 +10,7 @@ use std::{
     iter, mem,
     ops::{ControlFlow, RangeInclusive},
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use axum::extract::ws::Utf8Bytes;
@@ -23,8 +23,9 @@ use ferrmes_storage::{
 use ferrmes_tools::LoggedRow;
 use ferrmes_types::{
     BatchMessage, Json, JsonObject, MessageId, MessageUid, ModelConfig, Route as SavedRoute,
-    Session as SavedSession, SessionId as SavedId, Timestamp,
+    Session as SavedSession, SessionId as SavedId, StoredMessage, Timestamp,
 };
+use jiff::ZonedDateTime;
 use serde::Serialize;
 use serde_json::{
     Map, Value, json,
@@ -40,6 +41,7 @@ use self::{
 };
 use super::{
     Identity,
+    active_sessions::{ActiveSessions, Claim, Slot},
     agent::{Before, ChatAgent, Notes, SavedHead, ToSave, ToolTurn},
     config::Route,
     dialect::Thinking,
@@ -63,6 +65,7 @@ use super::{
         Added, GATEWAY_RESTARTS, GATEWAY_STOPS, Joins, Kept, Life, Places, Stop, Turn, TurnEnd,
     },
     usage::{self, ChatUsage, TokenUsage},
+    windows::tell_of_window,
     wire::{
         self, CallBegins, Event, EventParams, EventSource, ExecutionHandle, Line, Now, OfWholeTurn,
         Outcome, PendingMessage, Printed, QueueInfo, Receipt, ReceiptWithResult, SavedTurn,
@@ -90,6 +93,15 @@ pub(super) use row::finish_old_closes;
 
 /// How often a client that opens a chat reads it again because it changed on the way, as in Hermes.
 const READS: usize = 8;
+
+/// The number of an event of this kind.
+fn next_sequence(state: &mut State, kind: &str) -> Sequence {
+    let sequence = state.sequence.advance();
+    if !is_part_of_an_answer(kind) {
+        state.durable = sequence;
+    }
+    sequence
+}
 
 /// Hermes does not treat these as a new event of the chat. A resume does not read again for one of them.
 fn is_part_of_an_answer(kind: &str) -> bool {
@@ -187,6 +199,15 @@ pub(super) struct MessageOptions {
     pub(super) admission: TurnAdmission,
 }
 
+/// What all chats of a gateway share.
+pub(super) struct Shared {
+    pub(super) storage: Arc<Storage>,
+    pub(super) drain: CancellationToken,
+    pub(super) halt: Arc<Halt>,
+    pub(super) turns_changed: Arc<Notify>,
+    pub(super) active: Arc<ActiveSessions>,
+}
+
 pub(super) struct Session {
     about: About,
     storage: Arc<Storage>,
@@ -197,6 +218,7 @@ pub(super) struct Session {
     halt: Arc<Halt>,
     /// Tells the gateway that a turn began or ended.
     turns_changed: Arc<Notify>,
+    active: Arc<ActiveSessions>,
     chat_app: RwLock<Option<Arc<ChatApp>>>,
     state: Mutex<State>,
     /// Runs inside a resume read, after the open has started and before the rows are read.
@@ -226,11 +248,21 @@ struct State {
     /// Tools ran since the last text for the clients.
     needs_break: bool,
     refused: Refused,
+    /// The model behind the last answer, if a proxy named one.
+    served_model: Option<String>,
     /// What the chat knows about its model server. During a turn, the turn has it.
     health: Health,
     activity: Activity,
     /// The last client closed the chat, and it did not end yet.
     close: Option<Arc<Close>>,
+}
+
+/// What the running turn did, as in `get_activity_summary` in `run_agent.py`.
+pub(super) struct Work {
+    pub(super) last: String,
+    pub(super) calls: i64,
+    /// The most requests of the turn.
+    pub(super) most: i64,
 }
 
 /// What the model server refused in the requests of the chat.
@@ -301,9 +333,36 @@ struct Saved {
     is_hidden: bool,
 }
 
-/// The log line is from Hermes (MIT, see test-kit/HERMES-LICENSE).
-fn log_the_interrupt() {
-    tracing::info!(target: "run_agent", parent: None, "Interrupt requested (hard)");
+/// Who ends a turn. The words are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+#[derive(Clone, Copy)]
+pub(in crate::gateway) enum StopCause {
+    Person,
+    /// The turn makes place for a newer message.
+    NewMessage,
+    /// The turn did nothing for too long.
+    Silence,
+    Gateway,
+}
+
+impl StopCause {
+    /// What the model reads about a tool that had to stop.
+    fn reason(self) -> &'static str {
+        match self {
+            Self::Person => "explicit stop requested",
+            Self::NewMessage => "user sent a new message",
+            Self::Silence => "gateway inactivity watchdog",
+            Self::Gateway => "gateway shutdown",
+        }
+    }
+
+    fn log(self) {
+        let kind = match self {
+            Self::NewMessage => "soft",
+            Self::Person | Self::Silence | Self::Gateway => "hard",
+        };
+        let reason = self.reason();
+        tracing::info!(target: "run_agent", parent: None, "Interrupt requested ({kind}): {reason}");
+    }
 }
 
 /// Ends all turns when the gateway stops.
@@ -328,16 +387,6 @@ impl Halt {
     /// What a person reads about a turn that this ended.
     fn notice(&self) -> Option<&'static str> {
         self.notice.get().copied()
-    }
-
-    /// What the model reads about a tool that a stop ended. The texts are from Hermes (MIT, see
-    /// test-kit/HERMES-LICENSE).
-    fn reason(&self) -> &'static str {
-        if self.token.is_cancelled() {
-            "gateway shutdown"
-        } else {
-            "explicit stop requested"
-        }
     }
 }
 
@@ -375,14 +424,16 @@ struct Running {
     tools: Arc<[Value]>,
     turn: Turn,
     cancel: CancellationToken,
-    /// A person stopped the turn, or their program ended.
-    is_stopped: bool,
+    /// Who stopped the turn. `None` also when the gateway ends all turns.
+    stopped_by: Option<StopCause>,
     /// Says that the gateway stopped the turn.
     stop_notice: Option<&'static str>,
     began: Instant,
     /// When the model sent something, or was asked.
     heard: tokio::time::Instant,
     guide: Guide,
+    /// The place among the turns of all chats. The bot has the one of a chat app.
+    _slot: Option<Slot>,
 }
 
 impl Refused {
@@ -403,9 +454,11 @@ impl Refused {
 }
 
 impl Running {
-    /// Stops the turn for a person, if the gateway did not stop it before.
-    fn stop(&mut self, halt: &Halt) {
-        self.is_stopped |= !halt.token.is_cancelled();
+    /// Stops the turn, if the gateway did not stop it before.
+    fn stop(&mut self, halt: &Halt, cause: StopCause) {
+        if !halt.token.is_cancelled() {
+            self.stopped_by.get_or_insert(cause);
+        }
         self.cancel.cancel();
     }
 }
@@ -457,11 +510,15 @@ impl Session {
         about: About,
         turns: (Generation, Revision),
         lost: Vec<LostTurn>,
-        storage: Arc<Storage>,
-        drain: CancellationToken,
-        halt: Arc<Halt>,
-        turns_changed: Arc<Notify>,
+        shared: Shared,
     ) -> Self {
+        let Shared {
+            storage,
+            drain,
+            halt,
+            turns_changed,
+            active,
+        } = shared;
         Self {
             chat_app: RwLock::default(),
             state: Mutex::new(State {
@@ -480,6 +537,7 @@ impl Session {
                 usage: ChatUsage::default(),
                 needs_break: false,
                 refused: Refused::default(),
+                served_model: None,
                 health: Health::default(),
                 activity: Activity::default(),
                 close: None,
@@ -490,6 +548,7 @@ impl Session {
             drain,
             halt,
             turns_changed,
+            active,
             #[cfg(test)]
             during_read: Mutex::new(None),
         }
@@ -553,6 +612,18 @@ impl Session {
         let state = self.state();
         let running = state.running.as_ref()?;
         Some((running.began.elapsed(), running.heard.elapsed()))
+    }
+
+    pub(super) fn work_so_far(&self) -> Option<Work> {
+        let state = self.state();
+        let (calls, most) = state.running.as_ref()?.turn.use_of_limit();
+        let last = state.activity.last.clone();
+        Some(Work { last, calls, most })
+    }
+
+    /// Whether a turn ran since the chat is open here.
+    pub(super) fn has_run(&self) -> bool {
+        self.state().usage.context().is_some()
     }
 
     pub(super) fn model(&self) -> Option<&str> {
@@ -756,7 +827,7 @@ impl Session {
             && self.about.source == "oneshot"
             && let Some(running) = &mut state.running
         {
-            running.stop(&self.halt);
+            running.stop(&self.halt, StopCause::Person);
             tracing::info!(
                 target: "gateway.session_controls",
                 "client_gone session={} source=oneshot action=interrupt",
@@ -852,14 +923,14 @@ impl Session {
                         self.save_question().await;
                         match prepared {
                             _ if cancel.is_cancelled() => {
-                                log_the_interrupt();
+                                self.stop_cause().log();
                                 self.interrupted()
                             }
                             Ok(route) => self.ask(llm, route, &cancel).await,
                             Err(problem) => Stop::NoRoute(problem),
                         }
                     }
-                    Err(NoHistory) => Stop::NoHistory,
+                    Err(stop) => stop,
                 };
                 self.end_turn(stop).await;
             };
@@ -867,10 +938,18 @@ impl Session {
         }
     }
 
+    fn stop_cause(&self) -> StopCause {
+        let state = self.state();
+        let running = state.running.as_ref();
+        running
+            .and_then(|running| running.stopped_by)
+            .unwrap_or(StopCause::Gateway)
+    }
+
     /// The end of a turn that somebody stopped.
     fn interrupted(&self) -> Stop {
         if let Some(running) = &mut self.state().running
-            && !running.is_stopped
+            && running.stopped_by.is_none()
         {
             running.stop_notice = self.halt.notice();
         }
@@ -884,7 +963,7 @@ impl Session {
             return Err(Refusal::StaleGeneration);
         }
         if let Some(running) = &mut state.running {
-            running.stop(&self.halt);
+            running.stop(&self.halt, StopCause::Person);
         }
         Ok(to_raw_value(&ExecutionHandle {
             r#ref: self.reference(),
@@ -949,6 +1028,22 @@ impl Session {
         )?)
     }
 
+    /// What the model server said last about its limits, and how long it keeps its cache. The lines of `/usage` have
+    /// them beside the numbers of [`Self::stats`].
+    pub(super) fn server_state(&self) -> (Option<String>, Option<String>) {
+        let state = self.state();
+        let now = ZonedDateTime::now();
+        let limits = state.usage.limits();
+        let cache = || {
+            let route = self.about.route.as_ref().ok()?;
+            state.usage.context()?.cache(route)?.state(&now)
+        };
+        (
+            limits.map(|limits| limits.line(now.timestamp().as_duration().as_secs_f64())),
+            cache(),
+        )
+    }
+
     /// Hermes logs the claim gate, including its line, and leaves the message queued.
     fn paused_for_drain(&self, state: &mut State, queued: bool) -> bool {
         if !queued || !self.drain.is_cancelled() {
@@ -985,7 +1080,7 @@ impl Session {
     }
 
     /// Starts the turn of the oldest waiting message. Returns the way to stop it.
-    async fn start_turn(&self) -> Option<Result<CancellationToken, NoHistory>> {
+    async fn start_turn(&self) -> Option<Result<CancellationToken, Stop>> {
         let place = self.take_message()?;
         let Some(generation) = self.claim_turn(place).await else {
             let mut state = self.state();
@@ -993,13 +1088,17 @@ impl Session {
             state.is_claimed = false;
             return None;
         };
-        self.does(|| "starting new turn".to_owned());
-        let id = self.part();
-        let history = self.storage.read(move |reader| {
-            let messages = reader.active_messages(&id)?;
-            messages.ok_or(StoreError::NoSession(id))
-        });
-        let history = history.await;
+        let (slot, refusal) = match self.take_slot().await {
+            Ok(slot) => (slot, None),
+            Err(refusal) => (None, Some(refusal)),
+        };
+        // A turn that gets no place reads nothing and changes nothing in the chat.
+        let history = if refusal.is_some() {
+            Ok(Vec::new())
+        } else {
+            self.does(|| "starting new turn".to_owned());
+            self.saved_messages().await
+        };
         let mut state = self.state();
         state.generation = generation.into();
         state.admissions[place].progress = Progress::Started(state.generation);
@@ -1012,50 +1111,34 @@ impl Session {
             .map(|text| text.readable().trim().to_owned());
         let asked = Message::asked(stored, api.as_deref());
         let length = message.text.readable().trim().chars().count();
-        let separates_overheard = self.chat_app().is_some_and(|chat| chat.separates_overheard);
+        let is_finite = message.options.is_finite == Some(true);
+        let chat_app = self.chat_app();
+        let separates_overheard = chat_app
+            .as_ref()
+            .is_some_and(|chat| chat.separates_overheard);
+        let clock = chat_app.as_ref().and_then(|chat| chat.clock.as_ref());
         let (past, problem) = match history {
             Ok(history) => {
-                let past = Past::new(history, Timestamp::now(), separates_overheard);
+                let past = Past::new(history, Timestamp::now(), separates_overheard, clock);
                 (past, None)
             }
             Err(problem) => (Past::default(), Some(problem)),
         };
         let history = past.messages;
         // As in Hermes, the longer chat counts. Another program can add messages to the one in the file.
-        let kept = state.kept.take_if(|_| problem.is_none());
+        let kept = state
+            .kept
+            .take_if(|_| problem.is_none() && refusal.is_none());
         let kept = kept.filter(|kept| kept.len() > history.len());
         let history = kept.unwrap_or(history);
         let mut turn = Turn::new(history.clone(), asked, mem::take(&mut state.health));
         if state.needs_break {
             turn.set_needs_break();
         }
-        let (platform, chat) = self.place();
-        tracing::info!(
-            target: "gateway.run",
-            parent: None,
-            "inbound message: platform={platform} chat={chat} msg_len={length}",
-        );
-        if let Some(problem) = &problem {
-            tracing::error!(
-                target: "gateway.session",
-                parent: None,
-                "Transcript read failed for session {}; refusing to treat the conversation as empty: {}",
-                self.about.id,
-                problem.log_message(),
-            );
-        } else if let Ok(Route {
-            provider, model, ..
-        }) = &self.about.route
-        {
-            tracing::info!(
-                target: "agent.turn_context",
-                "conversation turn: session={} model={model} provider={provider} platform={} history={}",
-                self.about.id,
-                if self.is_of_a_chat_app() { &*platform } else { "cli" },
-                turn.history()
-            );
+        if refusal.is_none() {
+            state.usage.start_turn();
+            self.log_the_begin(&turn, length, problem.as_ref());
         }
-        state.usage.start_turn();
         self.publish(
             &mut state,
             Some(place),
@@ -1075,15 +1158,72 @@ impl Session {
             tools: Arc::default(),
             turn,
             cancel: cancel.clone(),
-            is_stopped: false,
+            stopped_by: None,
             stop_notice: None,
             began: Instant::now(),
             heard: tokio::time::Instant::now(),
             guide: Guide::default(),
+            _slot: slot,
         });
         self.turns_changed.notify_one();
         self.publish_queue(&mut state, Some(place));
-        Some(problem.map_or(Ok(cancel), |_| Err(NoHistory)))
+        let refusal = refusal.map(|refusal| Stop::Full { refusal, is_finite });
+        let stop = refusal.or_else(|| problem.map(|_| Stop::NoHistory));
+        Some(stop.map_or(Ok(cancel), Err))
+    }
+
+    async fn saved_messages(&self) -> Result<Vec<StoredMessage>, StorageError> {
+        let id = self.part();
+        let messages = self.storage.read(move |reader| {
+            let messages = reader.active_messages(&id)?;
+            messages.ok_or(StoreError::NoSession(id))
+        });
+        messages.await
+    }
+
+    /// Logs a turn whose question has `length` characters. `problem`: nobody can read the messages before it.
+    fn log_the_begin(&self, turn: &Turn, length: usize, problem: Option<&StorageError>) {
+        let (platform, chat) = self.place();
+        tracing::info!(
+            target: "gateway.run",
+            parent: None,
+            "inbound message: platform={platform} chat={chat} msg_len={length}",
+        );
+        if let Some(problem) = problem {
+            tracing::error!(
+                target: "gateway.session",
+                parent: None,
+                "Transcript read failed for session {}; refusing to treat the conversation as empty: {}",
+                self.about.id,
+                problem.log_message(),
+            );
+        } else if let Ok(Route {
+            provider, model, ..
+        }) = &self.about.route
+        {
+            tracing::info!(
+                target: "agent.turn_context",
+                "conversation turn: session={} model={model} provider={provider} platform={} history={}",
+                self.about.id,
+                if self.is_of_a_chat_app() { &*platform } else { "cli" },
+                turn.history()
+            );
+        }
+    }
+
+    /// Takes a place among the turns of all chats.
+    async fn take_slot(&self) -> Result<Option<Slot>, String> {
+        if self.is_of_a_chat_app() {
+            return Ok(None);
+        }
+        let (platform, chat_id) = self.place();
+        let claim = Claim {
+            route: self.route(),
+            platform,
+            chat_id,
+            user_id: self.about.gateway.user.clone(),
+        };
+        self.active.claim(claim).await.map(Some)
     }
 
     /// Writes the start of a turn into the file, and returns its number. Waits while the file does not take it, until
@@ -1293,7 +1433,7 @@ impl Session {
                 tokio::select! {
                     biased;
                     () = cancel.cancelled() => {
-                        log_the_interrupt();
+                        self.stop_cause().log();
                         return self.interrupted();
                     }
                     () = self.is_corrected(), if is_request => ControlFlow::Continue(Step::Ask),
@@ -1361,6 +1501,15 @@ impl Session {
         Some(change(&mut running.turn))
     }
 
+    /// When the turn began to wait for the network, and when it gives up.
+    pub(super) fn network_wait(&self) -> Option<(SystemTime, SystemTime)> {
+        let route = self.about.route.as_ref().ok()?;
+        let state = self.state();
+        let (waited, left) = state.running.as_ref()?.turn.network_wait(route)?;
+        let now = SystemTime::now();
+        Some((now.checked_sub(waited)?, now.checked_add(left)?))
+    }
+
     /// Gets the start of all requests of this turn, and saves what the file does not have of it.
     async fn prepare(&self) -> Result<&Route, String> {
         let route = self.about.route.as_ref().map_err(String::clone)?;
@@ -1392,8 +1541,9 @@ impl Session {
         };
         let id = part.id.clone();
         let gateway = Arc::clone(&self.about.gateway);
+        tell_of_window(&route.model, &route.base_url, route.window);
         let (model, provider) = (route.model.clone(), route.provider.clone());
-        let (context_length, agent_of_task) = (route.context_length, Arc::clone(agent));
+        let (context_length, agent_of_task) = (route.window.tokens, Arc::clone(agent));
         let chat_app = self.chat_app();
         let head = move || {
             let questions = history.iter().filter(|message| message.role == Role::User);
@@ -1682,16 +1832,16 @@ impl Session {
             return ControlFlow::Break(Stop::Interrupted);
         };
         question.form = AnswerForm::Whole;
-        let on_text = |text: &str| {
-            if !self.gets_no_stream() {
-                self.add_part(AnswerPart::Text(text));
+        let on_part = |part: AnswerPart<'_>| {
+            if matches!(part, AnswerPart::Began(_)) || !self.gets_no_stream() {
+                self.add_part(part);
             }
         };
         let mut refusals = 0;
         let answered = loop {
             let body = to_body(&question, route)?;
             self.starts_request();
-            let answered = llm.whole_answer(route, body, on_text).await;
+            let answered = llm.whole_answer(route, body, on_part).await;
             let Some(answered) = self.answer_in_time(answered) else {
                 return ControlFlow::Continue(Step::Ask);
             };
@@ -1749,6 +1899,7 @@ impl Session {
         }
         drop(state);
         self.does(|| format!("starting API call #{iteration}"));
+        self.does(|| "waiting for provider response (streaming)".to_owned());
         self.show_notices();
         Some(Question {
             system,
@@ -1762,6 +1913,14 @@ impl Session {
     }
 
     fn add_part(&self, part: AnswerPart<'_>) {
+        if let AnswerPart::Began(head) = part {
+            let mut state = self.state();
+            state.served_model.clone_from(&head.model);
+            if let Some(limits) = &head.limits {
+                state.usage.has_limits(limits.clone());
+            }
+            return;
+        }
         self.does(|| "receiving stream response".to_owned());
         self.change_text(|turn| match part {
             AnswerPart::Text(text) => turn.add_text(text),
@@ -1773,7 +1932,7 @@ impl Session {
                 turn.begin_call(name);
                 None
             }
-            AnswerPart::Other => None,
+            AnswerPart::Began(_) | AnswerPart::Other => None,
         });
         if let AnswerPart::Call(name) = part {
             self.tell_of_tool("tool.generating", &CallBegins { name });
@@ -1830,6 +1989,17 @@ impl Session {
         {
             let waited = running.turn.waited(Instant::now());
             usage.add(answer.usage, waited, running.turn.counted_messages().len());
+            let place = Some(running.admission);
+            if self.is_of_a_chat_app()
+                && let Some(text) = answer.thoughts.unseen(&answer.text)
+            {
+                self.publish(
+                    &mut state,
+                    place,
+                    "reasoning.available",
+                    &Now { text: &text },
+                );
+            }
         }
     }
 
@@ -2433,7 +2603,7 @@ impl Session {
         let revision = loop {
             tokio::select! {
                 () = self.halt.token.cancelled() => {
-                    log_the_interrupt();
+                    StopCause::Gateway.log();
                     return false;
                 }
                 () = tokio::time::sleep(pause) => {}
@@ -2490,16 +2660,20 @@ impl Session {
     ) -> Option<usize> {
         let mut state = self.state();
         let running = state.running.as_mut()?;
-        let (place, began) = (running.admission, running.began);
+        let (place, began, stop_notice) = (running.admission, running.began, running.stop_notice);
         let unheard = running.guide.rest();
         if let Some(revision) = revision {
             state.revision = revision.into();
         }
-        self.publish_usage(&mut state, place);
+        if end.has_run() {
+            self.publish_usage(&mut state, place);
+        }
         let id = state.admissions[place].id.clone();
         let submission_id = state.admissions[place].message.submission_id.clone();
         let text = end.closing_text();
-        self.log_end(&end, began.elapsed());
+        if end.had_place() {
+            self.log_end(&end, stop_notice, began.elapsed());
+        }
         if revision.is_some() {
             self.log_delivery(&text);
         }
@@ -2576,7 +2750,8 @@ impl Session {
         spawn_blocking(notice).await.unwrap_or_default()
     }
 
-    fn log_end(&self, end: &TurnEnd, time: Duration) {
+    /// The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    fn log_end(&self, end: &TurnEnd, stop_notice: Option<&'static str>, time: Duration) {
         let (chat, calls) = (&self.about.id, end.calls);
         let length = end.response.chars().count();
         if let (Some(reason), Ok(route)) = (&end.exit_reason, &self.about.route) {
@@ -2584,6 +2759,15 @@ impl Session {
                 target: "agent.conversation_loop",
                 "Turn ended: reason={reason} model={} api_calls={calls} response_len={length} session={chat}",
                 route.model
+            );
+        }
+        // Hermes has the first words of the notice as the message that ended the turn.
+        if let Some((cause, _)) = stop_notice.and_then(|notice| notice.split_once(':')) {
+            tracing::info!(
+                target: "gateway.run",
+                parent: None,
+                "Ignoring control interrupt message for session {}: {cause}",
+                self.route()
             );
         }
         let (platform, place) = self.place();
@@ -2670,12 +2854,15 @@ impl Session {
     }
 
     fn publish_usage(&self, state: &mut State, place: usize) {
+        let kind = "session.usage";
+        let sequence = next_sequence(state, kind);
         let numbers = self.usage(state);
         let update = UsageUpdate {
             usage: StatusBar::from(&numbers),
             stats: numbers,
         };
-        self.publish(state, Some(place), "session.usage", &update);
+        let frame = self.event(state, Some(place), sequence, kind, &update);
+        self.send_to_watchers(state, frame);
     }
 
     /// Sends one event to all watchers. `place` is the message that the event is about. Returns whether
@@ -2687,10 +2874,7 @@ impl Session {
         kind: &'static str,
         payload: &impl Serialize,
     ) -> bool {
-        let sequence = state.sequence.advance();
-        if !is_part_of_an_answer(kind) {
-            state.durable = sequence;
-        }
+        let sequence = next_sequence(state, kind);
         let frame = self.event(state, place, sequence, kind, payload);
         self.send_to_watchers(state, frame)
     }
@@ -2745,12 +2929,17 @@ impl Session {
         }))
     }
 
-    fn usage(&self, state: &State) -> SessionUsage<'_> {
+    fn usage<'a>(&'a self, state: &'a State) -> SessionUsage<'a> {
         state.usage.snapshot(self.about.route.as_ref().ok())
     }
 
     fn result(&self, ended: &Ended) -> serde_json::Result<Box<RawValue>> {
         let end = &ended.end;
+        if !end.has_run() && end.outcome == Outcome::Completed {
+            return to_raw_value(&json!({
+                "final_response": end.closing_text(), "messages": [], "_messages_are_turn_suffix": true,
+            }));
+        }
         if !end.has_run() {
             return to_raw_value(&json!({
                 "final_response": "", "completed": false, "failed": true, "error": end.closing_text(),
@@ -2803,9 +2992,6 @@ fn usage_of(ended: &Ended) -> serde_json::Result<Box<RawValue>> {
         to_raw_value(&json!({}))
     }
 }
-
-/// Nobody can read the chat.
-struct NoHistory;
 
 /// Makes a pause two times as long, but not shorter or longer than `allowed`.
 fn longer(pause: &mut Duration, allowed: &RangeInclusive<Duration>) -> Duration {
@@ -2946,10 +3132,13 @@ mod tests {
             },
             (Generation::default(), Revision::default()),
             Vec::new(),
-            Arc::new(storage),
-            token,
-            Arc::new(Halt::default()),
-            Arc::new(Notify::new()),
+            Shared {
+                storage: Arc::new(storage),
+                drain: token,
+                halt: Arc::new(Halt::default()),
+                turns_changed: Arc::new(Notify::new()),
+                active: Arc::new(ActiveSessions::new(home.path(), None)),
+            },
         );
         let mut state = session.state();
         let paused = session.paused_for_drain(&mut state, true);

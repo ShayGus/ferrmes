@@ -14,6 +14,7 @@ use std::{
 use axum::http::StatusCode;
 use chrono::{NaiveDateTime, TimeDelta};
 use futures_util::future::join_all;
+use regex::Regex;
 use rusqlite::Connection;
 use rustix::process::Signal;
 use serde_json::{Map, Value, json};
@@ -758,14 +759,15 @@ async fn a_stop_treats_a_running_turn_as_in_hermes() {
     );
 }
 
-/// The seconds in the log of the gateway from the signal until its clients were gone.
+/// The seconds in the log of the gateway from the signal until it waited for no turn any more. The lines after it come
+/// later on a busy disk, because `state.db` closes first.
 fn seconds_in_the_log(home: &Path) -> f64 {
     let log = std::fs::read_to_string(home.join("logs/gateway.log")).unwrap();
     let time_of = |words: &str| {
         let line = log.lines().find(|line| line.contains(words)).unwrap();
         NaiveDateTime::parse_from_str(&line[..23], "%F %T,%3f").unwrap()
     };
-    (time_of("Gateway stopped (") - time_of("SIG")).as_seconds_f64()
+    (time_of("Shutdown phase: all adapters disconnected") - time_of("SIG")).as_seconds_f64()
 }
 
 /// What a gateway does for other clients while it waits for a turn.
@@ -1137,9 +1139,54 @@ async fn the_log_has_the_lines_of_hermes() {
             }
             assert_eq!(found["events"][name], *events, "{}: {name}", case["name"]);
         }
-        assert_eq!(found, *expected);
+        let mut expected = expected.clone();
+        if let Some(lines) = expected.get_mut("stop") {
+            let lines = lines.as_array_mut().unwrap();
+            lines.retain(|line| {
+                !ONLY_IN_HERMES
+                    .iter()
+                    .any(|part| as_str(line).contains(part))
+            });
+        }
+        assert_eq!(found, expected);
     });
     join_all(compared).await;
+}
+
+/// The lines of a stop for the parts that ferrmes does not have: the notices to the chats and the limit for turns that
+/// must end (ferrmes-aqr.16), timed jobs, and the threads and clients of Python.
+const ONLY_IN_HERMES: [&str; 8] = [
+    "Sent shutdown notification to active chat",
+    "Shutdown phase: notify_active_sessions done",
+    "Shutdown phase: allowing",
+    "Shutdown phase: cron interrupt notices done",
+    "Shutdown phase: final-cleanup tool kill done",
+    "Shutdown phase: executor quiesced",
+    "OpenAI client closed",
+    "Gateway housekeeping stopped",
+];
+
+/// What the gateway and its turns write from the begin of the stop on, in this order and without the times and names of
+/// this run.
+fn lines_of_the_stop(log: &str) -> Vec<String> {
+    let time = Regex::new(r"\d+\.\d+s").unwrap();
+    // The answer of a stopped turn says how long it waited, so its length is a time too.
+    let length = Regex::new(r" response=\d+").unwrap();
+    let chat = Regex::new("local-[0-9a-f]+").unwrap();
+    let lines = log.lines().map(|line| &line[24..]);
+    let lines = lines.skip_while(|line| !line.contains(": Stopping gateway"));
+    let is_of_the_stop = |line: &&str| {
+        let (_, rest) = line.split_once(' ').unwrap();
+        rest.starts_with("gateway.run: ") || rest.starts_with("run_agent: ")
+    };
+    let lines = lines.filter(is_of_the_stop);
+    lines
+        .map(|line| {
+            let line = time.replace_all(line, "TIME");
+            let line = length.replace(&line, " response=TIME");
+            chat.replace_all(&line, "CHAT").into_owned()
+        })
+        .collect()
 }
 
 /// The model server of a case.
@@ -1229,6 +1276,19 @@ async fn write_a_log(case: &Value, expected: &Value) -> (Value, bool) {
     let mut found = json!({"name": case["name"], "files": files, "folder": prepared.mode("logs")});
     if case.get("only_files").is_none() {
         found["events"] = events;
+    }
+    if case.get("stop").is_some() {
+        let log = std::fs::read_to_string(logs.join("agent.log")).unwrap();
+        found["stop"] = json!(lines_of_the_stop(&log));
+    }
+    if case.get("sizes").is_some() {
+        let log = std::fs::read_to_string(logs.join("agent.log")).unwrap();
+        let is_about_a_size =
+            Regex::new(r"^WARNING(?: \[[^]]+\])? agent\.(?:context_pin|model_metadata): ").unwrap();
+        let lines = log.lines().filter_map(|line| line.get(24..));
+        let lines = lines.filter(|line| is_about_a_size.is_match(line));
+        let lines = lines.map(|line| line.replace(address, "http://127.0.0.1:PORT/v1"));
+        found["sizes"] = lines.collect();
     }
     let log = std::fs::read_to_string(logs.join("gateway.log")).unwrap();
     (found, waited_for_the_last_state(&log))

@@ -3,7 +3,11 @@
 //! Ported from `gateway/run_inbound.py` and `gateway/inbound_reply_context.py` of Hermes Agent v1.0.8 (MIT, see
 //! test-kit/HERMES-LICENSE).
 
-use std::{borrow::Cow, path::Path, sync::LazyLock};
+use std::{
+    borrow::Cow,
+    path::{Path, PathBuf},
+    sync::LazyLock,
+};
 
 use ferrmes_channels::{MessageEvent, MessageKind, RawMessage};
 use regex::Regex;
@@ -12,7 +16,7 @@ use unicode_general_category::{GeneralCategory, get_general_category};
 use uuid::Uuid;
 
 use super::config::TelegramProfile;
-use crate::gateway::{saved::owner, session::Inbound};
+use crate::gateway::{message_times::without_times, saved::owner, session::Inbound};
 
 /// The header of a report that a schedule sent. A person who quotes it does not ask for its work again.
 const SCHEDULED: &str = "Cronjob Response: ";
@@ -73,20 +77,19 @@ pub(super) fn inbound(event: &MessageEvent) -> Inbound {
     }
 }
 
-/// The text without the times that stand before it (`strip_leading_message_timestamps` in
-/// `gateway/message_timestamps.py`). Hermes takes them for its own marks.
-pub(super) fn without_times(text: &str) -> &str {
-    let times = TIMES.find(text);
-    times.map_or(text, |times| &text[times.end()..])
-}
-
 /// Whether the text is one that a turn left over. No update of Telegram brought it.
-fn is_carried_over(event: &MessageEvent) -> bool {
+pub(super) fn is_carried_over(event: &MessageEvent) -> bool {
     event.message_id.is_empty() && matches!(event.raw, RawMessage::None)
 }
 
 /// The whole message for the model (`_prepare_inbound_message_text`).
-pub(super) fn for_model(event: &MessageEvent, profile: &TelegramProfile) -> String {
+///
+/// `voices` is the note about the voice clips.
+pub(super) fn for_model(
+    event: &MessageEvent,
+    profile: &TelegramProfile,
+    voices: Option<String>,
+) -> String {
     if is_carried_over(event) {
         // It already names its sender and its place.
         return event.text.clone();
@@ -109,19 +112,12 @@ pub(super) fn for_model(event: &MessageEvent, profile: &TelegramProfile) -> Stri
         };
     }
 
-    let is_file = matches!(event.kind, MessageKind::Audio | MessageKind::Document);
-    if !is_file {
-        let voices: Vec<_> = files(Kind::Sound)
-            .map(|file| format!("[voice message could not be transcribed automatically; the audio is available at: {}]", file.path.display()))
-            .collect();
-        if !voices.is_empty() {
-            let voices = voices.join("\n\n");
-            text = if text.is_empty() {
-                voices
-            } else {
-                format!("{voices}\n\n{text}")
-            };
-        }
+    if let Some(voices) = voices {
+        text = if text.is_empty() {
+            voices
+        } else {
+            format!("{voices}\n\n{text}")
+        };
     }
     for (wanted, what, noun, verb, tool) in [
         (
@@ -139,7 +135,7 @@ pub(super) fn for_model(event: &MessageEvent, profile: &TelegramProfile) -> Stri
             "a video analysis or media tool",
         ),
     ] {
-        if wanted == Kind::Sound && !is_file {
+        if wanted == Kind::Sound && !has_sound_files(event) {
             continue;
         }
         for file in files(wanted) {
@@ -177,6 +173,20 @@ pub(super) fn for_model(event: &MessageEvent, profile: &TelegramProfile) -> Stri
         text = format!("{}\n\n{text}", reply_pointer(&quote, answered.is_own));
     }
     without_times(&text).to_owned()
+}
+
+/// Whether the sounds of the message are files, and no voice clips (`_event_media_is_stt_input`).
+fn has_sound_files(event: &MessageEvent) -> bool {
+    matches!(event.kind, MessageKind::Audio | MessageKind::Document)
+}
+
+pub(super) fn voice_clips(event: &MessageEvent) -> Vec<PathBuf> {
+    if has_sound_files(event) || is_carried_over(event) {
+        return Vec::new();
+    }
+    let files = event.attachments.iter();
+    let clips = files.filter(|file| Kind::of(event, &file.media_type) == Kind::Sound);
+    clips.map(|file| file.path.clone()).collect()
 }
 
 /// ferrmes has no tool for images, so the model gets what Hermes says when that tool did not work.
@@ -241,11 +251,6 @@ const INSTEAD_OF_CALL: &str = "[processing...]";
 #[expect(clippy::unwrap_used, reason = "a constant pattern that a test runs")]
 static CUT_CALL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)(?:\A|\n)[ \t]*(<TOOLCALL>)").unwrap());
-
-#[expect(clippy::unwrap_used, reason = "a constant pattern that a test runs")]
-static TIMES: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^(?:\[(?:[A-Z][a-z]{2} \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?: [A-Za-z0-9_+\-/:]+)?|\d{4}-\d{2}-\d{2}T[^\]]+)\][\s\x1c-\x1f]*)+").unwrap()
-});
 
 /// `strip_internal_markup`: old messages of the bot can have calls of tools in them.
 fn without_calls(text: &str) -> Cow<'_, str> {

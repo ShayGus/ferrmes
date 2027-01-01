@@ -598,6 +598,14 @@ impl Recovery {
         Ok(Step::Ask)
     }
 
+    /// How long the wait for the network of now took, and what is left of it. `None` if the turn does not wait.
+    pub(super) fn network_wait(&self, route: &Route, now: Instant) -> Option<(Duration, Duration)> {
+        let wait = &self.part.network;
+        let waited = now.duration_since(wait.now?.0);
+        let left = route.network_wait.saturating_sub(wait.waited + waited);
+        Some((waited, left))
+    }
+
     /// Decides what follows a look at the network: does the server or the proxy at `address` take connections?
     /// `place` gives the chat its place in the line, as the time that it waits there.
     pub(super) fn network_is(

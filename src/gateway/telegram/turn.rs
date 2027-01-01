@@ -20,10 +20,11 @@ use ferrmes_channels::{
 use ferrmes_storage::{
     AdmissionError, AdmissionIntent, AdmissionStatus, ClaimOutcome, ExpectedHead, TurnOutcome,
 };
+use ferrmes_tools::NO_TURN_LIMIT;
 use ferrmes_types::{SessionId as SavedId, StoredMessage, Wtf8};
 use ferrmes_yaml::Yaml;
 use futures_util::{FutureExt as _, future::join_all};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::{
     sync::mpsc,
     task::{JoinError, JoinHandle, spawn_blocking},
@@ -34,10 +35,12 @@ use tracing::{debug, error, info, warn};
 use super::{
     approvals::Asker,
     bot_loops,
-    chats::{self, Chat, ChatError, Place},
+    chats::{self, Chat, ChatError, Missing, Place},
     commands::about_route,
+    config::TELEGRAM,
     delivery::{Delivered, Delivery, LedgerBracket, recipient},
-    display::{self, Display, Switch, ToolMode},
+    desk::respond,
+    display::{self, Display, Switch},
     live::Moment,
     message,
     progress::{Bubble, Heartbeat, Traces, Way},
@@ -48,16 +51,20 @@ use super::{
     talk::{self, Run, Talk},
     topics::{self, Area},
     typing::Typing,
+    voices,
     wording::{self, FooterFacts, GENERIC_FAILURE, Hider, MayBeSilent, Reader},
 };
 use crate::gateway::{
     Gateway, Refusal,
+    active_sessions::Claim,
+    agent::prompt::zone,
     ids::{SubmissionId, random_hex},
     media_extract::MediaPolicy,
+    message_times::Clock,
     outbox::{Frame, Outbox},
     plugins::live_settings,
     root_of,
-    session::{EndOfTurn, MessageOptions, NewMessage, Session, TurnAdmission},
+    session::{EndOfTurn, MessageOptions, NewMessage, Session, StopCause, TurnAdmission, Work},
     stream_consumer::{
         StreamConsumer, StreamConsumerConfig, StreamHandle, StreamOutcome, StreamingConfig,
         is_intentional_silence_response,
@@ -101,6 +108,8 @@ struct Look {
     display: Arc<Display>,
     policy: MediaPolicy,
     pause: Duration,
+    /// Puts the times before the messages of the people.
+    clock: Option<Clock>,
 }
 
 impl Look {
@@ -120,7 +129,12 @@ impl Look {
             root_of(home),
             env::home_dir(),
         );
+        let zone = || {
+            let variable = now.variable("HERMES_TIMEZONE").map(str::to_owned);
+            zone(&yaml, variable).0
+        };
         Self {
+            clock: Clock::of(&settings, zone),
             pause: human_delay(&settings["human_delay"]),
             display: Arc::new(Display::new(settings)),
             now,
@@ -173,17 +187,24 @@ struct GaveUp {
     limit: Duration,
     silent: Duration,
     tool: Option<String>,
+    work: Work,
 }
 
 impl GaveUp {
-    fn text(&self, calls: u64) -> String {
+    fn text(&self) -> String {
         let (minutes, seconds) = (minutes(self.limit), self.silent.as_secs());
+        let Work { last, calls, most } = &self.work;
+        // `format_iteration_progress`
+        let iteration = match *most {
+            NO_TURN_LIMIT => format!("iteration {calls}"),
+            most => format!("iteration {calls}/{most}"),
+        };
         let reason = match &self.tool {
             Some(tool) => format!(
-                "The agent appears stuck on tool `{tool}` ({seconds}s since last activity, iteration {calls})."
+                "The agent appears stuck on tool `{tool}` ({seconds}s since last activity, {iteration})."
             ),
             None => format!(
-                "Last activity: waiting for the model ({seconds}s ago, iteration {calls}). The agent may have been waiting on an API response."
+                "Last activity: {last} ({seconds}s ago, {iteration}). The agent may have been waiting on an API response."
             ),
         };
         format!(
@@ -631,6 +652,12 @@ struct Growing {
 
 impl OneTurn<'_> {
     async fn work(&self) -> Result<(ProcessingOutcome, Option<String>, bool), TurnError> {
+        if let Err(refusal) = self.take_slot().await {
+            self.all.talk.has_worked(self.run, false);
+            self.settle_without_a_turn().await;
+            respond(Arc::clone(self.channel), self.to.clone(), refusal).await;
+            return Ok((ProcessingOutcome::Success, None, true));
+        }
         let gateway = &self.all.gateway;
         let look = {
             let (gateway, bot) = (Arc::clone(gateway), Arc::clone(&self.all.bot));
@@ -645,7 +672,7 @@ impl OneTurn<'_> {
             topics::follow(gateway, place, source, topic).await;
         }
         self.is_once.store(once.is_some(), Relaxed);
-        let chat = chats::open(gateway, &look.now, place, source, once.as_deref()).await;
+        let chat = chats::open(gateway, &look.now, place, source, once.as_ref()).await;
         if once.is_some() && chat.is_err() {
             let mut note = self
                 .all
@@ -659,6 +686,7 @@ impl OneTurn<'_> {
         if !self.all.talk.has_opened(self.run, &chat.session) {
             return Ok((ProcessingOutcome::Cancelled, None, false));
         }
+        self.all.talk.has_new_model.store(false, Relaxed);
         let mut turn_token = self.mark_turn_active().await;
         let outcome = Box::pin(self.work_with_chat(&chat, &look, floor, &mut turn_token)).await;
         if let Some(token) = turn_token.take() {
@@ -675,7 +703,13 @@ impl OneTurn<'_> {
         turn_token: &mut Option<String>,
     ) -> Result<(ProcessingOutcome, Option<String>, bool), TurnError> {
         let began = Instant::now();
-        self.complete_chat_app(&look.now, &chat.session);
+        if let Some(Missing {
+            provider, problem, ..
+        }) = &chat.missing
+        {
+            warn!(target: RUN, "Session /model override provider {provider} unavailable: {problem}");
+        }
+        self.complete_chat_app(look, &chat.session);
         if chat.entry["was_auto_reset"] == true {
             self.start_after_stop(look).await;
         }
@@ -688,15 +722,7 @@ impl OneTurn<'_> {
         let growing = self.grow(look, bubble.as_ref());
         let session = &chat.session;
         let mut end = self
-            .run_in(
-                session,
-                look,
-                chat,
-                raw_messages,
-                growing.as_ref(),
-                bubble,
-                &traces,
-            )
+            .run_in(look, chat, raw_messages, growing.as_ref(), bubble, &traces)
             .await?;
         drop(floor);
         let shown = match growing {
@@ -774,6 +800,41 @@ impl OneTurn<'_> {
             .flatten()
     }
 
+    /// The message has its answer without a turn, so a restart must not ask again.
+    async fn settle_without_a_turn(&self) {
+        if let TurnAdmission::PreClaimed {
+            admission_id,
+            generation,
+        } = &self.admission
+        {
+            let outcome = TurnOutcome::Completed;
+            queue::settle_claimed_fallback(&self.all.gateway, admission_id, *generation, outcome)
+                .await;
+        }
+    }
+
+    /// Takes a place among the turns of all chats, or says why there is none.
+    async fn take_slot(&self) -> Result<(), String> {
+        let Turns {
+            gateway,
+            place,
+            talk,
+            ..
+        } = self.all;
+        if !talk.needs_slot(self.run) {
+            return Ok(());
+        }
+        let source = &self.event.source;
+        let claim = Claim {
+            route: place.route.clone(),
+            platform: TELEGRAM.to_owned(),
+            chat_id: source.chat_id.clone(),
+            user_id: source.user_id.clone().unwrap_or_default(),
+        };
+        talk.take_slot(self.run, gateway.active.claim(claim).await?);
+        Ok(())
+    }
+
     /// Deletes the messages that told of the work.
     async fn remove(&self, traces: &Traces) {
         let ids = mem::take(&mut *traces.lock().unwrap_or_else(PoisonError::into_inner));
@@ -806,9 +867,9 @@ impl OneTurn<'_> {
     }
 
     /// Adds what the chat has from this message: its text for the channel, and who wrote it.
-    fn complete_chat_app(&self, now: &Moment, session: &Session) {
+    fn complete_chat_app(&self, look: &Look, session: &Session) {
         let all = self.all;
-        let mut app = chats::chat_app(&all.gateway, now, &all.place, &self.event.source);
+        let mut app = chats::chat_app(&all.gateway, &look.now, &all.place, &self.event.source);
         let prompt = self.event.channel_prompt.as_deref();
         if let Some(prompt) = prompt.filter(|prompt| !prompt.trim().is_empty()) {
             app.context = format!("{}\n\n{prompt}", app.context);
@@ -819,6 +880,7 @@ impl OneTurn<'_> {
         }
         app.separates_overheard = prompt.is_some_and(|prompt| prompt.contains(OVERHEARD));
         app.inbound = Some(message::inbound(self.event));
+        app.clock.clone_from(&look.clock);
         session.set_chat_app(app);
     }
 
@@ -865,8 +927,7 @@ impl OneTurn<'_> {
             return;
         }
         let room = Room::of(&look.now.choices.settings, &self.event.source);
-        let (model, provider) = (room.model.as_deref(), room.provider.as_deref());
-        let route = chats::route_for(gateway, model, provider).await;
+        let route = chats::route_for(gateway, &room.into()).await;
         let about = route.map_or_default(|route| format!("\n\n{}", about_route(&route)));
         self.say(self.channel, &format!("{STOPPED_BEFORE}{about}"))
             .await;
@@ -912,13 +973,8 @@ impl OneTurn<'_> {
     }
 
     /// Gives the message to the model and shows what the turn does until it ends.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "turn execution needs chat, look, raw history, stream, and progress handles"
-    )]
     async fn run_in(
         &self,
-        session: &Arc<Session>,
         look: &Look,
         chat: &Chat,
         raw_messages: Option<Vec<StoredMessage>>,
@@ -926,11 +982,13 @@ impl OneTurn<'_> {
         bubble: Option<Bubble>,
         traces: &Traces,
     ) -> Result<EndOfTurn, TurnError> {
-        let gateway = &self.all.gateway;
+        let (gateway, session) = (&self.all.gateway, &chat.session);
         let outbox = Outbox::default();
         session.watch(&outbox).await.map_err(TurnError::Refused)?;
         let submission = SubmissionId::from(random_hex());
-        let message = self.new_message(look, submission.clone(), chat, raw_messages.as_deref());
+        let message = self
+            .new_message(look, submission.clone(), chat, raw_messages.as_deref())
+            .await;
         let submitted = session.submit(&outbox, message).await;
         if let Err(problem) = submitted {
             session.forget(&outbox);
@@ -949,6 +1007,9 @@ impl OneTurn<'_> {
             keeps_phone_numbers: look.display.keeps_phone_numbers(),
             is_stopped: false,
         };
+        if let Some(notice) = chat.missing.as_ref().and_then(|gone| gone.notice.as_ref()) {
+            show.status(&json!({"kind": "fallback", "text": notice}));
+        }
         let heartbeat = self.heartbeat(look, traces);
         let mut gave_up = None;
         {
@@ -974,6 +1035,9 @@ impl OneTurn<'_> {
             show.frames(frames);
         }
         session.forget(&outbox);
+        if self.is_once.load(Relaxed) {
+            self.all.talk.has_new_model.store(true, Relaxed);
+        }
         drop(heartbeat);
         let Show {
             bubble, errands, ..
@@ -985,7 +1049,7 @@ impl OneTurn<'_> {
         }
         let mut end = session.end_of(&submission).ok_or(TurnError::NoEnd)?;
         if let Some(gave_up) = gave_up.filter(|_| end.is_interrupted) {
-            end.response = gave_up.text(end.calls);
+            end.response = gave_up.text();
             end.is_failed = true;
             end.is_interrupted = false;
             end.has_run = true;
@@ -1028,16 +1092,18 @@ impl OneTurn<'_> {
         if silent >= limit {
             let route = &self.all.place.route;
             let tool = self.all.talk.doing().and_then(|doing| doing.tool);
+            let work = session.work_so_far()?;
             error!(
                 target: RUN,
-                "Agent idle for {}s (timeout {}s) in session {route} | tool={}",
-                silent.as_secs(), limit.as_secs(), tool.as_deref().unwrap_or("none"),
+                "Agent idle for {}s (timeout {}s) in session {route} | last_activity={} | iteration={}/{} | tool={}",
+                silent.as_secs(), limit.as_secs(), work.last, work.calls, work.most, tool.as_deref().unwrap_or("none"),
             );
-            session.stop_turn();
+            session.stop_turn(StopCause::Silence);
             return Some(GaveUp {
                 limit,
                 silent,
                 tool,
+                work,
             });
         }
         let warning = silence
@@ -1063,9 +1129,6 @@ impl OneTurn<'_> {
 
     fn bubble(&self, look: &Look, traces: &Traces) -> Option<Bubble> {
         let mode = look.now.variable("HERMES_TOOL_PROGRESS_MODE");
-        if self.is_for_bot() && look.display.tool_mode(mode) != ToolMode::Log {
-            return None;
-        }
         let logs = self.all.gateway.home.path().join("logs");
         let agent = &self.all.gateway.agent;
         let (redactor, known) = (
@@ -1087,6 +1150,7 @@ impl OneTurn<'_> {
             &look.display,
             mode,
             &logs,
+            self.is_for_bot(),
             Way {
                 hide: Arc::new(hide),
                 is_current: Box::new(self.is_current()),
@@ -1095,15 +1159,25 @@ impl OneTurn<'_> {
         )
     }
 
-    fn new_message(
+    async fn new_message(
         &self,
         look: &Look,
         submission_id: SubmissionId,
         chat: &Chat,
         raw_messages: Option<&[StoredMessage]>,
     ) -> NewMessage {
-        let mut whole = message::for_model(self.event, &look.now.profile);
+        let profile = &look.now.profile;
+        let clips = message::voice_clips(self.event);
+        let voices = voices::note(clips, profile.hears_voices).await;
+        let mut whole = message::for_model(self.event, profile, voices);
         let mut saved = message::for_history(self.event, &whole);
+        if let Some(clock) = &look.clock
+            && !whole.is_empty()
+            && !message::is_carried_over(self.event)
+        {
+            let stamped = clock.stamp(&whole, Some(self.event.timestamp.into()));
+            saved.get_or_insert(mem::replace(&mut whole, stamped));
+        }
         let noted = {
             let note = self.all.talk.note.lock();
             let mut note = note.unwrap_or_else(PoisonError::into_inner);
@@ -1288,6 +1362,7 @@ impl OneTurn<'_> {
         let footer = wording::footer(
             &FooterFacts {
                 model: end.model.as_deref(),
+                served_model: end.served_model.as_deref(),
                 context_tokens: end.context_tokens,
                 context_length: end.context_length,
                 folder,
@@ -1452,8 +1527,10 @@ impl Show<'_> {
     fn frames(&mut self, frames: Vec<Frame>) {
         let turns = self.turn.all;
         // A stop can come before the turn runs. Then it had nothing to stop.
-        if !self.is_stopped && turns.talk.is_overtaken(self.turn.run) {
-            self.is_stopped = self.session.stop_turn();
+        if !self.is_stopped
+            && let Some(cause) = turns.talk.stopped_by(self.turn.run)
+        {
+            self.is_stopped = self.session.stop_turn(cause);
         }
         for frame in frames {
             if !self.outbox.is_current(&frame) {
@@ -1483,6 +1560,11 @@ impl Show<'_> {
                 }
             }
             "message.interim" => self.comment(text.unwrap_or_default(), payload),
+            "reasoning.available" => {
+                if let Some(bubble) = &self.bubble {
+                    bubble.thought(text.unwrap_or_default());
+                }
+            }
             "status.update" => self.status(payload),
             "tool.start" => {
                 let name = payload["name"].as_str().unwrap_or_default();

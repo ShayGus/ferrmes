@@ -4417,6 +4417,89 @@
         "drop_pending_on_cold_boot": true
       },
       "reconnect": true
+    },
+    {
+      "errors": [
+        null,
+        [
+          502,
+          "Bad Gateway"
+        ]
+      ],
+      "reconnect": true
+    },
+    {
+      "errors": [
+        null,
+        [
+          502,
+          "Bad Gateway"
+        ],
+        [
+          502,
+          "Bad Gateway"
+        ]
+      ],
+      "reconnect": true
+    },
+    {
+      "errors": [
+        null,
+        null,
+        [
+          409,
+          "Conflict"
+        ]
+      ],
+      "reconnect": true
+    },
+    {
+      "errors": [
+        null,
+        [
+          400,
+          "Bad Request: wrong"
+        ]
+      ],
+      "reconnect": true
+    },
+    {
+      "errors": [
+        null,
+        null,
+        [
+          400,
+          "Bad Request: wrong"
+        ]
+      ],
+      "reconnect": true
+    },
+    {
+      "errors": [
+        null,
+        [
+          502,
+          "Bad Gateway"
+        ]
+      ]
+    },
+    {
+      "errors": [
+        null,
+        null,
+        [
+          502,
+          "Bad Gateway"
+        ]
+      ]
+    },
+    {
+      "errors": [
+        [
+          400,
+          "Bad Request: wrong"
+        ]
+      ]
     }
   ],
   "rich": [
@@ -5968,6 +6051,34 @@
         0,
         181
       ]
+    ],
+    [
+      [
+        "network",
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      [
+        3,
+        0,
+        0,
+        0
+      ],
+      [
+        "refused",
+        0,
+        0,
+        200
+      ],
+      [
+        4,
+        0,
+        0,
+        0
+      ]
     ]
   ],
   "recovery": [
@@ -6066,6 +6177,50 @@
         30
       ],
       "conflict"
+    ],
+    [
+      "heartbeat probe"
+    ],
+    [
+      "polling bootstrap",
+      [
+        1
+      ]
+    ],
+    [
+      "polling progress verifier connectivity failure",
+      [
+        1
+      ],
+      "network"
+    ],
+    [
+      "wedged"
+    ],
+    [
+      "network",
+      "restart",
+      "restart",
+      [
+        1
+      ],
+      "network"
+    ],
+    [
+      "conflict",
+      "restart",
+      [
+        1
+      ],
+      "network"
+    ],
+    [
+      "conflict",
+      "restart",
+      "restart",
+      "restart",
+      "restart",
+      "restart"
     ]
   ],
   "settlement": [
@@ -6110,6 +6265,13 @@
         "TELEGRAM_WEBHOOK_PORT": "0",
         "TELEGRAM_WEBHOOK_SECRET": "test-only"
       }
+    },
+    {
+      "drain": [
+        "settle",
+        "resume",
+        "poll"
+      ]
     }
   ],
   "deferred": [
@@ -8737,6 +8899,139 @@
       "name": "broken.ogg",
       "voice": true,
       "bytes": "AAAA"
+    }
+  ],
+  "polling": [
+    [
+      "network"
+    ],
+    [
+      "conflict"
+    ],
+    [
+      "timeout",
+      "timeout",
+      "network"
+    ],
+    [
+      "flood",
+      "bad request",
+      "flood"
+    ],
+    [
+      "bad request",
+      "forbidden",
+      "invalid",
+      "bad request",
+      "bad request",
+      "bad request",
+      "bad request",
+      "bad request",
+      "bad request",
+      "bad request",
+      "timeout",
+      "bad request"
+    ],
+    [
+      "token"
+    ]
+  ],
+  "outage": [
+    {
+      "env": {
+        "TELEGRAM_ALLOWED_USERS": "7"
+      },
+      "polls": [
+        [],
+        502,
+        [
+          {
+            "update_id": 5,
+            "message": {
+              "message_id": 5,
+              "date": 1700000000,
+              "text": "Hello",
+              "chat": {
+                "id": 7,
+                "type": "private",
+                "first_name": "Ada"
+              },
+              "from": {
+                "id": 7,
+                "is_bot": false,
+                "first_name": "Ada"
+              }
+            }
+          }
+        ]
+      ],
+      "until": 4,
+      "end": 5
+    },
+    {
+      "env": {
+        "TELEGRAM_ALLOWED_USERS": "7"
+      },
+      "polls": [
+        [],
+        502,
+        409,
+        [
+          {
+            "update_id": 5,
+            "message": {
+              "message_id": 5,
+              "date": 1700000000,
+              "text": "Hello",
+              "chat": {
+                "id": 7,
+                "type": "private",
+                "first_name": "Ada"
+              },
+              "from": {
+                "id": 7,
+                "is_bot": false,
+                "first_name": "Ada"
+              }
+            }
+          }
+        ],
+        null,
+        502
+      ],
+      "until": 5,
+      "end": 5
+    },
+    {
+      "env": {
+        "TELEGRAM_ALLOWED_USERS": "7"
+      },
+      "polls": [
+        [
+          {
+            "update_id": 5,
+            "message": {
+              "message_id": 5,
+              "date": 1700000000,
+              "text": "Hello",
+              "chat": {
+                "id": 7,
+                "type": "private",
+                "first_name": "Ada"
+              },
+              "from": {
+                "id": 7,
+                "is_bot": false,
+                "first_name": "Ada"
+              }
+            }
+          }
+        ],
+        409,
+        502
+      ],
+      "until": 3,
+      "end": 3
     }
   ]
 }

@@ -6,7 +6,8 @@ use tokio::time::{sleep, timeout};
 use crate::telegram::{api::Api, runtime::Link};
 use crate::{
     ApprovalAnswer, Channel, CommandApproval, ConnectError, Proxies, Question, Recipient,
-    SendResult, SlashConfirm, TelegramChannel, TelegramRoute, testing::Recorder,
+    SendResult, SlashConfirm, TelegramChannel, TelegramRoute,
+    testing::{Log, Recorder},
     text::first_characters,
 };
 
@@ -17,6 +18,17 @@ pub(super) fn recorder() -> Arc<Recorder> {
         &json!({"gateway":{"trust_env":false}}),
         Proxies::from_variables([]),
     ))
+}
+
+/// The log of the connection, without the lines that only the server and the settings of this test cause.
+fn lines() -> Vec<String> {
+    let mut lines = Log::lines();
+    lines.retain(|line| {
+        (line.contains(crate::telegram::runtime::LOG) || line.contains(" telegram.ext"))
+            && !line.contains("Using custom Telegram base_url")
+            && !line.contains("fallback-IP transport disabled via env")
+    });
+    lines
 }
 
 fn recipient(input: &Value) -> Recipient {
@@ -232,11 +244,13 @@ async fn recorded_ptb_requests_and_hermes_delivery_results() {
 #[tokio::test]
 async fn startup_and_final_offset_ack_match_telegram() {
     for (input, answer) in cases::<Value, Value>("connect") {
+        Log::start();
         let peer = Peer::new(&input).await;
         let channel = peer.channel(&input, recorder());
+        let has_lost_telegram = answer["log"].to_string().contains("in degraded");
         let actual = match channel.connect(input["reconnect"] == true).await {
             Ok(connected) => {
-                if connected.listener_url.is_none() {
+                if connected.listener_url.is_none() && !has_lost_telegram {
                     timeout(Duration::from_secs(3), async {
                         while peer.state.lock().unwrap().polls == 0 {
                             sleep(Duration::from_millis(5)).await;
@@ -252,11 +266,78 @@ async fn startup_and_final_offset_ack_match_telegram() {
                 code,
                 text,
                 is_retryable,
-            }) => json!([false, code, text, is_retryable]),
+            }) => {
+                if answer["log"].to_string().contains("Disconnected") {
+                    channel.disconnect().await;
+                }
+                json!([false, code, text, is_retryable])
+            }
             Err(err) => panic!("unexpected connect error {err}"),
         };
         assert_eq!(actual, answer["result"], "{input}");
         assert_eq!(json!(peer.take()), answer["calls"], "{input}");
+        let mut expected: Vec<String> = serde_json::from_value(answer["log"].clone()).unwrap();
+        let mut log = lines();
+        if input["reconnect"] == true {
+            // The first answer of getUpdates and the end of the connecting race, in Hermes too.
+            expected.sort();
+            log.sort();
+        }
+        assert_eq!(log, expected, "{input}");
+        peer.close().await;
+    }
+}
+
+/// Between a failed request for messages and the restart, messages still arrive and answers go out.
+#[tokio::test]
+async fn messages_arrive_before_the_restart_as_in_hermes() {
+    for (input, answer) in cases::<Value, Value>("outage") {
+        Log::start();
+        let peer = Peer::new(&input).await;
+        let gateway = recorder();
+        let channel = peer.channel(&input, gateway.clone());
+        channel.connect(false).await.unwrap();
+        let asked = async |key: &str| {
+            let count = input[key].as_u64().unwrap();
+            timeout(Duration::from_secs(15), async {
+                while (peer.state.lock().unwrap().polls as u64) < count {
+                    sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+        };
+        asked("until").await;
+        timeout(Duration::from_secs(3), async {
+            while gateway.events.lock().unwrap().is_empty() {
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        let sent = channel.send(&Recipient::chat("7"), "Answer").await;
+        asked("end").await;
+        channel.disconnect().await;
+        let mut calls = peer.take();
+        for call in &mut calls {
+            if call[0] != "getUpdates" {
+                *call = call[0].take();
+            }
+        }
+        assert_eq!(json!(calls), answer["calls"], "{input}");
+        let received: Vec<_> = gateway
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|e| e.text.clone())
+            .collect();
+        assert_eq!(json!(received), answer["received"], "{input}");
+        assert_eq!(json!([sent.is_ok(), null]), answer["sent"], "{input}");
+        let mut log = lines();
+        log.retain(|line| !line.contains("Flushing"));
+        log.sort_by_key(|line| line.contains(" telegram.ext"));
+        assert_eq!(json!(log), answer["log"], "{input}");
         peer.close().await;
     }
 }
@@ -264,6 +345,7 @@ async fn startup_and_final_offset_ack_match_telegram() {
 #[tokio::test]
 async fn polling_settlement_preserves_egress_and_resume_keeps_the_server_queue() {
     for (input, answer) in cases::<Value, Value>("settlement") {
+        Log::start();
         let peer = Peer::new(&input).await;
         let channel = peer.channel(&input, recorder());
         channel.connect(false).await.unwrap();
@@ -280,12 +362,23 @@ async fn polling_settlement_preserves_egress_and_resume_keeps_the_server_queue()
                         .unwrap()
                         .message_id
                 ),
+                "poll" => {
+                    timeout(Duration::from_secs(3), async {
+                        while !lines().last().unwrap().contains("getUpdates progressing") {
+                            sleep(Duration::from_millis(5)).await;
+                        }
+                    })
+                    .await
+                    .unwrap();
+                    continue;
+                }
                 action => panic!("unrecognized drain action {action}"),
             });
         }
         channel.disconnect().await;
         assert_eq!(json!(results), answer["result"], "{input}");
         assert_eq!(json!(peer.take()), answer["calls"], "{input}");
+        assert_eq!(json!(lines()), answer["log"], "{input}");
         peer.close().await;
     }
 }

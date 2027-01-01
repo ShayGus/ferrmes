@@ -6,18 +6,19 @@
 
 use std::{
     env,
-    sync::{Arc, PoisonError},
+    sync::{Arc, PoisonError, atomic::Ordering::Relaxed},
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use chrono::NaiveDateTime;
+use chrono::{DateTime, Local, NaiveDateTime};
 use ferrmes_approval::{
     AnswerPolicy, Answerer, SlashAccessPolicy,
     commands::{approvals, approve, deny},
 };
 use ferrmes_channels::{ChatKind, MessageEvent, MessageKind, save_env_value};
 use ferrmes_prompt::{
-    estimate_of_messages, format_commas, personality_answer, settings_file::Leaf,
+    WindowSource, context_answer_of_saved, estimate_of_messages, format_commas, personality_answer,
+    settings_file::Leaf,
 };
 use ferrmes_storage::{RewindError, Rewound, TitleError, clean_title};
 use ferrmes_types::SessionId as SavedId;
@@ -26,8 +27,9 @@ use tokio::task::{JoinError, spawn_blocking};
 use tracing::{info, warn};
 
 use super::{
-    chats::{self, Chat, ChatError, Place},
+    chats::{self, Chat, ChatError, Place, Wanted},
     config::HomeChannel,
+    desk::Desk,
     display::{Display, ToolMode},
     live::Moment,
     mute::{self, Mutes, Span},
@@ -43,16 +45,19 @@ use super::{
 };
 use crate::gateway::{
     Gateway, Refusal,
-    agent::{choices, context::UNKNOWN_WINDOW, permissions},
+    agent::{choices, permissions},
     config::Route,
     plugins::live_settings,
     session::Session,
+    windows::Window,
 };
 
 const PLATFORMS: &str = "platforms";
 const TELEGRAM: &str = "telegram";
 const HOME: &str = "home_channel";
 const LOG: &str = "gateway.run";
+/// A time as `2026-05-01 10:30`.
+const MINUTE: &str = "%Y-%m-%d %H:%M";
 const NO_HISTORY: &str = "⚠️ I can't read this conversation's history right now (your earlier messages exist but cannot be loaded). Run `ferrmes doctor --fix` on the host, or use /new to start fresh.";
 
 /// What comes of a command.
@@ -61,6 +66,23 @@ pub(super) enum Reply {
     Nothing,
     /// The conversation goes on with this message.
     Turn(Box<MessageEvent>),
+}
+
+/// What `/status` says about the model.
+struct Shown {
+    model: Option<String>,
+    provider: Option<String>,
+    window: Option<Window>,
+}
+
+impl Shown {
+    fn of_agent(route: &Route) -> Self {
+        Self {
+            model: Some(route.model.clone()),
+            provider: Some(route.provider.clone()),
+            window: Some(route.window),
+        }
+    }
 }
 
 impl From<String> for Reply {
@@ -163,7 +185,7 @@ impl Order<'_> {
         let once = self.talk.once.lock();
         let once = once.unwrap_or_else(PoisonError::into_inner).clone();
         let source = &self.event.source;
-        chats::open(self.gateway, self.now, self.place, source, once.as_deref()).await
+        chats::open(self.gateway, self.now, self.place, source, once.as_ref()).await
     }
 
     /// The chat for a command that only reads it. The chat of a turn that runs stays as the turn made it.
@@ -209,9 +231,16 @@ impl Order<'_> {
     }
 
     async fn try_start_new(&self, title: &str) -> Result<String, CommandError> {
-        for kept in [&self.talk.once, &self.talk.note] {
-            *kept.lock().unwrap_or_else(PoisonError::into_inner) = None;
-        }
+        *self
+            .talk
+            .once
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+        *self
+            .talk
+            .note
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
         let source = &self.event.source;
         let fresh = chats::reset(self.gateway, self.place, source, true).await?;
         self.talk
@@ -247,9 +276,7 @@ impl Order<'_> {
                 },
             }
         }
-        let room = self.room();
-        let (model, provider) = (room.model.as_deref(), room.provider.as_deref());
-        let route = chats::route_for(self.gateway, model, provider).await;
+        let route = chats::route_for(self.gateway, &self.room().into()).await;
         let about = route.map_or_default(|route| format!("\n\n{}", about_route(&route)));
         Ok(format!("{head}{note}{about}"))
     }
@@ -326,12 +353,7 @@ impl Order<'_> {
             }
         };
         // A refusal after this point would lose the question.
-        if let Some(refusal) = self
-            .bot
-            .desk
-            .refusal(self.gateway, self.now, self.place)
-            .await
-        {
+        if let Some(refusal) = Desk::refusal(self.gateway, self.place).await {
             return refusal.into();
         }
         let of_retry = id.clone();
@@ -409,22 +431,23 @@ impl Order<'_> {
         let id = saved_id(&entry)?;
         let running = self.talk.session();
         let is_running = running.is_some();
-        let route = match &running {
-            // The turn that runs can have a model only for itself.
-            Some(session) => session.server().clone().ok(),
-            None => self.current_route(&entry).await.ok(),
-        };
+        let wait = running.as_ref().and_then(|session| session.network_wait());
         let session = running.or_else(|| self.gateway.any_session(&id.to_string().into()));
         let (of_read, storage) = (id.clone(), &self.gateway.storage);
         let read =
             storage.read(move |reader| Ok((reader.title(&of_read)?, reader.session(&of_read)?)));
         let (title, saved) = read.await?;
-        let usage = session.map(|session| usage_of(&session)).transpose()?;
+        let usage = session.as_deref().map(usage_of).transpose()?;
         let usage = usage.unwrap_or_default();
         let number = |value: &Value| value.as_u64().unwrap_or_default();
         let of_chat = number(&usage["last_prompt_tokens"]);
-        // Hermes knows the window of each model that it has in memory. For a chat without a turn there is none.
-        let has_agent = is_running || of_chat > 0;
+        // Hermes has an agent in memory from the first turn until the next model.
+        let has_agent = is_running || of_chat > 0 && !self.talk.has_new_model.load(Relaxed);
+        let of_agent = || Some(Shown::of_agent(session.as_ref()?.server().as_ref().ok()?));
+        let shown = match of_agent().filter(|_| has_agent) {
+            Some(shown) => shown,
+            None => self.next_model(&entry, &id).await?,
+        };
         let used = if of_chat > 0 {
             of_chat
         } else {
@@ -443,14 +466,21 @@ impl Order<'_> {
             "**Last Activity:** {}",
             minute_of(&entry["updated_at"])
         ));
-        if let Some(route) = &route {
-            lines.push(format!("**Model:** `{}` ({})", route.model, route.provider));
+        if let Some(model) = &shown.model {
+            let provider = shown.provider.as_ref();
+            let provider = provider.map_or_default(|provider| format!(" ({provider})"));
+            lines.push(format!("**Model:** `{model}`{provider}"));
         }
-        let total = route.and_then(|route| route.context_length);
-        if has_agent {
-            lines.push(format!("**Context:** {}", window_line(used, total)));
-        } else if let Some(total) = total {
-            lines.push(format!("**Context:** {}", share_line(used, total)));
+        // Hermes tells no guess about a model that has no turn yet.
+        let window = shown
+            .window
+            .filter(|window| has_agent || window.source != WindowSource::Fallback);
+        if let Some(window) = window {
+            let source = if has_agent { window.source.mark() } else { "" };
+            lines.push(format!(
+                "**Context:** {}{source}",
+                share_line(used, window.tokens)
+            ));
         } else if used > 0 {
             lines.push(format!("**Context:** ~{} tokens", format_commas(used)));
         }
@@ -464,25 +494,98 @@ impl Order<'_> {
         ));
         let state = if is_running { "Yes ⚡" } else { "No" };
         lines.push(format!("**Agent Running:** {state}"));
+        if let Some((since, deadline)) = wait {
+            let minute = |time: SystemTime| DateTime::<Local>::from(time).format(MINUTE);
+            lines.push(format!(
+                "**Network wait recorded:** {}; original limit {}.",
+                minute(since),
+                minute(deadline)
+            ));
+        }
         lines.push(String::new());
-        lines.push("**Connected Platforms:** telegram".to_owned());
+        let platforms = self.gateway.platforms().join(", ");
+        lines.push(format!("**Connected Platforms:** {platforms}"));
         Ok(lines.join("\n"))
+    }
+
+    /// The model for `/status` when no agent is in memory (`_status_model_route`): the choice of a person, or the one that
+    /// the next turn gets. If the settings lead to no server, it is the last one of the chat or what they name.
+    async fn next_model(&self, entry: &Value, id: &SavedId) -> Result<Shown, CommandError> {
+        let config = self.gateway.read_settings().await;
+        let config = config.map_err(|problem| CommandError::Text(problem.to_string()))?;
+        let own = self.own_wanted(entry);
+        if let Some(Wanted {
+            model: Some(model),
+            provider: Some(provider),
+            base_url,
+        }) = own
+        {
+            let window = match base_url {
+                Some(base_url) => Some(config.window_at(&model, &base_url)),
+                None => config.shown_window(Some(&model)).map(|(_, window)| window),
+            };
+            return Ok(Shown {
+                model: Some(model),
+                provider: Some(provider),
+                window,
+            });
+        }
+        let (model, provider) = if let Ok(route) = self.current_route(entry).await {
+            (Some(route.model), Some(route.provider))
+        } else {
+            let id = id.clone();
+            let storage = &self.gateway.storage;
+            let last = storage.read(move |reader| reader.last_server(&id)).await?;
+            let usual = config.usual_model();
+            (last.0.or(usual.0), last.1.or(usual.1))
+        };
+        let window = config.shown_window(model.as_deref());
+        Ok(Shown {
+            window: window.map(|(_, window)| window).filter(|_| model.is_some()),
+            model,
+            provider,
+        })
     }
 
     /// The model server that the next turn uses.
     pub(super) async fn current_route(&self, entry: &Value) -> Result<Route, String> {
+        let wanted = self.own_wanted(entry);
+        let wanted = wanted.unwrap_or_else(|| self.room().into());
+        chats::route_for(self.gateway, &wanted).await
+    }
+
+    /// What a person chose with `/model` for the next turn or for this conversation.
+    pub(super) fn own_wanted(&self, entry: &Value) -> Option<Wanted> {
         let once = self.talk.once.lock();
         let once = once.unwrap_or_else(PoisonError::into_inner).clone();
-        let own = || chats::own_model(entry).map(str::to_owned);
-        let room = self.room();
-        let own = once.or_else(own);
-        let provider = room.provider.filter(|_| own.is_none());
-        let model = own.or(room.model);
-        chats::route_for(self.gateway, model.as_deref(), provider.as_deref()).await
+        once.or_else(|| Wanted::of_chat(entry))
     }
 
     async fn context(&self, args: &str) -> Result<String, CommandError> {
+        if let Some(answer) = self.saved_context().await? {
+            return Ok(answer);
+        }
         self.of_session("context", args).await
+    }
+
+    /// `/context` for a conversation whose last turn was in an earlier run of the gateway.
+    async fn saved_context(&self) -> Result<Option<String>, CommandError> {
+        let session = self.session().await?;
+        let entry = self.entry().await?;
+        let used = entry["last_prompt_tokens"].as_u64().unwrap_or_default();
+        if used == 0 || usage_of(&session)?["last_prompt_tokens"] != 0 {
+            return Ok(None);
+        }
+        let id = saved_id(&entry)?;
+        let saved = self.gateway.storage.read(move |reader| reader.session(&id));
+        let model = saved.await?.and_then(|saved| saved.details.model);
+        let config = self.gateway.read_settings().await;
+        let config = config.map_err(|problem| CommandError::Text(problem.to_string()))?;
+        let shown = config.shown_window(model.as_deref());
+        let Some((model, Window { tokens, source })) = shown else {
+            return Ok(None);
+        };
+        Ok(Some(context_answer_of_saved(&model, tokens, source, used)))
     }
 
     async fn yolo(&self) -> Result<String, CommandError> {
@@ -567,7 +670,14 @@ impl Order<'_> {
         let session = self.session().await?;
         let usage = usage_of(&session)?;
         if usage["api_calls"].as_u64().unwrap_or_default() > 0 {
-            let mut lines = usage_lines(&usage);
+            let window = session.server().as_ref().ok().map(|route| route.window);
+            let (limits, cache) = session.server_state();
+            let mut lines = Vec::new();
+            if let Some(limits) = limits {
+                lines.extend([format!("⏱️ **Rate Limits:** {limits}"), String::new()]);
+            }
+            lines.extend(usage_lines(&usage, window));
+            lines.extend(cache.map(|state| format!("Prompt cache: {state}")));
             let parts = breakdown(&session).await;
             if !parts.is_empty() {
                 lines.push(String::new());
@@ -764,6 +874,7 @@ impl Order<'_> {
         let (folder, user_home) = (chats::folder_of(self.now), env::home_dir());
         let facts = FooterFacts {
             model: route.as_ref().map(|route| &*route.model),
+            served_model: None,
             context_tokens: 0,
             context_length: None,
             folder: folder.as_deref().map(std::path::Path::new),
@@ -986,11 +1097,10 @@ pub(super) fn seconds_of(time: SystemTime) -> f64 {
         .as_secs_f64()
 }
 
-/// The time as `2026-05-01 10:30`.
 fn minute_of(time: &Value) -> String {
     let text = time.as_str().unwrap_or_default();
     match text.parse::<NaiveDateTime>() {
-        Ok(time) => time.format("%Y-%m-%d %H:%M").to_string(),
+        Ok(time) => time.format(MINUTE).to_string(),
         Err(_) => text.to_owned(),
     }
 }
@@ -1015,21 +1125,27 @@ fn percent(used: u64, total: u64) -> u64 {
 pub(super) fn about_route(route: &Route) -> String {
     let mut lines = vec![
         format!("◆ Model: `{}`", route.model),
-        format!("◆ Provider: {}", route.provider),
+        format!("◆ Provider: {}", route.shown_provider),
     ];
-    if let Some(tokens) = route.context_length {
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a number of tokens is far below 2^52"
-        )]
-        let millions = tokens as f64 / 1e6;
-        let shown = match tokens {
-            1_000_000.. => format!("{millions:.1}M"),
-            1000.. => format!("{}K", tokens / 1000),
-            _ => tokens.to_string(),
-        };
-        lines.push(format!("◆ Context: {shown} tokens (config)"));
-    }
+    let Window { tokens, source } = route.shown_window;
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a number of tokens is far below 2^52"
+    )]
+    let millions = tokens as f64 / 1e6;
+    let shown = match tokens {
+        1_000_000.. => format!("{millions:.1}M"),
+        1000.. => format!("{}K", tokens / 1000),
+        _ => tokens.to_string(),
+    };
+    let source = match source {
+        WindowSource::Settings => "config",
+        WindowSource::Known => "detected",
+        WindowSource::Fallback => {
+            "fallback, not a detected limit — set model.context_length in config to override"
+        }
+    };
+    lines.push(format!("◆ Context: {shown} tokens ({source})"));
     let host = route.url.host_str().unwrap_or_default();
     if ["localhost", "127.0.0.1", "0.0.0.0"].contains(&host) {
         lines.push(format!("◆ Endpoint: {}", route.base_url));
@@ -1060,17 +1176,8 @@ fn share_line(used: u64, total: u64) -> String {
     )
 }
 
-/// How full the window is, and who says how large it is (`agent/context_pin.py`). `None`: the settings do not say it.
-fn window_line(used: u64, total: Option<u64>) -> String {
-    let source = total.map_or("fallback", |_| "pinned");
-    format!(
-        "{} ({source})",
-        share_line(used, total.unwrap_or(UNKNOWN_WINDOW))
-    )
-}
-
 /// `_usage_agent_stats_lines`.
-fn usage_lines(usage: &Value) -> Vec<String> {
+fn usage_lines(usage: &Value, window: Option<Window>) -> Vec<String> {
     let number = |name: &str| usage[name].as_u64().unwrap_or_default();
     let mut lines = vec![
         "📊 **Session Token Usage**".to_owned(),
@@ -1084,9 +1191,9 @@ fn usage_lines(usage: &Value) -> Vec<String> {
     lines.push(format!("Total: {}", format_commas(number("total_tokens"))));
     lines.push(format!("API calls: {}", number("api_calls")));
     let used = number("last_prompt_tokens");
-    if used > 0 {
-        let total = usage["context_length"].as_u64();
-        lines.push(format!("Context: {}", window_line(used, total)));
+    if let Some(window) = window.filter(|_| used > 0) {
+        let share = share_line(used, window.tokens);
+        lines.push(format!("Context: {share}{}", window.source.mark()));
     }
     let compressions = number("compression_count");
     if compressions > 0 {

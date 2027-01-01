@@ -26,6 +26,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO gateway.run_sessions_only: Sessions-only gateway",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
@@ -51,6 +52,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO gateway.run_sessions_only: Sessions-only gateway",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
@@ -89,6 +91,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING gateway.run: No messaging platforms enabled.",
@@ -116,6 +119,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -152,6 +156,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO gateway.session_controls: client_gone session",
         "INFO run_agent: Interrupt requested",
         "INFO tui_gateway.ws: ws accepted peer",
@@ -178,6 +183,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO gateway.session_controls: client_gone session",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
@@ -215,6 +221,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING gateway.run: No messaging platforms enabled.",
@@ -241,6 +248,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -277,6 +285,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING [chat] agent.conversation_loop: API call failed",
@@ -305,6 +314,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -344,6 +354,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING [chat] agent.conversation_loop: API call failed",
@@ -376,6 +387,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -416,6 +428,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING [chat] agent.conversation_loop: API call failed",
@@ -447,6 +460,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -487,6 +501,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING [chat] agent.chat_completion_helpers: Partial stream delivered before error; returning length-truncated stub with",
@@ -515,6 +530,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -552,6 +568,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING [chat] agent.chat_completion_helpers: Partial stream ended on a context-overflow error after",
@@ -580,6 +597,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -618,6 +636,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING [chat] agent.conversation_loop: Empty response",
@@ -646,6 +665,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -761,6 +781,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -782,6 +803,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING agent.conversation_loop: API call failed",
@@ -817,6 +839,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING gateway.run: No messaging platforms enabled.",
@@ -841,6 +864,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -888,6 +912,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING gateway.run: No messaging platforms enabled.",
@@ -912,6 +937,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -933,6 +959,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING gateway.run: No messaging platforms enabled.",
@@ -967,6 +994,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING gateway.run: No messaging platforms enabled.",
@@ -991,6 +1019,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -1012,6 +1041,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING gateway.run: No messaging platforms enabled.",
@@ -1046,6 +1076,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING [chat] agent.conversation_loop: API call failed",
@@ -1074,6 +1105,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -1107,6 +1139,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING dotenv.main: python-dotenv could not parse statement starting at line",
@@ -1133,6 +1166,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -1217,6 +1251,7 @@
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
         "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Ignoring control interrupt message for session agent",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
@@ -1226,6 +1261,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO run_agent: Interrupt requested",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
@@ -1247,6 +1283,7 @@
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
         "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Ignoring control interrupt message for session agent",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
@@ -1256,6 +1293,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: Gateway drain timed out after",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
@@ -1287,6 +1325,7 @@
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
         "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Ignoring control interrupt message for session agent",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
@@ -1296,6 +1335,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO run_agent: Interrupt requested",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
@@ -1319,6 +1359,7 @@
         "INFO gateway.run: Gateway stopped",
         "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
         "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Ignoring control interrupt message for session agent",
         "INFO gateway.run: Press Ctrl+C to stop",
         "INFO gateway.run: Received SIGTERM — initiating shutdown",
         "INFO gateway.run: Session storage",
@@ -1328,6 +1369,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: Gateway drain timed out after",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
@@ -1370,6 +1412,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO run_agent: Interrupt requested",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
@@ -1403,6 +1446,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: Gateway drain timed out after",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context",
@@ -1416,6 +1460,179 @@
         "WARNING gateway.session_settlement_recovery: Admission",
         "WARNING gateway.session_settlement_recovery: Settlement of admission",
         "WARNING hermes_state: The disk holding"
+      ]
+    }
+  },
+  {
+    "name": "a stop without a turn",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "stop": [
+      "INFO gateway.run: Stopping gateway...",
+      "INFO gateway.run: Shutdown phase: notify_active_sessions done at +TIME",
+      "INFO gateway.run: Shutdown phase: drain done at +TIME (drain took TIME, timed_out=False, active_at_start=0, active_now=0, cron_at_start=0, cron_now=0, api_at_start=0, api_now=0, deferred_at_start=0, deferred_now=0, deleg_at_start=0, deleg_now=0)",
+      "INFO run_agent: OpenAI client closed (agent_close, shared=True, tcp_force_closed=0) thread=hermes-gateway-hk_0:126255683520192 provider=custom base_url=http://127.0.0.1:45965/v1 model=small",
+      "INFO run_agent: OpenAI client closed (agent_close, shared=False, tcp_force_closed=0) thread=hermes-gateway-hk_0:126255683520192 provider=custom base_url=http://127.0.0.1:45965/v1 model=small",
+      "INFO gateway.run: ✓ local disconnected (TIME)",
+      "INFO gateway.run: Shutdown phase: all adapters disconnected at +TIME",
+      "INFO gateway.run: Shutdown phase: final-cleanup tool kill done at +TIME",
+      "INFO gateway.run: Shutdown phase: executor quiesced at +TIME",
+      "INFO gateway.run: Shutdown phase: SessionDB close done at +TIME",
+      "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state=running so container_boot auto-starts on the next boot (issue #42675)",
+      "INFO gateway.run: Gateway stopped (total teardown TIME)",
+      "INFO gateway.run: Gateway housekeeping stopped (idle-task runs settled: True)",
+      "INFO gateway.run: Exiting with code 1 (signal-initiated shutdown without restart request) so the service manager can revive the gateway."
+    ],
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "a stop during a turn",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "stop": [
+      "INFO gateway.run: Stopping gateway...",
+      "INFO gateway.run: Sent shutdown notification to active chat local:CHAT",
+      "INFO gateway.run: Shutdown phase: notify_active_sessions done at +TIME",
+      "INFO gateway.run: Shutdown phase: drain done at +TIME (drain took TIME, timed_out=True, active_at_start=1, active_now=1, cron_at_start=0, cron_now=0, api_at_start=0, api_now=0, deferred_at_start=0, deferred_now=0, deleg_at_start=0, deleg_now=0)",
+      "WARNING gateway.run: Gateway drain timed out after TIME with 1 active agent(s), 0 in-flight cron job(s), 0 api_server run(s), and 0 deferred agent worker(s); interrupting remaining work.",
+      "INFO run_agent: Interrupt requested (hard): gateway shutdown",
+      "INFO gateway.run: Shutdown phase: allowing TIME for interrupted agents to unwind",
+      "INFO run_agent: OpenAI client closed (stream_error_cleanup, shared=False, tcp_force_closed=0) thread=Thread-8 (_run):136302471005888 provider=custom base_url=http://127.0.0.1:42505/v1 model=small",
+      "INFO gateway.run: Ignoring control interrupt message for session agent:main:local:dm:CHAT: Gateway shutting down",
+      "INFO gateway.run: response ready: platform=local chat=CHAT session=agent:main:local:dm:CHAT time=TIME api_calls=1 response=TIME chars",
+      "INFO gateway.run: Shutdown phase: post-interrupt tool kill done at +TIME",
+      "INFO gateway.run: Shutdown phase: cron interrupt notices done at +TIME",
+      "INFO run_agent: OpenAI client closed (agent_close, shared=True, tcp_force_closed=0) thread=hermes-gateway-hk_0:136302459467456 provider=custom base_url=http://127.0.0.1:42505/v1 model=small",
+      "INFO gateway.run: ✓ local disconnected (TIME)",
+      "INFO gateway.run: Shutdown phase: all adapters disconnected at +TIME",
+      "INFO gateway.run: Shutdown phase: final-cleanup tool kill done at +TIME",
+      "INFO gateway.run: Shutdown phase: executor quiesced at +TIME",
+      "INFO gateway.run: Shutdown phase: SessionDB close done at +TIME",
+      "INFO gateway.run: Skipping .clean_shutdown marker — drain timed out with interrupted agents; next startup will recover their interrupted turns.",
+      "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state=running so container_boot auto-starts on the next boot (issue #42675)",
+      "INFO gateway.run: Gateway stopped (total teardown TIME)",
+      "INFO gateway.run: Gateway housekeeping stopped (idle-task runs settled: True)",
+      "INFO gateway.run: Exiting with code 1 (signal-initiated shutdown without restart request) so the service manager can revive the gateway."
+    ],
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Ignoring control interrupt message for session agent",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Skipping .clean_shutdown marker — drain timed out with interrupted agents; next startup will recover their interrupted turns.",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "INFO run_agent: Interrupt requested",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Ignoring control interrupt message for session agent",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Skipping .clean_shutdown marker — drain timed out with interrupted agents; next startup will recover their interrupted turns.",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING gateway.run: Gateway drain timed out after",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
       ]
     }
   },
@@ -1446,6 +1663,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "INFO tui_gateway.ws: ws accepted peer",
         "INFO tui_gateway.ws: ws closed peer",
         "WARNING gateway.run: No messaging platforms enabled.",
@@ -1474,6 +1692,7 @@
         "INFO gateway.run: Stopping gateway...",
         "INFO gateway.run: inbound message",
         "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
         "WARNING gateway.run: No messaging platforms enabled.",
         "WARNING gateway.run: Shutdown context"
       ],
@@ -1485,6 +1704,210 @@
         "WARNING hermes_cli.config: Config ref '${env",
         "WARNING hermes_cli.config: Config ref '${vault",
         "config.yaml: unsupported model."
+      ]
+    }
+  },
+  {
+    "name": "a model of an unknown size",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "sizes": [
+      "WARNING agent.model_metadata: Could not determine context length for model 'small' (base_url=http://127.0.0.1:PORT/v1) — falling back to 256,000 tokens. Set model.context_length in config.yaml to override."
+    ],
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING agent.model_metadata: Could not determine context length for model 'small'",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING agent.model_metadata: Could not determine context length for model 'small'",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING agent.model_metadata: Could not determine context length for model 'small'",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "another size than the known one of the model",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "sizes": [
+      "WARNING agent.context_pin: model.context_length pins gpt-5.3-codex-spark at 100,000 tokens but the provider advertises 128,000; the pin wins. Remove model.context_length from config.yaml to use the advertised window."
+    ],
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING agent.context_pin: model.context_length pins gpt-",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING agent.context_pin: model.context_length pins gpt-",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING agent.context_pin: model.context_length pins gpt-",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ]
+    }
+  },
+  {
+    "name": "another size in the settings of the server",
+    "files": {
+      "agent.log": "644",
+      "errors.log": "644",
+      "gateway.log": "644"
+    },
+    "folder": "700",
+    "sizes": [
+      "WARNING agent.context_pin: model.context_length pins gpt-5.3-codex-spark at 90,000 tokens but the provider advertises 128,000; the pin wins. Remove model.context_length from config.yaml to use the advertised window."
+    ],
+    "events": {
+      "agent.log": [
+        "INFO [chat] agent.conversation_loop: API call",
+        "INFO [chat] agent.conversation_loop: Turn ended",
+        "INFO [chat] agent.turn_context: conversation turn",
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "INFO tui_gateway.ws: ws accepted peer",
+        "INFO tui_gateway.ws: ws closed peer",
+        "WARNING agent.context_pin: model.context_length pins gpt-",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "errors.log": [
+        "WARNING agent.context_pin: model.context_length pins gpt-",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "gateway.log": [
+        "INFO gateway.control_socket: Gateway control socket listening at",
+        "INFO gateway.platforms.base: [Local] Sending response",
+        "INFO gateway.run: Exiting with code",
+        "INFO gateway.run: Gateway stopped",
+        "INFO gateway.run: Gateway stopped by an unexpected signal — persisting gateway_state",
+        "INFO gateway.run: Gateway will continue running for cron job execution.",
+        "INFO gateway.run: Press Ctrl+C to stop",
+        "INFO gateway.run: Received SIGTERM — initiating shutdown",
+        "INFO gateway.run: Session storage",
+        "INFO gateway.run: Shutdown phase",
+        "INFO gateway.run: Starting Hermes Gateway...",
+        "INFO gateway.run: Stopping gateway...",
+        "INFO gateway.run: inbound message",
+        "INFO gateway.run: response ready",
+        "INFO gateway.run: ✓ local disconnected",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
+      ],
+      "stderr": [
+        "WARNING agent.context_pin: model.context_length pins gpt-",
+        "WARNING gateway.run: No messaging platforms enabled.",
+        "WARNING gateway.run: Shutdown context"
       ]
     }
   }

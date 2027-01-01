@@ -50,7 +50,7 @@ pub(crate) fn prompt_size(home: &Path, platform: &str) -> Result<PromptSizeBreak
         first_part: "",
         started_at: Timestamp::now().as_duration().as_secs_f64(),
         cwd: agent.folder(&settings),
-        context_length: Some(window),
+        context_length: window,
         is_one_shot: false,
         tools: names(&tools).map(str::to_owned).collect(),
     });

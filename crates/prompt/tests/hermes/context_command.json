@@ -100,6 +100,69 @@
    ]
   },
   {
+   "name": "a chat of an earlier run, with a known window",
+   "words": "",
+   "model": "grok-5",
+   "window": 131072,
+   "window_source": "known",
+   "messages": [],
+   "live": null,
+   "used": 34567,
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `grok-5`",
+    "Window: 131,072 tokens",
+    "In use: 34,567 / 131,072 (26%)",
+    "██████░░░░░░░░░░░░░░░░░░",
+    "Headroom to limit: 96,505 tokens",
+    "",
+    "_(Full compression and throughput stats available after the first agent response)_"
+   ]
+  },
+  {
+   "name": "a chat of an earlier run, with a window from the settings",
+   "words": "all",
+   "model": "small",
+   "window": 200000,
+   "window_source": "settings",
+   "messages": [],
+   "live": null,
+   "used": 199999,
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `small`",
+    "Window: 200,000 tokens (pinned)",
+    "In use: 199,999 / 200,000 (100%)",
+    "████████████████████████",
+    "Headroom to limit: 1 tokens",
+    "",
+    "_(Full compression and throughput stats available after the first agent response)_"
+   ]
+  },
+  {
+   "name": "a chat of an earlier run, with more than a guessed window",
+   "words": "",
+   "model": "small",
+   "window": 256000,
+   "window_source": "fallback",
+   "messages": [],
+   "live": null,
+   "used": 300000,
+   "answer": [
+    "🧠 **Context Window**",
+    "",
+    "Model: `small`",
+    "Window: 256,000 tokens (fallback)",
+    "In use: 300,000 / 256,000 (100%)",
+    "████████████████████████",
+    "Headroom to limit: 0 tokens",
+    "",
+    "_(Full compression and throughput stats available after the first agent response)_"
+   ]
+  },
+  {
    "name": "after the first answer",
    "words": "",
    "model": "grok-5",
@@ -260,7 +323,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": null
   },
   {
    "name": "a turn with tools",
@@ -472,7 +536,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": "live, 29m 5s left (until 13:29)"
   },
   {
    "name": "the second question of a turn without a new answer",
@@ -689,7 +754,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": "cold (the next message re-processes the full prompt)"
   },
   {
    "name": "old thoughts count only after the last answer",
@@ -894,7 +960,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": null
   },
   {
    "name": "a picture, and a text that only the model got",
@@ -1061,7 +1128,8 @@
      "tier_pending": false
     },
     "context_files": []
-   }
+   },
+   "state": "cold (the next message re-processes the full prompt)"
   },
   {
    "name": "a server that counts no tokens",
@@ -1190,7 +1258,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": null
   },
   {
    "name": "nobody knows the window",
@@ -1319,7 +1388,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": null
   },
   {
    "name": "no model",
@@ -1478,7 +1548,8 @@
       "status": "shadowed"
      }
     ]
-   }
+   },
+   "state": null
   },
   {
    "name": "a running chat that nobody can read",
@@ -1555,7 +1626,8 @@
     "_Throughput, not context size — each call re-sends the window above._",
     "",
     "⚠️ I can't read this conversation's history right now (your earlier messages exist but cannot be loaded). Run `hermes doctor --fix` on the host, or use /new to start fresh."
-   ]
+   ],
+   "state": null
   },
   {
    "name": "many tools, on this computer",
@@ -1840,7 +1912,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": null
   },
   {
    "name": "a cache on this computer",
@@ -1967,7 +2040,8 @@
      "tier_pending": false
     },
     "context_files": []
-   }
+   },
+   "state": null
   },
   {
    "name": "no tools",
@@ -2118,7 +2192,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": "live, 1s left (until 13:00)"
   },
   {
    "name": "more than the window",
@@ -2294,7 +2369,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": "cold (the next message re-processes the full prompt)"
   },
   {
    "name": "some messages are gone",
@@ -2464,7 +2540,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": "live, 20m left (until 13:20)"
   },
   {
    "name": "a chat from Codex",
@@ -2675,7 +2752,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": null
   },
   {
    "name": "other languages, and what a group said",
@@ -2851,7 +2929,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": null
   },
   {
    "name": "a note of the program before the first question",
@@ -3014,7 +3093,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": null
   },
   {
    "name": "the full screen: a new chat",
@@ -3185,7 +3265,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": null
   },
   {
    "name": "the full screen: all",
@@ -3349,7 +3430,8 @@
       "status": "loaded"
      }
     ]
-   }
+   },
+   "state": "live, 10m left (until 13:10)"
   },
   {
    "name": "the full screen: a saved chat",
@@ -3452,7 +3534,8 @@
     "Model: grok-5",
     "Provider: auto",
     "Context usage: 5,010 / 200,000 tokens (2.5%)"
-   ]
+   ],
+   "state": null
   },
   {
    "name": "the full screen: nobody can read it or knows the window",
@@ -3519,7 +3602,8 @@
     "Model: grok-5",
     "Provider: auto",
     "Context usage: 5,010 tokens"
-   ]
+   ],
+   "state": null
   },
   {
    "name": "the full screen: nobody can read or count it",
@@ -3581,7 +3665,8 @@
     "  user: 0, assistant: 0, tool: 0, system: 0",
     "Model: grok-5",
     "Provider: auto"
-   ]
+   ],
+   "state": null
   }
  ],
  "saved": [

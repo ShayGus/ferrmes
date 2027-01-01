@@ -82,7 +82,7 @@ impl Log {
 
     /// The lines of this package so far, in the form of Hermes: `WARNING gateway.platforms.base: text`.
     pub(crate) fn lines() -> Vec<String> {
-        const OWN: [&str; 11] = [
+        const OWN: [&str; 12] = [
             "cron.jobs",
             "hermes_cli.config",
             "hermes_cli.managed_scope",
@@ -93,6 +93,7 @@ impl Log {
             "plugins.platforms.telegram.telegram_network",
             "gateway",
             "aiohttp",
+            "telegram.ext",
             "utils.url_safety",
         ];
         let text = LINES.with_borrow(|lines| String::from_utf8(lines.clone()).unwrap());

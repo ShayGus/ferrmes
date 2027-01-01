@@ -23,6 +23,8 @@ use serde_json::{Value, json};
 use tokio::time::sleep;
 use tracing::warn;
 
+pub use metadata::wav_frames;
+
 use crate::{ChatInfo, ChatKind, Recipient, SendError, SendResult, Sent, rich_sent::SentIndex};
 
 use super::{

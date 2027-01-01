@@ -26,6 +26,17 @@ async fn comes_to(gateway: &Gateway, state: &str) -> Value {
     .await
 }
 
+/// The order in which these lines are in the log, as their numbers here. A line can begin with one of them.
+fn places_in_the_log(gateway: &Gateway, lines: &[&str]) -> Vec<usize> {
+    let log = std::fs::read_to_string(gateway.home().join("logs/gateway.log")).unwrap();
+    let number = |line: &str| {
+        // Before each line is the time.
+        let line = line.get(24..)?;
+        lines.iter().position(|start| line.starts_with(start))
+    };
+    log.lines().filter_map(number).collect()
+}
+
 /// A token alone is not enough: the person can turn the bot off, and a gateway for the desktop app has no bots.
 #[tokio::test]
 async fn a_bot_that_is_off_calls_nobody() {
@@ -119,12 +130,40 @@ async fn a_bot_that_misses_the_start_comes_later() {
         "TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER}\nHERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT=3\n"
     );
     let gateway = start_with(&model, &api, &variables, "").await;
-    comes_to(&gateway, "retrying").await;
+    let platform = comes_to(&gateway, "retrying").await;
+    assert_eq!(
+        platform["error_message"],
+        "telegram connect timed out after 3s"
+    );
+    let expected = [
+        "ERROR gateway.run: ✗ telegram error: telegram connect timed out after 3s",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram",
+        "WARNING gateway.run: Gateway started with no connected platforms",
+        "INFO gateway.run: Starting reconnection watcher for 1 failed platform(s): telegram",
+    ];
+    gateway.wait_for_the_log(expected[3]).await;
+    assert_eq!(places_in_the_log(&gateway, &expected), [0, 1, 2, 3]);
     // Only a bot that gave up makes the gateway "degraded" (`_serving_state`).
     gateway.wait_for_the_log(LAST_LINE).await;
     assert_eq!(gateway.state()["gateway_state"], "running");
+    // The bot is there again, but nobody knows yet if the messages come.
+    api.refuse(Some(("getUpdates", StatusCode::BAD_GATEWAY)));
+    let degraded = "connected but not yet confirmed active; recovering in background";
+    let platform = soon(async {
+        loop {
+            let platform = gateway.state()["platforms"]["telegram"].clone();
+            if platform["error_message"] == degraded {
+                return platform;
+            }
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
+    assert_eq!(platform["state"], "retrying");
+    assert_eq!(platform["error_code"], json!(null));
     api.refuse(None);
-    comes_to(&gateway, "connected").await;
+    let platform = comes_to(&gateway, "connected").await;
+    assert_eq!(platform["error_message"], json!(null));
     api.write(OWNER, "Are you there?");
     api.says("Here now").await;
 }

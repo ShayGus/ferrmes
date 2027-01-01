@@ -7,7 +7,7 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicU64, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
     },
     time::{Duration, SystemTime},
 };
@@ -19,10 +19,11 @@ use serde_json::Value;
 use tokio::time::Instant;
 use tracing::warn;
 
-use super::{confirm::Confirm, delivery::recipient};
+use super::{chats::Wanted, confirm::Confirm, delivery::recipient};
 use crate::gateway::{
+    active_sessions::Slot,
     agent::rounds::{repr, to_number},
-    session::Session,
+    session::{Session, StopCause},
 };
 
 /// The time between two notices that a message waits.
@@ -81,7 +82,10 @@ pub(super) struct Talk {
     /// The command that waits for a yes.
     pub(super) confirm: Mutex<Option<Confirm>>,
     /// The model of the next turn only (`/model --once`).
-    pub(super) once: Mutex<Option<String>>,
+    pub(super) once: Mutex<Option<Wanted>>,
+    /// The next turn has another model than the last one. Hermes lets the agent of the last turn go then, so the texts
+    /// about the chat show the new model at once.
+    pub(super) has_new_model: AtomicBool,
     /// What the model must know at its next turn, and the chat does not keep.
     pub(super) note: Mutex<Option<String>>,
     /// A turn holds it while its chat works. After `/stop`, the next turn waits here until the old one let go.
@@ -187,6 +191,8 @@ struct Running {
     /// Set whenever a durable admission commits so the drain worker re-checks SQLite before exiting.
     rescan_queued: bool,
     phase: WorkPhase,
+    /// The place among the turns of all chats, from the start of the work to its end.
+    slot: Option<Slot>,
 }
 
 impl Running {
@@ -201,6 +207,7 @@ impl Running {
             has_pending_durable: false,
             rescan_queued: false,
             phase: WorkPhase::Working,
+            slot: None,
         }
     }
 
@@ -255,6 +262,7 @@ impl Talk {
             && known_files.is_empty()
             && is_free(&self.confirm)
             && is_free(&self.once)
+            && !self.has_new_model.load(Relaxed)
             && is_free(&self.note)
     }
 
@@ -276,14 +284,32 @@ impl Talk {
         if state.run == run
             && let Some(running) = &mut state.running
         {
-            running.phase = if goes_on {
-                WorkPhase::Working
+            if goes_on {
+                running.phase = WorkPhase::Working;
             } else {
-                WorkPhase::Delivering
-            };
+                running.phase = WorkPhase::Delivering;
+                running.slot = None;
+            }
             running.session = None;
             running.tool = None;
             running.since = SystemTime::now();
+        }
+    }
+
+    /// Whether the turn needs a place among those of all chats. A text that came too late keeps the one of its turn.
+    pub(super) fn needs_slot(&self, run: Run) -> bool {
+        let state = self.state();
+        let running = state.running.as_ref().filter(|_| state.run == run);
+        running.is_some_and(|running| running.slot.is_none())
+    }
+
+    /// Gives the turn its place. A turn that somebody stopped before gives it free at once.
+    pub(super) fn take_slot(&self, run: Run, slot: Slot) {
+        let mut state = self.state();
+        if state.run == run
+            && let Some(running) = &mut state.running
+        {
+            running.slot = Some(slot);
         }
     }
 
@@ -344,8 +370,11 @@ impl Talk {
             .as_ref()
             .is_some_and(|running| running.rescan_queued);
         state.run.0 += 1;
+        // A text that came too late keeps the place of its turn. After each other turn, the place is free by now.
+        let slot = state.running.take().and_then(|running| running.slot);
         let mut next = Running::new(event);
         next.rescan_queued = rescan;
+        next.slot = slot;
         state.running = Some(next);
         Some(state.run)
     }
@@ -414,12 +443,16 @@ impl Talk {
 
     /// Whether the answer of this turn is stale: a newer message stopped it and waits for its own answer.
     pub(super) fn is_overtaken(&self, run: Run) -> bool {
+        self.stopped_by(run).is_some()
+    }
+
+    pub(super) fn stopped_by(&self, run: Run) -> Option<StopCause> {
         let state = self.state();
-        state.run != run
-            || state
-                .running
-                .as_ref()
-                .is_some_and(|running| running.interruption == Interruption::Overtaken)
+        if state.run != run {
+            return Some(StopCause::Person);
+        }
+        let running = state.running.as_ref()?;
+        (running.interruption == Interruption::Overtaken).then_some(StopCause::NewMessage)
     }
 
     /// Ends an internal turn (such as `resume_pending` auto-resume), or keeps the slot alive and
@@ -493,7 +526,7 @@ impl Talk {
             })
         };
         if let Some(session) = session {
-            session.stop_turn();
+            session.stop_turn(StopCause::NewMessage);
         }
     }
 
@@ -516,7 +549,7 @@ impl Talk {
             .as_ref()
             .and_then(|running| running.session.as_ref())
         {
-            session.stop_turn();
+            session.stop_turn(StopCause::Person);
         }
         running.is_some()
     }
@@ -728,6 +761,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::gateway::active_sessions::{ActiveSessions, Claim};
 
     fn from(user: &str) -> MessageEvent {
         let mut source = SessionSource::new(Platform::Telegram, "-5");
@@ -756,6 +790,34 @@ mod tests {
         let run = talk.begin(&from("1")).unwrap();
         talk.has_worked(run, true);
         assert!(talk.is_running());
+    }
+
+    /// `_release_running_agent_state` in `gateway/run_agent_cache.py` of Hermes gives the place of a turn free when it has
+    /// worked. A text that came too late goes on in the same place, so no other chat can take it between the two.
+    #[tokio::test]
+    async fn a_late_text_keeps_the_place_of_its_turn() {
+        let home = tempfile::tempdir().unwrap();
+        let active = Arc::new(ActiveSessions::new(home.path(), Some(1)));
+        let claim = Claim {
+            route: "first".to_owned(),
+            platform: "telegram".to_owned(),
+            chat_id: "1".to_owned(),
+            user_id: "1".to_owned(),
+        };
+        let talk = Talk::default();
+        let run = talk.begin(&from("1")).unwrap();
+        assert!(talk.needs_slot(run));
+        talk.take_slot(run, active.claim(claim).await.unwrap());
+
+        talk.has_worked(run, true);
+        let next = talk.advance_drain(run, &from("1")).unwrap();
+        assert!(!talk.needs_slot(next));
+        assert!(active.refusal("second").is_some());
+
+        talk.has_worked(next, false);
+        assert!(active.refusal("second").is_none());
+        let next = talk.advance_drain(next, &from("1")).unwrap();
+        assert!(talk.needs_slot(next));
     }
 
     /// `absorb_turn_input` in `gateway/platforms/event.py` of Hermes: a turn with the texts of two people has no person

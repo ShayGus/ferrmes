@@ -19,7 +19,9 @@ use uuid::Uuid;
 
 use super::{
     ids::{AdmissionId, SessionId, SubmissionId},
+    is_python_truthy,
     llm::{AnswerKind, Message, Role},
+    message_times::Clock,
     reasoning::{Items, Thoughts},
     session::Inbound,
     text::read_json,
@@ -195,6 +197,9 @@ fn to_object(value: Value) -> JsonObject {
     Json::from(value).to_object().unwrap_or_default()
 }
 
+/// Marks the task that Hermes wrote again after a summary of older messages.
+const RESTATED_TASK: &str = "compaction_inflight_task_restatement";
+
 /// The chat before a question.
 #[derive(Default)]
 pub(super) struct Past {
@@ -215,7 +220,17 @@ pub(super) struct LastResult {
 impl Past {
     /// `now` is the time of the question. With `separates_overheard`, a message that the bot only overheard is no question
     /// of the past (`_build_gateway_agent_history` in `gateway/run.py` of Hermes).
-    pub(super) fn new(chat: Vec<StoredMessage>, now: Timestamp, separates_overheard: bool) -> Self {
+    pub(super) fn new(
+        mut chat: Vec<StoredMessage>,
+        now: Timestamp,
+        separates_overheard: bool,
+        clock: Option<&Clock>,
+    ) -> Self {
+        if let Some(clock) = clock {
+            for stored in &mut chat {
+                stamp(stored, clock);
+            }
+        }
         let last_row = chat.last().and_then(|last| last.id.sqlite_id());
         let last = chat.iter().rfind(|stored| is_for_model(&stored.body));
         let time = last.and_then(|last| last.timestamp);
@@ -238,6 +253,25 @@ impl Past {
             unanswered: ends_with_result.then_some(LastResult { time }),
             overheard: Some(overheard).filter(|text| !text.is_empty()),
         }
+    }
+}
+
+/// Puts the time before a message of a person. A text of the gateway about older messages has none, as its first send.
+fn stamp(stored: &mut StoredMessage, clock: &Clock) {
+    let details = &mut stored.details;
+    let is_restated = details.display_metadata.get(RESTATED_TASK);
+    let is_restated = is_restated.is_some_and(|value| is_python_truthy(&to_value(value)));
+    if details.compressed_summary || is_restated {
+        return;
+    }
+    if let Body::User(message) = &mut stored.body
+        && let Content::Text(text) = &mut message.content
+        && !text.is_empty()
+    {
+        let api = details.api_content.as_deref();
+        let stamped = clock.stamp_saved(text, api, stored.timestamp);
+        *text = stamped.text;
+        details.api_content = stamped.api;
     }
 }
 

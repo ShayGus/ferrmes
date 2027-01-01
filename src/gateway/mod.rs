@@ -3,6 +3,7 @@
 //! One gateway serves one home. [`run`] takes the home, opens the control socket and the WebSocket,
 //! and serves chats until a signal comes or, if a client started it, until nobody uses it.
 
+mod active_sessions;
 mod agent;
 #[cfg(test)]
 mod bridge;
@@ -19,6 +20,7 @@ mod live_settings;
 mod llm;
 mod loop_guard;
 pub mod media_extract;
+mod message_times;
 mod network;
 #[cfg(test)]
 mod outages;
@@ -28,12 +30,14 @@ mod plugins;
 mod privacy;
 mod profiles;
 mod python_gate;
+mod rate_limits;
 mod reasoning;
 mod recovery;
 mod repetition;
 mod rpc;
 mod saved;
 mod server;
+mod servers;
 mod service;
 mod session;
 mod settings_reads;
@@ -48,6 +52,7 @@ mod tickets;
 mod tool_calls;
 mod turn;
 mod usage;
+mod windows;
 mod wire;
 
 use std::{
@@ -86,6 +91,7 @@ pub(crate) use plugins::program_folder;
 pub(crate) use profiles::Profiles;
 pub(crate) use telegram::{PairingError, PairingStore};
 
+use active_sessions::ActiveSessions;
 use agent::{Agent, ChatAgent, Start};
 use config::{Config, ConfigError, Environment};
 use control::{ControlError, ControlSocket};
@@ -97,7 +103,7 @@ use loop_guard::LoopGuard;
 use ownership::{Ownership, OwnershipError, RuntimeStatus, SessionStore};
 use plugins::{Plugins, Prepared, PythonEnd, PythonError, Search, Variables};
 use rpc::Refusal;
-use session::{About, Halt, Part, Request, Session};
+use session::{About, Halt, Part, Request, Session, Shared};
 use settings_reads::{Moment, SettingsReads};
 use stopping::{Asked, Signals, StopRequests};
 use storage::{Storage, StorageError};
@@ -329,6 +335,8 @@ struct Gateway {
     agent: Arc<Agent>,
     storage: Arc<Storage>,
     sessions: Mutex<HashMap<SessionId, Arc<Session>>>,
+    /// When the first chat of this computer came.
+    local_since: OnceLock<Instant>,
     /// Two requests with the same name must not both make their chat.
     creates: tokio::sync::Mutex<()>,
     /// The connections that are open, and the turns that run.
@@ -351,6 +359,8 @@ struct Gateway {
     hang_up: CancellationToken,
     /// `None`: the loop of the hooks has no watchdog while the gateway runs.
     loop_limits: Option<LoopLimits>,
+    /// The turns of all chats, also in other programs.
+    active: Arc<ActiveSessions>,
     /// Telegram. `None`: its settings cannot be read.
     bot: Option<Arc<Bot>>,
     bot_end: SetOnce<BotEnd>,
@@ -471,20 +481,21 @@ async fn serve(
     reads.at(Moment::Runtime).await;
     let storage = open_storage(&home, &config, &ownership).await?;
     let (instance_id, epoch) = begin_epoch(&storage, &home, &env, &ownership).await?;
-    let agent = Agent::new(home.path()).map_err(Problem::Tools)?;
-    agent.warm_up();
+    let agent = start_agent(&home)?;
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
         supervisor,
         identity: Arc::new(Identity::new(&home, instance_id, epoch)),
         ownership,
+        active: Arc::new(ActiveSessions::new(home.path(), config.most_sessions())),
         home,
         host: address,
         tickets: Tickets::default(),
         llm,
-        agent: Arc::new(agent),
+        agent,
         storage: Arc::new(storage),
         sessions: Mutex::default(),
+        local_since: OnceLock::new(),
         creates: tokio::sync::Mutex::default(),
         connections: TaskTracker::new(),
         turns: TaskTracker::new(),
@@ -506,6 +517,12 @@ async fn serve(
     gateway
         .run(listener, role, requests, window, plugins, from_python.ends)
         .await
+}
+
+fn start_agent(home: &ProfileHome) -> Result<Arc<Agent>, Problem> {
+    let agent = Agent::new(home.path()).map_err(Problem::Tools)?;
+    agent.warm_up();
+    Ok(Arc::new(agent))
 }
 
 async fn open_bot(home: &ProfileHome, manner: Manner) -> Result<Option<Arc<Bot>>, Problem> {
@@ -791,10 +808,10 @@ impl Gateway {
             };
             python_gate::wait().await;
             loop_guard.begin_the_stop(&plugins);
-            let mut stopped = pin!(self.stop(ending, server));
+            let mut stop = pin!(self.stop(ending, server));
             loop {
                 tokio::select! {
-                    () = &mut stopped => break,
+                    stopped = &mut stop => break stopped,
                     // A second signal can come from somebody else.
                     asked = requests.next() => {
                         if asked == Asked::Restart {
@@ -804,10 +821,10 @@ impl Gateway {
                 }
             }
         };
-        tokio::select! {
+        let stopped = tokio::select! {
             never = control.serve(&self, &plugins) => never,
-            () = end => {}
-        }
+            stopped = end => stopped,
+        };
         control.stop_accepting();
         let wants_restart = self.ownership.wants_restart();
         let was_unexpected = requests.was_unexpected() && !wants_restart;
@@ -822,12 +839,16 @@ impl Gateway {
         } else {
             "stopped"
         };
-        self.write_the_last_state(state, last_state).await;
         self.storage.close().await;
         // Other parts of the program can still have a store. No lock may stay after the end of the gateway.
         if let Ok(closed @ 1..) = tokio::task::spawn_blocking(Store::close_all).await {
             tracing::debug!(target: "gateway.run", "Closed {closed} shared store(s) at shutdown");
         }
+        log_phase("SessionDB close done", stopped.began);
+        self.mark_the_stop(&stopped);
+        self.write_the_last_state(state, last_state).await;
+        let seconds = stopped.began.elapsed().as_secs_f64();
+        tracing::info!(target: "gateway.run", "Gateway stopped (total teardown {seconds:.2}s)");
         LoopGuard::end_the_stop(&plugins);
         // As in Hermes, a handler of an event that runs now holds up the end of the process, and can change the exit code.
         hook_events.close();
@@ -868,7 +889,11 @@ impl Gateway {
             guard.start(&plugins, gateway.loop_limits);
             // Python keeps the function until the process ends.
             let channels = Arc::downgrade(&gateway);
-            let count_channels = move || channels.upgrade().map_or(0, |gateway| gateway.channels());
+            let count_channels = move || {
+                channels
+                    .upgrade()
+                    .map_or(0, |gateway| gateway.platforms().len())
+            };
             plugins.start(
                 &events,
                 || match &gateway.bot {
@@ -876,6 +901,11 @@ impl Gateway {
                     None => Some(Vec::new()),
                 },
                 || gateway.write_started_state(is_ready),
+                || {
+                    if let Some(bot) = &gateway.bot {
+                        bot.tell_of_retry();
+                    }
+                },
                 || gateway.publish_runtime_ready(),
                 count_channels,
             );
@@ -1154,7 +1184,7 @@ impl Gateway {
             agent,
         };
         let turns = (session.generation.into(), session.revision.into());
-        Ok(self.add_session(about, turns, lost))
+        Ok(self.add_local_session(about, turns, lost))
     }
 
     /// The tools of a chat. The error says why it cannot have the ones that the client wants.
@@ -1184,11 +1214,17 @@ impl Gateway {
         sessions.values().cloned().collect()
     }
 
-    /// How many channels Hermes counts. From the first chat on, it has one for the chats of this computer.
-    fn channels(&self) -> usize {
-        let bot = self.bot.as_ref().is_some_and(|bot| bot.is_connected());
-        let is_local = |session: &Arc<Session>| !session.is_of_a_chat_app();
-        usize::from(self.sessions().iter().any(is_local)) + usize::from(bot)
+    /// The connected platforms in the order in which they came. From the first chat of this computer on, Hermes has one
+    /// for these chats too.
+    fn platforms(&self) -> Vec<&'static str> {
+        let bot = self.bot.as_ref().and_then(|bot| bot.connected_since());
+        let local = self.local_since.get().copied();
+        let platforms = [(bot, "telegram"), (local, "local")].into_iter();
+        let mut platforms: Vec<_> = platforms
+            .filter_map(|(since, name)| Some((since?, name)))
+            .collect();
+        platforms.sort_unstable();
+        platforms.into_iter().map(|(_, name)| name).collect()
     }
 
     /// The settings for a chat, as they are now.
@@ -1201,6 +1237,16 @@ impl Gateway {
         sessions
             .filter(|session| session.running_for().is_some())
             .count()
+    }
+
+    fn add_local_session(
+        &self,
+        about: About,
+        turns: (Generation, Revision),
+        lost: Vec<LostTurn>,
+    ) -> Arc<Session> {
+        self.local_since.get_or_init(Instant::now);
+        self.add_session(about, turns, lost)
     }
 
     /// Adds a chat, or returns the chat that has the same name.
@@ -1216,10 +1262,13 @@ impl Gateway {
                 about,
                 turns,
                 lost,
-                Arc::clone(&self.storage),
-                self.drain.clone(),
-                Arc::clone(&self.halt),
-                Arc::clone(&self.turns_changed),
+                Shared {
+                    storage: Arc::clone(&self.storage),
+                    drain: self.drain.clone(),
+                    halt: Arc::clone(&self.halt),
+                    turns_changed: Arc::clone(&self.turns_changed),
+                    active: Arc::clone(&self.active),
+                },
             ))
         });
         Arc::clone(session)
@@ -1353,8 +1402,9 @@ impl Gateway {
         }
     }
 
-    /// Gives the turns some time, ends them, lets the clients see how they ended, and closes the connections.
-    async fn stop(self: &Arc<Self>, ending: Ending, server: impl Future<Output = ()>) {
+    /// Gives the turns some time, ends them, lets the clients see how they ended, and closes the connections. The log
+    /// lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+    async fn stop(self: &Arc<Self>, ending: Ending, server: impl Future<Output = ()>) -> Stopped {
         let began = Instant::now();
         if matches!(ending, Ending::Idle(_))
             && let Some(reason) = ending.exit_reason()
@@ -1395,19 +1445,27 @@ impl Gateway {
                 .await
                 .ok();
         }
+        let (wait_began, at_start) = (Instant::now(), self.running_turns());
         // Hermes looks at the turns after the wait, and not at how the wait ended.
         tokio::time::timeout(self.patience.drain, self.turns_settled())
             .await
             .ok();
-        let drain_timed_out = self.has_claims();
         let mut stuck_routes = Vec::new();
-        if drain_timed_out {
+        let (took, is_too_late) = (wait_began.elapsed().as_secs_f64(), self.has_claims());
+        let now = self.running_turns();
+        let name = if is_too_late { "True" } else { "False" };
+        tracing::info!(
+            target: "gateway.run",
+            "Shutdown phase: drain done at +{:.2}s (drain took {took:.2}s, timed_out={name}, \
+             active_at_start={at_start}, active_now={now}, cron_at_start=0, cron_now=0, api_at_start=0, api_now=0, \
+             deferred_at_start=0, deferred_now=0, deleg_at_start=0, deleg_now=0)",
+            began.elapsed().as_secs_f64()
+        );
+        if is_too_late {
             tracing::warn!(
                 target: "gateway.run",
-                "Gateway drain timed out after {:.1}s with {} active agent(s), 0 in-flight cron job(s), \
-                 0 api_server run(s), and 0 deferred agent worker(s); interrupting remaining work.",
-                began.elapsed().as_secs_f64(),
-                self.running_turns()
+                "Gateway drain timed out after {took:.1}s with {now} active agent(s), 0 in-flight cron job(s), \
+                 0 api_server run(s), and 0 deferred agent worker(s); interrupting remaining work."
             );
             stuck_routes = self
                 .bot
@@ -1420,11 +1478,25 @@ impl Gateway {
         // Also without a claim: from here on, no task of a chat may hold up the end.
         self.halt.end_turns(self.ownership.wants_restart());
         self.turns.wait().await;
+        if is_too_late {
+            log_phase("post-interrupt tool kill done", began);
+        }
+        // Only Hermes has a connection of its own to end for the chats of this computer.
+        let end_local = || tracing::info!(target: "gateway.run", "✓ local disconnected (0.00s)");
+        let platforms = self.platforms();
+        let is_local_first = platforms.first() == Some(&"local");
+        if is_local_first {
+            end_local();
+        }
         if let Some(bot) = &self.bot {
             bot.stop(self.patience.drain.saturating_sub(began.elapsed()))
                 .await;
         }
-        self.finish_stop_markers(drain_timed_out, &pre_marked, &stuck_routes)
+        if !is_local_first && self.local_since.get().is_some() {
+            end_local();
+        }
+        log_phase("all adapters disconnected", began);
+        self.count_stuck_turns(is_too_late, &pre_marked, &stuck_routes)
             .await;
         self.hang_up.cancel();
         self.connections.close();
@@ -1435,29 +1507,29 @@ impl Gateway {
         })
         .await
         .ok();
-        tracing::info!(
-            target: "gateway.run",
-            "Gateway stopped (total teardown {:.2}s)",
-            began.elapsed().as_secs_f64()
-        );
+        Stopped { began, is_too_late }
     }
 
-    async fn finish_stop_markers(
-        &self,
-        drain_timed_out: bool,
-        pre_marked: &[String],
-        stuck_routes: &[String],
-    ) {
-        if drain_timed_out {
+    /// Three stops in a row that end the same turn take it out of the next start.
+    async fn count_stuck_turns(&self, is_too_late: bool, pre_marked: &[String], stuck: &[String]) {
+        if is_too_late {
+            telegram::record_shutdown_stuck_strikes(self, stuck).await;
+            return;
+        }
+        telegram::clear_pre_drain_resume_pending(self, pre_marked).await;
+        telegram::record_shutdown_stuck_strikes(self, &[]).await;
+    }
+
+    /// Tells the next start whether all turns ended by themselves.
+    fn mark_the_stop(&self, stopped: &Stopped) {
+        if stopped.is_too_late {
             tracing::info!(
                 target: "gateway.run",
                 "Skipping .clean_shutdown marker — drain timed out with interrupted agents; \
                  next startup will recover their interrupted turns."
             );
-            telegram::record_shutdown_stuck_strikes(self, stuck_routes).await;
             return;
         }
-        telegram::clear_pre_drain_resume_pending(self, pre_marked).await;
         let marker = telegram::clean_shutdown_marker_path(self.home.path());
         if let Err(problem) = std::fs::OpenOptions::new()
             .create(true)
@@ -1470,8 +1542,19 @@ impl Gateway {
                 "Failed to write .clean_shutdown marker: {problem}"
             );
         }
-        telegram::record_shutdown_stuck_strikes(self, &[]).await;
     }
+}
+
+/// How the turns ended when the gateway stopped.
+struct Stopped {
+    began: Instant,
+    /// Some turns still ran at the end of the wait.
+    is_too_late: bool,
+}
+
+fn log_phase(phase: &str, began: Instant) {
+    let seconds = began.elapsed().as_secs_f64();
+    tracing::info!(target: "gateway.run", "Shutdown phase: {phase} at +{seconds:.2}s");
 }
 
 /// Why Hermes refuses the open record, as the warning names the check. `None` when the record matches.

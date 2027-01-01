@@ -4,8 +4,10 @@ use std::sync::{Arc, PoisonError, atomic::AtomicBool};
 
 use ferrmes_types::{JsonObject, Route as SavedRoute, Timestamp};
 
-use super::{Progress, Session};
-use crate::gateway::{config::Route, ids::SubmissionId, turn::Kept, wire::Outcome};
+use super::{Progress, Session, StopCause};
+use crate::gateway::{
+    config::Route, ids::SubmissionId, message_times::Clock, turn::Kept, wire::Outcome,
+};
 
 /// Who wrote the message of this turn, and where.
 #[derive(Clone, Debug, Default)]
@@ -36,6 +38,8 @@ pub(in crate::gateway) struct ChatApp {
     pub(in crate::gateway) inbound: Option<Inbound>,
     /// The model gets the messages that the bot only overheard as a block before the question, not as questions.
     pub(in crate::gateway) separates_overheard: bool,
+    /// Puts the times before the messages of the people. `None`: they come without a time.
+    pub(in crate::gateway) clock: Option<Clock>,
 }
 
 /// The message of the platform behind a question, as `state.db` has it.
@@ -83,12 +87,12 @@ impl Session {
     }
 
     /// Stops the turn that runs now. The messages that wait in the chat stay.
-    pub(in crate::gateway) fn stop_turn(&self) -> bool {
+    pub(in crate::gateway) fn stop_turn(&self, cause: StopCause) -> bool {
         let mut state = self.state();
         let Some(running) = &mut state.running else {
             return false;
         };
-        running.stop(&self.halt);
+        running.stop(&self.halt, cause);
         true
     }
 
@@ -143,6 +147,8 @@ pub(in crate::gateway) struct EndOfTurn {
     pub(in crate::gateway) notice: Option<&'static str>,
     pub(in crate::gateway) thoughts: Option<String>,
     pub(in crate::gateway) model: Option<String>,
+    /// The model behind the last answer, if a proxy named one.
+    pub(in crate::gateway) served_model: Option<String>,
     /// The size of the last request.
     pub(in crate::gateway) context_tokens: u64,
     pub(in crate::gateway) context_length: Option<u64>,
@@ -163,6 +169,7 @@ impl Session {
         let route = self.about.route.as_ref().ok();
         let state = self.state();
         let context_tokens = self.usage(&state).last_prompt_tokens;
+        let served_model = state.served_model.clone();
         let mut admissions = state.admissions.iter();
         let admission =
             admissions.find(|admission| admission.message.submission_id == *submission)?;
@@ -185,8 +192,9 @@ impl Session {
             notice: end.note_for_person(),
             thoughts: end.last_thoughts().map(str::to_owned),
             model,
+            served_model,
             context_tokens,
-            context_length: route.and_then(|route| route.context_length),
+            context_length: route.map(|route| route.window.tokens),
             can_retry: end.can_retry,
             resets_at: end.resets_at,
             unheard: ended.unheard.clone(),

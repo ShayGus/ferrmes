@@ -363,6 +363,7 @@ impl Plugins {
         events: &TaskTracker,
         connect: impl FnOnce() -> Option<Vec<&'static str>>,
         write_started_state: impl FnOnce() -> bool,
+        tell_of_retry: impl FnOnce(),
         publish_ready: impl FnOnce(),
         count_channels: impl Fn() -> usize + Send + Sync + 'static,
     ) {
@@ -379,8 +380,13 @@ impl Plugins {
             return;
         }
         // The thread of the loop reports a `SystemExit` and a `KeyboardInterrupt`.
-        if let Err(error) = self.start_hooks(events, connect, write_started_state, publish_ready)
-            && !error.is_exit()
+        if let Err(error) = self.start_hooks(
+            events,
+            connect,
+            write_started_state,
+            tell_of_retry,
+            publish_ready,
+        ) && !error.is_exit()
         {
             drop(self.ends.send(PythonEnd::Failure(error)));
         }
@@ -391,6 +397,7 @@ impl Plugins {
         events: &TaskTracker,
         connect: impl FnOnce() -> Option<Vec<&'static str>>,
         write_started_state: impl FnOnce() -> bool,
+        tell_of_retry: impl FnOnce(),
         publish_ready: impl FnOnce(),
     ) -> Result<(), PluginError> {
         let import = python_gate::HookImport::begin();
@@ -419,6 +426,7 @@ impl Plugins {
             if !platforms.is_empty() {
                 tracing::info!(target: "gateway.run", "Gateway running with {} platform(s)", platforms.len());
             }
+            tell_of_retry();
             tracing::info!(target: "gateway.run", "Press Ctrl+C to stop");
             publish_ready();
         }

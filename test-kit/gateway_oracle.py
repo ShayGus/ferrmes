@@ -79,6 +79,8 @@ EVENTS = {
     ("agent.conversation_loop", "Repeated empty response detected"),
     ("agent.conversation_loop", "Retrying API call in"),
     ("agent.conversation_loop", "Turn ended"),
+    ("agent.context_pin", "model.context_length pins gpt-"),
+    ("agent.model_metadata", "Could not determine context length for model 'small'"),
     ("agent.stream_diag", "Stream drop on attempt"),
     ("agent.stream_diag", "Stream exhausted on attempt"),
     ("agent.turn_context", "conversation turn"),
@@ -92,6 +94,7 @@ EVENTS = {
     ("gateway.run", "Gateway stopped"),
     ("gateway.run", "Gateway stopped by an unexpected signal — persisting gateway_state"),
     ("gateway.run", "Gateway will continue running for cron job execution."),
+    ("gateway.run", "Ignoring control interrupt message for session agent"),
     ("gateway.run", "No messaging platforms enabled."),
     ("gateway.run", "Press Ctrl+C to stop"),
     ("gateway.run", "Received SIGTERM — initiating shutdown"),
@@ -105,6 +108,7 @@ EVENTS = {
     ("gateway.run", "Timed out flushing terminal gateway runtime status"),
     ("gateway.run", "inbound message"),
     ("gateway.run", "response ready"),
+    ("gateway.run", "✓ local disconnected"),
     ("gateway.run_sessions_only", "Sessions-only gateway"),
     ("gateway.session_controls", "client_gone session"),
     ("gateway.session_settlement_recovery", "Admission"),
@@ -1227,6 +1231,23 @@ def events_of(text):
                   | {prefix for one in text.splitlines() for prefix in bare if one.startswith(prefix)})
 
 
+def lines_of_the_stop(text):
+    """What the gateway and its turns write from the begin of the stop on, in this order and without the times and names of
+    this run. The answer of a stopped turn says how long it waited, so its length is a time too."""
+    line = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ([A-Z]+ (?:gateway\.run|run_agent): .*)")
+    found = [match[1] for match in map(line.fullmatch, text.splitlines()) if match]
+    found = found[next(place for place, one in enumerate(found) if ": Stopping gateway" in one):]
+    found = [re.sub(r"\d+\.\d+s|(?<= response=)\d+", "TIME", one) for one in found]
+    return [re.sub("local-[0-9a-f]+", "CHAT", one) for one in found]
+
+
+def lines_about_sizes(text, port):
+    """The warnings about the size of the model. The other lines are about asking the server, which ferrmes does not do."""
+    line = re.compile(r"[-\d]+ [:,\d]+ (WARNING(?: \[[^]]+\])? agent\.(?:context_pin|model_metadata): .*)")
+    found = [match[1] for match in map(line.fullmatch, text.splitlines()) if match]
+    return [one.replace(f":{port}", ":PORT") for one in found]
+
+
 async def ask_for_the_log(run, case, outage):
     client = await Client.connect(run)
     made = await client.call("session.create", request_id="1", source=case.get("source", "cli"), cwd="/")
@@ -1285,6 +1306,10 @@ def in_logs(cases):
             if case.get("only_files"):  # which lines are left depends on the size of all others
                 return found
             texts = {name: (logs / name).read_text() for name in files} | {"stderr": run.errors.read_text()}
+            if case.get("stop"):
+                found["stop"] = lines_of_the_stop(texts["agent.log"])
+            if case.get("sizes"):
+                found["sizes"] = lines_about_sizes(texts["agent.log"], outage.server.server_port)
             return found | {"events": {name: events_of(text) for name, text in texts.items()}}
 
     return at_the_same_time(answer, cases)
@@ -1865,6 +1890,18 @@ async def play_a_chat(run, case, outage):
         elif kind == "ask_both":
             for accepted in [await submit(step, text) for text in value]:
                 found.append(await end_of(accepted))
+        elif kind == "ask_beside":  # while the turn of another chat waits for the model
+            requests = len(outage.chats) + 1
+            other = await client.call("session.create", request_id="other", source="cli", cwd="/")
+            await client.call("prompt.submit", session_id=other["session_id"], input_id="1", text=step["other"])
+            while len(outage.chats) < requests:
+                await asyncio.sleep(0.05)
+            leases = run.home / "runtime" / "active_sessions.json"
+            entries = json.loads(leases.read_text())["entries"]
+            for entry in entries:
+                entry["pid"] = entry["pid"] == run.process.pid
+            found.append({"leases": entries, "mode": f"{leases.stat().st_mode & 0o777:o}"})
+            found.append(await end_of(await submit(step, value)))
         elif kind == "stop":
             accepted = await begin(step, value)
             now = await client.call("session.resume", session_id=chat)
@@ -1917,7 +1954,7 @@ def in_chats(cases):
     def answer(case):
         outage = Outage(case)
         with tempfile.TemporaryDirectory(dir=WORK) as folder:
-            config = CONFIG + f"agent: {json.dumps(case.get('agent', {}))}\n"
+            config = CONFIG + f"agent: {json.dumps(case.get('agent', {}))}\n" + case.get("settings", "")
             started = time.time() - 1
             run = Run(Path(folder), {"config": config, "options": ["--sessions-only"], "port": outage.server.server_port})
             try:

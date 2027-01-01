@@ -57,6 +57,18 @@ pub enum WindowSource {
     Fallback,
 }
 
+impl WindowSource {
+    /// What stands behind the size (`agent/context_pin.py`).
+    #[must_use]
+    pub const fn mark(self) -> &'static str {
+        match self {
+            Self::Known => "",
+            Self::Settings => " (pinned)",
+            Self::Fallback => " (fallback)",
+        }
+    }
+}
+
 /// What only a running chat has.
 #[derive(Clone, Debug)]
 pub struct LiveContext<'a> {
@@ -325,22 +337,28 @@ fn says_something(stored: &StoredMessage) -> bool {
     }
 }
 
-fn gauge(chat: &ContextChat<'_>, live: &LiveContext<'_>, used: u64, has_details: bool) -> String {
-    let window = chat.window;
+/// The answer for a chat without a turn in this gateway, whose last turn before had `used` tokens. `used` and `window`
+/// are above zero.
+#[must_use]
+pub fn context_answer_of_saved(
+    model: &str,
+    window: u64,
+    window_source: WindowSource,
+    used: u64,
+) -> String {
+    let mut lines = fill(model, window, window_source, used);
+    lines.push(DETAIL_AFTER_FIRST.to_owned());
+    lines.join("\n")
+}
+
+/// How full the window is.
+fn fill(model: &str, window: u64, window_source: WindowSource, used: u64) -> Vec<String> {
     let percent = percent(used, window).min(100.0);
     let filled = blocks(percent);
-    let source = match chat.window_source {
-        WindowSource::Known => "",
-        WindowSource::Settings => " (pinned)",
-        WindowSource::Fallback => " (fallback)",
-    };
-    let model = if chat.model.is_empty() {
-        "?"
-    } else {
-        chat.model
-    };
+    let source = window_source.mark();
+    let model = if model.is_empty() { "?" } else { model };
     let (in_use, whole) = (format_commas(used), format_commas(window));
-    let mut lines = vec![
+    vec![
         HEADER.to_owned(),
         String::new(),
         format!("Model: `{model}`"),
@@ -352,7 +370,11 @@ fn gauge(chat: &ContextChat<'_>, live: &LiveContext<'_>, used: u64, has_details:
             format_commas(window.saturating_sub(used))
         ),
         String::new(),
-    ];
+    ]
+}
+
+fn gauge(chat: &ContextChat<'_>, live: &LiveContext<'_>, used: u64, has_details: bool) -> String {
+    let mut lines = fill(chat.model, chat.window, chat.window_source, used);
     lines.extend(live.compression.map(|start| start.line(used)));
     lines.push("Compressions this session: 0".to_owned());
     lines.extend(live.totals.lines());
@@ -528,6 +550,26 @@ impl PromptCache {
     fn end(&self) -> Timestamp {
         let end = self.used_at.saturating_add(CACHE_LIFETIME);
         end.unwrap_or(self.used_at)
+    }
+
+    /// Whether the server still has the cache, for `/usage`. `None`: a server on the same computer does not say it.
+    ///
+    /// Hermes: `render_prompt_cache_state` in `agent/prompt_cache_clock.py`.
+    #[must_use]
+    pub fn state(&self, now: &ZonedDateTime) -> Option<String> {
+        if self.is_local {
+            return None;
+        }
+        let end = self.end();
+        let left = end.duration_since(now.timestamp());
+        Some(if left.is_positive() {
+            let until = end
+                .to_zoned_datetime(now.time_zone().clone())
+                .strftime("%H:%M");
+            format!("live, {} left (until {until})", duration(left))
+        } else {
+            "cold (the next message re-processes the full prompt)".to_owned()
+        })
     }
 
     /// Hermes: `cache_window_payload` in `agent/prompt_cache_clock.py`.

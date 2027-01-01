@@ -10,6 +10,8 @@ mod groups;
 mod replies;
 mod restarts;
 mod safety;
+mod settings;
+mod status;
 mod topics;
 
 use std::{
@@ -36,6 +38,8 @@ use crate::kit::{self, A_MOMENT, Gateway, LAST_LINE, Model, PATIENCE, Reply, soo
 
 const TOKEN: &str = "123456:made-up-token";
 const OWNER: i64 = 42;
+/// A second person that the bot may answer.
+const OTHER: i64 = OWNER + 1;
 const STRANGER: i64 = 77;
 
 #[derive(Default)]
@@ -340,6 +344,13 @@ fn answer(script: &mut Script, method: &str, fields: &mut Value) -> Value {
 /// A gateway whose bot the owner may use. `more` is more of `config.yaml`.
 async fn start(model: &Model, api: &BotApi, more: &str) -> Gateway {
     let variables = format!("TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER}\n");
+    let gateway = start_with(model, api, &variables, more).await;
+    gateway.wait_for_the_log("✓ telegram connected").await;
+    gateway
+}
+
+async fn start_for_two(model: &Model, api: &BotApi, more: &str) -> Gateway {
+    let variables = format!("TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER},{OTHER}\n");
     let gateway = start_with(model, api, &variables, more).await;
     gateway.wait_for_the_log("✓ telegram connected").await;
     gateway
@@ -781,6 +792,17 @@ async fn a_stranger_gets_a_refusal_once_when_the_owner_wants_it() {
     assert_eq!(model.requests().len(), 1);
 }
 
+/// Waits until the log of all parts has this text.
+async fn logs(gateway: &Gateway, text: &str) {
+    let log = gateway.home().join("logs/agent.log");
+    soon(async {
+        while !std::fs::read_to_string(&log).unwrap().contains(text) {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
+}
+
 async fn requests(model: &Model, count: usize) {
     soon(async {
         while model.requests().len() < count {
@@ -794,11 +816,23 @@ async fn requests(model: &Model, count: usize) {
 async fn stop_ends_the_turn_and_the_next_message_goes_on() {
     let model = Model::start([Reply::Stuck("Never"), Reply::Text(&["Back"])]).await;
     let api = BotApi::start().await;
-    let _gateway = start(&model, &api, "").await;
+    let gateway = start(&model, &api, "").await;
     api.write(OWNER, "Long");
     requests(&model, 1).await;
     api.write(OWNER, "/stop");
-    api.says("Stopped. You can continue this session.").await;
+    let stopped = api.says("Stopped. You can continue this session.").await;
+    logs(
+        &gateway,
+        " INFO run_agent: Interrupt requested (hard): explicit stop requested\n",
+    )
+    .await;
+    let length = stopped["text"].as_str().unwrap().replace('\\', "");
+    let length = length.chars().count();
+    logs(
+        &gateway,
+        &format!(" INFO gateway.platforms.base: [Telegram] Sending command '/stop' response ({length} chars) to 42\n"),
+    )
+    .await;
     api.write(OWNER, "Go on");
     api.says("Back").await;
     let texts = api.texts();

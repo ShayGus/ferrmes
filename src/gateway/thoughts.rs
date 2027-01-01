@@ -237,6 +237,17 @@ pub(super) fn between_first_marks(text: &str) -> Option<String> {
     (!texts.is_empty()).then(|| texts.join("\n\n"))
 }
 
+/// The same where the mark at the end has another name than the one at the start.
+pub(super) fn between_any_marks(text: &str) -> Option<String> {
+    static PAIR: LazyLock<Regex> = LazyLock::new(|| {
+        let marks = MARKS.join("|");
+        pattern(&format!("(?s)<(?:{marks})>(.*?)</(?:{marks})>"))
+    });
+    let texts = texts_of(&PAIR, text).filter(|text| !text.is_empty());
+    let texts: Vec<_> = texts.collect();
+    (!texts.is_empty()).then(|| texts.join("\n\n"))
+}
+
 fn texts_of(pair: &Regex, text: &str) -> impl Iterator<Item = String> {
     let texts = pair.captures_iter(text);
     texts.map(|text| text[1].trim_matches(is_space).to_owned())

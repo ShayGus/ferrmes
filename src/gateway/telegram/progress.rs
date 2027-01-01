@@ -18,9 +18,10 @@ use ferrmes_channels::{Channel as _, Recipient, SendError, SendResult, TelegramC
 use ferrmes_redact::python::lines;
 use ferrmes_storage::deliveries::{flood_wait_seconds, is_flood_error};
 use ferrmes_tools::json_fmt::python_json;
+use futures_util::future::join_all;
 use serde_json::Value;
 use tokio::{
-    sync::mpsc::{self, UnboundedReceiver, UnboundedSender},
+    sync::mpsc::{self, UnboundedReceiver, UnboundedSender, WeakUnboundedSender},
     task::{JoinHandle, spawn_blocking},
     time::{Instant, sleep, sleep_until, timeout},
 };
@@ -67,13 +68,22 @@ pub(super) struct Way {
     pub(super) traces: Traces,
 }
 
-/// The list of the calls of tools. It is one message that grows.
+/// Tells of the calls of tools and of the thoughts.
 pub(super) struct Bubble {
+    /// One message that grows.
+    list: Option<Lane>,
+    log: Option<Lane>,
+    has_tools: bool,
+    has_thoughts: bool,
+}
+
+struct Lane {
     events: UnboundedSender<Event>,
     task: JoinHandle<()>,
 }
 
 enum Event {
+    Thought(String),
     Tool {
         name: String,
         preview: String,
@@ -154,58 +164,74 @@ impl Bubble {
         display: &Display,
         mode_of_environment: Option<&str>,
         logs: &Path,
+        is_for_bot: bool,
         way: Way,
     ) -> Option<Self> {
         let style = Style::of(display, mode_of_environment);
-        let (events, received) = mpsc::unbounded_channel();
-        let task = match style.mode {
-            ToolMode::Off => return None,
-            ToolMode::Log => {
-                let file = logs.join("tool_calls.log");
-                tokio::spawn(write_log(received, file, style.preview, way.hide))
-            }
-            ToolMode::New | ToolMode::All | ToolMode::Verbose => {
-                let list = List {
-                    channel,
-                    to,
-                    style,
-                    way,
-                    can_edit: !display.separates_tools(),
-                    lines: Vec::new(),
-                    message: None,
-                    last_tool: String::new(),
-                    last_line: None,
-                    repeats: 1,
-                    was_command: false,
-                    is_owed: false,
-                    owed_lists: VecDeque::new(),
-                    owed_tail: None,
-                    owed_tail_failures: 0,
-                    carried: None,
-                    closed_until: None,
-                    last_edit: None,
-                };
-                tokio::spawn(list.run(received))
-            }
-        };
-        Some(Self { events, task })
+        let has_tools = !is_for_bot && !matches!(style.mode, ToolMode::Off | ToolMode::Log);
+        let has_thoughts = !is_for_bot && display.is_on(Switch::ShowsThoughts);
+        let log = (style.mode == ToolMode::Log).then(|| {
+            let file = logs.join("tool_calls.log");
+            let (preview, hide) = (style.preview, Arc::clone(&way.hide));
+            Lane::start(|events| write_log(events, file, preview, hide))
+        });
+        let list = (has_tools || has_thoughts).then(|| {
+            let list = List {
+                channel,
+                to,
+                style,
+                way,
+                can_edit: !display.separates_tools(),
+                lines: Vec::new(),
+                message: None,
+                last_tool: String::new(),
+                last_line: None,
+                repeats: 1,
+                was_command: false,
+                is_owed: false,
+                owed_lists: VecDeque::new(),
+                owed_tail: None,
+                owed_tail_failures: 0,
+                carried: None,
+                closed_until: None,
+                last_edit: None,
+            };
+            Lane::start(|events| list.run(events))
+        });
+        (list.is_some() || log.is_some()).then_some(Self {
+            list,
+            log,
+            has_tools,
+            has_thoughts,
+        })
     }
 
     pub(super) fn tool(&self, name: &str, preview: &str, args: &Value) {
-        let event = Event::Tool {
-            name: name.to_owned(),
-            preview: preview.to_owned(),
-            args: args.clone(),
-        };
-        self.events.send(event).ok();
+        let list = self.list.as_ref().filter(|_| self.has_tools);
+        for lane in list.into_iter().chain(&self.log) {
+            let event = Event::Tool {
+                name: name.to_owned(),
+                preview: preview.to_owned(),
+                args: args.clone(),
+            };
+            lane.events.send(event).ok();
+        }
+    }
+
+    pub(super) fn thought(&self, text: &str) {
+        if let Some(list) = self.list.as_ref().filter(|_| self.has_thoughts)
+            && !text.is_empty()
+        {
+            list.events.send(Event::Thought(text.to_owned())).ok();
+        }
     }
 
     /// Closes the list at each text of the model that lands in the chat.
     pub(super) fn closer(&self) -> impl Fn() + Send + Sync + 'static {
         // The list ends when its last sender goes, and the text of the model may live longer.
-        let events = self.events.downgrade();
+        let events = self.list.as_ref().map(|list| list.events.downgrade());
         move || {
-            if let Some(events) = events.upgrade() {
+            if let Some(events) = events.as_ref().and_then(WeakUnboundedSender::upgrade) {
                 events.send(Event::Content).ok();
             }
         }
@@ -213,6 +239,29 @@ impl Bubble {
 
     /// Shows what is still missing.
     pub(super) async fn finish(self) {
+        join_all(
+            [self.list, self.log]
+                .into_iter()
+                .flatten()
+                .map(Lane::finish),
+        )
+        .await;
+    }
+}
+
+impl Lane {
+    fn start<F>(run: impl FnOnce(UnboundedReceiver<Event>) -> F) -> Self
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let (events, received) = mpsc::unbounded_channel();
+        Self {
+            events,
+            task: tokio::spawn(run(received)),
+        }
+    }
+
+    async fn finish(self) {
         let Self { events, mut task } = self;
         drop(events);
         if timeout(TIME_TO_FINISH, &mut task).await.is_err() {
@@ -270,6 +319,10 @@ impl<S: ProgressSender> List<S> {
             match event {
                 None => break,
                 Some(Event::Content) => self.close().await,
+                Some(Event::Thought(text)) => {
+                    self.lines.push((self.way.hide)(&format!("💬 {text}")));
+                    self.show_soon().await;
+                }
                 Some(Event::Tool {
                     name,
                     preview,
@@ -453,6 +506,11 @@ impl<S: ProgressSender> List<S> {
             self.last_line = Some(line);
             self.repeats = 1;
         }
+        self.show_soon().await;
+    }
+
+    /// Shows the new line. A list waits for more lines before it changes.
+    async fn show_soon(&mut self) {
         if self.can_edit {
             self.is_owed = true;
             return;

@@ -85,8 +85,8 @@ impl Polling {
         }
         if let Some(mut poller) = self.parked.take() {
             poller.stop = poller.shutdown.child_token();
+            poller.recovery.pause();
             poller.begin_generation();
-            poller.core.degraded.store(true, Ordering::Release);
             self.fence = poller.stop.clone();
             self.task.spawn(poller.run());
         }

@@ -24,13 +24,23 @@ fn duration(ticks: u64, rate: u64) -> Option<u64> {
 }
 
 fn wav(data: &[u8]) -> Option<u64> {
-    let mut chunks = data.get(8..)?.strip_prefix(b"WAVE")?;
+    let (frames, rate) = wav_frames(data)?;
+    duration(frames, rate)
+}
+
+/// How many sound frames a WAV file says that it has, and how many of them play in a second.
+#[must_use]
+pub fn wav_frames(data: &[u8]) -> Option<(u64, u64)> {
+    let mut chunks = data
+        .strip_prefix(b"RIFF")?
+        .get(4..)?
+        .strip_prefix(b"WAVE")?;
     let mut format = None;
     while !chunks.is_empty() {
         let size = little(chunks, 4)?;
         if chunks.starts_with(b"data") {
             let (width, rate) = format?;
-            return duration(size.checked_div(width)?, rate);
+            return Some((size.checked_div(width)?, rate));
         }
         let length = usize::try_from(size).ok()?;
         let body = chunks.get(8..)?;

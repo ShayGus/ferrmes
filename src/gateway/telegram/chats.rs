@@ -16,7 +16,7 @@ use super::{live::Moment, queue, rooms::Room, session_context::SessionContext, s
 use crate::gateway::{
     Gateway,
     agent::Start,
-    config::{Route, RouteError},
+    config::Route,
     home_of_the_person,
     ids::random_hex,
     session::{About, ChatApp, Part, Request, Session, scope_in},
@@ -68,6 +68,18 @@ pub(super) struct Chat {
     pub(super) entry: Value,
     /// The chat has no messages yet.
     pub(super) is_empty: bool,
+    /// The server that a person chose, which this turn cannot use.
+    pub(super) missing: Option<Missing>,
+}
+
+/// The server that a person chose with `/model` is gone from the settings or turned off. The turn goes to the usual
+/// server, and the choice stays for the next one.
+#[derive(Debug)]
+pub(super) struct Missing {
+    pub(super) provider: String,
+    pub(super) problem: String,
+    /// What the person reads. `None`: they know it already, or the place has a server of its own.
+    pub(super) notice: Option<String>,
 }
 
 /// Opens the chat of a conversation, or makes one. `once` is the model for the next turn only.
@@ -76,7 +88,7 @@ pub(super) async fn open(
     now: &Moment,
     place: &Place,
     source: &SessionSource,
-    once: Option<&str>,
+    once: Option<&Wanted>,
 ) -> Result<Chat, ChatError> {
     let made = found(gateway, place, source).await?;
     let entry = entry_of(&made);
@@ -92,13 +104,17 @@ pub(super) async fn open(
         })
         .await?;
     let saved = saved.ok_or(ChatError::Gone)?;
+    let own = once.cloned().or_else(|| Wanted::of_chat(&entry));
     let room = Room::of(&now.choices.settings, source);
-    let own = once.or(own_model(&entry));
-    let provider = room.provider.as_deref().filter(|_| own.is_none());
-    let route = route_for(gateway, own.or(room.model.as_deref()), provider).await;
+    let (route, mut missing) = next_route(gateway, room, own).await;
     let id = made.id.to_string().into();
     let session = match gateway.any_session(&id) {
-        Some(session) if session.goes_to(&route) || session.has_work(|_| false) => session,
+        Some(session) if session.goes_to(&route) || session.has_work(|_| false) => {
+            if let Some(missing) = missing.as_mut().filter(|_| session.has_run()) {
+                missing.notice = None;
+            }
+            session
+        }
         _ => {
             gateway.remove_session(&id);
             let cwd = folder_of(now);
@@ -137,6 +153,7 @@ pub(super) async fn open(
         session,
         entry,
         is_empty: count == 0,
+        missing,
     })
 }
 
@@ -231,31 +248,90 @@ pub(super) fn folder_of(now: &Moment) -> Option<String> {
         .or(home)
 }
 
-/// The model that a person chose for the chat with `/model`.
-pub(super) fn own_model(entry: &Value) -> Option<&str> {
-    entry.pointer("/model_override/model")?.as_str()
+/// The model and the server that a conversation asks for. What is not here is as in the settings for all.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Wanted {
+    pub(super) model: Option<String>,
+    pub(super) provider: Option<String>,
+    /// The address of the provider `custom` when a person chose it.
+    pub(super) base_url: Option<String>,
 }
 
-/// The model server for the next turn. The settings are read for each message, as in Hermes. A `provider` wins over the
-/// one of the settings.
-pub(super) async fn route_for(
-    gateway: &Gateway,
-    model: Option<&str>,
-    provider: Option<&str>,
-) -> Result<Route, String> {
-    let provider = provider.map(|name| strip(name).to_lowercase());
-    if let Some(name) = provider.filter(|name| !["custom", "auto"].contains(&&**name)) {
-        return Err(RouteError::Provider(name).to_string());
+impl Wanted {
+    /// What a person chose for the chat with `/model`.
+    pub(super) fn of_chat(entry: &Value) -> Option<Self> {
+        let text = |name: &str| {
+            let text = entry.get("model_override")?.get(name)?.as_str()?;
+            (!text.is_empty()).then(|| text.to_owned())
+        };
+        Some(Self {
+            model: Some(text("model")?),
+            provider: text("provider"),
+            base_url: text("base_url"),
+        })
     }
+}
+
+impl From<Room> for Wanted {
+    fn from(room: Room) -> Self {
+        Self {
+            model: room.model,
+            provider: room.provider,
+            base_url: None,
+        }
+    }
+}
+
+/// The model server for the next turn. The settings are read for each message, as in Hermes.
+pub(super) async fn route_for(gateway: &Gateway, wanted: &Wanted) -> Result<Route, String> {
     let config = gateway.read_settings().await;
     let config = config.map_err(|error| error.to_string())?;
-    let mut route = config.route(model).map_err(|error| error.to_string())?;
-    let is_other = |usual: Route| usual.model != route.model;
-    if model.is_some() && config.route(None).is_ok_and(is_other) {
-        // `model.context_length` is the size of the configured model only.
-        route.context_length = None;
+    let (model, provider) = (wanted.model.as_deref(), wanted.provider.as_deref());
+    let route = config.route_to(model, provider, wanted.base_url.as_deref());
+    route.map_err(|error| error.to_string())
+}
+
+/// The model server for what a person chose with `/model`. The chat then uses the name of the choice, and not `custom`.
+async fn route_of_choice(gateway: &Gateway, choice: &Wanted) -> Result<Route, String> {
+    let mut route = route_for(gateway, choice).await?;
+    if let Some(provider) = &choice.provider {
+        route.provider = provider.trim().to_lowercase();
     }
     Ok(route)
+}
+
+/// The server for the next turn: the one of `own`, the choice of a person, or else the one of the place
+/// (`_resolve_session_agent_runtime`).
+pub(super) async fn next_route(
+    gateway: &Gateway,
+    room: Room,
+    own: Option<Wanted>,
+) -> (Result<Route, String>, Option<Missing>) {
+    let Some(own) = own else {
+        return (route_for(gateway, &room.into()).await, None);
+    };
+    let route = route_of_choice(gateway, &own).await;
+    let (Err(problem), Some(provider)) = (&route, &own.provider) else {
+        return (route, None);
+    };
+    let has_server = room.provider.is_some();
+    let route = route_for(gateway, &room.into()).await;
+    let notice = route.as_ref().ok().filter(|_| !has_server).map(|route| {
+        let model = own.model.as_deref().unwrap_or_default();
+        format!(
+            "⚠️ Provider fallback: {}/{} unavailable; using {}/{} for this response.",
+            provider.trim(),
+            model.trim(),
+            route.provider,
+            route.model
+        )
+    });
+    let missing = Missing {
+        provider: provider.clone(),
+        problem: problem.clone(),
+        notice,
+    };
+    (route, Some(missing))
 }
 
 /// What `state.db` has of a route. `None`: the conversation has no chat yet.
@@ -542,6 +618,7 @@ pub(super) fn chat_app(
         own_prompt: Room::of(&now.choices.settings, source).system_prompt,
         inbound: None,
         separates_overheard: false,
+        clock: None,
     }
 }
 

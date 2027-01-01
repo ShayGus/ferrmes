@@ -1,18 +1,13 @@
 //! What `/context` tells about a chat of this gateway.
 
-use ferrmes_prompt::{
-    ContextChat, ContextPage, LiveContext, PromptCache, WindowSource, build_system_prompt,
-    context_answer,
-};
-use ferrmes_tools::final_answer::is_local_endpoint;
+use ferrmes_prompt::{ContextChat, ContextPage, LiveContext, build_system_prompt, context_answer};
 use ferrmes_types::StoredMessage;
 use serde_json::{Value, value::to_raw_value};
 
 use super::{ChatAgent, Pin, name_of, prompt};
-use crate::gateway::{config::Route, rpc::Answer, session::Part, usage::ContextUsage};
-
-/// The size of the window of a model that nobody knows, as in Hermes.
-pub(in crate::gateway) const UNKNOWN_WINDOW: u64 = 256_000;
+use crate::gateway::{
+    config::Route, rpc::Answer, session::Part, usage::ContextUsage, windows::Window,
+};
 
 pub(in crate::gateway) struct ForContext<'a> {
     pub(in crate::gateway) agent: Option<&'a ChatAgent>,
@@ -39,15 +34,12 @@ impl ForContext<'_> {
     }
 
     fn with<T>(self, tell: impl FnOnce(&ContextChat<'_>) -> T) -> T {
-        let window = self.route.and_then(|route| route.context_length);
+        let window = self.route.map_or(Window::UNKNOWN, |route| route.window);
         let model = self.route.map_or("", |route| &route.model);
         let chat = |live| ContextChat {
             model,
-            window: window.unwrap_or(UNKNOWN_WINDOW),
-            window_source: match window {
-                Some(_) => WindowSource::Settings,
-                None => WindowSource::Fallback,
-            },
+            window: window.tokens,
+            window_source: window.source,
             messages: self.messages,
             live,
         };
@@ -65,7 +57,7 @@ impl ForContext<'_> {
             first_part: agent.chat.as_str(),
             started_at: self.part.started_at,
             cwd: agent.cwd.clone(),
-            context_length: route.context_length,
+            context_length: window.tokens,
             is_one_shot: agent.is_one_shot,
             tools: tools
                 .iter()
@@ -84,10 +76,7 @@ impl ForContext<'_> {
             // This port never makes a chat shorter.
             compression: None,
             totals: usage.totals,
-            cache: usage.cache_used_at.map(|used_at| PromptCache {
-                used_at,
-                is_local: is_local_endpoint(&route.base_url),
-            }),
+            cache: usage.cache(route),
             now: input.now.clone(),
         };
         tell(&chat(Some(live)))

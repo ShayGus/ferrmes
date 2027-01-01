@@ -318,6 +318,34 @@ impl Reader {
         self.read(|conn| Ok(meta::of_chats(conn, CLOSE_PREFIX)?))
     }
 
+    /// The model that answered last in a chat and its provider. Without an answer, the ones that the chat began with.
+    ///
+    /// Hermes: `get_recent_session_model_route` in `persistence/sqlite/conversation/_store/sessions.py`.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn last_server(
+        &self,
+        part: &SessionId,
+    ) -> Result<(Option<String>, Option<String>), StoreError> {
+        self.read(|conn| {
+            let found = conn
+                .prepare_cached(
+                    "SELECT * FROM (
+                         SELECT model, billing_provider FROM session_model_usage
+                         WHERE session_id = ?1 AND task = '' AND model <> 'unknown' AND billing_provider <> ''
+                         ORDER BY last_seen DESC, rowid DESC LIMIT 1)
+                     UNION ALL SELECT model, billing_provider FROM sessions WHERE id = ?1",
+                )?
+                .query_row([part.as_str()], |row| Ok((row.get(0)?, row.get(1)?)))
+                .optional()?;
+            let is_set = |text: &String| !text.trim().is_empty();
+            let (model, provider): (Option<String>, Option<String>) = found.unwrap_or_default();
+            Ok((model.filter(is_set), provider.filter(is_set)))
+        })
+    }
+
     /// The text of [`Store::set_tool_pin`].
     ///
     /// # Errors

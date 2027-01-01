@@ -25,6 +25,8 @@ pub(super) enum Switch {
     ShowsReasoning,
     /// What the model says between two tools.
     ShowsComments,
+    /// What the model thinks before it uses a tool or answers.
+    ShowsThoughts,
     HidesWarnings,
     ShowsHeartbeats,
     ShowsBusyDetail,
@@ -39,6 +41,7 @@ impl Switch {
         match self {
             Self::ShowsReasoning => "show_reasoning",
             Self::ShowsComments => "interim_assistant_messages",
+            Self::ShowsThoughts => "thinking_progress",
             Self::HidesWarnings => "suppress_warning_notifications",
             Self::ShowsHeartbeats => "long_running_notifications",
             Self::ShowsBusyDetail => "busy_ack_detail",
@@ -54,9 +57,11 @@ impl Switch {
             | Self::ShowsHeartbeats
             | Self::SaysThatItSteered
             | Self::HasFriendlyLabels => true,
-            Self::ShowsReasoning | Self::HidesWarnings | Self::ShowsBusyDetail | Self::CleansUp => {
-                false
-            }
+            Self::ShowsReasoning
+            | Self::ShowsThoughts
+            | Self::HidesWarnings
+            | Self::ShowsBusyDetail
+            | Self::CleansUp => false,
         }
     }
 }

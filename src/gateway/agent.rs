@@ -6,7 +6,7 @@ pub(super) mod context;
 mod events;
 mod launch;
 pub(super) mod permissions;
-mod prompt;
+pub(super) mod prompt;
 mod reviewer;
 pub(in crate::gateway) mod rounds;
 mod size;
@@ -240,7 +240,7 @@ pub(super) struct Before<'a> {
     pub(super) started_at: f64,
     pub(super) model: &'a str,
     pub(super) provider: &'a str,
-    pub(super) context_length: Option<u64>,
+    pub(super) context_length: u64,
     /// What the person wrote before this turn.
     pub(super) questions: Vec<&'a str>,
     pub(super) has_history: bool,

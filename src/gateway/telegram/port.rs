@@ -1,6 +1,9 @@
 //! The gateway, as the Telegram connection sees it.
 
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::sync::{
+    Arc, OnceLock, Weak,
+    atomic::{AtomicBool, Ordering::Relaxed},
+};
 
 use ferrmes_approval::{AnswerPolicy, Answerer, SlashAccessPolicy, answer_refusal};
 use ferrmes_channels::{
@@ -23,17 +26,14 @@ use super::{
 };
 use crate::gateway::Gateway;
 
-/// The code of the reason why a live connection receives no messages now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Recovery(pub(super) &'static str);
-
 /// One connection of the bot.
 pub(super) struct Port {
     number: u64,
     gateway: Weak<Gateway>,
     bot: Weak<Bot>,
     channel: OnceLock<Weak<TelegramChannel>>,
-    recovery: Mutex<Option<Recovery>>,
+    /// The connection lives, but receives no messages now.
+    is_degraded: AtomicBool,
 }
 
 impl Port {
@@ -43,7 +43,7 @@ impl Port {
             gateway,
             bot,
             channel: OnceLock::new(),
-            recovery: Mutex::default(),
+            is_degraded: AtomicBool::new(false),
         }
     }
 
@@ -55,8 +55,8 @@ impl Port {
         self.channel.get()?.upgrade()
     }
 
-    pub(super) fn recovery(&self) -> Option<Recovery> {
-        *self.recovery.lock().unwrap_or_else(PoisonError::into_inner)
+    pub(super) fn is_degraded(&self) -> bool {
+        self.is_degraded.load(Relaxed)
     }
 }
 
@@ -274,10 +274,10 @@ impl ferrmes_channels::Gateway for Port {
     }
 
     fn set_degraded(&self, _platform: Platform, reason: Option<(&'static str, &str)>) {
-        let recovery = reason.map(|(code, _)| Recovery(code));
-        *self.recovery.lock().unwrap_or_else(PoisonError::into_inner) = recovery;
+        // Hermes writes no code and no cause for Telegram (`DEGRADED_STATUS_CODE`).
+        self.is_degraded.store(reason.is_some(), Relaxed);
         if let Some((gateway, bot)) = both(&self.gateway, &self.bot) {
-            bot.recovery_changed(&gateway, self.number, recovery);
+            bot.receiving_changed(&gateway, self.number);
         }
     }
 }

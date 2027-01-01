@@ -237,7 +237,7 @@ fn moment(value: &Value) -> Option<DateTime<Utc>> {
         Value::Number(number) => number.as_f64(),
         Value::String(text) => match text.trim().parse::<f64>() {
             Ok(number) => Some(number),
-            Err(_) => return iso_time(text.trim()),
+            Err(_) => return iso_time(text.trim())?.on_this_computer(),
         },
         _ => None,
     };
@@ -250,9 +250,24 @@ fn moment(value: &Value) -> Option<DateTime<Utc>> {
     DateTime::UNIX_EPOCH.checked_add_signed(TimeDelta::from_std(seconds(number)?).ok()?)
 }
 
-/// Reads a time in the ISO forms of `datetime.fromisoformat` in Python. A date alone is the start of the day, and a
-/// time without a zone is one of this computer.
-fn iso_time(text: &str) -> Option<DateTime<Utc>> {
+/// A time as a text in an ISO form has it.
+pub(super) enum IsoTime {
+    Exact(DateTime<Utc>),
+    /// The text names no time zone.
+    Local(NaiveDateTime),
+}
+
+impl IsoTime {
+    fn on_this_computer(self) -> Option<DateTime<Utc>> {
+        match self {
+            Self::Exact(time) => Some(time),
+            Self::Local(time) => Some(Local.from_local_datetime(&time).earliest()?.to_utc()),
+        }
+    }
+}
+
+/// Reads a time in the ISO forms of `datetime.fromisoformat` in Python. A date alone is the start of the day.
+pub(super) fn iso_time(text: &str) -> Option<IsoTime> {
     static FORM: LazyLock<Regex> = LazyLock::new(|| {
         const DATE: &str = r"\d{4}-\d\d-\d\d|\d{8}|\d{4}-W\d\d(?:-\d)?|\d{4}W\d\d\d?";
         const TIME: &str = r"\d\d(?::\d\d(?::\d\d(?:[.,]\d+)?)?)?|\d{4}(?:\d\d(?:[.,]\d+)?)?";
@@ -290,14 +305,14 @@ fn iso_time(text: &str) -> Option<DateTime<Utc>> {
     let time = date.and_time(time);
     let zone = part(4).replace(':', "");
     let sign = match zone.chars().next() {
-        None => return Some(Local.from_local_datetime(&time).earliest()?.to_utc()),
+        None => return Some(IsoTime::Local(time)),
         Some('-') => -1,
         Some(_) => 1,
     };
     let zone = format!("{:0<6}", zone.trim_start_matches(['Z', '+', '-']));
     let number = |start: usize| zone[start..start + 2].parse::<i64>().ok();
     let offset = TimeDelta::seconds(number(0)? * 3600 + number(2)? * 60 + number(4)?);
-    (offset < TimeDelta::days(1)).then(|| time.and_utc() - offset * sign)
+    (offset < TimeDelta::days(1)).then(|| IsoTime::Exact(time.and_utc() - offset * sign))
 }
 
 /// The time in the field of an error.
@@ -467,7 +482,7 @@ fn sum_of_units(text: &str) -> Option<Duration> {
 fn until(found: &Captures<'_>) -> Option<Duration> {
     let part = |number| found.get(number).map(|part| part.as_str());
     if let Some(time) = part(1) {
-        let time = iso_time(&time.to_uppercase())?;
+        let time = iso_time(&time.to_uppercase())?.on_this_computer()?;
         return Some((time - Utc::now()).to_std().unwrap_or_default());
     }
     let half = part(4).map(str::to_lowercase);

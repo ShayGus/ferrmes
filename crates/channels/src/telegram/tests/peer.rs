@@ -32,6 +32,8 @@ pub(super) struct Script {
     pub file_gate: Option<Arc<tokio::sync::Notify>>,
     pub file_errors: VecDeque<Value>,
     pub polls: usize,
+    /// The answers to the requests for messages: messages, the status of an error, or null for no answer.
+    outage: Option<VecDeque<Value>>,
     sent: i64,
     topics: i64,
     pub description: String,
@@ -54,6 +56,7 @@ impl Peer {
                 .flatten()
                 .cloned()
                 .collect(),
+            outage: input["polls"].as_array().cloned().map(VecDeque::from),
             ..Script::default()
         };
         let state = Arc::new(Mutex::new(script));
@@ -239,6 +242,25 @@ async fn receive(
 ) -> Response {
     let method = uri.path().rsplit('/').next().unwrap();
     let (fields, files) = decode(&headers, std::str::from_utf8(&body).unwrap());
+    let answer = {
+        let mut state = state.lock().unwrap();
+        if method == "getUpdates" {
+            state.outage_answer(&fields)
+        } else {
+            None
+        }
+    };
+    if let Some(answer) = answer {
+        if answer.is_null() {
+            std::future::pending::<()>().await;
+        }
+        let Some(code) = answer.as_u64() else {
+            return axum::Json(json!({"ok": true, "result": answer})).into_response();
+        };
+        let error = json!({"ok": false, "error_code": code, "description": "outage"});
+        let status = StatusCode::from_u16(code.try_into().unwrap()).unwrap();
+        return (status, axum::Json(error)).into_response();
+    }
     let next = {
         let mut state = state.lock().unwrap();
         if method == "getUpdates" && fields["timeout"] != "0" {
@@ -261,6 +283,18 @@ async fn receive(
 }
 
 impl Script {
+    fn outage_answer(&mut self, fields: &Value) -> Option<Value> {
+        let answer = self.outage.as_mut()?.pop_front().unwrap_or_default();
+        self.polls += 1;
+        self.calls
+            .push(json!(["getUpdates", fields["timeout"], fields["offset"]]));
+        Some(if answer.is_null() && fields["timeout"] == "0" {
+            json!([])
+        } else {
+            answer
+        })
+    }
+
     fn response(&mut self, method: &str, fields: &Value, files: &Value) -> Response {
         self.calls.push(json!([method, fields, files]));
         if method == "answerInlineQuery" && self.fail_inline {

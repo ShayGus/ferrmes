@@ -9,6 +9,8 @@ Each part of the file is a list of cases, and each case gets `expected`:
   loops      messages of bots at given seconds -> what the guard says
   keys       a sender and a chat -> the session key and the text with the name of the sender
   prompts    a chat -> the "Current Session Context" text
+  clocks     `gateway.message_timestamps`, saved messages and a new one -> the texts with the time before them
+  voices     voice clips while `stt.enabled` is off -> the note for the model
   origins    a message during a turn -> the text that joins the turn
   displays   a `display` section and the mode of the environment -> what the chat of Telegram shows
   approvals, long_approvals   a command that needs a yes -> the question, also where it is too long for one message
@@ -40,6 +42,7 @@ root, source = sys.argv[1:]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(root).resolve()))
 temporary = tempfile.TemporaryDirectory()
+os.umask(0o022)  # the modes of the files are in some answers
 path = os.environ["PATH"]
 os.environ.clear()
 os.environ.update(HOME=temporary.name, HERMES_HOME=str(Path(temporary.name) / "initial"), PATH=path,
@@ -145,6 +148,7 @@ def profiles(home, case):
         "thread_sessions_per_user": config.thread_sessions_per_user,
         "unauthorized_dm_behavior": config.unauthorized_dm_behavior,
         "unauthorized_dm_decline_message": config.unauthorized_dm_decline_message,
+        "stt_enabled": config.stt_enabled,
         "connected": Platform.TELEGRAM in config.get_connected_platforms(),
         "variables": {name: value for name, value in sorted(os.environ.items())
                       if VARIABLES.fullmatch(name) and before.get(name) != value},
@@ -282,6 +286,7 @@ def displays(home, case):
     answer["tool_preview_length"] = max(int(answer["tool_preview_length"] or 0), 0)
     labels = answer["friendly_tool_labels"]
     answer["friendly_tool_labels"] = True if labels is None else bool(labels)
+    answer["thinking_progress"] = bool(resolve_display_setting(config, "telegram", "thinking_progress", False))
     footer = resolve_footer_config(config, "telegram")
     return {**answer, "mode": mode, "footer": [footer["enabled"], footer["fields"]], "logs": lines[:]}
 
@@ -306,6 +311,26 @@ def contexts(home, case):
 def times(home, case):
     from gateway.message_timestamps import strip_leading_message_timestamps
     return strip_leading_message_timestamps(case["text"])[0]
+
+
+def clocks(home, case):
+    from gateway.message_timestamps import render_user_content_with_timestamp
+    from hermes_time import get_timezone
+    os.environ["HERMES_TIMEZONE"] = case["zone"]
+    is_on = gateway.run._message_timestamps_enabled(case["settings"])
+    rows = [{"role": "user", **row} for row in case.get("chat", [])]
+    history, _ = gateway.run._build_gateway_agent_history(rows, inject_timestamps=is_on)
+    text, sent_at = case.get("message", ["", None])
+    return {"is_on": is_on, "history": [[row["content"], row.get("api_content") or row["content"]] for row in history],
+            "message": render_user_content_with_timestamp(text, sent_at, tz=get_timezone()) if is_on else text}
+
+
+def voices(home, case):
+    write(home, case["files"])
+    runner = object.__new__(gateway.run.GatewayRunner)
+    runner.config = SimpleNamespace(stt_enabled=False)
+    clips = [str(home / clip) for clip in case["clips"]]
+    return asyncio.run(runner._enrich_message_with_transcription("", clips))[0]
 
 
 def failures(home, case):

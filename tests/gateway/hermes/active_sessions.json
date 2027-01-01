@@ -1,0 +1,1106 @@
+{
+ "limits": [
+  {
+   "name": "no limit",
+   "config": "",
+   "most": null,
+   "log": []
+  },
+  {
+   "name": "a number",
+   "config": "max_concurrent_sessions: 3\n",
+   "most": 3,
+   "log": []
+  },
+  {
+   "name": "a number for the gateway",
+   "config": "gateway: {max_concurrent_sessions: 2}\n",
+   "most": 2,
+   "log": []
+  },
+  {
+   "name": "both",
+   "config": "max_concurrent_sessions: 3\ngateway: {max_concurrent_sessions: 2}\n",
+   "most": 3,
+   "log": []
+  },
+  {
+   "name": "nothing at the top and a number for the gateway",
+   "config": "max_concurrent_sessions:\ngateway: {max_concurrent_sessions: 2}\n",
+   "most": null,
+   "log": []
+  },
+  {
+   "name": "a text",
+   "config": "max_concurrent_sessions: ' 3 '\n",
+   "most": 3,
+   "log": []
+  },
+  {
+   "name": "a whole number with a point",
+   "config": "max_concurrent_sessions: 2.0\n",
+   "most": 2,
+   "log": []
+  },
+  {
+   "name": "half a chat",
+   "config": "max_concurrent_sessions: 2.5\n",
+   "most": null,
+   "log": [
+    "WARNING gateway.config: Ignoring invalid max_concurrent_sessions=2.5 (expected a positive integer; 0/null disables)"
+   ]
+  },
+  {
+   "name": "yes",
+   "config": "max_concurrent_sessions: true\n",
+   "most": null,
+   "log": [
+    "WARNING gateway.config: Ignoring invalid max_concurrent_sessions=True (expected a positive integer; 0/null disables)"
+   ]
+  },
+  {
+   "name": "zero",
+   "config": "max_concurrent_sessions: 0\n",
+   "most": null,
+   "log": []
+  },
+  {
+   "name": "less than zero",
+   "config": "max_concurrent_sessions: -1\n",
+   "most": null,
+   "log": []
+  },
+  {
+   "name": "a word",
+   "config": "max_concurrent_sessions: many\n",
+   "most": null,
+   "log": [
+    "WARNING gateway.config: Ignoring invalid max_concurrent_sessions='many' (expected a positive integer; 0/null disables)"
+   ]
+  },
+  {
+   "name": "a word for the gateway",
+   "config": "gateway: {max_concurrent_sessions: many}\n",
+   "most": null,
+   "log": [
+    "WARNING gateway.config: Ignoring invalid max_concurrent_sessions='many' (expected a positive integer; 0/null disables)"
+   ]
+  },
+  {
+   "name": "a list",
+   "config": "max_concurrent_sessions: [1]\n",
+   "most": null,
+   "log": [
+    "WARNING gateway.config: Ignoring invalid max_concurrent_sessions=[1] (expected a positive integer; 0/null disables)"
+   ]
+  },
+  {
+   "name": "an empty text",
+   "config": "max_concurrent_sessions: ''\n",
+   "most": null,
+   "log": [
+    "WARNING gateway.config: Ignoring invalid max_concurrent_sessions='' (expected a positive integer; 0/null disables)"
+   ]
+  },
+  {
+   "name": "a text with a point",
+   "config": "max_concurrent_sessions: '2.0'\n",
+   "most": null,
+   "log": [
+    "WARNING gateway.config: Ignoring invalid max_concurrent_sessions='2.0' (expected a positive integer; 0/null disables)"
+   ]
+  },
+  {
+   "name": "a text with a line",
+   "config": "max_concurrent_sessions: '1_0'\n",
+   "most": 10,
+   "log": []
+  }
+ ],
+ "claims": [
+  {
+   "name": "turns without a limit",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    },
+    {
+     "route": "agent:main:telegram:dm:2",
+     "chat": "2",
+     "user": "2",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}, {\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"2\", \"live_session_id\": \"agent:main:telegram:dm:2\", \"platform\": \"telegram\", \"user_id\": \"2\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:2\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    },
+    {
+     "ends": 0,
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"2\", \"live_session_id\": \"agent:main:telegram:dm:2\", \"platform\": \"telegram\", \"user_id\": \"2\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:2\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    },
+    {
+     "ends": 1,
+     "refusal": null,
+     "after": "{\"entries\": []}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    }
+   ]
+  },
+  {
+   "name": "one turn at once",
+   "most": 1,
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    },
+    {
+     "route": "agent:main:telegram:dm:2",
+     "chat": "2",
+     "user": "2",
+     "refusal": "Hermes is at the active session limit (1/1). Held by: gateway:telegram, oldest 0m ago. Try again when another session finishes.",
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Active session limit reached: active=1 max=1 surface=gateway:telegram"
+     ]
+    },
+    {
+     "ends": 0,
+     "refusal": null,
+     "after": "{\"entries\": []}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    },
+    {
+     "route": "agent:main:telegram:dm:2",
+     "chat": "2",
+     "user": "2",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"2\", \"live_session_id\": \"agent:main:telegram:dm:2\", \"platform\": \"telegram\", \"user_id\": \"2\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:2\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    }
+   ]
+  },
+  {
+   "name": "another program works",
+   "most": 1,
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"20260101_000000_abcdef\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_5400, \"updated_at\": AGO_5400}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes is at the active session limit (1/1). Held by: cli, oldest 1h30m ago. Try again when another session finishes.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"20260101_000000_abcdef\", \"started_at\": AGO_5400, \"surface\": \"cli\", \"updated_at\": AGO_5400}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Active session limit reached: active=1 max=1 surface=gateway:telegram"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "another program works and there is room",
+   "most": 2,
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"20260101_000000_abcdef\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_5400, \"updated_at\": AGO_5400}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"20260101_000000_abcdef\", \"started_at\": AGO_5400, \"surface\": \"cli\", \"updated_at\": AGO_5400}, {\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    },
+    {
+     "route": "agent:main:telegram:dm:2",
+     "chat": "2",
+     "user": "2",
+     "refusal": "Hermes is at the active session limit (2/2). Held by: cli, gateway:telegram, oldest 1h30m ago. Try again when another session finishes.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"20260101_000000_abcdef\", \"started_at\": AGO_5400, \"surface\": \"cli\", \"updated_at\": AGO_5400}, {\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Active session limit reached: active=2 max=2 surface=gateway:telegram"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "another program for full hours",
+   "most": 1,
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_7205, \"updated_at\": AGO_7205}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes is at the active session limit (1/1). Held by: cli, oldest 2h ago. Try again when another session finishes.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"s\", \"started_at\": AGO_7205, \"surface\": \"cli\", \"updated_at\": AGO_7205}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Active session limit reached: active=1 max=1 surface=gateway:telegram"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "three kinds of programs",
+   "most": 4,
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}, {\"lease_id\": \"l2\", \"session_id\": \"s2\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"desktop\", \"started_at\": AGO_600, \"updated_at\": AGO_600}, {\"lease_id\": \"l3\", \"session_id\": \"s3\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"desktop\", \"started_at\": AGO_90, \"updated_at\": AGO_90}, {\"lease_id\": \"l4\", \"session_id\": \"s4\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": null, \"started_at\": AGO_30, \"updated_at\": AGO_30}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes is at the active session limit (4/4). Held by: desktop x2, cli, unknown, oldest 10m ago. Try again when another session finishes.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"s1\", \"started_at\": AGO_90, \"surface\": \"cli\", \"updated_at\": AGO_90}, {\"lease_id\": \"l2\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"s2\", \"started_at\": AGO_600, \"surface\": \"desktop\", \"updated_at\": AGO_600}, {\"lease_id\": \"l3\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"s3\", \"started_at\": AGO_90, \"surface\": \"desktop\", \"updated_at\": AGO_90}, {\"lease_id\": \"l4\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"s4\", \"started_at\": AGO_30, \"surface\": null, \"updated_at\": AGO_30}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Active session limit reached: active=4 max=4 surface=gateway:telegram"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "programs that have ended",
+   "most": 2,
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s1\", \"pid\": DEAD, \"process_start_time\": 5.0, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}, {\"lease_id\": \"l2\", \"session_id\": \"s2\", \"pid\": DEAD, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}, {\"lease_id\": \"l3\", \"session_id\": \"s3\", \"pid\": OTHER, \"process_start_time\": 1000000000.5, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}, {\"lease_id\": \"l4\", \"session_id\": \"s4\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"l4\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"s4\", \"started_at\": AGO_90, \"surface\": \"cli\", \"updated_at\": AGO_90}, {\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Pruned 3 stale active session lease(s)"
+     ]
+    },
+    {
+     "route": "agent:main:telegram:dm:2",
+     "chat": "2",
+     "user": "2",
+     "refusal": "Hermes is at the active session limit (2/2). Held by: cli, gateway:telegram, oldest 1m ago. Try again when another session finishes.",
+     "after": "{\"entries\": [{\"lease_id\": \"l4\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"s4\", \"started_at\": AGO_90, \"surface\": \"cli\", \"updated_at\": AGO_90}, {\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Active session limit reached: active=2 max=2 surface=gateway:telegram"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a refusal also removes the programs that have ended",
+   "most": 1,
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s1\", \"pid\": DEAD, \"process_start_time\": 5.0, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}, {\"lease_id\": \"l4\", \"session_id\": \"s4\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes is at the active session limit (1/1). Held by: cli, oldest 1m ago. Try again when another session finishes.",
+     "after": "{\"entries\": [{\"lease_id\": \"l4\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"s4\", \"started_at\": AGO_90, \"surface\": \"cli\", \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Pruned 1 stale active session lease(s)",
+      "INFO hermes_cli.active_sessions: Active session limit reached: active=1 max=1 surface=gateway:telegram"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "another program has the chat",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"agent:main:telegram:dm:1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"gateway:telegram\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "This chat is open in another Hermes window/terminal. Use it there, or start a new chat here.\nDetails: session agent:main:telegram:dm:1 opened by gateway:telegram 1m ago.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": AGO_90, \"surface\": \"gateway:telegram\", \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Refused active session agent:main:telegram:dm:1: already held by pid=OTHER surface=gateway:telegram"
+     ]
+    },
+    {
+     "route": "agent:main:telegram:dm:2",
+     "chat": "2",
+     "user": "2",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": AGO_90, \"surface\": \"gateway:telegram\", \"updated_at\": AGO_90}, {\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"2\", \"live_session_id\": \"agent:main:telegram:dm:2\", \"platform\": \"telegram\", \"user_id\": \"2\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:2\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    }
+   ]
+  },
+  {
+   "name": "another program without a time and a name has the chat",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"agent:main:telegram:dm:1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"started_at\": null, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "This chat is open in another Hermes window/terminal. Use it there, or start a new chat here.\nDetails: session agent:main:telegram:dm:1 opened by another surface.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": null, \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Refused active session agent:main:telegram:dm:1: already held by pid=OTHER surface=None"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "an ended program had the chat",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"agent:main:telegram:dm:1\", \"pid\": DEAD, \"process_start_time\": 5.0, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Pruned 1 stale active session lease(s)"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "the chat of a lost turn of this program",
+   "most": 1,
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"agent:main:telegram:dm:1\", \"pid\": OWN, \"process_start_time\": OWN_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90, \"metadata\": {\"live_session_id\": \"agent:main:telegram:dm:1\"}}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    }
+   ]
+  },
+  {
+   "name": "the chat of another part of this program",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"agent:main:telegram:dm:1\", \"pid\": OWN, \"process_start_time\": OWN_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90, \"metadata\": {\"live_session_id\": \"x\"}}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "This chat is open in another Hermes window/terminal. Use it there, or start a new chat here.\nDetails: session agent:main:telegram:dm:1 opened by cli 1m ago.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"metadata\": {\"live_session_id\": \"x\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": AGO_90, \"surface\": \"cli\", \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Refused active session agent:main:telegram:dm:1: already held by pid=OWN surface=cli"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "the chat of a part of this program without a name",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"agent:main:telegram:dm:1\", \"pid\": OWN, \"process_start_time\": OWN_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "This chat is open in another Hermes window/terminal. Use it there, or start a new chat here.\nDetails: session agent:main:telegram:dm:1 opened by cli 1m ago.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": AGO_90, \"surface\": \"cli\", \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Refused active session agent:main:telegram:dm:1: already held by pid=OWN surface=cli"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a number of a program as text",
+   "most": 2,
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s1\", \"pid\": \"OTHER\", \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"pid\": \"OTHER\", \"process_start_time\": OTHER_START, \"session_id\": \"s1\", \"started_at\": AGO_90, \"surface\": \"cli\", \"updated_at\": AGO_90}, {\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    }
+   ]
+  },
+  {
+   "name": "a program that says more",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90, \"track_liveness\": true, \"metadata\": {\"b\": \"שלום\", \"a\": {\"d\": 1, \"c\": [1.0, null]}}, \"new\": \"é\"}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"metadata\": {\"a\": {\"c\": [1.0, null], \"d\": 1}, \"b\": \"שלום\"}, \"new\": \"é\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"s1\", \"started_at\": AGO_90, \"surface\": \"cli\", \"track_liveness\": true, \"updated_at\": AGO_90}, {\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    }
+   ]
+  },
+  {
+   "name": "a list without a name",
+   "before": "[{\"lease_id\": \"l1\", \"session_id\": \"s1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"s1\", \"started_at\": AGO_90, \"surface\": \"cli\", \"updated_at\": AGO_90}, {\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    }
+   ]
+  },
+  {
+   "name": "a mark before the text",
+   "before": "﻿{\"entries\": []}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    }
+   ]
+  },
+  {
+   "name": "a file for all",
+   "before": "{\"entries\": []}",
+   "mode": "666",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "660",
+      "750"
+     ],
+     "log": []
+    }
+   ]
+  },
+  {
+   "name": "a file for its owner",
+   "before": "{\"entries\": []}",
+   "mode": "600",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "600",
+      "750"
+     ],
+     "log": []
+    }
+   ]
+  },
+  {
+   "name": "a file for all, at the limit",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "most": 1,
+   "mode": "644",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes is at the active session limit (1/1). Held by: cli, oldest 1m ago. Try again when another session finishes.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"session_id\": \"s\", \"started_at\": AGO_90, \"surface\": \"cli\", \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "INFO hermes_cli.active_sessions: Active session limit reached: active=1 max=1 surface=gateway:telegram"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no JSON",
+   "before": "{",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{",
+     "rights": [
+      "644",
+      "755"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "an empty file",
+   "before": "",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "",
+     "rights": [
+      "644",
+      "755"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "entries that are no list",
+   "before": "{\"entries\": {}}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": {}}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a number",
+   "before": "5",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "5",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "an entry that is a text",
+   "before": "{\"entries\": [\"x\"]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": [\"x\"]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no number of a turn",
+   "before": "{\"entries\": [{\"lease_id\": \"\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": [{\"lease_id\": \"\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "two entries of one turn",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}, {\"lease_id\": \"l1\", \"session_id\": \"t\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}, {\"lease_id\": \"l1\", \"session_id\": \"t\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "an entry without a chat",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \" \", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \" \", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a program that is yes",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": true, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": true, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a program with a point",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": 5.5, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": 5.5, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a program that is a word",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": \"x\", \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": \"x\", \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no program",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a kind that is a number",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": 5, \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": 5, \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a mark that is a word",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90, \"track_liveness\": \"yes\"}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90, \"track_liveness\": \"yes\"}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "metadata that is a list",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90, \"metadata\": []}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": OTHER_START, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90, \"metadata\": []}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a start that is a word",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": \"x\", \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": \"x\", \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "an endless start",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": Infinity, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": Infinity, \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "an empty start",
+   "before": "{\"entries\": [{\"lease_id\": \"l1\", \"session_id\": \"s\", \"pid\": OTHER, \"process_start_time\": \"\", \"surface\": \"cli\", \"started_at\": AGO_90, \"updated_at\": AGO_90}]}",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"l1\", \"pid\": OTHER, \"process_start_time\": \"\", \"session_id\": \"s\", \"started_at\": AGO_90, \"surface\": \"cli\", \"updated_at\": AGO_90}, {\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    }
+   ]
+  },
+  {
+   "name": "a file that breaks during a turn",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    },
+    {
+     "writes": "{",
+     "refusal": null,
+     "after": "{",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    },
+    {
+     "ends": 0,
+     "refusal": null,
+     "after": "{",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; preserving it while releasing an untracked lease"
+     ]
+    },
+    {
+     "route": "agent:main:telegram:dm:2",
+     "chat": "2",
+     "user": "2",
+     "refusal": "Hermes could not read the active-session registry at HOME/runtime/active_sessions.json, so it cannot prove this session has no other live owner. Fix or remove that file and try again.",
+     "after": "{",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": [
+      "WARNING hermes_cli.active_sessions: Active-session registry is unavailable; refusing the session rather than risking a concurrent writer"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "another program removes the turn",
+   "steps": [
+    {
+     "route": "agent:main:telegram:dm:1",
+     "chat": "1",
+     "user": "1",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"1\", \"live_session_id\": \"agent:main:telegram:dm:1\", \"platform\": \"telegram\", \"user_id\": \"1\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:dm:1\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    },
+    {
+     "writes": "{\"entries\": []}",
+     "refusal": null,
+     "after": "{\"entries\": []}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    },
+    {
+     "ends": 0,
+     "refusal": null,
+     "after": "{\"entries\": []}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    }
+   ]
+  },
+  {
+   "name": "a room of a group",
+   "steps": [
+    {
+     "route": "agent:main:telegram:group:-3:4",
+     "chat": "-3",
+     "refusal": null,
+     "after": "{\"entries\": [{\"lease_id\": \"LEASE\", \"metadata\": {\"chat_id\": \"-3\", \"live_session_id\": \"agent:main:telegram:group:-3:4\", \"platform\": \"telegram\", \"user_id\": \"\"}, \"pid\": OWN, \"process_start_time\": OWN_START, \"session_id\": \"agent:main:telegram:group:-3:4\", \"started_at\": NOW, \"surface\": \"gateway:telegram\", \"updated_at\": NOW}]}",
+     "rights": [
+      "640",
+      "750"
+     ],
+     "log": []
+    }
+   ]
+  }
+ ]
+}
