@@ -738,6 +738,8 @@ fn read_whole(path: &str, most_chars: u64) -> Result<Content, String> {
 /// Reads up to the last line that the reference names, and no further: a log can be very long.
 fn read_part(path: &str, (first, last): (u64, u64), most_chars: u64) -> Result<Content, String> {
     let mut file = Lines::open(path)?;
+    // Hermes reads a last line of 0 as no last line.
+    let last = if last == 0 { first } else { last };
     for _ in 1..first {
         if !file.skip()? {
             break;
