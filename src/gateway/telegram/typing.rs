@@ -2,7 +2,7 @@
 
 use std::{
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering::Relaxed},
     },
     time::Duration,
@@ -23,7 +23,7 @@ pub(super) struct Typing {
     channel: Arc<TelegramChannel>,
     to: Recipient,
     is_paused: Arc<AtomicBool>,
-    task: Option<JoinHandle<()>>,
+    task: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Typing {
@@ -45,7 +45,7 @@ impl Typing {
             channel,
             to,
             is_paused,
-            task,
+            task: Mutex::new(task),
         }
     }
 
@@ -54,8 +54,13 @@ impl Typing {
         self.is_paused.store(is_paused, Relaxed);
     }
 
-    pub(super) async fn stop(mut self) {
-        if let Some(task) = self.task.take() {
+    pub(super) async fn stop(&self) {
+        let task = self
+            .task
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(task) = task {
             task.abort();
             // A call that is under way ends first, or it would show the line again.
             timeout(TIME_TO_END, task).await.ok();
@@ -66,7 +71,8 @@ impl Typing {
 
 impl Drop for Typing {
     fn drop(&mut self) {
-        if let Some(task) = &self.task {
+        let task = self.task.get_mut().unwrap_or_else(PoisonError::into_inner);
+        if let Some(task) = task {
             task.abort();
         }
     }

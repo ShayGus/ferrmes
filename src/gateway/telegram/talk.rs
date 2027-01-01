@@ -13,13 +13,18 @@ use std::{
 };
 
 use ferrmes_channels::{
-    MessageEvent, MessageKind, Platform, RawMessage, RepliedMessage, SessionSource,
+    MessageEvent, MessageKind, Platform, RawMessage, RepliedMessage, SessionSource, TelegramChannel,
 };
 use serde_json::Value;
 use tokio::time::Instant;
 use tracing::warn;
 
-use super::{chats::Wanted, confirm::Confirm, delivery::recipient};
+use super::{
+    chats::Wanted,
+    confirm::Confirm,
+    delivery::recipient,
+    waiting::{Waiter, Waiting},
+};
 use crate::gateway::{
     active_sessions::Slot,
     agent::rounds::{repr, to_number},
@@ -58,6 +63,22 @@ impl Talks {
         talks.values().any(|talk| talk.has_turn())
     }
 
+    /// How many conversations have a turn whose chat works (`_snapshot_running_agents`).
+    pub(super) fn with_a_session(&self) -> usize {
+        let talks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        talks
+            .values()
+            .filter(|talk| talk.session().is_some())
+            .count()
+    }
+
+    /// The messages that came through this connection, wait for their turn and have the sign of the bot.
+    pub(super) fn marked_by(&self, channel: &Arc<TelegramChannel>) -> Vec<Waiter> {
+        let talks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let marked = talks.values().map(|talk| talk.waiting.marked_by(channel));
+        marked.flatten().collect()
+    }
+
     /// Drains all in-memory burst-debounced (`held` + `behind`) messages across every conversation
     /// so graceful shutdown can persist them into `session_admissions` before exiting.
     pub(super) fn drain_all_held(&self) -> Vec<(String, Vec<MessageEvent>)> {
@@ -90,6 +111,8 @@ pub(super) struct Talk {
     pub(super) note: Mutex<Option<String>>,
     /// A turn holds it while its chat works. After `/stop`, the next turn waits here until the old one let go.
     pub(super) floor: tokio::sync::Mutex<()>,
+    /// The messages that wait for their turn.
+    pub(super) waiting: Waiting,
     /// Incremented on `/stop` and `/new` so any in-flight async admission started earlier is fenced.
     admit_epoch: AtomicU64,
     /// Per-conversation FIFO pipeline for async durable admissions so `Desk::work` never blocks on SQLite.
@@ -264,6 +287,7 @@ impl Talk {
             && is_free(&self.once)
             && !self.has_new_model.load(Relaxed)
             && is_free(&self.note)
+            && self.waiting.is_empty()
     }
 
     /// Whether a turn works, or the next one follows at once. Hermes gives the conversation free before it sends the
@@ -539,6 +563,7 @@ impl Talk {
     /// Returns whether a turn ran.
     pub(super) fn stop(&self) -> bool {
         self.admit_epoch.fetch_add(1, Relaxed);
+        self.waiting.clear();
         let running = {
             let mut state = self.state();
             state.run.0 += 1;
@@ -770,6 +795,16 @@ mod tests {
         let mut event = MessageEvent::new(source, "text", MessageKind::Text, RawMessage::None);
         event.user_id = Some(user.to_owned());
         event
+    }
+
+    /// Parity with Hermes, `_pause` in `gateway/session_authority.py`: a chat reads once in 15 minutes that it is paused,
+    /// also when other chats come in the meantime.
+    #[test]
+    fn a_paused_chat_is_still_known_when_another_one_comes() {
+        let talks = Talks::default();
+        assert!(talks.of("paused").waiting.may_tell());
+        talks.of("another");
+        assert!(!talks.of("paused").waiting.may_tell());
     }
 
     /// Parity with Hermes, `_release_running_agent_state` in `gateway/run_agent_cache.py`: nothing of a turn that has

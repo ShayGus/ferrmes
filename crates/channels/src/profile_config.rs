@@ -4,7 +4,7 @@
 //! Ported from `gateway/config_loader.py` of Hermes Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 use std::{collections::BTreeMap, path::Path};
 
-pub use ferrmes_settings::warn_unusable_yaml;
+pub use ferrmes_settings::{SettingsError, warn_unusable_yaml};
 use serde_json::Value;
 use tracing::warn;
 
@@ -12,11 +12,13 @@ use tracing::warn;
 #[must_use]
 pub fn legacy_settings(home: &Path) -> Value {
     let path = home.join("gateway.json");
-    let loaded = ferrmes_settings::read_optional_utf8(&path).and_then(|file| {
-        file.as_deref()
-            .map(crate::web_client::json::parse)
-            .transpose()
-    });
+    let loaded = ferrmes_settings::read_optional_utf8(&path)
+        .map_err(|error| error.to_string())
+        .and_then(|file| {
+            file.as_deref()
+                .map(crate::web_client::json::parse)
+                .transpose()
+        });
     match loaded {
         Ok(None) => Value::Null,
         Ok(Some(data)) => {
@@ -33,12 +35,12 @@ pub fn legacy_settings(home: &Path) -> Value {
 /// `config.yaml` with the settings of the administrator over it, and those settings alone.
 ///
 /// # Errors
-/// The text of the first mistake that keeps a gateway from using `config.yaml`.
+/// The first mistake that keeps a gateway from using `config.yaml`.
 pub fn yaml_layers(
     home: &Path,
     managed_dir: Option<&Path>,
     values: &BTreeMap<String, String>,
-) -> Result<(Value, Value), String> {
+) -> Result<(Value, Value), SettingsError> {
     ferrmes_settings::yaml_layers(home, managed_dir, values, |name| {
         crate::Platform::from_name(name).is_some()
     })

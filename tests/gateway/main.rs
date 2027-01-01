@@ -1302,6 +1302,7 @@ async fn the_control_socket_answers_and_is_private() {
         json!([
             "active-work",
             "identify",
+            "reconcile-platforms",
             "reload-plugins",
             "rescan-profiles",
             "status"

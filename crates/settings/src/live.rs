@@ -24,7 +24,7 @@ use crate::{
     dotenv::Environment,
     expand::collect_env_ref_names,
     managed::{apply_managed_overlay, managed_dir, read_managed_config},
-    python::{PythonError, json_type},
+    python::{PythonError, json_type, os_error_class},
 };
 
 /// Why nobody can read the settings in `config.yaml`.
@@ -44,11 +44,7 @@ impl Mistake {
     #[must_use]
     pub fn class(&self) -> &'static str {
         match self {
-            Self::Read(error) => match error.kind() {
-                io::ErrorKind::PermissionDenied => "PermissionError",
-                io::ErrorKind::IsADirectory => "IsADirectoryError",
-                _ => "OSError",
-            },
+            Self::Read(error) => os_error_class(error),
             Self::Text(_) => "UnicodeDecodeError",
             Self::Yaml(..) => "YAMLError",
         }

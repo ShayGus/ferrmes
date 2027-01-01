@@ -1277,7 +1277,7 @@ async fn try_schedule_one_resume(
             }
             return;
         }
-        turns.run_internal(channel, run, event).await;
+        Box::pin(turns.run_internal(channel, run, event)).await;
     });
     Some(handle)
 }

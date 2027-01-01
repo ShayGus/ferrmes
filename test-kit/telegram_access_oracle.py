@@ -5,6 +5,9 @@
 Each part of the file is a list of cases, and each case gets `expected`:
   variables  a `.env` file, or `steps` that write and read it again -> the variables that it sets
   profiles   the files and variables of a profile -> the Telegram settings of the gateway
+  changes    the files of a start, then files that change while the gateway runs -> what Telegram does, its home channel,
+             the mistake in `config.yaml` and the variables. With `"is_live": false`, Telegram has no connection and waits
+             for none. With `"turn": true`, a turn starts after the change and reads `.env` again
   chats      the same files, then messages -> what each sender gets, and what stays in the files
   loops      messages of bots at given seconds -> what the guard says
   keys       a sender and a chat -> the session key and the text with the name of the sender
@@ -163,6 +166,66 @@ def profiles(home, case):
             "extra": telegram.extra,
         }
     return {**answer, "logs": lines[:]}
+
+
+def changes(home, case):
+    """The real reconcile of Hermes, with an adapter that connects at once and does nothing."""
+    from gateway.run_platform_reconcile import GatewayPlatformReconcileMixin, boot_platform_baseline
+
+    class Runner(GatewayPlatformReconcileMixin):
+        _running, adapters = True, {}
+
+        def _multiplex_on(self):
+            return False
+
+        def _recover_primary_plugins(self, home):
+            return []
+
+        def _reconcile_lock(self):
+            return self.lock
+
+        async def _run_housekeeping_in_executor(self, work):
+            return work()
+
+        async def _retire_primary_platform(self, platform):
+            self.adapters.pop(platform)
+
+        async def _hot_start_primary_platforms(self, items):
+            for platform, settings, build_print in items:
+                self.config.platforms[platform] = settings
+                self._primary_build_prints[platform] = build_print
+                self.adapters[platform] = object()
+
+    async def follow():
+        runner = Runner()
+        runner.lock = asyncio.Lock()
+        write(home, case["files"])
+        runner._boot_platform_baseline = boot_platform_baseline(home)
+        start(home, case)
+        runner.config = load_gateway_config()
+        await runner._note_boot_platform_signature()
+        runner._primary_build_prints = {}
+        await runner._hot_start_primary_platforms([
+            (platform, settings, runner._primary_build_print(platform, settings))
+            for platform, settings in list(runner.config.platforms.items()) if settings.enabled])
+        answers = []
+        for step in case["steps"]:
+            write(home, step["files"])
+            if not step.get("is_live", True):
+                runner.adapters.clear()
+            receipt = await runner.reconcile_profile_platforms(None, reason="watcher")
+            did = [word for word in ("started", "restarted", "stopped") if "telegram" in receipt[word]]
+            if step.get("turn"):
+                load_hermes_dotenv(hermes_home=home)
+            settings = runner.config.platforms.get(Platform.TELEGRAM)
+            channel = settings and settings.home_channel
+            answers.append({
+                "did": did, "home_channel": channel and [str(channel.chat_id), channel.name, channel.thread_id],
+                "error": receipt.get("error"),
+                "variables": {name: value for name, value in sorted(os.environ.items()) if VARIABLES.fullmatch(name)}})
+        return answers
+
+    return asyncio.run(follow())
 
 
 def sender(data):

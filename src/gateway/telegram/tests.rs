@@ -72,7 +72,7 @@ static SAVED: LazyLock<Value> = LazyLock::new(|| {
 });
 
 /// Runs all cases of a part, and names each one that differs.
-fn compare(part: &str, answer: impl Fn(&Value) -> Value) {
+pub(super) fn compare(part: &str, answer: impl Fn(&Value) -> Value) {
     compare_all(&SAVED[part], answer);
 }
 
@@ -98,10 +98,10 @@ fn compare_all(cases: &Value, answer: impl Fn(&Value) -> Value) {
     );
 }
 
-struct Home(TempDir);
+pub(super) struct Home(TempDir);
 
 impl Home {
-    fn of(case: &Value) -> Self {
+    pub(super) fn of(case: &Value) -> Self {
         let home = Self(TempDir::new().unwrap());
         fs::create_dir(home.path()).unwrap();
         home.write(&case["files"]);
@@ -110,11 +110,11 @@ impl Home {
         home
     }
 
-    fn path(&self) -> PathBuf {
+    pub(super) fn path(&self) -> PathBuf {
         self.0.path().join("home")
     }
 
-    fn write(&self, files: &Value) {
+    pub(super) fn write(&self, files: &Value) {
         for (name, text) in files.as_object().into_iter().flatten() {
             let path = self.path().join(name);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -132,7 +132,10 @@ impl Home {
         Some(self.path().join("managed")).filter(|folder| folder.is_dir())
     }
 
-    fn live(&self, case: &Value) -> Result<Arc<LiveProfile>, super::config::ProfileError> {
+    pub(super) fn live(
+        &self,
+        case: &Value,
+    ) -> Result<Arc<LiveProfile>, super::config::ProfileError> {
         let process: BTreeMap<_, _> = text_map(&case["process"]);
         LiveProfile::with(&self.path(), self.managed(), &process).map(Arc::new)
     }

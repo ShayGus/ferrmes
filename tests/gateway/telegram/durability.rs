@@ -8,6 +8,8 @@
 //! - Crash-left persisted replies are adopted into `delivery_obligations` and delivered once.
 //! - Flood-refused and uncertain streamed finals are ledgered and redelivered with Hermes markers.
 
+use ferrmes_storage::{AdmissionIntent, NewAdmission, Store, StoreOptions};
+use ferrmes_types::{Json, SessionId};
 use rusqlite::Connection;
 
 use super::*;
@@ -59,12 +61,12 @@ async fn wait_admissions(home: &Path, status: &str, expected: i64) {
     }
 }
 
-fn write_with_id(api: &BotApi, user: i64, message_id: i64, text: &str) {
+/// Returns what Telegram sends.
+fn write_with_id(api: &BotApi, user: i64, message_id: i64, text: &str) -> Value {
     let mut script = api.script.lock().unwrap();
     script.updated += 1;
-    let update_id = script.updated;
-    script.updates.push_back(json!({
-        "update_id": update_id,
+    let update = json!({
+        "update_id": script.updated,
         "message": {
             "message_id": message_id,
             "date": now(),
@@ -72,7 +74,38 @@ fn write_with_id(api: &BotApi, user: i64, message_id: i64, text: &str) {
             "from": {"id": user, "is_bot": false, "first_name": "Ada"},
             "text": text,
         }
-    }));
+    });
+    script.updates.push_back(update.clone());
+    update
+}
+
+/// Saves the waiting message again as an older version did, which did not keep the connection with a message.
+/// The bot then knows no message of before, as after a crash between the saved message and its receipt.
+fn save_as_an_older_version(home: &Path) {
+    let bot = TOKEN.split(':').next().unwrap();
+    std::fs::remove_file(home.join(format!("telegram_update_receipts_{bot}.json"))).unwrap();
+    let file = home.join("state.db");
+    let db = Connection::open(&file).unwrap();
+    let text = |name| move |row: &rusqlite::Row<'_>| row.get::<_, String>(name);
+    let (principal, chat, request, payload) = db
+        .query_row(
+            "DELETE FROM session_admissions WHERE status = 'queued'
+             RETURNING principal_id, target_session_id, request_id, json_remove(payload_json, '$.native_text_v1.provenance')",
+            [],
+            |row| Ok((text(0)(row)?, text(1)(row)?, text(2)(row)?, text(3)(row)?)),
+        )
+        .unwrap();
+    let epoch = db.query_row("SELECT epoch FROM runtime_epoch", [], |row| row.get(0));
+    let mut store = Store::open(&file, StoreOptions::default()).unwrap();
+    let saved = store.admit_session_input(NewAdmission {
+        epoch: epoch.unwrap(),
+        principal_id: &principal,
+        session_id: &SessionId::new(chat).unwrap(),
+        request_id: &request,
+        payload: &Json::parse(&payload).unwrap(),
+        intent: AdmissionIntent::Queue,
+    });
+    assert!(saved.unwrap().1);
 }
 
 fn write_photo(api: &BotApi, user: i64, caption: &str) {
@@ -420,6 +453,63 @@ async fn duplicate_message_id_is_idempotent_and_conflict_refuses() {
     api.says("First").await;
     api.says("Second original").await;
     assert_eq!(model.requests().len(), 2);
+}
+
+/// The task: "ferrmes starts or stops that chat app as Hermes v1.0.8 does", which keeps the connection with each message.
+/// A message that an older version saved has none. It gets its answer after the update, and it is still the same message
+/// when Telegram sends it again (`legacy` in `_snapshot_native` of `gateway/session_envelope.py`).
+#[tokio::test]
+async fn a_message_of_an_older_version_stays_the_same_message() {
+    let model = Model::start([
+        Reply::Held(vec!["First done".to_owned()]),
+        Reply::Held(vec!["Second done".to_owned()]),
+        Reply::Text(&["Third done"]),
+    ])
+    .await;
+    let api = BotApi::start().await;
+    // Without these pauses, the bot joins messages only when they come in one answer of Telegram.
+    let variables = format!(
+        "TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER}\nHERMES_TELEGRAM_TEXT_BATCH_DELAY_SECONDS=0\n"
+    );
+    let settings = "display:\n  busy_input_mode: queue\n  busy_text_debounce_seconds: 0\n  busy_text_hard_cap_seconds: 0\nagent:\n  restart_drain_timeout: 60\n";
+    let mut gateway = start_with(&model, &api, &variables, settings).await;
+    gateway.wait_for_the_log("✓ telegram connected").await;
+    api.write(OWNER, "First");
+    requests(&model, 1).await;
+    let second = write_with_id(&api, OWNER, 777, "Second");
+    wait_admissions(gateway.home(), "queued", 1).await;
+    gateway.send_signal(Signal::TERM);
+    soon(async {
+        while gateway.state()["gateway_state"] != "draining" {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
+    model.go_on();
+    gateway.wait().await;
+    save_as_an_older_version(gateway.home());
+
+    gateway.process = command(gateway.home()).spawn().unwrap();
+    requests(&model, 2).await;
+    api.script.lock().unwrap().updates.push_back(second);
+    let log = || std::fs::read_to_string(gateway.home().join("logs/gateway.log")).unwrap();
+    soon(async {
+        while log().matches("(6 chars)").count() < 2 {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
+    api.write(OWNER, "Third");
+    wait_admissions(gateway.home(), "queued", 1).await;
+    model.go_on();
+    api.says("Third done").await;
+    let answers = ["First done", "Second done", "Third done"];
+    let texts = api.texts().into_iter();
+    let texts: Vec<_> = texts
+        .filter(|text| !text.contains("No home channel is set"))
+        .collect();
+    assert_eq!(texts, answers);
+    assert_eq!(model.last_chat().pop().unwrap().1, "Third");
 }
 
 /// When graceful shutdown drain times out with an active Telegram turn, ferrmes skips

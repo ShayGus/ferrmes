@@ -20,14 +20,18 @@ use ferrmes_yaml::Yaml;
 use futures_util::future::join_all;
 use tokio::{
     sync::Notify,
+    task::JoinHandle,
     time::{Instant, sleep, timeout},
 };
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::{
+    sync::CancellationToken,
+    task::{TaskTracker, task_tracker::TaskTrackerToken},
+};
 use tracing::{debug, error, info, warn};
 
 use super::{
     access::Access, chats::Place, config::StartGate, desk::Desk, ledger, live::LiveProfile,
-    port::Port, queue, resume,
+    platform_changes::Changes, port::Port, queue, resume, waiting::Waiter,
 };
 use crate::gateway::{
     BotEnd, Gateway, Manner,
@@ -40,6 +44,7 @@ use crate::gateway::{
 
 const NAME: &str = "telegram";
 const RUN: &str = "gateway.run";
+const CHANGES: &str = "gateway.run_platform_reconcile";
 const DEGRADED: &str = "connected but not yet confirmed active; recovering in background";
 /// The start does not hold up the gateway for the whole time that Telegram gets later.
 const TIME_TO_START: Duration = Duration::from_secs(45);
@@ -49,6 +54,8 @@ const TIME_TO_DISCONNECT: Duration = Duration::from_secs(5);
 const PAUSE: Duration = Duration::from_secs(10);
 const FIRST_RETRY: Duration = Duration::from_secs(30);
 const LONGEST_RETRY: Duration = Duration::from_secs(300);
+/// The time between two looks at the turns that a connection waits for.
+const BETWEEN_TURNS: Duration = Duration::from_millis(500);
 /// The pauses while another program reads the messages of the same bot.
 const CONTENTION_PAUSES: [u64; 3] = [120, 300, 600];
 const CONTENTION_EPISODE: Duration = Duration::from_mins(30);
@@ -61,6 +68,7 @@ pub(in crate::gateway) struct Bot {
     pub(super) live: Arc<LiveProfile>,
     pub(super) access: Arc<Access>,
     pub(super) desk: Desk,
+    pub(super) changes: Changes,
     /// `--sessions-only`: no chat app runs.
     is_only_for_chats: bool,
     /// Whether this gateway ends another one that uses the same bot.
@@ -96,13 +104,31 @@ struct Adapter {
     port: Arc<Port>,
 }
 
+impl Slot {
+    /// The place in the queue that has this number.
+    fn queued(&mut self, number: u64) -> Option<&mut Queued> {
+        self.queued
+            .as_mut()
+            .filter(|queued| queued.number == number)
+    }
+}
+
 /// A bot that waits for its next try.
 struct Queued {
+    /// A try that began for an older place in the queue changes nothing any more.
+    number: u64,
     attempts: u32,
     next_retry: Instant,
     since: Instant,
     is_flagged: bool,
     predecessor: Adapter,
+}
+
+/// Why a connection did not become the one of the gateway.
+enum Unpublished {
+    Stopped,
+    /// Its place in the queue is gone.
+    Superseded,
 }
 
 /// A failed try. The text goes into the state file and into the log.
@@ -150,6 +176,11 @@ impl Failure {
             .is_some_and(|code| code == "lock_conflict" || code.ends_with("_lock"))
     }
 
+    /// Whether the other gateway serves another home.
+    fn is_foreign_conflict(&self) -> bool {
+        self.is_conflict() && !self.holds_our_lock
+    }
+
     fn change(&self) -> PlatformChange<'_> {
         PlatformChange {
             state: if self.is_retryable {
@@ -165,7 +196,8 @@ impl Failure {
 
 impl Bot {
     /// `None`: the settings of Telegram cannot be read. The log says why.
-    pub(in crate::gateway) fn new(home: &std::path::Path, manner: Manner) -> Option<Arc<Self>> {
+    pub(in crate::gateway) fn new(home: &Path, manner: Manner) -> Option<Arc<Self>> {
+        let changes = Changes::since(home);
         let live = match LiveProfile::load(home) {
             Ok(live) => Arc::new(live),
             Err(problem) => {
@@ -184,6 +216,7 @@ impl Bot {
             live,
             access,
             desk: Desk::new(),
+            changes,
             is_only_for_chats: manner.is_only_for_chats,
             can_take_over: manner.replaces,
             slot: Mutex::default(),
@@ -245,6 +278,7 @@ impl Bot {
             return;
         }
         let scope = scope_in(gateway.home.path());
+        let channel = self.channel();
         for (route, events) in pending {
             let place = Place {
                 route,
@@ -256,6 +290,7 @@ impl Bot {
                     self,
                     &place,
                     &event,
+                    channel.as_deref(),
                     ferrmes_storage::AdmissionIntent::Queue,
                 )
                 .await
@@ -310,6 +345,43 @@ impl Bot {
         self.slot.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub(super) const fn is_only_for_chats(&self) -> bool {
+        self.is_only_for_chats
+    }
+
+    pub(super) fn spawn<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = T> + Send + 'static,
+    ) -> JoinHandle<T> {
+        self.tasks.spawn(work)
+    }
+
+    /// Counts one piece of work until the token is dropped. [`Self::stop`] waits for it.
+    pub(super) fn token(&self) -> TaskTrackerToken {
+        self.tasks.token()
+    }
+
+    /// Whether the bot has a connection or waits for its next try.
+    pub(super) fn is_live(&self) -> bool {
+        let slot = self.slot();
+        slot.adapter.is_some() || slot.queued.is_some()
+    }
+
+    /// What a client reads about the bot (`_primary_platform_states`). `None`: no setting speaks of it.
+    pub(super) fn state(&self) -> Option<&'static str> {
+        let profile = self.live.profile();
+        let slot = self.slot();
+        profile.is_known.then_some(if slot.adapter.is_some() {
+            "connected"
+        } else if slot.queued.is_some() {
+            "retrying"
+        } else if profile.enabled {
+            "unavailable"
+        } else {
+            "disabled"
+        })
+    }
+
     /// The connection of now.
     pub(super) fn channel(&self) -> Option<Arc<TelegramChannel>> {
         self.slot()
@@ -334,21 +406,27 @@ impl Bot {
 
     /// A time from the environment. `None`: no limit.
     fn limit(&self, name: &str, usual: Duration) -> Option<Duration> {
-        let set = self.live.now().variable(name).map(str::to_owned);
-        limit_of(name, set, usual)
+        limit_of(name, self.live.variable(name), usual)
     }
 
     /// The variable wins over `gateway.platform_connect_timeout`.
     fn time_to_connect(&self, usual: Duration) -> Option<Duration> {
         const NAME: &str = "HERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT";
-        let now = self.live.now();
-        let set = now.variable(NAME).filter(|text| !text.trim().is_empty());
+        let set = self.live.variable(NAME);
+        let set = set.filter(|text| !text.trim().is_empty());
         let settings = live_settings().all(self.live.home());
         let in_file = settings
             .get("gateway")
             .and_then(|gateway| gateway.get("platform_connect_timeout"))
             .map(ferrmes_yaml::Yaml::to_text);
-        limit_of(NAME, set.map(str::to_owned).or(in_file), usual)
+        limit_of(NAME, set.or(in_file), usual)
+    }
+
+    fn time_to_disconnect(&self) -> Option<Duration> {
+        self.limit(
+            "HERMES_GATEWAY_ADAPTER_DISCONNECT_TIMEOUT",
+            TIME_TO_DISCONNECT,
+        )
     }
 
     fn adapter(self: &Arc<Self>, gateway: &Arc<Gateway>) -> Adapter {
@@ -408,10 +486,7 @@ impl Bot {
 
     /// Ends a connection that is of no more use.
     async fn disconnect(&self, adapter: &Adapter, what_for: &str) {
-        let limit = self.limit(
-            "HERMES_GATEWAY_ADAPTER_DISCONNECT_TIMEOUT",
-            TIME_TO_DISCONNECT,
-        );
+        let limit = self.time_to_disconnect();
         if !within(limit, adapter.channel.disconnect()).await {
             let seconds = limit.unwrap_or_default().as_secs_f64();
             warn!(
@@ -433,10 +508,60 @@ impl Bot {
         if gateway.drain.is_cancelled() {
             return None;
         }
-        if self.live.profile().start_gate(self.is_only_for_chats) == StartGate::Off {
+        let profile = self.live.profile();
+        if profile.start_gate(self.is_only_for_chats) == StartGate::Off {
             warn!(target: RUN, "No messaging platforms enabled.");
             info!(target: RUN, "Gateway will continue running for cron job execution.");
+            self.keep_trying(gateway);
             return Some(Vec::new());
+        }
+        self.changes.note_start(&profile).await;
+        self.startup_restore_in_progress.store(true, Release);
+        let Some(connected) = self.connect_first(gateway, self.can_take_over).await else {
+            self.startup_restore_in_progress.store(false, Release);
+            self.desk.finish_restore();
+            return None;
+        };
+        let platforms = match connected {
+            Ok(()) => {
+                self.run_startup_restore(gateway).await;
+                vec!["telegram"]
+            }
+            Err(failed) => {
+                self.startup_restore_in_progress.store(false, Release);
+                self.desk.finish_restore();
+                let (gw, bot) = (Arc::clone(gateway), Arc::clone(self));
+                self.tasks.spawn(async move {
+                    ledger::cleanup_boot_obligations_disconnected(&gw, &bot).await;
+                });
+                let (adapter, failure) = *failed;
+                self.start_failed(gateway, adapter, failure).await;
+                Vec::new()
+            }
+        };
+        if gateway.bot_end.initialized() || gateway.drain.is_cancelled() {
+            return None;
+        }
+        self.keep_trying(gateway);
+        Some(platforms)
+    }
+
+    /// Tries a lost connection again, from now to the end of the gateway.
+    fn keep_trying(self: &Arc<Self>, gateway: &Arc<Gateway>) {
+        if !self.is_only_for_chats {
+            let (bot, gateway) = (Arc::clone(self), Arc::clone(gateway));
+            self.tasks.spawn(async move { bot.watch(&gateway).await });
+        }
+    }
+
+    /// Connects with the settings of now. `None`: the gateway ends.
+    async fn connect_first(
+        self: &Arc<Self>,
+        gateway: &Arc<Gateway>,
+        takes_over: bool,
+    ) -> Option<Result<(), Box<(Adapter, Failure)>>> {
+        if gateway.drain.is_cancelled() {
+            return None;
         }
         info!(target: RUN, "Connecting to {NAME}...");
         {
@@ -453,48 +578,95 @@ impl Bot {
             },
         );
         let adapter = self.adapter(gateway);
-        if self.can_take_over {
+        if takes_over {
             let ours = gateway.home.id().clone();
             adapter
                 .channel
                 .allow_takeover(move |owner| takeover::end_holder(owner, &ours));
         }
         let limit = self.time_to_connect(TIME_TO_START);
-        self.startup_restore_in_progress.store(true, Release);
-        let Some(connected) = self.connect(gateway, &adapter, limit, false).await else {
-            self.startup_restore_in_progress.store(false, Release);
-            self.desk.finish_restore();
-            return None;
-        };
-        let platforms = match connected {
-            Ok(()) => {
-                let Some(is_degraded) = self.publish(gateway, &adapter) else {
-                    self.startup_restore_in_progress.store(false, Release);
-                    self.desk.finish_restore();
-                    self.disconnect(&adapter, "defensive").await;
-                    return None;
-                };
-                info!(target: RUN, "✓ {NAME} connected{}", if is_degraded { " (degraded)" } else { "" });
-                self.run_startup_restore(gateway).await;
-                vec!["telegram"]
-            }
-            Err(failure) => {
-                self.startup_restore_in_progress.store(false, Release);
-                self.desk.finish_restore();
-                let (gw, bot) = (Arc::clone(gateway), Arc::clone(self));
-                self.tasks.spawn(async move {
-                    ledger::cleanup_boot_obligations_disconnected(&gw, &bot).await;
-                });
-                self.start_failed(gateway, adapter, failure).await;
-                Vec::new()
-            }
-        };
-        if gateway.bot_end.initialized() || gateway.drain.is_cancelled() {
-            return None;
+        if let Err(failure) = self.connect(gateway, &adapter, limit, false).await? {
+            return Some(Err(Box::new((adapter, failure))));
         }
-        let (bot, gateway) = (Arc::clone(self), Arc::clone(gateway));
-        self.tasks.spawn(async move { bot.watch(&gateway).await });
-        Some(platforms)
+        let Ok(is_degraded) = self.publish(gateway, &adapter, None) else {
+            self.disconnect(&adapter, "defensive").await;
+            return None;
+        };
+        info!(target: RUN, "✓ {NAME} connected{}", if is_degraded { " (degraded)" } else { "" });
+        Some(Ok(()))
+    }
+
+    /// Ends the connection because its settings changed (`_retire_primary_platform`).
+    pub(super) async fn retire(&self, gateway: &Gateway) {
+        let adapter = {
+            let mut slot = self.slot();
+            slot.queued = None;
+            slot.adapter.clone()
+        };
+        let Some(adapter) = adapter else {
+            return;
+        };
+        self.wait_for_turns(gateway).await;
+        // It can have failed for good in the meantime.
+        self.slot()
+            .adapter
+            .take_if(|current| current.number == adapter.number);
+        let began = Instant::now();
+        let limit = self.time_to_disconnect();
+        let end_waiters = async {
+            adapter.channel.waiters().end().await;
+            let marked = self.desk.talks.marked_by(&adapter.channel);
+            join_all(marked.iter().map(Waiter::end)).await;
+            // Nobody waits any more for more of these messages.
+            drop(self.desk.talks.drain_all_held());
+        };
+        if !within(limit, end_waiters).await {
+            warn!(
+                target: RUN,
+                "✗ {NAME} background-task cancel timed out after {:.1}s - forcing continue",
+                limit.unwrap_or_default().as_secs_f64()
+            );
+        }
+        tear_down(&adapter, began, limit).await;
+        write_state(
+            gateway,
+            &PlatformChange {
+                state: "disabled",
+                error: Some((None, None)),
+                ..PlatformChange::default()
+            },
+        );
+    }
+
+    /// Gives the turns their time to end (`_await_adapter_turns`).
+    async fn wait_for_turns(&self, gateway: &Gateway) {
+        let end = Instant::now().checked_add(self.live.drain_time());
+        let turns = self.desk.talks.with_a_session();
+        if turns > 0 {
+            info!(
+                target: CHANGES,
+                "Platform reconcile: {NAME} waits for {turns} in-flight turn(s) before it goes down"
+            );
+        }
+        // Hermes can look between the end of a turn and its answer, or between two turns, and then the answer is lost.
+        // Here the connection stays until no conversation has a turn.
+        let mut are_there = turns > 0;
+        while are_there
+            && end.is_none_or(|end| Instant::now() < end)
+            && !gateway.drain.is_cancelled()
+        {
+            sleep(BETWEEN_TURNS).await;
+            are_there = self.desk.talks.has_in_flight();
+        }
+    }
+
+    /// Connects in a gateway that runs (`_hot_start_primary_platforms`). Nothing that an older connection left behind
+    /// goes on here, and no other gateway ends for it.
+    pub(super) async fn start_again(self: &Arc<Self>, gateway: &Arc<Gateway>) {
+        if let Some(Err(failed)) = self.connect_first(gateway, false).await {
+            let (adapter, failure) = *failed;
+            self.first_try_failed(gateway, adapter, failure).await;
+        }
     }
 
     /// Runs the ordered boot restore sequence (matching Hermes `run_startup.py`) while live
@@ -568,19 +740,31 @@ impl Bot {
         }
     }
 
-    async fn start_failed(&self, gateway: &Gateway, adapter: Adapter, mut failure: Failure) {
+    /// Ends a failed first try. A later one follows if it can work.
+    async fn first_try_failed(
+        &self,
+        gateway: &Gateway,
+        adapter: Adapter,
+        mut failure: Failure,
+    ) -> Failure {
         if failure.is_unexpected {
             error!(target: RUN, "✗ {NAME} error: {}", failure.text);
         } else {
             warn!(target: RUN, "✗ {NAME} failed to connect");
         }
         self.disconnect(&adapter, "defensive").await;
-        let is_conflict = failure.is_conflict() && !failure.holds_our_lock;
-        failure.is_retryable &= !is_conflict;
+        failure.is_retryable &= !failure.is_foreign_conflict();
         write_state(gateway, &failure.change());
-        let reason = format!("{NAME}: {}", failure.text);
         if failure.is_retryable {
             self.queue(adapter, 1, FIRST_RETRY);
+        }
+        failure
+    }
+
+    async fn start_failed(&self, gateway: &Gateway, adapter: Adapter, failure: Failure) {
+        let failure = self.first_try_failed(gateway, adapter, failure).await;
+        let reason = format!("{NAME}: {}", failure.text);
+        if failure.is_retryable {
             warn!(
                 target: RUN,
                 "Gateway started with no connected platforms — 1 platform(s) queued for retry: {reason}"
@@ -591,7 +775,7 @@ impl Bot {
                  dependencies are installed and credentials are set. Gateway will continue for cron job execution; \
                  platforms whose plugin may still register are queued for background retry."
             );
-        } else if is_conflict {
+        } else if failure.is_foreign_conflict() {
             error!(target: RUN, "Gateway hit a non-retryable startup conflict: {reason}");
             gateway.end_for_the_bot(BotEnd {
                 reason,
@@ -609,17 +793,25 @@ impl Bot {
         }
     }
 
-    /// Makes a connection the one of the gateway. Returns whether it does not receive messages yet. `None`: the bot
-    /// stopped before.
-    fn publish(&self, gateway: &Gateway, adapter: &Adapter) -> Option<bool> {
+    /// Makes a connection the one of the gateway. Returns whether it does not receive messages yet. `queued` is its
+    /// number in the queue.
+    fn publish(
+        &self,
+        gateway: &Gateway,
+        adapter: &Adapter,
+        queued: Option<u64>,
+    ) -> Result<bool, Unpublished> {
         let mut slot = self.slot();
         if slot.has_stopped {
-            return None;
+            return Err(Unpublished::Stopped);
+        }
+        if queued.is_some_and(|number| slot.queued(number).is_none()) {
+            return Err(Unpublished::Superseded);
         }
         slot.adapter = Some(adapter.clone());
         slot.connected_since = Some(Instant::now());
         slot.queued = None;
-        Some(Self::write_connected(gateway, adapter))
+        Ok(Self::write_connected(gateway, adapter))
     }
 
     /// Returns whether the connection receives no messages yet.
@@ -649,7 +841,9 @@ impl Bot {
 
     fn queue(&self, predecessor: Adapter, attempts: u32, delay: Duration) {
         let now = Instant::now();
+        let number = self.numbers.fetch_add(1, Relaxed);
         self.slot().queued.get_or_insert_with(|| Queued {
+            number,
             attempts,
             next_retry: now + delay,
             since: now,
@@ -836,12 +1030,11 @@ impl Bot {
     }
 
     async fn reconnect(self: &Arc<Self>, gateway: &Arc<Gateway>) {
-        let waiting = self
-            .slot()
-            .queued
-            .as_ref()
-            .map(|queued| (queued.attempts + 1, queued.predecessor.clone()));
-        let Some((attempt, predecessor)) = waiting else {
+        let waiting = self.slot().queued.as_ref().map(|queued| {
+            let predecessor = queued.predecessor.clone();
+            (queued.number, queued.attempts + 1, predecessor)
+        });
+        let Some((number, attempt, predecessor)) = waiting else {
             return;
         };
         info!(target: "gateway.run", "Reconnecting {NAME} (attempt {attempt})...");
@@ -852,8 +1045,14 @@ impl Bot {
         let failure = match self.connect(gateway, &adapter, limit, true).await {
             None => return,
             Some(Ok(())) => {
-                let Some(is_degraded) = self.publish(gateway, &adapter) else {
-                    return self.disconnect(&adapter, "defensive").await;
+                let is_degraded = match self.publish(gateway, &adapter, Some(number)) {
+                    Ok(is_degraded) => is_degraded,
+                    Err(Unpublished::Stopped) => {
+                        return self.disconnect(&adapter, "defensive").await;
+                    }
+                    Err(Unpublished::Superseded) => {
+                        return self.discard(gateway, &adapter, None).await;
+                    }
                 };
                 if is_degraded {
                     info!(
@@ -873,6 +1072,9 @@ impl Bot {
             }
             Some(Err(failure)) => failure,
         };
+        if self.slot().queued(number).is_none() {
+            return self.discard(gateway, &adapter, Some(&failure)).await;
+        }
         write_state(gateway, &failure.change());
         if !failure.is_retryable {
             self.slot().queued = None;
@@ -888,7 +1090,7 @@ impl Bot {
         if !failure.is_unexpected {
             info!(target: "gateway.run", "Reconnect {NAME} failed, next retry in {seconds}s");
         }
-        if let Some(queued) = &mut self.slot().queued {
+        if let Some(queued) = self.slot().queued(number) {
             queued.attempts = attempt;
             queued.next_retry = Instant::now() + pause;
         }
@@ -899,9 +1101,32 @@ impl Bot {
                 "Reconnect {NAME} error: {}, next retry in {seconds}s", failure.text
             );
         }
-        if let Some(queued) = &mut self.slot().queued {
+        if let Some(queued) = self.slot().queued(number) {
             // It has the messages that nobody took yet.
             queued.predecessor = adapter;
+        }
+    }
+
+    /// Ends a new try whose place in the queue is gone: the settings changed while it connected.
+    async fn discard(&self, gateway: &Gateway, adapter: &Adapter, failure: Option<&Failure>) {
+        // Hermes sees an exception only after the connection ended, and says nothing then.
+        if failure.is_none_or(|failure| !failure.is_unexpected) {
+            info!(
+                target: RUN,
+                "Reconnect {NAME}: superseded or paused during connect, discarding"
+            );
+        }
+        self.disconnect(adapter, "defensive").await;
+        // An adapter that failed for a known reason keeps the state that it wrote (`_mark_disconnected`).
+        if failure.is_none_or(|failure| failure.is_unexpected) {
+            write_state(
+                gateway,
+                &PlatformChange {
+                    state: "disconnected",
+                    error: Some((None, None)),
+                    ..PlatformChange::default()
+                },
+            );
         }
     }
 
@@ -909,10 +1134,7 @@ impl Bot {
     pub(in crate::gateway) async fn stop(&self, rest: Duration) {
         let began = Instant::now();
         self.redelivery_cancel.cancel();
-        let limit = self.limit(
-            "HERMES_GATEWAY_ADAPTER_DISCONNECT_TIMEOUT",
-            TIME_TO_DISCONNECT,
-        );
+        let limit = self.time_to_disconnect();
         within(limit.map(|limit| limit.max(rest)), self.desk.close()).await;
         self.lost_turn_notices.close();
         if timeout(queue::NOTICE_SHUTDOWN_GRACE, self.lost_turn_notices.wait())
@@ -928,21 +1150,23 @@ impl Bot {
             slot.adapter.take()
         };
         if let Some(adapter) = adapter {
-            if within(limit, adapter.channel.disconnect()).await {
-                info!(
-                    target: "gateway.run",
-                    "✓ {NAME} disconnected ({:.2}s)", began.elapsed().as_secs_f64()
-                );
-            } else {
-                warn!(
-                    target: "gateway.run",
-                    "✗ {NAME} disconnect timed out after {:.1}s - forcing continue",
-                    limit.unwrap_or_default().as_secs_f64()
-                );
-            }
+            tear_down(&adapter, began, limit).await;
         }
         self.tasks.close();
         within(limit, self.tasks.wait()).await;
+    }
+}
+
+/// Ends a connection that the gateway had.
+async fn tear_down(adapter: &Adapter, began: Instant, limit: Option<Duration>) {
+    if within(limit, adapter.channel.disconnect()).await {
+        info!(target: RUN, "✓ {NAME} disconnected ({:.2}s)", began.elapsed().as_secs_f64());
+    } else {
+        warn!(
+            target: RUN,
+            "✗ {NAME} disconnect timed out after {:.1}s - forcing continue",
+            limit.unwrap_or_default().as_secs_f64()
+        );
     }
 }
 

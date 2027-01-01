@@ -18,6 +18,12 @@ use std::{
     time::Duration,
 };
 
+use ferrmes_approval::{
+    OsFamily,
+    python_path::{expanduser, realpath},
+};
+use ferrmes_channels::python_text;
+use ferrmes_tools::is_truthy_value;
 use rustix::{fs::OFlags, io::Errno};
 use serde::{Deserialize, Serialize};
 use serde_json::{
@@ -29,6 +35,7 @@ use tempfile::TempDir;
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::{UnixListener, UnixStream},
+    runtime::Handle,
 };
 
 use tokio_util::task::TaskTracker;
@@ -46,9 +53,10 @@ use super::{
 
 const PROTOCOL: u32 = 1;
 /// As in Hermes, `session-ticket` is not in the list.
-const VERBS: [&str; 5] = [
+const VERBS: [&str; 6] = [
     "active-work",
     "identify",
+    "reconcile-platforms",
     "reload-plugins",
     "rescan-profiles",
     "status",
@@ -428,10 +436,10 @@ struct Reply<'a> {
     ok: bool,
     #[serde(flatten)]
     problem: Request,
+    protocol: u32,
     /// Plugins can have names that only Python can hold. The JSON of Python then stays as it is.
     #[serde(skip_serializing_if = "Option::is_none")]
     result: Option<Box<RawValue>>,
-    protocol: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     id: Option<&'a Value>,
 }
@@ -446,8 +454,8 @@ impl<'a> Reply<'a> {
         Self {
             ok,
             problem,
-            result,
             protocol: PROTOCOL,
+            result,
             id,
         }
     }
@@ -481,7 +489,12 @@ impl From<String> for Failure {
 
 /// Returns nothing when a plugin raised an error that leaves the client without an answer. `connection` is the number of
 /// the socket.
-fn answer(gateway: &Gateway, plugins: &Plugins, connection: RawFd, line: &[u8]) -> Option<String> {
+fn answer(
+    gateway: &Arc<Gateway>,
+    plugins: &Plugins,
+    connection: RawFd,
+    line: &[u8],
+) -> Option<String> {
     let (id, answer) = match serde_json::from_slice::<Request>(line) {
         Ok(request) => (
             request.get("id").cloned(),
@@ -513,7 +526,7 @@ fn answer(gateway: &Gateway, plugins: &Plugins, connection: RawFd, line: &[u8]) 
 }
 
 fn handle(
-    gateway: &Gateway,
+    gateway: &Arc<Gateway>,
     plugins: &Plugins,
     connection: RawFd,
     request: Request,
@@ -531,6 +544,7 @@ fn handle(
         Some("session-ticket") => {
             ticket(gateway, request).map_err(|reason| format!("PermissionError: {reason}"))?
         }
+        Some("reconcile-platforms") => reconcile(gateway, params)?,
         Some("reload-plugins") => {
             let params = params.map_or_else(|| "{}".to_owned(), Value::to_string);
             let answer = plugins.reload(&params, gateway.platforms().len(), connection);
@@ -548,6 +562,52 @@ fn handle(
         }
     };
     to_raw_value(&result).map_err(|error| error.to_string().into())
+}
+
+/// Takes changed settings of the chat apps at once (`reconcile_platforms_verb` in `gateway/run_platform_reconcile.py`).
+fn reconcile(gateway: &Arc<Gateway>, params: Option<&Value>) -> Result<Value, String> {
+    let asked = params.map_or(&Value::Null, |params| &params["home"]);
+    if is_truthy_value(asked) {
+        let user = env::home_dir().unwrap_or_default();
+        let asked = expanded(&python_text(asked), &user.to_string_lossy())
+            .ok_or("RuntimeError: Could not determine home directory.")?;
+        let here = env::current_dir().unwrap_or_default();
+        let key = |home: &str| realpath(home, &here.to_string_lossy(), OsFamily::current());
+        if key(&asked) != key(&gateway.home.path().to_string_lossy()) {
+            return Ok(json!({
+                "applied": false,
+                "error": "home is not served by this gateway",
+                "home": asked,
+            }));
+        }
+    }
+    let Some(bot) = &gateway.bot else {
+        return Ok(json!({
+            "applied": false,
+            "error": "the settings of Telegram had a mistake when this gateway started; restart the gateway",
+        }));
+    };
+    Handle::current()
+        .block_on(bot.answer_to_changes(gateway))
+        .map_err(|problem| problem.to_string())
+}
+
+/// `str(Path(path).expanduser())` of Python. `None`: nobody knows the home that the path names.
+fn expanded(path: &str, user: &str) -> Option<String> {
+    let root = match path.bytes().take_while(|sign| *sign == b'/').count() {
+        0 => "",
+        2 => "//",
+        _ => "/",
+    };
+    let parts = path
+        .split('/')
+        .filter(|part| !part.is_empty() && *part != ".");
+    let plain = format!("{root}{}", parts.collect::<Vec<_>>().join("/"));
+    if plain.is_empty() {
+        return Some(".".to_owned());
+    }
+    let expanded = expanduser(&plain, user, OsFamily::current());
+    (!expanded.starts_with('~')).then_some(expanded)
 }
 
 /// The program that started this gateway and starts it again when it ends. `None` means a person or
@@ -814,6 +874,27 @@ mod tests {
         assert_eq!(mode(path.parent().unwrap()), ONLY_OWNER_FOLDER);
         drop(socket);
         assert!(!path.parent().unwrap().parent().unwrap().exists());
+    }
+
+    /// The task asked that `reconcile-platforms` refuses another home as in Hermes, which names the path that it read.
+    /// The values are those of `str(Path(path).expanduser())` in Python.
+    #[test]
+    fn a_path_of_a_client_reads_as_in_python() {
+        for (path, python) in [
+            ("~", Some("/users/ada")),
+            ("~/work//a/./b/", Some("/users/ada/work/a/b")),
+            ("/a//b", Some("/a/b")),
+            ("//a/b", Some("//a/b")),
+            ("///a", Some("/a")),
+            ("/a/../b", Some("/a/../b")),
+            (".", Some(".")),
+            ("./a", Some("a")),
+            ("a/~", Some("a/~")),
+            ("//", Some("//")),
+            ("~nobody-has-this-name/a", None),
+        ] {
+            assert_eq!(expanded(path, "/users/ada").as_deref(), python, "{path}");
+        }
     }
 
     /// The case of `test_unprivate_socket_falls_back_and_recovers_on_restart` in Hermes.

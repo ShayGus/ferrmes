@@ -63,7 +63,7 @@ pub use file_cache::{CacheError, CachedFile, CloseFolder, FileCache, FileHint, F
 pub use listener::ListenError;
 pub use notices::Notices;
 pub use platform_lock::{ScopedLockOwner, own_command};
-pub use profile_config::{legacy_settings, warn_unusable_yaml, yaml_layers};
+pub use profile_config::{SettingsError, legacy_settings, warn_unusable_yaml, yaml_layers};
 pub use proxies::Proxies;
 pub use python::{json_str as python_text, overlay};
 pub use relay::{
@@ -75,7 +75,8 @@ pub use seen::SeenMessages;
 pub use send::{Delivered, DeliveryIds, Recipient, SendError, SendErrorKind, SendResult, Sent};
 pub use sms::{PortError, SmsChannel, SmsSettings};
 pub use telegram::{
-    TelegramChannel, TelegramRoute, TelegramSettings, TelegramTarget, TopicAbilities, wav_frames,
+    TelegramChannel, TelegramRoute, TelegramSettings, TelegramTarget, TopicAbilities, Waiters,
+    wav_frames,
 };
 pub use telegram_onboarding::{TelegramBot, TelegramOnboarding};
 pub use text::{TextUnit, command_text, split, without_markdown};

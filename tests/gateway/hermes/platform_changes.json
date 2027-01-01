@@ -1,0 +1,5031 @@
+[
+ {
+  "name": "a token comes, its settings change and it goes",
+  "env": "",
+  "steps": [
+   {
+    "ask": {}
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42,43\nTELEGRAM_HOME_CHANNEL=42\nTELEGRAM_HOME_CHANNEL_NAME=Ada\nOTHER=1\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "env": "TELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "disabled"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "disabled"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [
+       "telegram"
+      ],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=[] stop=['telegram']",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)"
+    ],
+    "state": {
+     "state": "disabled",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "disabled"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "config.yaml turns it off and on",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "steps": [
+   {
+    "ask": {}
+   },
+   {
+    "config": "    enabled: false\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "config": "    enabled: true\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "config": "    enabled: true\n    reply_to_mode: all\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "config": "    enabled: true\n    reply_to_mode: all\n    channel_overrides: {\"42\": {model: big}}\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "config": "    enabled: true\n    reply_to_mode: all\n    channel_overrides: {\"42\": {model: big, unknown: 1}}\ndisplay:\n  language: de\ngroup_sessions_per_user: false\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "config": "    enabled: true\n    reply_to_mode: all\n    channel_overrides: {\"42\": {model: big}}\n    allow_from: [42, 43]\n"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "disabled"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [
+       "telegram"
+      ],
+      "installed": []
+     }
+    },
+    "log": [
+     "WARNING gateway.config: Platform 'telegram' is explicitly disabled by platforms.telegram.enabled: false in config.yaml, so the credentials found in the environment (TELEGRAM_BOT_TOKEN) will NOT start its adapter. Environment credentials no longer override an explicit disable. Remove the key or set platforms.telegram.enabled: true to turn it back on.",
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=[] stop=['telegram']",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)"
+    ],
+    "state": {
+     "state": "disabled",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "the process has the token",
+  "env": "",
+  "variables": {
+   "TELEGRAM_BOT_TOKEN": "123456:made-up-token"
+  },
+  "steps": [
+   {
+    "env": "SOME_UNRELATED_SETTING=1\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "env": ""
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "WARNING gateway.run: No env user allowlists configured. Messaging platforms default to pairing/allowlist policies and will deny unknown senders unless you configure platform allowlists (e.g., TELEGRAM_ALLOWED_USERS=your_id) or explicitly opt in with GATEWAY_ALLOW_ALL_USERS=true plus dm_policy/group_policy: open on the platform.",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "disabled"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [
+       "telegram"
+      ],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=[] stop=['telegram']",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)"
+    ],
+    "state": {
+     "state": "disabled",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "nobody can read config.yaml",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "steps": [
+   {
+    "whole_config": "platforms: [\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "ask": {}
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "config": "    reply_to_mode: all\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "config": "    extra: null\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "config": "    home_channel: {platform: telegram}\n"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": false,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "reason": "config_unreadable",
+      "error": "config.yaml cannot be read; the running gateway kept its current platforms (ParserError: while parsing a flow node expected the node content, but found '<stream end>' in \"<unicode string>\", line 2, column 1: ^ (line: 2))",
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "WARNING gateway.run_platform_reconcile: Platform reconcile: profile 'default' config.yaml cannot be read; keeping its current platforms until it is fixed: ParserError: while parsing a flow node expected the node content, but found '<stream end>' in \"<unicode string>\", line 2, column 1: ^ (line: 2)"
+    ]
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": false,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "reason": "config_unreadable",
+      "error": "config.yaml cannot be read; the running gateway kept its current platforms (ParserError: while parsing a flow node expected the node content, but found '<stream end>' in \"<unicode string>\", line 2, column 1: ^ (line: 2))",
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": false,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "reason": "config_unreadable",
+      "error": "config.yaml cannot be read; the running gateway kept its current platforms (ParserError: while parsing a flow node expected the node content, but found '<stream end>' in \"<unicode string>\", line 2, column 1: ^ (line: 2))",
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "WARNING gateway.run_platform_reconcile: Platform reconcile: profile 'default' config.yaml cannot be read; keeping its current platforms until it is fixed: ParserError: while parsing a flow node expected the node content, but found '<stream end>' in \"<unicode string>\", line 2, column 1: ^ (line: 2)"
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": false,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "reason": "config_unreadable",
+      "error": "config.yaml cannot be read; the running gateway kept its current platforms (DuplicateKeyError: while constructing a mapping in \"<unicode string>\", line 8, column 5: extra: ^ (line: 8) found duplicate key \"extra\" with value \"None\" (original value: \"{}\") in \"<unicode string>\", line 10, column 5: extra: null ^ (line: 10) To suppress this check see: https://yaml.dev/doc/ruamel.yaml/api/#Duplicate_keys)",
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "WARNING gateway.run_platform_reconcile: Platform reconcile: profile 'default' config.yaml cannot be read; keeping its current platforms until it is fixed: DuplicateKeyError: while constructing a mapping in \"<unicode string>\", line 8, column 5: extra: ^ (line: 8) found duplicate key \"extra\" with value \"None\" (original value: \"{}\") in \"<unicode string>\", line 10, column 5: extra: null ^ (line: 10) To suppress this check see: https://yaml.dev/doc/ruamel.yaml/api/#Duplicate_keys"
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": false,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "reason": "config_unreadable",
+      "error": "config.yaml cannot be read; the running gateway kept its current platforms (KeyError: 'chat_id')",
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "WARNING gateway.run_platform_reconcile: Platform reconcile: profile 'default' config.yaml cannot be read; keeping its current platforms until it is fixed: KeyError: 'chat_id'"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "only the home channel changes",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "steps": [
+   {
+    "config": "    home_channel: {platform: telegram, chat_id: 42}\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "says": "Done"
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:40366723a7 chat=h:40366723a7 msg_len=2 reply_to_id=None"
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=1.2s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Telegram does not answer",
+  "env": "HERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT=2\n",
+  "steps": [
+   {
+    "refuse": [
+     "getMe",
+     502
+    ]
+   },
+   {
+    "env": "HERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT=2\nTELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "ask": {}
+   },
+   {
+    "env": "HERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT=2\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "env": "HERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT=2\nTELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "refuse": null
+   },
+   {
+    "env": "HERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT=2\nTELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {},
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "retrying"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "ERROR gateway.run: ✗ telegram error: telegram connect timed out after 2s"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ],
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "retrying",
+     "error_code": null,
+     "error_message": "telegram connect timed out after 2s"
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "retrying"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "disabled"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [
+       "telegram"
+      ],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=[] stop=['telegram']"
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "retrying"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "ERROR gateway.run: ✗ telegram error: telegram connect timed out after 2s"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ],
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ]
+   },
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "Telegram refuses the token",
+  "env": "",
+  "steps": [
+   {
+    "refuse": [
+     "getMe",
+     401
+    ]
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "ask": {}
+   },
+   {
+    "refuse": null
+   },
+   {
+    "ask": {}
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "refuse": [
+     "getMe",
+     401
+    ]
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "env": ""
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {},
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "unavailable"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "WARNING gateway.run: ✗ telegram failed to connect"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "fatal",
+     "error_code": "telegram_auth_error",
+     "error_message": "Telegram bot token rejected: The token `123456:made-up-token` was rejected by the server.. The token is invalid or was revoked — generate a new one with @BotFather and update TELEGRAM_BOT_TOKEN."
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "unavailable"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "unavailable"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "unavailable"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "WARNING gateway.run: ✗ telegram failed to connect"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "fatal",
+     "error_code": "telegram_auth_error",
+     "error_message": "Telegram bot token rejected: The token `123456:made-up-token` was rejected by the server.. The token is invalid or was revoked — generate a new one with @BotFather and update TELEGRAM_BOT_TOKEN.",
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "unavailable"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "Telegram refuses the token at the start",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "refused": [
+   "getMe",
+   401
+  ],
+  "steps": [
+   {
+    "ask": {}
+   },
+   {
+    "refuse": null
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "WARNING gateway.run: ✗ telegram failed to connect",
+     "ERROR gateway.run: 1 configured platform(s) failed to start and are parked (fix the reported error, then `hermes gateway restart`): telegram: Telegram bot token rejected: The token `123456:made-up-token` was rejected by the server.. The token is invalid or was revoked — generate a new one with @BotFather and update TELEGRAM_BOT_TOKEN.. The gateway is DEGRADED — it serves local clients and cron with no messaging platform."
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "fatal",
+     "error_code": "telegram_auth_error",
+     "error_message": "Telegram bot token rejected: The token `123456:made-up-token` was rejected by the server.. The token is invalid or was revoked — generate a new one with @BotFather and update TELEGRAM_BOT_TOKEN."
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "unavailable"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "there is no token",
+  "env": "",
+  "steps": [
+   {
+    "config": "    enabled: true\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "ask": {}
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "unavailable"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "WARNING gateway.run: ✗ telegram failed to connect"
+    ],
+    "state": {
+     "state": "fatal",
+     "error_code": "missing_credentials",
+     "error_message": "No bot token configured"
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "unavailable"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "the start found no token",
+  "env": "",
+  "config": "    enabled: true\n",
+  "steps": [
+   {
+    "ask": {}
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "WARNING gateway.run: No env user allowlists configured. Messaging platforms default to pairing/allowlist policies and will deny unknown senders unless you configure platform allowlists (e.g., TELEGRAM_ALLOWED_USERS=your_id) or explicitly opt in with GATEWAY_ALLOW_ALL_USERS=true plus dm_policy/group_policy: open on the platform.",
+     "INFO gateway.run: Connecting to telegram...",
+     "WARNING gateway.run: ✗ telegram failed to connect",
+     "ERROR gateway.run: 1 configured platform(s) failed to start and are parked (fix the reported error, then `hermes gateway restart`): telegram: No bot token configured. The gateway is DEGRADED — it serves local clients and cron with no messaging platform."
+    ],
+    "state": {
+     "state": "fatal",
+     "error_code": "missing_credentials",
+     "error_message": "No bot token configured"
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "unavailable"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "the token is a word for a token",
+  "env": "",
+  "steps": [
+   {
+    "env": "TELEGRAM_BOT_TOKEN=your_bot_token_here\n"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "disabled"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "ERROR gateway.config: telegram is enabled but TELEGRAM_BOT_TOKEN is set to a placeholder value. Set a real bot token before starting the gateway. The adapter will NOT be started."
+    ]
+   }
+  ]
+ },
+ {
+  "name": "another home",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "steps": [
+   {
+    "ask": {
+     "home": "/nowhere"
+    }
+   },
+   {
+    "ask": {
+     "home": "~/nowhere"
+    }
+   },
+   {
+    "ask": {
+     "home": ""
+    }
+   },
+   {
+    "ask": {
+     "home": 7
+    }
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": false,
+      "error": "home is not served by this gateway",
+      "home": "/nowhere"
+     }
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": false,
+      "error": "home is not served by this gateway",
+      "home": "USER/nowhere"
+     }
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": false,
+      "error": "home is not served by this gateway",
+      "home": "7"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "only for chats",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "options": [
+   "--sessions-only"
+  ],
+  "steps": [
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": false,
+      "error": "this gateway serves sessions only (started on demand for the dashboard or a one-shot chat); to run messaging platforms and scheduled jobs, start the full gateway: `hermes gateway run`, or `hermes gateway install` to run it as a service"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a variable names another one",
+  "env": "PART=another\nTELEGRAM_BOT_TOKEN=123456:${PART}-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "steps": [
+   {
+    "env": "PART=another\nMORE=1\nTELEGRAM_BOT_TOKEN=123456:${PART}-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:$%7BPART%7D-token"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a turn ends first",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "config": "agent:\n  restart_drain_timeout: 60\n",
+  "steps": [
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "env": "TELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {},
+    "later": true
+   },
+   {
+    "log": "waits for 1 in-flight"
+   },
+   {
+    "answer": true
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "says": "Done"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:77ac0eab0b chat=h:77ac0eab0b msg_len=2 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {},
+   {},
+   {
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=[] stop=['telegram']",
+     "INFO gateway.run_platform_reconcile: Platform reconcile: telegram waits for 1 in-flight turn(s) before it goes down"
+    ]
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "pending": true,
+      "starting": [],
+      "restarting": [],
+      "stopping": [
+       "telegram"
+      ],
+      "installing": false
+     }
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "pending": true,
+      "starting": [],
+      "restarting": [],
+      "stopping": [
+       "telegram"
+      ],
+      "installing": false
+     }
+    }
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=33.1s api_calls=1 response=4 chars",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ]
+    ],
+    "state": {
+     "state": "disabled",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "disabled"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [
+       "telegram"
+      ],
+      "installed": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a turn has no time",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "steps": [
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "env": "TELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:1075725043 chat=h:1075725043 msg_len=2 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "disabled"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [
+       "telegram"
+      ],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=[] stop=['telegram']",
+     "INFO gateway.run_platform_reconcile: Platform reconcile: telegram waits for 1 in-flight turn(s) before it goes down",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)"
+    ],
+    "state": {
+     "state": "disabled",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=13.6s api_calls=1 response=4 chars"
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "a restart has no time for the turn",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "steps": [
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "write": "Again"
+   },
+   {
+    "says": "Done"
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:f8c8d94606 chat=h:f8c8d94606 msg_len=2 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run_platform_reconcile: Platform reconcile: telegram waits for 1 in-flight turn(s) before it goes down",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=14.2s api_calls=1 response=4 chars"
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:f8c8d94606 chat=h:f8c8d94606 msg_len=5 reply_to_id=None",
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=0.1s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ]
+    ]
+   },
+   {}
+  ]
+ },
+ {
+  "name": "a turn is longer than its time",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\n",
+  "config": "agent:\n  restart_drain_timeout: 1\n",
+  "steps": [
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "write": "Again"
+   },
+   {
+    "says": "Done"
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:dcbf2cde74 chat=h:dcbf2cde74 msg_len=2 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run_platform_reconcile: Platform reconcile: telegram waits for 1 in-flight turn(s) before it goes down",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      ""
+     ],
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=15.4s api_calls=1 response=4 chars"
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:dcbf2cde74 chat=h:dcbf2cde74 msg_len=5 reply_to_id=None",
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=0.1s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {}
+  ]
+ },
+ {
+  "name": "a message waits behind the turn",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\n",
+  "config": "display:\n  busy_input_mode: queue\n",
+  "steps": [
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "write": "More"
+   },
+   {
+    "log": "(4 chars)"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\nTELEGRAM_REPLY_TO_MODE=all\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "write": "Again"
+   },
+   {
+    "says": "Done"
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:9135885d0c chat=h:9135885d0c msg_len=2 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {},
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run_platform_reconcile: Platform reconcile: telegram waits for 1 in-flight turn(s) before it goes down",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      ""
+     ],
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=15.9s api_calls=1 response=4 chars",
+     "INFO gateway.run: inbound message: platform=telegram user=h:9135885d0c chat=h:9135885d0c msg_len=4 reply_to_id=None",
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=0.1s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:9135885d0c chat=h:9135885d0c msg_len=5 reply_to_id=None",
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=0.3s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {}
+  ]
+ },
+ {
+  "name": "a message waits for another token",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\n",
+  "config": "display:\n  busy_input_mode: queue\napprovals:\n  destructive_slash_confirm: false\n",
+  "steps": [
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "write": "More"
+   },
+   {
+    "log": "(4 chars)"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "log": "profile_mismatch"
+   },
+   {
+    "write": "Again"
+   },
+   {
+    "says": "paused"
+   },
+   {
+    "write": "Later"
+   },
+   {
+    "log": "(5 chars)"
+   },
+   {
+    "write": "/new"
+   },
+   {
+    "says": "ession"
+   },
+   {
+    "write": "Once more"
+   },
+   {
+    "says": "Done"
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:85296651a1 chat=h:85296651a1 msg_len=2 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {},
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run_platform_reconcile: Platform reconcile: telegram waits for 1 in-flight turn(s) before it goes down",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      ""
+     ],
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=15.9s api_calls=1 response=4 chars"
+    ]
+   },
+   {},
+   {
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "⏸️ This conversation is paused: a queued message could not be re-authorized (profile_mismatch). Your message is saved but will not be answered here. Send /reset to start a fresh conversation, or ask the operator to resume this one."
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {},
+   {
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: Invalidated run generation for agent:main:telegram:dm:42 → 2 (session_reset)"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "✨ Session reset! Starting fresh.\n\n◆ Model: `small`\n◆ Provider: custom\n◆ Context: 256K tokens (fallback, not a detected limit — set model.context_length in config to override)\n◆ Endpoint: http://127.0.0.1:32797/v1\n✦ Tip: /busy queue|steer|interrupt controls what pressing Enter does while Hermes is working."
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:85296651a1 chat=h:85296651a1 msg_len=9 reply_to_id=None",
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=0.3s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ],
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {}
+  ]
+ },
+ {
+  "name": "a message waits and its sender may not write for a while",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_REACTIONS=true\nTELEGRAM_ALLOWED_USERS=42\n",
+  "config": "display:\n  busy_input_mode: queue\n",
+  "steps": [
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "write": "More"
+   },
+   {
+    "log": "(4 chars)"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_REACTIONS=true\nTELEGRAM_ALLOWED_USERS=43\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "log": "permission_denied"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_REACTIONS=true\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REPLY_TO_MODE=first\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Again"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "model": "answers once"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "says": "Done"
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:cb6c32b855 chat=h:cb6c32b855 msg_len=2 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {},
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=4.6s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {
+    "calls": [
+     [
+      "sendMessage",
+      "⏸️ This conversation is paused: a queued message could not be re-authorized (permission_denied). Your message is saved but will not be answered here. Send /reset to start a fresh conversation, or ask the operator to resume this one."
+     ]
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ]
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:cb6c32b855 chat=h:cb6c32b855 msg_len=4 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "setMessageReaction",
+      "👀"
+     ]
+    ]
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=1.2s api_calls=1 response=4 chars",
+     "INFO gateway.run: inbound message: platform=telegram user=h:cb6c32b855 chat=h:cb6c32b855 msg_len=5 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=1.4s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {}
+  ]
+ },
+ {
+  "name": "a message waits with the sign of the bot and the bot goes",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_REACTIONS=true\nTELEGRAM_ALLOWED_USERS=42\n",
+  "config": "display:\n  busy_input_mode: queue\napprovals:\n  destructive_slash_confirm: false\n",
+  "steps": [
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "write": "More"
+   },
+   {
+    "log": "(4 chars)"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_REACTIONS=true\nTELEGRAM_ALLOWED_USERS=43\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "log": "permission_denied"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_REACTIONS=true\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REPLY_TO_MODE=first\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Again"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_REACTIONS=true\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "log": "profile_mismatch"
+   },
+   {
+    "write": "Later"
+   },
+   {
+    "says": "(profile_mismatch)"
+   },
+   {
+    "write": "/new"
+   },
+   {
+    "says": "ession"
+   },
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Once more"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "write": "Even more, please"
+   },
+   {
+    "log": "(17 chars)"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_REACTIONS=true\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "write": "Last"
+   },
+   {
+    "says": "(profile_mismatch)"
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:a10fd72685 chat=h:a10fd72685 msg_len=2 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {},
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=5.4s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ],
+     [
+      "sendMessage",
+      "⏸️ This conversation is paused: a queued message could not be re-authorized (permission_denied). Your message is saved but will not be answered here. Send /reset to start a fresh conversation, or ask the operator to resume this one."
+     ]
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ]
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:a10fd72685 chat=h:a10fd72685 msg_len=4 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "setMessageReaction",
+      "👀"
+     ]
+    ]
+   },
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run_platform_reconcile: Platform reconcile: telegram waits for 1 in-flight turn(s) before it goes down",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      ""
+     ],
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=3.8s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ]
+    ]
+   },
+   {},
+   {
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "⏸️ This conversation is paused: a queued message could not be re-authorized (profile_mismatch). Your message is saved but will not be answered here. Send /reset to start a fresh conversation, or ask the operator to resume this one."
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: Invalidated run generation for agent:main:telegram:dm:42 → 3 (session_reset)"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "✨ Session reset! Starting fresh.\n\n◆ Model: `small`\n◆ Provider: custom\n◆ Context: 256K tokens (fallback, not a detected limit — set model.context_length in config to override)\n◆ Endpoint: http://127.0.0.1:45991/v1\n✦ Tip: When exiting, Hermes prints a resume command with session ID and stats."
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {},
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:a10fd72685 chat=h:a10fd72685 msg_len=9 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {},
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run_platform_reconcile: Platform reconcile: telegram waits for 1 in-flight turn(s) before it goes down",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      ""
+     ],
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=5.4s api_calls=1 response=4 chars"
+    ]
+   },
+   {
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "⏸️ This conversation is paused: a queued message could not be re-authorized (profile_mismatch). Your message is saved but will not be answered here. Send /reset to start a fresh conversation, or ask the operator to resume this one."
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {}
+  ]
+ },
+ {
+  "name": "a message waits while Telegram goes and comes",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\n",
+  "config": "display:\n  busy_input_mode: queue\n",
+  "steps": [
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "write": "More"
+   },
+   {
+    "log": "(4 chars)"
+   },
+   {
+    "env": "TELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "log": "paused: "
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "write": "Again"
+   },
+   {
+    "says": "Done"
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:d787bd4f41 chat=h:d787bd4f41 msg_len=2 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {},
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "disabled"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [
+       "telegram"
+      ],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=[] stop=['telegram']",
+     "INFO gateway.run_platform_reconcile: Platform reconcile: telegram waits for 1 in-flight turn(s) before it goes down",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      ""
+     ]
+    ],
+    "state": {
+     "state": "disabled",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=15.0s api_calls=1 response=4 chars"
+    ]
+   },
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:d787bd4f41 chat=h:d787bd4f41 msg_len=4 reply_to_id=None",
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=0.1s api_calls=1 response=4 chars",
+     "INFO gateway.run: inbound message: platform=telegram user=h:d787bd4f41 chat=h:d787bd4f41 msg_len=5 reply_to_id=None",
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=0.2s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "a message waits and both have time",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\n",
+  "config": "agent:\n  restart_drain_timeout: 60\ndisplay:\n  busy_input_mode: queue\n",
+  "steps": [
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "write": "More"
+   },
+   {
+    "log": "(4 chars)"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\n"
+   },
+   {
+    "ask": {},
+    "later": true
+   },
+   {
+    "log": "waits for 1 in-flight"
+   },
+   {
+    "model": "answers once"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "answer": true
+   },
+   {
+    "write": "Again"
+   },
+   {
+    "says": "Done"
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:de546b0a21 chat=h:de546b0a21 msg_len=2 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {},
+   {},
+   {},
+   {},
+   {
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run_platform_reconcile: Platform reconcile: telegram waits for 1 in-flight turn(s) before it goes down"
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=5.0s api_calls=1 response=4 chars",
+     "INFO gateway.run: inbound message: platform=telegram user=h:de546b0a21 chat=h:de546b0a21 msg_len=4 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=1.3s api_calls=1 response=4 chars",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ],
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ]
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:de546b0a21 chat=h:de546b0a21 msg_len=5 reply_to_id=None",
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=0.3s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {}
+  ]
+ },
+ {
+  "name": "the turn of a message that waits has no time",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\n",
+  "config": "display:\n  busy_input_mode: queue\n",
+  "steps": [
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "write": "More"
+   },
+   {
+    "log": "(4 chars)"
+   },
+   {
+    "model": "answers once"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REACTIONS=true\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "write": "Again"
+   },
+   {
+    "says": "Done"
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:e19e903bb9 chat=h:e19e903bb9 msg_len=2 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {},
+   {},
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=3.3s api_calls=1 response=4 chars",
+     "INFO gateway.run: inbound message: platform=telegram user=h:e19e903bb9 chat=h:e19e903bb9 msg_len=4 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run_platform_reconcile: Platform reconcile: telegram waits for 1 in-flight turn(s) before it goes down",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👎"
+     ],
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=4.2s api_calls=1 response=4 chars"
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:e19e903bb9 chat=h:e19e903bb9 msg_len=5 reply_to_id=None",
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=0.3s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {}
+  ]
+ },
+ {
+  "name": "two messages wait and the bot goes in the turn of the first",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_REACTIONS=true\nTELEGRAM_ALLOWED_USERS=42\n",
+  "config": "display:\n  busy_input_mode: queue\n",
+  "steps": [
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "write": "More"
+   },
+   {
+    "log": "(4 chars)"
+   },
+   {
+    "write": "Again"
+   },
+   {
+    "log": "(5 chars)"
+   },
+   {
+    "model": "answers once"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_REACTIONS=true\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "log": "profile_mismatch"
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:15fd0659c2 chat=h:15fd0659c2 msg_len=2 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {},
+   {},
+   {},
+   {},
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=4.4s api_calls=1 response=4 chars",
+     "INFO gateway.run: inbound message: platform=telegram user=h:15fd0659c2 chat=h:15fd0659c2 msg_len=4 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ],
+     [
+      "setMessageReaction",
+      "👀"
+     ],
+     [
+      "setMessageReaction",
+      "👍"
+     ]
+    ]
+   },
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run_platform_reconcile: Platform reconcile: telegram waits for 1 in-flight turn(s) before it goes down",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "setMessageReaction",
+      "👎"
+     ],
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=4.1s api_calls=1 response=4 chars"
+    ]
+   },
+   {}
+  ]
+ },
+ {
+  "name": "the token goes during a new try",
+  "finder": "either",
+  "env": "HERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT=2\nTELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "refused": [
+   "getMe",
+   502
+  ],
+  "steps": [
+   {
+    "env": "HERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT=60\nTELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "refuse": null
+   },
+   {
+    "hold": "getMe"
+   },
+   {
+    "log": "Reconnecting telegram"
+   },
+   {
+    "env": "HERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT=60\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "hold": null
+   },
+   {
+    "log": "superseded"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "ERROR gateway.run: ✗ telegram error: telegram connect timed out after 2s",
+     "WARNING gateway.run: Gateway started with no connected platforms — 1 platform(s) queued for retry: telegram: telegram connect timed out after 2s",
+     "INFO gateway.run: Starting reconnection watcher for 1 failed platform(s): telegram"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ],
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "retrying",
+     "error_code": null,
+     "error_message": "telegram connect timed out after 2s"
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "retrying"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {},
+   {
+    "log": [
+     "INFO gateway.run: Reconnecting telegram (attempt 2)..."
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "disabled"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [
+       "telegram"
+      ],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=[] stop=['telegram']"
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: Reconnect telegram: superseded or paused during connect, discarding"
+    ],
+    "state": {
+     "state": "disconnected",
+     "error_code": null,
+     "error_message": null
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "disabled"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "the token changes during a new try",
+  "finder": "either",
+  "env": "HERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT=2\nTELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "refused": [
+   "getMe",
+   502
+  ],
+  "steps": [
+   {
+    "env": "HERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT=60\nTELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "refuse": null
+   },
+   {
+    "hold": "getMe"
+   },
+   {
+    "log": "Reconnecting telegram"
+   },
+   {
+    "env": "HERMES_GATEWAY_PLATFORM_CONNECT_TIMEOUT=60\nTELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {},
+    "later": true
+   },
+   {
+    "log": "Connecting to telegram"
+   },
+   {
+    "hold": null
+   },
+   {
+    "answer": true
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "ERROR gateway.run: ✗ telegram error: telegram connect timed out after 2s",
+     "WARNING gateway.run: Gateway started with no connected platforms — 1 platform(s) queued for retry: telegram: telegram connect timed out after 2s",
+     "INFO gateway.run: Starting reconnection watcher for 1 failed platform(s): telegram"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ],
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "retrying",
+     "error_code": null,
+     "error_message": "telegram connect timed out after 2s"
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "retrying"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {},
+   {
+    "log": [
+     "INFO gateway.run: Reconnecting telegram (attempt 2)..."
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ]
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (watcher): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: Connecting to telegram..."
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ],
+    "state": {
+     "state": "connecting",
+     "error_code": null,
+     "error_message": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: Reconnect telegram: superseded or paused during connect, discarding",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "the start cannot read config.yaml",
+  "env": "",
+  "whole_config": "platforms: [\n",
+  "steps": [
+   {
+    "ask": {}
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "config": ""
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": false,
+      "profile": "default",
+      "changed": false,
+      "platforms": {},
+      "reasons": {},
+      "reason": "config_unreadable",
+      "error": "config.yaml cannot be read; the running gateway kept its current platforms (ParserError: while parsing a flow node expected the node content, but found '<stream end>' in \"<unicode string>\", line 2, column 1: ^ (line: 2))",
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "WARNING gateway.run_platform_reconcile: Platform reconcile: profile 'default' config.yaml cannot be read; keeping its current platforms until it is fixed: ParserError: while parsing a flow node expected the node content, but found '<stream end>' in \"<unicode string>\", line 2, column 1: ^ (line: 2)"
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": false,
+      "profile": "default",
+      "changed": false,
+      "platforms": {},
+      "reasons": {},
+      "reason": "config_unreadable",
+      "error": "config.yaml cannot be read; the running gateway kept its current platforms (ParserError: while parsing a flow node expected the node content, but found '<stream end>' in \"<unicode string>\", line 2, column 1: ^ (line: 2))",
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "WARNING gateway.run_platform_reconcile: Platform reconcile: profile 'default' config.yaml cannot be read; keeping its current platforms until it is fixed: ParserError: while parsing a flow node expected the node content, but found '<stream end>' in \"<unicode string>\", line 2, column 1: ^ (line: 2)"
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "the connection takes longer than the answer",
+  "env": "",
+  "steps": [
+   {
+    "hold": "getMe"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "hold": null
+   },
+   {
+    "log": "✓ telegram connected"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {},
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "pending": true,
+      "starting": [
+       "telegram"
+      ],
+      "restarting": [],
+      "stopping": [],
+      "installing": false
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram..."
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connecting",
+     "error_code": null,
+     "error_message": null
+    }
+   },
+   {
+    "log": [
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "nobody asks",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "steps": [
+   {
+    "env": "TELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "log": "telegram disconnected"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "log": "✓ telegram connected"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (watcher): start=[] restart=[] stop=['telegram']",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)"
+    ],
+    "state": {
+     "state": "disabled",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (watcher): start=['telegram'] restart=[] stop=[]",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [
+       "telegram"
+      ],
+      "restarted": [],
+      "stopped": [
+       "telegram"
+      ],
+      "installed": []
+     }
+    }
+   },
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a change during the start",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "held": "getMe",
+  "during_the_start": [
+   {
+    "call": "getMe"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:another-token\nTELEGRAM_ALLOWED_USERS=42\n"
+   },
+   {
+    "hold": null
+   }
+  ],
+  "steps": [
+   {
+    "log": "✓ telegram connected"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected",
+     "INFO gateway.run_platform_reconcile: Platform reconcile (startup): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ],
+     [
+      "getMe",
+      "123456:another-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "config.yaml does not name Telegram",
+  "env": "",
+  "whole_config": "model:\n  default: small\n",
+  "steps": [
+   {
+    "ask": {}
+   },
+   {
+    "whole_config": "model:\n  default: small\nplatforms:\n  telegram:\n    enabled: false\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "whole_config": "model:\n  default: small\n"
+   },
+   {
+    "ask": {}
+   }
+  ],
+  "answers": [
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {},
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {},
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": false,
+      "platforms": {},
+      "reasons": {},
+      "started": [],
+      "restarted": [],
+      "stopped": [],
+      "installed": []
+     }
+    }
+   }
+  ]
+ }
+]

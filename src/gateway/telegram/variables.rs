@@ -30,7 +30,7 @@ const LAUNCH_ONLY: [&str; 5] = [
 #[derive(Clone, Default)]
 pub(crate) struct Variables {
     values: BTreeMap<String, String>,
-    /// What the `.env` files gave. A name that leaves the file keeps its value until the gateway starts again.
+    /// What the `.env` files gave. A name that leaves the file keeps its value until [`Self::take_changes`].
     from_files: BTreeMap<String, FromFile>,
     /// What `config.yaml` gave.
     bridged: BTreeMap<&'static str, String>,
@@ -106,7 +106,7 @@ impl Variables {
                 continue;
             }
             for (name, value) in env_values(folder, &outer)? {
-                if LAUNCH_ONLY.contains(&name.to_uppercase().as_str()) {
+                if is_launch_only(&name) {
                     warn_launch_only(folder, &name, warnings);
                     continue;
                 }
@@ -119,6 +119,24 @@ impl Variables {
             }
         }
         Ok(())
+    }
+
+    /// Takes what changed in `.env` while the gateway runs, with the values as they stand in the file. A name that left
+    /// the file goes too, unless it has another value by now (`_apply_dotenv_changes` in
+    /// `gateway/run_platform_reconcile.py`).
+    pub(super) fn take_changes(
+        &mut self,
+        before: &BTreeMap<String, String>,
+        now: &BTreeMap<String, String>,
+    ) {
+        let allowed = now.iter().filter(|(name, _)| !is_launch_only(name));
+        self.values
+            .extend(allowed.map(|(name, value)| (name.clone(), value.clone())));
+        for (name, value) in before {
+            if !now.contains_key(name) && self.values.get(name) == Some(value) {
+                self.values.remove(name);
+            }
+        }
     }
 
     fn take_from_file(&mut self, name: String, value: String) {
@@ -208,6 +226,10 @@ impl Variables {
     pub(super) fn all(&self) -> &BTreeMap<String, String> {
         &self.values
     }
+}
+
+fn is_launch_only(name: &str) -> bool {
+    LAUNCH_ONLY.contains(&name.to_uppercase().as_str())
 }
 
 pub(super) fn is_blank(value: &str) -> bool {
