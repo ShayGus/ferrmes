@@ -41,6 +41,10 @@ const OF_OTHER_PARTS: [&str; 12] = [
 /// Some steps must come while a turn waits. With all chats at once, this program is too slow for that.
 const AT_THE_SAME_TIME: usize = 16;
 
+/// So many seconds too early a program can seem to start: Linux gives the start of the computer in whole seconds, and
+/// the start of a program in hundredths.
+const SEEMS_EARLIER: f64 = 1.01;
+
 #[tokio::test]
 async fn a_chat_is_saved_as_in_hermes() {
     let cases = cases("chats", include_str!("hermes/chats.json"));
@@ -64,7 +68,7 @@ async fn a_chat_is_saved_as_in_hermes() {
 
 /// Plays one chat to its end.
 async fn play(case: &Value) -> Value {
-    let started = now() - 1.0;
+    let started = now() - SEEMS_EARLIER;
     let model = model_of(case).await;
     let folder = tempfile::tempdir().unwrap();
     let mut settings = case.clone();
