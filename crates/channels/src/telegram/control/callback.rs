@@ -652,7 +652,7 @@ impl Core {
         };
         let picked = screen.press(api, tap).await;
         let Picked::Text(text, toast) = picked else {
-            return self.controls.save(key, card);
+            return self.controls.put_back(key, card);
         };
         if tap.operation == "mx" {
             tap.answer(api, None, false).await;

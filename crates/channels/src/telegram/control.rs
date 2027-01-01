@@ -239,6 +239,15 @@ impl Controls {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(key, card);
     }
+
+    /// The same after a tap that took its time. A newer card with this key stays.
+    fn put_back(&self, key: String, card: Card) {
+        self.cards
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(key)
+            .or_insert(card);
+    }
 }
 
 impl Outbound {
