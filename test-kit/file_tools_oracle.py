@@ -53,6 +53,7 @@ The cases follow the tests of Hermes (MIT, see HERMES-LICENSE).
 import hashlib
 import json
 import logging
+import mimetypes
 import multiprocessing
 import os
 import re
@@ -169,6 +170,8 @@ def attach(step: dict, root: str):
     from agent import context_references
     from hermes_cli import sqlite_safe_read
 
+    # The types of Python alone, because each computer has other ones in /etc/mime.types.
+    mimetypes._db = mimetypes.MimeTypes()
     if "open" in step:
         sqlite_safe_read.track_connection(step["open"])
     folder = step.get("chat", str(Path(root, "work")))

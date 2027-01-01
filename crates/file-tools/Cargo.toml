@@ -34,7 +34,6 @@ unicode-general-category.workspace = true
 unicode-normalization.workspace = true
 
 [dev-dependencies]
-ferrmes-channels = { path = "../channels" }
 ferrmes-program-folder = { path = "../program-folder" }
 ferrmes-python-sys = { path = "../python-sys" }
 ferrmes-terminal-tool = { path = "../terminal-tool" }

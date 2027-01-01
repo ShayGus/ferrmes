@@ -73,7 +73,7 @@ async fn differences(case: &Json) -> Vec<String> {
         let answer = if let Some(tool) = step.get("describe") {
             world.describe(text(&json_to_value(&tool)))
         } else if step.get("attach").is_some() {
-            world.attach(step).await
+            world.attach(step)
         } else if let Some(answer) = world.step(step).await {
             answer.map_or_else(|raised| json!({ "raised": raised }), |text| short(&text))
         } else {
