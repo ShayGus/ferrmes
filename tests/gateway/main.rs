@@ -18,6 +18,7 @@ mod saved;
 mod sms;
 mod talks;
 mod telegram;
+mod webhooks;
 
 use std::{os::unix::fs::PermissionsExt, time::Duration};
 

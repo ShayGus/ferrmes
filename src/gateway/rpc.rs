@@ -1020,6 +1020,7 @@ impl Client {
                 cwd.clone(),
                 Start::New {
                     wanted,
+                    toolsets: None,
                     has_named_folder,
                 },
             )

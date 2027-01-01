@@ -5,6 +5,7 @@ use std::{
     collections::BTreeSet, fs, path::Path, process::Command, sync::LazyLock, time::Duration,
 };
 
+use axum::http::StatusCode;
 use futures_util::{StreamExt as _, stream};
 use regex::{Captures, Regex};
 use rusqlite::Connection;
@@ -14,7 +15,7 @@ use tokio::time::{sleep, timeout};
 
 use crate::{
     brand_oracle, chats,
-    kit::{A_MOMENT, Gateway, Model, Reply, chat_in, command, warnings},
+    kit::{A_MOMENT, End, Gateway, Model, Reply, chat_in, command, warnings},
 };
 
 /// The parts of the log that the saved answers have, beside the part of the app.
@@ -25,12 +26,14 @@ const PARTS: [&str; 4] = [
     "gateway.run_platform_reconcile",
 ];
 /// What is missing shows in the comparison.
-const PATIENCE: Duration = Duration::from_secs(20);
+pub const PATIENCE: Duration = Duration::from_secs(20);
 /// A step that shows nothing is over after this time: an agent looks at its mailbox each second.
 const A_LONG_PAUSE: Duration = Duration::from_millis(2500);
 const A_PAUSE: Duration = Duration::from_millis(250);
 /// The agent connects again half a minute after it lost a server, and looks for new settings as often.
 const A_LONG_TIME: Duration = Duration::from_secs(90);
+/// It stands in the saved answers for a question that the model server refused.
+pub const REFUSED: &str = "breaks";
 
 /// What a talk with `shows_rows` compares of `state.db`. `email_talks_oracle.py` reads it too, and says what is not in it.
 const ROWS: &str = include_str!("hermes/rows_of_a_talk.json");
@@ -89,13 +92,13 @@ fn texts(value: &Value) -> Vec<&str> {
     texts.map(|text| text.as_str().unwrap()).collect()
 }
 
-struct Talk<'c, S> {
+pub struct Talk<'c, S> {
     case: &'c Value,
-    servers: S,
+    pub servers: S,
     variables: Value,
-    model: Model,
+    pub model: Model,
     command: Command,
-    gateway: Gateway,
+    pub gateway: Gateway,
 }
 
 impl<'c, S: Servers> Talk<'c, S> {
@@ -106,6 +109,10 @@ impl<'c, S: Servers> Talk<'c, S> {
         let mut with_result = BTreeSet::new();
         let reply = |asked: &Value| {
             let text = asked[1].as_str().unwrap();
+            if text == REFUSED {
+                let page = "<html><title>Error response</title></html>".to_owned();
+                return Reply::Raw(StatusCode::BAD_REQUEST, page, End::Closed);
+            }
             let answers = case["answers"].as_object().into_iter().flatten();
             let mut answers = answers.filter(|(end, _)| text.ends_with(*end));
             let answer = answers
@@ -140,7 +147,7 @@ impl<'c, S: Servers> Talk<'c, S> {
         asked.map(reply).collect()
     }
 
-    async fn start(case: &'c Value) -> Self {
+    pub async fn start(case: &'c Value) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let home = folder.path().join("home");
         fs::create_dir(&home).unwrap();
@@ -181,7 +188,7 @@ impl<'c, S: Servers> Talk<'c, S> {
     }
 
     /// The text without what is different in each run.
-    fn clean(&self, text: &str) -> String {
+    pub fn clean(&self, text: &str) -> String {
         static RANDOM: LazyLock<Regex> = LazyLock::new(|| {
             let ids = "(?P<id>(?:hermes-|doc_|img_|image_|audio_|video_))[0-9a-f]{12}";
             let hash = "(?P<hash>native-inputs/)[0-9a-f]{64}";
@@ -222,7 +229,7 @@ impl<'c, S: Servers> Talk<'c, S> {
         }
     }
 
-    fn sent(&self) -> Vec<Value> {
+    pub fn sent(&self) -> Vec<Value> {
         let mut sent = self.servers.sent();
         for message in &mut sent {
             self.clean_all(message);
@@ -231,7 +238,7 @@ impl<'c, S: Servers> Talk<'c, S> {
     }
 
     /// How many messages the model got each time, and the last one of the person.
-    fn asked(&self) -> Vec<Value> {
+    pub fn asked(&self) -> Vec<Value> {
         let requests = self.model.requests();
         let asked = requests.iter().map(|request| {
             let chat = chat_in(request);
@@ -279,7 +286,7 @@ impl<'c, S: Servers> Talk<'c, S> {
         serde_json::from_str(&text).unwrap()
     }
 
-    async fn act(&mut self, step: &Value) {
+    pub async fn act(&mut self, step: &Value) {
         let path = self.gateway.home().join("logs/gateway.log");
         let log = || fs::read_to_string(&path).unwrap();
         let before = log().len();
@@ -355,17 +362,24 @@ impl<'c, S: Servers> Talk<'c, S> {
         if !rows.is_null() {
             found["rows"] = self.rows();
         }
-        let mut wanted = self.case.clone();
-        let name = wanted["name"].take();
-        let given = wanted.as_object_mut().unwrap();
-        given.retain(|name, _| found.get(name).is_some());
-        let differs = assert_json_diff::assert_json_matches_no_panic(
-            &found,
-            &wanted,
-            assert_json_diff::Config::new(assert_json_diff::CompareMode::Strict),
-        );
-        differs.err().map(|text| format!("{name}:\n{text}"))
+        difference(self.case, found)
     }
+}
+
+/// What is not as in the saved answers of Hermes. `found` has only the parts of `case` to compare.
+pub fn difference(case: &Value, mut found: Value) -> Option<String> {
+    let mut wanted = case.clone();
+    let name = wanted["name"].take();
+    let given = wanted.as_object_mut().unwrap();
+    given.retain(|name, _| found.get(name).is_some());
+    let found_parts = found.as_object_mut().unwrap();
+    found_parts.retain(|name, _| given.contains_key(name));
+    let differs = assert_json_diff::assert_json_matches_no_panic(
+        &found,
+        &wanted,
+        assert_json_diff::Config::new(assert_json_diff::CompareMode::Strict),
+    );
+    differs.err().map(|text| format!("{name}:\n{text}"))
 }
 
 /// Has each saved talk with ferrmes, and compares.

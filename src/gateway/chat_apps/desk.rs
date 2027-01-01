@@ -55,6 +55,7 @@ use super::{
     turn::{Answer, Turns, tell_of_error},
     typing::Typing,
     waiting::Waiter,
+    webhook::Deliveries,
     wording::GENERIC_FAILURE,
 };
 use crate::gateway::{Gateway, plugins};
@@ -459,6 +460,7 @@ pub(super) struct Desk {
     is_closed: CancellationToken,
     /// `/model` holds it, so that two of them do not mix what they save.
     pub(super) switching: tokio::sync::Mutex<()>,
+    pub(super) deliveries: Deliveries,
 }
 
 impl Desk {
@@ -475,6 +477,7 @@ impl Desk {
             work: TaskTracker::new(),
             is_closed: CancellationToken::new(),
             switching: tokio::sync::Mutex::default(),
+            deliveries: Deliveries::default(),
         }
     }
 

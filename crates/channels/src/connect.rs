@@ -23,6 +23,9 @@ pub enum ConnectError {
     },
     #[error(transparent)]
     Listen(#[from] ListenError),
+    /// The channel wrote the reason into the log, and the gateway only knows that it has no connection.
+    #[error("failed to connect")]
+    Logged,
     /// The program cannot make a client for the web.
     #[error(transparent)]
     WebClient(#[from] reqwest::Error),

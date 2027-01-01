@@ -66,6 +66,7 @@ async fn transform(case: &Value, home: &Path) -> Value {
     let event_value = json!(event);
     let filters = Filters {
         root: home,
+        variables: &std::env::vars().collect(),
         payload,
         event: &event_value,
         headers: &case["headers"],

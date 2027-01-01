@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     ffi::OsString,
-    fs,
+    fs, io,
     os::unix::fs::PermissionsExt as _,
     path::Path,
     sync::{Arc, Mutex},
@@ -173,7 +173,7 @@ impl WebhookRuntime for Fixture {
         }
         if self.case["durable"] == true {
             let frozen = input.snapshot_destination(self)?;
-            self.facts.lock().unwrap().saved = Some(Ok((input.route_digest.clone(), frozen)));
+            self.facts.lock().unwrap().saved = Some(Ok((input.route_digest.clone()?, frozen)));
         }
         let event = input.event;
         assert_eq!(event.source.platform, Platform::Webhook);
@@ -186,9 +186,10 @@ impl WebhookRuntime for Fixture {
         facts.events.push(json!({"raw":payload,"id":event.message_id,"text":event.text,"type":event.kind.as_str(),"profile":input.profile,
             "chat_id":source.chat_id,"chat_type":source.chat_kind.as_str(),"chat_name":source.chat_name,"user_id":source.user_id,"user_name":source.user_name,
             "allow_control":event.allow_gateway_control,"targets":input.targets,"time":input.timestamp,"toolsets":input.toolsets,"previous":input.previous,
-            "route_digest":input.route_digest,"delivery":dest}));
+            "route_digest":input.route_digest.unwrap(),"delivery":dest}));
         match facts.step["admission"].as_str() {
             Some("retry") => Err("storage_unavailable".to_owned()),
+            Some("broken") => Err("storage_unavailable: database is locked".to_owned()),
             Some("duplicate") => Ok(Admission::Duplicate),
             _ => Ok(Admission::Accepted),
         }
@@ -196,6 +197,10 @@ impl WebhookRuntime for Fixture {
 
     async fn retained_webhook(&self, _chat_id: &str) -> Option<Result<(String, Value), String>> {
         self.facts.lock().unwrap().saved.clone()
+    }
+
+    fn variables(&self) -> HashMap<String, String> {
+        HashMap::new()
     }
 
     fn webhook_profile(&self, name: &str) -> WebhookProfile {
@@ -299,15 +304,15 @@ impl WebhookRuntime for Fixture {
         }
         Ok(self.facts.lock().unwrap().step["claimed"] != false)
     }
-    fn script_environment(&self, home: &Path) -> HashMap<OsString, OsString> {
-        HashMap::from([
+    fn script_environment(&self, home: &Path) -> io::Result<HashMap<OsString, OsString>> {
+        Ok(HashMap::from([
             ("HOME".into(), home.into()),
             ("HERMES_HOME".into(), home.into()),
             ("TMPDIR".into(), home.into()),
             ("HERMES_DISABLE_LAZY_INSTALLS".into(), "1".into()),
             ("PATH".into(), "/usr/bin:/bin".into()),
             ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
-        ])
+        ]))
     }
     fn github_secret(&self, profile: &str, key: &str) -> Option<OsString> {
         (profile == "team" && key == "GH_TOKEN").then(|| OsString::from("fixture-only"))

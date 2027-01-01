@@ -52,6 +52,7 @@ mod typing;
 mod variables;
 mod voices;
 mod waiting;
+mod webhook;
 mod wording;
 
 pub(super) use bots::Bots;

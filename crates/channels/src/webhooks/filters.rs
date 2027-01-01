@@ -10,7 +10,7 @@ use crate::{
     web_client::json::parse,
 };
 use serde_json::Value;
-use std::path::Path;
+use std::{collections::HashMap, path::Path};
 use tokio::fs;
 use tracing::warn;
 
@@ -18,6 +18,7 @@ pub(super) const LOG: &str = "gateway.platforms.webhook_filters";
 
 pub(super) struct Filters<'a> {
     pub root: &'a Path,
+    pub variables: &'a HashMap<String, String>,
     pub payload: &'a Value,
     pub event: &'a Value,
     pub headers: &'a Value,
@@ -142,7 +143,7 @@ impl Filters<'_> {
         let Some(path) = raw.as_str().map(strip).filter(|p| !p.is_empty()) else {
             return Ok(Vec::new());
         };
-        let path = resolve(self.root, path, false);
+        let path = resolve(self.root, self.variables, path, false);
         let data = match fs::read(&path).await {
             Ok(s) => s,
             Err(error) => {
@@ -213,6 +214,7 @@ fn hermes_decimal_array_paths_work_with_and_without_payload_prefix() {
     let data = serde_json::json!({"items":["yes"]});
     let filters = Filters {
         root: Path::new("."),
+        variables: &HashMap::new(),
         payload: &data,
         event: &Value::Null,
         headers: &Value::Null,
@@ -228,6 +230,7 @@ async fn hermes_in_file_decode_errors_abort_even_a_negated_denylist() {
     let payload = serde_json::json!({"user":"abc"});
     let filters = Filters {
         root: home.path(),
+        variables: &HashMap::new(),
         payload: &payload,
         event: &Value::Null,
         headers: &Value::Null,

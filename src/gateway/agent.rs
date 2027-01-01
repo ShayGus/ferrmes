@@ -243,6 +243,8 @@ pub(super) enum Start {
     New {
         /// The list of toolsets that the client asked for.
         wanted: Option<Value>,
+        /// The ones that the connection of this sender has in place of the ones for its app.
+        toolsets: Option<Vec<String>>,
         /// The client named the folder of the chat.
         has_named_folder: bool,
     },
@@ -379,6 +381,7 @@ impl ChatAgent {
         let launch = match start {
             Start::New {
                 wanted,
+                toolsets,
                 has_named_folder,
             } => {
                 let folder = cwd.as_deref().filter(|_| has_named_folder);
@@ -391,6 +394,7 @@ impl ChatAgent {
                     is_one_shot,
                     registry,
                 )?
+                .with_toolsets(toolsets)
             }
             Start::Saved(policy) => Launch::read(&policy, &platform, source, is_one_shot),
         };

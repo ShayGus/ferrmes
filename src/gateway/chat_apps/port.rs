@@ -8,7 +8,7 @@ use std::sync::{
 use ferrmes_approval::{AnswerPolicy, Answerer, SlashAccessPolicy, answer_refusal};
 use ferrmes_channels::{
     ApprovalAnswer, Channel, ChannelSettings, ChatKind, ConnectError, MessageEvent, Notices,
-    Platform, Proxies, SessionSource,
+    Platform, Proxies, SessionSource, WebhookRuntime,
 };
 use ferrmes_tools::BoxFuture;
 
@@ -30,8 +30,8 @@ use crate::gateway::{Gateway, plugins};
 /// One connection of the bot.
 pub(super) struct Port {
     number: u64,
-    gateway: Weak<Gateway>,
-    bot: Weak<Bot>,
+    pub(super) gateway: Weak<Gateway>,
+    pub(super) bot: Weak<Bot>,
     channel: OnceLock<Weak<Connection>>,
     /// The connection lives, but receives no messages now.
     is_degraded: AtomicBool,
@@ -172,6 +172,10 @@ impl ferrmes_channels::Gateway for Port {
             Answered::Run(confirm, said) => bot.desk.confirm(channel, confirm, said),
         }
         Ok(None)
+    }
+
+    fn webhook_runtime(self: Arc<Self>) -> Option<Arc<dyn WebhookRuntime>> {
+        Some(self)
     }
 
     /// No tool asks a person a question yet, so no button for an answer is still good.

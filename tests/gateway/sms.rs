@@ -1,7 +1,7 @@
 //! Conversations by SMS. `test-kit/sms_talks_oracle.py` recorded them with a stand-in for Twilio, and here is the same one.
 
 #[path = "../../crates/channels/src/testing/port.rs"]
-mod port;
+pub mod port;
 #[expect(dead_code, reason = "other tests use the certificate for localhost")]
 #[path = "../../crates/channels/src/testing/tls.rs"]
 mod tls;
@@ -132,7 +132,7 @@ async fn take(
 }
 
 /// Twilio for one talk: it takes the messages of the agent, and brings messages to its web hook.
-struct Twilio {
+pub struct Twilio {
     messages: Arc<Messages>,
     proxy: String,
     /// The file with the certificate.

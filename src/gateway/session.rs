@@ -88,7 +88,9 @@ use guide::Guide;
 
 pub(super) use chat_app::{ChatApp, EndOfTurn, Inbound};
 pub(super) use commands::YoloChange;
-pub(super) use lost::warn_about_lost_turns;
+pub(super) use lost::{
+    AUTOMATION_INTERRUPTED_NOTICE, boundary_with, is_unattended, look_at_lost_turns,
+};
 pub(super) use naming::OnTitle;
 pub(super) use questions::{TakesQuestions, scope_in, warn_unsaved};
 pub(super) use row::finish_old_closes;
@@ -2037,8 +2039,10 @@ impl Session {
         let place = Some(running.admission);
         for notice in running.turn.take_notices() {
             match notice {
-                // A chat app shows each line as a message, so the person would read the failure two times.
-                Notice::LastLine(text) if self.is_of_a_chat_app() => {
+                // A chat app shows each line as a message, so a person would read the failure two times.
+                Notice::LastLine(text)
+                    if self.chat_app().is_some_and(|chat| !chat.is_automated) =>
+                {
                     self.publish(state, place, "agent.print", &Printed { text: &text });
                 }
                 Notice::Line(text) | Notice::LastLine(text) => {
@@ -2119,6 +2123,14 @@ impl Session {
                 .filter(|_| end.outcome == Outcome::Interrupted && end.exit_reason.is_some());
             // The turn runs until its end is in the file.
             state.running = Some(running);
+            let is_automated = self.chat_app().is_some_and(|chat| chat.is_automated);
+            let stop_notice = stop_notice.map(|notice| {
+                if is_automated {
+                    AUTOMATION_INTERRUPTED_NOTICE
+                } else {
+                    notice
+                }
+            });
             (end, history, joins, stop_notice)
         };
         let mut saved = if end.has_run() {

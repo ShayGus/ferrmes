@@ -176,10 +176,15 @@ pub(super) struct Hider<'r> {
     pub(super) redactor: &'r Redactor,
     pub(super) known: &'r KnownSecrets,
     pub(super) keeps_phone_numbers: bool,
+    /// Another program reads the texts, so they stay as they are (`_GATEWAY_RAW_TEXT_PLATFORMS`).
+    pub(super) keeps_all: bool,
 }
 
 impl Hider<'_> {
     pub(super) fn hide(&self, text: &str) -> String {
+        if self.keeps_all {
+            return text.to_owned();
+        }
         let text = self.known.redact(text);
         self.redactor
             .outgoing(self.keeps_phone_numbers)
@@ -188,6 +193,9 @@ impl Hider<'_> {
 
     /// `_sanitize_gateway_final_response`.
     pub(super) fn clean(&self, text: &str) -> String {
+        if self.keeps_all {
+            return text.to_owned();
+        }
         let text = terminal_sentinel_start(text).map_or(text, |start| text[..start].trim_end());
         if text
             .trim()
@@ -206,6 +214,9 @@ impl Hider<'_> {
     /// A line about the running turn, if the chat needs it (`_prepare_gateway_status_message`).
     pub(super) fn status(&self, line: &str) -> Option<String> {
         let line = line.trim();
+        if self.keeps_all {
+            return Some(line.to_owned()).filter(|line| !line.is_empty());
+        }
         let line = self.hide(line);
         (!line.is_empty() && !has(&NOISE, &line) && !is_raw_failure(&line)).then_some(line)
     }

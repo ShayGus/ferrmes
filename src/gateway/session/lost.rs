@@ -9,8 +9,13 @@ use std::{
     sync::Arc,
 };
 
-use ferrmes_storage::{LostTurn, Reader, Store, StoreError, TurnInput, TurnOutcome};
-use ferrmes_types::{BatchMessage, Json, JsonObject};
+use ferrmes_storage::{
+    AdmissionError, LostTurn, Reader, Store, StoreError, TurnInput, TurnOutcome, UnknownBoundary,
+};
+use ferrmes_types::{
+    AssistantMessage, BatchMessage, BatchReplay, Json, JsonObject, MessageDetails, MessageLinks,
+    NewMessage as SavedMessage,
+};
 use serde_json::value::to_raw_value;
 
 use super::{
@@ -26,42 +31,74 @@ use crate::gateway::{
     wire::Outcome,
 };
 
+const UNATTENDED_LOG: &str = "gateway.session_unattended_unknown";
+
+/// The text is from `agent/turn_failure_copy.py` of Hermes Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
+pub(in crate::gateway) const AUTOMATION_INTERRUPTED_NOTICE: &str = "An automated delivery was interrupted and was not run again. Some actions may already have run; verify their effects.";
+
+/// Whether no person sent this message, so nobody can be asked to send it again (`is_unattended` in
+/// Hermes `gateway/session_unattended_unknown.py`).
+pub(in crate::gateway) fn is_unattended(principal: &str, payload: &Json) -> bool {
+    let has = |json: &Json, names: [&str; 2]| names.iter().any(|name| json.get(name).is_some());
+    principal == "cron-owner"
+        || principal.starts_with("automation:")
+        || has(payload, ["local_automation_v1", "kanban_card_v1"])
+        || (payload.get("native_text_v1"))
+            .is_some_and(|native| has(&native, ["automation", "webhook_delivery"]))
+}
+
+/// What a chat says after a lost turn that settled itself.
+pub(in crate::gateway) fn boundary_with(notice: &str) -> BatchMessage {
+    let mut message = SavedMessage::from(AssistantMessage::new(notice));
+    message.details = MessageDetails {
+        display_kind: Some("failed_turn".to_owned()),
+        ..MessageDetails::default()
+    };
+    BatchMessage {
+        message,
+        links: MessageLinks::default(),
+        data_use: Vec::new(),
+        replay: BatchReplay::Fresh,
+    }
+}
+
 /// Whether a lost turn settles itself without pausing the conversation (`_settles_itself` in
 /// Hermes `gateway/session_unattended_unknown.py`).
 fn settles_itself(turn: &LostTurn) -> bool {
-    let payload = &turn.payload;
-    if payload.get("local_automation_v1").is_some() || payload.get("kanban_card_v1").is_some() {
-        return true;
-    }
-    if let Some(native) = payload.get("native_text_v1") {
-        if native.get("automation").is_some() || native.get("webhook_delivery").is_some() {
-            return true;
-        }
-        if !turn.request.starts_with("hosted:") {
-            return true;
-        }
-    }
-    false
+    is_unattended(&turn.principal, &turn.payload)
+        || (turn.payload.get("native_text_v1").is_some() && !turn.request.starts_with("hosted:"))
 }
 
-/// Tells a person about each lost turn that stays a barrier. The log line is from Hermes (MIT, see
-/// test-kit/HERMES-LICENSE).
-pub(in crate::gateway) async fn warn_about_lost_turns(storage: &Storage, home: &str) {
+/// Settles each lost turn that no person sent, before a message after it can start. Tells a person about each lost turn
+/// that stays a barrier. The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
+pub(in crate::gateway) async fn look_at_lost_turns(storage: &Storage, home: &str, epoch: i64) {
     match storage
         .read(|reader: &Reader| reader.lost_turns(None))
         .await
     {
         Ok(turns) => {
-            let mut groups: HashMap<(String, i64, i64), Vec<bool>> = HashMap::new();
+            let mut groups: HashMap<(String, i64, i64), Vec<&LostTurn>> = HashMap::new();
             for turn in &turns {
                 groups
                     .entry((turn.chat.clone(), turn.epoch, turn.generation))
                     .or_default()
-                    .push(settles_itself(turn));
+                    .push(turn);
             }
+            let mut heads: Vec<_> = (groups.values())
+                .filter(|group| {
+                    let mut turns = group.iter();
+                    turns.all(|turn| is_unattended(&turn.principal, &turn.payload))
+                })
+                .map(|group| group[0])
+                .collect();
+            heads.sort_by_key(|turn| turn.sequence);
+            let unattended: Vec<_> = heads
+                .into_iter()
+                .map(|turn| (turn.chat.clone(), turn.admission.clone(), turn.generation))
+                .collect();
             let self_settling: HashSet<(String, i64, i64)> = groups
                 .into_iter()
-                .filter_map(|(key, flags)| flags.into_iter().all(|flag| flag).then_some(key))
+                .filter_map(|(key, group)| group.into_iter().all(settles_itself).then_some(key))
                 .collect();
             for LostTurn {
                 chat,
@@ -75,19 +112,46 @@ pub(in crate::gateway) async fn warn_about_lost_turns(storage: &Storage, home: &
                     continue;
                 }
                 tracing::warn!(
-                    target: "gateway.session_unattended_unknown",
+                    target: UNATTENDED_LOG,
                     "Session {chat} admission {admission} (profile={home}) remains unknown_execution; queued input is \
                      blocked, not replayed. Use /discard (Slack: /hermes discard) to acknowledge the lost turn, or /reset"
                 );
             }
+            for (chat, admission, generation) in unattended {
+                settle(storage, epoch, &chat, admission, generation).await;
+            }
         }
         // The turns stay lost, and each chat looks for its own when it opens.
         Err(problem) => tracing::warn!(
-            target: "gateway.session_unattended_unknown",
+            target: UNATTENDED_LOG,
             "Lost turns not read: {}",
             problem.log_message(),
         ),
     }
+}
+
+async fn settle(storage: &Storage, epoch: i64, chat: &str, admission: String, generation: i64) {
+    let id = admission.clone();
+    let settled = storage
+        .write(move |store| {
+            let boundary = boundary_with(AUTOMATION_INTERRUPTED_NOTICE);
+            let boundary = UnknownBoundary::Always(&boundary);
+            Ok(store.resolve_unknown_session_input(epoch, &id, generation, boundary, false))
+        })
+        .await;
+    let problem = match settled {
+        Ok(Ok(_)) => {
+            tracing::info!(
+                target: UNATTENDED_LOG,
+                "Lost automation admission {admission} on session {chat} settled interrupted (not replayed)"
+            );
+            return;
+        }
+        Ok(Err(AdmissionError::Store(problem))) => StorageError::from(problem).log_message(),
+        Ok(Err(refusal)) => refusal.to_string(),
+        Err(problem) => problem.log_message(),
+    };
+    tracing::warn!(target: UNATTENDED_LOG, "Lost automation admission {admission} left unknown: {problem}");
 }
 
 /// What the chat says after a lost turn that a person discarded.

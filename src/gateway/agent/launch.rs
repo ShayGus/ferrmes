@@ -34,6 +34,8 @@ enum Tools {
         /// The chat began in a folder with code, and the person wanted fewer tools there. A file that comes into the
         /// folder later changes nothing.
         is_for_code: bool,
+        /// The groups that stand in place of the ones in the settings (`_resolve_enabled_toolsets_for_source`).
+        named: Option<Vec<String>>,
     },
 }
 
@@ -64,6 +66,7 @@ impl Launch {
                 is_for_code: folder.is_some_and(|folder| {
                     toolsets::is_for_code(settings, platform, folder, scratch)
                 }),
+                named: None,
             },
         };
         Ok(Self {
@@ -111,6 +114,7 @@ impl Launch {
         } else {
             Tools::OfSettings {
                 is_for_code: is_set("coding_posture"),
+                named: None,
             }
         };
         let frozen_approvals = (has_no_settings || is_safe_mode || is_kanban).then(|| {
@@ -142,12 +146,24 @@ impl Launch {
                 policy.insert("request_json".to_owned(), request.to_string().into());
                 policy.insert("toolsets".to_owned(), json!(toolsets.enabled));
             }
-            Tools::OfSettings { is_for_code: true } => {
+            Tools::OfSettings {
+                is_for_code: true, ..
+            } => {
                 policy.insert("coding_posture".to_owned(), true.into());
             }
-            Tools::OfSettings { is_for_code: false } => {}
+            Tools::OfSettings {
+                is_for_code: false, ..
+            } => {}
         }
         policy
+    }
+
+    /// The chat gets these groups in place of the ones that the settings name for its app.
+    pub(super) fn with_toolsets(mut self, groups: Option<Vec<String>>) -> Self {
+        if let Tools::OfSettings { named, .. } = &mut self.tools {
+            *named = groups;
+        }
+        self
     }
 
     pub(super) fn follow(
@@ -160,8 +176,16 @@ impl Launch {
         Followed {
             toolsets: match &self.tools {
                 Tools::Picked { toolsets, .. } => toolsets.clone(),
-                Tools::OfSettings { is_for_code } => {
-                    Toolsets::of_settings(settings, platform, *is_for_code, is_one_shot, registry)
+                Tools::OfSettings { is_for_code, named } => {
+                    let named = named.as_deref();
+                    Toolsets::of_settings(
+                        settings,
+                        platform,
+                        named,
+                        *is_for_code,
+                        is_one_shot,
+                        registry,
+                    )
                 }
             },
             limit: self.limit.unwrap_or_else(|| limit_in(settings)),

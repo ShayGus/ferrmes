@@ -40,7 +40,8 @@ use tracing::{error, info};
 
 use crate::{
     Admission, Channel, ChatInfo, ChatKind, ConnectError, Connected, Gateway, MessageEvent,
-    MessageKind, Platform, RawMessage, Recipient, SendResult, SessionSource, listener::Listener,
+    MessageKind, Platform, RawMessage, Recipient, SendResult, SessionSource,
+    credential_fingerprint, listener::Listener,
 };
 
 use queue::Queues;
@@ -159,6 +160,8 @@ impl Adapter {
             state.destinations.drain(..count);
         }
         let targets = delivery::targets(&destination["deliver"]);
+        // The settings can change while several requests wait to become one.
+        let route = self.route(&incoming.route.name).await;
         let mut event = MessageEvent::new(
             source,
             incoming.prompt,
@@ -177,19 +180,25 @@ impl Adapter {
             targets,
             profile: incoming.route.profile.clone(),
             toolsets: routes::toolsets(&incoming.route.config),
-            route_digest: routes::digest(&incoming.route.config),
+            route_digest: route.as_ref().map(routes::digest).ok_or("not_found"),
             destination: delivery::validate(self.runtime.as_ref(), &destination),
             timestamp: 0.0,
         };
         match self.runtime.admit_webhook(input).await {
             Ok(outcome) => outcome,
             Err(reason) => {
-                let (code, detail) = reason
-                    .split_once(": ")
-                    .map_or((reason.as_str(), String::new()), |(code, detail)| {
-                        (code, format!(": {detail}"))
-                    });
-                error!(target:LOG,"[webhook] Delivery {} on route {} refused ({code}){detail}",incoming.id.id,incoming.route.name);
+                let (id, name) = (incoming.id.id, &incoming.route.name);
+                match reason.split_once(": ") {
+                    Some(("storage_unavailable", problem)) => {
+                        error!(target:LOG,"[webhook] Durable admission failed for {id}: {problem}");
+                    }
+                    Some((code, detail)) => {
+                        error!(target:LOG,"[webhook] Delivery {id} on route {name} refused ({code}): {detail}");
+                    }
+                    None => {
+                        error!(target:LOG,"[webhook] Delivery {id} on route {name} refused ({reason})");
+                    }
+                }
                 Admission::Retry
             }
         }
@@ -224,14 +233,6 @@ impl WebhookChannel {
             listener: AsyncMutex::default(),
         }
     }
-
-    /// Route overrides are keyed by the authenticated sender. A caller
-    /// cannot choose another route's toolsets through its delivery id.
-    pub async fn toolsets_for_source(&self, source: &SessionSource) -> Option<Vec<String>> {
-        let name = source.user_id.as_deref()?.strip_prefix("webhook:")?;
-        let routes = self.adapter.routes.lock().await;
-        routes::toolsets(routes.get(&self.adapter.settings, name)?)
-    }
 }
 
 #[async_trait]
@@ -244,6 +245,35 @@ impl Channel for WebhookChannel {
         self.adapter.runtime.as_ref()
     }
 
+    /// A new subscription does not change it, so the deliveries that wait keep their connection.
+    fn token_fingerprint(&self) -> Option<String> {
+        credential_fingerprint(&self.adapter.settings.token())
+    }
+
+    /// The name of the route comes from the sender that the signature proved, so a request cannot choose the tools of
+    /// another route.
+    async fn toolsets_for_source(&self, source: &SessionSource) -> Option<Vec<String>> {
+        let name = source.user_id.as_deref()?.strip_prefix("webhook:")?;
+        let routes = self.adapter.routes.lock().await;
+        routes::toolsets(routes.get(&self.adapter.settings, name)?)
+    }
+
+    async fn check_delivery(
+        &self,
+        chat_id: &str,
+        digest: Option<&str>,
+        destination: &Value,
+    ) -> Result<(), &'static str> {
+        delivery::validate(self.adapter.runtime.as_ref(), destination)?;
+        let name = delivery::route_from_chat(chat_id).ok_or("not_found")?;
+        let route = self.adapter.route(&name).await.ok_or("not_found")?;
+        if digest == Some(routes::digest(&route).as_str()) {
+            Ok(())
+        } else {
+            Err("admission_conflict")
+        }
+    }
+
     async fn connect(&self, _is_reconnect: bool) -> Result<Connected, ConnectError> {
         let mut listener = self.listener.lock().await;
         let adapter = &self.adapter;
@@ -253,21 +283,17 @@ impl Channel for WebhookChannel {
             routes.reload(settings, adapter.runtime.as_ref()).await;
             let mut names = Vec::new();
             for (name, route) in routes.dynamic.iter().chain(&settings.routes) {
-                settings
-                    .validate(name, route)
-                    .map_err(|text| ConnectError::Fatal {
-                        code: "webhook_config",
-                        text,
-                        is_retryable: false,
-                    })?;
+                let checked = settings.validate(name, route);
+                checked.map_err(ConnectError::Connection)?;
                 names.push(name.as_str());
             }
             names.join(", ")
         };
         let host = &settings.host;
         let port = settings.port;
-        let server=Listener::site(adapter.router(),host,&port.to_string(),"webhook").await.inspect_err(|e|{
+        let server=Listener::site(adapter.router(),host,&port.to_string(),"webhook").await.map_err(|e|{
             error!(target:LOG,"[webhook] Could not bind {}:{port}: {e}. Set a different host or port in config.yaml under platforms.webhook.extra.",if host.is_empty(){"all IPv4+IPv6 interfaces"}else{host.as_str()});
+            ConnectError::Logged
         })?;
         info!(target:LOG,"[webhook] Listening on {}:{port} — routes: {}",if host.is_empty(){"* (all interfaces, IPv4+IPv6)"}else{host.as_str()},if names.is_empty(){"(none configured)"}else{&names});
         let url = server.base_url().to_owned();

@@ -53,6 +53,18 @@ pub(crate) trait App: Send + Sync {
         files: FileCache,
     ) -> Result<Arc<dyn Channel>, NoChannel>;
 
+    /// The setting that no connection can be made with. The gateway does not start with it, as in Hermes, where the error
+    /// of the constructor ends the start.
+    fn wrong_setting(&self, _live: &LiveProfile) -> Option<String> {
+        None
+    }
+
+    /// Whether people write here. A program starts the turns of any other app: its connection checked who sent the
+    /// request, nobody can answer a question, and what comes back stays as the agent wrote it.
+    fn is_for_people(&self) -> bool {
+        true
+    }
+
     /// The name in the settings and in the files.
     fn name(&self) -> &'static str {
         self.platform().as_str()

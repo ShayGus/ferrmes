@@ -5,7 +5,8 @@ use super::{WebhookRuntime, filters::LOG, pattern};
 use crate::{python::strip, web_client::json::parse, wire_json};
 use serde_json::Value;
 use std::{
-    ffi::OsString,
+    collections::HashMap,
+    ffi::{OsStr, OsString},
     io,
     path::{Path, PathBuf},
     process::Stdio,
@@ -18,13 +19,18 @@ use tracing::{info, warn};
 static VARIABLE: LazyLock<regex::Regex> =
     LazyLock::new(|| pattern(r"\$(?:\{([^}]+)\}|([A-Za-z0-9_]+))"));
 
-pub(super) fn resolve(home: &Path, path: &str, script: bool) -> PathBuf {
+pub(super) fn resolve(
+    home: &Path,
+    variables: &HashMap<String, String>,
+    path: &str,
+    script: bool,
+) -> PathBuf {
     let expanded = VARIABLE.replace_all(strip(path), |m: &regex::Captures<'_>| {
         let key = m.get(1).or_else(|| m.get(2)).map_or("", |m| m.as_str());
         if key == "HERMES_HOME" {
             return home.to_string_lossy().into_owned();
         }
-        std::env::var(key).unwrap_or_else(|_| m[0].to_owned())
+        variables.get(key).unwrap_or(&m[0].to_owned()).clone()
     });
     if expanded == "~/.hermes" {
         return home.to_path_buf();
@@ -45,7 +51,11 @@ pub(super) fn resolve(home: &Path, path: &str, script: bool) -> PathBuf {
     base.join(expanded.as_ref())
 }
 
-async fn script_path(home: &Path, script: &Value) -> Result<PathBuf, String> {
+async fn script_path(
+    home: &Path,
+    variables: &HashMap<String, String>,
+    script: &Value,
+) -> Result<PathBuf, String> {
     let input = script
         .as_str()
         .map(strip)
@@ -59,7 +69,7 @@ async fn script_path(home: &Path, script: &Value) -> Result<PathBuf, String> {
             Err(err.to_string())
         }
     })?;
-    let input = resolve(home, input, true);
+    let input = resolve(home, variables, input, true);
     let path = match fs::canonicalize(&input).await {
         Ok(p) => p,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -114,20 +124,13 @@ async fn execute(
     runtime: &dyn WebhookRuntime,
     home: &Path,
     path: &Path,
+    interpreter: &OsStr,
     input: &str,
 ) -> io::Result<std::process::Output> {
-    let shell = path
-        .extension()
-        .is_some_and(|x| x.eq_ignore_ascii_case("sh") || x.eq_ignore_ascii_case("bash"));
-    let interpreter = if shell {
-        bash()?
-    } else {
-        runtime.script_python()
-    };
     let mut process = Command::new(interpreter);
     process
         .env_clear()
-        .envs(runtime.script_environment(home))
+        .envs(runtime.script_environment(home)?)
         .arg(path)
         .current_dir(path.parent().unwrap_or(home))
         .kill_on_drop(true)
@@ -157,15 +160,27 @@ pub(super) async fn run(
     script: &Value,
     payload: &mut Value,
 ) -> bool {
-    let path = match script_path(home, script).await {
+    let path = match script_path(home, &runtime.variables(), script).await {
         Ok(path) => path,
         Err(reason) => {
             warn!(target:LOG,"[webhook] script ignored webhook: {reason}");
             return false;
         }
     };
+    let is_shell = path
+        .extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("sh") || x.eq_ignore_ascii_case("bash"));
+    let interpreter = match is_shell.then(bash) {
+        Some(Err(problem)) => {
+            warn!(target:LOG,"[webhook] script ignored webhook: {problem}");
+            return false;
+        }
+        Some(Ok(bash)) => bash,
+        None => runtime.script_python(),
+    };
     let input = wire_json::ascii(payload);
-    let output = match timeout(limit, execute(runtime, home, &path, &input)).await {
+    let run = execute(runtime, home, &path, &interpreter, &input);
+    let output = match timeout(limit, run).await {
         Ok(Ok(output)) => output,
         Ok(Err(e)) => {
             warn!(target:LOG,"[webhook] script execution failed: {e}");

@@ -1283,6 +1283,7 @@ fn with_hider<T>(answer: impl FnOnce(&Hider<'_>) -> T) -> T {
         redactor: &Redactor::new(true),
         known: &KnownSecrets::default(),
         keeps_phone_numbers: false,
+        keeps_all: false,
     })
 }
 

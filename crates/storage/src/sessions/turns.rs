@@ -241,6 +241,8 @@ pub struct LostTurn {
     pub sequence: i64,
     pub admission: String,
     pub request: String,
+    /// Who sent the message.
+    pub principal: String,
     /// The gateway that had the turn.
     pub epoch: i64,
     pub generation: i64,
@@ -1057,7 +1059,8 @@ impl Reader {
     pub fn lost_turns(&self, chat: Option<&SessionId>) -> Result<Vec<LostTurn>, StoreError> {
         self.read(|conn| {
             conn.prepare_cached(
-                "SELECT target_session_id, seq, admission_id, request_id, owner_epoch, generation, payload_json
+                "SELECT target_session_id, seq, admission_id, request_id, owner_epoch, generation, payload_json,
+                        principal_id
                  FROM session_admissions WHERE status = 'unknown' AND ?1 IN (target_session_id, '') ORDER BY seq",
             )?
             .query_map([chat.map_or("", SessionId::as_str)], |row| Ok(lost_turn(row)))?
@@ -1232,7 +1235,7 @@ fn find_admission_with_digest(
     .transpose()
 }
 
-fn admission_row(row: &Row<'_>) -> Result<AdmissionRow, StoreError> {
+pub(super) fn admission_row(row: &Row<'_>) -> Result<AdmissionRow, StoreError> {
     let payload_raw: String = row.get(5)?;
     let intent_raw: String = row.get(6)?;
     let status_raw: String = row.get(7)?;
@@ -1569,6 +1572,7 @@ fn lost_turn(row: &Row<'_>) -> Result<LostTurn, StoreError> {
         sequence: row.get(1)?,
         admission: row.get(2)?,
         request: row.get(3)?,
+        principal: row.get(7)?,
         epoch: row.get(4)?,
         generation: row.get(5)?,
         payload: Json::parse(&payload)?,
