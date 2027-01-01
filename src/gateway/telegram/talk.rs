@@ -449,6 +449,12 @@ impl Talk {
         *self.choices() = Choices::default();
     }
 
+    /// Takes back a note whose message does not go to the model. A newer note stays.
+    pub(super) fn forget_note(&self, text: &str) {
+        let mut note = self.note.lock().unwrap_or_else(PoisonError::into_inner);
+        note.take_if(|note| note == text);
+    }
+
     pub(super) fn choices(&self) -> MutexGuard<'_, Choices> {
         self.choices.lock().unwrap_or_else(PoisonError::into_inner)
     }

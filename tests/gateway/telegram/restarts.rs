@@ -123,6 +123,29 @@ async fn a_suspended_chat_starts_new_and_says_so_once() {
     assert_eq!(notices.count(), 1);
 }
 
+/// `_prepare_gateway_turn` in Hermes: the model gets the note about the stop with the first message of the new chat.
+/// When the bot refuses the files of that message, the note goes with it.
+#[tokio::test]
+async fn a_refused_message_on_a_suspended_chat_takes_the_note_along() {
+    let model = Model::start([Reply::Text(&["One"]), Reply::Text(&["Two"])]).await;
+    let api = BotApi::start().await;
+    let mut gateway = start(&model, &api, "").await;
+    for name in ["a.txt", "b.txt"] {
+        std::fs::write(gateway.home().with_file_name(name), "x".repeat(270_000)).unwrap();
+    }
+    api.write(OWNER, "First");
+    api.says("One").await;
+    let suspended =
+        "UPDATE gateway_routing SET entry_json = json_set(entry_json, '$.suspended', json('true'))";
+    start_again_after(&mut gateway, Signal::KILL, suspended).await;
+    api.write(OWNER, "Read @file:a.txt and @file:b.txt");
+    api.says("Session reset after being stopped.").await;
+    api.says("@ context injection refused").await;
+    api.write(OWNER, "Second");
+    api.says("Two").await;
+    assert_eq!(model.last_chat(), said(&[("user", "Second")]));
+}
+
 /// `_record_model_switch` in Hermes: a typed `/model` uses the mark of the new chat up, also for one turn. The next
 /// turn then has the note about the model, and no notice about the stop.
 #[tokio::test]

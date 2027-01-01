@@ -910,6 +910,7 @@ impl OneTurn<'_> {
             self.offer_a_home(look).await;
         }
         let Some(attached) = self.attach(look, &chat.session).await else {
+            self.all.talk.forget_note(AFTER_STOP);
             self.end_once();
             let is_settled = self.complete_without_a_turn().await;
             return Ok((ProcessingOutcome::Success, None, is_settled));
