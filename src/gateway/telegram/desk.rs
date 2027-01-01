@@ -219,8 +219,8 @@ async fn process_pending_admit(item: PendingAdmit) {
     }
 }
 
-/// Saves the message, and says if its sender waits for the turn. The wait begins first, because the turn can take the
-/// message before this task hears that it is saved.
+/// Saves the message, and says if its sender waits for the turn of a saved one. The wait begins first, because the turn can
+/// take the message before this task hears that it is saved.
 async fn admit(
     gateway: &Arc<Gateway>,
     bot: &Arc<Bot>,
@@ -234,11 +234,10 @@ async fn admit(
     let intent = AdmissionIntent::Queue;
     let admitted =
         queue::admit_telegram_message(gateway, bot, place, &event, Some(&channel), intent).await;
-    let is_saved = matches!(admitted, Ok(AdmitOutcome::Admitted { .. }));
-    if waits && !is_saved {
+    if waits && !matches!(admitted, Ok(AdmitOutcome::Admitted { .. })) {
         talk.waiting.take(request);
     }
-    (admitted, waits && is_saved)
+    (admitted, waits)
 }
 
 fn send_admit_reply(

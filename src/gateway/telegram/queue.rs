@@ -1084,6 +1084,10 @@ async fn reconcile_native_retry(
     let Ok(retained_val) = serde_json::from_str::<Value>(existing.payload.as_str()) else {
         return Ok(payload);
     };
+    // An older version saved the same message without its connection (`_snapshot_native`).
+    if let Some(older) = without_provenance(&payload_val).filter(|older| *older == retained_val) {
+        payload_val = older;
+    }
     let (Some(env), Some(ret_env)) = (
         payload_val
             .get_mut("native_text_v1")
@@ -1476,6 +1480,15 @@ fn provenance(gateway: &Gateway, channel: &TelegramChannel) -> Value {
         "platform": "telegram",
         "connector": connector,
     })
+}
+
+fn without_provenance(payload: &Value) -> Option<Value> {
+    let mut payload = payload.clone();
+    payload
+        .pointer_mut("/native_text_v1")?
+        .as_object_mut()?
+        .remove("provenance")?;
+    Some(payload)
 }
 
 fn provenance_of(payload: &Json) -> Option<Value> {

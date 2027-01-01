@@ -797,6 +797,16 @@ mod tests {
         event
     }
 
+    /// Parity with Hermes, `_pause` in `gateway/session_authority.py`: a chat reads once in 15 minutes that it is paused,
+    /// also when other chats come in the meantime.
+    #[test]
+    fn a_paused_chat_is_still_known_when_another_one_comes() {
+        let talks = Talks::default();
+        assert!(talks.of("paused").waiting.may_tell());
+        talks.of("another");
+        assert!(!talks.of("paused").waiting.may_tell());
+    }
+
     /// Parity with Hermes, `_release_running_agent_state` in `gateway/run_agent_cache.py`: nothing of a turn that has
     /// worked is left for `/status` and the notices.
     #[test]
