@@ -5,7 +5,8 @@ that a message names.
 
 Each talk starts the real gateway with the shared `config` and `plugin` of the file, a stand-in for the Bot API and one
 for the model server. A step is a text of the person, or
-  {"command": "ends"}   the command that waits for the file `end` in the home folder of the user goes on
+  {"command": "ends"}   the command that waits for the file `end` in the home folder of the user goes on. It also ends when
+                        its home is gone: a talk that broke off leaves it behind, in a session of its own
   {"model": "answers"}  the model ends the answer that it holds. It holds each answer to a text in `holds`
   {"send": "goes"}      Telegram confirms the message that it holds. It holds each text in `holds_sends` until then
   {"tap": NAME}         a tap on this button of the last card
