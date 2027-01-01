@@ -28,6 +28,7 @@ use tokio::task::spawn_blocking;
 use tracing::debug;
 
 use super::{
+    dialect::is_host,
     llm::{LlmClient, Unlisted},
     python_type_name,
 };
@@ -88,10 +89,8 @@ impl Endpoint {
     /// the list does not have it. `None`: the name is only a preset.
     fn listed_name<'n>(&self, model: &'n str) -> Result<Option<&'n str>, String> {
         const MARK: &str = "@preset/";
-        let url = Url::parse(&self.base_url).ok();
-        let host = url.as_ref().and_then(Url::host_str).unwrap_or_default();
-        let host = host.trim_end_matches('.');
-        let is_openrouter = host == "openrouter.ai" || host.ends_with(".openrouter.ai");
+        let is_openrouter =
+            Url::parse(&self.base_url).is_ok_and(|url| is_host(&url, "openrouter.ai"));
         let mut parts = model.split(MARK);
         let (base, preset) = (parts.next().unwrap_or(model), parts.next());
         let Some(preset) = preset.filter(|_| is_openrouter) else {

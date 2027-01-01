@@ -13,6 +13,7 @@ use ferrmes_storage::ChosenServer;
 use ferrmes_tools::{is_truthy_value, json_fmt::python_int};
 use ferrmes_yaml::Yaml;
 use regex::Regex;
+use reqwest::Url;
 use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
 use tracing::{debug, warn};
@@ -26,7 +27,7 @@ use super::{
 };
 use crate::gateway::{
     config::{ApiKey, Choice, Config, RouteError, Shown},
-    dialect::Thinking,
+    dialect::{Thinking, is_host},
     servers::is_same_address,
     session::Session,
     stopping::whole_number,
@@ -670,6 +671,11 @@ impl Order<'_> {
                 format_commas(choice.window.tokens)
             ),
         ];
+        let is_cached = choice.model.to_lowercase().contains("claude")
+            && Url::parse(&choice.base_url).is_ok_and(|url| is_host(&url, "openrouter.ai"));
+        if is_cached && !switch.is_tap {
+            lines.push("Prompt caching: enabled".to_owned());
+        }
         if !switch.warnings.is_empty() {
             lines.push(format!("Warning: {}", switch.warnings.join(" | ")));
         }

@@ -12,10 +12,7 @@ use ferrmes_redact::python::is_space;
 use ferrmes_yaml::Yaml;
 use reqwest::Url;
 
-use super::{
-    ApiKey, Config, Environment, NO_KEY, apply_overlay, chat_completions, filled, is_key, key_for,
-    unnamed::is_same_text,
-};
+use super::{ApiKey, Config, Environment, apply_overlay, filled};
 use crate::gateway::{
     catalog::{Endpoint, Header, Ollama, Source},
     servers::{self, Secret},
@@ -451,7 +448,7 @@ impl Config {
             },
             slug: CUSTOM.to_owned(),
             name: "Custom endpoint".to_owned(),
-            api_key: self.key_of_unnamed_list(&address),
+            api_key: self.key_of_list(&address),
             api_mode: None,
             is_asked: true,
             is_pinned: false,
@@ -602,22 +599,6 @@ impl Config {
             headers: servers::headers(entry),
             key: self.key_in(&secret_of(entry).0),
         }
-    }
-
-    /// The key for the list of a server without a name (`custom_catalog_probe_api_key`). Hermes uses `CUSTOM_API_KEY`
-    /// only here, and never for a turn.
-    fn key_of_unnamed_list(&self, base_url: &str) -> Option<String> {
-        let usual = self.model.base_url.as_deref();
-        if usual.is_some_and(|usual| is_same_text(usual, base_url)) {
-            let place = self.unnamed_place("auto", None);
-            let place = place.or_else(|_| self.unnamed_place(CUSTOM, None));
-            let key = place.ok().map(|place| place.key);
-            if let Some(key) = key.filter(|key| key != NO_KEY) {
-                return Some(key);
-            }
-        }
-        let other = self.env.get("CUSTOM_API_KEY").filter(|key| is_key(key));
-        other.or_else(|| key_for(&self.env, &chat_completions(base_url)?, base_url, true))
     }
 
     /// The server of a choice, as `/model` asks it about a name. `named` is the word that the person wrote for it.

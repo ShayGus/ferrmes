@@ -253,6 +253,27 @@ impl Config {
         })
     }
 
+    /// The key for the list of a server without a name (`custom_catalog_probe_api_key`). The key in the `model` section
+    /// goes before all others, also at `OpenRouter`, where a turn does not use it. Hermes uses `CUSTOM_API_KEY` only
+    /// here. No server with a name has this address.
+    pub(super) fn key_of_list(&self, base_url: &str) -> Option<String> {
+        let usual = self.model.base_url.as_deref();
+        let is_usual = usual.is_some_and(|usual| is_same_text(usual, base_url));
+        let of_host = || key_for(&self.env, &chat_completions(base_url)?, base_url, true);
+        let own = || {
+            let OwnKey { text, variable } = self.own_key();
+            let text = text.map(str::to_owned).filter(|key| is_key(key));
+            text.or_else(|| self.value_of(variable, "model").filter(|key| is_key(key)))
+        };
+        let written = self.written_provider();
+        let is_other = written.is_some_and(|name| name != "auto") && !self.means_custom();
+        is_usual
+            .then(|| own().or_else(|| of_host().filter(|_| !is_other)))
+            .flatten()
+            .or_else(|| self.env.get("CUSTOM_API_KEY").filter(|key| is_key(key)))
+            .or_else(of_host)
+    }
+
     /// The key that the store of keys of Hermes has for the server at the address: the one of the server, or else the
     /// one of the `model` section.
     fn pooled_key(&self, owner: &Server, address: &Address<'_>) -> Option<String> {
