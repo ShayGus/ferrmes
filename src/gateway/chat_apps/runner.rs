@@ -295,41 +295,6 @@ impl Bot {
         self.lost_turn_notices.spawn(work);
     }
 
-    /// Persists any in-memory burst-debounced messages (`held` and `behind`) into `session_admissions`
-    /// during graceful shutdown so they survive restart.
-    pub(in crate::gateway) async fn flush_held_bursts(self: &Arc<Self>, gateway: &Arc<Gateway>) {
-        let pending = self.desk.talks.drain_all_held();
-        if pending.is_empty() {
-            return;
-        }
-        let scope = scope_in(gateway.home.path());
-        let channel = self.channel();
-        for (route, events) in pending {
-            let place = Place {
-                route,
-                scope: scope.clone(),
-            };
-            for event in events {
-                if let Err(problem) = queue::admit_message(
-                    gateway,
-                    self,
-                    &place,
-                    &event,
-                    channel.as_deref(),
-                    ferrmes_storage::AdmissionIntent::Queue,
-                )
-                .await
-                {
-                    warn!(
-                        target: RUN,
-                        "Persisting held {} burst message at shutdown failed: {problem}",
-                        self.live.app.log_name()
-                    );
-                }
-            }
-        }
-    }
-
     /// Puts the commands that no turn took into their chats. Hermes does it at its next start, from the files of
     /// `gateway/shutdown_flush.py`.
     pub(in crate::gateway) async fn save_waiting_commands(&self, gateway: &Arc<Gateway>) {
@@ -662,7 +627,7 @@ impl Bot {
             let marked = self.desk.talks.marked_by(&adapter.channel);
             join_all(marked.iter().map(Waiter::end)).await;
             // Nobody waits any more for more of these messages.
-            drop(self.desk.talks.drain_all_held());
+            self.desk.talks.lose_held();
             self.desk.talks.lose_first_commands();
         };
         if !within(limit, end_waiters).await {

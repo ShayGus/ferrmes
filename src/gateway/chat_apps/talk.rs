@@ -89,18 +89,13 @@ impl Talks {
         marked.flatten().collect()
     }
 
-    /// Drains all in-memory burst-debounced (`held` + `behind`) messages across every conversation
-    /// so graceful shutdown can persist them into `session_admissions` before exiting.
-    pub(super) fn drain_all_held(&self) -> Vec<(String, Vec<MessageEvent>)> {
+    /// The messages that wait for more of the same person, and those behind them, are lost with their connection, as in
+    /// Hermes (`cancel_background_tasks`).
+    pub(super) fn lose_held(&self) {
         let talks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut out = Vec::new();
-        for (route, talk) in talks.iter() {
-            let events = talk.drain_held_and_behind();
-            if !events.is_empty() {
-                out.push((route.clone(), events));
-            }
+        for talk in talks.values() {
+            talk.lose_held();
         }
-        out
     }
 
     /// The commands of all conversations that no turn took, in their order. As in Hermes, the first one is lost: it
@@ -927,15 +922,10 @@ impl Talk {
         running.is_some()
     }
 
-    /// Drains any in-memory burst (`held`) and messages queued behind it (`behind`) in FIFO order.
-    pub(super) fn drain_held_and_behind(&self) -> Vec<MessageEvent> {
+    fn lose_held(&self) {
         let mut state = self.state();
-        let mut out = Vec::new();
-        if let Some(held) = state.held.take() {
-            out.push(held.event);
-        }
-        out.extend(state.behind.drain(..));
-        out
+        state.held = None;
+        state.behind.clear();
     }
 
     /// Lets a command wait for the end of the turn.

@@ -193,12 +193,6 @@ impl Bots {
         self.all.iter().any(|bot| bot.has_in_flight_turns())
     }
 
-    pub(in crate::gateway) async fn flush_held_bursts(&self, gateway: &Arc<Gateway>) {
-        for bot in &self.all {
-            bot.flush_held_bursts(gateway).await;
-        }
-    }
-
     /// A turn of one chat app reads `.env` again for all of them, because Hermes has one environment.
     pub(super) fn read_variables(&self) -> io::Result<()> {
         self.all
