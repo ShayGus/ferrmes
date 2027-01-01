@@ -248,5 +248,5 @@ impl Servers for Post {
 /// Each person gets the same letters, the model the same texts, and the log the same warnings as in Hermes.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_talk_by_email_goes_as_with_hermes() {
-    talks::go_as_with_hermes::<Post>(include_str!("hermes/email_talks.json"), 28).await;
+    talks::go_as_with_hermes::<Post>(include_str!("hermes/email_talks.json"), 37).await;
 }

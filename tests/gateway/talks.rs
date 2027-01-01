@@ -7,12 +7,13 @@ use std::{
 
 use futures_util::{StreamExt as _, stream};
 use regex::{Captures, Regex};
+use rusqlite::Connection;
 use rustix::process::Signal;
 use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
 
 use crate::{
-    brand_oracle,
+    brand_oracle, chats,
     kit::{A_MOMENT, Gateway, Model, Reply, chat_in, command, warnings},
 };
 
@@ -30,6 +31,9 @@ const A_LONG_PAUSE: Duration = Duration::from_millis(2500);
 const A_PAUSE: Duration = Duration::from_millis(250);
 /// The agent connects again half a minute after it lost a server, and looks for new settings as often.
 const A_LONG_TIME: Duration = Duration::from_secs(90);
+
+/// What a talk with `shows_rows` compares of `state.db`. `email_talks_oracle.py` reads it too, and says what is not in it.
+const ROWS: &str = include_str!("hermes/rows_of_a_talk.json");
 
 /// Stand-ins for the servers of a chat app.
 pub trait Servers: Sized {
@@ -241,6 +245,40 @@ impl<'c, S: Servers> Talk<'c, S> {
         asked.collect()
     }
 
+    /// What `state.db` has of this talk. Each random name gets a number.
+    fn rows(&self) -> Value {
+        static RANDOM: LazyLock<Regex> = LazyLock::new(|| {
+            let time = r"(?P<time>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)";
+            let chat = r"\d{8}_\d{6}_[0-9a-f]{8}";
+            let other = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{64}|[0-9a-f]{32}";
+            Regex::new(&format!(r"{time}|\b(?:{chat}|{other})\b")).unwrap()
+        });
+        let file = Connection::open(self.gateway.home().join("state.db")).unwrap();
+        let mut rows: Value = serde_json::from_str(ROWS).unwrap();
+        for query in rows.as_object_mut().unwrap().values_mut() {
+            let text = query.as_str().unwrap();
+            // ferrmes makes the table of the answers with its first answer.
+            let found = file.prepare(text).map(|_| chats::rows(&file, text));
+            *query = found.unwrap_or_default().into();
+        }
+        self.clean_all(&mut rows);
+        let mut known = Vec::new();
+        let text = rows.to_string();
+        let text = RANDOM.replace_all(&text, |found: &Captures<'_>| {
+            if found.name("time").is_some() {
+                return "TIME".to_owned();
+            }
+            let name = found[0].to_owned();
+            let place = known.iter().position(|one| *one == name);
+            let place = place.unwrap_or_else(|| {
+                known.push(name);
+                known.len() - 1
+            });
+            format!("RANDOM{}", place + 1)
+        });
+        serde_json::from_str(&text).unwrap()
+    }
+
     async fn act(&mut self, step: &Value) {
         let path = self.gateway.home().join("logs/gateway.log");
         let log = || fs::read_to_string(&path).unwrap();
@@ -289,6 +327,15 @@ impl<'c, S: Servers> Talk<'c, S> {
             found.push(json!({S::SENT: says[told..], "model": gets[asked..]}));
             (told, asked) = (says.len(), gets.len());
         }
+        let rows = &self.case["rows"];
+        // The last row can come a moment after the message to the person.
+        timeout(PATIENCE, async {
+            while !rows.is_null() && self.rows() != *rows {
+                sleep(A_PAUSE).await;
+            }
+        })
+        .await
+        .ok();
         let state = &self.gateway.state()["platforms"][S::APP];
         let state = ["state", "error_code", "error_message"].map(|name| {
             let text = state[name].as_str();
@@ -304,7 +351,10 @@ impl<'c, S: Servers> Talk<'c, S> {
         let log = warnings(self.gateway.home(), &[&PARTS[..], &[&adapter]].concat());
         let log = log.iter().filter(|line| !line.contains("Shutdown context"));
         let log: Vec<_> = log.map(|line| self.clean(line)).collect();
-        let found = json!({"expected": found, "log": log, "state": state, "hint": hint});
+        let mut found = json!({"expected": found, "log": log, "state": state, "hint": hint});
+        if !rows.is_null() {
+            found["rows"] = self.rows();
+        }
         let mut wanted = self.case.clone();
         let name = wanted["name"].take();
         let given = wanted.as_object_mut().unwrap();

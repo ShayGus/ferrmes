@@ -1,0 +1,7 @@
+{
+"admissions": "SELECT seq, admission_id, request_id, principal_id, target_session_id, lineage_json, payload_json, payload_digest, intent, status, outcome, owner_epoch, generation FROM session_admissions ORDER BY seq",
+"sessions": "SELECT id, source, created_source, session_key, user_id, chat_id, chat_type, thread_id, display_name, origin_json, parent_session_id, end_reason FROM sessions ORDER BY started_at, rowid",
+"messages": "SELECT session_id, role, content, platform_message_id, display_metadata, active FROM messages WHERE role != 'session_meta' ORDER BY id",
+"routes": "SELECT session_key, json_extract(entry_json, '$.session_id') AS session_id, json_extract(entry_json, '$.origin') AS origin, json_extract(entry_json, '$.resume_pending') AS resume_pending FROM gateway_routing ORDER BY session_key",
+"answers": "SELECT session_key, platform, chat_id, thread_id, content, state, attempts, adapter_profile, routing_metadata FROM delivery_obligations ORDER BY created_at"
+}

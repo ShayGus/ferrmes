@@ -21,11 +21,14 @@ answer that is not held is shorter there.
 Each step gets in `expected` the letters of the agent and what the model got before the next step: how many
 messages, and the last text of the person. `log` has the
 warnings and errors of the parts in LOGGERS, `state` is the state of email at the end, and `hint` is the line about email
-in the instructions of the model. Random parts of a name are zeros. What is left out is the same as in
-telegram_talks_oracle.py. The script opens no connection to another computer.
+in the instructions of the model. With `shows_rows`, `rows` has what state.db has at the end, by the queries in
+tests/gateway/hermes/rows_of_a_talk.json. They leave out what depends on parts that ferrmes does not have yet: the
+messages `session_meta`, and the number of a message in `transcript_mark`. Random parts of a name are zeros. What is left
+out is the same as in telegram_talks_oracle.py. The script opens no connection to another computer.
 sms_talks_oracle.py uses `Talk` and `record` for SMS.
 """
 import concurrent.futures
+import contextlib
 import email
 import email.policy
 import http.server
@@ -35,6 +38,7 @@ from pathlib import Path
 import re
 import signal
 import socketserver
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -47,6 +51,9 @@ QUIET = 4.5  # so long nothing more happens before the next step
 SLOW = 25  # so long the first letter can take to its first sign: the first turn of Hermes starts slowly
 FIRST_NOTE = "\n\n[System note: This is the user's very first message ever."
 SHOWN = ("From", "To", "Cc", "Subject", "Message-ID", "In-Reply-To", "References", "Auto-Submitted")
+ROWS = json.loads((Path(__file__).parents[1] / "tests/gateway/hermes/rows_of_a_talk.json").read_text())
+RANDOM = (r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)|\b(?:\d{8}_\d{6}_[0-9a-f]{8}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+          r"|[0-9a-f]{64}|[0-9a-f]{32})\b")  # a time, or the name of a chat or of something else
 root, source, *names = sys.argv[1:]
 root = Path(root).resolve()
 
@@ -72,6 +79,17 @@ class Talk:
         text = re.sub(r"(?<=native-inputs/)[0-9a-f]{64}", "0" * 64, text)
         text = re.sub(r"(?<=sender h:)[0-9a-f]{10}", "0" * 10, text)
         return re.sub(r"(hermes-|doc_|img_|image_|audio_|video_)[0-9a-f]{12}", r"\g<1>000000000000", text)
+
+    def rows(self):
+        """What state.db has of this talk. A value that is NULL is left out, and each random name gets a number."""
+        with contextlib.closing(sqlite3.connect(Path(self.folder, "home/state.db"), timeout=20)) as db:
+            db.row_factory = sqlite3.Row
+            clean = lambda value: self.clean(value) if isinstance(value, str) else value
+            found = {table: [{name: clean(row[name]) for name in row.keys() if row[name] is not None}
+                             for row in db.execute(query)] for table, query in ROWS.items()}
+        known = {}
+        named = lambda found: "TIME" if found[1] else known.setdefault(found[0], f"RANDOM{len(known) + 1}")
+        return json.loads(re.sub(RANDOM, named, json.dumps(found, ensure_ascii=False)))
 
     def letter(self, to, raw):
         mail = email.message_from_bytes(raw, policy=email.policy.compat32)
@@ -321,6 +339,7 @@ class Talk:
                     self.wait(lambda: time.time() - self.last > QUIET, 90)
                     expected.append({self.sent_name: self.sent[sent:], "model": self.asked[asked:]})
                 state = json.loads((home / "gateway_state.json").read_text())["platforms"].get(self.app) or {}
+                rows = {"rows": self.rows()} if self.case.get("shows_rows") else {}
             finally:
                 if self.process.poll() is None:
                     os.killpg(self.process.pid, signal.SIGTERM)
@@ -335,9 +354,9 @@ class Talk:
             kept = re.compile(rf"\S+ \S+ ((?:WARNING|ERROR) (?:{'|'.join(map(re.escape, loggers))}): .*)")
             lines = (kept.fullmatch(line) for line in (home / "logs/errors.log").read_text().splitlines())
             lines = [self.clean(line[1]) for line in lines if line and "Shutdown context" not in line[1]]
-        given = {k: v for k, v in self.case.items() if k not in ("expected", "log", "state", "hint")}
+        given = {k: v for k, v in self.case.items() if k not in ("expected", "log", "state", "hint", "rows")}
         state = [state.get(name) and self.clean(state[name]) for name in ("state", "error_code", "error_message")]
-        return {**given, "expected": expected, "log": lines, "state": state, "hint": self.hint}
+        return {**given, "expected": expected, "log": lines, "state": state, "hint": self.hint, **rows}
 
 
 def record(kind):
