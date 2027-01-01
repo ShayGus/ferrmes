@@ -34,7 +34,14 @@
   "<<a@example.test>>",
   "Bob <a@example.test> (x)",
   "(x) a@example.test",
-  "(a@example.test)"
+  "(a@example.test)",
+  "Bob <\na@example.test>",
+  "Bob ()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()() <a@example.test>",
+  "Bob ()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()()() <a@example.test>",
+  "a@example(x).test",
+  "<a@example.test[",
+  "<a@example.test@",
+  "Bob (x) \"Smith\" <a@example.test>"
  ],
  "authentication": [],
  "decode": [

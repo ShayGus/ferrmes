@@ -239,4 +239,30 @@ mod tests {
         assert!(matches!(error, Error::Io(e) if e.kind()==std::io::ErrorKind::UnexpectedEof));
         assert!(reader.pending.capacity() < 512 * 1024 * 1024);
     }
+
+    #[tokio::test]
+    async fn a_loose_line_takes_its_literal_in_pieces() {
+        let (mut peer, client) = duplex(64);
+        let mut reader = Responses::new(Box::new(client));
+        let mut reply = Reply::default();
+        // imap-proto refuses the two blanks.
+        let first = b"* 1 FETCH  (RFC822 {5}\r\nHell";
+        peer.write_all(first).await.unwrap();
+        let receive = reader.read(|response, bytes| reply.command("UID", "A0001", response, bytes));
+        let send = async {
+            peer.write_all(b"o)\r\n").await.unwrap();
+            peer.shutdown().await.unwrap();
+        };
+        let (done, ()) = tokio::join!(biased; receive, send);
+        assert_eq!(done.unwrap(), Some(false));
+        assert_eq!(reply.fetch.as_deref(), Some(&b"Hello"[..]));
+    }
+
+    /// imaplib gives up here too ("unexpected response").
+    #[tokio::test]
+    async fn a_line_without_a_word_is_an_error() {
+        let mut reader = buffered(b"* hello\r\n").await;
+        let error = reader.read(|_, _| Ok(())).await.unwrap_err();
+        assert!(matches!(error, Error::Protocol(_)));
+    }
 }

@@ -222,7 +222,7 @@ record platform_changes_oracle.py tests/gateway/hermes/platform_changes.json
 
 `telegram_access_oracle.py` takes the chat app from the name of the file. `email_access.json` and `sms_access.json` have the same parts for email and SMS, as far as these have them.
 
-`email_talks_oracle.py` records talks by email with the whole gateway: each letter of the agent with its heads, text and files, what the model gets, the warnings in the log, and the state of email. It starts `hermes gateway run` for each talk, with stand-ins for the IMAP, SMTP and model servers. The script explains the steps at its top. It takes about two minutes for all talks, and names of talks behind the file record only those. The test in `tests/gateway/email.rs` does the same steps with ferrmes and compares. Two talks turn off `gateway_restart_notification`, because ferrmes does not send the message before a stop yet:
+`email_talks_oracle.py` records talks by email with the whole gateway: each letter of the agent with its heads, text and files, what the model gets, the warnings in the log, and the state of email. It starts `hermes gateway run` for each talk, with stand-ins for the IMAP, SMTP and model servers. The script explains the steps at its top. It takes about two minutes for all talks, and names of talks behind the file record only those. The test in `tests/gateway/email.rs` does the same steps with ferrmes and compares. Eleven talks also compare the rows of each letter, chat, message and answer in `state.db`. `tests/gateway/hermes/rows_of_a_talk.json` has the queries for both. Some talks turn off `gateway_restart_notification`, because ferrmes does not send the message before a stop yet:
 
 ```sh
 record email_talks_oracle.py tests/gateway/hermes/email_talks.json

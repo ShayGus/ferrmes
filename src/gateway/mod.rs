@@ -1405,7 +1405,6 @@ impl Gateway {
         self.drain.cancel();
         self.ownership.drain();
         self.turns_changed.notify_one();
-        self.bots.flush_held_bursts(self).await;
         let active_chats = self.bots.active_routes();
         let resume_reason = if self.ownership.wants_restart() {
             "restart_timeout"

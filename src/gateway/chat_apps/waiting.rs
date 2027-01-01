@@ -4,8 +4,9 @@
 //! `gateway/session_ingress.py` of Hermes Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, hash_map::Entry},
     future::pending,
+    mem,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::Duration,
 };
@@ -13,7 +14,7 @@ use std::{
 use ferrmes_channels::{MessageEvent, ProcessingOutcome};
 use tokio::time::Instant;
 
-use super::{connection::Connection, delivery::recipient, desk::send};
+use super::{connection::Connection, turn::Turns};
 
 /// The pause ends only when a person does something, so a chat that looks dead says so again.
 const BETWEEN_PAUSE_NOTICES: Duration = Duration::from_mins(15);
@@ -48,16 +49,16 @@ impl Waiter {
     }
 
     /// Tells the sender that the message has no turn now.
-    pub(super) async fn refuse(&self, text: Option<String>) {
+    pub(super) async fn refuse(&self, turns: &Turns, text: Option<String>) {
         let channel = &self.channel;
         if self.is_first && !self.is_marked {
             channel.on_processing_start(&self.event).await;
         }
+        let mut outcome = ProcessingOutcome::Success;
         if let Some(text) = text {
-            send(Arc::clone(channel), recipient(&self.event), text).await;
+            outcome = turns.answer_to(channel, &self.event).send(&text).await;
         }
         if self.is_first {
-            let outcome = ProcessingOutcome::Success;
             channel
                 .on_processing_complete(&self.event, outcome, None)
                 .await;
@@ -80,6 +81,9 @@ pub(super) struct Waiting(Mutex<State>);
 #[derive(Default)]
 struct State {
     waiters: HashMap<String, Waiter>,
+    /// The same messages that came again before their answer, by the id of their request. Each gets the answer too.
+    /// The message of the turn that runs has a list also without copies.
+    copies: HashMap<String, Vec<Waiter>>,
     /// When the conversation last said that it is paused.
     told: Option<Instant>,
 }
@@ -95,10 +99,10 @@ impl Waiting {
         state.waiters.is_empty() && !state.told.is_some_and(counts)
     }
 
-    /// Returns false if the same message waits already.
+    /// Returns false if the same message waits already, or has its turn now.
     pub(super) fn add(&self, request: &str, waiter: Waiter) -> bool {
         let mut state = self.state();
-        let is_new = !state.waiters.contains_key(request);
+        let is_new = !state.waiters.contains_key(request) && !state.copies.contains_key(request);
         if is_new {
             state.waiters.insert(request.to_owned(), waiter);
         }
@@ -107,6 +111,45 @@ impl Waiting {
 
     pub(super) fn take(&self, request: &str) -> Option<Waiter> {
         self.state().waiters.remove(request)
+    }
+
+    /// The turn of this message begins. `end` must follow.
+    pub(super) fn begin(&self, request: &str) -> Option<Waiter> {
+        let mut state = self.state();
+        state.copies.entry(request.to_owned()).or_default();
+        state.waiters.remove(request)
+    }
+
+    /// Nobody gets an answer to this message any more.
+    pub(super) fn end(&self, request: &str) -> Vec<Waiter> {
+        self.state().copies.remove(request).unwrap_or_default()
+    }
+
+    pub(super) fn add_copy(&self, request: &str, waiter: Waiter) {
+        let mut state = self.state();
+        let copies = state.copies.entry(request.to_owned()).or_default();
+        copies.push(waiter);
+    }
+
+    /// The last copy of this message waits no longer.
+    pub(super) fn drop_copy(&self, request: &str) {
+        if let Entry::Occupied(mut copies) = self.state().copies.entry(request.to_owned()) {
+            copies.get_mut().pop();
+            if copies.get().is_empty() {
+                copies.remove();
+            }
+        }
+    }
+
+    /// The copies of this message whose senders still wait, while its turn runs.
+    pub(super) fn take_copies(&self, request: &str) -> Vec<Waiter> {
+        let mut state = self.state();
+        let mut copies = state
+            .copies
+            .get_mut(request)
+            .map_or_else(Vec::new, mem::take);
+        copies.retain(|copy| !copy.has_ended());
+        copies
     }
 
     /// The conversation goes on, so its next pause is a new one.

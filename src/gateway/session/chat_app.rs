@@ -5,7 +5,8 @@ use std::{
     time::Duration,
 };
 
-use ferrmes_types::{JsonObject, Route as SavedRoute, Timestamp};
+use ferrmes_types::{Route as SavedRoute, Timestamp};
+use serde_json::{Map, Value};
 
 use super::{OnTitle, Progress, Session, StopCause};
 use crate::gateway::{
@@ -32,8 +33,8 @@ pub(in crate::gateway) struct ChatApp {
     /// The text of a second person joined the turn.
     pub(in crate::gateway) has_many_actors: Arc<AtomicBool>,
     pub(in crate::gateway) message_id: String,
-    /// The whole origin, as `state.db` has it.
-    pub(in crate::gateway) origin: JsonObject,
+    /// The sender that began the conversation, as `state.db` has it.
+    pub(in crate::gateway) origin: Map<String, Value>,
     /// What the model reads about the place of the chat.
     pub(in crate::gateway) context: String,
     /// The text that this place has instead of the personality.
@@ -62,15 +63,20 @@ pub(in crate::gateway) struct Inbound {
 
 impl ChatApp {
     pub(super) fn saved_route(&self) -> SavedRoute {
-        let known = |text: &String| Some(text.clone()).filter(|text| !text.is_empty());
+        let text = |name: &str| self.origin.get(name)?.as_str();
+        let known = |name: &str| {
+            text(name)
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+        };
         SavedRoute {
             session_key: Some(self.route.clone()),
-            user_id: known(&self.user_id),
-            chat_id: known(&self.chat_id),
-            chat_type: known(&self.chat_type),
-            thread_id: self.thread_id.clone(),
-            display_name: known(&self.chat_name),
-            origin: self.origin.clone(),
+            user_id: known("user_id"),
+            chat_id: known("chat_id"),
+            chat_type: known("chat_type"),
+            thread_id: known("thread_id"),
+            display_name: known("chat_name"),
+            origin: self.origin.clone().into(),
             transport_profile: None,
         }
     }

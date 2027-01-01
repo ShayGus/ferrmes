@@ -3,7 +3,7 @@
 //! - Mid-turn `SIGKILL` self-settles with `LOST_CHAT_TURN_NOTICE` and drains follow-ups.
 //! - Revoked users' waiting messages stay queued until re-authorized.
 //! - `/stop` cancels durable queued rows; duplicate `message_id` is idempotent and conflicts refuse.
-//! - Drain timeout marks `resume_pending`, skips `.clean_shutdown`, and auto-resumes on restart.
+//! - Drain timeout marks `resume_pending`, skips `.clean_shutdown`, and auto-resumes a chat from before the queue.
 //! - Restart-loop breaker trips after 3 chained boots and leaves the session `resume_pending`.
 //! - Crash-left persisted replies are adopted into `delivery_obligations` and delivered once.
 //! - Flood-refused and uncertain streamed finals are ledgered and redelivered with Hermes markers.
@@ -106,6 +106,14 @@ fn save_as_an_older_version(home: &Path) {
         intent: AdmissionIntent::Queue,
     });
     assert!(saved.unwrap().1);
+}
+
+/// Makes the chat one from before the queue. Hermes runs only the interrupted turn of such a chat again by itself: a chat
+/// with an entry of the queue waits for the next message (`holds_admission` in `gateway/session_authorities.py`).
+fn forget_the_queue(home: &Path) {
+    let db = Connection::open(home.join("state.db")).unwrap();
+    let forgotten = db.execute("DELETE FROM session_admissions", []).unwrap();
+    assert_eq!(forgotten, 1);
 }
 
 fn write_photo(api: &BotApi, user: i64, caption: &str) {
@@ -540,6 +548,7 @@ async fn drain_timeout_auto_resumes_interrupted_turn_after_restart() {
         !gateway.home().join(".clean_shutdown").exists(),
         ".clean_shutdown must not be written after drain timeout"
     );
+    forget_the_queue(gateway.home());
 
     // Restart with no new user message -> turn auto-resumes with recovery note.
     gateway.process = command(gateway.home()).spawn().unwrap();
@@ -863,6 +872,7 @@ async fn queued_message_arriving_during_auto_resume_drains_after_resume() {
     // Drain timeout marks resume_pending and skips .clean_shutdown.
     gateway.send_signal(Signal::TERM);
     gateway.wait().await;
+    forget_the_queue(gateway.home());
 
     // Restart: auto-resume starts (request #2) and holds; once restore gate opens, send a new message.
     gateway.process = command(gateway.home()).spawn().unwrap();

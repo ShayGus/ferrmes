@@ -193,12 +193,6 @@ impl Bots {
         self.all.iter().any(|bot| bot.has_in_flight_turns())
     }
 
-    pub(in crate::gateway) async fn flush_held_bursts(&self, gateway: &Arc<Gateway>) {
-        for bot in &self.all {
-            bot.flush_held_bursts(gateway).await;
-        }
-    }
-
     /// A turn of one chat app reads `.env` again for all of them, because Hermes has one environment.
     pub(super) fn read_variables(&self) -> io::Result<()> {
         self.all
@@ -635,5 +629,27 @@ mod tests {
         assert_eq!(bots.mistake(), Some("Sms"));
         assert!(bots.holds_the_gateway(false));
         assert!(!bots.holds_the_gateway(true));
+    }
+
+    /// Hermes has one environment and one `_busy_input_mode`, so what one app reads or changes counts for each one.
+    #[test]
+    fn each_app_takes_the_variables_and_the_mode_of_the_others() {
+        let home = Home::of(&json!({"files": {".env": "HERMES_TIMEZONE=UTC\n"}}));
+        let bots = Bots::of(&[&Telegram, &Other], &home.path(), MANNER);
+        let writes = |zone: &str| home.write(&json!({".env": format!("HERMES_TIMEZONE={zone}\n")}));
+        let all_have = |zone: &str| {
+            let zones = bots.all.iter();
+            let zones = zones.map(|bot| bot.live.variable("HERMES_TIMEZONE"));
+            zones.eq([Some(zone.to_owned()), Some(zone.to_owned())])
+        };
+        writes("Asia/Kolkata");
+        bots.read_variables().unwrap();
+        assert!(all_have("Asia/Kolkata"));
+        writes("Europe/Berlin");
+        bots.prepare_for_busy().unwrap();
+        assert!(all_have("Europe/Berlin"));
+        bots.set_busy_mode(BusyMode::Steer);
+        let modes = bots.all.iter().map(|bot| bot.live.now().busy.names()[0]);
+        assert!(modes.eq(["steer", "steer"]));
     }
 }

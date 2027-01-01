@@ -285,6 +285,7 @@ impl Store {
                 ":user_id": route.user_id,
                 ":chat_id": route.chat_id,
                 ":chat_type": route.chat_type,
+                ":thread_id": route.thread_id,
                 ":origin": Json::from(&route.origin).as_str(),
                 ":profile": profile,
             })?;
