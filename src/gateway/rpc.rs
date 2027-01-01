@@ -1377,6 +1377,7 @@ pub(super) mod tests {
     use super::*;
     use crate::gateway::{
         Ending, Identity, Patience,
+        chat_apps::Bots,
         home::{HomeSources, ProfileHome},
         ids::random_hex,
         llm::LlmClient,
@@ -1386,7 +1387,7 @@ pub(super) mod tests {
         tickets::Tickets,
     };
 
-    async fn gateway(path: &Path) -> Arc<Gateway> {
+    pub(in crate::gateway) async fn gateway(path: &Path) -> Arc<Gateway> {
         let home = ProfileHome::open(HomeSources {
             profile: None,
             hermes_home: Some(path.to_owned()),
@@ -1397,7 +1398,7 @@ pub(super) mod tests {
         let storage = Storage::open(state, StoreOptions::default()).await.unwrap();
         let llm = Arc::new(LlmClient::new().unwrap());
         Arc::new(Gateway {
-            bot: None,
+            bots: Bots::with_a_mistake(path),
             bot_end: tokio::sync::SetOnce::new(),
             identity: Arc::new(Identity {
                 instance_id: random_hex().into(),

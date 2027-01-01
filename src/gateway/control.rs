@@ -581,14 +581,16 @@ fn reconcile(gateway: &Arc<Gateway>, params: Option<&Value>) -> Result<Value, St
             }));
         }
     }
-    let Some(bot) = &gateway.bot else {
+    if let Some(app) = gateway.bots.mistake() {
         return Ok(json!({
             "applied": false,
-            "error": "the settings of Telegram had a mistake when this gateway started; restart the gateway",
+            "error": format!(
+                "the settings of {app} had a mistake when this gateway started; restart the gateway"
+            ),
         }));
-    };
+    }
     Handle::current()
-        .block_on(bot.answer_to_changes(gateway))
+        .block_on(gateway.bots.answer_to_changes(gateway))
         .map_err(|problem| problem.to_string())
 }
 

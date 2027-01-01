@@ -925,13 +925,13 @@ impl Order<'_> {
                 "Unknown mode `{word}`. Use `/busy queue`, `/busy steer`, or `/busy interrupt`."
             ));
         };
-        self.bot.live.prepare_for_busy()?;
+        self.gateway.bots.prepare_for_busy()?;
         let path = vec!["display", "busy_input_mode"];
         if let Err(problem) = self.save(path, mode.name().into()).await {
             warn!(target: LOG, "Failed to save busy_input_mode: {problem}");
             return Ok("Busy input mode could not be saved to config. Mode unchanged.".to_owned());
         }
-        self.bot.live.set_busy_mode(mode);
+        self.gateway.bots.set_busy_mode(mode);
         Ok(format!(
             "Busy input mode set to **`{}`** (saved).\n_{}_",
             mode.name(),

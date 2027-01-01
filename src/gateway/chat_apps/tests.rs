@@ -61,7 +61,7 @@ use crate::gateway::{
     session::EndOfTurn,
 };
 
-mod other_app;
+pub(super) mod other_app;
 mod routes;
 
 mod brand {

@@ -25,7 +25,7 @@ use crate::gateway::{
 };
 
 /// An app that says only what each one must say.
-struct Other;
+pub(in crate::gateway::chat_apps) struct Other;
 
 impl App for Other {
     fn platform(&self) -> Platform {

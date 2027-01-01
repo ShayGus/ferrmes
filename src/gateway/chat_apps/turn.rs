@@ -120,7 +120,7 @@ struct Look {
 impl Look {
     /// It reads files. Only a turn also reads `.env` again.
     fn of(gateway: &Gateway, bot: &Bot, is_for_turn: bool) -> Self {
-        if is_for_turn && let Err(problem) = bot.live.read_variables() {
+        if is_for_turn && let Err(problem) = gateway.bots.read_variables() {
             warn!(target: RUN, "Reading .env again failed: {problem}");
         }
         let now = bot.live.now();

@@ -1,0 +1,550 @@
+//! The chat apps of one gateway together: what Hermes does and says for all its platforms at once.
+//!
+//! The steps, the log lines and the texts are from `gateway/run_startup.py` and `gateway/run_adapters.py` of Hermes
+//! Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
+
+use std::{
+    io,
+    path::Path,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+
+use futures_util::future::join_all;
+use tokio::{
+    sync::Notify,
+    time::{Instant, sleep, timeout},
+};
+use tokio_util::task::task_tracker::TaskTrackerToken;
+use tracing::{error, info, warn};
+
+use super::{
+    app::App,
+    commands::BusyMode,
+    config::StartGate,
+    ledger,
+    platform_changes::Changes,
+    queue, resume,
+    runner::{Bot, Failure, WRONG_SETTINGS},
+    telegram::Telegram,
+};
+use crate::gateway::{BotEnd, Gateway, Manner, plugins::live_settings};
+
+const RUN: &str = "gateway.run";
+/// The first look at the bots that wait for their next try, and the time between two looks.
+const PAUSE: Duration = Duration::from_secs(10);
+
+/// The chat apps that the agent can talk through. They start, stop and stand in an answer in this order.
+const APPS: [&dyn App; 1] = [&Telegram];
+
+/// One bot for each chat app, also for an app that is off.
+pub(in crate::gateway) struct Bots {
+    all: Vec<Arc<Bot>>,
+    /// The chat app whose settings cannot be read. No bot is there then, as Hermes reads all of them together.
+    mistake: Option<&'static str>,
+    pub(super) changes: Changes,
+    /// Whether this gateway ends another one that uses the same bot.
+    can_take_over: bool,
+    /// A bot waits for its next try.
+    pub(super) has_queue: Notify,
+}
+
+impl Bots {
+    /// Reads the settings of each chat app.
+    pub(in crate::gateway) fn open(home: &Path, manner: Manner) -> Self {
+        Self::of(&APPS, home, manner)
+    }
+
+    fn of(apps: &[&'static dyn App], home: &Path, manner: Manner) -> Self {
+        let changes = Changes::since(home);
+        let resume_claims = Arc::new(Mutex::default());
+        let (mut all, mut mistake) = (Vec::new(), None);
+        for app in apps {
+            let Some(bot) = Bot::new(*app, home, Arc::clone(&resume_claims)) else {
+                all.clear();
+                mistake = Some(app.log_name());
+                break;
+            };
+            all.push(bot);
+        }
+        Self {
+            all,
+            mistake,
+            changes,
+            can_take_over: manner.replaces,
+            has_queue: Notify::new(),
+        }
+    }
+
+    /// No bots, because nobody can read the settings of one.
+    #[cfg(test)]
+    pub(in crate::gateway) fn with_a_mistake(home: &Path) -> Self {
+        let manner = Manner {
+            is_only_for_chats: false,
+            replaces: false,
+            is_forced: false,
+        };
+        Self {
+            mistake: Some(Telegram.log_name()),
+            ..Self::of(&[], home, manner)
+        }
+    }
+
+    pub(super) fn all(&self) -> &[Arc<Bot>] {
+        &self.all
+    }
+
+    /// The chat app whose settings had a mistake when the gateway started.
+    pub(in crate::gateway) const fn mistake(&self) -> Option<&'static str> {
+        self.mistake
+    }
+
+    /// Counts one piece of work for all bots until the tokens are dropped. [`Self::stop`] waits for it.
+    pub(super) fn tokens(&self) -> Vec<TaskTrackerToken> {
+        self.all.iter().map(|bot| bot.token()).collect()
+    }
+
+    /// Whether a chat app is connected now.
+    pub(super) fn has_connection(&self) -> bool {
+        self.all.iter().any(|bot| bot.channel().is_some())
+    }
+
+    /// The names of the chat apps that wait for their next try.
+    pub(super) fn waiting(&self) -> Vec<&'static str> {
+        let waiting = self.all.iter().filter(|bot| bot.waits_for_its_next_try());
+        waiting.map(|bot| bot.name()).collect()
+    }
+
+    /// The connected chat apps, and since when they are.
+    pub(in crate::gateway) fn connected(&self) -> Vec<(std::time::Instant, &'static str)> {
+        let since = |bot: &Arc<Bot>| Some((bot.connected_since()?, bot.name()));
+        self.all.iter().filter_map(since).collect()
+    }
+
+    /// Whether the gateway must not end without work: a message can come at any time. Nobody knows if a bot with
+    /// settings that cannot be read should run, so it holds the gateway, as each unreadable source does in `busy_reason`
+    /// of Hermes.
+    pub(in crate::gateway) fn holds_the_gateway(&self, is_only_for_chats: bool) -> bool {
+        let could_run = !is_only_for_chats;
+        (could_run && self.mistake.is_some())
+            || self
+                .all
+                .iter()
+                .any(|bot| bot.is_live() || (could_run && bot.live.profile().enabled))
+    }
+
+    /// Routes of conversations that currently have an active turn.
+    pub(in crate::gateway) fn active_routes(&self) -> Vec<String> {
+        self.all
+            .iter()
+            .flat_map(|bot| bot.active_routes())
+            .collect()
+    }
+
+    /// True if any conversation currently has a turn opening, working, or delivering.
+    pub(in crate::gateway) fn has_in_flight_turns(&self) -> bool {
+        self.all.iter().any(|bot| bot.has_in_flight_turns())
+    }
+
+    pub(in crate::gateway) async fn flush_held_bursts(&self, gateway: &Arc<Gateway>) {
+        for bot in &self.all {
+            bot.flush_held_bursts(gateway).await;
+        }
+    }
+
+    /// A turn of one chat app reads `.env` again for all of them, because Hermes has one environment.
+    pub(super) fn read_variables(&self) -> io::Result<()> {
+        self.all
+            .iter()
+            .try_for_each(|bot| bot.live.read_variables())
+    }
+
+    /// `/busy` counts in each chat app. Before it saves its mode, see `LiveProfile::prepare_for_busy`.
+    pub(super) fn prepare_for_busy(&self) -> io::Result<()> {
+        self.all
+            .iter()
+            .try_for_each(|bot| bot.live.prepare_for_busy())
+    }
+
+    pub(super) fn set_busy_mode(&self, mode: BusyMode) {
+        for bot in &self.all {
+            bot.live.set_busy_mode(mode);
+        }
+    }
+
+    /// Connects each bot whose settings ask for it. Returns the chat apps that are connected, or `None` when the gateway
+    /// ends.
+    pub(in crate::gateway) async fn start(
+        &self,
+        gateway: &Arc<Gateway>,
+    ) -> Option<Vec<&'static str>> {
+        // The stop waits for the start, so a connection that comes late does not outlive the gateway.
+        let _start = self.tokens();
+        if self.mistake.is_some() {
+            return Some(Vec::new());
+        }
+        if gateway.drain.is_cancelled() {
+            return None;
+        }
+        let wanted = self.all.iter().filter(|bot| {
+            let gate = bot
+                .live
+                .profile()
+                .start_gate(bot.live.app, gateway.is_only_for_chats);
+            gate != StartGate::Off
+        });
+        let wanted: Vec<_> = wanted.cloned().collect();
+        self.changes.note_start(&wanted).await;
+        for bot in &wanted {
+            bot.hold_messages();
+        }
+        let Some((connected, failed)) = self.connect(gateway, &wanted, self.can_take_over).await
+        else {
+            for bot in &wanted {
+                bot.let_messages_go();
+            }
+            return None;
+        };
+        for (bot, _) in &failed {
+            bot.let_messages_go();
+        }
+        if connected.is_empty() {
+            for (bot, _) in &failed {
+                let (gateway, bot) = (Arc::clone(gateway), Arc::clone(bot));
+                Arc::clone(&bot).spawn(async move {
+                    ledger::cleanup_boot_obligations_disconnected(&gateway, &bot).await;
+                });
+            }
+        } else {
+            restore(gateway, &connected).await;
+        }
+        tell_of_failures(gateway, connected.len(), &failed);
+        if gateway.bot_end.initialized() || gateway.drain.is_cancelled() {
+            return None;
+        }
+        if !gateway.is_only_for_chats {
+            let gateway = Arc::clone(gateway);
+            tokio::spawn(async move { gateway.bots.watch(&gateway).await });
+        }
+        Some(connected.iter().map(|bot| bot.name()).collect())
+    }
+
+    /// Connects these bots at the same time. What came of each one counts when all of them are ready, in their order
+    /// (`_start_connect_pending` and `_start_aggregate_connect_results`). `None`: the gateway ends.
+    pub(super) async fn connect(
+        &self,
+        gateway: &Arc<Gateway>,
+        bots: &[Arc<Bot>],
+        takes_over: bool,
+    ) -> Option<(Vec<Arc<Bot>>, Vec<(Arc<Bot>, Failure)>)> {
+        let tries = bots.iter().map(|bot| bot.try_first(gateway, takes_over));
+        let tries = join_all(tries).await;
+        let is_over = tries.iter().any(Option::is_none);
+        let (mut connected, mut failed) = (Vec::new(), Vec::new());
+        let mut is_stopped = is_over;
+        for (bot, tried) in bots.iter().zip(tries) {
+            let Some((adapter, done)) = tried else {
+                continue;
+            };
+            match done {
+                Ok(()) if is_over => bot.disconnect(&adapter, "defensive").await,
+                Ok(()) => {
+                    if bot.publish_first(gateway, &adapter).await {
+                        connected.push(Arc::clone(bot));
+                    } else {
+                        is_stopped = true;
+                    }
+                }
+                Err(_) if is_over => {}
+                Err(failure) => {
+                    let failure = bot.first_try_failed(gateway, adapter, failure).await;
+                    failed.push((Arc::clone(bot), failure));
+                }
+            }
+        }
+        (!is_stopped).then_some((connected, failed))
+    }
+
+    /// Tries each lost connection again until the gateway stops (`_platform_reconnect_watcher`).
+    async fn watch(&self, gateway: &Arc<Gateway>) {
+        let _work = self.tokens();
+        let work = async {
+            sleep(PAUSE).await;
+            loop {
+                if self.waiting().is_empty() {
+                    self.has_queue.notified().await;
+                    continue;
+                }
+                for bot in &self.all {
+                    bot.try_again(gateway).await;
+                }
+                sleep(PAUSE).await;
+            }
+        };
+        tokio::select! {
+            () = gateway.drain.cancelled() => {}
+            never = work => never,
+        }
+    }
+
+    /// Says at the end of the start which bots connect later.
+    pub(in crate::gateway) fn tell_of_retry(&self) {
+        let waiting = self.waiting();
+        if !waiting.is_empty() {
+            info!(
+                target: RUN,
+                "Starting reconnection watcher for {} failed platform(s): {}",
+                waiting.len(),
+                waiting.join(", ")
+            );
+        }
+    }
+
+    /// Ends each bot after its last turn: first the connected `platforms` in this order, then the others. `rest` is what
+    /// is left of the time for the turns, and `end_other` ends a platform that is no bot.
+    pub(in crate::gateway) async fn stop(
+        &self,
+        gateway: &Arc<Gateway>,
+        platforms: &[&str],
+        rest: impl Fn() -> Duration,
+        end_other: impl Fn(),
+    ) {
+        let named = |name: &&str| self.all.iter().find(|bot| bot.name() == *name);
+        let others = self.all.iter();
+        let others = others.filter(|bot| !platforms.contains(&bot.name()));
+        for bot in platforms.iter().map(named).chain(others.map(Some)) {
+            let Some(bot) = bot else {
+                end_other();
+                continue;
+            };
+            bot.stop(rest()).await;
+            bot.save_waiting_commands(gateway).await;
+        }
+    }
+}
+
+/// Says what the failed starts mean for the gateway, and ends it if another one has the bots
+/// (`_start_handle_no_connections`).
+fn tell_of_failures(gateway: &Gateway, connected: usize, failed: &[(Arc<Bot>, Failure)]) {
+    let of = |is_retryable| {
+        let failed = failed.iter();
+        let failed = failed.filter(move |(_, failure)| failure.is_retryable == is_retryable);
+        let reasons = failed.map(|(bot, failure)| format!("{}: {}", bot.name(), failure.text));
+        let reasons: Vec<_> = reasons.collect();
+        (reasons.len(), reasons.join("; "))
+    };
+    let ((retries, to_retry), (parks, to_park)) = (of(true), of(false));
+    if connected > 0 {
+        if parks > 0 {
+            gateway.ownership.park_a_platform();
+            error!(
+                target: RUN,
+                "{parks} configured platform(s) failed to start and are parked (fix the reported error, then `hermes \
+                 gateway restart`): {to_park}. The gateway is DEGRADED — it serves the remaining platform(s) with \
+                 those unserved."
+            );
+        }
+        return;
+    }
+    if parks > 0 && retries == 0 {
+        if failed
+            .iter()
+            .any(|(_, failure)| failure.is_foreign_conflict())
+        {
+            error!(target: RUN, "Gateway hit a non-retryable startup conflict: {to_park}");
+            gateway.end_for_the_bot(BotEnd {
+                reason: to_park,
+                state: "startup_failed",
+                exit_code: WRONG_SETTINGS,
+            });
+            return;
+        }
+        gateway.ownership.park_a_platform();
+        error!(
+            target: RUN,
+            "{parks} configured platform(s) failed to start and are parked (fix the reported error, then `hermes \
+             gateway restart`): {to_park}. The gateway is DEGRADED — it serves local clients and cron with no \
+             messaging platform."
+        );
+        return;
+    }
+    if parks > 0 {
+        gateway.ownership.park_a_platform();
+        error!(
+            target: RUN,
+            "{parks} platform(s) fatally misconfigured and parked: {to_park}. Staying alive so retryable platforms \
+             can recover."
+        );
+    }
+    if failed.is_empty() {
+        warn!(target: RUN, "No messaging platforms enabled.");
+        info!(target: RUN, "Gateway will continue running for cron job execution.");
+        return;
+    }
+    warn!(
+        target: RUN,
+        "Gateway started with no connected platforms — {retries} platform(s) queued for retry: {to_retry}"
+    );
+    warn!(
+        target: RUN,
+        "No adapter could be created for any of the {} configured platform(s). Check that required dependencies are \
+         installed and credentials are set. Gateway will continue for cron job execution; platforms whose plugin may \
+         still register are queued for background retry.",
+        failed.len()
+    );
+}
+
+/// Runs the ordered boot restore sequence (matching Hermes `run_startup.py`) while live inbound messages stay queued in
+/// each `Desk`:
+/// 1. Wait for `topics::prepare` and `chats::restore`.
+/// 2. Inline claim of boot delivery obligations (clears `resume_pending` on those sessions).
+/// 3. Spawn boot obligation redelivery and schedule fresh authorized `resume_pending` turns.
+/// 4. Bounded wait (default 30s), then open the inbound gate, drain queued inbound, and run canonical
+///    `session_admissions` recovery.
+async fn restore(gateway: &Arc<Gateway>, bots: &[Arc<Bot>]) {
+    let mut claimed = Vec::new();
+    for bot in bots {
+        bot.desk.wait_ready().await;
+        claimed.push(ledger::claim_boot_obligations(gateway, bot.name()).await);
+    }
+    let boot_sends = {
+        let (gateway, bots) = (Arc::clone(gateway), bots.to_vec());
+        tokio::spawn(async move {
+            for (bot, claimed) in bots.iter().zip(claimed) {
+                if claimed.is_empty() {
+                    ledger::arm_redelivery_timers(&gateway, bot).await;
+                } else {
+                    let _ = ledger::redeliver_claimed_obligations(&gateway, bot, claimed).await;
+                }
+            }
+        })
+    };
+    let Some(first) = bots.first() else {
+        return;
+    };
+    let yaml = live_settings().all(gateway.home.path());
+    let now_moment = first.live.now();
+    let drain_limit = resume::startup_restore_drain_timeout(&yaml, |name| {
+        now_moment.variable(name).map(str::to_owned)
+    });
+    let (gateway, bots) = (Arc::clone(gateway), bots.to_vec());
+    first.spawn(async move {
+        let started = Instant::now();
+        match drain_limit {
+            Some(limit) => {
+                timeout(limit, boot_sends).await.ok();
+            }
+            None => {
+                boot_sends.await.ok();
+            }
+        }
+        let mut resumed = Vec::new();
+        for bot in &bots {
+            resumed.extend(resume::schedule_resume_pending_sessions(&gateway, bot).await);
+        }
+        resume::tell_of_resumed(resumed.len());
+        let resume_count = resumed.len();
+        if resume_count > 0 {
+            match drain_limit {
+                Some(limit) => {
+                    let remaining = limit.saturating_sub(started.elapsed());
+                    if timeout(remaining, join_all(resumed)).await.is_err() {
+                        warn!(
+                            target: RUN,
+                            "Startup-restore gate released after {:.0}s with {resume_count} boot auto-resume \
+                             turn(s) still running; draining inbound queue now (resume slots already claimed, \
+                             so no duplicate agents). Slow turn(s) continue in the background.",
+                            limit.as_secs_f64()
+                        );
+                    }
+                }
+                None => {
+                    let _ = join_all(resumed).await;
+                }
+            }
+        }
+        for bot in &bots {
+            bot.let_messages_go();
+        }
+        for bot in &bots {
+            let _ = queue::recover_native_sessions(&gateway, bot).await;
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{
+        super::tests::{Home, other_app::Other},
+        *,
+    };
+    use crate::gateway::{capture_logs, rpc::tests::gateway};
+
+    const MANNER: Manner = Manner {
+        is_only_for_chats: false,
+        replaces: false,
+        is_forced: false,
+    };
+
+    /// `_start_handle_no_connections`: one text names all chat apps that did not start, and one that is connected keeps
+    /// the gateway from the retry of the others.
+    #[tokio::test]
+    async fn one_text_names_each_app_that_did_not_start() {
+        let folder = tempfile::tempdir().unwrap();
+        let gateway = gateway(folder.path()).await;
+        let bots = Bots::of(&[&Telegram, &Other], folder.path(), MANNER);
+        let said = |connected, are_retryable: &[bool]| {
+            let failed: Vec<_> = bots.all().iter().cloned().zip(are_retryable).collect();
+            let failed: Vec<_> = failed
+                .into_iter()
+                .map(|(bot, is_retryable)| (bot, Failure::for_test("no", *is_retryable)))
+                .collect();
+            let ((), log) = capture_logs(|| tell_of_failures(&gateway, connected, &failed));
+            let lines = log
+                .lines()
+                .filter_map(|line| line.split_once("gateway.run: "));
+            lines
+                .map(|(_, text)| text.to_owned())
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+
+        let none_adapter = "No adapter could be created for any of the 2 configured platform(s). Check that required dependencies are installed and credentials are set. Gateway will continue for cron job execution; platforms whose plugin may still register are queued for background retry.";
+        assert_eq!(
+            said(0, &[true, true]),
+            format!(
+                "Gateway started with no connected platforms — 2 platform(s) queued for retry: telegram: no; sms: no\n{none_adapter}"
+            )
+        );
+        assert_eq!(
+            said(0, &[false, true]),
+            format!(
+                "1 platform(s) fatally misconfigured and parked: telegram: no. Staying alive so retryable platforms can recover.\n\
+                 Gateway started with no connected platforms — 1 platform(s) queued for retry: sms: no\n{none_adapter}"
+            )
+        );
+        assert_eq!(
+            said(0, &[false, false]),
+            "2 configured platform(s) failed to start and are parked (fix the reported error, then `hermes gateway restart`): telegram: no; sms: no. The gateway is DEGRADED — it serves local clients and cron with no messaging platform."
+        );
+        assert_eq!(
+            said(1, &[false]),
+            "1 configured platform(s) failed to start and are parked (fix the reported error, then `hermes gateway restart`): telegram: no. The gateway is DEGRADED — it serves the remaining platform(s) with those unserved."
+        );
+        assert_eq!(said(1, &[true]), "");
+    }
+
+    /// Hermes reads the settings of all platforms at once, so a mistake in the settings of one starts none.
+    #[test]
+    fn a_mistake_in_the_settings_of_one_app_starts_none() {
+        let sms = "platforms:\n  sms:\n    home_channel: {platform: sms}\n";
+        let home = Home::of(&json!({"files": {"config.yaml": sms}}));
+        let bots = Bots::of(&[&Telegram, &Other], &home.path(), MANNER);
+        assert!(bots.all().is_empty());
+        assert_eq!(bots.mistake(), Some("Sms"));
+        assert!(bots.holds_the_gateway(false));
+        assert!(!bots.holds_the_gateway(true));
+    }
+}

@@ -1095,7 +1095,7 @@ fn is_interrupted_fragment(msg: &StoredMessage) -> bool {
 }
 
 /// Schedules synthetic empty-text auto-resume turns for fresh authorized `resume_pending`
-/// Telegram sessions (`_schedule_resume_pending_sessions` in Hermes).
+/// sessions of this chat app (`_schedule_resume_pending_sessions` in Hermes).
 /// Returns join handles for the spawned resume tasks so the startup restore gate can bound-wait them.
 pub(super) async fn schedule_resume_pending_sessions(
     gateway: &Arc<Gateway>,
@@ -1177,14 +1177,14 @@ pub(super) async fn schedule_resume_pending_sessions(
             tasks.push(handle);
         }
     }
-    if !tasks.is_empty() {
-        info!(
-            target: RUN,
-            "Scheduled auto-resume for {} restart-interrupted session(s)",
-            tasks.len()
-        );
-    }
     tasks
+}
+
+/// Says how many sessions go on, one time for all chat apps.
+pub(super) fn tell_of_resumed(count: usize) {
+    if count > 0 {
+        info!(target: RUN, "Scheduled auto-resume for {count} restart-interrupted session(s)");
+    }
 }
 
 #[expect(

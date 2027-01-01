@@ -1,10 +1,10 @@
 //! What a running gateway does when the settings of a chat app change: it starts, stops or connects the bot again.
 //!
 //! The steps, the texts and the answers are from `gateway/run_platform_reconcile.py` of Hermes Agent v1.0.8 (MIT, see
-//! test-kit/HERMES-LICENSE). ferrmes serves one profile, and one chat app in it.
+//! test-kit/HERMES-LICENSE). ferrmes serves one profile.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     fs,
     path::Path,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -22,6 +22,7 @@ use tracing::{info, warn};
 
 use super::{
     app::App,
+    bots::Bots,
     config::{AppProfile, ProfileError},
     live::{LiveProfile, Newer, Version, reading},
     runner::Bot,
@@ -32,45 +33,58 @@ const LOG: &str = "gateway.run_platform_reconcile";
 const BETWEEN_LOOKS: Duration = Duration::from_secs(30);
 /// A client waits so long for the end of the work. Then it reads what is under way.
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
+
 /// What the gateway knows about the files of the settings.
 pub(super) struct Changes {
-    /// Whoever holds it starts and stops the bot.
+    /// Whoever holds it starts and stops the bots.
     seen: tokio::sync::Mutex<Seen>,
-    under_way: Mutex<Plan>,
+    under_way: Mutex<Changed>,
     ledger: Mutex<Ledger>,
 }
 
 struct Seen {
-    /// The files that the bot runs with.
+    /// The files that the bots run with.
     applied: Signature,
     /// The files with the last mistake, so the log has each mistake once.
     unreadable: Option<Signature>,
     /// The values of `.env` that count now.
     env: BTreeMap<String, String>,
-    /// What the last try to connect read. `None`: nobody asked for the chat app.
-    built: Option<BuildPrint>,
+    /// What the last try to connect read, for each chat app that somebody asked for.
+    built: HashMap<&'static str, BuildPrint>,
 }
 
 impl Seen {
-    /// Reads the files and says what the bot must do now. `env` are the values of `.env`. After a mistake, nothing
-    /// changes.
+    /// Reads the files and says what each bot must do now. `env` are the values of `.env`, and the flag of a bot says
+    /// whether it has a connection or waits for its next try. After a mistake, nothing changes.
     fn look(
         &mut self,
-        live: &LiveProfile,
+        bots: &[(&LiveProfile, bool)],
         env: BTreeMap<String, String>,
-        is_live: bool,
-    ) -> Result<(Plan, Newer), ProfileError> {
-        let newer = live.reload(&self.env, &env)?;
+    ) -> Result<Vec<(Plan, Newer)>, ProfileError> {
+        let newer = bots
+            .iter()
+            .map(|(live, _)| live.reload(&self.env, &env))
+            .collect::<Result<Vec<_>, _>>()?;
         self.env = env;
-        let profile = &newer.profile;
-        let wanted = profile
-            .enabled
-            .then(|| BuildPrint::of(live.app, profile, &self.env));
-        let plan = Plan::of(wanted.as_ref(), self.built.as_ref(), is_live);
-        if plan != Plan::Stay {
-            self.built = wanted;
-        }
-        Ok((plan, newer))
+        let plans = bots.iter().zip(newer).map(|((live, is_live), newer)| {
+            let name = live.app.name();
+            let profile = &newer.profile;
+            let wanted = profile
+                .enabled
+                .then(|| BuildPrint::of(live.app, profile, &self.env));
+            let plan = Plan::of(wanted.as_ref(), self.built.get(name), *is_live);
+            match wanted {
+                _ if plan == Plan::Stay => {}
+                Some(wanted) => {
+                    self.built.insert(name, wanted);
+                }
+                None => {
+                    self.built.remove(name);
+                }
+            }
+            (plan, newer)
+        });
+        Ok(plans.collect())
     }
 }
 
@@ -151,28 +165,58 @@ impl Plan {
     }
 }
 
-/// The lists of an answer. Each one can only have the one chat app.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The lists of an answer, with the names of the chat apps.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Changed {
-    started: bool,
-    restarted: bool,
-    stopped: bool,
+    started: Vec<&'static str>,
+    restarted: Vec<&'static str>,
+    stopped: Vec<&'static str>,
 }
 
-impl From<Plan> for Changed {
-    fn from(plan: Plan) -> Self {
-        Self {
-            started: plan == Plan::Start,
-            restarted: plan == Plan::Restart,
-            stopped: plan == Plan::Stop,
+impl Changed {
+    fn of(plans: impl IntoIterator<Item = (&'static str, Plan)>) -> Self {
+        let mut changed = Self::default();
+        for (app, plan) in plans {
+            match plan {
+                Plan::Stay | Plan::Forget => continue,
+                Plan::Start => &mut changed.started,
+                Plan::Restart => &mut changed.restarted,
+                Plan::Stop => &mut changed.stopped,
+            }
+            .push(app);
+        }
+        changed
+    }
+
+    fn is_empty(&self) -> bool {
+        self.lists().iter().all(|list| list.is_empty())
+    }
+
+    const fn lists(&self) -> [&Vec<&'static str>; 3] {
+        [&self.started, &self.restarted, &self.stopped]
+    }
+
+    /// Each name is in a list once.
+    fn extend(&mut self, newer: &Self) {
+        let Self {
+            started,
+            restarted,
+            stopped,
+        } = self;
+        for (list, newer) in [started, restarted, stopped].into_iter().zip(newer.lists()) {
+            for app in newer {
+                if !list.contains(app) {
+                    list.push(app);
+                }
+            }
         }
     }
 }
 
 /// What one look at the files found.
 struct Receipt {
-    /// `None`: the gateway has no settings for the chat app.
-    state: Option<&'static str>,
+    /// The state of each chat app that the settings speak of.
+    states: Vec<(&'static str, &'static str)>,
     /// Why nobody can read `config.yaml`.
     mistake: Option<String>,
     changed: Changed,
@@ -187,28 +231,21 @@ struct Ledger {
 
 impl Ledger {
     fn record(&mut self, receipt: Receipt) {
-        self.changed.started |= receipt.changed.started;
-        self.changed.restarted |= receipt.changed.restarted;
-        self.changed.stopped |= receipt.changed.stopped;
+        self.changed.extend(&receipt.changed);
         self.latest = Some(receipt);
     }
 
-    /// `app` is the name of the chat app.
-    fn take(&mut self, app: &str, profile: &str) -> Value {
+    fn take(&mut self, profile: &str) -> Value {
         let latest = self.latest.as_ref();
-        let Changed {
-            started,
-            restarted,
-            stopped,
-        } = std::mem::take(&mut self.changed);
+        let changed = std::mem::take(&mut self.changed);
         let mistake = latest.and_then(|latest| latest.mistake.as_deref());
-        let states = latest.and_then(|latest| latest.state);
-        let states = states.map(|state| (app.to_owned(), state.into()));
+        let states = latest.into_iter().flat_map(|latest| &latest.states);
+        let states = states.map(|(app, state)| ((*app).to_owned(), (*state).into()));
         let mut answer = json!({
             "applied": mistake.is_none(),
             "profile": profile,
-            "changed": started || restarted || stopped,
-            "platforms": states.into_iter().collect::<Map<_, _>>(),
+            "changed": !changed.is_empty(),
+            "platforms": states.collect::<Map<_, _>>(),
             "reasons": {},
         });
         if let Some(mistake) = mistake {
@@ -218,25 +255,18 @@ impl Ledger {
             )
             .into();
         }
-        answer["started"] = names(app, started);
-        answer["restarted"] = names(app, restarted);
-        answer["stopped"] = names(app, stopped);
+        answer["started"] = json!(changed.started);
+        answer["restarted"] = json!(changed.restarted);
+        answer["stopped"] = json!(changed.stopped);
         answer["installed"] = json!([]);
         answer
     }
 }
 
-fn names(app: &str, has_it: bool) -> Value {
-    if has_it { json!([app]) } else { json!([]) }
-}
-
 /// A list of names as Python shows it.
-fn shown(app: &str, has_it: bool) -> String {
-    if has_it {
-        format!("['{app}']")
-    } else {
-        "[]".to_owned()
-    }
+fn shown(apps: &[&str]) -> String {
+    let apps: Vec<_> = apps.iter().map(|app| format!("'{app}'")).collect();
+    format!("[{}]", apps.join(", "))
 }
 
 impl Changes {
@@ -248,7 +278,7 @@ impl Changes {
                 env: literal_env_values(home),
                 applied: Signature::of(home),
                 unreadable: None,
-                built: None,
+                built: HashMap::new(),
             }),
             under_way: Mutex::default(),
             ledger: Mutex::default(),
@@ -256,12 +286,16 @@ impl Changes {
     }
 
     /// The gateway tries to connect with these settings at its start.
-    pub(super) async fn note_start(&self, app: &dyn App, profile: &AppProfile) {
+    pub(super) async fn note_start(&self, bots: &[Arc<Bot>]) {
         let mut seen = self.seen.lock().await;
-        seen.built = Some(BuildPrint::of(app, profile, &seen.env));
+        for bot in bots {
+            let app = bot.live.app;
+            let print = BuildPrint::of(app, &bot.live.profile(), &seen.env);
+            seen.built.insert(app.name(), print);
+        }
     }
 
-    fn under_way(&self) -> MutexGuard<'_, Plan> {
+    fn under_way(&self) -> MutexGuard<'_, Changed> {
         self.under_way
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -272,15 +306,18 @@ impl Changes {
     }
 }
 
-impl Bot {
+impl Bots {
     /// Looks at the files of the settings from the end of the start on.
-    pub(in crate::gateway) async fn watch_settings(self: &Arc<Self>, gateway: &Arc<Gateway>) {
-        if self.is_only_for_chats() {
+    pub(in crate::gateway) async fn watch_settings(&self, gateway: &Arc<Gateway>) {
+        let Some(first) = self.all().first() else {
+            return;
+        };
+        if gateway.is_only_for_chats {
             return;
         }
         let mut reason = "startup";
         while !gateway.drain.is_cancelled() {
-            if self.has_new_files().await {
+            if self.has_new_files(first.live.home()).await {
                 // A gateway that cannot do it now ends soon.
                 Box::pin(self.reconcile(gateway, reason)).await.ok();
             }
@@ -292,68 +329,68 @@ impl Bot {
         }
     }
 
-    async fn has_new_files(&self) -> bool {
-        let signature = reading(|| Signature::of(self.live.home()));
+    async fn has_new_files(&self, home: &Path) -> bool {
+        let signature = reading(|| Signature::of(home));
         let seen = self.changes.seen.lock().await;
         seen.applied != signature && seen.unreadable.as_ref() != Some(&signature)
     }
 
     /// The answer to a client that changed the settings (`reconcile_platforms_verb`).
     pub(in crate::gateway) async fn answer_to_changes(
-        self: &Arc<Self>,
+        &self,
         gateway: &Arc<Gateway>,
     ) -> Result<Value, JoinError> {
-        let app = self.name();
-        let (bot, its_gateway) = (Arc::clone(self), Arc::clone(gateway));
-        let work = self
-            .spawn(async move { Box::pin(bot.reconcile(&its_gateway, "control-socket")).await });
+        let its_gateway = Arc::clone(gateway);
+        let work = tokio::spawn(async move {
+            let bots = &its_gateway.bots;
+            Box::pin(bots.reconcile(&its_gateway, "control-socket")).await
+        });
         let Ok(done) = timeout(LONGEST_WAIT, work).await else {
-            let Changed {
-                started,
-                restarted,
-                stopped,
-            } = Changed::from(*self.changes.under_way());
+            let changed = self.changes.under_way().clone();
             return Ok(json!({
                 "applied": true,
                 "pending": true,
-                "starting": names(app, started),
-                "restarting": names(app, restarted),
-                "stopping": names(app, stopped),
+                "starting": changed.started,
+                "restarting": changed.restarted,
+                "stopping": changed.stopped,
                 "installing": false,
             }));
         };
         Ok(match done? {
-            Ok(()) => self
-                .changes
-                .ledger()
-                .take(app, &gateway.identity.profile_name),
+            Ok(()) => self.changes.ledger().take(&gateway.identity.profile_name),
             Err(refusal) => refusal,
         })
     }
 
-    /// Reads the files and starts, stops or connects the bot again if they ask for it. `Err` has the answer of a gateway
+    /// The state of each chat app that the settings speak of (`_primary_platform_states`).
+    fn states(&self) -> Vec<(&'static str, &'static str)> {
+        let states = self.all().iter();
+        states
+            .filter_map(|bot| Some((bot.name(), bot.state()?)))
+            .collect()
+    }
+
+    /// Reads the files and starts, stops or connects the bots again that they ask for. `Err` has the answer of a gateway
     /// that cannot do it now.
-    async fn reconcile(
-        self: &Arc<Self>,
-        gateway: &Arc<Gateway>,
-        reason: &str,
-    ) -> Result<(), Value> {
+    async fn reconcile(&self, gateway: &Arc<Gateway>, reason: &str) -> Result<(), Value> {
         // The stop waits for this, so no connection is left half closed.
-        let _work = self.token();
+        let _work = self.tokens();
         if !gateway.runtime_ready.initialized() || gateway.drain.is_cancelled() {
             return Err(
                 json!({"applied": false, "pending": true, "error": "gateway is not running yet"}),
             );
         }
-        if self.is_only_for_chats() {
+        if gateway.is_only_for_chats {
             let error = "this gateway serves sessions only (started on demand for the dashboard or a one-shot chat); to run messaging platforms and scheduled jobs, start the full gateway: `ferrmes gateway run`";
             return Err(json!({"applied": false, "error": error}));
         }
         let mut seen = self.changes.seen.lock().await;
-        let home = self.live.home();
+        let home = gateway.home.path();
         // The signature comes first, so a change during the read counts as a new one.
         let (signature, env) = reading(|| (Signature::of(home), literal_env_values(home)));
-        let (plan, newer) = match seen.look(&self.live, env, self.is_live()) {
+        let bots = self.all().iter();
+        let bots: Vec<_> = bots.map(|bot| (&*bot.live, bot.is_live())).collect();
+        let found = match seen.look(&bots, env) {
             Ok(found) => found,
             Err(problem) => {
                 let mistake = problem.in_python();
@@ -367,43 +404,65 @@ impl Bot {
                 }
                 seen.unreadable = Some(signature);
                 self.changes.ledger().record(Receipt {
-                    state: self.state(),
+                    states: self.states(),
                     mistake: Some(mistake),
                     changed: Changed::default(),
                 });
                 return Ok(());
             }
         };
-        let changed = Changed::from(plan);
-        if changed != Changed::default() {
-            *self.changes.under_way() = plan;
-            let app = self.name();
+        let plans = self.all().iter().zip(&found);
+        let changed = Changed::of(plans.map(|(bot, (plan, _))| (bot.name(), *plan)));
+        if !changed.is_empty() {
+            self.changes.under_way().clone_from(&changed);
             info!(
                 target: LOG,
                 "Platform reconcile ({reason}): start={} restart={} stop={}",
-                shown(app, changed.started),
-                shown(app, changed.restarted),
-                shown(app, changed.stopped)
+                shown(&changed.started),
+                shown(&changed.restarted),
+                shown(&changed.stopped)
             );
+            self.apply(gateway, found).await;
+            *self.changes.under_way() = Changed::default();
         }
-        if matches!(plan, Plan::Stop | Plan::Restart) {
-            self.retire(gateway).await;
-        }
-        if changed != Changed::default() {
-            self.live.use_newer(newer);
-        }
-        if matches!(plan, Plan::Start | Plan::Restart) {
-            self.start_again(gateway).await;
-        }
-        *self.changes.under_way() = Plan::Stay;
         seen.applied = signature;
         seen.unreadable = None;
         self.changes.ledger().record(Receipt {
-            state: self.state(),
+            states: self.states(),
             mistake: None,
             changed,
         });
         Ok(())
+    }
+
+    /// Ends one bot after the other, and then starts at the same time (`_apply_primary_platform_plan`). Nothing that an
+    /// older connection left behind goes on here, and no other gateway ends for it.
+    async fn apply(&self, gateway: &Arc<Gateway>, found: Vec<(Plan, Newer)>) {
+        let mut plans: [Vec<_>; 3] = Default::default();
+        let [stops, restarts, starts] = &mut plans;
+        for (bot, (plan, newer)) in self.all().iter().zip(found) {
+            match plan {
+                Plan::Stay | Plan::Forget => continue,
+                Plan::Stop => &mut *stops,
+                Plan::Restart => &mut *restarts,
+                Plan::Start => &mut *starts,
+            }
+            .push((bot, newer));
+        }
+        let [stops, restarts, starts] = plans;
+        for (bot, newer) in stops {
+            bot.retire(gateway).await;
+            bot.live.use_newer(newer);
+        }
+        for (bot, _) in &restarts {
+            bot.retire(gateway).await;
+        }
+        let mut bots = Vec::new();
+        for (bot, newer) in restarts.into_iter().chain(starts) {
+            bot.live.use_newer(newer);
+            bots.push(Arc::clone(bot));
+        }
+        self.connect(gateway, &bots, false).await;
     }
 }
 
@@ -421,7 +480,8 @@ mod tests {
             let live = home.live(case).unwrap();
             let profile = live.profile();
             if profile.enabled {
-                seen.built = Some(BuildPrint::of(live.app, &profile, &seen.env));
+                let print = BuildPrint::of(live.app, &profile, &seen.env);
+                seen.built.insert(live.app.name(), print);
             }
             let mut is_live = profile.enabled;
             let step = |step: &Value| {
@@ -429,23 +489,24 @@ mod tests {
                 is_live &= step["is_live"] != false;
                 let mut ledger = Ledger::default();
                 let env = literal_env_values(&home.path());
-                let (changed, mistake) = match seen.look(&live, env, is_live) {
-                    Ok((plan, newer)) => {
-                        let changed = Changed::from(plan);
-                        if changed != Changed::default() {
+                let (changed, mistake) = match seen.look(&[(&live, is_live)], env) {
+                    Ok(found) => {
+                        let [(plan, newer)] = found.try_into().ok().unwrap();
+                        let changed = Changed::of([("telegram", plan)]);
+                        if !changed.is_empty() {
                             live.use_newer(newer);
-                            is_live = !changed.stopped;
+                            is_live = changed.stopped.is_empty();
                         }
                         (changed, None)
                     }
                     Err(problem) => (Changed::default(), Some(problem.in_python())),
                 };
                 ledger.record(Receipt {
-                    state: None,
+                    states: Vec::new(),
                     mistake,
                     changed,
                 });
-                let answer = ledger.take("telegram", "default");
+                let answer = ledger.take("default");
                 let did = ["started", "restarted", "stopped"];
                 let did = did.into_iter().filter(|word| answer[word] != json!([]));
                 let channel = live.profile().home_channel.clone();
@@ -475,14 +536,14 @@ mod tests {
     /// of Hermes.
     #[test]
     fn each_change_is_in_one_answer_with_the_state_of_then() {
-        let receipt = |state, plan| Receipt {
-            state,
+        let receipt = |state: Option<_>, plan| Receipt {
+            states: state.map(|state| ("telegram", state)).into_iter().collect(),
             mistake: None,
-            changed: Changed::from(plan),
+            changed: Changed::of([("telegram", plan)]),
         };
         let mut ledger = Ledger::default();
         let read = |ledger: &mut Ledger| {
-            let answer = ledger.take("telegram", "default");
+            let answer = ledger.take("default");
             ["changed", "started", "restarted", "stopped", "platforms"]
                 .map(|name| answer[name].clone())
         };
@@ -512,5 +573,24 @@ mod tests {
         ledger.record(receipt(None, Plan::Stop));
         let both = [json!(true), none, telegram.clone(), telegram, json!({})];
         assert_eq!(read(&mut ledger), both);
+    }
+
+    /// `ReconcileLedger.take` with more than one platform: each list has all names, and a name only once.
+    #[test]
+    fn a_change_of_two_apps_is_in_one_answer() {
+        let receipt = |plans: [Plan; 2]| Receipt {
+            states: vec![("telegram", "connected"), ("email", "retrying")],
+            mistake: None,
+            changed: Changed::of(["telegram", "email"].into_iter().zip(plans)),
+        };
+        let mut ledger = Ledger::default();
+        ledger.record(receipt([Plan::Restart, Plan::Start]));
+        ledger.record(receipt([Plan::Restart, Plan::Stop]));
+        let answer = ledger.take("default");
+        assert_eq!(answer["restarted"], json!(["telegram"]));
+        assert_eq!(answer["started"], json!(["email"]));
+        assert_eq!(answer["stopped"], json!(["email"]));
+        let states = json!({"telegram": "connected", "email": "retrying"});
+        assert_eq!(answer["platforms"], states);
     }
 }

@@ -97,7 +97,7 @@ pub(crate) use profiles::Profiles;
 use active_sessions::ActiveSessions;
 use agent::{Agent, ChatAgent, Start};
 use catalog::Catalog;
-use chat_apps::{Bot, Telegram};
+use chat_apps::Bots;
 use config::{Config, ConfigError, Environment};
 use control::{ControlError, ControlSocket};
 use home::{HomeError, ProfileHome};
@@ -366,8 +366,7 @@ struct Gateway {
     loop_limits: Option<LoopLimits>,
     /// The turns of all chats, also in other programs.
     active: Arc<ActiveSessions>,
-    /// The chat app of this profile. `None`: its settings cannot be read.
-    bot: Option<Arc<Bot>>,
+    bots: Bots,
     bot_end: SetOnce<BotEnd>,
 }
 
@@ -475,7 +474,7 @@ async fn serve(
     };
     config.configure_watchdog(home.path(), &env);
     // Hermes reads the settings of the chat apps before it opens this log, so its warnings about them are not in it.
-    let bot = open_bot(&home, manner).await?;
+    let bots = open_bots(&home, manner).await?;
     open_gateway_log(&home, &ownership, &mut log)?;
     plugins::live_settings().reset_expanded_cache(home.path());
     ferrmes_settings::reset_managed_warning();
@@ -515,7 +514,7 @@ async fn serve(
         halt: Arc::default(),
         hang_up: CancellationToken::new(),
         loop_limits: config.loop_limits(),
-        bot,
+        bots,
         bot_end: SetOnce::new(),
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
@@ -530,9 +529,9 @@ fn start_agent(home: &ProfileHome) -> Result<Arc<Agent>, Problem> {
     Ok(Arc::new(agent))
 }
 
-async fn open_bot(home: &ProfileHome, manner: Manner) -> Result<Option<Arc<Bot>>, Problem> {
+async fn open_bots(home: &ProfileHome, manner: Manner) -> Result<Bots, Problem> {
     let home = home.path().to_owned();
-    tokio::task::spawn_blocking(move || Bot::new(&Telegram, &home, manner))
+    tokio::task::spawn_blocking(move || Bots::open(&home, manner))
         .await
         .map_err(Problem::HomeTask)
 }
@@ -798,7 +797,7 @@ impl Gateway {
         self.say_that_it_starts();
         let hook_events = TaskTracker::new();
         let loop_guard = LoopGuard::new(&self);
-        self.start_the_hooks_and_the_bot(&plugins, &hook_events, &loop_guard, is_ready);
+        self.start_the_hooks_and_the_bots(&plugins, &hook_events, &loop_guard, is_ready);
 
         let mut python_end = None;
         let end = async {
@@ -878,7 +877,7 @@ impl Gateway {
         Ok(exit_code(wants_restart, was_unexpected))
     }
 
-    fn start_the_hooks_and_the_bot(
+    fn start_the_hooks_and_the_bots(
         self: &Arc<Self>,
         plugins: &Arc<Plugins>,
         hook_events: &TaskTracker,
@@ -901,16 +900,9 @@ impl Gateway {
             };
             plugins.start(
                 &events,
-                || match &gateway.bot {
-                    Some(bot) => runtime.block_on(bot.start(&gateway)),
-                    None => Some(Vec::new()),
-                },
+                || runtime.block_on(gateway.bots.start(&gateway)),
                 || gateway.write_started_state(is_ready),
-                || {
-                    if let Some(bot) = &gateway.bot {
-                        bot.tell_of_retry();
-                    }
-                },
+                || gateway.bots.tell_of_retry(),
                 || gateway.publish_runtime_ready(),
                 count_channels,
             );
@@ -929,15 +921,10 @@ impl Gateway {
             () = self.runtime_ready.wait() => {}
         }
         let reads = Arc::clone(&self.reads);
-        let watch_settings = async {
-            if let Some(bot) = &self.bot {
-                bot.watch_settings(&self).await;
-            }
-        };
         tokio::join!(
             Arc::clone(&reads).go_on(self.drain.clone()),
             disk::keep_reserve(reads, self.hang_up.clone()),
-            watch_settings
+            self.bots.watch_settings(&self)
         );
     }
 
@@ -1228,11 +1215,10 @@ impl Gateway {
     /// The connected platforms in the order in which they came. From the first chat of this computer on, Hermes has one
     /// for these chats too.
     fn platforms(&self) -> Vec<&'static str> {
-        let bot = self.bot.as_ref();
-        let bot = bot.and_then(|bot| Some((bot.connected_since()?, bot.name())));
         let local = self.local_since.get().map(|since| (*since, "local"));
-        let mut platforms: Vec<_> = bot.into_iter().chain(local).collect();
-        platforms.sort_unstable();
+        let mut platforms = self.bots.connected();
+        platforms.extend(local);
+        platforms.sort_by_key(|(since, _)| *since);
         platforms.into_iter().map(|(_, name)| name).collect()
     }
 
@@ -1378,7 +1364,7 @@ impl Gateway {
                         && self.turns.is_empty()
                         && !self.tickets.any_open()
                         && !has_queue()
-                        && !self.a_chat_app_holds_it()
+                        && !self.bots.holds_the_gateway(self.is_only_for_chats)
                     {
                         return window;
                     }
@@ -1387,21 +1373,8 @@ impl Gateway {
         }
     }
 
-    /// Nobody knows if a bot with settings that cannot be read should run, so it holds the gateway, as each unreadable
-    /// source does in `busy_reason` of Hermes.
-    fn a_chat_app_holds_it(&self) -> bool {
-        match &self.bot {
-            Some(bot) => bot.holds_the_gateway(),
-            None => !self.is_only_for_chats,
-        }
-    }
-
     fn has_claims(&self) -> bool {
-        self.sessions().iter().any(|session| session.has_claim())
-            || self
-                .bot
-                .as_ref()
-                .is_some_and(|bot| bot.has_in_flight_turns())
+        self.sessions().iter().any(|session| session.has_claim()) || self.bots.has_in_flight_turns()
     }
 
     /// Returns when no chat has a claim. The task of a chat ends a moment later.
@@ -1432,10 +1405,8 @@ impl Gateway {
         self.drain.cancel();
         self.ownership.drain();
         self.turns_changed.notify_one();
-        if let Some(bot) = &self.bot {
-            bot.flush_held_bursts(self).await;
-        }
-        let active_chats = self.bot.as_ref().map_or_default(|bot| bot.active_routes());
+        self.bots.flush_held_bursts(self).await;
+        let active_chats = self.bots.active_routes();
         let resume_reason = if self.ownership.wants_restart() {
             "restart_timeout"
         } else {
@@ -1473,7 +1444,7 @@ impl Gateway {
                 "Gateway drain timed out after {took:.1}s with {now} active agent(s), 0 in-flight cron job(s), \
                  0 api_server run(s), and 0 deferred agent worker(s); interrupting remaining work."
             );
-            stuck_routes = self.bot.as_ref().map_or_default(|bot| bot.active_routes());
+            stuck_routes = self.bots.active_routes();
             let _ =
                 chat_apps::mark_active_sessions_resume_pending(self, &stuck_routes, resume_reason)
                     .await;
@@ -1486,19 +1457,10 @@ impl Gateway {
         }
         // Only Hermes has a connection of its own to end for the chats of this computer.
         let end_local = || tracing::info!(target: "gateway.run", "✓ local disconnected (0.00s)");
-        let platforms = self.platforms();
-        let is_local_first = platforms.first() == Some(&"local");
-        if is_local_first {
-            end_local();
-        }
-        if let Some(bot) = &self.bot {
-            bot.stop(self.patience.drain.saturating_sub(began.elapsed()))
-                .await;
-            bot.save_waiting_commands(self).await;
-        }
-        if !is_local_first && self.local_since.get().is_some() {
-            end_local();
-        }
+        let rest = || self.patience.drain.saturating_sub(began.elapsed());
+        self.bots
+            .stop(self, &self.platforms(), rest, end_local)
+            .await;
         log_phase("all adapters disconnected", began);
         self.count_stuck_turns(is_too_late, &pre_marked, &stuck_routes)
             .await;

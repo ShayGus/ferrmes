@@ -7,6 +7,7 @@ mod access;
 mod app;
 mod approvals;
 mod bot_loops;
+mod bots;
 mod cards;
 mod chats;
 mod commands;
@@ -51,13 +52,12 @@ mod voices;
 mod waiting;
 mod wording;
 
+pub(super) use bots::Bots;
 pub(crate) use pairing::{PairingError, PairingStore};
 pub(super) use resume::{
     clean_shutdown_marker_path, clear_pre_drain_resume_pending,
     mark_active_sessions_resume_pending, record_shutdown_stuck_strikes, startup_recovery,
 };
-pub(super) use runner::Bot;
-pub(super) use telegram::Telegram;
 
 use super::text::strip;
 
