@@ -14,8 +14,8 @@ use std::{
 };
 
 use chrono::Local;
-use ferrmes_channels::{Recipient, SendError, SendResult, TextUnit};
-use ferrmes_redact::python::lines;
+use ferrmes_channels::{Recipient, SendError, SendResult, Streaming, TextUnit};
+use ferrmes_redact::python::{is_space, lines};
 use ferrmes_storage::deliveries::{flood_wait_seconds, is_flood_error};
 use ferrmes_tools::json_fmt::python_json;
 use futures_util::future::join_all;
@@ -29,8 +29,10 @@ use tracing::{debug, info, warn};
 
 use super::{
     connection::Connection,
-    display::{Display, Switch, ToolMode},
+    display::{Display, LiveStatus, Switch, ToolMode},
+    strip,
     talk::{Run, Talk},
+    task_card::{self, Step},
 };
 
 const BETWEEN_EDITS: Duration = Duration::from_millis(1500);
@@ -39,14 +41,14 @@ const BEFORE_TYPING: Duration = Duration::from_millis(300);
 const USUAL_FLOOD: Duration = Duration::from_secs(30);
 /// The last change of the list does not hold up the answer for longer.
 const TIME_TO_FINISH: Duration = Duration::from_secs(5);
-/// The longest message of a list, in units of UTF-16, with some room for the marks of the format.
-const LONGEST: usize = 4096 - 64;
 const USUAL_PREVIEW: usize = 40;
 const LARGEST_LOG: u64 = 5 * 1024 * 1024;
 const OLD_LOGS: usize = 3;
 /// `_OWED_SEND_ATTEMPTS`.
 const MOST_TRIES: usize = 5;
 const NO_EMOJI: &str = "⚙️";
+/// Slack cuts a longer text at the line "typing…".
+const LONGEST_PHRASE: usize = 48;
 
 /// Hides keys.
 pub(super) type Hide = Arc<dyn Fn(&str) -> String + Send + Sync>;
@@ -54,7 +56,7 @@ pub(super) type Hide = Arc<dyn Fn(&str) -> String + Send + Sync>;
 /// The ids of the messages that told of the work. A setting deletes them after the answer.
 pub(super) type Traces = Arc<Mutex<Vec<String>>>;
 
-fn note(traces: &Traces, sent: &SendResult) {
+pub(super) fn note(traces: &Traces, sent: &SendResult) {
     let id = sent.as_ref().ok().and_then(|sent| sent.message_id.clone());
     traces
         .lock()
@@ -64,6 +66,9 @@ fn note(traces: &Traces, sent: &SendResult) {
 
 /// How the list goes with its turn.
 pub(super) struct Way {
+    pub(super) to: Recipient,
+    /// Where the line "typing…" of the turn is.
+    pub(super) typing_at: Recipient,
     pub(super) hide: Hide,
     pub(super) is_current: Box<dyn Fn() -> bool + Send + Sync>,
     pub(super) traces: Traces,
@@ -72,14 +77,16 @@ pub(super) struct Way {
 /// Tells of the calls of tools and of the thoughts.
 pub(super) struct Bubble {
     /// One message that grows.
-    list: Option<Lane>,
-    log: Option<Lane>,
+    list: Option<Lane<Event>>,
+    log: Option<Lane<Event>>,
+    /// The task card of Slack takes the place of the list.
+    card: Option<Lane<Step>>,
     has_tools: bool,
     has_thoughts: bool,
 }
 
-struct Lane {
-    events: UnboundedSender<Event>,
+struct Lane<E> {
+    events: UnboundedSender<E>,
     task: JoinHandle<()>,
 }
 
@@ -94,16 +101,82 @@ enum Event {
     Content,
 }
 
-/// The emoji of a tool, and the words before its main argument.
-fn face(tool: &str) -> (&'static str, Option<&'static str>) {
+/// The emoji of a tool, what it does, and what stands between that and its main argument.
+fn face(tool: &str) -> (&'static str, Option<(&'static str, &'static str)>) {
     match tool {
-        "terminal" => ("💻", Some("Running ")),
-        "execute_code" => ("🐍", Some("Running code ")),
-        "read_file" => ("📖", Some("Reading ")),
-        "write_file" => ("✍️", Some("Writing ")),
-        "patch" => ("🔧", Some("Editing ")),
-        "search_files" => ("🔎", Some("Searching files for ")),
+        "terminal" => ("💻", Some(("Running", " "))),
+        "execute_code" => ("🐍", Some(("Running code", " "))),
+        "read_file" => ("📖", Some(("Reading", " "))),
+        "write_file" => ("✍️", Some(("Writing", " "))),
+        "patch" => ("🔧", Some(("Editing", " "))),
+        "search_files" => ("🔎", Some(("Searching files", " for "))),
         _ => (NO_EMOJI, None),
+    }
+}
+
+/// What stands behind the name of the bot while a tool runs (`build_status_phrase`). `None`: the usual text.
+pub(super) fn phrase(display: &Display, tool: &str, preview: &str) -> Option<String> {
+    let status = display.live_status();
+    if status == LiveStatus::Off || !display.is_on(Switch::HasFriendlyLabels) {
+        return None;
+    }
+    let mut phrase = match face(tool).1 {
+        Some((verb, gap)) => {
+            let preview = cut(preview, display.preview_length());
+            let preview = lines(&preview).next().map(strip);
+            let preview = preview.filter(|_| status == LiveStatus::Full);
+            let object = preview.map_or_default(|preview| format!("{gap}{preview}"));
+            format!("is {}{object}", verb.to_lowercase())
+        }
+        None => format!("is using {tool}"),
+    };
+    if phrase.chars().count() > LONGEST_PHRASE {
+        phrase = first(&phrase, LONGEST_PHRASE - 1);
+        phrase.truncate(strip_end(&phrase).len());
+    }
+    Some(phrase + "…")
+}
+
+/// The longest message of a list.
+#[derive(Clone, Copy)]
+struct Room {
+    longest: usize,
+    unit: TextUnit,
+}
+
+impl Room {
+    /// It leaves some space for the marks of the format.
+    fn of(chat: &Streaming) -> Self {
+        let longest = chat.longest_message;
+        let spare = if longest > 128 { 64 } else { 0 };
+        Self {
+            longest: (longest - spare).max(1),
+            unit: chat.unit,
+        }
+    }
+
+    fn split(self, text: &str) -> Vec<String> {
+        ferrmes_channels::split(text, self.longest, self.unit)
+    }
+
+    /// The lines as messages that the chat app takes.
+    fn groups(self, lines: &[String]) -> Vec<Vec<String>> {
+        let mut groups: Vec<Vec<String>> = Vec::new();
+        let mut length = 0;
+        for part in lines.iter().flat_map(|line| self.split(line)) {
+            let more = self.unit.length(&part) + 1;
+            match groups.last_mut() {
+                Some(group) if length + more <= self.longest => {
+                    group.push(part);
+                    length += more;
+                }
+                _ => {
+                    groups.push(vec![part]);
+                    length = more;
+                }
+            }
+        }
+        groups
     }
 }
 
@@ -151,7 +224,7 @@ impl ProgressSender for Arc<Connection> {
     }
 
     async fn send_typing(&self, to: &Recipient) {
-        self.channel.send_typing(to).await;
+        Connection::send_typing(self, to).await;
     }
 }
 
@@ -164,28 +237,40 @@ pub(super) struct Style {
 }
 
 impl Bubble {
+    /// `card` tells if the turn was stopped. Without it, the chat has no task card.
     pub(super) fn start(
         channel: Arc<Connection>,
-        to: Recipient,
         display: &Display,
         mode_of_environment: Option<&str>,
         logs: &Path,
         is_for_bot: bool,
+        card: Option<task_card::IsStopped>,
         way: Way,
     ) -> Option<Self> {
         let style = Style::of(display, mode_of_environment);
         let has_tools = !is_for_bot && !matches!(style.mode, ToolMode::Off | ToolMode::Log);
-        let has_thoughts = !is_for_bot && display.is_on(Switch::ShowsThoughts);
+        let has_thoughts = !is_for_bot && card.is_none() && display.is_on(Switch::ShowsThoughts);
         let log = (style.mode == ToolMode::Log).then(|| {
             let file = logs.join("tool_calls.log");
             let (preview, hide) = (style.preview, Arc::clone(&way.hide));
             Lane::start(|events| write_log(events, file, preview, hide))
         });
-        let has_list = (has_tools || has_thoughts) && channel.can_edit();
-        let list = has_list.then(|| {
-            let list = List {
+        let mut list = None;
+        if let Some(is_stopped) = card {
+            let card =
+                Lane::start(|steps| task_card::show(channel, way, is_stopped, has_tools, steps));
+            return Some(Self {
+                list,
+                log,
+                card: Some(card),
+                has_tools,
+                has_thoughts,
+            });
+        }
+        if (has_tools || has_thoughts) && channel.can_edit() {
+            let tools = List {
+                room: Room::of(&channel.streaming_in(&way.to.chat_id)),
                 channel,
-                to,
                 style,
                 way,
                 can_edit: !display.separates_tools(),
@@ -203,11 +288,12 @@ impl Bubble {
                 closed_until: None,
                 last_edit: None,
             };
-            Lane::start(|events| list.run(events))
-        });
+            list = Some(Lane::start(|events| tools.run(events)));
+        }
         (list.is_some() || log.is_some()).then_some(Self {
             list,
             log,
+            card: None,
             has_tools,
             has_thoughts,
         })
@@ -222,6 +308,13 @@ impl Bubble {
                 args: args.clone(),
             };
             lane.events.send(event).ok();
+        }
+    }
+
+    /// Tells the task card what a tool does.
+    pub(super) fn step(&self, step: impl FnOnce() -> Step) {
+        if let Some(card) = &self.card {
+            card.events.send(step()).ok();
         }
     }
 
@@ -246,18 +339,20 @@ impl Bubble {
 
     /// Shows what is still missing.
     pub(super) async fn finish(self) {
-        join_all(
-            [self.list, self.log]
-                .into_iter()
-                .flatten()
-                .map(Lane::finish),
-        )
-        .await;
+        let lanes = [self.list, self.log].into_iter().flatten();
+        join_all(lanes.map(Lane::finish)).await;
+        if let Some(Lane { events, task }) = self.card {
+            drop(events);
+            // The card must be closed before the answer, or Slack shows it as unfinished.
+            if let Err(problem) = task.await {
+                warn!(target: "gateway.run", "The task card ended early: {problem}");
+            }
+        }
     }
 }
 
-impl Lane {
-    fn start<F>(run: impl FnOnce(UnboundedReceiver<Event>) -> F) -> Self
+impl<E> Lane<E> {
+    fn start<F>(run: impl FnOnce(UnboundedReceiver<E>) -> F) -> Self
     where
         F: Future<Output = ()> + Send + 'static,
     {
@@ -279,7 +374,7 @@ impl Lane {
 
 struct List<S = Arc<Connection>> {
     channel: S,
-    to: Recipient,
+    room: Room,
     style: Style,
     way: Way,
     /// `false`: each call gets a message of its own.
@@ -385,7 +480,7 @@ impl<S: ProgressSender> List<S> {
         let Some(tail) = self.owed_tail.take() else {
             return false;
         };
-        let resumed = self.channel.resume_partial_send(&self.to, &tail).await;
+        let resumed = self.channel.resume_partial_send(&self.way.to, &tail).await;
         self.last_edit = Some(Instant::now());
         match resumed {
             None => {
@@ -426,7 +521,10 @@ impl<S: ProgressSender> List<S> {
             return;
         }
         if let Some((id, text)) = self.owed_lists.front().cloned() {
-            let shown = self.channel.edit_message(&self.to, &id, &text, true).await;
+            let shown = self
+                .channel
+                .edit_message(&self.way.to, &id, &text, true)
+                .await;
             self.last_edit = Some(Instant::now());
             log_failure(self.channel.log_name(), &shown);
             let is_kept = match shown {
@@ -481,7 +579,7 @@ impl<S: ProgressSender> List<S> {
             lines.clear();
         } else if let Some(id) = self.message.take() {
             // The list above gets one more change. What does not fit into it goes into the next list.
-            let mut groups = groups(&lines).into_iter();
+            let mut groups = self.room.groups(&lines).into_iter();
             if let Some(first) = groups.next() {
                 self.owed_lists.push_back((id, first.join("\n")));
             }
@@ -537,9 +635,9 @@ impl<S: ProgressSender> List<S> {
     async fn send_alone(&mut self, line: &str) {
         self.is_owed = false;
         self.last_edit = Some(Instant::now());
-        let parts = split(line);
+        let parts = self.room.split(line);
         for (idx, part) in parts.iter().enumerate() {
-            let sent = self.channel.send(&self.to, part).await;
+            let sent = self.channel.send(&self.way.to, part).await;
             note(&self.way.traces, &sent);
             log_failure(self.channel.log_name(), &sent);
             if let Err(problem) = sent {
@@ -590,15 +688,17 @@ impl<S: ProgressSender> List<S> {
         self.is_owed = false;
         self.last_edit = Some(Instant::now());
         let lines = mem::take(&mut self.lines);
-        let mut groups = groups(&lines);
+        let mut groups = self.room.groups(&lines);
         while !groups.is_empty() {
             let group = groups.remove(0);
             let text = group.join("\n");
             let is_edit = self.message.is_some();
             let shown = if let Some(id) = &self.message {
-                self.channel.edit_message(&self.to, id, &text, true).await
+                self.channel
+                    .edit_message(&self.way.to, id, &text, true)
+                    .await
             } else {
-                let sent = self.channel.send(&self.to, &text).await;
+                let sent = self.channel.send(&self.way.to, &text).await;
                 note(&self.way.traces, &sent);
                 sent
             };
@@ -652,7 +752,7 @@ impl<S: ProgressSender> List<S> {
     async fn type_again(&self) {
         sleep(BEFORE_TYPING).await;
         if (self.way.is_current)() {
-            self.channel.send_typing(&self.to).await;
+            self.channel.send_typing(&self.way.typing_at).await;
         }
     }
 }
@@ -749,7 +849,7 @@ impl Style {
         }
         let short = cut(preview, if is_whole { 0 } else { self.most() });
         match words.filter(|_| self.has_words && !is_whole) {
-            Some(words) => format!("{emoji} {words}{short}"),
+            Some((verb, gap)) => format!("{emoji} {verb}{gap}{short}"),
             None => format!("{emoji} {tool}: \"{short}\""),
         }
     }
@@ -821,6 +921,11 @@ fn first(text: &str, count: usize) -> String {
     text.chars().take(count).collect()
 }
 
+/// `text.rstrip()`
+pub(super) fn strip_end(text: &str) -> &str {
+    text.trim_end_matches(is_space)
+}
+
 /// A count behind the end of a block would keep the block open, so there it gets a line of its own.
 fn with_count(line: &str, count: usize) -> String {
     let ends_block = line
@@ -829,37 +934,6 @@ fn with_count(line: &str, count: usize) -> String {
         .is_some_and(|last| last.trim() == "```");
     let gap = if ends_block { '\n' } else { ' ' };
     format!("{line}{gap}(×{count})")
-}
-
-fn units(text: &str) -> usize {
-    text.encode_utf16().count()
-}
-
-fn split(text: &str) -> Vec<String> {
-    if units(text) <= LONGEST {
-        return vec![text.to_owned()];
-    }
-    ferrmes_channels::split(text, LONGEST, TextUnit::Utf16)
-}
-
-/// The lines as messages that the chat app takes.
-fn groups(lines: &[String]) -> Vec<Vec<String>> {
-    let mut groups: Vec<Vec<String>> = Vec::new();
-    let mut length = 0;
-    for part in lines.iter().flat_map(|line| split(line)) {
-        let more = units(&part) + 1;
-        match groups.last_mut() {
-            Some(group) if length + more <= LONGEST => {
-                group.push(part);
-                length += more;
-            }
-            _ => {
-                groups.push(vec![part]);
-                length = more;
-            }
-        }
-    }
-    groups
 }
 
 async fn write_log(mut events: UnboundedReceiver<Event>, file: PathBuf, most: usize, hide: Hide) {
@@ -1093,13 +1167,15 @@ mod tests {
     fn test_list(sender: Arc<FakeSender>) -> List<Arc<FakeSender>> {
         List {
             channel: sender,
-            to: Recipient::chat("-1001"),
+            room: Room::of(&Streaming::default()),
             style: Style {
                 mode: ToolMode::All,
                 preview: 0,
                 has_words: false,
             },
             way: Way {
+                to: Recipient::chat("-1001"),
+                typing_at: Recipient::chat("-1001"),
                 hide: Arc::new(str::to_owned),
                 is_current: Box::new(|| true),
                 traces: Traces::default(),

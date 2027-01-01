@@ -5,10 +5,11 @@ use std::sync::{
     atomic::{AtomicBool, Ordering::Relaxed},
 };
 
-use ferrmes_approval::{AnswerPolicy, Answerer, SlashAccessPolicy, answer_refusal};
+use ferrmes_approval::{AnswerPolicy, Answerer, answer_refusal};
 use ferrmes_channels::{
-    ApprovalAnswer, Channel, ChannelSettings, ChatKind, ConnectError, MessageEvent, Notices,
-    Platform, Proxies, SessionSource, WebhookRuntime,
+    Admission, ApprovalAnswer, Channel, ChannelSettings, ChatKind, ConnectError, MessageEvent,
+    Notices, Platform, Proxies, Recipient, RelayAnswerPolicy, RelayPromptAuthority,
+    RelayPromptKind, SessionSource, WebhookRuntime,
 };
 use ferrmes_tools::BoxFuture;
 
@@ -21,6 +22,8 @@ use super::{
     confirm::Answered,
     connection::Connection,
     display::is_true,
+    ledger,
+    live::LiveProfile,
     registry,
     runner::{Bot, both},
     telegram::topics,
@@ -92,8 +95,24 @@ fn kind_of(name: &str) -> ChatKind {
         .unwrap_or(ChatKind::Group)
 }
 
-fn commands_of(bot: &Bot, kind: ChatKind) -> Result<SlashAccessPolicy, String> {
-    bot.access.commands(kind).map_err(|error| error.to_string())
+/// The settings that a channel needs, from the files of a chat app.
+fn settings_of(live: &LiveProfile) -> ChannelSettings {
+    let now = live.now();
+    let settings = &now.choices.settings;
+    let language = settings["display"]["language"].as_str();
+    let language = language.unwrap_or("en").trim().to_lowercase();
+    let proxies = trusts_environment(&settings["gateway"]["trust_env"]).then(|| {
+        let set = PROXIES.iter().filter_map(|name| {
+            let value = now.variable(name)?;
+            Some(((*name).to_owned(), value.to_owned()))
+        });
+        Proxies::from_variables(set)
+    });
+    ChannelSettings {
+        notices: Notices::in_language_or_english(&language),
+        shows_warnings: now.display().shows_warnings(),
+        proxies,
+    }
 }
 
 impl ferrmes_channels::Gateway for Port {
@@ -101,6 +120,14 @@ impl ferrmes_channels::Gateway for Port {
         if let (Some(bot), Some(channel)) = (self.bot.upgrade(), self.channel()) {
             bot.desk.take(channel, event);
         }
+    }
+
+    fn admit_relayed(&self, event: MessageEvent) -> BoxFuture<'static, Admission> {
+        let (Some(bot), Some(channel)) = (self.bot.upgrade(), self.channel()) else {
+            return Box::pin(async { Admission::Retry });
+        };
+        let admission = bot.desk.take_relayed(channel, event);
+        Box::pin(async move { admission.await.unwrap_or(Admission::Retry) })
     }
 
     fn observe_message(&self, event: MessageEvent) {
@@ -133,20 +160,27 @@ impl ferrmes_channels::Gateway for Port {
             ApprovalAnswer::Always => "always",
             ApprovalAnswer::Deny => "deny",
         };
-        let policy = commands_of(&bot, kind_of(&authority.chat_type))?;
-        let answerer = Answerer {
-            actor_id: actor,
-            policy: AnswerPolicy::Chat(&policy),
-            admitted: true,
-        };
-        if let Some(refusal) = answer_refusal(&authority, &answerer, choice) {
-            return Err(refusal);
+        // The relay asked who may answer, and it knows more about the person.
+        let is_checked = bot.live.app.platform() == Platform::Relay;
+        if !is_checked {
+            let policy = bot.live.commands(kind_of(&authority.chat_type));
+            let policy = policy.map_err(|error| error.to_string())?;
+            let answerer = Answerer {
+                actor_id: actor,
+                policy: AnswerPolicy::Chat(&policy),
+                admitted: true,
+            };
+            if let Some(refusal) = answer_refusal(&authority, &answerer, choice) {
+                return Err(refusal);
+            }
         }
         let count = approvals.resolve_gateway_approval(session_key, choice, false, None, Some(&id));
-        info!(
-            target: "hermes_plugins.platforms__telegram.adapter",
-            "Telegram button resolved {count} approval(s) for session {session_key} (choice={choice}, user={actor})"
-        );
+        if !is_checked {
+            info!(
+                target: "hermes_plugins.platforms__telegram.adapter",
+                "Telegram button resolved {count} approval(s) for session {session_key} (choice={choice}, user={actor})"
+            );
+        }
         Ok(count > 0)
     }
 
@@ -161,11 +195,17 @@ impl ferrmes_channels::Gateway for Port {
             return Ok(None);
         };
         let talk = bot.desk.talks.of(session_key);
-        let Some(kind) = talk.question_kind() else {
+        let Some(source) = talk.question_source() else {
             return Ok(None);
         };
-        let policy = commands_of(&bot, kind)?;
-        match talk.press(id, answer.into(), actor, &policy) {
+        let policy = bot.access.commands(&source);
+        let policy = policy.map_err(|error| error.to_string())?;
+        let answerer = Answerer {
+            actor_id: actor,
+            policy: AnswerPolicy::Chat(&policy),
+            admitted: true,
+        };
+        match talk.press(id, answer.into(), &answerer) {
             Answered::Nothing => {}
             Answered::Refused(refusal) => return Err(refusal),
             // The command can take longer than the chat app waits for the answer to a button.
@@ -233,29 +273,96 @@ impl ferrmes_channels::Gateway for Port {
     fn await_typed_answer(&self, _question_id: &str) {}
 
     fn settings(&self) -> ChannelSettings {
-        let Some(bot) = self.bot.upgrade() else {
-            return ChannelSettings {
+        let bot = self.bot.upgrade();
+        bot.map_or_else(
+            || ChannelSettings {
                 notices: Notices::in_language_or_english("en"),
                 shows_warnings: false,
                 proxies: None,
-            };
+            },
+            |bot| settings_of(&bot.live),
+        )
+    }
+
+    fn settings_for_source(&self, source: &SessionSource) -> ChannelSettings {
+        let bot = self.bot.upgrade();
+        bot.map_or_else(|| self.settings(), |bot| settings_of(&bot.live_of(source)))
+    }
+
+    fn relay_answer_policy(&self, source: &SessionSource) -> Option<RelayAnswerPolicy> {
+        let policy = self.bot.upgrade()?.access.commands(source).ok()?;
+        Some(RelayAnswerPolicy {
+            admins: policy.admin_user_ids.into_iter().collect(),
+            allowed_commands: policy.user_allowed_commands.into_iter().collect(),
+            enabled: policy.enabled,
+        })
+    }
+
+    fn relay_prompt_authority(
+        &self,
+        _source: &SessionSource,
+        kind: RelayPromptKind,
+        session: &str,
+        id: Option<&str>,
+        _option: &str,
+    ) -> Option<RelayPromptAuthority> {
+        let (gateway, bot) = both(&self.gateway, &self.bot)?;
+        let (authority, invocation_keys) = match kind {
+            RelayPromptKind::Approval => {
+                let waiting = gateway
+                    .agent
+                    .approvals()
+                    .list_gateway_approval_authority(session);
+                let mut asked = waiting
+                    .into_iter()
+                    .filter(|(own, _)| id.is_none_or(|id| id == own));
+                (asked.next()?.1, Vec::new())
+            }
+            RelayPromptKind::Slash => bot.desk.talks.of(session).question_authority(id?)?,
+            // No tool asks a person a question yet.
+            RelayPromptKind::Question => return None,
         };
-        let now = bot.live.now();
-        let settings = &now.choices.settings;
-        let language = settings["display"]["language"].as_str();
-        let language = language.unwrap_or("en").trim().to_lowercase();
-        let proxies = trusts_environment(&settings["gateway"]["trust_env"]).then(|| {
-            let set = PROXIES.iter().filter_map(|name| {
-                let value = now.variable(name)?;
-                Some(((*name).to_owned(), value.to_owned()))
-            });
-            Proxies::from_variables(set)
+        Some(RelayPromptAuthority {
+            requester_id: authority.requester_id,
+            requester_name: authority.requester_name,
+            approvers: Some(authority.approvers),
+            approvers_only: authority.approvers_only,
+            invocation_keys,
+        })
+    }
+
+    /// Hermes marks the lane of the chat here, and no turn of a relay has that lane. So the turn goes on
+    /// (`interrupt_session_activity`).
+    fn interrupt_relay(&self, _session_key: &str, chat_id: &str) {
+        let (Some(bot), Some(channel)) = (self.bot.upgrade(), self.channel()) else {
+            return;
+        };
+        let chat = chat_id.to_owned();
+        bot.desk.spawn(async move {
+            channel.stop_typing(&Recipient::chat(chat)).await;
         });
-        ChannelSettings {
-            notices: Notices::in_language_or_english(&language),
-            shows_warnings: now.display().shows_warnings(),
-            proxies,
+    }
+
+    fn relay_platform_ready(&self, platform: &str) {
+        let Some((gateway, bot)) = both(&self.gateway, &self.bot) else {
+            return;
+        };
+        let is_own = bot.channel().zip(self.channel());
+        if !is_own.is_some_and(|(now, own)| Arc::ptr_eq(&now, &own)) {
+            return;
         }
+        let app = platform.to_owned();
+        bot.clone().spawn(async move {
+            ledger::redeliver_through_relay(&gateway, &bot, &app).await;
+        });
+    }
+
+    fn has_slack_plugin_command(&self, name: &str) -> bool {
+        let Some(gateway) = self.gateway.upgrade() else {
+            return false;
+        };
+        let of_plugins = plugins::commands(gateway.home.path()).unwrap_or_default();
+        of_plugins.iter().any(|command| command.name == name)
     }
 
     fn is_sender_authorized(&self, user: &str, kind: ChatKind, chat: &str) -> Option<bool> {

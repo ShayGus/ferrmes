@@ -30,6 +30,7 @@ pub(super) struct Typing {
 
 impl Typing {
     pub(super) fn start(channel: Arc<Connection>, to: Recipient, is_wanted: bool) -> Self {
+        let to = channel.typing_place(to);
         let is_paused = Arc::new(AtomicBool::new(false));
         let task = is_wanted.then(|| {
             let (channel, to, is_paused) =
@@ -56,16 +57,37 @@ impl Typing {
         self.is_paused.store(is_paused, Relaxed);
     }
 
-    pub(super) async fn stop(&self) {
+    /// Returns false if the line had already stopped or was never there. A chat app that keeps the line until it is taken
+    /// away can miss one call, so there are more (`_stop_typing_refresh`).
+    pub(super) async fn stop(&self) -> bool {
         let task = self
             .task
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();
-        if let Some(task) = task {
-            task.abort();
-            // A call that is under way ends first, or it would show the line again.
-            timeout(TIME_TO_END, task).await.ok();
+        let Some(task) = task else {
+            return false;
+        };
+        task.abort();
+        // A call that is under way ends first, or it would show the line again.
+        timeout(TIME_TO_END, task).await.ok();
+        self.channel.stop_typing(&self.to).await;
+        self.channel.set_doing(&self.to.chat_id, None);
+        self.clear(2).await;
+        true
+    }
+
+    /// Stops the line behind the marks of the message, as for a message that no relay brought
+    /// (`_process_message_in_task`).
+    pub(super) async fn finish(&self) {
+        if !self.stop().await {
+            self.clear(2).await;
+        }
+        self.clear(1).await;
+    }
+
+    async fn clear(&self, times: usize) {
+        for _ in 0..times {
             self.channel.stop_typing(&self.to).await;
         }
     }

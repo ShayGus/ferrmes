@@ -47,9 +47,12 @@ pub use self::{
 };
 use crate::{
     Channel, ChatInfo, ChatKind, ConnectError, Connected, Gateway, MessageEvent, Platform,
-    Recipient, SendResult, channel::Media,
+    Recipient, SendResult, Streaming, TextUnit, channel::Media,
 };
+pub(crate) use outbound::declined;
 const LOG: &str = "gateway.relay";
+const ADAPTER_LOG: &str = "gateway.relay.adapter";
+const INTERACTION_LOG: &str = "gateway.relay.adapter_discord_interaction";
 const SOCKET_LOG: &str = "gateway.relay.ws_transport";
 
 /// The registered adapter retains routing hints and replay history across
@@ -99,6 +102,34 @@ impl RelayChannel {
             .is_some_and(|wire| wire.progress.borrow().ready(platform))
     }
 
+    /// Names the account of the relay that serves this chat app, and does not tell its secret. A saved message keeps
+    /// the name, so that no other account answers it. `None` while no connection proves the account.
+    #[must_use]
+    pub fn connector(&self, platform: &str) -> Option<String> {
+        if !self.is_platform_ready(platform) {
+            return None;
+        }
+        self.context.bot(platform)?;
+        let account = self.settings().credentials()?;
+        let url = socket::dial_url(&self.settings().url()?);
+        let bots = self.context.identities.iter();
+        let bots: Vec<_> = bots.map(|bot| json!([bot.platform, bot.bot_id])).collect();
+        Some(account.sign(json!([url, account.gateway_id, bots])))
+    }
+
+    /// Binds a saved message to the sender that the relay vouched for.
+    #[must_use]
+    pub fn seal(&self, binding: Value) -> Option<String> {
+        Some(self.settings().credentials()?.sign(binding))
+    }
+
+    /// If a message of this sender came through the relay before. The relay lets everybody press a button, so such a
+    /// press alone does not prove that the person may use the bot.
+    #[must_use]
+    pub fn is_admitted(&self, user_id: &str) -> bool {
+        self.context.settings.admitted.has(user_id)
+    }
+
     #[must_use]
     pub fn descriptor(&self) -> RelayDescriptor {
         self.wire()
@@ -124,6 +155,44 @@ impl RelayChannel {
             .as_deref()
             .and_then(|name| self.descriptor_for_platform(name))
             .unwrap_or_else(|| self.descriptor())
+    }
+
+    /// What a text that grows in this chat can do. The chat app behind the relay decides.
+    #[must_use]
+    pub fn streaming_in(&self, chat_id: &str) -> Streaming {
+        let app = self.descriptor_for_chat(chat_id);
+        Streaming {
+            longest_message: app.max_message_length(),
+            unit: if app.len_unit == "utf16" {
+                TextUnit::Utf16
+            } else {
+                TextUnit::Character
+            },
+            can_delete: true,
+            ..Streaming::default()
+        }
+    }
+
+    /// Whether each message in a chat of Slack opens a thread of its own (`_effective_reply_in_thread`).
+    #[must_use]
+    pub fn replies_in_thread(&self) -> bool {
+        settings::flag(&self.settings().extra("slack")["reply_in_thread"], true)
+    }
+
+    /// Whether the line "typing…" shows a text. The first chat app of the relay decides, as in Hermes.
+    #[must_use]
+    pub fn shows_status_text(&self) -> bool {
+        self.descriptor().platform == "slack"
+    }
+
+    /// The place of the line "typing…" of one turn. A message in a direct chat of Slack has it below itself, and a later
+    /// message must not move it (`status_metadata_for_turn`).
+    #[must_use]
+    pub fn typing_place(&self, mut to: Recipient) -> Recipient {
+        if to.thread_id.is_none() && self.context.route(&to.chat_id).slack_dm() {
+            to.thread_id.clone_from(&to.reply_to);
+        }
+        to
     }
 
     /// Recover routing after restart without overwriting newer live observations.
@@ -183,13 +252,31 @@ impl RelayChannel {
         } else {
             settings::text(&action["op"])
         };
-        let subject =
-            event::first(&[&action["chat_id"], &action["session_key"]]).unwrap_or_default();
+        let is_rename = action["op"] == "thread_rename";
+        let about = if is_rename {
+            &action["message_id"]
+        } else {
+            &action["chat_id"]
+        };
+        let subject = event::first(&[about, &action["session_key"]]).unwrap_or_default();
         let response = wire.request(&self.context, action, platform).await;
         if outbound::declined(&response) {
             let detail = event::first(&[&response["error"]])
                 .unwrap_or_else(|| "relay egress declined".into());
-            tracing::warn!(target:LOG,"relay {operation} DECLINED for {subject}: {detail}");
+            tracing::warn!(target:"gateway.relay.egress","relay {operation} DECLINED for {subject}: {detail}");
+        } else if !settings::truth(&response["success"]) {
+            let detail = crate::python::json_str(&response["error"]);
+            match &*operation {
+                // The file is perhaps there, and another line says so.
+                "send_media" if settings::truth(&response["ambiguous"]) => {}
+                "prompt" | "send_media" => {
+                    tracing::warn!(target:ADAPTER_LOG,"relay {operation} declined for {subject}: {detail}");
+                }
+                "thread_create" | "thread_rename" => {
+                    tracing::info!(target:ADAPTER_LOG,"relay {operation} declined for {subject}: {detail}");
+                }
+                _ => {}
+            }
         }
         response
     }
@@ -233,7 +320,7 @@ impl RelayChannel {
         };
         result.inspect_err(|error|{
             if !matches!(error, ConnectError::Fatal{code:"relay_credentials_missing",..}){
-                tracing::warn!(target:"gateway.relay.adapter","relay handshake failed: {}",if timed_out {String::new()}else{error.to_string()});
+                tracing::warn!(target:ADAPTER_LOG,"relay handshake failed: {}",if timed_out {String::new()}else{error.to_string()});
             }
         })?;
         guard.disarm();
@@ -265,7 +352,8 @@ impl Channel for RelayChannel {
         self.react(event, Some(outcome)).await;
     }
     fn has_approval_buttons(&self) -> bool {
-        self.descriptor().supports_op("prompt")
+        // Without buttons, [`Self::send_command_approval`] fails, and the question goes out as a text.
+        true
     }
     async fn send_command_approval(
         &self,
@@ -331,7 +419,8 @@ impl Channel for RelayChannel {
         text: &str,
         _is_last: bool,
     ) -> SendResult {
-        self.edit_with_metadata(&to.chat_id, message_id, text, json!({}))
+        let metadata = outbound::recipient_metadata(to, json!({}));
+        self.edit_with_metadata(&to.chat_id, message_id, text, metadata)
             .await
     }
 
@@ -364,7 +453,7 @@ impl Channel for RelayChannel {
         };
         ChatInfo::new(
             info["name"].as_str().unwrap_or(chat_id),
-            event::chat_kind(info["type"].as_str().unwrap_or("dm")),
+            ChatKind::from_name(info["type"].as_str().unwrap_or("dm")),
         )
     }
 

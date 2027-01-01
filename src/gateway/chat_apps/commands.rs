@@ -15,7 +15,7 @@ use ferrmes_approval::{
     AnswerPolicy, Answerer, SlashAccessPolicy,
     commands::{approvals, approve, deny},
 };
-use ferrmes_channels::{ChatKind, MessageEvent, MessageKind, save_env_value};
+use ferrmes_channels::{ChatKind, MessageEvent, MessageKind, Platform, save_env_value};
 use ferrmes_prompt::{
     WindowSource, context_answer_of_saved, estimate_of_messages, format_commas, personality_answer,
     settings_file::Leaf,
@@ -30,6 +30,7 @@ use super::{
     cards::Card,
     chats::{self, Chat, ChatError, Place},
     config::HomeChannel,
+    connection::Connection,
     desk::Desk,
     display::ToolMode,
     live::Moment,
@@ -172,12 +173,24 @@ impl Order<'_> {
             .into()
     }
 
-    fn answerer(&self) -> Answerer<'_> {
+    pub(super) fn answerer(&self) -> Answerer<'_> {
         Answerer {
             actor_id: self.user,
             policy: AnswerPolicy::Chat(self.policy),
-            admitted: true,
+            admitted: self.is_admitted(),
         }
+    }
+
+    /// Whether the sender may use the bot at all. The connector of a relay brings the commands of everybody on a server of
+    /// Discord, but only the messages of people who may use this gateway (`answer_admitted`).
+    fn is_admitted(&self) -> bool {
+        let source = &self.event.source;
+        if source.relay.is_none() || source.platform != Platform::Discord {
+            return true;
+        }
+        let channel = self.bot.channel();
+        let relay = channel.as_ref().and_then(|channel| channel.relay());
+        relay.is_some_and(|relay| relay.is_admitted(self.user))
     }
 
     /// `/approve` and `/deny`.
@@ -637,7 +650,7 @@ impl Order<'_> {
         };
         format!(
             "**You** — {} ({scope})\nUser ID: `{user}`\n{tier}",
-            self.bot.name()
+            self.now.app.name()
         )
     }
 
@@ -704,15 +717,30 @@ impl Order<'_> {
         let set = |text: &Option<String>| text.clone().filter(|text| !text.is_empty());
         let name = set(&source.chat_name).unwrap_or_else(|| chat.clone());
         let (thread, user) = (set(&source.thread_id), set(&source.user_id));
+        let relay = source.relay.as_ref();
+        if relay.is_some() && !self.relay_knows_home(user.as_deref()) {
+            return Ok(
+                "Failed to save home channel: Relay does not authenticate this logical home target"
+                    .to_owned(),
+            );
+        }
+        // Slack has the id of a message as its thread until somebody answers it. The home is the chat then.
+        let is_own_id = source.platform == Platform::Slack && thread == source.message_id;
+        let thread = thread.filter(|_| !is_own_id);
+        let (is_relayed, scope) = (
+            relay.is_some(),
+            relay.and_then(|relay| set(&relay.scope_id)),
+        );
         let home = self.gateway.home.path().to_owned();
-        let (app, variable) = (self.bot.name(), self.now.app.home_variable());
+        let (app, variable) = (self.now.app.name(), self.now.app.home_variable());
         let block = &self.now.choices.settings[PLATFORMS][app];
         let (old, has_switch) = (block[HOME].clone(), block.get("enabled").is_some());
         let (of_file, thread_of_file) = ((chat.clone(), name.clone()), thread.clone());
         let saved = spawn_blocking(move || {
             let (chat, name) = of_file;
             let mut changes: Vec<Change<'_>> = Vec::new();
-            if !has_switch {
+            // The app itself stays off when only a relay connects it.
+            if !has_switch && !is_relayed {
                 let path = vec![PLATFORMS, app, "enabled"];
                 changes.push((path, Leaf::Switch(true)));
             }
@@ -722,6 +750,7 @@ impl Order<'_> {
                 ("name", Some(&*name)),
                 ("thread_id", thread_of_file.as_deref()),
                 ("user_id", user.as_deref()),
+                ("scope_id", scope.as_deref()),
             ];
             for (key, value) in values {
                 if let Some(text) = value {
@@ -755,7 +784,7 @@ impl Order<'_> {
         if let Err(problem) = saved.await.map_err(CommandError::from)? {
             return Ok(format!("Failed to save home channel: {problem}"));
         }
-        self.bot.live.set_home_channel(HomeChannel {
+        self.bot.live_of(source).set_home_channel(HomeChannel {
             chat_id: chat.clone(),
             name: name.clone(),
             thread_id: thread,
@@ -763,6 +792,17 @@ impl Order<'_> {
         Ok(format!(
             "✅ Home channel set to **{name}** (ID: {chat}).\nCron jobs and cross-platform messages will be delivered here."
         ))
+    }
+
+    /// Whether the connector of this message vouches for a home channel in this chat app.
+    fn relay_knows_home(&self, user: Option<&str>) -> bool {
+        let platform = self.event.source.platform;
+        let is_app = !matches!(platform, Platform::Local | Platform::Relay);
+        let connection = self.bot.channel();
+        let relay = connection.as_deref().and_then(Connection::relay);
+        is_app
+            && user.is_some()
+            && relay.is_some_and(|relay| relay.fronts_platform(platform.as_str()))
     }
 
     async fn personality(&self, args: &str) -> Result<String, CommandError> {
@@ -811,7 +851,7 @@ impl Order<'_> {
             };
             mode
         };
-        let app = self.bot.name();
+        let app = self.now.app.name();
         let path = vec!["display", "platforms", app, "tool_progress"];
         let saved = self.save(path, mode.name().into()).await;
         let suffix = match saved {
@@ -834,7 +874,7 @@ impl Order<'_> {
                 return Ok(format!(
                     "📎 Runtime footer: **{state}**\nFields: `{}`\nPlatform: `{}`",
                     fields.join(", "),
-                    self.bot.name()
+                    self.now.app.name()
                 ));
             }
             "on" | "enable" | "true" | "1" => true,

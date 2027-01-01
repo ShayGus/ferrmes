@@ -40,6 +40,11 @@ pub(crate) trait App: Send + Sync {
         true
     }
 
+    /// Whether the gateway has the adapter of the app. Only a relay without an address has none.
+    fn is_registered(&self, _live: &Arc<LiveProfile>) -> bool {
+        true
+    }
+
     /// What the log says after a start that could not be (`install_hint`), with the space before it.
     fn install_hint(&self) -> &'static str {
         ""
@@ -146,6 +151,12 @@ pub(crate) trait App: Send + Sync {
     /// Whether a setting can let other bots in (`allow_bots_env`).
     fn can_allow_bots(&self) -> bool {
         false
+    }
+
+    /// Whether `privacy.redact_pii` hides the ids of this app from the model (`pii_safe`). Other apps need their ids in an
+    /// answer, for example to name a person.
+    fn is_pii_safe(&self) -> bool {
+        true
     }
 
     /// The time of a try to connect at the start, and of each later one. At the start, the gateway waits for it.

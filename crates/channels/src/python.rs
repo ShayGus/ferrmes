@@ -131,8 +131,19 @@ pub(crate) fn decimal_digit(ch: char) -> Option<char> {
 
 /// The text of the error of `text.encode("ascii")`, if there is one.
 pub(crate) fn ascii_error(text: &str) -> Option<String> {
-    let start = text.chars().position(|ch| !ch.is_ascii())?;
-    let wrong = text.chars().skip(start).take_while(|ch| !ch.is_ascii());
+    encoding_error(text, "ascii", 128)
+}
+
+/// The text of the error of `text.encode("latin-1")`, if there is one.
+pub(crate) fn latin1_error(text: &str) -> Option<String> {
+    encoding_error(text, "latin-1", 256)
+}
+
+/// `codec` has the characters below `end`.
+fn encoding_error(text: &str, codec: &str, end: u32) -> Option<String> {
+    let is_wrong = |ch: &char| u32::from(*ch) >= end;
+    let start = text.chars().position(|ch| is_wrong(&ch))?;
+    let wrong = text.chars().skip(start).take_while(is_wrong);
     let place = match wrong.count() {
         1 => {
             let mut character = String::new();
@@ -142,7 +153,7 @@ pub(crate) fn ascii_error(text: &str) -> Option<String> {
         count => format!("characters in position {start}-{}", start + count - 1),
     };
     Some(format!(
-        "'ascii' codec can't encode {place}: ordinal not in range(128)"
+        "'{codec}' codec can't encode {place}: ordinal not in range({end})"
     ))
 }
 
@@ -378,6 +389,9 @@ mod tests {
             assert_eq!(ascii_error(text), Some(error));
         }
         assert_eq!(ascii_error("ACtest:token"), None);
+        let error = r"'latin-1' codec can't encode character '\u05d3' in position 1: ordinal not in range(256)";
+        assert_eq!(latin1_error("éד"), Some(error.to_owned()));
+        assert_eq!(latin1_error("résumé"), None);
     }
 
     #[test]

@@ -13,6 +13,12 @@ pub(crate) fn utf8(value: &Value, compact: bool) -> String {
     render(value, false, compact)
 }
 
+/// `json.dumps(value, sort_keys=True, separators=(',', ':'))`.
+pub(crate) fn canonical(mut value: Value) -> String {
+    value.sort_all_objects();
+    render(&value, true, true)
+}
+
 #[expect(
     clippy::expect_used,
     reason = "a Value contains only JSON data and a Vec accepts every write"

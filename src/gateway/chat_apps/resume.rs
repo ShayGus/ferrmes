@@ -14,7 +14,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use ferrmes_channels::{ChatKind, MessageEvent, MessageKind, Platform, RawMessage, SessionSource};
+use ferrmes_channels::{MessageEvent, MessageKind, Platform, RawMessage};
 use ferrmes_redact::Redactor;
 use ferrmes_storage::{AdmissionStatus, deliveries::CrashLeftReply, parse_iso_epoch};
 use ferrmes_types::{Content, Message, SessionId as SavedId, StoredMessage};
@@ -23,7 +23,14 @@ use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 
-use super::{chats::Place, connection::Connection, ledger, runner::Bot, turn::Turns, wording};
+use super::{
+    chats::{self, Place},
+    connection::Connection,
+    ledger,
+    runner::Bot,
+    turn::Turns,
+    wording,
+};
 use crate::gateway::{
     Gateway,
     config::Environment,
@@ -1146,7 +1153,7 @@ pub(super) async fn schedule_resume_pending_sessions(
         let reason = entry["resume_reason"].as_str().unwrap_or_default();
         if entry["resume_pending"].as_bool() == Some(true)
             && entry["suspended"].as_bool() != Some(true)
-            && entry["platform"].as_str() == Some(bot.name())
+            && bot.serves(gateway, entry["platform"].as_str().unwrap_or_default())
             && !entry["origin"].is_null()
             && AUTO_RESUME_REASONS.contains(&reason)
             && !owed.contains(&row.session_key)
@@ -1220,7 +1227,9 @@ async fn try_schedule_one_resume(
     if !is_fresh_interruption(mark_val, now, window) {
         return None;
     }
-    let source = source_from_origin(bot.live.app.platform(), entry.get("origin")?)?;
+    let mut source = chats::source_of(entry["origin"].as_object()?)?;
+    let routing = source.relay.take();
+    // No connector vouches for a saved sender, so the lists of the chat app decide here also behind a relay.
     if !bot.access.may_use(&source) {
         warn!(
             target: RUN,
@@ -1234,6 +1243,10 @@ async fn try_schedule_one_resume(
             "Skipping superseded startup resume for {session_key} (human_waiting=True)"
         );
         return None;
+    }
+    if channel.relay().is_some() {
+        source.relay = routing;
+        channel.prime(&source);
     }
     let mut event = MessageEvent::new(source, "", MessageKind::Text, RawMessage::None);
     event.allow_gateway_control = false;
@@ -1362,37 +1375,6 @@ fn resume_interruption_token(entry: &Value) -> String {
         .or_else(|| field("updated_at"))
         .unwrap_or_default();
     format!("{conv}|{mark}")
-}
-
-fn source_from_origin(platform: Platform, origin: &Value) -> Option<SessionSource> {
-    let obj = origin.as_object()?;
-    let chat_id = obj.get("chat_id")?.as_str()?.to_owned();
-    let opt = |key: &str| {
-        obj.get(key)
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-    };
-    let mut source = SessionSource::new(platform, chat_id);
-    source.chat_name = opt("chat_name");
-    source.chat_kind = match opt("chat_type").as_deref().unwrap_or("dm") {
-        "group" => ChatKind::Group,
-        "channel" => ChatKind::Channel,
-        "forum" => ChatKind::Forum,
-        "thread" => ChatKind::Thread,
-        _ => ChatKind::Direct,
-    };
-    source.user_id = opt("user_id");
-    source.user_name = opt("user_name");
-    source.thread_id = opt("thread_id");
-    source.chat_topic = opt("chat_topic");
-    source.is_bot = obj.get("is_bot").and_then(Value::as_bool).unwrap_or(false);
-    source.shared_session = obj
-        .get("shared_session")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    source.message_id = opt("message_id");
-    Some(source)
 }
 
 /// Pre-marks active sessions as `resume_pending` before shutdown drain wait.

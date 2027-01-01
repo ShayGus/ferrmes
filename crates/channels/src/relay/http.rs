@@ -3,6 +3,7 @@
 
 use std::{fmt::Write as _, net::IpAddr, time::Duration};
 
+use encoding_rs::mem::encode_latin1_lossy;
 use http_body_util::{BodyExt as _, Full};
 use hyper::{
     Request as HttpRequest, Response,
@@ -16,12 +17,11 @@ use hyper::{
 use hyper_util::rt::TokioIo;
 use reqwest::Url;
 use serde_json::Value;
-use tokio::time::timeout;
 
 use super::RelaySettings;
 use crate::{
-    httpx::{Tunnel, open_stream, proxy_authorization},
-    python::strip,
+    httpx::{ErrorKind, HttpError, Progress, Timeouts, Tunnel, open_stream, proxy_authorization},
+    python::{self, strip},
     url::SplitUrl,
 };
 
@@ -212,6 +212,7 @@ impl RelaySettings {
 
     /// One HTTP/1 exchange. Polling the driver here keeps a cancelled
     /// request from leaving a proxy connection or an upload running.
+    /// `limit` counts for each wait on the connection, as in urllib.
     pub(super) async fn exchange<T>(
         &self,
         url: &Url,
@@ -219,7 +220,8 @@ impl RelaySettings {
         limit: Duration,
         mut request: HttpRequest<Full<Bytes>>,
         receive: impl AsyncFnOnce(Response<Incoming>) -> T,
-    ) -> Result<T, String> {
+    ) -> Result<T, HttpError> {
+        let local = |reason: String| HttpError::new(ErrorKind::LocalProtocolError, reason);
         let style = match route {
             Route::WebSocket | Route::AuthenticatedWebSocket => {
                 Tunnel::WebSocket(super::socket::AGENT)
@@ -236,7 +238,7 @@ impl RelaySettings {
                 }
             })
             .transpose()
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| local(error.to_string()))?;
         #[cfg(test)]
         if !proxy
             .as_ref()
@@ -244,18 +246,15 @@ impl RelaySettings {
             .host_str()
             .is_some_and(loopback)
         {
-            return Err("test relay is restricted to loopback".into());
+            return Err(local("test relay is restricted to loopback".into()));
         }
 
         let authority = request
             .uri()
             .authority()
-            .ok_or("missing host")?
-            .as_str()
-            .rsplit('@')
-            .next()
-            .ok_or("missing host")?;
-        let host = HeaderValue::from_str(authority).map_err(|e| e.to_string())?;
+            .and_then(|authority| authority.as_str().rsplit('@').next())
+            .ok_or_else(|| local("missing host".into()))?;
+        let host = HeaderValue::from_str(authority).map_err(|e| local(e.to_string()))?;
         request.headers_mut().entry(HOST).or_insert(host);
         if let Some(proxy) = proxy.as_ref()
             && matches!(style, Tunnel::Urllib)
@@ -269,32 +268,77 @@ impl RelaySettings {
             *request.uri_mut() = request
                 .uri()
                 .path_and_query()
-                .ok_or("missing path")?
+                .ok_or_else(|| local("missing path".into()))?
                 .clone()
                 .into();
         }
         let stream = open_stream(url, proxy.as_ref(), limit, style)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|error| local(named(error.text, "timed out")))?;
+        let (progress, stream) = Progress::new(stream);
         let (mut sender, driver) = http1::handshake(TokioIo::new(stream))
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| local(e.to_string()))?;
         let work = async move {
-            let response = sender
-                .send_request(request)
-                .await
-                .map_err(|e| e.to_string())?;
+            let sent = sender.send_request(request).await;
+            let response = sent.map_err(|error| unanswered(&error))?;
             Ok(receive(response).await)
         };
-        tokio::pin!(work);
-        tokio::select! {
-            result = &mut work => result,
-            closed = driver.with_upgrades() => {
-                closed.map_err(|e| e.to_string())?;
-                work.await
+        let exchange = async move {
+            tokio::pin!(work);
+            tokio::select! {
+                result = &mut work => result,
+                closed = driver.with_upgrades() => {
+                    closed.map_err(|error| unanswered(&error))?;
+                    work.await
+                }
             }
-        }
+        };
+        let done = progress.limit(Timeouts::all(limit), None, exchange).await;
+        done.map_err(|mut error| {
+            error.text = named(
+                error.text,
+                match (url.scheme(), error.kind) {
+                    ("https", ErrorKind::ReadTimeout) => "The read operation timed out",
+                    ("https", ErrorKind::WriteTimeout) => "The write operation timed out",
+                    _ => "timed out",
+                },
+            );
+            error
+        })
     }
+}
+
+/// An error of the connection is nameless when a limit of time ended the wait.
+fn named(text: String, otherwise: &str) -> String {
+    if text.is_empty() {
+        otherwise.to_owned()
+    } else {
+        text
+    }
+}
+
+/// What Python says when a request gets no answer.
+fn unanswered(error: &hyper::Error) -> HttpError {
+    let causes = std::iter::successors(std::error::Error::source(error), |cause| cause.source());
+    let number = causes
+        .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
+        .find_map(std::io::Error::raw_os_error);
+    if let Some(number) = number {
+        let kind = if number == rustix::io::Errno::PIPE.raw_os_error() {
+            ErrorKind::WriteError
+        } else {
+            ErrorKind::ReadError
+        };
+        let reason = python::os_error_text(number);
+        return HttpError::new(kind, format!("[Errno {number}] {reason}"));
+    }
+    let text = if error.is_incomplete_message() || error.is_closed() || error.is_canceled() {
+        "Remote end closed connection without response".to_owned()
+    } else {
+        error.to_string()
+    };
+    HttpError::new(ErrorKind::RemoteProtocolError, text)
 }
 
 pub(super) fn authorize(headers: &mut HeaderMap, token: &str) -> Result<(), String> {
@@ -331,7 +375,7 @@ impl Body<'_> {
             Body::Upload { data, name, mime } => (
                 post()
                     .header(CONTENT_TYPE, mime)
-                    .header("X-Media-Filename", name),
+                    .header("X-Media-Filename", &*encode_latin1_lossy(name)),
                 data,
             ),
         };
@@ -461,26 +505,26 @@ impl Request<'_> {
             if let Some(token) = bearer {
                 authorize(headers, token)?;
             }
-            let limit = self.api.timeout();
             let exchange = settings.exchange(
                 &target.url,
                 target.route(route),
-                limit,
+                self.api.timeout(),
                 request,
                 async |response| Reply::read(response, media && !post).await,
             );
             // Keep the HTTP driver out of the state of every inbound frame.
-            let reply = timeout(limit, Box::pin(exchange))
-                .await
-                .map_err(|_| "timed out".to_owned())
-                .and_then(std::convert::identity)
-                .map_err(|reason| {
-                    if reason_only {
-                        reason
-                    } else {
-                        format!("<urlopen error {reason}>")
-                    }
-                })??;
+            let reply = Box::pin(exchange).await.map_err(|error| {
+                // urllib gives an error of its own only to what fails before the answer.
+                let is_late = matches!(
+                    error.kind,
+                    ErrorKind::ReadTimeout | ErrorKind::ReadError | ErrorKind::RemoteProtocolError
+                );
+                if reason_only || is_late {
+                    error.text
+                } else {
+                    format!("<urlopen error {}>", error.text)
+                }
+            })??;
             let code = reply.status;
             let location = reply
                 .headers

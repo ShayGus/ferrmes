@@ -113,14 +113,14 @@ impl Order<'_> {
                 self.show_thoughts(true).await;
                 return format!(
                     "🧠 ✓ Reasoning display: **ON**\nModel thinking will be shown before each response on **{}**.",
-                    self.bot.name()
+                    self.now.app.name()
                 );
             }
             "hide" | "off" => {
                 self.show_thoughts(false).await;
                 return format!(
                     "🧠 ✓ Reasoning display: **OFF** for **{}**",
-                    self.bot.name()
+                    self.now.app.name()
                 );
             }
             "reset" if is_for_all => {
@@ -162,7 +162,12 @@ impl Order<'_> {
     }
 
     async fn show_thoughts(&self, shows: bool) {
-        let path = vec!["display", "platforms", self.bot.name(), "show_reasoning"];
+        let path = vec![
+            "display",
+            "platforms",
+            self.now.app.name(),
+            "show_reasoning",
+        ];
         self.save_or_log(path, shows.into()).await;
     }
 

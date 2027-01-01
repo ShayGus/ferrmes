@@ -15,7 +15,7 @@ server. `config` is more of `config.yaml`, `env` more of `.env`, and a variable 
 A step with "until" also waits until the log has this text once more.
 The model answers a text that ends with a key of `answers` with its entry, or with "Fine". An entry is a text, or
 {"calls": [[TOOL, ARGUMENTS], ...], "then": TEXT} for calls and the answer after them. With "says", it has a text in front
-of the calls too. HOME is the home folder.
+of the calls too. {"refused": STATUS} is no answer but an HTTP status. HOME is the home folder.
 With `streaming` for email, Hermes can send an answer of four characters or more before its end, as the time falls. So an
 answer that is not held is shorter there.
 Each step gets in `expected` the letters of the agent and what the model got before the next step: how many
@@ -60,12 +60,12 @@ root = Path(root).resolve()
 
 
 class Talk:
-    app, sent_name, levels = "email", "letters", "WARNING|ERROR"
+    app, sent_name, levels, parts = "email", "letters", "WARNING|ERROR", ()
 
     def __init__(self, case):
         self.case, self.lock = case, threading.Lock()
         self.inbox, self.seen, self.sent, self.asked, self.last = [], set(), [], [], time.time()
-        self.is_held, self.hint, self.folder = threading.Event(), None, ""
+        self.is_held, self.is_waiting, self.hint, self.folder = threading.Event(), False, None, ""
         self.is_away, self.start, self.process, self.variables = False, None, None, {}
 
     def note(self, kept, value):
@@ -183,7 +183,7 @@ class Talk:
 
         return Handler
 
-    def model(self, body, write):
+    def model(self, body, write, refuse):
         chat = [m for m in body["messages"] if m["role"] != "system"]
         instructions = next(m["content"] for m in body["messages"] if m["role"] == "system")
         hints = [line for line in instructions.splitlines() if line.startswith("You are communicating via")]
@@ -192,6 +192,8 @@ class Talk:
         last = text(next(m for m in reversed(chat) if m["role"] == "user")).split(FIRST_NOTE)[0]
         found = next((answer for end, answer in self.case.get("answers", {}).items() if last.endswith(end)), "Fine")
         self.note(self.asked, [len(chat), self.clean(last)])
+        if "refused" in found:
+            return refuse(found["refused"])
         has_result = chat[-1]["role"] == "tool"
         calls = [] if isinstance(found, str) or has_result else found["calls"]
         answer = found if isinstance(found, str) else found["then"] if has_result else found.get("says", "")
@@ -207,7 +209,9 @@ class Talk:
         if waits("holds") or waits("grows"):
             self.is_held.clear()
             write(": wait\n\n" if waits("holds") else text)
+            self.is_waiting = True
             self.is_held.wait(120)
+            self.is_waiting = False
         if not waits("grows"):
             write(text)
         end = {"index": 0, "delta": {}, "finish_reason": "tool_calls" if calls else "stop"}
@@ -228,18 +232,28 @@ class Talk:
                 body = json.loads(raw)
                 if body["messages"][0]["role"] != "system":  # a question about a picture, which ferrmes does not ask yet
                     return self.send_error(400)
-                self.send_response(200)
-                self.send_header("Content-Type", "text/event-stream")
-                self.end_headers()
+                begins = iter([True])
 
                 def write(text):
+                    if next(begins, False):
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/event-stream")
+                        self.end_headers()
                     try:
                         self.wfile.write(text.encode())
                         self.wfile.flush()
                     except OSError:  # Hermes stopped the turn
                         pass
 
-                talk.model(body, write)
+                def refuse(status):
+                    answer = json.dumps({"error": {"message": "The key is wrong"}}).encode()
+                    self.send_response(status)
+                    self.send_header("Retry-After", "0.05")
+                    self.send_header("Content-Length", str(len(answer)))
+                    self.end_headers()
+                    self.wfile.write(answer)
+
+                talk.model(body, write, refuse)
 
         return Handler
 
@@ -275,7 +289,7 @@ class Talk:
         return isinstance(step, str)
 
     def loggers(self):
-        return [*LOGGERS, f"plugins.platforms.{self.app}.adapter", f"hermes_plugins.platforms__{self.app}.adapter"]
+        return [*LOGGERS, *self.parts, f"plugins.platforms.{self.app}.adapter", f"hermes_plugins.platforms__{self.app}.adapter"]
 
     def more(self, home):
         """What a step shows beside the messages and the questions to the model."""
@@ -301,7 +315,7 @@ class Talk:
             self.is_away = step["mail"] == "goes"
         elif "start" in step:
             self.process = self.start()
-        else:
+        elif "stop" in step:
             os.killpg(self.process.pid, signal.SIGTERM)
             self.process.wait(60)
         if "until" in step:
@@ -315,6 +329,7 @@ class Talk:
             folder = Path(folder)
             home = folder / "home"
             home.mkdir()
+            servers, self.variables, more = self.servers()
             (home / "config.yaml").write_text(
                 f"_config_version: 60\nmodel: {{default: small, provider: custom, api_key: test-key, context_length: 200000, "
                 f"base_url: 'http://127.0.0.1:{brain.server_port}/v1'}}\n"
@@ -323,7 +338,6 @@ class Talk:
             for name, content in self.case.get("files", {}).items():
                 (folder / name).parent.mkdir(parents=True, exist_ok=True)
                 (folder / name).write_bytes(bytes.fromhex(content))
-            servers, self.variables, more = self.servers()
             self.write_variables(self.case.get("env", {}))
             environment = {
                 "PATH": os.environ["PATH"], "HOME": str(folder), "HERMES_HOME": str(home), "TMPDIR": str(folder),
@@ -342,8 +356,9 @@ class Talk:
                     sent, asked = len(self.sent), len(self.asked)
                     self.last = time.time()
                     self.do(step)
-                    if not expected:
-                        self.wait(lambda: self.sent or self.asked or time.time() - self.last > SLOW, 60)
+                    if not self.asked and "waits" not in step:
+                        is_new = lambda: len(self.sent) > sent or self.asked  # noqa: E731
+                        self.wait(lambda: is_new() or time.time() - self.last > SLOW, 60)
                     self.wait(lambda: time.time() - self.last > QUIET, 90)
                     expected.append({self.sent_name: self.sent[sent:], "model": self.asked[asked:], **self.more(home)})
                 state = json.loads((home / "gateway_state.json").read_text())["platforms"].get(self.app) or {}
@@ -362,7 +377,7 @@ class Talk:
             log = home / ("logs/gateway.log" if "INFO" in self.levels else "logs/errors.log")
             lines = (kept.fullmatch(line) for line in log.read_text().splitlines())
             lines = [self.clean(line[1]) for line in lines if line and "Shutdown context" not in line[1]]
-        given = {k: v for k, v in self.case.items() if k not in ("expected", "log", "state", "hint", "rows")}
+        given = {k: v for k, v in self.case.items() if k not in ("expected", "log", "state", "hint", "rows", "typing")}
         state = [state.get(name) and self.clean(state[name]) for name in ("state", "error_code", "error_message")]
         return {**given, "expected": expected, "log": lines, "state": state, "hint": self.hint, **rows}
 

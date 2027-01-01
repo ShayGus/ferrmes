@@ -12,11 +12,13 @@ import asyncio
 import base64
 import contextlib
 import dataclasses
+import hashlib
 import http.server
 import json
 import logging
 import os
 from pathlib import Path
+import re
 import socket
 import socketserver
 import sys
@@ -629,6 +631,60 @@ async def socket_log(case, descriptor):
                 await transport.disconnect()
 
 
+async def socket_log_at_once(code, descriptor, short=2):
+    """Connection `short` ends in the same packet that accepts it, so no word of the gateway is before the end."""
+    def framed(kind, payload):
+        size = bytes([len(payload)]) if len(payload) < 126 else bytes([126]) + len(payload).to_bytes(2, "big")
+        return bytes([0x80 | kind]) + size + payload
+
+    end, count, returned = framed(8, code.to_bytes(2, "big")), 0, asyncio.Event()
+
+    async def handler(reader, writer):
+        nonlocal count
+        count += 1
+        number = count
+        head = (await reader.readuntil(b"\r\n\r\n")).decode()
+        key = re.search(r"(?i)sec-websocket-key: (\S+)", head)[1]
+        accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+        answer = ("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                  f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode()
+        writer.write(answer + end if number == short else answer)
+        if number != short:
+            await reader.read(4096)
+            writer.write(framed(1, json.dumps({"type": "descriptor", "descriptor": descriptor}).encode() + b"\n"))
+            if number == 1:
+                await shaken.wait()
+                writer.write(end)
+            else:
+                returned.set()
+        while data := await reader.read(4096):
+            if data[0] == 0x88 or number == short:
+                if number > 2:
+                    writer.write(end)
+                break
+        writer.close()
+
+    shaken = asyncio.Event()
+    async with await asyncio.start_server(handler, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        transport = wire.WebSocketRelayTransport(f"ws://127.0.0.1:{port}", "telegram", "fixture", reconnect=True,
+                                                 gateway_id="fixture", upgrade_secret="test-only")
+        with (connection_log() as lines, patch.object(transport._redial._rng, "uniform", return_value=0.0)):
+            try:
+                try:
+                    await transport.connect()
+                except Exception as error:
+                    return [*lines, str(error)]
+                await transport.handshake()
+                shaken.set()
+                while not (transport._auth_revoked or returned.is_set()):
+                    await asyncio.sleep(0.001)
+                await asyncio.sleep(0.2)
+                return list(lines)
+            finally:
+                await transport.disconnect()
+
+
 async def transport_logs(cases, descriptor):
     logs = {}
     transport = wire.WebSocketRelayTransport("ws://127.0.0.1", "telegram", "fixture")
@@ -642,6 +698,8 @@ async def transport_logs(cases, descriptor):
         logs["media"].append(media_log)
     for case in ("missing", "revoked", "expired", "busy"):
         logs[case] = await asyncio.wait_for(socket_log(case, descriptor), 6)
+    for case, *how in (("gone at once", 1000, 2), ("revoked at once", 4401, 2), ("gone at the start", 1000, 1)):
+        logs[case] = await asyncio.wait_for(socket_log_at_once(how[0], descriptor, how[1]), 6)
     return logs
 
 

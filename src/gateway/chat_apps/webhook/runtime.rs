@@ -4,7 +4,8 @@ use std::{collections::HashMap, ffi::OsString, io, path::Path, sync::Arc};
 
 use async_trait::async_trait;
 use ferrmes_channels::{
-    Admission, Channel, WebhookDelivery, WebhookProfile, WebhookRuntime, normalize_profile,
+    Admission, Channel, Platform, WebhookDelivery, WebhookProfile, WebhookRuntime,
+    normalize_profile,
 };
 use ferrmes_redact::Options;
 use serde_json::Value;
@@ -76,9 +77,9 @@ impl WebhookRuntime for Port {
 
     fn platform_registered(&self, name: &str) -> bool {
         OTHER_PLATFORMS.contains(&name)
-            || self
-                .bot_of(name)
-                .is_some_and(|bot| bot.live.app.is_for_people())
+            || self.bot_of(name).is_some_and(|bot| {
+                bot.live.app.is_for_people() && bot.live.app.is_registered(&bot.live)
+            })
     }
 
     fn webhook_target(
@@ -91,11 +92,11 @@ impl WebhookRuntime for Port {
     }
 
     fn home_chat(&self, platform: &str, _profile: Option<&str>) -> Option<String> {
-        let profile = self.bot_of(platform)?.live.profile();
-        profile
-            .home_channel
-            .as_ref()
-            .map(|home| home.chat_id.clone())
+        let (platform, gateway) = (Platform::from_name(platform)?, self.gateway.upgrade()?);
+        // A chat app without a connection can have a home too.
+        let live = gateway.bots.profiles.of(platform, gateway.home.path())?;
+        let home = &live.profile().home_channel;
+        home.as_ref().map(|home| home.chat_id.clone())
     }
 
     async fn mirror_webhook(
@@ -173,7 +174,9 @@ async fn retained(
         return Err(queue::NOT_FOUND);
     };
     let channel = bot.channel().ok_or(queue::NOT_FOUND)?;
-    if queue::provenance_of(payload) != Some(queue::provenance(gateway, &channel)) {
+    let source = queue::restore_native_source(payload).ok_or(queue::NOT_FOUND)?;
+    let provenance = queue::provenance(gateway, &channel, &source)?;
+    if queue::provenance_of(payload) != Some(provenance) {
         return Err("permission_denied");
     }
     let payload: Value = serde_json::from_str(payload.as_str()).map_err(|_| queue::NOT_FOUND)?;

@@ -44,6 +44,8 @@ type Variable = dyn Fn(&str) -> Option<String> + Send + Sync;
 pub struct RelaySettings {
     pub(super) home: PathBuf,
     pub(super) config: Arc<Value>,
+    /// The YAML that turns the relay off. It is empty when the gateway cannot use the files.
+    switch: Arc<Value>,
     pub(super) extra: Value,
     variable: Arc<Variable>,
     pub(super) session_authority: bool,
@@ -51,6 +53,7 @@ pub struct RelaySettings {
     pub(super) hostname: String,
     pub(super) branding: Option<String>,
     pub(super) provision: Arc<Mutex<()>>,
+    pub(super) admitted: super::context::Admitted,
     pub(super) auth: watch::Sender<Option<Credentials>>,
     pub(super) problem: watch::Sender<Option<String>>,
 }
@@ -69,33 +72,31 @@ impl RelaySettings {
             .to_string_lossy()
             .trim()
             .to_owned();
-        let mut extra = json!({});
-        for block in blocks(config) {
-            if let Some(values) = block["extra"].as_object() {
-                for (key, value) in values {
-                    extra[key] = value.clone();
-                }
-            }
-            if let Some(values) = block.as_object() {
-                for (key, value) in values {
-                    if !matches!(key.as_str(), "extra" | "enabled" | "token" | "api_key") {
-                        extra[key] = value.clone();
-                    }
-                }
-            }
-        }
         Self {
             home,
             config: Arc::new(config.clone()),
-            extra,
+            switch: Arc::new(config.clone()),
+            extra: extra_of(config),
             variable: Arc::new(variable),
             identity: None,
             hostname,
             branding: None,
             session_authority: false,
             provision: Arc::default(),
+            admitted: super::context::Admitted::default(),
             auth: watch::Sender::new(None),
             problem: watch::Sender::new(None),
+        }
+    }
+
+    /// The same settings with a newer YAML. The credentials that the connector gave stay.
+    #[must_use]
+    pub fn reread(&self, config: &Value, switch: Value) -> Self {
+        Self {
+            config: Arc::new(config.clone()),
+            switch: Arc::new(switch),
+            extra: extra_of(config),
+            ..self.clone()
         }
     }
 
@@ -139,7 +140,7 @@ impl RelaySettings {
 
     #[must_use]
     pub fn disabled(&self) -> bool {
-        blocks(&self.config)
+        blocks(&self.switch)
             .into_iter()
             .rev()
             .find_map(|block| block.get("enabled"))
@@ -208,7 +209,11 @@ impl RelaySettings {
     pub(super) fn route_keys(&self) -> Vec<String> {
         let value = self.env("GATEWAY_RELAY_ROUTE_KEYS");
         if value.is_empty() {
-            list(&self.config["gateway"]["relay_route_keys"])
+            match &self.config["gateway"]["relay_route_keys"] {
+                keys @ Value::Array(_) => list(keys),
+                // A single number in the YAML is a key too.
+                key => csv(&text(key)),
+            }
         } else {
             csv(&value)
         }
@@ -324,6 +329,25 @@ impl RelaySettings {
             json!({"platform":platform,"requireAddress":truth(mention),"freeResponseScopes":scopes,"allowOtherBots":bots}),
         )
     }
+}
+
+fn extra_of(config: &Value) -> Value {
+    let mut extra = json!({});
+    for block in blocks(config) {
+        if let Some(values) = block["extra"].as_object() {
+            for (key, value) in values {
+                extra[key] = value.clone();
+            }
+        }
+        if let Some(values) = block.as_object() {
+            for (key, value) in values {
+                if !matches!(key.as_str(), "extra" | "enabled" | "token" | "api_key") {
+                    extra[key] = value.clone();
+                }
+            }
+        }
+    }
+    extra
 }
 
 fn blocks(config: &Value) -> [&Value; 4] {

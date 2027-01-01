@@ -192,19 +192,6 @@ pub(super) fn optional(value: &Value) -> Option<String> {
     (!value.is_null()).then(|| json_str(value))
 }
 
-pub(super) fn chat_kind(kind: &str) -> ChatKind {
-    match strip(kind).to_lowercase().as_str() {
-        "" => ChatKind::Ambiguous,
-        "dm" | "private" | "direct" => ChatKind::Direct,
-        "channel" => ChatKind::Channel,
-        "thread" => ChatKind::Thread,
-        "webhook" => ChatKind::Webhook,
-        "forum" => ChatKind::Forum,
-        "api" => ChatKind::Api,
-        _ => ChatKind::Group,
-    }
-}
-
 /// Decode the message type supplied by the connector.
 #[must_use]
 pub fn message_kind(kind: &Value) -> MessageKind {
@@ -228,7 +215,7 @@ fn source(src: &Value) -> SessionSource {
         .unwrap_or(Platform::Relay);
     let mut source = SessionSource::new(platform, text(&src["chat_id"]));
     source.chat_kind = src.get("chat_type").map_or(ChatKind::Direct, |v| {
-        chat_kind(&optional(v).unwrap_or_default())
+        ChatKind::from_name(&optional(v).unwrap_or_default())
     });
     source.chat_name = optional(&src["chat_name"]);
     source.chat_topic = optional(&src["chat_topic"]);

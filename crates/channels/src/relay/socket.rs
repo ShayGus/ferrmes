@@ -6,7 +6,7 @@ use super::{
     RelaySettings,
     http::{Route, authorize, redirect_url, require_tls, wire_json},
 };
-use crate::{ConnectError, python::strip};
+use crate::{ConnectError, python::strip, url::SplitUrl};
 use futures_util::SinkExt as _;
 use http_body_util::Full;
 use hyper::{
@@ -88,6 +88,9 @@ impl RelaySettings {
     }
 }
 
+/// The time of a dial with its redirects.
+const HANDSHAKE: Duration = Duration::from_secs(10);
+
 pub(super) async fn dial(
     settings: &RelaySettings,
     url: &str,
@@ -108,13 +111,10 @@ pub(super) async fn dial(
     {
         return Err(settings.credentials_missing(url));
     }
-    let socket = timeout(
-        Duration::from_secs(10),
-        upgrade(settings, url, token.as_deref()),
-    )
-    .await
-    .map_err(|_| ConnectError::Connection("timed out during opening handshake".into()))?
-    .map_err(ConnectError::Connection)?;
+    let socket = timeout(HANDSHAKE, upgrade(settings, url, token.as_deref()))
+        .await
+        .map_err(|_| ConnectError::Connection("timed out during opening handshake".into()))?
+        .map_err(ConnectError::Connection)?;
     Ok((socket, token.is_some()))
 }
 
@@ -174,35 +174,55 @@ async fn upgrade(
             .exchange(
                 &http,
                 route,
-                Duration::from_secs(10),
+                // The limit of the whole handshake ends first, with its own text.
+                HANDSHAKE * 2,
                 request,
                 async |response| upgrade_response(response, &key).await,
             )
-            .await??;
+            .await
+            .map_err(|error| error.text)??;
         let location = match outcome {
             Upgrade::Connected(socket) => return Ok(*socket),
             Upgrade::Redirect(location) => location,
         };
-        let redirect = redirect_url(&target, &location, None)?;
-        if token.is_some() {
-            require_tls(&redirect)?;
-        }
-        target = Url::parse(&redirect).map_err(|e| e.to_string())?;
-        if secure && target.scheme() != "wss" {
-            return Err("cannot follow redirect to non-secure URI".into());
-        }
+        target = redirected(&target, &location, token.is_some())?;
     }
     Err("more than 10 redirects".into())
 }
 
+/// The address that a redirect leads to, with the errors of websockets 15.0.1 and of `_TlsOrLoopbackHops`.
+fn redirected(from: &Url, location: &str, has_token: bool) -> Result<Url, String> {
+    let uri = redirect_url(from, location, None)?;
+    let target = Url::parse(&uri).map_err(|e| e.to_string())?;
+    let is_plain = match target.scheme() {
+        "wss" => false,
+        "ws" => true,
+        _ => return Err(format!("{uri} isn't a valid URI: scheme isn't ws or wss")),
+    };
+    if target.fragment().is_some() {
+        return Err(format!(
+            "{uri} isn't a valid URI: fragment identifier is meaningless"
+        ));
+    }
+    if is_plain && from.scheme() == "wss" {
+        return Err(format!("cannot follow redirect to non-secure URI {uri}"));
+    }
+    if has_token && require_tls(&uri).is_err() {
+        let host = SplitUrl::new(&uri).ok().and_then(|url| url.host());
+        let host = host.unwrap_or_default();
+        return Err(format!(
+            "relay redirect to ws://{host} refused: credentials go only over wss:// or to localhost"
+        ));
+    }
+    Ok(target)
+}
+
 async fn upgrade_response(response: Response<Incoming>, key: &str) -> Result<Upgrade, String> {
     let code = response.status().as_u16();
-    if matches!(code, 300..=303 | 307 | 308) {
-        let location = response
-            .headers()
-            .get(LOCATION)
-            .and_then(|h| h.to_str().ok())
-            .ok_or("missing relay redirect location")?;
+    let location = response.headers().get(LOCATION);
+    if matches!(code, 300..=303 | 307 | 308)
+        && let Some(location) = location.and_then(|value| value.to_str().ok())
+    {
         return Ok(Upgrade::Redirect(location.to_owned()));
     }
     if code != 101 {

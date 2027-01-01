@@ -51,6 +51,7 @@ const FORK_DENIED_SUFFIX: &str = "), but a background task cannot ask the user. 
 const NO_REVIEWER_BYPASS: &str = "approvals are bypassed (--yolo, /yolo or approvals.mode: off)";
 const NO_REVIEWER_PRESENT: &str = "no human is present to review it";
 
+const UNDELIVERED: &str = "the approval prompt could not be delivered";
 const TURN_ENDED: &str = "the turn ended before the prompt was answered";
 
 /// Told once how the wait for one request ended: `resolved`, `session_closed`, `timeout`, `interrupted` or
@@ -229,6 +230,8 @@ struct GatewayEntryState {
     reason: Option<String>,
     cancelled: Option<String>,
     expired: bool,
+    /// Why nobody can see the question, if that showed only after it went out.
+    undeliverable: Option<String>,
     text_deny_only: bool,
     observers: Vec<SettleObserver>,
 }
@@ -271,6 +274,7 @@ impl GatewayEntry {
                 reason: None,
                 cancelled: None,
                 expired: false,
+                undeliverable: None,
                 text_deny_only: false,
                 observers: Vec::new(),
             }),
@@ -791,6 +795,18 @@ impl ApprovalState {
         self.inner().answer(session_key, which, &choice, reason)
     }
 
+    /// Ends the wait for an answer to a question that the chat must not get. The command does not run, as when the notice of
+    /// [`Self::await_gateway_decision`] fails at once.
+    pub fn give_up_gateway_approval(&self, session_key: &str, request_id: &str, problem: &str) {
+        let state = self.inner();
+        if let Some(entry) = state.pending(session_key, request_id) {
+            entry.settle(|state| {
+                state.undeliverable = Some(problem.to_owned());
+                state.cancelled = Some(UNDELIVERED.to_owned());
+            });
+        }
+    }
+
     /// Mark a pending request as Deny-only for typed text `/approve`.
     pub fn restrict_gateway_approval_text_to_deny(&self, session_key: &str, request_id: &str) {
         if let Some(entry) = self.inner().pending(session_key, request_id) {
@@ -958,17 +974,20 @@ impl ApprovalState {
             }
         };
 
-        if let Err(err) = notify_cb(entry.data.clone()) {
-            warn!(target: "approval.gate", "Gateway approval notify failed: {err}");
+        let not_delivered = |problem: &str| {
+            warn!(target: "approval.gate", "Gateway approval notify failed: {problem}");
             self.drop_gateway_entry(session_key, &entry, DropMode::NotifyFailed);
-            return GatewayDecision {
+            GatewayDecision {
                 resolved: false,
                 choice: None,
                 reason: None,
                 cancelled: None,
                 notify_failed: true,
                 coalesced: false,
-            };
+            }
+        };
+        if let Err(err) = notify_cb(entry.data.clone()) {
+            return not_delivered(&err);
         }
         let request_id = &entry.data.request_id;
         let surface = if ctx.platform == "cli" {
@@ -982,6 +1001,10 @@ impl ApprovalState {
         );
 
         let end = entry.wait(ctx, timeout_s);
+        let undeliverable = entry.state().undeliverable.take();
+        if let Some(problem) = undeliverable.filter(|_| end == WaitEnd::Set) {
+            return not_delivered(&problem);
+        }
         if end == WaitEnd::Interrupted {
             info!(target: "approval.gate",
                 "Approval wait interrupted — returning deny for session {session_key}"
@@ -1043,7 +1066,7 @@ impl ApprovalState {
                     entry.condvar.notify_all();
                 }
                 DropMode::NotifyFailed => {
-                    es.cancelled = Some("the approval prompt could not be delivered".to_owned());
+                    es.cancelled = Some(UNDELIVERED.to_owned());
                     es.settled = true;
                     entry.condvar.notify_all();
                 }

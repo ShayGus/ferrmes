@@ -202,8 +202,7 @@ impl StreamingConfig {
     }
 
     /// Effective streaming for `platform` given the full `config.yaml` root, applying Hermes
-    /// `display.platforms.<platform>.streaming` defaults (`telegram: true`, `discord: false`,
-    /// `slack: false`, `email: false`).
+    /// `display.platforms.<platform>.streaming` and the apps that take no growing text.
     #[must_use]
     pub fn enabled_for_platform(&self, root_config: Option<&Yaml>, platform: &str) -> bool {
         let override_val = platform_streaming_override(root_config, platform);
@@ -211,7 +210,10 @@ impl StreamingConfig {
     }
 }
 
-/// Resolve `display.platforms.<platform>.streaming` with Hermes defaults.
+/// Resolve `display.platforms.<platform>.streaming`, else what the display tier of the app says.
+///
+/// The gateway of Hermes reads `config.yaml` without the values of `DEFAULT_CONFIG`, so the
+/// `streaming: false` for Discord and Slack there says nothing in a chat.
 #[must_use]
 pub fn platform_streaming_override(root_config: Option<&Yaml>, platform: &str) -> Option<bool> {
     let explicit = root_config
@@ -224,8 +226,9 @@ pub fn platform_streaming_override(root_config: Option<&Yaml>, platform: &str) -
         return Some(gateway_bool(val, false));
     }
     match platform.to_ascii_lowercase().as_str() {
-        "telegram" => Some(true),
-        "discord" | "slack" | "email" | "sms" | "webhook" => Some(false),
+        "email" | "sms" | "signal" | "bluebubbles" | "photon" | "whatsapp_cloud" | "webhook" => {
+            Some(false)
+        }
         _ => None,
     }
 }
@@ -858,8 +861,8 @@ pub trait StreamAdapter: Send + Sync {
         4096
     }
 
-    /// How the platform measures a text (`message_len_fn`).
-    fn text_unit(&self) -> TextUnit {
+    /// How the platform measures a text in this chat (`message_len_fn_for_chat`).
+    fn text_unit(&self, _chat_id: &str) -> TextUnit {
         TextUnit::Character
     }
 
@@ -870,8 +873,8 @@ pub trait StreamAdapter: Send + Sync {
     }
 
     /// Splits a text that is too long for its first message (`truncate_message`).
-    fn split_first(&self, text: &str, limit: usize) -> Vec<String> {
-        split_by(text, limit, self.text_unit())
+    fn split_first(&self, text: &str, limit: usize, unit: TextUnit) -> Vec<String> {
+        split_by(text, limit, unit)
     }
 
     /// Whether unchanged text still requires a `finalize=true` edit.
@@ -905,7 +908,7 @@ pub trait StreamAdapter: Send + Sync {
     }
 
     /// Best-effort seal of an abandoned open draft on turn death.
-    fn abandon_open_draft(&self, _chat_id: &str, _text: &str) -> impl Future<Output = ()> + Send {
+    fn abandon_open_draft(&self, _to: &Recipient, _text: &str) -> impl Future<Output = ()> + Send {
         async {}
     }
 
@@ -1427,7 +1430,10 @@ impl<A: StreamAdapter> StreamConsumer<A> {
     async fn stream(&mut self) {
         let raw_limit = self.adapter.max_message_length(&self.recipient.chat_id);
         let raw_limit = raw_limit.max(self.adapter.streaming_overflow_limit().unwrap_or(0));
-        let cursor_len = length(&self.cfg.cursor, self.adapter.text_unit());
+        let cursor_len = length(
+            &self.cfg.cursor,
+            self.adapter.text_unit(&self.recipient.chat_id),
+        );
         self.safe_limit = raw_limit.saturating_sub(cursor_len + 100).max(500);
         self.start_transports().await;
 
@@ -1851,7 +1857,10 @@ impl<A: StreamAdapter> StreamConsumer<A> {
     }
 
     fn overflows(&self) -> bool {
-        length(&self.accumulated, self.adapter.text_unit()) > self.safe_limit
+        length(
+            &self.accumulated,
+            self.adapter.text_unit(&self.recipient.chat_id),
+        ) > self.safe_limit
     }
 
     fn first_send_overflows(&self) -> bool {
@@ -1865,7 +1874,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                 break;
             }
             let settled = self.redact_settled_text(done || final_tick);
-            let unit = self.adapter.text_unit();
+            let unit = self.adapter.text_unit(&self.recipient.chat_id);
             let split_at = place_to_split(&self.accumulated, self.safe_limit, unit).min(settled);
             if self.accumulated[..split_at].trim().is_empty() {
                 break;
@@ -1896,9 +1905,9 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         if head.trim().is_empty() {
             return false;
         }
-        let unit = self.adapter.text_unit();
+        let unit = self.adapter.text_unit(&self.recipient.chat_id);
         let chunks = if length(&head, unit) > self.safe_limit {
-            self.adapter.split_first(&head, self.safe_limit)
+            self.adapter.split_first(&head, self.safe_limit, unit)
         } else {
             vec![head, String::new()]
         };
@@ -2247,10 +2256,10 @@ impl<A: StreamAdapter> StreamConsumer<A> {
                 true
             }
             Err(err) => {
-                if is_declined_error(&err) {
+                if err.is_declined() {
                     warn!(
                         target: LOG,
-                        "send_draft declined by egress guard; suppressing later sends for this run"
+                        "send_draft DECLINED by the connector's egress guard; suppressing every later send for this run (the destination is not approved for this connection)"
                     );
                     self.egress_declined = true;
                 } else if self.defer_draft_retry(err.retry_after) {
@@ -2281,7 +2290,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         if self.egress_declined {
             warn!(
                 target: LOG,
-                "suppressing plain-send fallback: destination already declined for this run"
+                "suppressing the plain-send fallback: the connector already declined this destination for this run"
             );
             return false;
         }
@@ -2333,7 +2342,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         let Some(msg_id) = self.message_id.clone() else {
             return false;
         };
-        let to = self.recipient_for_send(finalize, false);
+        let to = self.recipient.clone();
         match self
             .adapter
             .edit_message(&to, &msg_id, text, finalize)
@@ -2411,10 +2420,10 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         finalize: bool,
         is_turn_final: bool,
     ) -> bool {
-        if is_declined_error(err) {
+        if err.is_declined() {
             warn!(
                 target: LOG,
-                "edit declined by egress guard; suppressing later sends for this run"
+                "edit DECLINED by the connector's egress guard; suppressing every later send for this run (the destination is not approved for this connection)"
             );
             self.egress_declined = true;
             self.edit_supported = false;
@@ -2606,7 +2615,14 @@ impl<A: StreamAdapter> StreamConsumer<A> {
     }
 
     async fn send_fallback_final(&mut self, text: &str) {
-        if self.egress_declined || self.turn_reset() {
+        if self.egress_declined {
+            warn!(
+                target: LOG,
+                "suppressing the fallback continuation: the connector already declined this destination for this run"
+            );
+            return;
+        }
+        if self.turn_reset() {
             return;
         }
         let final_text = ensure_closed_code_fences(&self.clean_for_display(text));
@@ -2635,7 +2651,11 @@ impl<A: StreamAdapter> StreamConsumer<A> {
 
         let raw_limit = self.adapter.max_message_length(&self.recipient.chat_id);
         let limit = raw_limit.saturating_sub(100).max(500);
-        let chunks = split_by(&continuation, limit, self.adapter.text_unit());
+        let chunks = split_by(
+            &continuation,
+            limit,
+            self.adapter.text_unit(&self.recipient.chat_id),
+        );
         let mut last_message_id: Option<String> = None;
         let mut last_successful_chunk = String::new();
         let mut sent_any_chunk = false;
@@ -2736,7 +2756,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
             && let Some(clean_text) = self.last_sent_text.strip_suffix(&self.cfg.cursor)
         {
             let clean_text = clean_text.to_owned();
-            let to = self.recipient_for_send(false, false);
+            let to = self.recipient.clone();
             if self
                 .adapter
                 .edit_message(&to, &msg_id, &clean_text, false)
@@ -2917,7 +2937,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         }
         let cleaned = self.clean_for_display(commentary_text);
         if !cleaned.trim().is_empty() {
-            let mut to = self.recipient_for_send(false, false);
+            let mut to = self.recipient_for_send(false, false).interim();
             to.reply_to = None;
             if self.adapter.send(&to, &cleaned).await.is_ok() {
                 self.delivered_commentary_texts.push(cleaned);
@@ -2964,7 +2984,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         if tail.trim().is_empty() {
             return;
         }
-        let mut to = self.recipient_for_send(false, false);
+        let mut to = self.recipient.clone().interim();
         to.reply_to = None;
         if self.adapter.send(&to, &tail).await.is_ok() {
             self.already_sent = true;
@@ -3137,9 +3157,8 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         } else {
             self.last_sent_text.clone()
         };
-        self.adapter
-            .abandon_open_draft(&self.recipient.chat_id, &text)
-            .await;
+        let to = self.recipient_for_send(false, false);
+        self.adapter.abandon_open_draft(&to, &text).await;
     }
 
     async fn try_strip_cursor(&mut self) {
@@ -3150,7 +3169,7 @@ impl<A: StreamAdapter> StreamConsumer<A> {
         let Some(msg_id) = self.message_id.clone() else {
             return;
         };
-        let to = self.recipient_for_send(false, false);
+        let to = self.recipient.clone();
         let mut res = self
             .adapter
             .edit_message(&to, &msg_id, &prefix, false)
@@ -3274,6 +3293,10 @@ impl<A: StreamAdapter> StreamConsumer<A> {
 
     fn recipient_for_send(&self, final_send: bool, expect_edits: bool) -> Recipient {
         let mut to = self.recipient.clone();
+        if let Some(id) = to.reply_to.as_deref().filter(|id| !id.is_empty()) {
+            to.metadata
+                .insert("reply_to_message_id".to_owned(), id.into());
+        }
         if final_send {
             to.notify = Some(true);
         }
@@ -3424,14 +3447,6 @@ fn is_skipped_sent(sent: &Sent) -> bool {
     sent.raw_response
         .as_deref()
         .and_then(|v| v.get("skipped"))
-        .and_then(serde_json::Value::as_bool)
-        == Some(true)
-}
-
-fn is_declined_error(err: &SendError) -> bool {
-    err.raw_response
-        .as_deref()
-        .and_then(|v| v.get("egress_declined"))
         .and_then(serde_json::Value::as_bool)
         == Some(true)
 }

@@ -23,7 +23,7 @@ pub(super) const NOT_TELEGRAM: &str =
 pub(super) const NOT_YOURS: &str = "That session does not belong to this Telegram user.";
 pub(super) const LINKED: &str = "That session is already linked to another Telegram topic.";
 pub(super) const UNTITLED: &str = "Untitled session";
-pub(super) const NEW_TOPIC: &str = "ferrmes Chat";
+pub(in crate::gateway::chat_apps) const NEW_TOPIC: &str = "ferrmes Chat";
 pub(super) const STEPS: [&str; 2] = [
     "1. Create or open a topic. To create a new one, open All Messages and send any message there.",
     "2. Send /topic <session-id> inside that topic.",

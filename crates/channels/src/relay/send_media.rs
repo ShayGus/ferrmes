@@ -185,7 +185,7 @@ impl RelayChannel {
         }
         let response = self.request(action, platform.or(route.platform)).await;
         if truth(&response["ambiguous"]) {
-            tracing::warn!(target:"gateway.relay.adapter","relay send_media to {chat} unconfirmed (ack lost): {}",crate::python::json_str(&response["error"]));
+            tracing::warn!(target:super::ADAPTER_LOG,"relay send_media to {chat} unconfirmed (ack lost): {}",crate::python::json_str(&response["error"]));
             let raw = json!({"ambiguous":true,"error":response["error"]});
             return Outcome::Sent(Ok(Sent {
                 raw_response: Some(Box::new(raw)),
@@ -193,7 +193,6 @@ impl RelayChannel {
             }));
         }
         if !truth(&response["success"]) && !declined(&response) {
-            tracing::warn!(target:"gateway.relay.adapter","relay send_media declined for {chat}: {}",crate::python::json_str(&response["error"]));
             return match source {
                 Source::Url(_) => Outcome::Unsupported,
                 Source::File(..) => {

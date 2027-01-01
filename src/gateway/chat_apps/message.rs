@@ -320,6 +320,10 @@ pub(super) fn shown_name(path: &Path, original: Option<&str>) -> String {
     let stored = stored.unwrap_or_default();
     let name = original.and_then(name_without_tricks);
     let name = name.as_deref();
+    // The rest of such a name is random.
+    if name.is_none() && stored.starts_with("relay_media_") {
+        return "(original filename unknown)".into();
+    }
     let name = name.unwrap_or_else(|| stored.splitn(3, '_').nth(2).unwrap_or(&stored));
     name.chars()
         .map(|sign| {

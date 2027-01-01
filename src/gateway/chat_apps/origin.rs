@@ -3,7 +3,7 @@
 //! The texts are from `_steer_text_with_origin` in `gateway/run_busy.py` of Hermes Agent v1.0.8 (MIT, see
 //! test-kit/HERMES-LICENSE).
 
-use ferrmes_channels::MessageEvent;
+use ferrmes_channels::{MessageEvent, RelaySource};
 use serde_json::Value;
 
 use super::{
@@ -20,6 +20,8 @@ pub(super) fn with_origin(
     hides_ids: bool,
 ) -> String {
     let source = &event.source;
+    let none = RelaySource::default();
+    let relay = source.relay.as_ref().unwrap_or(&none);
     let same: fn(&str) -> String = str::to_owned;
     let hashed = |hash: fn(&str) -> String| if hides_ids { hash } else { same };
     let (id, chat, user) = (hashed(short_hash), hashed(chat_hash), hashed(user_hash));
@@ -27,8 +29,18 @@ pub(super) fn with_origin(
         ("platform", Some(source.platform.as_str()), same),
         ("chat_id", Some(&*source.chat_id), chat),
         ("thread_id", source.thread_id.as_deref(), id),
-        ("chat_type", Some(source.chat_kind.as_str()), same),
+        ("chat_type", Some(source.chat_type()), same),
         ("user_id", source.user_id.as_deref(), user),
+        ("scope_id", relay.scope_id.as_deref(), id),
+        ("profile", relay.profile.as_deref(), id),
+        ("parent_chat_id", relay.parent_chat_id.as_deref(), chat),
+        ("chat_id_alt", relay.chat_id_alt.as_deref(), chat),
+        ("user_id_alt", relay.user_id_alt.as_deref(), user),
+        (
+            "prospective_thread_id",
+            relay.prospective_thread_id.as_deref(),
+            id,
+        ),
         ("message_id", Some(&*event.message_id), id),
         ("source_message_id", source.message_id.as_deref(), id),
     ];

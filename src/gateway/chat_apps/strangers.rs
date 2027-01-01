@@ -56,10 +56,11 @@ impl Seen {
 impl Access {
     /// Decides about a new message. It waits for the lock of the pairing store, so call it where a thread may block.
     pub(crate) fn admit(&self, event: &MessageEvent) -> Entry {
-        let app = self.live.app.name();
         let source = &event.source;
+        let live = self.live_of(source);
+        let app = live.app.name();
         if self.may_use(source) {
-            let now = self.live.now();
+            let now = live.now();
             let is_admitted = self.admit_bot(&now, source, &event.text);
             return if is_admitted {
                 Entry::Admitted
@@ -71,7 +72,7 @@ impl Access {
             debug!(target: LOG, "Ignoring message with no user_id from {app}");
             return Entry::Dropped;
         };
-        let now = self.live.now();
+        let now = live.now();
         // A bot cannot ask for a code, and an answer to it would go on with the loop.
         let behavior = (source.chat_kind == ChatKind::Direct && !source.is_bot)
             .then(|| Self::for_strangers(&now));

@@ -20,9 +20,10 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use chrono::{DateTime, SecondsFormat, Utc};
 use ferrmes_channels::{
-    Attachment, AutoSkill, ChatKind, MessageEvent, MessageKind, Platform, RawMessage,
-    RepliedMessage, SessionSource, send_with_retry,
+    Attachment, AutoSkill, MessageEvent, MessageKind, Platform, RawMessage, RepliedMessage,
+    SessionSource, send_with_retry,
 };
 use ferrmes_storage::{
     AdmissionError, AdmissionIntent, AdmissionRow, AdmissionStatus, MediaRef, NewAdmission,
@@ -33,8 +34,11 @@ use ferrmes_types::{Json, SessionId as SavedId};
 use rustix::fs::{Mode, OFlags};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
-use tokio::{task::spawn_blocking, time::timeout};
-use tracing::{debug, info, warn};
+use tokio::{
+    task::spawn_blocking,
+    time::{sleep, timeout},
+};
+use tracing::{debug, error, info, warn};
 use uuid::Uuid;
 
 use super::{
@@ -49,6 +53,7 @@ use crate::gateway::{
     Gateway,
     plugins::live_settings,
     session::{AUTOMATION_INTERRUPTED_NOTICE, boundary_with, is_unattended, scope_in},
+    storage::StorageError,
 };
 
 const RUN: &str = "gateway.run";
@@ -57,6 +62,7 @@ pub(super) const NOT_FOUND: &str = "not_found";
 /// The reason if the saved message and its conversation no longer fit.
 pub(super) const CONFLICT: &str = "admission_conflict";
 const INGRESS_LOG: &str = "gateway.session_ingress";
+const LATE_LOG: &str = "gateway.session_native_recovery_routes";
 const UNATTENDED_LOG: &str = "gateway.session_unattended_unknown";
 
 /// Default per-admission retained media size cap (128 MiB, matching Hermes `DEFAULT_INBOUND_MEDIA_MAX_BYTES`).
@@ -160,12 +166,50 @@ pub(super) enum QueueError {
     InvalidParams(&'static str),
     #[error("storage_unavailable: {0}")]
     StorageUnavailable(String),
+    /// The gateway does not know the connection that the message came through (`AuthorityRefusal`).
+    #[error("{0}")]
+    Unproven(&'static str),
     #[error("{0}")]
     Chat(#[from] chats::ChatError),
     #[error("{0}")]
     Admission(#[from] AdmissionError),
     #[error("{0}")]
-    Storage(#[from] crate::gateway::storage::StorageError),
+    Storage(#[from] StorageError),
+}
+
+impl QueueError {
+    /// The reason of Hermes for a refusal that stays the same when the message comes again (`_PERMANENT_REFUSALS`).
+    pub(super) const fn refusal(&self) -> Option<&'static str> {
+        match self {
+            Self::InvalidParams(_) | Self::Admission(AdmissionError::InvalidParams) => {
+                Some("invalid_params")
+            }
+            Self::Admission(AdmissionError::Conflict { .. }) => Some("admission_conflict"),
+            Self::Admission(AdmissionError::NotFound) => Some(NOT_FOUND),
+            Self::Unproven(reason) => Some(reason),
+            _ => None,
+        }
+    }
+}
+
+/// Why no turn answers a message, in words for its sender.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Refusal {
+    MediaSize,
+    QueueFull,
+    AlreadyAdmitted,
+    Paused,
+}
+
+impl Refusal {
+    pub(super) const fn text(self) -> &'static str {
+        match self {
+            Self::MediaSize => MEDIA_SIZE_LIMIT_REPLY,
+            Self::QueueFull => QUEUE_FULL_REPLY,
+            Self::AlreadyAdmitted => ALREADY_ADMITTED_REPLY,
+            Self::Paused => UNKNOWN_PAUSED_REPLY,
+        }
+    }
 }
 
 /// Outcome of admitting a message into `session_admissions`.
@@ -180,8 +224,7 @@ pub(super) enum AdmitOutcome {
     AlreadyTerminal,
     /// Exact replay of a lost chat turn that just self-settled (and notified its chat).
     UnknownSettled,
-    /// User-facing refusal reply (`QUEUE_FULL_REPLY` / `ALREADY_ADMITTED_REPLY` / invalid params).
-    Reply(String),
+    Refused(Refusal),
 }
 
 /// Result of preflighting the FIFO head of a conversation before claiming it.
@@ -253,6 +296,14 @@ pub(super) async fn admit_message(
     channel: Option<&Connection>,
     intent: AdmissionIntent,
 ) -> Result<AdmitOutcome, QueueError> {
+    let provenance = match channel {
+        Some(channel) => {
+            Some(provenance(gateway, channel, &event.source).map_err(QueueError::Unproven)?)
+        }
+        // A relay vouches for a message only while it is there.
+        None if event.source.relay.is_some() => return Err(QueueError::Unproven(NOT_FOUND)),
+        None => None,
+    };
     let (chat_id, _entry) = chats::route(gateway, place, &event.source).await?;
     let owner_query = chat_id.clone();
     let owner = gateway
@@ -263,14 +314,13 @@ pub(super) async fn admit_message(
     let (fresh_media, mut lease) = match capture_event_media(gateway.home.path(), &cleaned).await {
         Ok(captured) => captured,
         Err(QueueError::InvalidParams("media_size_limit")) => {
-            return Ok(AdmitOutcome::Reply(MEDIA_SIZE_LIMIT_REPLY.to_owned()));
+            return Ok(AdmitOutcome::Refused(Refusal::MediaSize));
         }
         Err(err) => return Err(err),
     };
 
     let principal = principal_id(&cleaned.source);
     let req_id = request_id(&cleaned);
-    let provenance = channel.map(|channel| provenance(gateway, channel));
     let raw_payload = build_native_payload(&place.route, &cleaned, &fresh_media, provenance);
     let payload = match reconcile_native_retry(
         gateway,
@@ -320,7 +370,7 @@ pub(super) async fn admit_message(
                     if settle_unknown_chat_turns(gateway, bot, &owner).await {
                         Ok(AdmitOutcome::UnknownSettled)
                     } else {
-                        Ok(AdmitOutcome::Reply(UNKNOWN_PAUSED_REPLY.to_owned()))
+                        Ok(AdmitOutcome::Refused(Refusal::Paused))
                     }
                 }
                 AdmissionStatus::Queued | AdmissionStatus::Started => Ok(AdmitOutcome::Admitted {
@@ -334,22 +384,29 @@ pub(super) async fn admit_message(
             if !fresh_media.is_empty() {
                 let _ = release_unheld_media(gateway, &fresh_media, false).await;
             }
-            match err {
-                AdmissionError::QueueFull => Ok(AdmitOutcome::Reply(QUEUE_FULL_REPLY.to_owned())),
-                AdmissionError::Conflict {
-                    field: Some("request_id"),
-                    ..
-                } => {
-                    warn!(
-                        target: INGRESS_LOG,
-                        "Native message {} refused: its id is already admitted with other content",
-                        event.message_id
-                    );
-                    Ok(AdmitOutcome::Reply(ALREADY_ADMITTED_REPLY.to_owned()))
-                }
-                other => Err(QueueError::Admission(other)),
-            }
+            not_admitted(err, event)
         }
+    }
+}
+
+fn not_admitted(problem: AdmissionError, event: &MessageEvent) -> Result<AdmitOutcome, QueueError> {
+    match problem {
+        AdmissionError::QueueFull => Ok(AdmitOutcome::Refused(Refusal::QueueFull)),
+        AdmissionError::Conflict {
+            field: Some("request_id"),
+            ..
+        } => {
+            // The receipt of a message from a connector has a line of its own.
+            if event.source.relay.is_none() {
+                warn!(
+                    target: INGRESS_LOG,
+                    "Native message {} refused: its id is already admitted with other content",
+                    event.message_id
+                );
+            }
+            Ok(AdmitOutcome::Refused(Refusal::AlreadyAdmitted))
+        }
+        other => Err(QueueError::Admission(other)),
     }
 }
 
@@ -610,8 +667,14 @@ pub(super) async fn preflight_head(
         let Some(channel) = bot.channel() else {
             return Preflight::Paused(NOT_FOUND);
         };
-        if *provenance != self::provenance(gateway, &channel) {
-            return Preflight::Paused("profile_mismatch");
+        let source = restore_native_source(&row.payload);
+        let current = source.map_or(Err("invalid_params"), |source| {
+            self::provenance(gateway, &channel, &source)
+        });
+        match current {
+            Ok(current) if current == *provenance => {}
+            Ok(_) => return Preflight::Paused("profile_mismatch"),
+            Err(reason) => return Preflight::Paused(reason),
         }
     }
     let home = gateway.home.path().to_owned();
@@ -685,52 +748,58 @@ pub(super) async fn preflight_head(
 
 /// Recovers queued and unknown native sessions of this chat app at the start, and never after a later connection
 /// (`recover_gateway_native_sessions` in `gateway/run_runtime.py`).
-pub(super) async fn recover_native_sessions(gateway: &Arc<Gateway>, bot: &Arc<Bot>) -> usize {
+pub(super) async fn recover_native_sessions(gateway: &Arc<Gateway>, bot: &Arc<Bot>) {
+    if let Err(problem) = try_to_recover(gateway, bot).await {
+        warn!(target: RUN, "Native session recovery scan failed: {problem}");
+    }
+}
+
+/// [`recover_native_sessions`] after the relay got a new connection. Returns whether it could read what waits
+/// (`recover_after_late_connection` in `gateway/session_native_recovery_routes.py`).
+pub(super) async fn recover_after_late_connection(gateway: &Arc<Gateway>, bot: &Arc<Bot>) -> bool {
+    let Err(problem) = try_to_recover(gateway, bot).await else {
+        return true;
+    };
+    let id = gateway.home.id();
+    warn!(target: LATE_LOG, "Native recovery after a late Relay connection failed ({id}): {problem}");
+    false
+}
+
+/// The next tries after [`recover_after_late_connection`] failed. The connector brings none of the messages again.
+pub(super) async fn retry_recovery(gateway: &Arc<Gateway>, bot: &Arc<Bot>) {
+    for seconds in [5, 30, 120, 300] {
+        sleep(Duration::from_secs(seconds)).await;
+        if recover_after_late_connection(gateway, bot).await {
+            return;
+        }
+    }
+    let id = gateway.home.id();
+    error!(target: LATE_LOG, "Native recovery for {id} gave up; queued input runs at the next restart or reconnect");
+}
+
+async fn try_to_recover(gateway: &Arc<Gateway>, bot: &Arc<Bot>) -> Result<(), StorageError> {
     let Some(channel) = bot.channel() else {
-        return 0;
+        return Ok(());
     };
     if bot.live.app.platform() == Platform::Webhook {
         webhook::end_settled(gateway, bot).await;
     }
-    let pending: HashSet<String> = match gateway
-        .storage
-        .read(|reader| {
-            reader.pending_admission_targets(
-                &[AdmissionStatus::Queued, AdmissionStatus::Unknown],
-                None,
-            )
-        })
-        .await
-    {
-        Ok(targets) => targets.into_iter().collect(),
-        Err(problem) => {
-            warn!(target: RUN, "Native session recovery scan failed: {problem}");
-            return 0;
-        }
-    };
+    let pending = gateway.storage.read(|reader| {
+        reader.pending_admission_targets(&[AdmissionStatus::Queued, AdmissionStatus::Unknown], None)
+    });
+    let pending: HashSet<String> = pending.await?.into_iter().collect();
     if pending.is_empty() {
-        return 0;
+        return Ok(());
     }
     let scope = scope_in(gateway.home.path());
     let scope_q = scope.clone();
-    let routes = match gateway
+    let routes = gateway
         .storage
-        .read(move |reader| reader.routing_entries(&scope_q))
-        .await
-    {
-        Ok(routes) => routes,
-        Err(problem) => {
-            warn!(target: RUN, "Native session recovery route scan failed: {problem}");
-            return 0;
-        }
-    };
-    let mut started = 0;
-    for route in routes {
-        if recover_one_native_route(gateway, bot, &channel, &pending, &scope, &route).await {
-            started += 1;
-        }
+        .read(move |reader| reader.routing_entries(&scope_q));
+    for route in routes.await? {
+        recover_one_native_route(gateway, bot, &channel, &pending, &scope, &route).await;
     }
-    started
+    Ok(())
 }
 
 async fn recover_one_native_route(
@@ -740,28 +809,34 @@ async fn recover_one_native_route(
     pending: &HashSet<String>,
     scope: &str,
     route: &ferrmes_storage::RoutingEntry,
-) -> bool {
+) {
     let Ok(entry) = serde_json::from_str::<Value>(&route.entry_json) else {
-        return false;
+        return;
     };
-    if entry["platform"].as_str() != Some(bot.name()) || entry["origin"].is_null() {
-        return false;
+    let app = entry["platform"].as_str().unwrap_or_default();
+    if !bot.serves(gateway, app) || entry["origin"].is_null() {
+        return;
     }
     let Some(sid) = entry["session_id"]
         .as_str()
         .and_then(|id| SavedId::new(id).ok())
     else {
-        return false;
+        return;
     };
     let Ok(owner) = gateway
         .storage
         .read(move |reader| reader.logical_owner(&sid))
         .await
     else {
-        return false;
+        return;
     };
     if !pending.contains(owner.as_str()) {
-        return false;
+        return;
+    }
+    if channel.relay().is_some()
+        && let Some(source) = recovered_source(gateway, channel, &entry, &owner).await
+    {
+        channel.prime(&source);
     }
     let _ = settle_unknown_chat_turns(gateway, bot, &owner).await;
     let owner_q = owner.clone();
@@ -770,10 +845,10 @@ async fn recover_one_native_route(
         .read(move |reader| reader.list_session_admissions(&owner_q, true))
         .await
     else {
-        return false;
+        return;
     };
     let Some(head) = select_fifo_head(&queued).filter(|row| is_self_settling_chat_turn(row)) else {
-        return false;
+        return;
     };
     let place = Place {
         route: route.session_key.clone(),
@@ -796,9 +871,7 @@ async fn recover_one_native_route(
                     "Native session startup recovery {owner} ({}): scheduled",
                     gateway.home.id()
                 );
-                return true;
             }
-            false
         }
         Preflight::Unauthorized => {
             info!(
@@ -806,7 +879,6 @@ async fn recover_one_native_route(
                 "Native session startup recovery {owner} ({}): permission_denied (kept queued)",
                 gateway.home.id()
             );
-            false
         }
         Preflight::RouteMoved => {
             info!(
@@ -814,7 +886,6 @@ async fn recover_one_native_route(
                 "Native session startup recovery {owner} ({}): admission_conflict",
                 gateway.home.id()
             );
-            false
         }
         Preflight::Paused(reason) => {
             info!(
@@ -822,7 +893,6 @@ async fn recover_one_native_route(
                 "Native session startup recovery {owner} ({}): {reason}",
                 gateway.home.id()
             );
-            false
         }
         Preflight::BrokenMedia(reason) => {
             warn!(
@@ -830,9 +900,31 @@ async fn recover_one_native_route(
                 "Native session startup recovery {owner} ({}): {reason}",
                 gateway.home.id()
             );
-            false
         }
     }
+}
+
+/// Who wrote last in a conversation (`recovered_native_source` in `gateway/session_native_recovery_routes.py`). The
+/// newest saved message names them if the relay of now still vouches for it. An older route says it otherwise.
+async fn recovered_source(
+    gateway: &Gateway,
+    channel: &Connection,
+    entry: &Value,
+    owner: &SavedId,
+) -> Option<SessionSource> {
+    let owner = owner.clone();
+    let rows = gateway
+        .storage
+        .read(move |reader| reader.list_session_admissions(&owner, false));
+    let rows = rows.await.unwrap_or_default();
+    let mut saved = rows.iter().rev().map(|row| &row.payload);
+    let newest = saved.find_map(|payload| Some((restore_native_source(payload)?, payload)));
+    if let Some((source, payload)) = newest
+        && provenance(gateway, channel, &source).ok() == provenance_of(payload)
+    {
+        return Some(source);
+    }
+    chats::source_of(entry["origin"].as_object()?)
 }
 
 /// Cancels a single queued admission by id (used when `/stop` or `/new` fenced an in-flight admit). Returns whether it
@@ -1507,15 +1599,35 @@ fn unlink_unheld(
 
 /// What a saved message knows of the connection that it came through (`_binding` in
 /// `gateway/session_ingress_context.py`). The message waits until the gateway has the same connection, so the bot of
-/// another token never answers it.
-pub(super) fn provenance(gateway: &Gateway, channel: &Connection) -> Value {
+/// another token never answers it. An error is the reason of an `AuthorityRefusal`.
+pub(super) fn provenance(
+    gateway: &Gateway,
+    channel: &Connection,
+    source: &SessionSource,
+) -> Result<Value, &'static str> {
     let home = gateway.home.id().to_string();
-    json!({
+    let mut provenance = json!({
         "transport_home": home,
         "runtime_home": home,
-        "platform": channel.platform().as_str(),
+        "platform": source.platform.as_str(),
         "connector": channel.connector,
-    })
+    });
+    let Some(routing) = &source.relay else {
+        return Ok(provenance);
+    };
+    let relay = channel.relay().ok_or(NOT_FOUND)?;
+    if routing
+        .profile
+        .as_ref()
+        .is_some_and(|name| !name.is_empty())
+    {
+        return Err("profile_mismatch");
+    }
+    let connector = relay.connector(source.platform.as_str());
+    provenance["connector"] = connector.ok_or("permission_denied")?.into();
+    let sealed = json!([provenance, chats::origin_of(source), source.is_bot]);
+    provenance["relay"] = relay.seal(sealed).ok_or("permission_denied")?.into();
+    Ok(provenance)
 }
 
 fn without_provenance(payload: &Value) -> Option<Value> {
@@ -1530,6 +1642,17 @@ fn without_provenance(payload: &Value) -> Option<Value> {
 pub(super) fn provenance_of(payload: &Json) -> Option<Value> {
     let payload = serde_json::from_str::<Value>(payload.as_str()).ok()?;
     payload.pointer("/native_text_v1/provenance").cloned()
+}
+
+/// The time of a message as Hermes saves it. A time from the chat app or the relay is in UTC and says so. The time of the
+/// arrival is local and has no zone.
+fn iso_of_time(event: &MessageEvent) -> String {
+    let time = event.timestamp;
+    if time == event.received_at {
+        let since = time.duration_since(UNIX_EPOCH).unwrap_or_default();
+        return iso_local(since.as_secs_f64());
+    }
+    DateTime::<Utc>::from(time).to_rfc3339_opts(SecondsFormat::AutoSi, false)
 }
 
 /// Builds the Hermes-compatible `native_text_v1` payload for a `MessageEvent`.
@@ -1554,15 +1677,10 @@ pub(super) fn native_envelope(
 ) -> Map<String, Value> {
     let encoded_source = encode_native_source(&event.source);
     let mut ev = encode_native_event(event);
-    let ts = event
-        .timestamp
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs_f64();
     let mut envelope = Map::new();
     envelope.insert("source".to_owned(), encoded_source);
     envelope.insert("route".to_owned(), Value::String(route.to_owned()));
-    envelope.insert("timestamp".to_owned(), Value::String(iso_local(ts)));
+    envelope.insert("timestamp".to_owned(), iso_of_time(event).into());
     if let Some(provenance) = provenance {
         envelope.insert("provenance".to_owned(), provenance);
     }
@@ -1580,24 +1698,9 @@ pub(super) fn native_envelope(
 }
 
 fn encode_native_source(source: &SessionSource) -> Value {
-    let mut encoded = json!({
-        "platform": source.platform.as_str(),
-        "chat_id": source.chat_id,
-        "chat_name": source.chat_name,
-        "chat_type": source.chat_kind.as_str(),
-        "user_id": source.user_id,
-        "user_name": source.user_name,
-        "thread_id": source.thread_id,
-        "chat_topic": source.chat_topic,
-        "is_bot": source.is_bot,
-    });
-    if let Some(id) = source.message_id.as_ref().filter(|id| !id.is_empty()) {
-        encoded["message_id"] = id.as_str().into();
-    }
-    if source.shared_session {
-        encoded["shared_session"] = true.into();
-    }
-    encoded
+    let mut encoded = chats::origin_of(source);
+    encoded.insert("is_bot".to_owned(), source.is_bot.into());
+    Value::Object(encoded)
 }
 
 fn encode_native_event(event: &MessageEvent) -> Map<String, Value> {
@@ -1724,44 +1827,12 @@ fn attach_native_media_fields(
 pub(super) fn restore_native_source(payload: &Json) -> Option<SessionSource> {
     let val: Value = serde_json::from_str(payload.as_str()).ok()?;
     let src = val.pointer("/native_text_v1/source")?.as_object()?;
-    let platform = src
-        .get("platform")
-        .and_then(Value::as_str)
-        .and_then(Platform::from_name)?;
-    let chat_id = src.get("chat_id").and_then(Value::as_str)?.to_owned();
-    let opt_str = |key: &str| {
-        src.get(key)
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-    };
-    let chat_kind = match src.get("chat_type").and_then(Value::as_str).unwrap_or("dm") {
-        "dm" => ChatKind::Direct,
-        "group" => ChatKind::Group,
-        "channel" => ChatKind::Channel,
-        "thread" => ChatKind::Thread,
-        "forum" => ChatKind::Forum,
-        "webhook" => ChatKind::Webhook,
-        "api" => ChatKind::Api,
-        _ => ChatKind::Ambiguous,
-    };
-    Some(SessionSource {
-        platform,
-        chat_id,
-        chat_name: opt_str("chat_name"),
-        chat_kind,
-        chat_topic: opt_str("chat_topic"),
-        thread_id: opt_str("thread_id"),
-        user_id: opt_str("user_id"),
-        user_name: opt_str("user_name"),
-        is_bot: src.get("is_bot").and_then(Value::as_bool).unwrap_or(false),
-        shared_session: src
-            .get("shared_session")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
-        relay: None,
-        message_id: opt_str("message_id"),
-    })
+    let mut source = chats::source_of(src)?;
+    source.is_bot = src.get("is_bot").and_then(Value::as_bool).unwrap_or(false);
+    if val.pointer("/native_text_v1/provenance/relay").is_none() {
+        source.relay = None;
+    }
+    Some(source)
 }
 
 /// Restores a complete `MessageEvent` from a `native_text_v1` payload, verifying retained media.
@@ -1942,6 +2013,8 @@ fn extract_media_refs_from_value(val: &Value) -> Vec<MediaRef> {
 
 #[cfg(test)]
 mod tests {
+    use ferrmes_channels::{ChatKind, Platform};
+
     use super::*;
 
     #[test]
@@ -1961,6 +2034,7 @@ mod tests {
         event.user_id = Some("99".to_owned());
         event.user_name = Some("Ada".to_owned());
         event.reply_expected = Some(true);
+        event.timestamp = UNIX_EPOCH + Duration::from_secs(1_798_797_605);
         event.channel_prompt = Some("extra prompt".to_owned());
         event.attachments.push(Attachment {
             path: src_file.clone(),
@@ -1979,7 +2053,13 @@ mod tests {
 
         let payload =
             build_native_payload("agent:main:telegram:forum:-10042:7", &event, &media, None);
+        let saved: Value = serde_json::from_str(payload.as_str()).unwrap();
+        assert_eq!(
+            saved["native_text_v1"]["timestamp"],
+            "2027-01-01T10:00:05+00:00"
+        );
         let restored = restore_native_event(home.path(), &payload).unwrap();
+        assert_eq!(restored.timestamp, event.timestamp);
         assert_eq!(restored.text, "look at this");
         assert_eq!(restored.kind, MessageKind::Photo);
         assert_eq!(restored.message_id, "msg-42");

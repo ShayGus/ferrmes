@@ -126,13 +126,13 @@ class Talk(SmsTalk):
             super().do(step)
         self.last = time.time()
 
-    def model(self, body, write):
+    def model(self, body, write, refuse):
         if self.case.get("tools"):
             self.tools = sorted(tool["function"]["name"] for tool in body.get("tools", []))
         text = next(m["content"] for m in body["messages"] if m["role"] == "system")
         if "## Current Session Context" in text:
             self.context = self.clean(text[text.index("## Current Session Context"):])
-        super().model(body, write)
+        super().model(body, write, refuse)
 
     def chats(self, home):
         database = sqlite3.connect(f"file:{home / 'state.db'}?mode=ro", uri=True)

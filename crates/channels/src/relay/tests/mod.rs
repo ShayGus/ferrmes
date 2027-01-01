@@ -12,7 +12,7 @@ use std::{path::Path, sync::Arc, time::Duration};
 
 use super::{
     RelayDescriptor, RelaySettings, auth,
-    context::Context,
+    context::{Arrival, Context},
     discord,
     driver::{self, Backoff, Redial},
     event::{self, Incoming},
@@ -23,7 +23,7 @@ use super::{
     socket,
 };
 use crate::{
-    Proxies,
+    Admission, Proxies,
     testing::{Recorder, read_json},
 };
 
@@ -222,6 +222,15 @@ fn unauthorized_close_has_distinct_boot_expiration_and_revocation_outcomes() {
     assert_eq!(driver::redial(&end, true, true, true), Redial::Backoff);
 }
 
+/// Whether the gateway takes the message, at once or later.
+pub(super) async fn takes(context: &Context, incoming: Incoming) -> bool {
+    match context.inbound(incoming).await {
+        Arrival::Taken => true,
+        Arrival::Refused => false,
+        Arrival::Admitting(admission) => admission.await != Admission::Retry,
+    }
+}
+
 #[tokio::test]
 async fn replay_fifo_is_bounded_and_independent_of_media_and_prompt_answers() {
     let home = tempfile::tempdir().unwrap();
@@ -236,21 +245,21 @@ async fn replay_fifo_is_bounded_and_independent_of_media_and_prompt_answers() {
         }))
     };
     for n in 0..512 {
-        assert!(context.inbound(incoming(&n.to_string(), "slack")).await);
+        assert!(takes(&context, incoming(&n.to_string(), "slack")).await);
     }
     crate::testing::Log::start();
-    assert!(context.inbound(incoming("0", "slack")).await);
+    assert!(takes(&context, incoming("0", "slack")).await);
     assert!(crate::testing::Log::lines().iter().any(|line| line
         == "INFO gateway.relay.adapter: relay inbound dropped as replay (dedupe key=slack:c:0)"));
     assert_eq!(gateway.events.lock().unwrap().len(), 512);
-    assert!(context.inbound(incoming("0", "telegram")).await);
-    assert!(context.inbound(incoming("0", "slack")).await);
+    assert!(takes(&context, incoming("0", "telegram")).await);
+    assert!(takes(&context, incoming("0", "slack")).await);
     for _ in 0..2 {
-        assert!(context.inbound(incoming("", "slack")).await);
+        assert!(takes(&context, incoming("", "slack")).await);
     }
     let mut prompt = incoming("answer", "slack");
     prompt.prompt = Some(("other.123".into(), "once".into()));
-    assert!(context.inbound(prompt).await);
+    assert!(takes(&context, prompt).await);
     assert_eq!(gateway.events.lock().unwrap().len(), 516);
 }
 
@@ -266,7 +275,7 @@ async fn session_authority_receives_repeated_messages_but_not_repeated_commands(
     for _ in 0..2 {
         for text in ["ordinary", "/help", "/", "/ some text", "/@bot"] {
             let event = json!({"source":{"chat_id":"c"},"message_id":"1","text":text});
-            assert!(context.inbound(Incoming::decode(&event)).await);
+            assert!(takes(&context, Incoming::decode(&event)).await);
         }
     }
     let events = gateway.events.lock().unwrap();
@@ -344,7 +353,7 @@ async fn hermes_single_profile_keeps_egress_only() {
             settings(home.path(), &config, &Value::Null).with_session_authority(runner),
             gateway.clone(),
         );
-        assert!(context.inbound(Incoming::decode(&json!({"source":{"platform":"telegram","chat_id":"14","profile":"work"},"text":"hello"}))).await);
+        assert!(takes(&context, Incoming::decode(&json!({"source":{"platform":"telegram","chat_id":"14","profile":"work"},"text":"hello"}))).await);
         assert_eq!(context.route("14").profile.as_deref(), Some("work"));
         assert_eq!(
             gateway.events.lock().unwrap()[0]
@@ -371,7 +380,7 @@ async fn hermes_discord_labels_survive_restart_by_scope() {
     .with_session_authority(true);
     let first = Context::new(profile.clone(), gateway.clone());
     let mut event = json!({"source":{"platform":"discord","chat_id":"c","user_id":"sender","scope_id":"tenant","chat_name":"garden","chat_topic":"flowers"},"text":"hi"});
-    assert!(first.inbound(Incoming::decode(&event)).await);
+    assert!(takes(&first, Incoming::decode(&event)).await);
     drop(first);
     event["source"]["chat_name"] = Value::Null;
     event["source"]["chat_topic"] = Value::Null;
@@ -382,12 +391,12 @@ async fn hermes_discord_labels_survive_restart_by_scope() {
     after.interaction(Incoming::decode(&event)).await;
     let other = Context::new(profile, gateway.clone());
     event["source"]["chat_name"] = json!("renamed");
-    assert!(other.inbound(Incoming::decode(&event)).await);
+    assert!(takes(&other, Incoming::decode(&event)).await);
     event["source"]["chat_name"] = Value::Null;
     after.interaction(Incoming::decode(&event)).await;
     event["source"]["scope_id"] = json!("tenant");
     event["source"]["chat_name"] = json!("renamed");
-    assert!(other.inbound(Incoming::decode(&event)).await);
+    assert!(takes(&other, Incoming::decode(&event)).await);
     event["source"]["chat_name"] = Value::Null;
     after.interaction(Incoming::decode(&event)).await;
     let events = gateway.events.lock().unwrap();

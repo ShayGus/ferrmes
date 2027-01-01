@@ -18,16 +18,16 @@ use tokio::{
 
 use super::{ErrorKind, HttpError, Timeouts};
 
-pub(super) trait Transport: AsyncRead + AsyncWrite + Unpin + Send {}
+pub(crate) trait Transport: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Transport for T {}
-pub(super) type Stream = Box<dyn Transport>;
+pub(crate) type Stream = Box<dyn Transport>;
 
-pub(super) struct Metered {
+pub(crate) struct Metered {
     io: Stream,
     progress: Progress,
 }
 #[derive(Clone)]
-pub(super) struct Progress {
+pub(crate) struct Progress {
     current: watch::Sender<(Stage, Instant)>,
     first_line: Arc<Mutex<Vec<u8>>>,
 }
@@ -38,7 +38,7 @@ enum Stage {
 }
 
 /// Reaches the task that reads and writes a connection.
-pub(super) struct Driver(mpsc::Sender<oneshot::Sender<()>>);
+pub(crate) struct Driver(mpsc::Sender<oneshot::Sender<()>>);
 
 impl Driver {
     /// The second value runs the connection, in a task of its own.
@@ -75,7 +75,7 @@ impl Driver {
 }
 
 impl Progress {
-    pub(super) fn new(io: Stream) -> (Self, Metered) {
+    pub(crate) fn new(io: Stream) -> (Self, Metered) {
         let progress = Self {
             current: watch::Sender::new((Stage::Writing, Instant::now())),
             first_line: Arc::default(),
@@ -101,7 +101,7 @@ impl Progress {
         HttpError::remote(error, line)
     }
     /// `driver` is for a connection that another task runs. Without it, `work` runs the connection itself.
-    pub(super) async fn limit<T>(
+    pub(crate) async fn limit<T>(
         &self,
         limits: Timeouts,
         driver: Option<&Driver>,

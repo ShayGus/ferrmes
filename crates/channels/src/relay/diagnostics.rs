@@ -3,14 +3,18 @@
 
 use super::http::Reply;
 use crate::python::{str_repr, strip};
-use regex::Regex;
+use ferrmes_redact::{Options, Redactor};
 use std::sync::LazyLock;
 
 /// The close frame as displayed by websockets 15.0.1 in a read error.
 pub(super) fn close_frame(code: u16, reason: &str) -> String {
     let label = match code {
+        1000 => "OK",
+        1001 => "going away",
         1002 => "protocol error",
         1003 => "unsupported data",
+        1005 => "no status received [internal]",
+        1006 => "abnormal closure [internal]",
         1007 => "invalid frame payload data",
         1008 => "policy violation",
         1009 => "message too big",
@@ -19,6 +23,7 @@ pub(super) fn close_frame(code: u16, reason: &str) -> String {
         1012 => "service restart",
         1013 => "try again later",
         1014 => "bad gateway",
+        1015 => "TLS handshake failure [internal]",
         3000..4000 => "registered",
         4000..5000 => "private use",
         _ => "unknown",
@@ -48,18 +53,12 @@ fn scrub(input: &str, secrets: &[&str]) -> String {
 }
 
 pub(super) fn redact(input: &str, secrets: &[&str]) -> String {
-    #[expect(
-        clippy::expect_used,
-        reason = "The constant redaction pattern is exercised on connector errors in tests"
-    )]
-    static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
-        r#"(?i)(\bbearer\s+|(?:access[_-]?token|api[_-]?key|password|secret|client_secret|token)["']?\s*[:=]\s*["']?)([^\s"',;&}]+)"#
-    ).expect("constant diagnostic credential pattern")
-    });
-    TOKEN
-        .replace_all(&scrub(input, secrets), "$1***")
-        .into_owned()
+    static REDACTOR: LazyLock<Redactor> = LazyLock::new(|| Redactor::new(true));
+    let options = Options {
+        always: true,
+        ..Options::default()
+    };
+    REDACTOR.redact(&scrub(input, secrets), options)
 }
 
 fn one_line(s: &str) -> String {

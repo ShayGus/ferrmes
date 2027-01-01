@@ -48,7 +48,7 @@ pub(super) async fn admit(
     let now = bot.live.now();
     let event = &input.event;
     let place = Place::of(gateway, &now, &event.source, false);
-    let provenance = queue::provenance(gateway, &channel);
+    let provenance = queue::provenance(gateway, &channel, &event.source)?;
     let mut envelope = queue::native_envelope(&place.route, event, &[], Some(provenance));
     envelope.insert("timestamp".to_owned(), NO_TIME.into());
     envelope.insert("webhook_delivery".to_owned(), destination);

@@ -7,6 +7,7 @@ use std::{
     path::Path,
 };
 
+use ferrmes_channels::Platform;
 use ferrmes_prompt::{CodingContextMode, is_coding_context};
 use ferrmes_tools::{
     ToolRegistry, ToolsetFacts, ToolsetRequest, ToolsetResolver, enabled_mcp_server_names,
@@ -28,11 +29,13 @@ pub(in crate::gateway) struct Toolsets {
     pub(super) disabled: Vec<String>,
 }
 
-/// The programs of this computer share the tools of the command line.
+/// The programs of this computer share the tools of the command line. A chat app has its own.
 fn platform_of_tools(platform: &str) -> &str {
-    match platform {
-        "acp" | "telegram" | "email" | "sms" | "webhook" => platform,
-        _ => "cli",
+    let is_app = Platform::from_name(platform).is_some_and(|app| app != Platform::Local);
+    if is_app || platform == "acp" {
+        platform
+    } else {
+        "cli"
     }
 }
 

@@ -301,7 +301,7 @@ impl Context {
         let actor = src.user_id.as_deref().unwrap_or_default();
         let mut routing = self.routing();
         let admitted = src.platform != crate::Platform::Discord
-            || (!actor.is_empty() && routing.admitted.contains(actor));
+            || (!actor.is_empty() && self.settings.admitted.has(actor));
         let prompts = &mut routing.prompts;
         if id
             .split_once('.')
@@ -316,6 +316,7 @@ impl Context {
             .filter(|(expires, _, _)| *expires >= Instant::now())
         else {
             tracing::info!(
+                target: super::ADAPTER_LOG,
                 "relay prompt_response for unknown/expired prompt {id} (option={option})"
             );
             if !src.chat_id.is_empty() {
@@ -331,9 +332,8 @@ impl Context {
             }
             return;
         };
-        if chat != &src.chat_id {
-            return;
-        }
+        // A press in a new thread has the place of the thread, and the question is in the channel.
+        let chat = chat.clone();
         let (kind, session, request_id) = match prompt {
             Prompt::Command(r) => (
                 RelayPromptKind::Approval,
@@ -362,11 +362,13 @@ impl Context {
         );
         let policy = self.answer_policy(&source);
         let lang = self.gateway.settings_for_source(&source).notices.language();
-        if let Some(reason) = authority.refusal(kind, &option, actor, admitted, &policy, lang) {
+        let refusal = authority
+            .and_then(|authority| authority.refusal(kind, &option, actor, admitted, &policy, lang));
+        if let Some(reason) = refusal {
             self.routing()
                 .prompts
                 .acks
-                .push((src.chat_id.clone(), reason, src.thread_id.clone()));
+                .push((chat, reason, src.thread_id.clone()));
             return;
         }
         let Some((expires, chat, prompt)) = self.routing().prompts.pending.remove(&id) else {
@@ -662,7 +664,7 @@ fn hermes_unadmitted_discord_other_keeps_question_pending() {
         context.routing().prompts.acks.last().unwrap().1,
         "Only an admin or a listed approver can answer this approval."
     );
-    context.routing().admitted.insert("7".into());
+    context.settings.admitted.note("7");
     context.answer(&event, ("p".into(), "other".into()), None);
     assert_eq!(*gateway.awaited.lock().unwrap(), ["q"]);
 }
@@ -728,13 +730,13 @@ async fn hermes_press_authority_uses_owner_requester_admission_and_choice() {
             session: &str,
             _: Option<&str>,
             _: &str,
-        ) -> RelayPromptAuthority {
-            RelayPromptAuthority {
+        ) -> Option<RelayPromptAuthority> {
+            Some(RelayPromptAuthority {
                 requester_id: "alice".into(),
                 approvers: (session == "narrow").then(|| vec!["listed".into()]),
                 invocation_keys: vec!["reload".into()],
                 ..Default::default()
-            }
+            })
         }
     }
     let home = tempfile::tempdir().unwrap();
@@ -768,7 +770,7 @@ async fn hermes_press_authority_uses_owner_requester_admission_and_choice() {
             &json!({"source":{"platform":"discord","chat_id":"c","user_id":actor,"profile":"owner","chat_type":"group"},"message_id":id,"prompt_response":{"prompt_id":id,"option_id":option}}),
         );
         if inbound {
-            assert!(context.inbound(event).await);
+            assert!(super::tests::takes(&context, event).await);
         } else {
             context.interaction(event).await;
         }

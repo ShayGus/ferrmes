@@ -722,6 +722,14 @@
       "This chat is open in another ferrmes window/terminal."
     ],
     [
+      "Hermes Chat",
+      "ferrmes Chat"
+    ],
+    [
+      "**Hermes Gateway Status**",
+      "**ferrmes Gateway Status**"
+    ],
+    [
       "Hermes could not read the active-session registry at",
       "ferrmes could not read the active-session registry at"
     ]

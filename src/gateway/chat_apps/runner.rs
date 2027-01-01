@@ -15,7 +15,7 @@ use std::{
 };
 
 use chrono::{TimeDelta, Utc};
-use ferrmes_channels::{ConnectError, FileCache};
+use ferrmes_channels::{ConnectError, FileCache, Platform, SessionSource};
 use ferrmes_yaml::Yaml;
 use futures_util::future::join_all;
 use tokio::{
@@ -37,9 +37,9 @@ use super::{
     connection::Connection,
     desk::Desk,
     ledger,
-    live::LiveProfile,
+    live::{LiveProfile, Profiles},
     port::Port,
-    queue, resume,
+    queue, relay, resume,
     waiting::Waiter,
 };
 use crate::gateway::{
@@ -117,9 +117,12 @@ struct Queued {
     number: u64,
     attempts: u32,
     next_retry: Instant,
+    /// What the last tries lacked is here now, so a try that began without it has no pause after it.
+    is_wanted_now: bool,
     since: Instant,
     is_flagged: bool,
-    predecessor: Adapter,
+    /// None: no try had an adapter yet.
+    predecessor: Option<Adapter>,
 }
 
 /// Why a connection did not become the one of the gateway.
@@ -193,10 +196,10 @@ impl Failure {
 
     fn change(&self) -> PlatformChange<'_> {
         PlatformChange {
-            state: if self.is_retryable {
-                "retrying"
-            } else {
-                "fatal"
+            state: match self.code {
+                Some(relay::DISABLED) => "disabled",
+                _ if self.is_retryable => "retrying",
+                _ => "fatal",
             },
             error: Some((self.code, Some(&self.text))),
             ..PlatformChange::default()
@@ -210,6 +213,7 @@ impl Bot {
         app: &'static dyn App,
         home: &Path,
         warned: Warned,
+        others: &Arc<Profiles>,
         resume_claims: Arc<Mutex<resume::ResumeClaims>>,
     ) -> Option<Arc<Self>> {
         let name = app.name();
@@ -220,7 +224,8 @@ impl Bot {
                 return None;
             }
         };
-        let access = match Access::new(Arc::clone(&live)) {
+        others.add(&live);
+        let access = match Access::new(Arc::clone(&live), Arc::clone(others)) {
             Ok(access) => Arc::new(access),
             Err(problem) => {
                 error!(target: RUN, "✗ {name} error: {}", crate::with_causes(&problem));
@@ -245,6 +250,11 @@ impl Bot {
     /// The name of the chat app.
     pub(in crate::gateway) fn name(&self) -> &'static str {
         self.live.app.name()
+    }
+
+    /// The settings of the chat app that a message comes from.
+    pub(super) fn live_of(&self, source: &SessionSource) -> Arc<LiveProfile> {
+        self.access.live_of(source)
     }
 
     pub(super) fn is_startup_restore_in_progress(&self) -> bool {
@@ -368,6 +378,14 @@ impl Bot {
         self.tasks.spawn(work)
     }
 
+    /// Work that [`Self::stop`] cuts, because it can take long.
+    pub(super) fn spawn_until_stop(&self, work: impl Future<Output = ()> + Send + 'static) {
+        let stop = self.redelivery_cancel.clone();
+        self.tasks.spawn(async move {
+            stop.run_until_cancelled(work).await;
+        });
+    }
+
     /// Counts one piece of work until the token is dropped. [`Self::stop`] waits for it.
     pub(super) fn token(&self) -> TaskTrackerToken {
         self.tasks.token()
@@ -412,6 +430,37 @@ impl Bot {
         slot.connected_since.map(Instant::into_std)
     }
 
+    /// The chat apps whose saved conversations this bot goes on with. A relay does it for each app behind it that has no
+    /// bot of its own.
+    pub(super) fn apps(&self, gateway: &Gateway) -> Vec<String> {
+        let mut apps = vec![self.name().to_owned()];
+        if self.live.app.platform() == Platform::Relay {
+            let fronted = relay::settings(&self.live).identities().into_iter();
+            apps.extend(fronted.map(|bot| bot.platform).filter(|name| {
+                let mut bots = gateway.bots.all().iter();
+                name != self.name()
+                    && !bots.any(|bot| bot.name() == name && bot.live.profile().enabled)
+            }));
+        }
+        apps
+    }
+
+    /// Whether the saved conversations of this chat app get their answers through this bot now: a relay answers for an
+    /// app behind it that has no connected bot of its own (`resolve_delivery_transport` in `gateway/delivery.py`).
+    pub(super) fn serves(&self, gateway: &Gateway, app: &str) -> bool {
+        let mut bots = gateway.bots.all().iter();
+        self.name() == app
+            || (self.fronts(app) && !bots.any(|bot| bot.name() == app && bot.channel().is_some()))
+    }
+
+    /// Whether this is the relay and brings the messages of this chat app.
+    pub(super) fn fronts(&self, app: &str) -> bool {
+        self.channel().is_some_and(|channel| {
+            let relay = channel.relay();
+            relay.is_some_and(|relay| relay.fronts_platform(app))
+        })
+    }
+
     /// A time from the environment. `None`: no limit.
     fn limit(&self, name: &str, usual: Duration) -> Option<Duration> {
         limit_of(name, self.live.variable(name), usual)
@@ -442,6 +491,9 @@ impl Bot {
     fn adapter(self: &Arc<Self>, gateway: &Arc<Gateway>) -> Option<Adapter> {
         const REGISTRY: &str = "gateway.platform_registry";
         let app = self.live.app;
+        if !app.is_registered(&self.live) {
+            return None;
+        }
         let label = app.label();
         let profile = self.live.profile();
         if !app.can_start(&profile) {
@@ -531,25 +583,47 @@ impl Bot {
             return adapter;
         }
         let name = self.name();
-        error!(
-            target: RUN,
-            "Platform '{name}' is registered but adapter creation failed (check dependencies and config)"
-        );
+        if self.live.app.is_registered(&self.live) {
+            error!(
+                target: RUN,
+                "Platform '{name}' is registered but adapter creation failed (check dependencies and config)"
+            );
+        }
         warn!(target: CHANGES, "No adapter available for {name}");
-        self.mark_unavailable(gateway);
+        let may_heal = self.may_heal(false);
+        self.mark_unavailable(gateway, may_heal);
+        if may_heal {
+            self.queue(gateway, None, 1, FIRST_RETRY);
+        }
         None
     }
 
-    /// `_mark_adapter_unavailable`.
-    fn mark_unavailable(&self, gateway: &Gateway) {
+    /// Whether a bot without an adapter can start later without a change of the settings (`_adapter_may_heal`).
+    fn may_heal(&self, is_reconnect: bool) -> bool {
+        let app = self.live.app;
+        !app.is_registered(&self.live) || is_reconnect && !app.can_start(&self.live.profile())
+    }
+
+    /// `_adapter_unavailable_message`.
+    fn unavailable(&self, is_retrying: bool) -> String {
         let name = self.name();
-        let text = format!(
-            "No adapter available for enabled {name}; check the plugin, dependencies, and credentials."
-        );
+        let retry = if is_retrying {
+            " Retrying in the background."
+        } else {
+            ""
+        };
+        format!(
+            "No adapter available for enabled {name}; check the plugin, dependencies, and credentials.{retry}"
+        )
+    }
+
+    /// `_mark_adapter_unavailable`.
+    fn mark_unavailable(&self, gateway: &Gateway, is_retrying: bool) {
+        let text = self.unavailable(is_retrying);
         self.write_state(
             gateway,
             &PlatformChange {
-                state: "fatal",
+                state: if is_retrying { "retrying" } else { "fatal" },
                 error: Some((Some("adapter_unavailable"), Some(&text))),
                 needs_attention: Some(true),
                 ..PlatformChange::default()
@@ -689,7 +763,7 @@ impl Bot {
         failure.is_retryable &= !failure.is_foreign_conflict();
         self.write_state(gateway, &failure.change());
         if failure.is_retryable {
-            self.queue(gateway, adapter, 1, FIRST_RETRY);
+            self.queue(gateway, Some(adapter), 1, FIRST_RETRY);
         }
         failure
     }
@@ -740,13 +814,20 @@ impl Bot {
         }
     }
 
-    fn queue(&self, gateway: &Gateway, predecessor: Adapter, attempts: u32, delay: Duration) {
+    fn queue(
+        &self,
+        gateway: &Gateway,
+        predecessor: Option<Adapter>,
+        attempts: u32,
+        delay: Duration,
+    ) {
         let now = Instant::now();
         let number = self.numbers.fetch_add(1, Relaxed);
         self.slot().queued.get_or_insert_with(|| Queued {
             number,
             attempts,
             next_retry: now + delay,
+            is_wanted_now: false,
             since: now,
             is_flagged: false,
             predecessor,
@@ -811,7 +892,7 @@ impl Bot {
             },
         );
         if let Some(pause) = pause.filter(|_| failure.is_retryable) {
-            self.queue(gateway, adapter.clone(), 0, pause);
+            self.queue(gateway, Some(adapter.clone()), 0, pause);
             info!(target: "gateway.run", "{name} queued for background reconnection");
         }
         self.disconnect(&adapter, "fatal").await;
@@ -889,6 +970,14 @@ impl Bot {
         }
     }
 
+    /// The next try does not wait any more, because what the last ones lacked is here (`_on_relay_provisioned`).
+    pub(super) fn retry_now(&self) {
+        if let Some(queued) = self.slot().queued.as_mut() {
+            queued.next_retry = Instant::now();
+            queued.is_wanted_now = true;
+        }
+    }
+
     /// Says once that a bot fails for a long time. The tries go on.
     fn flag_a_long_failure(&self, gateway: &Gateway) {
         let name = self.name();
@@ -927,7 +1016,8 @@ impl Bot {
 
     async fn reconnect(self: &Arc<Self>, gateway: &Arc<Gateway>) {
         let name = self.name();
-        let waiting = self.slot().queued.as_ref().map(|queued| {
+        let waiting = self.slot().queued.as_mut().map(|queued| {
+            queued.is_wanted_now = false;
             let predecessor = queued.predecessor.clone();
             (queued.number, queued.attempts + 1, predecessor)
         });
@@ -936,18 +1026,34 @@ impl Bot {
         };
         info!(target: "gateway.run", "Reconnecting {name} (attempt {attempt})...");
         let Some(adapter) = self.adapter(gateway) else {
-            self.mark_unavailable(gateway);
-            self.slot().queued = None;
-            warn!(
-                target: RUN,
-                "Reconnect {name}: adapter creation returned None, removing from retry queue"
+            if !self.may_heal(true) {
+                self.mark_unavailable(gateway, false);
+                self.slot().queued = None;
+                warn!(
+                    target: RUN,
+                    "Reconnect {name}: adapter creation returned None, removing from retry queue"
+                );
+                return;
+            }
+            let text = self.unavailable(true);
+            self.write_state(
+                gateway,
+                &PlatformChange {
+                    state: "retrying",
+                    error: Some((Some("adapter_unavailable"), Some(&text))),
+                    ..PlatformChange::default()
+                },
             );
+            let seconds = self.wait_longer(number, attempt).as_secs();
+            info!(target: "gateway.run", "Reconnect {name}: no adapter yet, next retry in {seconds}s");
             return;
         };
         // A chat app does not send a confirmed message again, so the new connection must have it before it starts.
-        adapter
-            .channel
-            .adopt_held_inbound(&*predecessor.channel.channel);
+        if let Some(predecessor) = predecessor {
+            adapter
+                .channel
+                .adopt_held_inbound(&*predecessor.channel.channel);
+        }
         let (_, usual) = self.live.app.times_to_connect();
         let limit = self.time_to_connect(usual);
         let failure = match self.connect(gateway, &adapter, limit, true).await {
@@ -970,12 +1076,7 @@ impl Bot {
                 } else {
                     info!(target: "gateway.run", "✓ {name} reconnected successfully");
                 }
-                let (gw, bot) = (Arc::clone(gateway), Arc::clone(self));
-                self.tasks.spawn(async move {
-                    let _ = ledger::redeliver_failed(&gw, &bot).await;
-                    let resumed = resume::schedule_resume_pending_sessions(&gw, &bot).await;
-                    resume::tell_of_resumed(resumed.len());
-                });
+                self.recover(gateway);
                 return;
             }
             Some(Err(failure)) => failure,
@@ -993,14 +1094,9 @@ impl Bot {
             );
             return self.disconnect(&adapter, "defensive").await;
         }
-        let pause = LONGEST_RETRY.min(FIRST_RETRY * 2_u32.pow((attempt - 1).min(8)));
-        let seconds = pause.as_secs();
+        let seconds = self.wait_longer(number, attempt).as_secs();
         if !failure.is_unexpected {
             info!(target: "gateway.run", "Reconnect {name} failed, next retry in {seconds}s");
-        }
-        if let Some(queued) = self.slot().queued(number) {
-            queued.attempts = attempt;
-            queued.next_retry = Instant::now() + pause;
         }
         self.disconnect(&adapter, "defensive").await;
         if failure.is_unexpected {
@@ -1011,8 +1107,37 @@ impl Bot {
         }
         if let Some(queued) = self.slot().queued(number) {
             // It has the messages that nobody took yet.
-            queued.predecessor = adapter;
+            queued.predecessor = Some(adapter);
         }
+    }
+
+    /// Sends what waited for the connection, and goes on with the chats.
+    fn recover(self: &Arc<Self>, gateway: &Arc<Gateway>) {
+        let (gw, bot) = (Arc::clone(gateway), Arc::clone(self));
+        self.tasks.spawn(async move {
+            ledger::redeliver_after_reconnect(&gw, &bot).await;
+            let is_recovered = bot.live.app.platform() != Platform::Relay
+                || queue::recover_after_late_connection(&gw, &bot).await;
+            let resumed = resume::schedule_resume_pending_sessions(&gw, &bot).await;
+            resume::tell_of_resumed(resumed.len());
+            if !is_recovered {
+                let retry = queue::retry_recovery(&gw, &bot);
+                bot.redelivery_cancel.run_until_cancelled(retry).await;
+            }
+        });
+    }
+
+    /// The time until the next try, after this many (`_bump_reconnect_backoff`).
+    fn wait_longer(&self, number: u64, attempt: u32) -> Duration {
+        let mut pause = LONGEST_RETRY.min(FIRST_RETRY * 2_u32.pow((attempt - 1).min(8)));
+        if let Some(queued) = self.slot().queued(number) {
+            if std::mem::take(&mut queued.is_wanted_now) {
+                pause = Duration::ZERO;
+            }
+            queued.attempts = attempt;
+            queued.next_retry = Instant::now() + pause;
+        }
+        pause
     }
 
     /// Ends a new try whose place in the queue is gone: the settings changed while it connected.

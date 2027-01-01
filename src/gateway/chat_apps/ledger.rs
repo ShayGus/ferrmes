@@ -13,7 +13,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use ferrmes_channels::{MessageEvent, Platform, Recipient, SendResult, TelegramRoute};
+use ferrmes_channels::{Platform, Recipient, SendResult, TelegramRoute};
 use ferrmes_storage::{
     deliveries::{
         ClaimedObligation, FLOOD_RETRY_DEFAULT_SECONDS, NewObligation, OBLIGATION_MAX_ATTEMPTS,
@@ -22,12 +22,14 @@ use ferrmes_storage::{
     },
     profile_lock::process_stat,
 };
+use ferrmes_types::Json;
 use ferrmes_yaml::Yaml;
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use tokio::time::sleep;
 use tracing::{debug, info, warn};
 
-use super::{connection::Connection, runner::Bot};
+use super::{connection::Connection, delivery::LedgerBracket, runner::Bot, strip};
 use crate::gateway::{Gateway, plugins::live_settings, storage::StorageError};
 
 const BASE: &str = "gateway.platforms.base";
@@ -49,6 +51,12 @@ const START_TIME_DRIFT_TOLERANCE: i64 = 200;
 
 const RUNTIME_RETRYABLE_ERRORS: [&str; 2] =
     ["send_path_degraded", "relay routing metadata unavailable"];
+/// What the relay says of a send that it did not try, because its connector was not there.
+const RELAY_NOT_CONNECTED: &str = "relay transport not connected";
+/// What the relay itself can answer before it writes a frame (`RELAY_LOCAL_REFUSALS`).
+const RELAY_LOCAL_REFUSALS: [&str; 2] = [RELAY_NOT_CONNECTED, "relay transport closed"];
+/// What the connector needs to find the tenant of a chat (`_routing_snapshot`).
+const ROUTING: [&str; 3] = ["scope_id", "user_id", "profile"];
 const CHAT_LEVEL_NOT_FOUND: [&str; 1] = ["chat not found"];
 const SUBCHAT_NOT_FOUND: [&str; 5] = [
     "message to edit not found",
@@ -246,21 +254,35 @@ pub(super) fn skips_ledger(event_text: &str, is_ephemeral: bool) -> bool {
     is_ephemeral || event_text.trim_start().starts_with(['/', '!'])
 }
 
+/// The ids of a place that go with a saved answer: a later send needs them, and the relay may know other ones by then.
+fn routing_of(metadata: &Map<String, Value>) -> Map<String, Value> {
+    let is_set = |id: &&Value| id.as_str().is_some_and(|id| !strip(id).is_empty());
+    let known = ROUTING.iter().filter_map(|name| {
+        let id = metadata.get(*name).filter(is_set)?;
+        Some(((*name).to_owned(), id.clone()))
+    });
+    known.collect()
+}
+
 /// Records a final response as `'pending'` then `'attempting'` before sending.
 /// Best-effort: storage failures never block a send.
 pub(super) async fn record_final(
-    gateway: &Gateway,
-    yaml: &Yaml,
-    route: &str,
-    event: &MessageEvent,
+    ctx: &LedgerBracket<'_>,
+    to: &Recipient,
     text: &str,
-    is_ephemeral: bool,
 ) -> Option<String> {
-    if skips_ledger(&event.text, is_ephemeral) || !ledger_enabled(yaml) {
+    let LedgerBracket {
+        gateway,
+        route,
+        event,
+        ..
+    } = ctx;
+    if skips_ledger(&event.text, ctx.is_ephemeral) || !ledger_enabled(ctx.yaml) {
         return None;
     }
+    let routing = Json::from(Value::Object(routing_of(&to.metadata)));
     let obligation_id = compute_obligation_id(route, &event.message_id, text);
-    let session_key = route.to_owned();
+    let session_key = (*route).to_owned();
     let chat_id = event.source.chat_id.clone();
     let thread_id = event.source.thread_id.clone().filter(|id| !id.is_empty());
     let content = text.to_owned();
@@ -279,7 +301,7 @@ pub(super) async fn record_final(
                 thread_id: thread_id.as_deref(),
                 content: &content,
                 adapter_profile: Some(DEFAULT_PROFILE),
-                routing_metadata: Some("{}"),
+                routing_metadata: Some(routing.as_str()),
                 owner,
                 now,
             })?;
@@ -298,12 +320,12 @@ pub(super) async fn record_final(
 
 /// Marks a recorded final response as delivered or failed and arms follow-up redelivery when needed.
 pub(super) async fn finalize_final(
-    gateway: &Arc<Gateway>,
-    bot: &Arc<Bot>,
+    ctx: &LedgerBracket<'_>,
     obligation_id: &str,
     sent: &SendResult,
     tried_channel: &Arc<Connection>,
 ) {
+    let (gateway, bot) = (ctx.gateway, ctx.bot);
     let now = now_epoch();
     let id = obligation_id.to_owned();
     match sent {
@@ -332,7 +354,8 @@ pub(super) async fn finalize_final(
                     .channel()
                     .is_some_and(|live| !Arc::ptr_eq(&live, tried_channel));
                 if replaced {
-                    let _ = redeliver_failed(gateway, bot).await;
+                    let app = ctx.event.source.platform.as_str();
+                    redeliver_failed(gateway, bot, app, false).await;
                 }
             } else if classify_dead_error(&error_text).is_none() {
                 bot.schedule_redelivery(gateway);
@@ -344,15 +367,13 @@ pub(super) async fn finalize_final(
 /// Ledgers an uncertain streamed final as a failed row instead of resending it immediately
 /// (`ledger_attempted_final` in Hermes). Returns `true` when a row was saved.
 pub(super) async fn ledger_attempted_final(
-    gateway: &Arc<Gateway>,
-    bot: &Arc<Bot>,
-    yaml: &Yaml,
-    route: &str,
-    event: &MessageEvent,
+    ctx: &LedgerBracket<'_>,
+    to: &Recipient,
     text: &str,
     error: &str,
 ) -> bool {
-    let Some(obligation_id) = record_final(gateway, yaml, route, event, text, false).await else {
+    let (gateway, bot, route) = (ctx.gateway, ctx.bot, ctx.route);
+    let Some(obligation_id) = record_final(ctx, to, text).await else {
         return false;
     };
     warn!(
@@ -376,12 +397,9 @@ pub(super) async fn ledger_attempted_final(
     true
 }
 
-/// Claims dead-owner obligations of this chat app at boot and clears `resume_pending` for each claimed or
+/// Claims dead-owner obligations of the chat apps of this bot at boot and clears `resume_pending` for each claimed or
 /// adopted session (`_claim_pending_obligations` in Hermes `gateway/run_startup.py`).
-pub(super) async fn claim_boot_obligations(
-    gateway: &Gateway,
-    app: &'static str,
-) -> Vec<ClaimedObligation> {
+pub(super) async fn claim_boot_obligations(gateway: &Gateway, bot: &Bot) -> Vec<ClaimedObligation> {
     let yaml = live_settings().all(gateway.home.path());
     if !ledger_enabled(&yaml) {
         return Vec::new();
@@ -406,14 +424,15 @@ pub(super) async fn claim_boot_obligations(
     }
     let owner = owner_stamp();
     let now = now_epoch();
+    let apps = bot.apps(gateway);
     let claimed = match gateway
         .storage
         .write(move |store| {
-            let platforms = HashSet::from([app.to_owned()]);
-            let targets = HashSet::from([
-                (app.to_owned(), Some(DEFAULT_PROFILE.to_owned())),
-                (app.to_owned(), None),
-            ]);
+            let own = || Some(DEFAULT_PROFILE.to_owned());
+            let targets = apps.iter();
+            let targets = targets.flat_map(|app| [(app.clone(), own()), (app.clone(), None)]);
+            let targets: HashSet<_> = targets.collect();
+            let platforms: HashSet<_> = apps.iter().cloned().collect();
             store.sweep_recoverable_obligations(
                 now,
                 owner,
@@ -529,22 +548,47 @@ pub(super) async fn redeliver_claimed_obligations(
             continue;
         }
         let Some(channel) = bot.channel() else {
-            let err = row
-                .last_error
-                .as_deref()
-                .filter(|text| is_flood_error(Some(text)))
-                .unwrap_or("send_path_degraded");
-            release_runtime_claim_quiet(gateway, &row.obligation_id, err).await;
+            give_back(gateway, &row, "send_path_degraded").await;
             continue;
         };
+        let relay = channel.relay();
+        let relay = relay.filter(|_| row.platform != Platform::Relay.as_str());
+        if let Some(relay) = relay
+            && !relay.is_platform_ready(&row.platform)
+        {
+            give_back(gateway, &row, RELAY_NOT_CONNECTED).await;
+            continue;
+        }
         let content = if row.needs_marker {
             let marker = row.marker.as_deref().unwrap_or(OBLIGATION_RECOVERED_MARKER);
             format!("{marker}{}", row.content)
         } else {
             row.content.clone()
         };
-        let to = recipient_for_obligation(&row);
-        let result = channel.send(&to, &content).await;
+        let mut wrote_nothing = false;
+        let result = if let Some(relay) = relay {
+            let routing = row.routing_metadata.as_deref();
+            let routing = routing.and_then(|routing| serde_json::from_str(routing).ok());
+            let routing = routing_of(&routing.unwrap_or_default());
+            if !routing.contains_key("scope_id") && !routing.contains_key("user_id") {
+                let why = "relay routing metadata unavailable";
+                release_runtime_claim_quiet(gateway, &row.obligation_id, why).await;
+                continue;
+            }
+            let to = Recipient {
+                thread_id: row.thread_id.clone().filter(|id| !id.is_empty()),
+                ..Recipient::chat(row.chat_id.as_str())
+            };
+            let written = relay.write_attempts();
+            let sent = relay
+                .send_for_platform(&row.platform, &to, &content, routing.into(), true)
+                .await;
+            wrote_nothing = relay.write_attempts() == written;
+            sent
+        } else {
+            let to = recipient_for_obligation(&row);
+            channel.send(&to, &content).await
+        };
         let now = now_epoch();
         let id = row.obligation_id.clone();
         match result {
@@ -560,6 +604,12 @@ pub(super) async fn redeliver_claimed_obligations(
                         row.attempts,
                     );
                 }
+            }
+            // The send cost nothing, so the row keeps all its tries (`relay_refused_before_sending`).
+            Err(problem)
+                if wrote_nothing && RELAY_LOCAL_REFUSALS.contains(&problem.text.as_str()) =>
+            {
+                release_runtime_claim_quiet(gateway, &id, &problem.text).await;
             }
             Err(problem) => {
                 let err = if problem.text.is_empty() {
@@ -608,9 +658,34 @@ async fn record_delivered_with_retry(gateway: &Gateway, obligation_id: &str) -> 
     false
 }
 
-/// Replays this process's due failed obligations (`_redeliver_failed_obligations_for_platform`).
-pub(super) async fn redeliver_failed(gateway: &Arc<Gateway>, bot: &Arc<Bot>) -> usize {
-    let app = bot.name();
+/// Sends what the last connection could not. A relay does so for each chat app that its connector has confirmed
+/// (`replay_on_relay_replacement`).
+pub(super) async fn redeliver_after_reconnect(gateway: &Arc<Gateway>, bot: &Arc<Bot>) {
+    redeliver_failed(gateway, bot, bot.name(), false).await;
+    for app in bot.apps(gateway) {
+        redeliver_through_relay(gateway, bot, &app).await;
+    }
+}
+
+/// Sends the waiting answers of a chat app behind the relay, now that the connector has confirmed the app.
+pub(super) async fn redeliver_through_relay(gateway: &Arc<Gateway>, bot: &Arc<Bot>, app: &str) {
+    let is_ready = bot.channel().is_some_and(|channel| {
+        let relay = channel.relay();
+        relay.is_some_and(|relay| relay.is_platform_ready(app))
+    });
+    if is_ready && bot.apps(gateway).iter().any(|own| own == app) {
+        redeliver_failed(gateway, bot, app, true).await;
+    }
+}
+
+/// Replays this process's due failed obligations (`_redeliver_failed_obligations_for_platform`). `after_handshake` says
+/// that the connector of a relay came back, so an answer that waited only for that goes out now.
+async fn redeliver_failed(
+    gateway: &Arc<Gateway>,
+    bot: &Arc<Bot>,
+    app: &str,
+    after_handshake: bool,
+) -> usize {
     let yaml = live_settings().all(gateway.home.path());
     if !ledger_enabled(&yaml) {
         return 0;
@@ -619,9 +694,12 @@ pub(super) async fn redeliver_failed(gateway: &Arc<Gateway>, bot: &Arc<Bot>) -> 
     if owner.started_at.is_none() {
         return 0;
     }
+    let wanted = app.to_owned();
     let candidates = match gateway
         .storage
-        .read(move |reader| reader.list_runtime_retry_candidates(app, Some(DEFAULT_PROFILE), owner))
+        .read(move |reader| {
+            reader.list_runtime_retry_candidates(&wanted, Some(DEFAULT_PROFILE), owner)
+        })
         .await
     {
         Ok(rows) => rows,
@@ -636,11 +714,16 @@ pub(super) async fn redeliver_failed(gateway: &Arc<Gateway>, bot: &Arc<Bot>) -> 
     if candidates.is_empty() {
         return 0;
     }
+    let now = now_epoch();
     let due: Vec<RetryDue> = candidates
         .into_iter()
         .filter_map(|row| {
-            let not_before =
-                retry_not_before(row.updated_at, row.last_error.as_deref(), row.attempts)?;
+            let error = row.last_error.as_deref();
+            let not_before = if after_handshake && error == Some(RELAY_NOT_CONNECTED) {
+                now
+            } else {
+                retry_not_before(row.updated_at, error, row.attempts)?
+            };
             Some(RetryDue {
                 obligation_id: row.obligation_id,
                 updated_at: row.updated_at,
@@ -653,11 +736,12 @@ pub(super) async fn redeliver_failed(gateway: &Arc<Gateway>, bot: &Arc<Bot>) -> 
     if due.is_empty() {
         return 0;
     }
-    let now = now_epoch();
+    let wanted = app.to_owned();
     let claimed = match gateway
         .storage
         .write(move |store| {
-            store.sweep_failed_obligations_for_runtime(app, Some(DEFAULT_PROFILE), now, owner, &due)
+            let profile = Some(DEFAULT_PROFILE);
+            store.sweep_failed_obligations_for_runtime(&wanted, profile, now, owner, &due)
         })
         .await
     {
@@ -680,30 +764,20 @@ pub(super) async fn redeliver_failed(gateway: &Arc<Gateway>, bot: &Arc<Bot>) -> 
         .collect();
     for row in &claimed {
         if !sendable_ids.contains(row.obligation_id.as_str()) {
-            let err = row
-                .last_error
-                .as_deref()
-                .filter(|text| is_flood_error(Some(text)))
-                .unwrap_or("send_path_degraded");
-            release_runtime_claim_quiet(gateway, &row.obligation_id, err).await;
+            give_back(gateway, row, "send_path_degraded").await;
         }
     }
     if gateway.drain.is_cancelled() {
         for row in &sendable {
-            let err = row
-                .last_error
-                .as_deref()
-                .filter(|text| is_flood_error(Some(text)))
-                .unwrap_or("send_path_degraded");
-            release_runtime_claim_quiet(gateway, &row.obligation_id, err).await;
+            give_back(gateway, row, "send_path_degraded").await;
         }
         return 0;
     }
     redeliver_claimed_obligations(gateway, bot, sendable).await
 }
 
-/// Earliest `not_before` timestamp among this process's waiting failed rows of this chat app.
-pub(super) async fn next_retry_deadline(gateway: &Gateway, app: &str) -> Option<f64> {
+/// Earliest `not_before` timestamp among this process's waiting failed rows of these chat apps.
+pub(super) async fn next_retry_deadline(gateway: &Gateway, apps: &[String]) -> Option<f64> {
     let owner = owner_stamp();
     owner.started_at?;
     let rows = gateway
@@ -714,7 +788,7 @@ pub(super) async fn next_retry_deadline(gateway: &Gateway, app: &str) -> Option<
     let now = now_epoch();
     let mut earliest: Option<f64> = None;
     for row in rows {
-        if row.platform != app
+        if !apps.contains(&row.platform)
             || row.adapter_profile.as_deref().unwrap_or(DEFAULT_PROFILE) != DEFAULT_PROFILE
             || is_reconnect_only(row.last_error.as_deref())
             || row.attempts >= OBLIGATION_MAX_ATTEMPTS
@@ -733,7 +807,10 @@ pub(super) async fn next_retry_deadline(gateway: &Gateway, app: &str) -> Option<
 
 /// Arms the deadline-driven redelivery worker if any obligation awaits retry.
 pub(super) async fn arm_redelivery_timers(gateway: &Arc<Gateway>, bot: &Arc<Bot>) {
-    if next_retry_deadline(gateway, bot.name()).await.is_some() {
+    if next_retry_deadline(gateway, &bot.apps(gateway))
+        .await
+        .is_some()
+    {
         bot.schedule_redelivery(gateway);
     }
 }
@@ -763,7 +840,8 @@ pub(super) async fn run_redelivery_worker(
         let wake_fut = wake.notified();
         tokio::pin!(wake_fut);
         wake_fut.as_mut().enable();
-        let Some(deadline) = next_retry_deadline(&gateway, bot.name()).await else {
+        let apps = bot.apps(&gateway);
+        let Some(deadline) = next_retry_deadline(&gateway, &apps).await else {
             let mut slot = slot_lock.lock().unwrap_or_else(PoisonError::into_inner);
             if dirty.swap(false, Ordering::AcqRel) {
                 continue;
@@ -791,7 +869,9 @@ pub(super) async fn run_redelivery_worker(
             *slot = None;
             return;
         }
-        let _ = redeliver_failed(&gateway, &bot).await;
+        for app in &apps {
+            redeliver_failed(&gateway, &bot, app, false).await;
+        }
     }
 }
 
@@ -803,6 +883,13 @@ pub(super) async fn pending_resume_sessions(
         .storage
         .read(ferrmes_storage::Reader::list_pending_obligation_sessions)
         .await
+}
+
+/// Gives back an answer that nobody sent. One that the chat app told to wait keeps that reason.
+async fn give_back(gateway: &Gateway, row: &ClaimedObligation, error: &str) {
+    let own = row.last_error.as_deref();
+    let error = own.filter(|own| is_flood_error(Some(own))).unwrap_or(error);
+    release_runtime_claim_quiet(gateway, &row.obligation_id, error).await;
 }
 
 async fn release_runtime_claim_quiet(gateway: &Gateway, obligation_id: &str, error: &str) {
@@ -841,6 +928,7 @@ fn recipient_for_obligation(row: &ClaimedObligation) -> Recipient {
         reply_to: None,
         notify: None,
         telegram,
+        ..Recipient::default()
     }
 }
 

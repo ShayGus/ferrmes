@@ -47,6 +47,7 @@ fn recipient(input: &Value) -> Recipient {
             job_id: setting(&metadata["job_id"]),
             expect_edits: metadata["expect_edits"] == true,
         }),
+        ..Recipient::default()
     }
 }
 

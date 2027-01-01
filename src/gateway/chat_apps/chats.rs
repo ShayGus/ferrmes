@@ -6,7 +6,7 @@ use std::sync::{Arc, PoisonError};
 
 use chrono::Local;
 use ferrmes_approval::{OsFamily, python_path::expanduser};
-use ferrmes_channels::{MessageEvent, SessionSource};
+use ferrmes_channels::{ChatKind, MessageEvent, Platform, RelaySource, SessionSource};
 use ferrmes_storage::{ChannelOpen, OpenedChannel, Store, StoreError};
 use ferrmes_types::{Content, NewMessage, SessionId as SavedId, Source, Timestamp, UserMessage};
 use serde_json::{Map, Value, json};
@@ -18,6 +18,7 @@ use super::{
     queue,
     rooms::Room,
     session_context::SessionContext,
+    session_key::with_one_id,
     strip,
     talk::Talk,
     telegram::topics,
@@ -60,10 +61,11 @@ impl Place {
         splits_threads: bool,
     ) -> Self {
         let profile = gateway.home.name();
+        let source = with_one_id(source, gateway.home.path());
         Self {
             route: now
                 .profile
-                .session_key(source, Some(profile), || splits_threads),
+                .session_key(&source, Some(profile), || splits_threads),
             scope: scope_in(gateway.home.path()),
         }
     }
@@ -133,7 +135,11 @@ pub(super) async fn open(
         _ => {
             gateway.remove_session(&id);
             let cwd = folder_of(now);
-            let connection = gateway.bots.connection(source.platform);
+            let app = match source.relay {
+                Some(_) => Platform::Relay,
+                None => source.platform,
+            };
+            let connection = gateway.bots.connection(app);
             let toolsets = match connection {
                 Some(connection) => connection.toolsets_for_source(source).await,
                 None => None,
@@ -438,12 +444,13 @@ pub(super) async fn start(
 }
 
 /// Repairs the saved routes, once before the first message: a crash can leave them on a chat that ended.
-pub(super) async fn restore(gateway: &Gateway, app: &'static str) {
+pub(super) async fn restore(gateway: &Gateway, apps: Vec<String>) {
     let scope = scope_in(gateway.home.path());
     let now = Timestamp::now().as_secs_f64();
-    let restored = gateway
-        .storage
-        .write(move |store| restore_in(store, &scope, app, now));
+    let restored = gateway.storage.write(move |store| {
+        let mut apps = apps.iter();
+        apps.try_for_each(|app| restore_in(store, &scope, app, now))
+    });
     if let Err(problem) = restored.await {
         warn!(
             target: "gateway.session",
@@ -638,14 +645,40 @@ pub(super) fn origin_of(source: &SessionSource) -> Map<String, Value> {
         "platform": source.platform.as_str(),
         "chat_id": source.chat_id,
         "chat_name": source.chat_name,
-        "chat_type": source.chat_kind.as_str(),
+        "chat_type": source.chat_type(),
         "user_id": source.user_id,
         "user_name": source.user_name,
         "thread_id": source.thread_id,
         "chat_topic": source.chat_topic,
     });
-    if let Some(id) = source.message_id.as_ref().filter(|id| !id.is_empty()) {
-        origin["message_id"] = id.as_str().into();
+    let none = RelaySource::default();
+    let relay = source.relay.as_ref().unwrap_or(&none);
+    let text = |id: &Option<String>| match id {
+        Some(id) if !id.is_empty() => Value::from(id.as_str()),
+        _ => Value::Null,
+    };
+    let made_thread = if relay.auto_thread_created {
+        Value::Bool(true)
+    } else {
+        Value::Null
+    };
+    let more = [
+        ("user_id_alt", text(&relay.user_id_alt)),
+        ("chat_id_alt", text(&relay.chat_id_alt)),
+        ("scope_id", text(&relay.scope_id)),
+        ("guild_id", text(&relay.scope_id)),
+        ("parent_chat_id", text(&relay.parent_chat_id)),
+        ("message_id", text(&source.message_id)),
+        ("profile", text(&relay.profile)),
+        ("auto_thread_created", made_thread),
+        (
+            "auto_thread_initial_name",
+            text(&relay.auto_thread_initial_name),
+        ),
+        ("prospective_thread_id", text(&relay.prospective_thread_id)),
+    ];
+    for (name, value) in more.into_iter().filter(|(_, value)| !value.is_null()) {
+        origin[name] = value;
     }
     if source.shared_session {
         origin["shared_session"] = true.into();
@@ -654,6 +687,36 @@ pub(super) fn origin_of(source: &SessionSource) -> Map<String, Value> {
         Value::Object(origin) => origin,
         _ => Map::new(),
     }
+}
+
+/// `SessionSource.from_dict`. `relay` has what only a relay tells of a sender, also when the sender came without one.
+pub(super) fn source_of(saved: &Map<String, Value>) -> Option<SessionSource> {
+    let text = |name: &str| saved.get(name).and_then(Value::as_str).map(str::to_owned);
+    let has = |name: &str| saved.get(name).is_some_and(|is| *is == true);
+    let platform = Platform::from_name(saved.get("platform")?.as_str()?)?;
+    let chat_type = text("chat_type").unwrap_or_else(|| "dm".to_owned());
+    Some(SessionSource {
+        chat_name: text("chat_name"),
+        chat_kind: ChatKind::from_name(&chat_type),
+        chat_topic: text("chat_topic"),
+        thread_id: text("thread_id"),
+        user_id: text("user_id"),
+        user_name: text("user_name"),
+        shared_session: has("shared_session"),
+        message_id: text("message_id"),
+        relay: Some(RelaySource {
+            chat_type: Some(chat_type),
+            user_id_alt: text("user_id_alt"),
+            chat_id_alt: text("chat_id_alt"),
+            scope_id: text("scope_id").or_else(|| text("guild_id")),
+            parent_chat_id: text("parent_chat_id"),
+            profile: text("profile"),
+            auto_thread_initial_name: text("auto_thread_initial_name"),
+            prospective_thread_id: text("prospective_thread_id"),
+            auto_thread_created: has("auto_thread_created"),
+        }),
+        ..SessionSource::new(platform, text("chat_id")?)
+    })
 }
 
 pub(super) fn chat_app(
@@ -671,7 +734,7 @@ pub(super) fn chat_app(
         connected: &connected,
         home_channels: &homes,
         home: &home,
-        hides_ids: now.choices.hides_ids && now.app.is_for_people(),
+        hides_ids: now.hides_ids(),
     }
     .prompt();
     let text = |value: &Option<String>| value.clone().unwrap_or_default();
@@ -679,7 +742,7 @@ pub(super) fn chat_app(
         route: place.route.clone(),
         scope: place.scope.clone(),
         platform: source.platform.as_str().to_owned(),
-        chat_type: source.chat_kind.as_str().to_owned(),
+        chat_type: source.chat_type().to_owned(),
         chat_id: source.chat_id.clone(),
         chat_name: text(&source.chat_name),
         thread_id: source.thread_id.clone(),

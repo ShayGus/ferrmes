@@ -182,7 +182,7 @@ impl RelayChannel {
             if state.sealed.get(&key) == Some(&id) {
                 if !state.swallowed.contains_key(&key) {
                     remember(&mut state.swallowed, key.clone(), id);
-                    tracing::warn!(target: "gateway.relay.adapter", "relay: draft frame for {key} swallowed by post-seal tombstone (draft_id={id}) — expected for a straggler; a live stream freezing NOW means something sealed it mid-flight");
+                    tracing::warn!(target: super::ADAPTER_LOG, "relay: draft frame for {key} swallowed by post-seal tombstone (draft_id={id}) — expected for a straggler; a live stream freezing NOW means something sealed it mid-flight");
                 }
                 return Ok(Sent::default());
             }
@@ -212,6 +212,14 @@ impl RelayChannel {
                 "draft failed"
             },
         )
+    }
+
+    /// Whether the stream is the message in this chat, and no message of its own comes at its end.
+    #[must_use]
+    pub fn stream_is_message(&self, chat: &str) -> bool {
+        self.descriptor_for_chat(chat)
+            .platform
+            .eq_ignore_ascii_case("slack")
     }
 
     /// Seal the matching draft with the supplied content. No open draft is a success.
@@ -255,10 +263,11 @@ impl RelayChannel {
         if let Err(error) = &result {
             if error.raw_response.as_deref().is_some_and(declined) {
                 tracing::warn!(
+                    target: super::ADAPTER_LOG,
                     "relay draft seal DECLINED for {chat} — not falling back to a plain send (the destination is not approved for this connection)"
                 );
             } else {
-                tracing::warn!("relay seal failed ({error}); delivering turn-final as plain send");
+                tracing::warn!(target: super::ADAPTER_LOG, "relay seal failed ({error}); delivering turn-final as plain send");
                 return None;
             }
         }
@@ -277,7 +286,7 @@ impl RelayChannel {
                 if keys.next().is_some() {
                     return None;
                 }
-                tracing::info!(target: "gateway.relay.adapter", "relay: absorbing identity-less send into the single open stream {key} (single-open-stream fallback)");
+                tracing::info!(target: super::ADAPTER_LOG, "relay: absorbing identity-less send into the single open stream {key} (single-open-stream fallback)");
             }
             let id = state.drafts.shift_remove(&key)?;
             remember(&mut state.sealed, key.clone(), id);
@@ -302,6 +311,7 @@ impl RelayChannel {
                 });
             }
             tracing::warn!(
+                target: super::ADAPTER_LOG,
                 "relay seal ack lost (ambiguous): {}",
                 super::settings::text(&result["error"])
             );

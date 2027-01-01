@@ -15,7 +15,7 @@ use std::{
 use ferrmes_approval::{GatewayApprovalRequest, SlashAccessPolicy};
 use ferrmes_channels::{
     Attachment, ChatKind, FileCache, MessageEvent, MessageKind, Platform, RawMessage, RelaySource,
-    RepliedMessage, SessionSource, env_values,
+    RepliedMessage, SessionSource, Streaming, TextUnit, env_values,
 };
 use ferrmes_plugins::PluginCommand;
 use ferrmes_prompt::settings_file::Leaf;
@@ -38,7 +38,7 @@ use super::{
     config::{AppProfile, HomeChannel, ProfileError, StartGate, Warned},
     confirm::Said,
     connection::Connection,
-    display::{Display, Heartbeat, Switch, Thoughts},
+    display::{Display, Heartbeat, LiveStatus, Switch, Thoughts},
     email::Email,
     live::LiveProfile,
     message::{for_model, reply_pointer, shown_name, voice_clips},
@@ -47,8 +47,10 @@ use super::{
     port::Port,
     progress::Style,
     registry::{self, Found, Line},
+    relay::{Relay, app_of},
     saving::save,
     session_context::SessionContext,
+    session_key::with_one_id,
     sms::Sms,
     strangers::Entry,
     telegram::{Telegram, observed::OVERHEARD, settings},
@@ -89,6 +91,17 @@ static SAVED_OF_SMS: LazyLock<Value> = LazyLock::new(|| {
     let saved = include_str!("../../../tests/gateway/hermes/sms_access.json");
     brand::apply_json(serde_json::from_str(saved).unwrap())
 });
+
+/// The answers for the apps behind a relay, in the same form.
+static SAVED_OF_RELAY: LazyLock<Value> = LazyLock::new(|| {
+    let saved = include_str!("../../../tests/gateway/hermes/relay_access.json");
+    brand::apply_json(serde_json::from_str(saved).unwrap())
+});
+
+/// Runs all cases of a part of the apps behind a relay.
+pub(super) fn compare_behind_relay(part: &str, answer: impl Fn(&Value) -> Value) {
+    compare_all(&SAVED_OF_RELAY[part], answer);
+}
 
 /// Runs all cases of a part of each app.
 pub(super) fn compare_apps(part: &str, answer: impl Fn(&'static dyn App, &Value) -> Value) {
@@ -232,8 +245,11 @@ fn source(case: &Value) -> SessionSource {
     source_of(Platform::Telegram, case)
 }
 
-fn source_of(platform: Platform, case: &Value) -> SessionSource {
+pub(super) fn source_of(platform: Platform, case: &Value) -> SessionSource {
     let text = |name: &str| case[name].as_str().map(str::to_owned);
+    let platform = case["platform"]
+        .as_str()
+        .map_or(platform, |name| Platform::from_name(name).unwrap());
     let mut source = SessionSource::new(platform, case["chat_id"].as_str().unwrap_or("100"));
     source.chat_kind = match case["chat_type"].as_str().unwrap() {
         "" => ChatKind::Ambiguous,
@@ -251,7 +267,17 @@ fn source_of(platform: Platform, case: &Value) -> SessionSource {
     source.thread_id = text("thread_id");
     source.is_bot = case["is_bot"] == true;
     source.shared_session = case["shared_session"] == true;
-    source.relay = (case["relay"] == true).then(RelaySource::default);
+    source.relay = (case["relay"] == true).then(|| RelaySource {
+        chat_type: text("chat_type"),
+        user_id_alt: text("user_id_alt"),
+        chat_id_alt: text("chat_id_alt"),
+        scope_id: text("scope_id"),
+        parent_chat_id: text("parent_chat_id"),
+        profile: text("profile"),
+        prospective_thread_id: text("prospective_thread_id"),
+        auto_thread_initial_name: text("auto_thread_initial_name"),
+        auto_thread_created: case["auto_thread_created"] == true,
+    });
     source
 }
 
@@ -353,7 +379,7 @@ fn each_sender_gets_what_hermes_gives_them() {
     compare_apps("chats", |app, case| {
         let home = Home::of(case);
         let live = home.live_of(app, case).unwrap();
-        let access = Access::new(Arc::clone(&live)).unwrap();
+        let access = Access::new(Arc::clone(&live), Arc::default()).unwrap();
         for user in case["approved"].as_array().into_iter().flatten() {
             let user = user.as_str().unwrap();
             let code = access
@@ -387,7 +413,7 @@ fn each_sender_gets_what_hermes_gives_them() {
                 };
                 let mut answer = json!({"admitted": entry == Entry::Admitted, "sent": sent});
                 if step["shows_privacy"] == true {
-                    answer["hides_ids"] = live.now().choices.hides_ids.into();
+                    answer["hides_ids"] = live.now().hides_ids().into();
                 }
                 answer
             });
@@ -498,7 +524,8 @@ fn profile_with(extra: &Value, group: bool, thread: bool) -> AppProfile {
 
 #[test]
 fn a_message_goes_to_the_same_conversation_as_on_hermes() {
-    compare("keys", |case| {
+    let answer = |case: &Value| {
+        let home = Home::of(case);
         let profile = profile_with(
             &case["extra"],
             case["group"] != false,
@@ -506,17 +533,25 @@ fn a_message_goes_to_the_same_conversation_as_on_hermes() {
         );
         let source = source(&case["source"]);
         let (key, logged) = capture_logs(|| {
+            let source = with_one_id(&source, &home.path());
             profile.session_key(&source, case["profile"].as_str(), || {
                 case["topic_mode"] == true
             })
         });
         json!({"key": key, "text": profile.with_sender(&source, "hello"), "logs": log_lines(&logged)})
-    });
+    };
+    compare("keys", answer);
+    compare_behind_relay("keys", answer);
+}
+
+/// What [`Moment::hides_ids`] says with `privacy.redact_pii` of the case.
+fn hides_ids(case: &Value, source: &SessionSource) -> bool {
+    case["hides_ids"] == true && app_of(source.platform).is_pii_safe()
 }
 
 #[test]
 fn the_model_reads_the_same_text_about_the_chat_as_on_hermes() {
-    compare_apps("prompts", |app, case| {
+    let answer = |app: &'static dyn App, case: &Value| -> Value {
         let list = |name: &str| case[name].as_array().cloned().unwrap_or_default();
         let platform = |name: &Value| Platform::from_name(name.as_str().unwrap());
         // `local` is no chat app of ferrmes, and Hermes leaves it out of this list.
@@ -533,21 +568,24 @@ fn the_model_reads_the_same_text_about_the_chat_as_on_hermes() {
             };
             (platform(&row[0]).unwrap(), channel)
         });
+        let source = source_of(app.platform(), &case["source"]);
         let context = SessionContext {
-            source: &source_of(app.platform(), &case["source"]),
+            source: &source,
             is_shared: case["shared"] == true,
             connected: &connected,
             home_channels: &channels.collect::<Vec<_>>(),
             home: "~/home",
-            hides_ids: case["hides_ids"] == true,
+            hides_ids: hides_ids(case, &source),
         };
         context.prompt().into()
-    });
+    };
+    compare_apps("prompts", answer);
+    compare_behind_relay("prompts", |case| answer(&Relay, case));
 }
 
 #[test]
 fn a_text_that_joins_a_turn_says_where_it_is_from_as_on_hermes() {
-    compare("origins", |case| {
+    let answer = |case: &Value| -> Value {
         let profile = profile_with(&Value::Null, case["group"] != false, false);
         let text = case["text"].as_str().unwrap();
         let raw = RawMessage::None;
@@ -557,8 +595,11 @@ fn a_text_that_joins_a_turn_says_where_it_is_from_as_on_hermes() {
             .unwrap_or_default()
             .clone_into(&mut event.message_id);
         event.source.message_id = case["source"]["message_id"].as_str().map(str::to_owned);
-        with_origin(text, &event, &profile, case["hides_ids"] == true).into()
-    });
+        let hides_ids = hides_ids(case, &event.source);
+        with_origin(text, &event, &profile, hides_ids).into()
+    };
+    compare("origins", answer);
+    compare_behind_relay("origins", answer);
 }
 
 /// The files of the store with their rights. The ids and hashes of requests are random, so those texts are null.
@@ -824,7 +865,7 @@ fn a_button_takes_the_same_people_as_a_message() {
         "",
         "TELEGRAM_ALLOWED_USERS=7\nTELEGRAM_GROUP_ALLOWED_CHATS=-100\n",
     );
-    let access = Access::new(live).unwrap();
+    let access = Access::new(live, Arc::default()).unwrap();
     let may = |user, kind, chat| access.may_press(user, kind, chat, false);
     assert!(may("7", ChatKind::Direct, "7"));
     assert!(!may("8", ChatKind::Direct, "8"));
@@ -838,7 +879,7 @@ fn a_button_takes_the_same_people_as_a_message() {
 fn a_list_of_groups_closes_the_other_groups() {
     let variables = "TELEGRAM_GROUP_ALLOWED_CHATS=-100\nGATEWAY_ALLOW_ALL_USERS=true\n";
     let (_home, live) = live_with("", variables);
-    let access = Access::new(live).unwrap();
+    let access = Access::new(live, Arc::default()).unwrap();
     assert!(access.may_press("8", ChatKind::Direct, "8", false));
     assert!(access.may_press("8", ChatKind::Group, "-100", false));
     assert!(!access.may_press("8", ChatKind::Group, "-200", false));
@@ -858,18 +899,14 @@ fn a_setting_of_the_platform_wins_over_the_one_of_all() {
 fn the_lists_of_admins_count_for_their_kind_of_chat() {
     let config = "telegram:\n  allow_admin_from: [1]\n  user_allowed_commands: [/Status]\n  group_allow_admin_from: ['2']\n";
     let (_home, live) = live_with(config, "TELEGRAM_BOT_TOKEN=12:synthetic\n");
-    let access = Access::new(live).unwrap();
-    let may = |kind, user, command| access.commands(kind).unwrap().can_run(user, command);
+    let may = |kind, user, command| live.commands(kind).unwrap().can_run(user, command);
     assert!(may(ChatKind::Direct, "1", "model"));
     assert!(!may(ChatKind::Direct, "2", "model"));
     assert!(may(ChatKind::Direct, "2", "status"));
     assert!(may(ChatKind::Group, "2", "model"));
     assert!(!may(ChatKind::Group, "1", "model"));
     let (_home, live) = live_with("", "");
-    let open = Access::new(live)
-        .unwrap()
-        .commands(ChatKind::Direct)
-        .unwrap();
+    let open = live.commands(ChatKind::Direct).unwrap();
     assert!(open.can_run("anyone", "model"));
 }
 
@@ -1031,7 +1068,7 @@ fn an_approval_ends_when_its_file_changes_or_closes() {
 /// The settings of `display`, as the chat gets them.
 #[test]
 fn the_chat_shows_what_hermes_shows() {
-    compare_apps("displays", |app, case| {
+    let answer = |app: &'static dyn App, case: &Value| {
         let display = Display::new(json!({"display": case["display"]}), app);
         let (mode, logged) = capture_logs(|| display.tool_mode(case["mode"].as_str()));
         let heartbeat = match display.heartbeat() {
@@ -1072,6 +1109,24 @@ fn the_chat_shows_what_hermes_shows() {
             answer[switch.name()] = display.is_on(switch).into();
         }
         answer
+    };
+    compare_apps("displays", answer);
+    compare_behind_relay("displays", |case| {
+        let app = app_of(Platform::from_name(case["platform"].as_str().unwrap()).unwrap());
+        let (live_status, logged) =
+            capture_logs(|| Display::new(json!({"display": case["display"]}), app).live_status());
+        let mut answer = answer(app, case);
+        answer["live_status"] = match live_status {
+            LiveStatus::Off => "off",
+            LiveStatus::Verb => "verb",
+            LiveStatus::Full => "full",
+        }
+        .into();
+        answer["logs"]
+            .as_array_mut()
+            .unwrap()
+            .extend(log_lines(&logged).as_array().unwrap().clone());
+        answer
     });
 }
 
@@ -1084,10 +1139,12 @@ fn an_answered_text_reaches_the_model_as_on_hermes() {
 
 #[test]
 fn a_file_has_the_same_name_as_on_hermes() {
-    compare("names", |case| {
+    let answer = |case: &Value| -> Value {
         let path = Path::new(case["path"].as_str().unwrap());
         shown_name(path, case["original"].as_str()).into()
-    });
+    };
+    compare("names", answer);
+    compare_behind_relay("names", answer);
 }
 
 #[test]
@@ -1445,7 +1502,11 @@ fn a_question_that_is_too_long_reads_as_on_hermes() {
         let times = usize::try_from(case["times"].as_u64().unwrap()).unwrap();
         let command = text_of(case, "start").to_owned() + &text_of(case, "command").repeat(times);
         let (request, shown) = request_of(case, command);
-        let (text, is_deny_only) = short_question(&request, &shown);
+        let chat = Streaming {
+            unit: TextUnit::Utf16,
+            ..Streaming::default()
+        };
+        let (text, is_deny_only) = short_question(&request, &shown, &chat);
         json!([text, is_deny_only])
     });
 }

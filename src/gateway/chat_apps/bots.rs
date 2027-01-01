@@ -10,8 +10,9 @@ use std::{
     time::Duration,
 };
 
-use ferrmes_channels::Platform;
+use ferrmes_channels::{Platform, RelaySettings};
 use futures_util::future::join_all;
+use serde_json::Value;
 use tokio::{
     sync::Notify,
     time::{Instant, sleep, timeout},
@@ -26,8 +27,11 @@ use super::{
     connection::Connection,
     email::Email,
     ledger,
+    live::{LiveProfile, Profiles},
     platform_changes::Changes,
-    queue, resume,
+    queue,
+    relay::{self, Relay},
+    resume,
     runner::{Bot, Failure, WRONG_SETTINGS},
     sms::Sms,
     telegram::Telegram,
@@ -40,7 +44,7 @@ const RUN: &str = "gateway.run";
 const PAUSE: Duration = Duration::from_secs(10);
 
 /// The chat apps that the agent can talk through. They start, stop and stand in an answer in this order.
-pub(super) const APPS: [&dyn App; 4] = [&Telegram, &Email, &Sms, &Webhook];
+pub(super) const APPS: [&dyn App; 5] = [&Telegram, &Email, &Sms, &Webhook, &Relay];
 
 /// The platforms whose lists of allowed people count for [`Bots::warn_without_a_list`] (`_ALLOWLIST_ENV_PLATFORMS`).
 const WITH_LISTS: [&str; 11] = [
@@ -69,6 +73,8 @@ pub(in crate::gateway) struct Bots {
     /// The chat app whose settings cannot be read. No bot is there then, as Hermes reads all of them together.
     mistake: Option<&'static str>,
     pub(super) changes: Changes,
+    /// The settings of each chat app, also of one whose messages only come through the relay.
+    pub(super) profiles: Arc<Profiles>,
     /// Whether this gateway ends another one that uses the same bot.
     can_take_over: bool,
     /// A bot waits for its next try.
@@ -76,6 +82,16 @@ pub(in crate::gateway) struct Bots {
 }
 
 impl Bots {
+    /// Links the account of a person with the shared bot of a connector, or shows the links (`relay_link_verb`). The
+    /// secret for the connector is only in this process.
+    pub(in crate::gateway) async fn link(&self, home: &Path, params: &Value) -> Value {
+        let settings = self.profiles.relay(home).map_or_else(
+            || RelaySettings::read(home.to_owned(), &Value::Null, |_| None),
+            |live| relay::settings(&live),
+        );
+        settings.link_verb(params).await
+    }
+
     /// Reads the settings of each chat app.
     pub(in crate::gateway) fn open(home: &Path, manner: Manner) -> Self {
         Self::of(&APPS, home, manner)
@@ -84,6 +100,7 @@ impl Bots {
     fn of(apps: &[&'static dyn App], home: &Path, manner: Manner) -> Self {
         let changes = Changes::since(home);
         let resume_claims = Arc::new(Mutex::default());
+        let profiles = Arc::new(Profiles::default());
         let (mut all, mut mistake) = (Vec::new(), None);
         for app in apps {
             let warned = if all.is_empty() {
@@ -91,7 +108,8 @@ impl Bots {
             } else {
                 Warned::of_the_next_app()
             };
-            let Some(bot) = Bot::new(*app, home, warned, Arc::clone(&resume_claims)) else {
+            let claims = Arc::clone(&resume_claims);
+            let Some(bot) = Bot::new(*app, home, warned, &profiles, claims) else {
                 all.clear();
                 mistake = Some(app.log_name());
                 break;
@@ -102,6 +120,7 @@ impl Bots {
             all,
             mistake,
             changes,
+            profiles,
             can_take_over: manner.replaces,
             has_queue: Notify::new(),
         }
@@ -202,23 +221,28 @@ impl Bots {
         self.all.iter().any(|bot| bot.has_in_flight_turns())
     }
 
+    /// The chat apps whose messages come only through the relay.
+    pub(super) fn without_a_bot(&self) -> Vec<Arc<LiveProfile>> {
+        let mut others = self.profiles.all();
+        others.retain(|live| !self.all.iter().any(|bot| Arc::ptr_eq(&bot.live, live)));
+        others
+    }
+
     /// A turn of one chat app reads `.env` again for all of them, because Hermes has one environment.
     pub(super) fn read_variables(&self) -> io::Result<()> {
-        self.all
-            .iter()
-            .try_for_each(|bot| bot.live.read_variables())
+        let all = self.profiles.all();
+        all.iter().try_for_each(|live| live.read_variables())
     }
 
     /// `/busy` counts in each chat app. Before it saves its mode, see `LiveProfile::prepare_for_busy`.
     pub(super) fn prepare_for_busy(&self) -> io::Result<()> {
-        self.all
-            .iter()
-            .try_for_each(|bot| bot.live.prepare_for_busy())
+        let all = self.profiles.all();
+        all.iter().try_for_each(|live| live.prepare_for_busy())
     }
 
     pub(super) fn set_busy_mode(&self, mode: BusyMode) {
-        for bot in &self.all {
-            bot.live.set_busy_mode(mode);
+        for live in self.profiles.all() {
+            live.set_busy_mode(mode);
         }
     }
 
@@ -249,6 +273,7 @@ impl Bots {
         if self.all.iter().any(takes_people) {
             self.warn_without_a_list();
         }
+        relay::register(gateway, &self.all).await;
         let mut wrong = wanted.iter();
         if let Some(reason) = wrong.find_map(|bot| bot.live.app.wrong_setting(&bot.live)) {
             eprintln!("ValueError: {reason}");
@@ -511,7 +536,7 @@ async fn restore(gateway: &Arc<Gateway>, bots: &[Arc<Bot>]) {
     let mut claimed = Vec::new();
     for bot in bots {
         bot.desk.wait_ready().await;
-        claimed.push(ledger::claim_boot_obligations(gateway, bot.name()).await);
+        claimed.push(ledger::claim_boot_obligations(gateway, bot).await);
     }
     let boot_sends = {
         let (gateway, bots) = (Arc::clone(gateway), bots.to_vec());
@@ -573,7 +598,7 @@ async fn restore(gateway: &Arc<Gateway>, bots: &[Arc<Bot>]) {
             bot.let_messages_go();
         }
         for bot in &bots {
-            let _ = queue::recover_native_sessions(&gateway, bot).await;
+            queue::recover_native_sessions(&gateway, bot).await;
         }
     });
 }

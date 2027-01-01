@@ -202,11 +202,14 @@ fn hermes_oracle_streaming_config_parity() {
         );
     }
 
-    // Platform defaults: display.platforms.telegram.streaming defaults true, discord/slack false.
-    assert_eq!(platform_streaming_override(None, "telegram"), Some(true));
-    assert_eq!(platform_streaming_override(None, "discord"), Some(false));
-    assert_eq!(platform_streaming_override(None, "slack"), Some(false));
-    assert_eq!(platform_streaming_override(None, "matrix"), None);
+    // Without a word in config.yaml the gateway follows the main switch, except for an app of a
+    // low display tier (`_platform_defaults` in gateway/display_config.py).
+    for app in ["telegram", "discord", "slack", "matrix"] {
+        assert_eq!(platform_streaming_override(None, app), None, "{app}");
+    }
+    for app in ["email", "sms", "signal"] {
+        assert_eq!(platform_streaming_override(None, app), Some(false), "{app}");
+    }
 
     let disabled_tg =
         safe_load("display:\n  platforms:\n    telegram:\n      streaming: false\n").expect("yaml");
@@ -839,7 +842,7 @@ impl StreamAdapter for MockAdapter {
         self.supports_delete
     }
 
-    fn text_unit(&self) -> TextUnit {
+    fn text_unit(&self, _chat_id: &str) -> TextUnit {
         self.unit
     }
 
