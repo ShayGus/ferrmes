@@ -124,6 +124,10 @@ impl BuildPrint {
 /// Whether a new value of this variable counts only after a new start of the bot. The gateway reads the others for each
 /// message.
 fn is_read_once(app: &dyn App, name: &str) -> bool {
+    let is_other = |start| name.starts_with(start);
+    if app.other_variables().is_some_and(is_other) {
+        return true;
+    }
     if !name.starts_with(&app.variable("")) {
         return false;
     }
@@ -516,7 +520,8 @@ mod tests {
                 let now = live.now();
                 let variables = now.variables().all().iter().filter(|(name, _)| {
                     let own = format!("{}_", app.name().to_uppercase());
-                    let mut rest = [&*own, "GATEWAY_"].into_iter();
+                    let other = app.other_variables();
+                    let mut rest = [&*own, "GATEWAY_"].into_iter().chain(other);
                     let rest = rest.find_map(|start| name.strip_prefix(start));
                     let is_sign = |sign: char| sign.is_ascii_uppercase() || sign == '_';
                     rest.is_some_and(|rest| !rest.is_empty() && rest.chars().all(is_sign))

@@ -8,7 +8,7 @@ mod web_hook;
 #[cfg(test)]
 mod tests;
 
-use std::sync::Arc;
+use std::{any::Any, sync::Arc};
 
 use async_trait::async_trait;
 use tokio::sync::Mutex;
@@ -17,8 +17,8 @@ use tracing::{error, info, warn};
 use self::{twilio::Twilio, web_hook::WebHook};
 use crate::{
     Channel, ChatInfo, ChatKind, ConnectError, Connected, Gateway, Platform, Recipient, SendError,
-    SendResult, Sent, TextUnit, listener::Listener, send::hide_phone, split, web_client::WebClient,
-    without_markdown,
+    SendResult, Sent, Streaming, TextUnit, listener::Listener, send::hide_phone, split,
+    web_client::WebClient, without_markdown,
 };
 
 pub use settings::{PortError, SmsSettings};
@@ -67,6 +67,19 @@ impl Channel for SmsChannel {
 
     fn gateway(&self) -> &dyn Gateway {
         &*self.gateway
+    }
+
+    fn streaming(&self) -> Streaming {
+        Streaming {
+            longest_message: LONGEST_TEXT,
+            ..Streaming::default()
+        }
+    }
+
+    fn adopt_held_inbound(&self, previous: &dyn Channel) {
+        if let Some(previous) = (previous as &dyn Any).downcast_ref::<Self>() {
+            self.web_hook.take_seen_from(&previous.web_hook);
+        }
     }
 
     async fn connect(&self, _is_reconnect: bool) -> Result<Connected, ConnectError> {

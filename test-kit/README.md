@@ -212,6 +212,7 @@ cargo test --locked -p ferrmes-storage --test backup
 record() { test-kit/venv/bin/python -B "test-kit/$1" test-kit/hermes "$2" > "$2".tmp && mv "$2".tmp "$2"; }
 record telegram_access_oracle.py tests/gateway/hermes/telegram_access.json
 record telegram_access_oracle.py tests/gateway/hermes/email_access.json
+record telegram_access_oracle.py tests/gateway/hermes/sms_access.json
 record pairing_cli_oracle.py tests/fixtures/pairing_cli.json
 record telegram_routes_oracle.py tests/gateway/hermes/telegram_routes.json
 record model_routes_oracle.py tests/gateway/hermes/model_routes.json
@@ -219,12 +220,18 @@ record active_sessions_oracle.py tests/gateway/hermes/active_sessions.json
 record platform_changes_oracle.py tests/gateway/hermes/platform_changes.json
 ```
 
-`telegram_access_oracle.py` takes the chat app from the name of the file. `email_access.json` has the same parts for email, as far as email has them.
+`telegram_access_oracle.py` takes the chat app from the name of the file. `email_access.json` and `sms_access.json` have the same parts for email and SMS, as far as these have them.
 
 `email_talks_oracle.py` records talks by email with the whole gateway: each letter of the agent with its heads, text and files, what the model gets, the warnings in the log, and the state of email. It starts `hermes gateway run` for each talk, with stand-ins for the IMAP, SMTP and model servers. The script explains the steps at its top. It takes about two minutes for all talks, and names of talks behind the file record only those. The test in `tests/gateway/email.rs` does the same steps with ferrmes and compares. Two talks turn off `gateway_restart_notification`, because ferrmes does not send the message before a stop yet:
 
 ```sh
 record email_talks_oracle.py tests/gateway/hermes/email_talks.json
+```
+
+`sms_talks_oracle.py` does the same for SMS, with a stand-in for Twilio. Hermes reaches it under the real address through `HTTPS_PROXY`, so no message leaves the computer. The test in `tests/gateway/sms.rs` has the same talks with ferrmes. Run one recording at a time: on a busy computer, the first answer of a talk can come after the script went on to the next step.
+
+```sh
+record sms_talks_oracle.py tests/gateway/hermes/sms_talks.json
 ```
 
 `platform_changes_oracle.py` records what a running gateway of Hermes does when the settings of Telegram change: the log, the calls of the Bot API, the state of Telegram and the answers of `reconcile-platforms` on the control socket. It starts `hermes gateway run` for each case, with a stand-in for the Bot API and one for the model server, and takes some minutes. The script explains the steps at its top. The test in `tests/gateway/telegram/changes.rs` does the same steps with ferrmes and compares. The part `changes` of `telegram_access.json` has the settings that need a new connection, one change in each case.

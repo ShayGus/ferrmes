@@ -447,6 +447,10 @@ impl AppProfile {
         self.token = Some(token.to_owned());
     }
 
+    pub(super) fn set_api_key(&mut self, key: &str) {
+        self.as_written.insert("api_key".to_owned(), key.into());
+    }
+
     /// `_validate_gateway_config`.
     fn check_token(&mut self, app: &dyn App) {
         let token = self.token.as_deref().filter(|_| self.enabled);

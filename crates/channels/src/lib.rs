@@ -50,7 +50,7 @@ pub use atomic::publish_private;
 pub use channel::{
     Admission, ApprovalAnswer, Channel, ChannelSettings, ChatInfo, CommandApproval, Gateway, Image,
     Picker, ProcessingOutcome, Question, RelayAnswerPolicy, RelayPromptAuthority, RelayPromptKind,
-    SlashConfirm, Streaming,
+    SlashConfirm, Streaming, credential_fingerprint,
 };
 pub use connect::{ConnectError, Connected};
 pub use email::{EmailAccounts, EmailChannel, EmailConfig, EmailSettings};

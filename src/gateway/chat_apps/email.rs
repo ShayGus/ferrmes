@@ -14,7 +14,7 @@ use serde_json::Value;
 use tracing::error;
 
 use super::{
-    app::App,
+    app::{App, NoChannel},
     config::{AppProfile, Found, Warned},
     display::Shown,
     live::LiveProfile,
@@ -101,7 +101,7 @@ impl App for Email {
         live: &Arc<LiveProfile>,
         gateway: Arc<dyn Gateway>,
         files: FileCache,
-    ) -> Arc<dyn Channel> {
+    ) -> Result<Arc<dyn Channel>, NoChannel> {
         let extra = Value::Object(live.profile().extra.clone());
         let config = EmailConfig::deserialize(extra).unwrap_or_else(|problem| {
             error!(target: "gateway.config", "The settings of email cannot be read: {problem}");
@@ -110,7 +110,9 @@ impl App for Email {
         let live = Arc::clone(live);
         let settings = EmailSettings::read(move |name| live.variable(name), config);
         let accounts = ACCOUNTS.clone();
-        Arc::new(EmailChannel::new(settings, gateway, accounts, files))
+        Ok(Arc::new(EmailChannel::new(
+            settings, gateway, accounts, files,
+        )))
     }
 
     fn ignores_strangers(&self) -> bool {

@@ -3,12 +3,13 @@ use std::{any::Any, sync::Arc, time::Duration};
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use percent_encoding::percent_decode_str;
+use sha2::{Digest as _, Sha256};
 use tokio::time::sleep;
 use tracing::{error, info, warn};
 
 use crate::{
     ChatKind, ConnectError, Connected, MessageEvent, Notices, Platform, Proxies, Recipient,
-    ScopedLockOwner, SendError, SendResult, Sent, TextUnit, url::url_for_log,
+    ScopedLockOwner, SendError, SendResult, Sent, TextUnit, python::strip, url::url_for_log,
 };
 
 /// What the buttons of a card with choices do. The card keeps it, so a tap knows who opened the card and why.
@@ -286,6 +287,15 @@ pub enum ProcessingOutcome {
     Cancelled,
 }
 
+/// A short hash of a secret that a log or a saved message may hold. `None`: the secret is empty
+/// (`_adapter_credential_fingerprint` in `gateway/run_adapters.py`).
+#[must_use]
+pub fn credential_fingerprint(secret: &str) -> Option<String> {
+    let secret = Some(strip(secret)).filter(|secret| !secret.is_empty())?;
+    let digest = Sha256::digest(format!("hermes-mux:{secret}"));
+    Some(base16ct::lower::encode_string(&digest[..8]))
+}
+
 /// The connection to one chat app.
 ///
 /// A chat app does not need to have everything. Each method that is here with a body does what Hermes does for a chat
@@ -309,8 +319,7 @@ pub trait Channel: Any + Send + Sync {
     /// send again.
     fn adopt_held_inbound(&self, _previous: &dyn Channel) {}
 
-    /// A short hash of the secret of this account that a log or a saved message may hold. `None`: there is no secret
-    /// (`_adapter_credential_fingerprint` in `gateway/run_adapters.py`).
+    /// The [`credential_fingerprint`] of this account. `None`: the channel has no secret that says which account it is.
     fn token_fingerprint(&self) -> Option<String> {
         None
     }

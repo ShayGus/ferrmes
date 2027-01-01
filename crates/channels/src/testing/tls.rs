@@ -18,10 +18,14 @@ pub(crate) static CERTIFICATE: LazyLock<native_tls::Certificate> =
 
 // Match channel_tls.py. A client that explicitly trusts this certificate
 // must still reject it for a connection to the loopback IP address.
-static SERVER: LazyLock<(TlsAcceptor, native_tls::Certificate)> = LazyLock::new(|| {
+static SERVER: LazyLock<(TlsAcceptor, native_tls::Certificate)> =
+    LazyLock::new(|| self_signed("localhost"));
+
+/// A new certificate for this host, and a server that shows it.
+pub(crate) fn self_signed(host: &str) -> (TlsAcceptor, native_tls::Certificate) {
     let key = PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap();
     let mut name = X509NameBuilder::new().unwrap();
-    name.append_entry_by_text("CN", "localhost").unwrap();
+    name.append_entry_by_text("CN", host).unwrap();
     let name = name.build();
     let mut cert = X509::builder().unwrap();
     cert.set_version(2).unwrap();
@@ -35,7 +39,7 @@ static SERVER: LazyLock<(TlsAcceptor, native_tls::Certificate)> = LazyLock::new(
         .unwrap();
     cert.set_pubkey(&key).unwrap();
     let names = SubjectAlternativeName::new()
-        .dns("localhost")
+        .dns(host)
         .build(&cert.x509v3_context(None, None))
         .unwrap();
     cert.append_extension(names).unwrap();
@@ -48,4 +52,4 @@ static SERVER: LazyLock<(TlsAcceptor, native_tls::Certificate)> = LazyLock::new(
         native_tls::TlsAcceptor::new(identity).unwrap().into(),
         native_tls::Certificate::from_pem(&public).unwrap(),
     )
-});
+}

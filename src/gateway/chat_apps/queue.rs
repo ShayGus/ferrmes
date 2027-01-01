@@ -1471,15 +1471,11 @@ fn unlink_unheld(
 /// another token never answers it.
 fn provenance(gateway: &Gateway, channel: &Connection) -> Value {
     let home = gateway.home.id().to_string();
-    let platform = channel.platform().as_str();
-    let connector = channel
-        .token_fingerprint()
-        .unwrap_or_else(|| format!("adapter:{platform}:"));
     json!({
         "transport_home": home,
         "runtime_home": home,
-        "platform": platform,
-        "connector": connector,
+        "platform": channel.platform().as_str(),
+        "connector": channel.connector,
     })
 }
 

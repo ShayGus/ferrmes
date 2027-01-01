@@ -48,6 +48,15 @@ impl SeenMessages {
         false
     }
 
+    /// Takes the ids that `other` still knows, with the time when they came.
+    pub(crate) fn absorb(&mut self, other: &Self, now: SystemTime) {
+        for (id, came) in &other.ids {
+            if self.is_fresh(*came, now) {
+                self.ids.entry(id.clone()).or_insert(*came);
+            }
+        }
+    }
+
     /// The clock of a computer can go back, so an id can come from the future.
     fn is_fresh(&self, came: SystemTime, now: SystemTime) -> bool {
         !now.duration_since(came)

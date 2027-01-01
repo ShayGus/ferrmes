@@ -28,6 +28,7 @@ use super::{
     platform_changes::Changes,
     queue, resume,
     runner::{Bot, Failure, WRONG_SETTINGS},
+    sms::Sms,
     telegram::Telegram,
 };
 use crate::gateway::{BotEnd, Gateway, Manner, plugins::live_settings};
@@ -37,7 +38,7 @@ const RUN: &str = "gateway.run";
 const PAUSE: Duration = Duration::from_secs(10);
 
 /// The chat apps that the agent can talk through. They start, stop and stand in an answer in this order.
-pub(super) const APPS: [&dyn App; 2] = [&Telegram, &Email];
+pub(super) const APPS: [&dyn App; 3] = [&Telegram, &Email, &Sms];
 
 /// The platforms whose lists of allowed people count for [`Bots::warn_without_a_list`] (`_ALLOWLIST_ENV_PLATFORMS`).
 const WITH_LISTS: [&str; 11] = [
@@ -314,8 +315,12 @@ impl Bots {
         bots: &[Arc<Bot>],
         takes_over: bool,
     ) -> Option<(Vec<Arc<Bot>>, Vec<(Arc<Bot>, Failure)>)> {
-        let bots: Vec<_> = bots.iter().filter(|bot| bot.can_start(gateway)).collect();
-        let tries = bots.iter().map(|bot| bot.try_first(gateway, takes_over));
+        let ready = bots
+            .iter()
+            .filter_map(|bot| Some((bot, bot.prepare(gateway)?)));
+        let (bots, adapters): (Vec<_>, Vec<_>) = ready.unzip();
+        let tries = bots.iter().zip(adapters);
+        let tries = tries.map(|(bot, adapter)| bot.try_first(gateway, adapter, takes_over));
         let tries = join_all(tries).await;
         let is_over = tries.iter().any(Option::is_none);
         let (mut connected, mut failed) = (Vec::new(), Vec::new());

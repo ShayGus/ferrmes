@@ -2,7 +2,7 @@
 //!
 //! It is the part of `PlatformEntry` in `gateway/platform_registry.py` of Hermes Agent v1.0.8 that this gateway needs.
 
-use std::{sync::Arc, time::Duration};
+use std::{error::Error, sync::Arc, time::Duration};
 
 use ferrmes_channels::{Channel, FileCache, Gateway, Platform, SettingsError};
 use serde_json::{Map, Value};
@@ -13,6 +13,9 @@ use super::{
     live::LiveProfile,
     variables::Variables,
 };
+
+/// Why an app has no connection with the settings of now. The log gets the text.
+pub(crate) type NoChannel = Box<dyn Error + Send + Sync>;
 
 /// A chat app of the gateway. A new one implements the methods without a body. The others are for an app that differs
 /// from what Hermes does for all of them.
@@ -42,13 +45,13 @@ pub(crate) trait App: Send + Sync {
         ""
     }
 
-    /// A new connection with the settings of now (`adapter_factory`).
+    /// A new connection with the settings of now (`adapter_factory`). An error says that only other settings help.
     fn channel(
         &self,
         live: &Arc<LiveProfile>,
         gateway: Arc<dyn Gateway>,
         files: FileCache,
-    ) -> Arc<dyn Channel>;
+    ) -> Result<Arc<dyn Channel>, NoChannel>;
 
     /// The name in the settings and in the files.
     fn name(&self) -> &'static str {
@@ -60,9 +63,20 @@ pub(crate) trait App: Send + Sync {
         self.platform().log_name()
     }
 
+    /// The name of the app for a person (`label`).
+    fn label(&self) -> &'static str {
+        self.log_name()
+    }
+
     /// The name of a variable of this app, such as `ALLOWED_USERS`.
     fn variable(&self, rest: &str) -> String {
         format!("{}_{rest}", self.name().to_uppercase())
+    }
+
+    /// The start of the names of its variables that do not begin with the name of the app
+    /// (`_PLATFORM_ENV_PREFIX_ALIASES` in `hermes_cli/profile_channels.py`).
+    fn other_variables(&self) -> Option<&'static str> {
+        None
     }
 
     /// The variable of the only key that the app needs. The start of the gateway says if it cannot be right.

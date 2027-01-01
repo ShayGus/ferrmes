@@ -13,7 +13,7 @@ use super::{Home, live_with};
 use crate::gateway::{
     chat_apps::{
         access::Access,
-        app::App,
+        app::{App, NoChannel},
         config::{AppProfile, Warned},
         delivery::recipient,
         display::Shown,
@@ -46,7 +46,12 @@ impl App for Other {
         false
     }
 
-    fn channel(&self, _: &Arc<LiveProfile>, _: Arc<dyn Gateway>, _: FileCache) -> Arc<dyn Channel> {
+    fn channel(
+        &self,
+        _: &Arc<LiveProfile>,
+        _: Arc<dyn Gateway>,
+        _: FileCache,
+    ) -> Result<Arc<dyn Channel>, NoChannel> {
         unreachable!("no test here connects")
     }
 }

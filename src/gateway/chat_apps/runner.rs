@@ -471,7 +471,18 @@ impl Bot {
         )
     }
 
-    fn adapter(self: &Arc<Self>, gateway: &Arc<Gateway>) -> Adapter {
+    /// A new connection. `None`: the settings of now do not allow one, and the log says why (`create_adapter` in
+    /// `gateway/platform_registry.py`).
+    fn adapter(self: &Arc<Self>, gateway: &Arc<Gateway>) -> Option<Adapter> {
+        const REGISTRY: &str = "gateway.platform_registry";
+        let app = self.live.app;
+        let label = app.label();
+        let profile = self.live.profile();
+        if !app.can_start(&profile) {
+            let hint = app.install_hint();
+            warn!(target: REGISTRY, "Platform '{label}' requirements not met{hint}");
+            return None;
+        }
         let number = self.numbers.fetch_add(1, Relaxed);
         let port = Arc::new(Port::new(
             number,
@@ -488,14 +499,19 @@ impl Bot {
             live_settings().all(&home).to_json()["gateway"]["max_inbound_media_bytes"].as_u64();
         let cache = FileCache::new(home, most, Some(close));
         let gateway: Arc<dyn ferrmes_channels::Gateway> = Arc::clone(&port) as _;
-        let channel = self.live.app.channel(&self.live, gateway, cache);
-        let channel = Arc::new(Connection::new(channel));
+        let channel = match app.channel(&self.live, gateway, cache) {
+            Ok(channel) => Arc::new(Connection::new(channel, profile.token.as_deref())),
+            Err(error) => {
+                error!(target: REGISTRY, "Failed to create adapter for platform '{label}': {error}");
+                return None;
+            }
+        };
         port.use_channel(&channel);
-        Adapter {
+        Some(Adapter {
             number,
             channel,
             port,
-        }
+        })
     }
 
     /// Connects, or ends the try when the gateway stops. `None`: the gateway stops. After a failure, the caller writes
@@ -541,23 +557,26 @@ impl Bot {
         }
     }
 
-    /// Whether a connection can start with the settings of now. Says why not (`create_adapter` in
-    /// `gateway/platform_registry.py` and `_prepare_primary_adapter`). Only a change of the settings helps then.
-    pub(super) fn can_start(&self, gateway: &Gateway) -> bool {
-        let app = self.live.app;
-        if app.can_start(&self.live.profile()) {
-            return true;
+    /// The first connection with the settings of now. `None`: only a change of the settings helps
+    /// (`_prepare_primary_adapter`).
+    pub(super) fn prepare(self: &Arc<Self>, gateway: &Arc<Gateway>) -> Option<Adapter> {
+        let adapter = self.adapter(gateway);
+        if adapter.is_some() {
+            return adapter;
         }
-        let (name, hint) = (app.name(), app.install_hint());
-        warn!(
-            target: "gateway.platform_registry",
-            "Platform '{}' requirements not met{hint}", app.log_name()
-        );
+        let name = self.name();
         error!(
             target: RUN,
             "Platform '{name}' is registered but adapter creation failed (check dependencies and config)"
         );
         warn!(target: CHANGES, "No adapter available for {name}");
+        self.mark_unavailable(gateway);
+        None
+    }
+
+    /// `_mark_adapter_unavailable`.
+    fn mark_unavailable(&self, gateway: &Gateway) {
+        let name = self.name();
         let text = format!(
             "No adapter available for enabled {name}; check the plugin, dependencies, and credentials."
         );
@@ -570,13 +589,13 @@ impl Bot {
                 ..PlatformChange::default()
             },
         );
-        false
     }
 
-    /// Connects with the settings of now. `None`: the gateway ends.
+    /// Connects for the first time. `None`: the gateway ends.
     pub(super) async fn try_first(
         self: &Arc<Self>,
         gateway: &Arc<Gateway>,
+        adapter: Adapter,
         takes_over: bool,
     ) -> Option<(Adapter, Result<(), Failure>)> {
         let name = self.name();
@@ -597,7 +616,6 @@ impl Bot {
                 ..PlatformChange::default()
             },
         );
-        let adapter = self.adapter(gateway);
         if takes_over {
             let ours = gateway.home.id().clone();
             adapter
@@ -951,7 +969,15 @@ impl Bot {
             return;
         };
         info!(target: "gateway.run", "Reconnecting {name} (attempt {attempt})...");
-        let adapter = self.adapter(gateway);
+        let Some(adapter) = self.adapter(gateway) else {
+            self.mark_unavailable(gateway);
+            self.slot().queued = None;
+            warn!(
+                target: RUN,
+                "Reconnect {name}: adapter creation returned None, removing from retry queue"
+            );
+            return;
+        };
         // A chat app does not send a confirmed message again, so the new connection must have it before it starts.
         adapter
             .channel

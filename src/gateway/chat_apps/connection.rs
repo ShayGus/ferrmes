@@ -3,7 +3,8 @@
 use std::{ops::Deref, sync::Arc};
 
 use ferrmes_channels::{
-    Channel, ChatKind, Recipient, SendError, SendResult, TextUnit, split as split_text,
+    Channel, ChatKind, Recipient, SendError, SendResult, TextUnit, credential_fingerprint,
+    split as split_text,
 };
 use tokio_util::{
     sync::{CancellationToken, WaitForCancellationFuture},
@@ -15,12 +16,20 @@ use crate::gateway::stream_consumer::StreamAdapter;
 pub(crate) struct Connection {
     pub(super) channel: Arc<dyn Channel>,
     pub(super) waiters: Waiters,
+    /// What a saved message knows of the account of this connection.
+    pub(super) connector: String,
 }
 
 impl Connection {
-    pub(super) fn new(channel: Arc<dyn Channel>) -> Self {
+    /// `token` is the one in the settings of the app. Hermes takes it when the channel itself has none.
+    pub(super) fn new(channel: Arc<dyn Channel>, token: Option<&str>) -> Self {
+        let connector = channel
+            .token_fingerprint()
+            .or_else(|| credential_fingerprint(token?))
+            .unwrap_or_else(|| format!("adapter:{}:", channel.platform().as_str()));
         Self {
             channel,
+            connector,
             waiters: Waiters::default(),
         }
     }

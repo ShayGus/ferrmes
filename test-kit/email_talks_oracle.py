@@ -10,10 +10,12 @@ server. `config` is more of `config.yaml`, `env` more of `.env`, and a variable 
   {"waits": SECONDS}    nothing comes for so long
   {"stop": true}        the gateway gets the signal to stop, and ends
   {"start": true}       it starts again
+  {"env": {...}}        these variables change in `.env`
   {"mail": "goes"}      the IMAP server closes each connection, until {"mail": "returns"}
 A step with "until" also waits until the log has this text once more.
 The model answers a text that ends with a key of `answers` with its entry, or with "Fine". An entry is a text, or
-{"calls": [[TOOL, ARGUMENTS], ...], "then": TEXT} for calls and the answer after them. HOME is the home folder.
+{"calls": [[TOOL, ARGUMENTS], ...], "then": TEXT} for calls and the answer after them. With "says", it has a text in front
+of the calls too. HOME is the home folder.
 With `streaming` for email, Hermes can send an answer of four characters or more before its end, as the time falls. So an
 answer that is not held is shorter there.
 Each step gets in `expected` the letters of the agent and what the model got before the next step: how many
@@ -21,6 +23,7 @@ messages, and the last text of the person. `log` has the
 warnings and errors of the parts in LOGGERS, `state` is the state of email at the end, and `hint` is the line about email
 in the instructions of the model. Random parts of a name are zeros. What is left out is the same as in
 telegram_talks_oracle.py. The script opens no connection to another computer.
+sms_talks_oracle.py uses `Talk` and `record` for SMS.
 """
 import concurrent.futures
 import email
@@ -38,8 +41,7 @@ import tempfile
 import threading
 import time
 
-LOGGERS = ("gateway.run", "gateway.platforms.base", "gateway.platform_registry", "gateway.run_platform_reconcile",
-           "plugins.platforms.email.adapter", "hermes_plugins.platforms__email.adapter")
+LOGGERS = ("gateway.run", "gateway.platforms.base", "gateway.platform_registry", "gateway.run_platform_reconcile")
 ADDRESS, PASSWORD = "agent@example.test", "made-up-password"
 QUIET = 4.5  # so long nothing more happens before the next step
 SLOW = 25  # so long the first letter can take to its first sign: the first turn of Hermes starts slowly
@@ -50,11 +52,13 @@ root = Path(root).resolve()
 
 
 class Talk:
+    app, sent_name = "email", "letters"
+
     def __init__(self, case):
         self.case, self.lock = case, threading.Lock()
         self.inbox, self.seen, self.sent, self.asked, self.last = [], set(), [], [], time.time()
         self.is_held, self.hint, self.folder = threading.Event(), None, ""
-        self.is_away, self.start, self.process = False, None, None
+        self.is_away, self.start, self.process, self.variables = False, None, None, {}
 
     def note(self, kept, value):
         with self.lock:
@@ -64,7 +68,7 @@ class Talk:
     def clean(self, text):
         text = re.sub(r"(?s)\n✦ Tip:.*", "", text.replace(self.folder, "HOME"))
         text = re.sub(r"(?<=(?:127\.0\.0\.1|localhost):)\d+", "PORT", text)
-        text = re.sub(r"(?<=pairing code: `)[A-Z2-9]{8}|(?<=approve email )[A-Z2-9]{8}", "CODE", text)
+        text = re.sub(rf"(pairing code: `?|approve {self.app} )[A-Z2-9]{{8}}", r"\1CODE", text)
         text = re.sub(r"(?<=native-inputs/)[0-9a-f]{64}", "0" * 64, text)
         text = re.sub(r"(?<=sender h:)[0-9a-f]{10}", "0" * 10, text)
         return re.sub(r"(hermes-|doc_|img_|image_|audio_|video_)[0-9a-f]{12}", r"\g<1>000000000000", text)
@@ -171,7 +175,7 @@ class Talk:
         self.note(self.asked, [len(chat), self.clean(last)])
         has_result = chat[-1]["role"] == "tool"
         calls = [] if isinstance(found, str) or has_result else found["calls"]
-        answer = found if isinstance(found, str) else found["then"] if has_result else ""
+        answer = found if isinstance(found, str) else found["then"] if has_result else found.get("says", "")
         waits = lambda kind: not has_result and any(last.endswith(end) for end in self.case.get(kind, []))
         chunk = {"id": "1", "object": "chat.completion.chunk", "model": "small", "created": 1}
         delta = {"role": "assistant", "content": answer.replace("HOME", self.folder)}
@@ -234,15 +238,39 @@ class Talk:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         return server
 
+    def servers(self):
+        """Starts the stand-ins for the servers of the app. Gives them, the variables of `.env` and those of the process."""
+        mailbox = self.serve(socketserver.ThreadingTCPServer, self.mailbox())
+        office = self.serve(socketserver.ThreadingTCPServer, self.post_office())
+        return [mailbox, office], {
+            "EMAIL_ADDRESS": ADDRESS, "EMAIL_PASSWORD": PASSWORD, "EMAIL_IMAP_HOST": "127.0.0.1",
+            "EMAIL_SMTP_HOST": "127.0.0.1", "EMAIL_IMAP_PORT": mailbox.server_address[1],
+            "EMAIL_SMTP_PORT": office.server_address[1], "EMAIL_IMAP_SECURITY": "plain",
+            "EMAIL_SMTP_SECURITY": "plain", "EMAIL_POLL_INTERVAL": 1, "EMAIL_AUTHSERV_ID": "mx.example.test",
+            "EMAIL_ALLOWED_USERS": "ann@example.test"}, {}
+
+    def give(self, step):
+        """Brings a message to the agent. Says whether the step is one."""
+        if isinstance(step, str):
+            self.note(self.inbox, step.replace("\n", "\r\n").encode())
+        return isinstance(step, str)
+
+    def write_variables(self, others):
+        self.variables |= others
+        lines = (f"{name}={value}\n" for name, value in self.variables.items() if value is not None)
+        Path(self.folder, "home/.env").write_text("".join(lines))
+
     def do(self, step):
         log = Path(self.folder, "home/logs/gateway.log")
         before = log.read_text()
-        if isinstance(step, str):
-            return self.note(self.inbox, step.replace("\n", "\r\n").encode())
+        if self.give(step):
+            return
         if "model" in step:
             self.is_held.set()
         elif "waits" in step:
             time.sleep(step["waits"])
+        elif "env" in step:
+            self.write_variables(step["env"])
         elif "mail" in step:
             self.is_away = step["mail"] == "goes"
         elif "start" in step:
@@ -255,8 +283,6 @@ class Talk:
         self.last = time.time()
 
     def run(self):
-        mailbox = self.serve(socketserver.ThreadingTCPServer, self.mailbox())
-        office = self.serve(socketserver.ThreadingTCPServer, self.post_office())
         brain = self.serve(http.server.ThreadingHTTPServer, self.brain())
         with tempfile.TemporaryDirectory() as folder:
             self.folder = folder
@@ -271,24 +297,19 @@ class Talk:
             for name, content in self.case.get("files", {}).items():
                 (folder / name).parent.mkdir(parents=True, exist_ok=True)
                 (folder / name).write_bytes(bytes.fromhex(content))
-            variables = {
-                "EMAIL_ADDRESS": ADDRESS, "EMAIL_PASSWORD": PASSWORD, "EMAIL_IMAP_HOST": "127.0.0.1",
-                "EMAIL_SMTP_HOST": "127.0.0.1", "EMAIL_IMAP_PORT": mailbox.server_address[1],
-                "EMAIL_SMTP_PORT": office.server_address[1], "EMAIL_IMAP_SECURITY": "plain",
-                "EMAIL_SMTP_SECURITY": "plain", "EMAIL_POLL_INTERVAL": 1, "EMAIL_AUTHSERV_ID": "mx.example.test",
-                "EMAIL_ALLOWED_USERS": "ann@example.test", **self.case.get("env", {})}
-            (home / ".env").write_text("".join(f"{k}={v}\n" for k, v in variables.items() if v is not None))
+            servers, self.variables, more = self.servers()
+            self.write_variables(self.case.get("env", {}))
             environment = {
                 "PATH": os.environ["PATH"], "HOME": str(folder), "HERMES_HOME": str(home), "TMPDIR": str(folder),
                 "HERMES_GATEWAY_LOCK_DIR": str(folder / "locks"), "HERMES_DISABLE_LAZY_INSTALLS": "1", "LANG": "C.UTF-8",
-                "PYTHONHASHSEED": "0", "TZ": "UTC"}
+                "PYTHONHASHSEED": "0", "TZ": "UTC", **more}
             command = [sys.executable, "-B", "-m", "hermes_cli.main", "--profile", "default", "gateway", "run", "--quiet"]
             self.start = lambda: subprocess.Popen(command, cwd=root, env=environment, stdout=subprocess.DEVNULL,
                                                   stderr=subprocess.DEVNULL, start_new_session=True)
             self.process = self.start()
             log, expected = home / "logs/gateway.log", []
             try:
-                is_on = self.case.get("log_of_start", "✓ email connected")
+                is_on = self.case.get("log_of_start", f"✓ {self.app} connected")
                 self.wait(lambda: log.exists() and is_on in log.read_text(), 60)
                 time.sleep(2)
                 for step in self.case["steps"]:
@@ -298,8 +319,8 @@ class Talk:
                     if not expected:
                         self.wait(lambda: self.sent or self.asked or time.time() - self.last > SLOW, 60)
                     self.wait(lambda: time.time() - self.last > QUIET, 90)
-                    expected.append({"letters": self.sent[sent:], "model": self.asked[asked:]})
-                state = json.loads((home / "gateway_state.json").read_text())["platforms"].get("email") or {}
+                    expected.append({self.sent_name: self.sent[sent:], "model": self.asked[asked:]})
+                state = json.loads((home / "gateway_state.json").read_text())["platforms"].get(self.app) or {}
             finally:
                 if self.process.poll() is None:
                     os.killpg(self.process.pid, signal.SIGTERM)
@@ -308,9 +329,10 @@ class Talk:
                 except subprocess.TimeoutExpired:
                     os.killpg(self.process.pid, signal.SIGKILL)
                     self.process.wait()
-                for server in (mailbox, office, brain):
+                for server in (*servers, brain):
                     server.shutdown()
-            kept = re.compile(rf"\S+ \S+ ((?:WARNING|ERROR) (?:{'|'.join(map(re.escape, LOGGERS))}): .*)")
+            loggers = [*LOGGERS, f"plugins.platforms.{self.app}.adapter", f"hermes_plugins.platforms__{self.app}.adapter"]
+            kept = re.compile(rf"\S+ \S+ ((?:WARNING|ERROR) (?:{'|'.join(map(re.escape, loggers))}): .*)")
             lines = (kept.fullmatch(line) for line in (home / "logs/errors.log").read_text().splitlines())
             lines = [self.clean(line[1]) for line in lines if line and "Shutdown context" not in line[1]]
         given = {k: v for k, v in self.case.items() if k not in ("expected", "log", "state", "hint")}
@@ -318,9 +340,13 @@ class Talk:
         return {**given, "expected": expected, "log": lines, "state": state, "hint": self.hint}
 
 
-if __name__ == "__main__":
+def record(kind):
     cases = json.loads(Path(source).read_text())
     with concurrent.futures.ThreadPoolExecutor(12) as pool:
         wanted = lambda case: not names or case["name"] in names
-        done = pool.map(lambda case: Talk(case).run() if wanted(case) else case, cases)
+        done = pool.map(lambda case: kind(case).run() if wanted(case) else case, cases)
         print("[\n" + ",\n".join(json.dumps(case, ensure_ascii=False) for case in done) + "\n]")
+
+
+if __name__ == "__main__":
+    record(Talk)
