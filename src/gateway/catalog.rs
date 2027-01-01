@@ -28,7 +28,7 @@ use tokio::task::spawn_blocking;
 use tracing::debug;
 
 use super::{
-    config::Route,
+    config::ApiKey,
     llm::{LlmClient, Unlisted},
     python_type_name,
 };
@@ -66,33 +66,41 @@ pub(super) struct Server {
 }
 
 impl Server {
-    pub(super) fn of(route: &Route, settings: &Value) -> Self {
+    /// `settings` is the whole `config.yaml`. A text for a server without a key goes to the server too.
+    pub(super) fn at(base_url: &str, key: Option<&ApiKey>, settings: &Value) -> Self {
         let ollama = &settings["providers"]["ollama"];
         let names = ["base_url", "api", "url"].into_iter();
         let mut addresses = names.filter_map(|name| ollama[name].as_str());
         let ollama = addresses.find(|address| !address.is_empty());
         Self {
-            base_url: route.base_url.trim().trim_end_matches('/').to_owned(),
-            key: route.key.known().map(str::to_owned),
+            base_url: base_url.trim().trim_end_matches('/').to_owned(),
+            key: key.map(|key| key.secret().to_owned()),
             ollama: ollama.unwrap_or_default().trim().to_owned(),
         }
     }
 
-    pub(super) fn without_key(self) -> Self {
-        Self { key: None, ..self }
-    }
-
-    /// The key when the settings have none for this server.
-    pub(super) fn or_key(self, key: Option<&str>) -> Self {
-        let key = self.key.or_else(|| key.map(str::to_owned));
-        Self { key, ..self }
-    }
-
-    pub(super) fn with_key(self, key: &str) -> Self {
-        Self {
-            key: Some(key.to_owned()),
-            ..self
+    /// `_parse_openrouter_preset`: the name to look for in the list. A preset of `OpenRouter` belongs to one account, so
+    /// the list does not have it. `None`: the name is only a preset.
+    fn listed_name<'n>(&self, model: &'n str) -> Result<Option<&'n str>, String> {
+        const MARK: &str = "@preset/";
+        let url = Url::parse(&self.base_url).ok();
+        let host = url.as_ref().and_then(Url::host_str).unwrap_or_default();
+        let host = host.trim_end_matches('.');
+        let is_openrouter = host == "openrouter.ai" || host.ends_with(".openrouter.ai");
+        let mut parts = model.split(MARK);
+        let (base, preset) = (parts.next().unwrap_or(model), parts.next());
+        let Some(preset) = preset.filter(|_| is_openrouter) else {
+            return Ok(Some(model));
+        };
+        let is_sign = |sign: char| sign.is_ascii_alphanumeric() || "._~-".contains(sign);
+        if preset.is_empty() || !preset.chars().all(is_sign) || parts.next().is_some() {
+            return Err(
+                "OpenRouter preset slugs must be non-empty URL-safe identifiers using only letters, digits, '.', \
+                 '_', '~', or '-'."
+                    .to_owned(),
+            );
         }
+        Ok(Some(base).filter(|base| !base.is_empty()))
     }
 
     /// `_root_for_ollama_native_api`
@@ -468,6 +476,9 @@ impl Catalog {
         server: &Server,
         model: &str,
     ) -> Result<Option<String>, String> {
+        let Some(wanted) = server.listed_name(model)? else {
+            return Ok(None);
+        };
         if self.is_ollama(server).await {
             return Ok(self.check_ollama(server, model).await);
         }
@@ -482,7 +493,7 @@ impl Catalog {
                 server.base_url,
                 server.other_base()
             )),
-            Probe::Listed { models, .. } if models.iter().any(|name| name == model) => None,
+            Probe::Listed { models, .. } if models.iter().any(|name| name == wanted) => None,
             Probe::Listed {
                 models,
                 url,

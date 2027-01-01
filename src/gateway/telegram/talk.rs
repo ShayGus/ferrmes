@@ -22,9 +22,9 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
 use super::{
-    chats::Chosen,
     confirm::Confirm,
     delivery::recipient,
+    own_model::Choices,
     registry::Line,
     waiting::{Waiter, Waiting},
 };
@@ -122,10 +122,8 @@ pub(super) struct Talk {
     pub(super) known_files: Mutex<HashSet<String>>,
     /// The command that waits for a yes.
     pub(super) confirm: Mutex<Option<Confirm>>,
-    /// The model of the next turn only (`/model --once`).
-    pub(super) once: Mutex<Option<Once>>,
-    /// The key of the model that the person chose for this conversation.
-    key: Mutex<ChosenKey>,
+    /// The model that the person chose for this conversation.
+    choices: Mutex<Choices>,
     /// How long the model of this conversation thinks (`/reasoning`), until a new chat or a restart.
     pub(super) thinking: Mutex<Option<Thinking>>,
     /// What the model must know at its next turn, and the chat does not keep.
@@ -139,26 +137,6 @@ pub(super) struct Talk {
     /// Per-conversation FIFO pipeline for async durable admissions so `Desk::work` never blocks on SQLite.
     pub(super) admit_queue:
         Mutex<Option<tokio::sync::mpsc::UnboundedSender<super::desk::PendingAdmit>>>,
-}
-
-/// The model of one turn.
-#[derive(Clone)]
-pub(super) struct Once {
-    pub(super) model: String,
-    pub(super) provider: String,
-    pub(super) key: ChosenKey,
-}
-
-/// The key that Hermes keeps in memory with a model that a person chose. A restart forgets it.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum ChosenKey {
-    #[default]
-    Settings,
-    /// Hermes got the model from the card or with its provider, and keeps no key. The turns send the one of the
-    /// settings, but the next check of a name goes without a key.
-    Missing,
-    /// The server is an Ollama that answers without a key, so the turns do not send it the one of the settings.
-    NotNeeded,
 }
 
 #[derive(Default)]
@@ -412,11 +390,10 @@ impl Talk {
         !self.has_turn()
             && known_files.is_empty()
             && is_free(&self.confirm)
-            && is_free(&self.once)
             && is_free(&self.thinking)
             && is_free(&self.note)
             && self.waiting.is_empty()
-            && self.key() == ChosenKey::Settings
+            && self.choices().is_empty()
             && !self.is_parked()
             && self.state().commands.is_empty()
     }
@@ -426,29 +403,14 @@ impl Talk {
         fn clear<T>(value: &Mutex<Option<T>>) {
             *value.lock().unwrap_or_else(PoisonError::into_inner) = None;
         }
-        clear(&self.once);
         clear(&self.note);
         clear(&self.thinking);
-        self.keep_key(ChosenKey::Settings);
+        *self.choices() = Choices::default();
         self.state().commands = Commands::default();
     }
 
-    /// What the next turn takes, with this model for one turn.
-    pub(super) fn chosen(&self, once: Option<Once>) -> Chosen {
-        let thinking = self.thinking.lock();
-        Chosen {
-            once,
-            thinking: thinking.unwrap_or_else(PoisonError::into_inner).clone(),
-            key: self.key(),
-        }
-    }
-
-    pub(super) fn key(&self) -> ChosenKey {
-        *self.key.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub(super) fn keep_key(&self, key: ChosenKey) {
-        *self.key.lock().unwrap_or_else(PoisonError::into_inner) = key;
+    pub(super) fn choices(&self) -> MutexGuard<'_, Choices> {
+        self.choices.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Whether a command has the conversation without a turn.

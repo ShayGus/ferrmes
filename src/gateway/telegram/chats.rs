@@ -2,7 +2,7 @@
 //!
 //! The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
 
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 use chrono::Local;
 use ferrmes_approval::{OsFamily, python_path::expanduser};
@@ -16,18 +16,18 @@ use tracing::{info, warn};
 
 use super::{
     live::Moment,
+    own_model::{recall, route_of},
     queue,
     rooms::Room,
     session_context::SessionContext,
     strip,
-    talk::{ChosenKey, Once},
+    talk::Talk,
     topics,
 };
 use crate::gateway::{
     Gateway,
     agent::Start,
-    config::{ApiKey, Route, RouteError},
-    dialect::Thinking,
+    config::{Route, RouteError},
     home_of_the_person,
     ids::random_hex,
     session::{About, ChatApp, Part, Request, Session, scope_in},
@@ -93,22 +93,13 @@ pub(super) struct Missing {
     pub(super) notice: Option<String>,
 }
 
-/// What the person chose for the next turn, and the saved route does not have.
-pub(super) struct Chosen {
-    /// The model for this turn only.
-    pub(super) once: Option<Once>,
-    pub(super) thinking: Option<Thinking>,
-    /// The one of the model that stays. `once` has its own.
-    pub(super) key: ChosenKey,
-}
-
-/// Opens the chat of a conversation, or makes one.
+/// Opens the chat of a conversation, or makes one. `talk` has what the person chose for its next turn.
 pub(super) async fn open(
     gateway: &Arc<Gateway>,
     now: &Moment,
+    talk: &Talk,
     place: &Place,
     source: &SessionSource,
-    chosen: Chosen,
 ) -> Result<Chat, ChatError> {
     let made = found(gateway, place, source).await?;
     let entry = entry_of(&made);
@@ -126,17 +117,13 @@ pub(super) async fn open(
     let saved = saved.ok_or(ChatError::Gone)?;
     let own = once.cloned().or_else(|| Wanted::of_chat(&entry));
     let room = Room::of(&now.choices.settings, source);
-    let once = chosen.once.as_ref();
-    let key = once.map_or(chosen.key, |once| once.key);
-    let own = once.map(|once| &*once.model).or(own_model(&entry));
-    let provider = room.provider.as_deref().filter(|_| own.is_none());
-    let mut route = route_for(gateway, own.or(room.model.as_deref()), provider).await;
+    let own = recall(gateway, talk, place, &entry).await;
+    let mut route = route_of(gateway, own.as_ref(), &room).await;
     if let Ok(route) = &mut route {
-        if let Some(thinking) = chosen.thinking {
-            route.thinking = thinking;
-        }
-        if own.is_some() && key == ChosenKey::NotNeeded {
-            route.key = ApiKey::none();
+        let thinking = talk.thinking.lock();
+        let thinking = thinking.unwrap_or_else(PoisonError::into_inner);
+        if let Some(thinking) = &*thinking {
+            route.thinking = thinking.clone();
         }
     }
     let id = made.id.to_string().into();
@@ -297,27 +284,16 @@ pub(super) fn folder_of(now: &Moment) -> Option<String> {
         .or(home)
 }
 
-/// The model and the server that a conversation asks for. What is not here is as in the settings for all.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Wanted {
-    pub(super) model: Option<String>,
-    pub(super) provider: Option<String>,
-    /// The address of the provider `custom` when a person chose it.
-    pub(super) base_url: Option<String>,
-}
-
-impl Wanted {
-    /// What a person chose for the chat with `/model`.
-    pub(super) fn of_chat(entry: &Value) -> Option<Self> {
-        let text = |name: &str| {
-            let text = entry.get("model_override")?.get(name)?.as_str()?;
-            (!text.is_empty()).then(|| text.to_owned())
-        };
-        Some(Self {
-            model: Some(text("model")?),
-            provider: text("provider"),
-            base_url: text("base_url"),
-        })
+/// The model server for the next turn. The settings are read for each message, as in Hermes. A `provider` wins over the
+/// one of the settings.
+pub(super) async fn route_for(
+    gateway: &Gateway,
+    model: Option<&str>,
+    provider: Option<&str>,
+) -> Result<Route, String> {
+    let provider = provider.map(|name| strip(name).to_lowercase());
+    if let Some(name) = provider.filter(|name| !["custom", "auto"].contains(&&**name)) {
+        return Err(RouteError::Provider(name).to_string());
     }
 }
 
@@ -515,7 +491,7 @@ pub(super) async fn forget_model_after_stop(gateway: &Gateway, place: &Place) ->
             .iter()
             .any(|mark| entry[*mark] == true)
     });
-    if is_new && found.as_ref().and_then(own_model).is_some() {
+    if is_new && found.is_some_and(|entry| entry["model_override"].is_object()) {
         let changed = change_entry(gateway, place, |entry| {
             entry.insert("model_override".to_owned(), Value::Null);
         });

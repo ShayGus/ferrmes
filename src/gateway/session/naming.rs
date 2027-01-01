@@ -36,9 +36,9 @@ pub(super) struct Naming {
 }
 
 impl Session {
-    /// The person chose another model during the turn. It counts from the next one.
-    pub(in crate::gateway) fn leave_server(&self) {
-        self.is_leaving.store(true, Relaxed);
+    /// The person chose `model` during the turn. It counts from the next one.
+    pub(in crate::gateway) fn leave_server(&self, model: &str) {
+        self.is_leaving.store(self.model() != Some(model), Relaxed);
     }
 
     /// Gives a chat of a chat app the title that needs no model.
@@ -83,11 +83,9 @@ impl Session {
     /// Asks the model for a title while the chat goes on.
     pub(super) fn finish_naming(self: &Arc<Self>, Naming { titler, chat }: Naming) {
         // The question would make a server load a model again that the person left.
-        if self.is_leaving.load(Relaxed) {
-            return;
-        }
+        let may_ask = !self.is_leaving.load(Relaxed);
         let name = async move {
-            let title = titler.by_model().await;
+            let title = titler.by_model(may_ask).await;
             if let (Some(title), Some(OnTitle(tell))) = (title, &chat.on_title) {
                 tell(titler.chat.to_string(), title);
             }

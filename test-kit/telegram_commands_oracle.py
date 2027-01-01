@@ -4,9 +4,9 @@
 
 Each part of the file is a list of cases, and each case gets `expected`:
   talks      a `config.yaml` and a model server, then what one person does -> the answers, the cards, the calls to the
-             server, the notes for the model, the model and the key of the next turn, the changed settings and the saved
-             lists of models. A step is a text, or `{"tap": VALUE}` on the last card. The model server is always
-             `10.0.0.1`.
+             server, the changed settings and the saved lists of models. A step is a command, a message to the model,
+             `{"tap": VALUE}` on the last card, `{"config": TEXT}` for a new `config.yaml`, or `{"restart": true}`. For
+             a message, the answer is the model, the key, the address and the note for the model.
   sizes      a chat with `tokens` in its last request, and `/model big` in it -> the question before the change
 Each case runs in a process of its own with a temporary home. The script opens no connection: `server` has the answers
 to the paths that Hermes asks for, and `null` is a server that does not answer.
@@ -59,6 +59,9 @@ from run_agent import AIAgent
 from utils.files import fast_safe_load
 
 
+SERVERS = ["10.0.0.1", "10.0.0.2", "localhost", "api.lab.example", "openrouter.ai"]
+
+
 class Cards:
     """The bot, which only keeps the last card."""
 
@@ -104,9 +107,9 @@ def talks(home, case):
 
     def serve(request, *, timeout, ssl_context=None):
         where = urllib.parse.urlparse(request.full_url)
-        if where.hostname != "10.0.0.1":  # Hermes also asks the servers of other providers
+        if where.hostname not in SERVERS:  # Hermes also asks the servers of other providers
             raise urllib.error.URLError(ConnectionRefusedError())
-        asked.append([where.path, request.get_header("Authorization")])
+        asked.append([where.netloc + where.path, request.get_header("Authorization")])
         answer = case.get("server", {}).get(where.path, 404)
         if answer is None:
             raise urllib.error.URLError(ConnectionRefusedError())
@@ -124,23 +127,45 @@ def talks(home, case):
 
     models._urlopen_model_catalog_request = serve
     requests.get = serve_requests
-    runner = object.__new__(gateway.run.GatewayRunner)
-    runner.adapters = {Platform.TELEGRAM: Cards(case.get("has_cards", True))}
-    runner._session_model_overrides, runner._running_agents = {}, {}
-    runner._reasoning_config, runner._show_reasoning = None, False
-    runner.hooks = MagicMock(emit=AsyncMock(), loaded_hooks=[])
-    runner._session_db = None
-    runner.session_store = Store()
-    before = fast_safe_load(case["config"])
+    bot, store = Cards(case.get("has_cards", True)), Store()
+
+    def start():
+        runner = object.__new__(gateway.run.GatewayRunner)
+        runner.adapters = {Platform.TELEGRAM: bot}
+        runner._session_model_overrides, runner._running_agents = {}, {}
+        runner._reasoning_config, runner._show_reasoning = None, False
+        runner.hooks = MagicMock(emit=AsyncMock(), loaded_hooks=[])
+        runner._session_db = None
+        runner.session_store = store
+        return runner
+
+    def turn(runner, person):
+        key = runner._session_key_for_source(person)
+        note = getattr(runner, "_pending_model_notes", {}).pop(key, None)
+        model, server = runner._resolve_session_agent_runtime(source=person)
+        try:
+            agent = AIAgent(model=model, **server, quiet_mode=True, skip_memory=True, skip_context_files=True)
+            server = [agent.model, agent.api_key, agent.base_url]
+        except ProviderNotConfiguredError as problem:
+            server = str(problem)
+        runner._restore_pending_one_turn_model_override(key)
+        return {"turn": server, "note": note}
 
     async def run():
-        bot, said = runner.adapters[Platform.TELEGRAM], []
+        runner, said = start(), []
         person = SessionSource(platform=Platform.TELEGRAM, chat_id="1", chat_type="dm", user_id="1", user_name="Ann")
         for step in case["steps"]:
             asked.clear()
             bot.shown = None
-            if isinstance(step, dict):
+            if isinstance(step, dict) and "config" in step:
+                (home / "config.yaml").write_text(step["config"])
+                answer = {}
+            elif isinstance(step, dict) and "restart" in step:
+                runner, answer = start(), {}
+            elif isinstance(step, dict):
                 answer = {"text": await bot.tapped(step["tap"]) if bot.tapped else "NO CARD"}
+            elif not step.startswith("/"):
+                answer = turn(runner, person)
             else:
                 event = MessageEvent(text=step, source=person)
                 name = step.split()[0].removeprefix("/")
@@ -149,18 +174,12 @@ def talks(home, case):
                     answer["card"] = copy.deepcopy(bot.shown)
             if asked:
                 answer["asked"] = asked[:]
-            if notes := getattr(runner, "_pending_model_notes", {}):
-                answer["note"] = notes.popitem()[1]
-                model, server = runner._resolve_session_agent_runtime(source=person)
-                try:
-                    agent = AIAgent(model=model, **server, quiet_mode=True, skip_memory=True, skip_context_files=True)
-                    answer["turn"] = [agent.model, agent.api_key]
-                except ProviderNotConfiguredError as problem:
-                    answer["turn"] = str(problem)
             said.append(answer)
         return said
 
     said = asyncio.run(run())
+    before = [step["config"] for step in case["steps"] if isinstance(step, dict) and "config" in step]
+    before = fast_safe_load([case["config"], *before][-1])
     after = fast_safe_load((home / "config.yaml").read_text())
     saved = home / "provider_models_cache.json"
     saved = json.loads(saved.read_text()) if saved.exists() else {}

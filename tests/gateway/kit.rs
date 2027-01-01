@@ -449,9 +449,14 @@ impl Gateway {
 
     /// Stops the program, and starts it for the same home.
     pub async fn start_again(&mut self) {
+        self.start_again_as(command(&self.home)).await;
+    }
+
+    /// The same with this command.
+    pub async fn start_again_as(&mut self, mut command: Command) {
         self.send_signal(rustix::process::Signal::TERM);
         self.wait().await;
-        self.process = command(&self.home).spawn().unwrap();
+        self.process = command.spawn().unwrap();
         self.wait_for_the_start().await;
     }
 

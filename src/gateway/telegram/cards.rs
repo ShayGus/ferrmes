@@ -51,7 +51,7 @@ pub(super) enum Does {
     Think {
         is_for_all: bool,
     },
-    Switch(Pick),
+    Switch(Box<Pick>),
 }
 
 /// The command that opened a card. A tap comes later, so nothing here keeps the bot alive.
@@ -153,10 +153,7 @@ impl Opened {
         };
         match &self.does {
             Does::Think { is_for_all } => Ok(order.think(value, *is_for_all).await),
-            Does::Switch(pick) => {
-                let picked = order.pick_model(pick, value, provider).await;
-                picked.map_err(|problem| problem.to_string())
-            }
+            Does::Switch(pick) => Ok(order.pick_model(pick, value, provider).await),
         }
     }
 }

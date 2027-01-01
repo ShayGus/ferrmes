@@ -380,72 +380,13 @@ impl Route {
     }
 }
 
-/// What a person adds to each request for a server. The values can be secrets, so `Debug` shows only the names.
-#[derive(Clone, Default, PartialEq, Eq)]
-pub(super) struct Extras {
-    pub(super) headers: HeaderMap,
-    pub(super) body: Map<String, Value>,
-}
-
-impl Extras {
-    fn of(server: &Server) -> Result<Self, RouteError> {
-        Ok(Self {
-            headers: Self::headers_of(server)?,
-            body: server.body.clone(),
-        })
-    }
-
-    fn headers_of(server: &Server) -> Result<HeaderMap, RouteError> {
-        let mut headers = HeaderMap::new();
-        for (header, value) in &server.headers {
-            let name = HeaderName::try_from(header.as_str()).ok();
-            let value = HeaderValue::try_from(value.as_str()).ok();
-            let (Some(name), Some(mut value)) = (name, value) else {
-                return Err(RouteError::Header {
-                    name: server.name.clone(),
-                    header: header.clone(),
-                });
-            };
-            value.set_sensitive(true);
-            headers.insert(name, value);
-        }
-        Ok(headers)
-    }
-}
-
-impl fmt::Debug for Extras {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let headers: Vec<_> = self.headers.keys().collect();
-        let body: Vec<_> = self.body.keys().collect();
-        f.debug_struct("Extras")
-            .field("headers", &headers)
-            .field("body", &body)
-            .finish()
-    }
-}
-
-/// The model and the server that a person chose with `/model`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Choice {
-    pub(super) model: String,
-    /// The name that finds the server again.
-    pub(super) provider: String,
-    /// The name of the server for the person.
-    pub(super) label: String,
+/// The model server that the settings name.
+pub(super) struct ModelServer {
     pub(super) base_url: String,
-    pub(super) window: Window,
-    /// The size is `model.context_length`, and not one of the settings of the server.
-    pub(super) is_pinned: bool,
-}
-
-/// Where the requests of one server go.
-#[derive(Clone)]
-struct Place {
-    base_url: String,
-    url: Url,
-    key: String,
-    shown: String,
-    extras: Extras,
+    pub(super) key: ApiKey,
+    /// Whether the address is sure to be the one of `provider: custom`. Without that provider, it can be left from
+    /// another one (`_config_base_url_trustworthy_for_bare_custom`).
+    pub(super) is_for_custom: bool,
 }
 
 /// A key for a model server. Its `Debug` text does not show the key.
@@ -829,59 +770,116 @@ impl Config {
         Thinking::set_in(self.file.get("agent"), model)
     }
 
-    /// Finds the model server for a new chat. `model` is the choice of the client, if it made one.
-    pub(super) fn route(&self, model: Option<&str>) -> Result<Route, RouteError> {
-        self.route_to(model, None, None)
+    /// The usual model, and the address in the settings.
+    pub(super) fn usual(&self) -> (Option<&str>, Option<&str>) {
+        (self.model.name.as_deref(), self.model.base_url.as_deref())
     }
 
-    /// The same for a chat with a `provider` of its own. `base_url` is the address that a choice with `/model` had for
-    /// the provider `custom`.
+    /// Finds the model server for a new chat. `model` is the choice of the client, if it made one.
+    pub(super) fn route(&self, model: Option<&str>) -> Result<Route, RouteError> {
+        let model = model.or(self.model.name.as_deref());
+        let model = model.ok_or(RouteError::NoModel)?;
+        let ModelServer { base_url, key, .. } = self.server()?;
+        let route = self.at(model, &base_url, key)?;
+        Ok(Route {
+            context_length: self.model.context_length,
+            ..route
+        })
+    }
+
+    /// The server that the settings name.
+    pub(super) fn server(&self) -> Result<ModelServer, RouteError> {
+        let provider = self.provider().unwrap_or_else(|| "auto".to_owned());
+        let ("custom" | "auto", Some(base_url)) = (&*provider, &self.model.base_url) else {
+            return Err(RouteError::Provider(provider));
+        };
+        self.check_mode()?;
+        let url =
+            chat_completions(base_url).ok_or_else(|| RouteError::BaseUrl(base_url.clone()))?;
+        Ok(ModelServer {
+            is_for_custom: provider == "custom" || is_loopback(&url),
+            key: self.key_at(base_url, &url),
+            base_url: base_url.trim_end_matches('/').to_owned(),
+        })
+    }
+
+    /// The server that a person chose for one conversation. It counts whole, whatever the settings name now. Without a
+    /// `key` from that choice, the server gets the one that belongs to it.
     pub(super) fn route_to(
         &self,
-        model: Option<&str>,
-        provider: Option<&str>,
-        base_url: Option<&str>,
+        model: &str,
+        base_url: &str,
+        key: Option<ApiKey>,
     ) -> Result<Route, RouteError> {
-        let model = model
-            .map(str::to_owned)
-            .or_else(|| filled(self.model.name.clone()))
-            .ok_or(RouteError::NoModel)?;
-        let usual = self.usual_provider();
-        let named = provider
-            .map(|name| name.trim().to_lowercase())
-            .filter(|name| !name.is_empty());
-        let find = |name: &str| servers::find(&self.file, || self.servers(), name);
-        let is_named = named.is_some();
-        let wanted = named.unwrap_or_else(|| usual.clone());
-        if wanted != usual {
-            // Hermes looks for the usual server of each chat first, and its log says then what is wrong in the settings.
-            find(&usual);
-        }
-        if servers::is_off(&self.file, &wanted) {
-            return Err(RouteError::Off(wanted));
-        }
-        let mut place = match find(&wanted) {
-            Some(server) => {
-                let place = self.place_of(&server, &wanted)?;
-                let chosen = base_url.filter(|address| wanted != "custom" && !address.is_empty());
-                chosen.map_or(Ok(place.clone()), |address| self.moved(&place, address))?
+        let is_usual = self.names(base_url);
+        let key = if let Some(key) = key {
+            key
+        } else {
+            if is_usual {
+                self.check_mode()?;
             }
-            None => self.unnamed_place(&wanted, base_url)?,
+            let url = chat_completions(base_url);
+            url.map_or_else(ApiKey::none, |url| self.key_at(base_url, &url))
         };
-        if !is_named {
-            "custom".clone_into(&mut place.shown);
+        let route = self.at(model, base_url, key)?;
+        // `model.context_length` is the size of the usual model on its own server only.
+        let is_usual = is_usual && self.model.name.as_deref() == Some(model);
+        Ok(Route {
+            context_length: self.model.context_length.filter(|_| is_usual),
+            ..route
+        })
+    }
+
+    /// The key for the list of models of a server (`custom_catalog_probe_api_key`). `other` has the last place for the
+    /// server of the settings, and the first one for another server.
+    pub(super) fn key_of_list(&self, base_url: &str, other: Option<&str>) -> Option<ApiKey> {
+        let other = other.map(|key| ApiKey(key.to_owned()));
+        let own = chat_completions(base_url).map(|url| self.key_at(base_url, &url));
+        let own = own.filter(|key| key.known().is_some());
+        if self.names(base_url) {
+            own.or(other)
+        } else {
+            other.or(own)
         }
+    }
+
+    /// Whether the settings name the server with this address.
+    fn names(&self, base_url: &str) -> bool {
+        let own = self.model.base_url.as_deref();
+        own.is_some_and(|own| server_name(own) == server_name(base_url))
+    }
+
+    /// The key that belongs to a server. The one in the settings belongs only to the server that they name.
+    fn key_at(&self, base_url: &str, url: &Url) -> ApiKey {
+        let settings = &self.model;
+        let own = || {
+            let key = filled(settings.api_key.clone()).filter(|key| !key.contains("${"));
+            key.or_else(|| self.env.get(&filled(settings.key_env.clone())?))
+        };
+        let own = self.names(base_url).then(own).flatten();
+        let key = own.or_else(|| key_for(&self.env, url, base_url));
+        key.map_or_else(ApiKey::none, ApiKey)
+    }
+
+    fn check_mode(&self) -> Result<(), RouteError> {
+        let mode = filled(self.model.api_mode.clone());
+        match mode.filter(|mode| mode != "chat_completions") {
+            Some(mode) => Err(RouteError::ApiMode(mode)),
+            None => Ok(()),
+        }
+    }
+
+    /// `model` on this server, with the settings that all servers have.
+    fn at(&self, model: &str, base_url: &str, key: ApiKey) -> Result<Route, RouteError> {
+        let url = chat_completions(base_url);
         Ok(Route {
             provider: "custom".to_owned(),
-            thinking: Thinking::from_settings(self.file.get("agent"), &model),
-            window: self.window_with(self.pin_of_turn(), &model, &place.base_url),
-            shown_window: self.window_with(self.pin(), &model, &place.base_url),
-            model,
-            base_url: place.base_url,
-            url: place.url,
-            key: ApiKey(place.key),
-            shown_provider: place.shown,
-            extras: place.extras,
+            thinking: Thinking::from_settings(self.file.get("agent"), model),
+            model: model.to_owned(),
+            url: url.ok_or_else(|| RouteError::BaseUrl(base_url.to_owned()))?,
+            base_url: base_url.trim_end_matches('/').to_owned(),
+            key,
+            context_length: None,
             reconnections: self
                 .env
                 .get("HERMES_STREAM_RETRIES")
@@ -1308,6 +1306,28 @@ fn parse_yaml(text: &str) -> Result<Yaml, String> {
         Ok(file @ (Yaml::Map(_) | Yaml::Null)) => Ok(file),
         Ok(_) => Err("the top level is not a mapping".to_owned()),
         Err(error) => Err(error.to_string()),
+    }
+}
+
+fn is_loopback(url: &Url) -> bool {
+    let host = url.host_str().unwrap_or_default();
+    ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"].contains(&host.trim_end_matches('.'))
+}
+
+/// `normalize_route_base_url`: two addresses with the same text here are the same server.
+pub(super) fn server_name(address: &str) -> String {
+    let Ok(mut url) = Url::parse(address) else {
+        return address.to_owned();
+    };
+    if address.chars().any(|letter| letter <= ' ') {
+        return address.to_owned();
+    }
+    url.set_fragment(None);
+    let text = url.to_string();
+    let has_query = url.query().is_some();
+    match text.strip_suffix('/').filter(|_| !has_query) {
+        Some(text) => text.to_owned(),
+        None => text,
     }
 }
 

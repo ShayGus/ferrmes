@@ -35,6 +35,7 @@ use super::{
     live::Moment,
     model::Question,
     mute::{self, Mutes, Span},
+    own_model::{recall, route_of},
     pause,
     registry::{self, Command},
     rooms::Room,
@@ -191,11 +192,8 @@ impl Order<'_> {
     }
 
     pub(super) async fn chat(&self) -> Result<Chat, ChatError> {
-        let once = self.talk.once.lock();
-        let once = once.unwrap_or_else(PoisonError::into_inner).clone();
-        let chosen = self.talk.chosen(once);
         let source = &self.event.source;
-        chats::open(self.gateway, self.now, self.place, source, chosen).await
+        chats::open(self.gateway, self.now, self.talk, self.place, source).await
     }
 
     /// The chat for a command that only reads it. The chat of a turn that runs stays as the turn made it.
@@ -550,21 +548,8 @@ impl Order<'_> {
 
     /// The model server that the next turn uses.
     pub(super) async fn current_route(&self, entry: &Value) -> Result<Route, String> {
-        let wanted = self.own_wanted(entry);
-        let wanted = wanted.unwrap_or_else(|| self.room().into());
-        chats::route_for(self.gateway, &wanted).await
-    }
-
-    /// What a person chose with `/model` for the next turn or for this conversation.
-    pub(super) fn own_wanted(&self, entry: &Value) -> Option<Wanted> {
-        let once = self.talk.once.lock();
-        let once = once.unwrap_or_else(PoisonError::into_inner).clone();
-        let own = || chats::own_model(entry).map(str::to_owned);
-        let room = self.room();
-        let own = once.map(|once| once.model).or_else(own);
-        let provider = room.provider.filter(|_| own.is_none());
-        let model = own.or(room.model);
-        chats::route_for(self.gateway, model.as_deref(), provider.as_deref()).await
+        let own = recall(self.gateway, self.talk, self.place, entry).await;
+        route_of(self.gateway, own.as_ref(), &self.room()).await
     }
 
     async fn context(&self, args: &str) -> Result<String, CommandError> {

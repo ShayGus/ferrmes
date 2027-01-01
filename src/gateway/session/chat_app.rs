@@ -1,6 +1,9 @@
 //! What a chat of a chat app knows about its last message. A chat of this computer has none of it.
 
-use std::sync::{Arc, PoisonError, atomic::AtomicBool};
+use std::{
+    sync::{Arc, PoisonError, atomic::AtomicBool},
+    time::Duration,
+};
 
 use ferrmes_types::{JsonObject, Route as SavedRoute, Timestamp};
 
@@ -164,9 +167,14 @@ pub(in crate::gateway) struct EndOfTurn {
 }
 
 impl Session {
-    /// The size of the last request. Zero in a chat without one since it is open.
-    pub(in crate::gateway) fn size_of_last_request(&self) -> u64 {
-        self.usage(&self.state()).last_prompt_tokens
+    /// The size of the last request. Zero in a chat without one since it is open, and in one that did nothing for
+    /// longer than `longest_idle`.
+    pub(in crate::gateway) fn size_of_last_request(&self, longest_idle: Duration) -> u64 {
+        let state = self.state();
+        if state.running.is_none() && state.ended.is_none_or(|at| at.elapsed() > longest_idle) {
+            return 0;
+        }
+        self.usage(&state).last_prompt_tokens
     }
 
     /// The end of the turn for this message. `None` until the turn ended.

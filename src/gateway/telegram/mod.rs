@@ -18,6 +18,7 @@ mod model;
 mod mute;
 mod origin;
 mod own_commands;
+mod own_model;
 mod pairing;
 mod pause;
 mod platform_changes;

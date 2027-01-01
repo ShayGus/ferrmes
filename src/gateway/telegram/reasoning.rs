@@ -12,7 +12,6 @@ use tracing::error;
 
 use super::{
     cards::{Does, Shows},
-    chats,
     commands::{CommandError, Order, Reply},
     strip,
 };
@@ -55,7 +54,7 @@ impl Order<'_> {
             "global config"
         };
         let thinking = match own {
-            None => self.usual_thinking().await?,
+            None => self.usual_thinking().await,
             own => own,
         };
         let (now, level) = match thinking {
@@ -87,21 +86,16 @@ impl Order<'_> {
     }
 
     /// What the settings say for the model of this conversation, or for the usual model.
-    async fn usual_thinking(&self) -> Result<Option<Thinking>, CommandError> {
-        let model = self.chosen_model().await?;
+    async fn usual_thinking(&self) -> Option<Thinking> {
+        let model = self.chosen_model();
         let settings = self.gateway.read_settings().await.ok();
-        Ok(settings.and_then(|settings| settings.thinking(model.as_deref())))
+        settings.and_then(|settings| settings.thinking(model.as_deref()))
     }
 
-    /// The model of `/model`, which a chat of a group with its own settings does not count as.
-    async fn chosen_model(&self) -> Result<Option<String>, CommandError> {
-        let once = self.talk.once.lock();
-        let once = once.unwrap_or_else(PoisonError::into_inner).clone();
-        if let Some(once) = once {
-            return Ok(Some(once.model));
-        }
-        let entry = chats::entry(self.gateway, self.place).await?;
-        Ok(entry.and_then(|entry| chats::own_model(&entry).map(str::to_owned)))
+    /// The model of `/model`. The one of a chat with its own settings does not count here, and neither does one that no
+    /// turn took since ferrmes started.
+    fn chosen_model(&self) -> Option<String> {
+        self.talk.choices().now().map(|own| own.model.clone())
     }
 
     /// Does what a word after the command or a tap on the card asks for. Returns the answer for the person.
@@ -128,11 +122,12 @@ impl Order<'_> {
             }
             "reset" => {
                 keep(None);
+                self.end_agent().await;
                 return "🧠 ✓ Session reasoning override cleared; falling back to global config."
                     .to_owned();
             }
             PERSISTENT => {
-                let chosen = self.chosen_model().await.ok().flatten();
+                let chosen = self.chosen_model();
                 let usual = || self.now.choices.settings["model"]["default"].as_str();
                 let model = chosen.as_deref().or_else(usual).map_or("", strip);
                 let model = if model.is_empty() { "unknown" } else { model };
@@ -156,6 +151,7 @@ impl Order<'_> {
             (Some(thinking), "session only — config save failed")
         };
         keep(kept);
+        self.end_agent().await;
         format!("🧠 ✓ Reasoning effort set to `{value}` ({how})\n_(takes effect on next message)_")
     }
 

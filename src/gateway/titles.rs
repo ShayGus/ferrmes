@@ -111,15 +111,15 @@ impl Titler {
         }
     }
 
-    /// Asks the model for a title. Returns it if the chat has it now.
+    /// Asks the model for a title, if it may. Returns the title of the model if the chat has it now.
     ///
     /// Hermes: `auto_title_session` and `generate_title`.
-    pub(super) async fn by_model(&self) -> Option<String> {
+    pub(super) async fn by_model(&self, may_ask: bool) -> Option<String> {
         let saved = self.saved().await.ok()?;
         if has_better(saved.as_ref()) {
             return None;
         }
-        let of_model = self.ask().await;
+        let of_model = if may_ask { self.ask().await } else { None };
         let source = match &of_model {
             Some(title) if !answer::is_greeting(title) => TitleSource::Model,
             _ => TitleSource::Question,
@@ -408,7 +408,7 @@ mod tests {
             let at_once = row(home);
             let title = match next {
                 Next::Nothing => None,
-                Next::Now | Next::AfterTheTurn => titler.by_model().await,
+                Next::Now | Next::AfterTheTurn => titler.by_model(true).await,
             };
             let renames: Vec<_> = title.into_iter().collect();
             steps.push(json!({"at_once": at_once, "after": row(home), "renames": renames}));

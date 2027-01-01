@@ -789,11 +789,11 @@ impl OneTurn<'_> {
         if chats::forget_model_after_stop(gateway, place).await {
             self.all.talk.forget_choices();
         }
-        let once = self.all.talk.once.lock();
-        let once = once.unwrap_or_else(PoisonError::into_inner).take();
-        self.is_once.store(once.is_some(), Relaxed);
-        let chosen = self.all.talk.chosen(once);
-        let chat = chats::open(gateway, &look.now, place, source, chosen).await;
+        let talk = &self.all.talk;
+        self.is_once
+            .store(talk.choices().is_for_one_turn(), Relaxed);
+        let chat = chats::open(gateway, &look.now, talk, place, source).await;
+        talk.choices().end_turn();
         if chat.is_err() {
             self.end_once();
         }

@@ -4,18 +4,26 @@
 //! The rules are those of `gateway/slash_commands.py` and `gateway/slash_commands_model.py`, and of the lists of models
 //! in `hermes_cli/models.py`.
 
-use std::sync::{Arc, Mutex};
+use std::{
+    path::Path,
+    process::Command,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use axum::{
     Router,
     body::{Body, Bytes},
     extract::State,
-    http::{HeaderMap, Method, StatusCode, Uri, header::AUTHORIZATION},
+    http::{
+        HeaderMap, Method, StatusCode, Uri,
+        header::{AUTHORIZATION, HOST},
+    },
     response::{IntoResponse, Response},
 };
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
+use tokio::{net::TcpListener, time::timeout};
 
 use super::{BotApi, OWNER, TOKEN, start_with_parts};
 use crate::{
@@ -23,24 +31,39 @@ use crate::{
     kit::{A_MOMENT, Gateway, Model, Reply, soon, title_answer, wants_title},
 };
 
+/// A turn that takes longer has no answer, and the other steps still say what differs.
+const LONGEST_TURN: Duration = Duration::from_secs(20);
+
+/// The address of a server on this computer in the cases. A gateway never uses a proxy for it.
+const LOCAL: &str = "localhost:8080";
+/// A name that is too long for a button, and what `model_button_labels` of Hermes makes of it.
+const LONG_NAME: [&str; 2] = [
+    "ri.language-model-service..language-model.big",
+    "ri.language-mo…l-service..language-model.big",
+];
+
 /// The model server of a case. The gateway reaches it through a proxy, so it can have the address and the port that
 /// Hermes had.
 #[derive(Clone)]
 struct Server {
     proxy: String,
+    /// What the gateway uses for `LOCAL`.
+    local: String,
     /// What it says to each path. `null`: the connection breaks.
     answers: Arc<Value>,
-    /// The path and the key of each question for models.
+    /// The address and the key of each question for models.
     asked: Arc<Mutex<Vec<Value>>>,
-    /// Each request for an answer, and its key.
-    turns: Arc<Mutex<Vec<(Value, Value)>>>,
+    /// Each request for an answer, with its address and its key.
+    turns: Arc<Mutex<Vec<(Value, String, Value)>>>,
 }
 
 impl Server {
     async fn start(answers: Value) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
         let server = Self {
-            proxy: format!("http://{}", listener.local_addr().unwrap()),
+            proxy: format!("http://{address}"),
+            local: format!("localhost:{}", address.port()),
             answers: Arc::new(answers),
             asked: Arc::default(),
             turns: Arc::default(),
@@ -60,18 +83,21 @@ impl Server {
         body: Body,
     ) -> Response {
         let key = headers.get(AUTHORIZATION).map(|key| key.to_str().unwrap());
+        let host = headers[HOST].to_str().unwrap();
+        let address = format!("{host}{}", uri.path());
         if method == Method::POST {
             let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
             let turn = serde_json::from_slice(&body).unwrap();
             if wants_title(&turn) {
                 return title_answer(None).into_response();
             }
-            server.turns.lock().unwrap().push((turn, key.into()));
+            let turn = (turn, address, key.into());
+            server.turns.lock().unwrap().push(turn);
             let chunk =
                 json!({"choices": [{"delta": {"content": "Fine"}, "finish_reason": "stop"}]});
             return format!("data: {chunk}\n\ndata: [DONE]\n\n").into_response();
         }
-        let asked = json!([uri.path(), key]);
+        let asked = json!([address, key]);
         server.asked.lock().unwrap().push(asked);
         match server.answers.get(uri.path()) {
             None => StatusCode::NOT_FOUND.into_response(),
@@ -109,6 +135,28 @@ fn buttons(call: &Value) -> Vec<String> {
     names.filter(|name| !name.starts_with(['✗', '◀'])).collect()
 }
 
+/// Writes `config.yaml` with these settings.
+fn configure(home: &Path, settings: &str, api: &BotApi, server: &Server) {
+    let settings = settings.replace(LOCAL, &server.local);
+    let telegram = format!(
+        "platforms:\n  telegram:\n    extra:\n      base_url: {}\n",
+        api.base_url
+    );
+    std::fs::write(home.join("config.yaml"), format!("{settings}{telegram}")).unwrap();
+}
+
+/// The program that starts the gateway of a case.
+fn command_of(case: &Value, home: &Path, server: &Server) -> Command {
+    let mut command = super::command(home);
+    command
+        .env("HTTP_PROXY", &server.proxy)
+        .env("NO_PROXY", "127.0.0.1");
+    for (name, value) in case["process"].as_object().into_iter().flatten() {
+        command.env(name, value.as_str().unwrap());
+    }
+    command
+}
+
 struct Talk<'c> {
     case: &'c Value,
     api: BotApi,
@@ -127,26 +175,15 @@ impl<'c> Talk<'c> {
         let folder = tempfile::tempdir().unwrap();
         let home = folder.path().join("home");
         std::fs::create_dir_all(&home).unwrap();
-        let config = format!(
-            "{}platforms:\n  telegram:\n    extra:\n      base_url: {}\n",
-            text("config"),
-            api.base_url
-        );
-        std::fs::write(home.join("config.yaml"), config).unwrap();
+        configure(&home, text("config"), &api, &server);
         let variables = format!(
             "TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER}\n{}",
             text("env")
         );
         std::fs::write(home.join(".env"), variables).unwrap();
         *api.log.lock().unwrap() = home.join("logs/gateway.log");
-        let mut command = super::command(&home);
-        command
-            .env("HTTP_PROXY", &server.proxy)
-            .env("NO_PROXY", "127.0.0.1");
-        for (name, value) in case["process"].as_object().into_iter().flatten() {
-            command.env(name, value.as_str().unwrap());
-        }
-        let gateway = Gateway::of(folder, home, command.spawn().unwrap());
+        let process = command_of(case, &home, &server).spawn().unwrap();
+        let gateway = Gateway::of(folder, home, process);
         gateway.wait_for_the_log("✓ telegram connected").await;
         Self {
             case,
@@ -158,7 +195,9 @@ impl<'c> Talk<'c> {
     }
 
     fn compare(&mut self, what: &str, found: &Value, wanted: &Value) {
-        if found != wanted {
+        let found = found.to_string().replace(&self.server.local, LOCAL);
+        let found: Value = serde_json::from_str(&found).unwrap();
+        if found != *wanted {
             self.differences.push(format!(
                 "{}, {what}:\n  found  {found}\n  wanted {wanted}",
                 self.case["name"]
@@ -224,6 +263,11 @@ impl<'c> Talk<'c> {
             // The channel numbers the models with the same name.
             let is_only = names.iter().filter(|other| *other == name).count() == 1;
             let name = name.as_str().unwrap();
+            let name = if name == LONG_NAME[0] {
+                LONG_NAME[1]
+            } else {
+                name
+            };
             if is_only {
                 name.to_owned()
             } else {
@@ -237,8 +281,18 @@ impl<'c> Talk<'c> {
     async fn run(mut self) -> Vec<String> {
         let steps = self.case["steps"].as_array().unwrap().iter();
         let mut card = Value::Null;
-        let mut last = &Value::Null;
+        let mut before = self.case["config"].as_str().unwrap();
         for (step, wanted) in steps.zip(self.case["expected"]["steps"].as_array().unwrap()) {
+            if let Some(settings) = step["config"].as_str() {
+                before = settings;
+                configure(self.gateway.home(), settings, &self.api, &self.server);
+                continue;
+            }
+            if step["restart"] == true {
+                let program = command_of(self.case, self.gateway.home(), &self.server);
+                self.gateway.start_again_as(program).await;
+                continue;
+            }
             let what = step.to_string();
             self.server.asked.lock().unwrap().clear();
             let answer = if let Some(value) = step["tap"].as_str() {
@@ -248,8 +302,13 @@ impl<'c> Talk<'c> {
                 }
                 self.tap(&card, value).await
             } else {
+                let words = step.as_str().unwrap();
+                if !words.starts_with('/') {
+                    self.turn(words, wanted).await;
+                    continue;
+                }
                 let known = self.api.calls("sendMessage").len();
-                self.api.write(OWNER, step.as_str().unwrap());
+                self.api.write(OWNER, words);
                 self.call_after("sendMessage", known).await
             };
             let has_card = wanted["text"].is_null();
@@ -261,16 +320,17 @@ impl<'c> Talk<'c> {
                 self.compare(&what, &text.into(), &wanted.into());
             }
             let asked = Value::from(self.server.asked.lock().unwrap().clone());
-            let none = json!([]);
-            let wanted_questions = wanted.get("asked").unwrap_or(&none);
-            self.compare(&format!("{what}, questions"), &asked, wanted_questions);
-            if wanted.get("note").is_some() {
-                last = wanted;
-            }
+            let wanted = wanted["asked"].as_array().into_iter().flatten();
+            // With `provider: auto`, Hermes also asks OpenRouter, which ferrmes does not have yet.
+            let is_known = |question: &&Value| {
+                let address = question[0].as_str().unwrap();
+                !address.starts_with("openrouter.ai") || before.contains("openrouter.ai")
+            };
+            let wanted = wanted.filter(is_known).cloned().collect();
+            self.compare(&format!("{what}, questions"), &asked, &wanted);
         }
         let expected = &self.case["expected"];
         let config = settings(&self.gateway);
-        let before = self.case["config"].as_str().unwrap();
         let before = ferrmes_yaml::safe_load(before).unwrap().to_json();
         let config_wanted = Some(&expected["config"]).filter(|config| !config.is_null());
         self.compare("config.yaml", &config, config_wanted.unwrap_or(&before));
@@ -281,28 +341,48 @@ impl<'c> Talk<'c> {
             row.as_object_mut().unwrap().remove("at");
         }
         self.compare("lists", &lists, &expected["lists"]);
-        if last["note"].is_string() {
-            self.next_turn(last).await;
-        }
         self.differences
     }
 
-    /// The next turn goes to the new model with the key of Hermes, and tells the model about the change.
-    async fn next_turn(&mut self, step: &Value) {
-        self.api.write(OWNER, "Hi");
-        self.api.says("Fine").await;
-        let (turn, key) = self.server.turns.lock().unwrap().remove(0);
+    /// A message goes to the model, the server and the key of Hermes, and tells the model about the change.
+    async fn turn(&mut self, words: &str, wanted: &Value) {
+        let answers = |api: &BotApi| {
+            let calls = api.calls("sendMessage").into_iter();
+            calls.filter(|call| call["text"] == "Fine").count()
+        };
+        let known = answers(&self.api);
+        self.api.write(OWNER, words);
+        let answered = timeout(LONGEST_TURN, async {
+            while answers(&self.api) == known {
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        });
+        if answered.await.is_err() {
+            let calls = self.api.calls("sendMessage");
+            let last = calls.last().map_or(&Value::Null, |call| &call["text"]);
+            self.compare("the last message of the turn", last, &"Fine".into());
+            self.server.turns.lock().unwrap().clear();
+            return;
+        }
+        let (turn, address, key) = self.server.turns.lock().unwrap().remove(0);
         // With `provider: auto`, Hermes looks for OpenRouter, which ferrmes does not have yet, and ends the turn with an
         // error text.
-        if let Some([model, wanted]) = step["turn"].as_array().map(Vec::as_slice) {
+        if let Some([model, wanted, server]) = wanted["turn"].as_array().map(Vec::as_slice) {
             let wanted = format!("Bearer {}", wanted.as_str().unwrap());
             self.compare("the model of the turn", &turn["model"], model);
             self.compare("the key of the turn", &key, &wanted.into());
+            let server = server.as_str().unwrap().trim_end_matches('/');
+            let server = format!("{server}/chat/completions");
+            let address = format!("http://{address}");
+            self.compare("the server of the turn", &address.into(), &server.into());
         }
         let messages = turn["messages"].as_array().unwrap();
         let text = &messages.last().unwrap()["content"];
-        let note = step["note"].as_str().unwrap();
-        self.compare("the turn", text, &format!("{note}\n\nHi").into());
+        let wanted = match wanted["note"].as_str() {
+            Some(note) => format!("{note}\n\n{words}"),
+            None => words.to_owned(),
+        };
+        self.compare("the turn", text, &wanted.into());
     }
 }
 
@@ -312,7 +392,7 @@ async fn a_command_with_a_card_does_what_hermes_does() {
     let cases = include_str!("../hermes/telegram_commands.json");
     let cases = brand_oracle::apply_json(serde_json::from_str(cases).unwrap());
     let cases = cases["talks"].as_array().unwrap();
-    assert_eq!(cases.len(), 79);
+    assert_eq!(cases.len(), 107);
     let differences: Vec<_> = stream::iter(cases)
         .map(|case| async { Talk::start(case).await.run().await })
         .buffer_unordered(8)
@@ -360,4 +440,27 @@ async fn a_model_with_a_warning_waits_for_a_yes() {
         .map(|turn| turn["model"].clone())
         .collect();
     assert_eq!(models, ["small", "big-contributor"]);
+}
+
+/// `_cached_agent_for` in `gateway/run_agent_cache.py`: Hermes knows the size only while it keeps the chat open. Another
+/// level closes the chat, and so does `agent.agent_cache.idle_ttl_secs` without work.
+#[tokio::test]
+async fn a_closed_chat_needs_no_yes_for_its_next_model() {
+    let short = "agent:\n  agent_cache:\n    idle_ttl_secs: 0.001\n";
+    for (settings, before) in [(short, None), ("", Some("/reasoning high"))] {
+        let model = Model::start([Reply::Text(&["One"])]).await;
+        model.has_models(&["small", "big"]);
+        let api = BotApi::start().await;
+        let variables = format!("TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_ALLOWED_USERS={OWNER}\n");
+        let limit = "  switch_context_confirm_tokens: 100\n";
+        let _gateway = start_with_parts(&model, &api, &variables, limit, settings, &[], &[]).await;
+        api.write(OWNER, "First");
+        api.says("One").await;
+        if let Some(command) = before {
+            api.write(OWNER, command);
+            api.says("Reasoning effort set to").await;
+        }
+        api.write(OWNER, "/model big");
+        api.says("Model switched to `big`").await;
+    }
 }

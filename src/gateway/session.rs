@@ -239,6 +239,8 @@ struct State {
     watchers: Vec<Watcher>,
     admissions: Vec<Admission>,
     running: Option<Running>,
+    /// When the last turn ended.
+    ended: Option<Instant>,
     /// Whether a task works on the waiting messages.
     has_worker: bool,
     questions: Questions,
@@ -534,6 +536,7 @@ impl Session {
                 watchers: Vec::new(),
                 admissions: lost.into_iter().map(Admission::lost).collect(),
                 running: None,
+                ended: None,
                 has_worker: false,
                 questions: Questions::default(),
                 is_claimed: false,
@@ -2742,6 +2745,7 @@ impl Session {
         state.admissions[place].progress = Progress::Ended(generation, Box::new(ended));
         // Under the same lock: who sees the end can stop the gateway at once, and then no turn may run any more.
         state.running = None;
+        state.ended = Some(Instant::now());
         state.is_claimed = !is_settled;
         // Nobody waits any more, so each question that still shows ends before the clients read the end of the turn.
         self.open_questions(&mut state, Some(place));
