@@ -770,6 +770,27 @@ fn a_button_takes_the_same_people_as_a_message() {
     assert!(!may("", ChatKind::Direct, "7"));
 }
 
+/// A list of chats closes the other groups also when all people may use the gateway (`_is_user_authorized`).
+#[test]
+fn a_list_of_groups_closes_the_other_groups() {
+    let variables = "TELEGRAM_GROUP_ALLOWED_CHATS=-100\nGATEWAY_ALLOW_ALL_USERS=true\n";
+    let (_home, live) = live_with("", variables);
+    let access = Access::new(live).unwrap();
+    assert!(access.may_press("8", ChatKind::Direct, "8", false));
+    assert!(access.may_press("8", ChatKind::Group, "-100", false));
+    assert!(!access.may_press("8", ChatKind::Group, "-200", false));
+}
+
+/// `bridge_core_env_settings`: the same setting outside of all platforms counts only without one for the platform.
+#[test]
+fn a_setting_of_the_platform_wins_over_the_one_of_all() {
+    let config = "require_mention: true\nplatforms:\n  telegram:\n    require_mention: false\n";
+    let (_home, live) = live_with(config, "");
+    let (profile, now) = (live.profile(), live.now());
+    let variable = profile.bot_variable("TELEGRAM_REQUIRE_MENTION", now.variables());
+    assert_eq!(variable.as_deref(), Some("false"));
+}
+
 /// The cases of `test_slash_access.py`, through the settings of the profile.
 #[test]
 fn the_lists_of_admins_count_for_their_kind_of_chat() {

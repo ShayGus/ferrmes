@@ -9,9 +9,12 @@ mod commands;
 mod connection;
 mod durability;
 mod groups;
+mod names;
+mod rare;
 mod replies;
 mod restarts;
 mod safety;
+mod saved;
 mod settings;
 mod status;
 mod talks;
@@ -65,6 +68,12 @@ struct Script {
     flood_on_text: Option<(String, u64)>,
     /// A `sendMessage` or `editMessageText` containing this substring returns this HTTP status.
     status_on_text: Option<(String, StatusCode)>,
+    /// This method returns HTTP 429 with this `retry_after`.
+    flood_on: Option<(&'static str, u64)>,
+    /// No topic is there any more.
+    without_topic: bool,
+    /// Another program asks for the messages of the bot, and the last request of the bot gets no answer.
+    is_taken_over: bool,
     /// Telegram takes no message with buttons.
     refuses_cards: bool,
     /// A text that Telegram has, but does not confirm yet.
@@ -261,11 +270,13 @@ async fn receive(
         let token = uri.path().trim_start_matches("/bot").split('/').next();
         fields["token"] = token.into();
     }
-    let (refused, flood_on, status_on) = {
+    let (refused, flood_on_text, flood_on, without_topic, status_on) = {
         let guard = script.lock().unwrap();
         (
             guard.refused,
             guard.flood_on_text.clone(),
+            guard.flood_on,
+            guard.without_topic,
             guard.status_on_text.clone(),
         )
     };
@@ -275,12 +286,17 @@ async fn receive(
             json!({"ok": false, "error_code": status.as_u16(), "description": status.as_str()});
         return (status, axum::Json(answer)).into_response();
     }
-    if method == "sendMessage"
-        && let Some((needle, wait)) = flood_on
-        && fields["text"]
-            .as_str()
-            .is_some_and(|text| text.replace('\\', "").contains(&needle))
-    {
+    let has = |needle: &str| {
+        let text = fields["text"].as_str();
+        text.is_some_and(|text| text.replace('\\', "").contains(needle))
+    };
+    let flood = flood_on_text
+        .filter(|(needle, _)| method == "sendMessage" && has(needle))
+        .map(|(_, wait)| wait)
+        .or(flood_on
+            .filter(|(name, _)| *name == method)
+            .map(|(_, wait)| wait));
+    if let Some(wait) = flood {
         script.lock().unwrap().calls.push((method, fields));
         let answer = json!({
             "ok": false,
@@ -289,6 +305,11 @@ async fn receive(
             "parameters": {"retry_after": wait},
         });
         return (StatusCode::TOO_MANY_REQUESTS, axum::Json(answer)).into_response();
+    }
+    if without_topic && fields.get("message_thread_id").is_some() {
+        let text = "Bad Request: message thread not found";
+        let answer = json!({"ok": false, "error_code": 400, "description": text});
+        return (StatusCode::BAD_REQUEST, axum::Json(answer)).into_response();
     }
     if matches!(method.as_str(), "sendMessage" | "editMessageText")
         && let Some((needle, status)) = status_on
@@ -306,15 +327,7 @@ async fn receive(
         return (StatusCode::FORBIDDEN, axum::Json(answer)).into_response();
     }
     if method == "getUpdates" {
-        let until = tokio::time::Instant::now() + Duration::from_millis(500);
-        let mut update = None;
-        let waits = fields["timeout"].as_str().is_some_and(|time| time != "0");
-        while update.is_none() && waits && tokio::time::Instant::now() < until {
-            update = script.lock().unwrap().updates.pop_front();
-            tokio::time::sleep(A_MOMENT).await;
-        }
-        let updates: Vec<_> = update.into_iter().collect();
-        return axum::Json(json!({"ok": true, "result": updates})).into_response();
+        return updates(&script, &fields["timeout"]).await;
     }
     let result = answer(&mut script.lock().unwrap(), &method, &mut fields);
     let is_unconfirmed = || {
@@ -326,6 +339,27 @@ async fn receive(
         tokio::time::sleep(A_MOMENT).await;
     }
     axum::Json(json!({"ok": true, "result": result})).into_response()
+}
+
+/// The next message for the bot.
+async fn updates(script: &Mutex<Script>, time: &Value) -> Response {
+    let waits = time.as_str().is_some_and(|time| time != "0");
+    let is_taken_over = || script.lock().unwrap().is_taken_over;
+    if is_taken_over() {
+        while !waits && is_taken_over() {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+        let answer = json!({"ok": false, "error_code": 409, "description": "Conflict"});
+        return (StatusCode::CONFLICT, axum::Json(answer)).into_response();
+    }
+    let until = tokio::time::Instant::now() + Duration::from_millis(500);
+    let mut update = None;
+    while update.is_none() && waits && tokio::time::Instant::now() < until {
+        update = script.lock().unwrap().updates.pop_front();
+        tokio::time::sleep(A_MOMENT).await;
+    }
+    let updates: Vec<_> = update.into_iter().collect();
+    axum::Json(json!({"ok": true, "result": updates})).into_response()
 }
 
 /// Keeps the call, and gives what Telegram says to it.
