@@ -1,6 +1,6 @@
 //! Sends a chat to a model server in the "chat completions" form and reads the answer as it comes.
 
-use std::{borrow::Cow, error::Error, io, mem, sync::Arc, time::Duration};
+use std::{borrow::Cow, collections::BTreeMap, error::Error, io, mem, sync::Arc, time::Duration};
 
 use ferrmes_prompt::python_repr;
 use ferrmes_tools::IncomingToolCall;
@@ -9,6 +9,7 @@ use jiff::Timestamp;
 use reqwest::{
     Client, Response, StatusCode, Url,
     header::{self, HeaderMap, HeaderName, HeaderValue},
+    redirect::Policy,
 };
 use serde::{
     Deserialize, Deserializer, Serialize, Serializer,
@@ -45,6 +46,9 @@ const LONGEST_ERROR_TEXT: usize = 300;
 const UNKNOWN_PROBLEM: &str = "An error occurred during streaming";
 /// Some servers refuse a question without the name of the program.
 const AGENT: &str = concat!("ferrmes/", env!("CARGO_PKG_VERSION"));
+/// How many addresses the library of Hermes goes to for one question, and how often to the same one.
+const MOST_ADDRESSES: usize = 10;
+const MOST_TIMES_AT_AN_ADDRESS: usize = 4;
 /// Marks the end of the answer in the stream.
 const DONE: &str = "[DONE]";
 
@@ -902,10 +906,27 @@ pub(super) enum Unlisted {
     Failed,
 }
 
+impl Unlisted {
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "`map_err` gives the error away"
+    )]
+    fn of(error: reqwest::Error) -> Self {
+        if error.is_timeout() {
+            Self::Late
+        } else {
+            Self::Failed
+        }
+    }
+}
+
 /// The connections to model servers. All chats share them.
 pub(super) struct LlmClient {
     through_proxy: Client,
     on_this_computer: Client,
+    /// The same two for the lists of models, without the way to another address.
+    lists_through_proxy: Client,
+    lists_on_this_computer: Client,
     network: Network,
     /// For the questions beside the turns.
     memory: Memory,
@@ -914,12 +935,15 @@ pub(super) struct LlmClient {
 impl LlmClient {
     pub(super) fn new() -> Result<Self, reqwest::Error> {
         let client = || Client::builder().connect_timeout(CONNECT_TIMEOUT);
+        let list = || client().redirect(Policy::none());
         Ok(Self {
             through_proxy: client().read_timeout(SILENCE).build()?,
             on_this_computer: client()
                 .read_timeout(SILENCE_ON_THIS_COMPUTER)
                 .no_proxy()
                 .build()?,
+            lists_through_proxy: list().build()?,
+            lists_on_this_computer: list().no_proxy().build()?,
             network: Network::new(),
             memory: Memory::default(),
         })
@@ -1100,20 +1124,45 @@ impl LlmClient {
             value.set_sensitive(true);
             all.insert(name, value);
         }
-        let question = self.client(&url).get(url).headers(all);
         let answer = async {
-            let answer = question.send().await?.error_for_status()?;
-            answer.bytes().await
+            let answer = self.follow(url, all).await?;
+            answer.bytes().await.map_err(Unlisted::of)
         };
-        let answer = timeout(limit, answer).await.map_err(|_| Unlisted::Late)?;
-        let answer = answer.map_err(|error| {
-            if error.is_timeout() {
-                Unlisted::Late
-            } else {
-                Unlisted::Failed
-            }
-        })?;
+        let answer = timeout(limit, answer).await;
+        let answer = answer.map_err(|_| Unlisted::Late)??;
         serde_json::from_slice(&answer).map_err(|_| Unlisted::Failed)
+    }
+
+    /// Goes to the address that a server names instead of an answer, as `urllib` does for Hermes. Each header of the
+    /// settings can be a secret, so another server gets none of them (`SafeCredentialRedirectHandler`).
+    async fn follow(&self, mut url: Url, mut headers: HeaderMap) -> Result<Response, Unlisted> {
+        let origin = url.origin();
+        let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+        loop {
+            let client = if is_this_computer(&url) {
+                &self.lists_on_this_computer
+            } else {
+                &self.lists_through_proxy
+            };
+            let question = client.get(url.clone()).headers(headers.clone());
+            let answer = question.send().await.map_err(Unlisted::of)?;
+            let Some(next) = next_address(&url, &answer) else {
+                let is_whole = answer.status().is_success();
+                return is_whole.then_some(answer).ok_or(Unlisted::Failed);
+            };
+            let is_endless = seen.len() >= MOST_ADDRESSES;
+            let times = seen.entry(next.to_string()).or_default();
+            if is_endless || *times >= MOST_TIMES_AT_AN_ADDRESS {
+                return Err(Unlisted::Failed);
+            }
+            *times += 1;
+            if next.origin() != origin {
+                let open = [header::ACCEPT, header::USER_AGENT].into_iter();
+                let open = open.filter_map(|name| Some((name.clone(), headers.remove(name)?)));
+                headers = open.collect();
+            }
+            url = next;
+        }
     }
 
     fn client(&self, url: &Url) -> &Client {
@@ -1200,6 +1249,16 @@ fn longest_silence(url: &Url) -> Duration {
     } else {
         SILENCE
     }
+}
+
+/// The other address that an answer names.
+fn next_address(url: &Url, answer: &Response) -> Option<Url> {
+    if ![301, 302, 303, 307, 308].contains(&answer.status().as_u16()) {
+        return None;
+    }
+    let next = answer.headers().get(header::LOCATION)?.to_str().ok()?;
+    let next = url.join(next).ok()?;
+    ["http", "https"].contains(&next.scheme()).then_some(next)
 }
 
 fn is_this_computer(url: &Url) -> bool {
@@ -1535,6 +1594,89 @@ mod tests {
         assert!(matches!(answered, Err(LlmError::Broken(Break::Silent))));
         let silence = began.elapsed().as_secs();
         assert!((900..=915).contains(&silence), "{silence}");
+    }
+
+    /// `SafeCredentialRedirectHandler` in Hermes: any header of the settings can be a secret, so another server gets none
+    /// of them. `fetch_api_models` of Hermes v1.0.8 did this with two such servers.
+    #[tokio::test]
+    async fn a_list_on_another_server_gets_no_header_of_the_settings() {
+        use axum::{
+            Json, Router,
+            http::{HeaderMap, StatusCode, Uri},
+            response::IntoResponse,
+        };
+
+        let listen = || tokio::net::TcpListener::bind("127.0.0.1:0");
+        let listeners = [listen().await.unwrap(), listen().await.unwrap()];
+        let [one, two] = [0, 1].map(|at: usize| {
+            let address = listeners[at].local_addr().unwrap();
+            format!("http://{address}")
+        });
+        let (asked, mut questions) = tokio::sync::mpsc::unbounded_channel();
+        for (listener, name) in listeners.into_iter().zip(["one", "two"]) {
+            let (asked, one, two) = (asked.clone(), one.clone(), two.clone());
+            let answer = async move |address: Uri, headers: HeaderMap| {
+                let path = address.path();
+                let given = ["authorization", "x-api-key", "user-agent"];
+                let given = given.into_iter().filter(|name| headers.contains_key(*name));
+                let given: Vec<_> = given.collect();
+                asked
+                    .send(format!("{name}{path} {}", given.join(" ")))
+                    .unwrap();
+                let (status, next) = match path {
+                    "/own" => (StatusCode::TEMPORARY_REDIRECT, "/last".to_owned()),
+                    "/away" => (StatusCode::FOUND, format!("{two}/last")),
+                    "/back" => (StatusCode::MOVED_PERMANENTLY, format!("{two}/then")),
+                    "/then" => (StatusCode::PERMANENT_REDIRECT, format!("{one}/last")),
+                    "/round" => (StatusCode::FOUND, "/round".to_owned()),
+                    "/nowhere" => (StatusCode::FOUND, "file:///etc/hosts".to_owned()),
+                    _ => return Json(name).into_response(),
+                };
+                (status, [("location", next)]).into_response()
+            };
+            let app = Router::new().fallback(answer);
+            tokio::spawn(async { axum::serve(listener, app).await });
+        }
+        let client = LlmClient::new().unwrap();
+        let secrets = [("Authorization", "Bearer key"), ("X-Api-Key", "other-key")];
+        let secrets = secrets.map(|(name, value)| (name.to_owned(), value.to_owned()));
+        let all = "authorization x-api-key user-agent";
+        let round = format!("one/round {all}");
+        for (path, answer, wanted) in [
+            (
+                "own",
+                Ok(json!("one")),
+                vec![format!("one/own {all}"), format!("one/last {all}")],
+            ),
+            (
+                "away",
+                Ok(json!("two")),
+                vec![format!("one/away {all}"), "two/last user-agent".to_owned()],
+            ),
+            (
+                "back",
+                Ok(json!("one")),
+                vec![
+                    format!("one/back {all}"),
+                    "two/then user-agent".to_owned(),
+                    "one/last user-agent".to_owned(),
+                ],
+            ),
+            ("round", Err(Unlisted::Failed), vec![round; 5]),
+            (
+                "nowhere",
+                Err(Unlisted::Failed),
+                vec![format!("one/nowhere {all}")],
+            ),
+        ] {
+            let url = format!("{one}/{path}");
+            let found = client.list(&url, &secrets, Duration::from_secs(30)).await;
+            let mut asked = Vec::new();
+            while let Ok(question) = questions.try_recv() {
+                asked.push(question);
+            }
+            assert_eq!((found, asked), (answer, wanted), "{path}");
+        }
     }
 
     /// `DEFAULT_ERROR_BODY_MAX_BYTES` in Hermes: what stands beside the error counts only in a body up to 64 KiB.
