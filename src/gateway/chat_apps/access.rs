@@ -56,7 +56,7 @@ impl Access {
 
     /// Whether the sender may use the bot. Another bot may not while it repeats itself in a chat.
     pub(crate) fn may_use(&self, source: &SessionSource) -> bool {
-        let now = self.live.now();
+        let now = self.live.at_an_event();
         self.is_allowed(&now, source)
             && !(source.is_bot
                 && self

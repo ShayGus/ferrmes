@@ -269,11 +269,10 @@ impl LiveProfile {
         state.files = newer.files;
     }
 
-    /// The settings of this moment. A changed list of `config.yaml` counts at once.
+    /// The settings of this moment, with the lists of the last event.
     pub(crate) fn now(&self) -> Moment {
         reading(|| {
-            let mut state = self.state();
-            self.refresh(&mut state);
+            let state = self.state();
             Moment {
                 app: self.app,
                 profile: Arc::clone(&state.profile),
@@ -282,6 +281,13 @@ impl LiveProfile {
                 busy: state.busy,
             }
         })
+    }
+
+    /// The settings for an event of the app. A changed list of `config.yaml` counts at once. As in Hermes
+    /// (`refresh_live_gate_extra`), nothing else reads the lists again, or warns that it cannot.
+    pub(super) fn at_an_event(&self) -> Moment {
+        reading(|| self.refresh(&mut self.state()));
+        self.now()
     }
 
     /// Reads `.env` again. Hermes does it when a turn starts and at no other time, so a changed list in this file counts
