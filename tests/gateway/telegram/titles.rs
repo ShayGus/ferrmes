@@ -9,10 +9,10 @@ use rusqlite::Connection;
 use super::{BotApi, OWNER, start, topics::ready};
 use crate::kit::{A_MOMENT, Gateway, Model, Reply, soon};
 
-/// The title in the file and who gave it.
+/// The title of the newest chat in the file and who gave it.
 fn title(gateway: &Gateway) -> (String, String) {
     let file = Connection::open(gateway.home().join("state.db")).unwrap();
-    let read = "SELECT title, title_source FROM sessions";
+    let read = "SELECT coalesce(title, ''), coalesce(title_source, '') FROM sessions ORDER BY started_at DESC";
     file.query_row(read, [], |row| Ok((row.get(0)?, row.get(1)?)))
         .unwrap()
 }
@@ -87,20 +87,28 @@ async fn a_server_for_titles_gets_its_question_at_once() {
     assert_eq!(model.title_requests().len(), 0);
 }
 
-/// Hermes checks this before the question: it would make a server load a model again that the person left.
+/// Hermes checks this before the question: it would make a server load a model again that the person left. The chat then
+/// gets the words of the person, here with a number because another chat has them already.
 #[tokio::test]
 async fn a_model_that_the_person_left_finds_no_title() {
     let answer = || Reply::Held(vec!["Fine".to_owned()]);
-    let model = Model::start([answer(), answer()]).await;
+    let model = Model::start([Reply::Text(&["One"]), answer(), answer()]).await;
     model.has_models(&["small", "big"]);
     model.give_title("Rose garden plan");
     let api = BotApi::start().await;
-    let _gateway = start(&model, &api, "").await;
+    let more = "approvals:\n  destructive_slash_confirm: false\n";
+    let gateway = start(&model, &api, more).await;
+    api.write(OWNER, "/title Plan my garden");
+    api.says("Session title set: *Plan my garden*").await;
+    api.write(OWNER, "First");
+    api.says("One").await;
+    api.write(OWNER, "/new");
+    api.says("Session reset").await;
     api.write(OWNER, "/model");
-    let mut card = api.call("sendMessage").await;
+    let mut card = api.says("Model Configuration").await;
     let sent = card["sent"].take();
     api.write(OWNER, "Plan my garden");
-    until(|| model.requests().len() == 1).await;
+    until(|| model.requests().len() == 2).await;
     for (taps, name) in ["Custom endpoint", "big"].into_iter().enumerate() {
         card["sent"] = sent.clone();
         api.press(OWNER, &card, name);
@@ -109,9 +117,10 @@ async fn a_model_that_the_person_left_finds_no_title() {
     }
     assert!(card["text"].as_str().unwrap().contains("big"), "{card}");
     model.go_on();
+    until(|| title(&gateway) == is("Plan my garden #2", "derived")).await;
     until(|| api.count("Fine") == 1).await;
     api.write(OWNER, "And tulips?");
-    until(|| model.requests().len() == 2).await;
+    until(|| model.requests().len() == 3).await;
     model.go_on();
     until(|| !model.title_requests().is_empty()).await;
     assert_eq!(model.title_requests()[0]["model"], "big");
