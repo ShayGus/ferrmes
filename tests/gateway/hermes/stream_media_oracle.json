@@ -738,6 +738,27 @@
       "items": [],
       "cleaned": "MEDIA:/tmp/no_such_file_xyz.py",
       "display_stripped": "MEDIA:/tmp/no_such_file_xyz.py"
+    },
+    {
+      "name": "hebrew_answer",
+      "input": "תודה",
+      "items": [],
+      "cleaned": "תודה",
+      "display_stripped": "תודה"
+    },
+    {
+      "name": "emoji_at_the_end",
+      "input": "Done 🎉🎉",
+      "items": [],
+      "cleaned": "Done 🎉🎉",
+      "display_stripped": "Done 🎉🎉"
+    },
+    {
+      "name": "inline_code_in_hebrew",
+      "input": "Write `aתודה` here.",
+      "items": [],
+      "cleaned": "Write `aתודה` here.",
+      "display_stripped": "Write `aתודה` here."
     }
   ]
 }

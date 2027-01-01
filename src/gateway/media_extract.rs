@@ -1008,9 +1008,7 @@ pub(super) fn terminal_sentinel_start(text: &str) -> Option<usize> {
     let trimmed = text.trim_end();
     let end = trimmed.len();
     let mut start = end;
-    while start >= TERMINAL_SENTINEL.len()
-        && &trimmed[start - TERMINAL_SENTINEL.len()..start] == TERMINAL_SENTINEL
-    {
+    while trimmed[..start].ends_with(TERMINAL_SENTINEL) {
         start -= TERMINAL_SENTINEL.len();
     }
     (start < end).then_some(start)
@@ -1028,7 +1026,8 @@ fn mask_protected_spans(content: &str, policy: &MediaPolicy) -> String {
             continue;
         }
         let inner = m.as_str()[1..m.as_str().len() - 1].trim();
-        if inner.len() >= 6 && inner[..6].eq_ignore_ascii_case("MEDIA:") {
+        let tag = inner.get(..6);
+        if tag.is_some_and(|tag| tag.eq_ignore_ascii_case("MEDIA:")) {
             let candidate = normalize_media_tag_path(&inner[6..]);
             if !candidate.is_empty() && validate_media_delivery_path(&candidate, policy).is_some() {
                 continue;
