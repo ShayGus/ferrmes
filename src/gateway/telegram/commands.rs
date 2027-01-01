@@ -35,7 +35,7 @@ use super::{
     live::Moment,
     model::Question,
     mute::{self, Mutes, Span},
-    own_model::{recall, route_of},
+    own_model::{Own, recall},
     pause,
     registry::{self, Command},
     rooms::Room,
@@ -512,12 +512,13 @@ impl Order<'_> {
     async fn next_model(&self, entry: &Value, id: &SavedId) -> Result<Shown, CommandError> {
         let config = self.gateway.read_settings().await;
         let config = config.map_err(|problem| CommandError::Text(problem.to_string()))?;
-        let own = self.own_wanted(entry);
-        if let Some(Wanted {
-            model: Some(model),
-            provider: Some(provider),
+        let own = recall(self.gateway, self.talk, self.place, entry).await;
+        if let Some(Own {
+            model,
+            provider,
             base_url,
-        }) = own
+            ..
+        }) = own.filter(|own| !own.provider.is_empty())
         {
             let window = match base_url {
                 Some(base_url) => Some(config.window_at(&model, &base_url)),
@@ -548,8 +549,10 @@ impl Order<'_> {
 
     /// The model server that the next turn uses.
     pub(super) async fn current_route(&self, entry: &Value) -> Result<Route, String> {
-        let own = recall(self.gateway, self.talk, self.place, entry).await;
-        route_of(self.gateway, own.as_ref(), &self.room()).await
+        match recall(self.gateway, self.talk, self.place, entry).await {
+            Some(own) => own.route(self.gateway).await,
+            None => chats::route_for(self.gateway, &self.room().into()).await,
+        }
     }
 
     async fn context(&self, args: &str) -> Result<String, CommandError> {

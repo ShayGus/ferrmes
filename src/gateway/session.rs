@@ -10,7 +10,7 @@ use std::{
     iter, mem,
     ops::{ControlFlow, RangeInclusive},
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock, atomic::AtomicBool},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use axum::extract::ws::Utf8Bytes;
@@ -41,7 +41,8 @@ use self::{
 };
 use super::{
     Identity,
-    agent::{Before, ChatAgent, Notes, SavedHead, ToSave, ToolTurn, context::UNKNOWN_WINDOW},
+    active_sessions::{ActiveSessions, Claim, Slot},
+    agent::{Before, ChatAgent, Notes, SavedHead, ToSave, ToolTurn},
     config::Route,
     dialect::Thinking,
     ids::{
@@ -640,7 +641,7 @@ impl Session {
     /// How many tokens the model of the chat takes.
     pub(super) fn window(&self) -> Result<u64, &str> {
         let route = self.about.route.as_ref().map_err(|problem| &**problem)?;
-        Ok(route.context_length.unwrap_or(UNKNOWN_WINDOW))
+        Ok(route.window.tokens)
     }
 
     /// Lets a connection watch the chat, and returns all that it needs to show the chat.

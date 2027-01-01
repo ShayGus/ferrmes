@@ -486,18 +486,18 @@ async fn serve(
     reads.at(Moment::Runtime).await;
     let storage = open_storage(&home, &config, &ownership).await?;
     let (instance_id, epoch) = begin_epoch(&storage, &home, &env, &ownership).await?;
-    let agent = start_agent(&home)?;
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
         supervisor,
         identity: Arc::new(Identity::new(&home, instance_id, epoch)),
         ownership,
         catalog: Arc::new(Catalog::new(home.path(), Arc::clone(&llm))),
+        active: Arc::new(ActiveSessions::new(home.path(), config.most_sessions())),
+        agent: start_agent(&home)?,
         home,
         host: address,
         tickets: Tickets::default(),
         llm,
-        agent,
         storage: Arc::new(storage),
         sessions: Mutex::default(),
         local_since: OnceLock::new(),

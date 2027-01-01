@@ -1375,10 +1375,13 @@ fn a_text_that_a_turn_left_over_gets_no_second_name() {
     let of = source(&of);
     let text = "[Ann] Also the tests";
     let event = |raw| MessageEvent::new(of.clone(), text, MessageKind::Text, raw);
-    assert_eq!(for_model(&event(RawMessage::None), &profile, ""), text);
+    assert_eq!(
+        for_model(&event(RawMessage::None), &profile, "", None),
+        text
+    );
     let of_telegram = event(RawMessage::Json(Value::Null));
     assert_eq!(
-        for_model(&of_telegram, &profile, ""),
+        for_model(&of_telegram, &profile, "", None),
         format!("[Ann] {text}")
     );
 }
@@ -1496,6 +1499,8 @@ fn the_model_reads_the_same_text_for_a_message_as_on_hermes() {
                 is_own: given["reply_to_is_own_message"] == true,
                 ..RepliedMessage::default()
             });
-        for_model(&event, &profile, "").into()
+        let clips = voice_clips(&event);
+        let voices = runtime.block_on(voices::note(clips, true));
+        for_model(&event, &profile, "", voices).into()
     });
 }

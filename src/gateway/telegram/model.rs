@@ -4,8 +4,7 @@
 //! Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
 use std::{
-    borrow::Cow,
-    sync::{Arc, LazyLock, PoisonError},
+    sync::{Arc, LazyLock, PoisonError, atomic::Ordering::Relaxed},
     time::Duration,
 };
 
@@ -19,19 +18,16 @@ use tokio::task::spawn_blocking;
 use tracing::{debug, warn};
 
 use super::{
-    cards::{Does, Shows},
     chats,
     commands::{CommandError, Order, Reply, saved_id},
-    config::is_placeholder,
     own_model::{CUSTOM, Own, recall},
     saving::{Change, save_by},
     strip,
 };
 use crate::gateway::{
-    agent::context::UNKNOWN_WINDOW,
-    catalog::{Listed, Server},
-    config::{ApiKey, Config, ModelServer, RouteError, server_name},
+    config::{ApiKey, Choice, Config, RouteError, Shown},
     dialect::Thinking,
+    servers::is_same_address,
     session::Session,
     stopping::whole_number,
 };
@@ -40,7 +36,7 @@ const LOG: &str = "gateway.run";
 const NOT_FOR_AGENTS: &str = "Nous Research Hermes 3 & 4 models are NOT agentic and are not designed for use with ferrmes. They lack the tool-calling capabilities required for agent workflows. Consider using an agentic model instead (Claude, GPT, Gemini, DeepSeek, etc.).";
 const TRAINS_ON_DATA: &str = "!!! CONTRIBUTOR TIER — TRAINS ON YOUR DATA !!!\n\nThis is Meta's contributor tier. Selecting it permits Meta to use your\nprompts and completions to train future Meta models.\n\nSee current pricing and rate limits for the Meta Model API here:\n  https://dev.meta.ai/docs/pricing-rate-limits/\n\nIt lowers the barrier to entry for prototyping, testing integrations, and\nscaling experiments where training on your data is acceptable. Do NOT use it\nfor confidential, proprietary, personal, or otherwise sensitive data. For the\nsame model with no training on your data, select the standard variant\n(without the -contributor suffix).\n\nConfirm only if training on your prompts and completions is acceptable.";
 
-const USAGE: &str = "`/model <name>` — switch model\n`/model <name> --provider <slug>` — switch provider\n`/model <name> --global` — persist\n`/model reset` — clear this session's override";
+pub(super) const USAGE: &str = "`/model <name>` — switch model\n`/model <name> --provider <slug>` — switch provider\n`/model <name> --global` — persist\n`/model reset` — clear this session's override";
 
 /// `_NOUS_HERMES_NON_AGENTIC_RE`
 static OLD_HERMES: LazyLock<Regex> = LazyLock::new(|| {
@@ -142,28 +138,6 @@ impl Request {
     }
 }
 
-/// The first models as a text, for a chat without the card (`_model_provider_listing_lines`).
-fn text_list(models: &[String]) -> String {
-    const MOST: usize = 5;
-    let shown: Vec<_> = models
-        .iter()
-        .take(MOST)
-        .map(|model| format!("`{model}`"))
-        .collect();
-    let mut text = format!("**{}** `--provider {CUSTOM}` (current):\n", label(CUSTOM));
-    if !shown.is_empty() {
-        let hidden = models.len() - shown.len();
-        let hidden = if hidden > 0 {
-            format!(" (+{hidden} more)")
-        } else {
-            String::new()
-        };
-        text.extend(["  ", &*shown.join(", "), &*hidden, "\n"]);
-    }
-    text.push('\n');
-    text
-}
-
 /// What the command found when it came. A tap on its card can come much later.
 pub(super) struct Pick {
     request: Request,
@@ -171,21 +145,22 @@ pub(super) struct Pick {
     /// The choice of the person before the command.
     own: Option<Own>,
     /// What the next turn would use.
-    current: Own,
+    pub(super) current: Own,
 }
 
 /// A model for the conversation, after all checks.
 #[derive(Clone)]
-pub(super) struct Choice {
+pub(super) struct Switch {
     request: Request,
     is_for_all: bool,
     is_tap: bool,
-    own: Own,
+    choice: Choice,
+    key: ApiKey,
+    body: Map<String, Value>,
     /// The model before.
     before: String,
     /// What comes back after a model for one turn.
     restore: Option<Own>,
-    context_length: Option<u64>,
     warnings: Vec<String>,
 }
 
@@ -193,23 +168,41 @@ pub(super) struct Choice {
 pub(super) struct Question {
     pub(super) title: String,
     pub(super) text: String,
-    pub(super) choice: Box<Choice>,
+    pub(super) switch: Box<Switch>,
 }
 
-impl Choice {
+impl Switch {
     /// The answer when the person does not want the model.
     pub(super) fn refused(&self) -> String {
         let before = or_unknown(&self.before);
         format!("🟡 Model switch cancelled. Current model unchanged ({before}).")
     }
+
+    fn own(&self) -> Own {
+        Own {
+            model: self.choice.model.clone(),
+            provider: self.choice.provider.clone(),
+            base_url: Some(self.choice.base_url.clone()),
+            key: Some(self.key.clone()),
+            body: self.body.clone(),
+        }
+    }
 }
 
-fn or_unknown(model: &str) -> &str {
+/// A server with the key and the other parts that a choice keeps.
+#[derive(Clone)]
+struct Kept {
+    base_url: String,
+    key: ApiKey,
+    body: Map<String, Value>,
+}
+
+pub(super) fn or_unknown(model: &str) -> &str {
     if model.is_empty() { "unknown" } else { model }
 }
 
 /// The provider when the settings can name none: ferrmes has no other server for such a model.
-fn or_custom(provider: &str) -> &str {
+pub(super) fn or_custom(provider: &str) -> &str {
     if provider.is_empty() {
         CUSTOM
     } else {
@@ -224,9 +217,19 @@ fn short(model: &str) -> &str {
 }
 
 /// `get_label`
-fn label(provider: &str) -> &str {
-    if provider == CUSTOM {
-        "Custom endpoint"
+pub(super) fn label(provider: &str) -> String {
+    const LOCAL: [&str; 7] = [
+        CUSTOM,
+        "local",
+        "ollama",
+        "vllm",
+        "llamacpp",
+        "llama.cpp",
+        "llama-cpp",
+    ];
+    let provider = strip(provider).to_lowercase();
+    if LOCAL.contains(&&*provider) {
+        "Custom endpoint".to_owned()
     } else {
         provider
     }
@@ -310,54 +313,41 @@ fn longest_idle(settings: &Value) -> Duration {
     })
 }
 
-/// `model_selection_config_updates`: the model with its server, and without what belongs to the old one.
-fn changes_for<'c>(file: &Yaml, choice: &'c Choice) -> Vec<Change<'c>> {
-    let Own {
-        model: name,
-        provider,
-        base_url,
-        ..
-    } = &choice.own;
-    let base_url = base_url.as_deref().unwrap_or_default();
-    let old = |key: &str| {
-        let value = file.get("model")?.get(key)?;
-        (*value != Yaml::Null).then(|| value.to_text())
-    };
-    let has = |key: &str| {
-        file.get("model")
-            .is_some_and(|model| model.get(key).is_some())
-    };
-    let text = |key: &str| strip(&old(key).unwrap_or_default()).to_owned();
-    let mut changes: Vec<Change<'_>> = vec![
-        (vec!["model", "default"], Leaf::Text(name)),
-        (vec!["model", "provider"], Leaf::Text(provider)),
-        (vec!["model", "base_url"], Leaf::Text(base_url)),
-        (vec!["model", "api_mode"], Leaf::Text("chat_completions")),
-    ];
-    let is_other_provider = text("provider").to_lowercase() != *provider;
-    let is_other_server =
-        server_name(&old("base_url").unwrap_or_default()) != server_name(base_url);
-    let is_other_route = is_other_provider || is_other_server;
-    let model = Some(text("default")).filter(|name| !name.is_empty());
-    let model = model.unwrap_or_else(|| text("model"));
-    let size_is_of_another = !model.is_empty() && model != *name
-        || if text("base_url").is_empty() {
-            !text("provider").is_empty() && is_other_provider
+/// What the `model` section gets for a new choice (`model_selection_config_updates`). `None`: the setting belongs to the
+/// old model or to the old server, so it goes. A key must not go to another server.
+pub(super) fn saved_choice(old: &Value, choice: &Choice) -> Vec<(&'static str, Option<String>)> {
+    let text = |name: &str| old[name].as_str().unwrap_or_default().trim();
+    let (address, provider) = (text("base_url"), text("provider").to_lowercase());
+    let is_same_provider = provider == choice.provider.to_lowercase();
+    let is_same_address = is_same_address(address, &choice.base_url);
+    let configured = ["default", "model"].map(text);
+    let configured = configured.into_iter().find(|name| !name.is_empty());
+    let has_same_size = configured.is_none_or(|model| model == choice.model)
+        && if address.is_empty() {
+            provider.is_empty() || is_same_provider
         } else {
-            is_other_server
+            is_same_address
         };
+    let is_other_route = !(is_same_provider && is_same_address);
+    let has_key_of_its_own = !choice.provider.to_lowercase().starts_with(CUSTOM);
     let stale = [
-        ("context_length", size_is_of_another),
-        ("api_key", is_other_route || provider != CUSTOM),
-        ("api", is_other_route || provider != CUSTOM),
+        ("context_length", !has_same_size),
+        ("api_key", is_other_route || has_key_of_its_own),
+        ("api", is_other_route || has_key_of_its_own),
         ("key_env", is_other_route),
         ("api_key_env", is_other_route),
     ];
-    let stale = stale
-        .into_iter()
-        .filter(|(key, is_stale)| *is_stale && has(key));
-    changes.extend(stale.map(|(key, _)| (vec!["model", key], Leaf::Absent)));
-    changes
+    let stale = stale.into_iter().filter(|(_, is_stale)| *is_stale);
+    let stale = stale.filter(|(name, _)| old.get(name).is_some());
+    let values = [
+        ("default", choice.model.clone()),
+        ("provider", choice.provider.clone()),
+        ("base_url", choice.base_url.clone()),
+        ("api_mode", "chat_completions".to_owned()),
+    ];
+    let values = values.map(|(name, value)| (name, Some(value)));
+    let stale = stale.map(|(name, _)| (name, None));
+    values.into_iter().chain(stale).collect()
 }
 
 impl Order<'_> {
@@ -374,13 +364,12 @@ impl Order<'_> {
         if request.is_reset() {
             return Ok(self.reset_model().await?.into());
         }
-        let config = self.gateway.read_settings().await.ok();
+        let config = self.gateway.read_settings().await;
         let own = self.talk.choices().now().cloned();
+        let usual = || self.usual_choice(config.as_ref().ok());
         let pick = Pick {
             is_for_all: request.is_for_all(&self.now.choices.settings),
-            current: own
-                .clone()
-                .unwrap_or_else(|| self.usual_choice(config.as_ref())),
+            current: own.clone().unwrap_or_else(usual),
             own,
             request,
         };
@@ -388,13 +377,13 @@ impl Order<'_> {
             model, provider, ..
         } = &pick.request;
         if model.is_empty() && provider.is_none() {
-            return Ok(self.models(pick, config.as_ref()).await);
+            return Ok(self.models(pick, config.ok().as_ref()).await);
         }
-        let choice = match self.choose(&pick, model, provider.as_deref()).await {
-            Ok(choice) => choice,
+        let switch = match self.choose(&pick, model, provider.as_deref()).await {
+            Ok(switch) => switch,
             Err(problem) => return Ok(format!("Error: {problem}").into()),
         };
-        let model = &choice.own.model;
+        let model = &switch.choice.model;
         let size = self.size_warning(model).await;
         if let Some((title, text)) =
             warning_of([price_warning(model), training_warning(model), size])
@@ -405,10 +394,10 @@ impl Order<'_> {
                      the current model._"
                 ),
                 title,
-                choice: Box::new(choice),
+                switch: Box::new(switch),
             }));
         }
-        Ok(self.switch(&choice).await.into())
+        Ok(self.switch(&switch).await.into())
     }
 
     /// A tap on the card.
@@ -421,177 +410,197 @@ impl Order<'_> {
         let _switching = self.bot.desk.switching.lock().await;
         let provider = Some(provider.unwrap_or(CUSTOM));
         match self.choose(pick, value, provider).await {
-            Ok(mut choice) => {
-                choice.is_tap = true;
-                self.switch(&choice).await
+            Ok(mut switch) => {
+                switch.is_tap = true;
+                self.switch(&switch).await
             }
             Err(problem) => format!("Error: {problem}"),
         }
     }
 
     /// The yes to the question before a model.
-    pub(super) async fn switch_after_question(&self, choice: &Choice) -> String {
+    pub(super) async fn switch_after_question(&self, switch: &Switch) -> String {
         let _switching = self.bot.desk.switching.lock().await;
-        self.switch(choice).await
+        self.switch(switch).await
     }
 
     /// The model of the conversation while the person chose none.
     fn usual_choice(&self, config: Option<&Config>) -> Own {
-        let (model, base_url) = config.map_or_default(Config::usual);
-        let mut usual = Own {
-            model: model.unwrap_or_default().to_owned(),
-            provider: config.and_then(Config::provider).unwrap_or_default(),
-            base_url: base_url.map(str::to_owned),
-            key: None,
-        };
         let room = self.room();
-        if let Some(model) = room.model {
-            usual.model = model;
-            if let Some(provider) = room.provider {
-                usual.provider = strip(&provider).to_lowercase();
-                let server = config.and_then(|config| config.server().ok());
-                usual.key = server.map(|server| server.key);
-            }
+        let (usual, provider) = (room.model, room.provider.as_deref());
+        let shown = match config {
+            Some(config) => config.shown_place(usual, provider),
+            None => Shown {
+                model: usual,
+                provider: provider.unwrap_or_default().to_owned(),
+                base_url: None,
+                key: None,
+            },
+        };
+        Own {
+            model: shown.model.unwrap_or_default(),
+            provider: shown.provider,
+            base_url: shown.base_url,
+            key: shown.key,
+            body: Map::new(),
         }
-        usual
-    }
-
-    /// `/model` without a name: the card with the models of the server.
-    async fn models(&self, pick: Pick, config: Option<&Config>) -> Reply {
-        let before = pick.current.model.clone();
-        let provider = or_custom(&pick.current.provider).to_owned();
-        let head = format!(
-            "Current: `{}` on {}\n\n",
-            or_unknown(&before),
-            label(&provider)
-        );
-        let address = pick.current.base_url.as_deref();
-        let (Some(config), Some(address), CUSTOM) = (config, address, &*provider) else {
-            return format!("{head}{USAGE}").into();
-        };
-        // Hermes uses this key only for the list, and never for a turn.
-        let other = self.now.variable("CUSTOM_API_KEY").map(strip);
-        let other = other.filter(|key| !is_placeholder(key));
-        let key = config.key_of_list(address, other);
-        let server = Server::at(address, key.as_ref(), &self.now.choices.settings);
-        let listed = self.gateway.catalog.for_card(&server).await;
-        let models = match listed {
-            Some(Listed { mut models, .. }) if !models.is_empty() => {
-                if !before.is_empty() && !models.contains(&before) {
-                    models.insert(0, before.clone());
-                }
-                models
-            }
-            Some(listed) if listed.is_native => Vec::new(),
-            _ => Some(before.clone())
-                .filter(|model| !model.is_empty())
-                .into_iter()
-                .collect(),
-        };
-        let text = text_list(&models);
-        let shows = Shows::Models {
-            providers: vec![json!({
-                "slug": CUSTOM, "name": label(CUSTOM), "is_current": true, "total_models": models.len(),
-                "models": models,
-            })],
-            model: before,
-            provider,
-        };
-        let text = format!("{head}{text}{USAGE}");
-        Reply::Card(Box::new(self.card(
-            shows,
-            Does::Switch(Box::new(pick)),
-            text,
-        )))
     }
 
     /// Finds the model and asks its server about it (`switch_model`). `named` is the provider that the person named.
-    async fn choose(&self, pick: &Pick, name: &str, named: Option<&str>) -> Result<Choice, String> {
-        let named = named.map(|name| strip(name).to_lowercase());
-        let provider = named.as_deref();
-        let provider = provider.unwrap_or_else(|| or_custom(&pick.current.provider));
-        // `auto` is a setting, and not the name of a server.
-        if provider != CUSTOM && (named.is_some() || provider != "auto") {
-            return Err(RouteError::Provider(provider.to_owned()).to_string());
-        }
+    async fn choose(&self, pick: &Pick, name: &str, named: Option<&str>) -> Result<Switch, String> {
         let config = self.gateway.read_settings().await;
         let config = config.map_err(|error| error.to_string())?;
-        let (base_url, key) = self.server_for(&config, pick, named.is_some()).await?;
-        let settings = &self.now.choices.settings;
-        let server = Server::at(&base_url, key.as_ref(), settings);
+        let (choice, kept) = self.place_for(&config, pick, strip(name), named).await?;
+        let Kept { key, body, .. } = kept;
         let catalog = &self.gateway.catalog;
-        let mut name = Cow::Borrowed(strip(name));
-        if name.is_empty() {
-            let only = catalog.only_model(&server).await;
-            name = Cow::Owned(only.ok_or_else(|| {
-                format!(
-                    "No model detected on Custom endpoint ({base_url}). Specify the model explicitly: /model \
-                     <model-name> --provider custom"
-                )
-            })?);
-        }
-        if catalog.draws(&name) {
+        let model = &choice.model;
+        if catalog.draws(model) {
             return Err(format!(
-                "`{name}` is a generation model and cannot be used for chat. Pick a chat model, or use image \
+                "`{model}` is a generation model and cannot be used for chat. Pick a chat model, or use image \
                  generation for image models."
             ));
         }
-        let route = config.route_to(&name, &base_url, key.clone());
-        let route = route.map_err(|error| error.to_string())?;
-        let mut warnings: Vec<_> = catalog.check(&server, &name).await?.into_iter().collect();
-        if OLD_HERMES.is_match(&name) {
-            warnings.push(NOT_FOR_AGENTS.to_owned());
-        }
-        Ok(Choice {
+        let (provider, base_url) = (&choice.provider, &choice.base_url);
+        let server = config.endpoint(provider, named, base_url, &key);
+        let note = match catalog.check(&server, model).await {
+            Err(problem) if config.names_model(model, provider, base_url) => Some(problem),
+            note => note?,
+        };
+        let is_old = OLD_HERMES.is_match(model);
+        let old = is_old.then(|| NOT_FOR_AGENTS.to_owned());
+        Ok(Switch {
             request: pick.request.clone(),
             is_for_all: pick.is_for_all,
             is_tap: false,
-            own: Own {
-                model: name.into_owned(),
-                provider: provider.to_owned(),
-                base_url: Some(base_url),
-                key,
-            },
             before: pick.current.model.clone(),
             restore: pick.own.clone(),
-            context_length: route.context_length,
-            warnings,
+            warnings: note.into_iter().chain(old).collect(),
+            choice,
+            key,
+            body,
         })
     }
 
-    /// The server of a new choice, and its key (`_route_explicit_provider` and `_resolve_switch_credentials`). A
-    /// person who names the provider stays on the server of the conversation, and so does one on an Ollama. Any other
-    /// name goes to the server of the settings.
-    async fn server_for(
+    /// The server of a new choice, and its key (`_route_explicit_provider`, `_route_from_model_input` and
+    /// `_resolve_switch_credentials`).
+    async fn place_for(
         &self,
         config: &Config,
         pick: &Pick,
-        is_named: bool,
-    ) -> Result<(String, Option<ApiKey>), String> {
-        let is_custom = or_custom(&pick.current.provider) == CUSTOM;
-        let current = pick.current.base_url.clone();
-        let current = current.map(|address| (address, pick.current.key.clone()));
-        let usual = match config.server() {
-            Ok(server) => Some(server),
-            // The conversation can be on a server that the settings do not name any more.
-            Err(RouteError::Provider(_)) if pick.own.is_some() => None,
+        name: &str,
+        named: Option<&str>,
+    ) -> Result<(Choice, Kept), String> {
+        let (unnamed, problem) = self.unnamed_server(config, pick, name, named).await;
+        let address = unnamed.as_ref().map(|server| &*server.base_url);
+        let now = or_custom(&pick.current.provider);
+        let choose = |name: &str| config.choose(name, named, Some(now), address);
+        let mut choice = choose(name);
+        if let Err(RouteError::NoModelOfServer { address, .. }) = &choice
+            && let Some(only) = self.gateway.catalog.only_model(address).await
+        {
+            choice = choose(&only);
+        }
+        let current = || Self::kept_now(pick);
+        let choice = match choice {
+            Ok(choice) => choice,
+            // The settings do not have the server of the conversation any more.
+            Err(RouteError::UnknownChoice(_) | RouteError::NotConnected { .. })
+                if named.is_none()
+                    && let Some(kept) = current() =>
+            {
+                let (name, now) = (name.to_owned(), now.to_owned());
+                let choice = config.choice_at(name, now.clone(), label(&now), &kept.base_url);
+                return Ok((choice, kept));
+            }
             Err(problem) => return Err(problem.to_string()),
         };
-        let usual = if is_named {
-            usual.filter(|server| server.is_for_custom && !is_custom)
-        } else {
-            if is_custom && let Some((address, key)) = &current {
-                let server = Server::at(address, None, &self.now.choices.settings);
-                if self.gateway.catalog.is_ollama(&server).await {
-                    let key = key.clone().unwrap_or_else(ApiKey::none);
-                    return Ok((address.clone(), Some(key)));
-                }
-            }
-            usual.filter(|server| server.is_for_custom || pick.own.is_none())
+        if [CUSTOM, "auto"].contains(&&*choice.provider) {
+            let kept = unnamed.ok_or_else(|| {
+                let problem =
+                    problem.unwrap_or_else(|| RouteError::NoCredentials(CUSTOM.to_owned()));
+                problem.to_string()
+            })?;
+            return Ok((choice, kept));
+        }
+        let (provider, base_url) = (Some(&*choice.provider), Some(&*choice.base_url));
+        let mut kept = Kept {
+            base_url: choice.base_url.clone(),
+            key: ApiKey::unknown(),
+            body: Map::new(),
         };
-        let usual = usual.map(|ModelServer { base_url, key, .. }| (base_url, Some(key)));
-        let found = usual.or(current);
-        found.ok_or_else(|| RouteError::Provider(CUSTOM.to_owned()).to_string())
+        match config.route_to(Some(&choice.model), provider, base_url) {
+            Ok(route) => {
+                kept.key = route.key;
+                kept.body = route.extras.body;
+            }
+            // A person can choose a server that is off. Each turn without a key of its own then says so.
+            Err(RouteError::Off(_)) if named.is_some() => {
+                let key = config.key_of_entry(&choice.provider);
+                kept.key = key.unwrap_or(kept.key);
+            }
+            Err(RouteError::Off(_)) => kept = current().unwrap_or(kept),
+            Err(RouteError::NoCredentials(_)) => {}
+            Err(problem) => return Err(problem.to_string()),
+        }
+        Ok((choice, kept))
+    }
+
+    fn kept_now(pick: &Pick) -> Option<Kept> {
+        let Own {
+            base_url,
+            key,
+            body,
+            ..
+        } = &pick.current;
+        Some(Kept {
+            base_url: base_url.clone()?,
+            key: key.clone().unwrap_or_else(ApiKey::unknown),
+            body: body.clone(),
+        })
+    }
+
+    /// The server without a name for a choice. A person who names `custom` stays on the one of the conversation, and so
+    /// does one on an Ollama. Any other name goes to the server of the settings.
+    async fn unnamed_server(
+        &self,
+        config: &Config,
+        pick: &Pick,
+        name: &str,
+        named: Option<&str>,
+    ) -> (Option<Kept>, Option<RouteError>) {
+        let now = or_custom(&pick.current.provider);
+        let current = Self::kept_now(pick);
+        let has_own = pick.own.is_some() || self.room().provider.is_some();
+        // Without the name of a provider in the settings, Hermes is not on `custom`.
+        let has_name = has_own || config.usual_model().1.is_some();
+        let is_here = has_name && now.eq_ignore_ascii_case(CUSTOM);
+        if is_here && let Some(mut kept) = current.clone() {
+            if named.is_some() {
+                return (Some(kept), None);
+            }
+            let server = config.endpoint(CUSTOM, None, &kept.base_url, &kept.key);
+            if self.gateway.catalog.is_ollama(&server).await {
+                if kept.key.is_unknown() {
+                    kept.key = ApiKey::none();
+                }
+                return (Some(kept), None);
+            }
+        }
+        let wanted = match named {
+            Some(_) => Some(CUSTOM),
+            None => has_name.then_some(now),
+        };
+        match config.route_to(Some(name), wanted, None) {
+            Ok(route) => {
+                let kept = Kept {
+                    base_url: route.base_url,
+                    key: route.key,
+                    body: route.extras.body,
+                };
+                (Some(kept), None)
+            }
+            Err(problem) => (current, Some(problem)),
+        }
     }
 
     /// The chat, while this gateway has it open (`_cached_agent_for`).
@@ -611,12 +620,14 @@ impl Order<'_> {
     }
 
     /// Gives the model to the conversation (`_commit_model_switch_locked`). The caller holds `switching`.
-    async fn switch(&self, choice: &Choice) -> String {
-        let Choice { request, own, .. } = choice;
-        let (model, provider) = (short(&own.model), label(&own.provider));
-        let server = (own.provider.clone(), own.base_url.clone());
+    async fn switch(&self, switch: &Switch) -> String {
+        let Switch {
+            request, choice, ..
+        } = switch;
+        let (model, provider) = (short(&choice.model), &*choice.label);
+        let server = (choice.provider.clone(), Some(choice.base_url.clone()));
         if let Err(problem) = self
-            .note_model(&own.model, Some(server), !choice.is_tap)
+            .note_model(&choice.model, Some(server), !switch.is_tap)
             .await
         {
             debug!(target: LOG, "Failed to persist model switch to DB: {problem}");
@@ -629,24 +640,25 @@ impl Order<'_> {
         self.tell_the_model(format!(
             "[Note: model was just switched from {} to {model} via {provider}. {only_once}Adjust your \
              self-identification accordingly.]",
-            short(&choice.before)
+            short(&switch.before)
         ));
-        let failure = self.keep_choice(choice).await;
-        let is_saved = choice.is_for_all && failure.is_none();
+        let failure = self.keep_choice(switch).await;
+        let is_saved = switch.is_for_all && failure.is_none();
+        let mark = match choice.window.source {
+            _ if choice.is_pinned => " (pinned)",
+            WindowSource::Fallback => " (fallback)",
+            _ => "",
+        };
         let mut lines = vec![
             format!("Model switched to `{model}`"),
             format!("Provider: {provider}"),
+            format!(
+                "Context: {} tokens{mark}",
+                format_commas(choice.window.tokens)
+            ),
         ];
-        let (tokens, source) = match choice.context_length {
-            Some(tokens) => (tokens, "pinned"),
-            None => (UNKNOWN_WINDOW, "fallback"),
-        };
-        lines.push(format!(
-            "Context: {} tokens ({source})",
-            format_commas(tokens)
-        ));
-        if !choice.warnings.is_empty() {
-            lines.push(format!("Warning: {}", choice.warnings.join(" | ")));
+        if !switch.warnings.is_empty() {
+            lines.push(format!("Warning: {}", switch.warnings.join(" | ")));
         }
         lines.extend(failure.map(|problem| format!("Warning: {problem}")));
         lines.push(
@@ -666,26 +678,28 @@ impl Order<'_> {
     }
 
     /// The model of the next turns (`_record_model_switch`). Returns why a model for all is not as the person asked.
-    async fn keep_choice(&self, choice: &Choice) -> Option<String> {
-        let Choice { request, own, .. } = choice;
+    async fn keep_choice(&self, switch: &Switch) -> Option<String> {
+        let Switch {
+            request, choice, ..
+        } = switch;
         {
             let mut choices = self.talk.choices();
-            choices.put(own.clone());
+            choices.put(switch.own());
             if request.is_once {
-                choices.comes_back(choice.restore.clone());
-            } else if !choice.is_tap {
+                choices.comes_back(switch.restore.clone());
+            } else if !switch.is_tap {
                 choices.stays();
             }
         }
         let mut failure = None;
-        if choice.is_for_all
+        if switch.is_for_all
             && let Err(problem) = self.save_model(choice).await
         {
             warn!(target: LOG, "Failed to persist model switch: {problem}");
             failure = Some(format!("config.yaml not updated ({problem})"));
         }
         // A chat with settings of its own does not follow the model of all.
-        if choice.is_for_all && failure.is_none() && !self.room().is_known {
+        if switch.is_for_all && failure.is_none() && !self.room().is_known {
             match self.keep_model(None).await {
                 Ok(()) => self.talk.choices().drop_now(),
                 Err(problem) => {
@@ -697,13 +711,13 @@ impl Order<'_> {
             }
         } else if !request.is_once {
             let saved = json!({
-                "model": own.model, "provider": own.provider, "base_url": own.base_url,
+                "model": choice.model, "provider": choice.provider, "base_url": choice.base_url,
             });
             if let Err(problem) = self.keep_model(Some(saved)).await {
                 debug!(target: LOG, "Failed to persist session model override: {problem}");
             }
         }
-        self.leave_model(&own.model).await;
+        self.leave_model(&choice.model).await;
         failure
     }
 
@@ -721,13 +735,25 @@ impl Order<'_> {
         if let Some(session) = self.open_session().await {
             session.leave_server(model);
         }
+        self.talk.has_new_model.store(true, Relaxed);
         self.end_agent().await;
     }
 
     async fn save_model(&self, choice: &Choice) -> Result<(), String> {
         let home = self.gateway.home.path().to_owned();
         let choice = choice.clone();
-        let saved = spawn_blocking(move || save_by(&home, |file| changes_for(file, &choice)));
+        let saved = spawn_blocking(move || {
+            let mut values = Vec::new();
+            save_by(&home, |file| {
+                let old = file.get("model").map_or(Value::Null, Yaml::to_json);
+                values = saved_choice(&old, &choice);
+                let changes = values.iter().map(|(name, value)| {
+                    let value = value.as_deref().map_or(Leaf::Absent, Leaf::Text);
+                    (vec!["model", *name], value)
+                });
+                changes.collect::<Vec<Change<'_>>>()
+            })
+        });
         let saved = saved.await;
         saved.unwrap_or_else(|problem| Err(problem.to_string()))
     }
@@ -785,14 +811,10 @@ impl Order<'_> {
         if let Some(model) = room.model {
             return (model, room.provider);
         }
-        let config = self.gateway.read_settings().await.ok();
-        let usual = config.as_ref().and_then(|config| config.usual().0);
-        let provider = self.now.choices.settings["model"]["provider"].as_str();
-        let provider = provider.filter(|name| !name.is_empty() && name.to_lowercase() != "auto");
-        (
-            usual.unwrap_or_default().to_owned(),
-            provider.map(str::to_owned),
-        )
+        let config = self.gateway.read_settings().await;
+        let (model, provider) = config.map_or_default(|config| config.usual_model());
+        let provider = provider.filter(|name| name.to_lowercase() != "auto");
+        (model.unwrap_or_default(), provider)
     }
 
     async fn reset_model(&self) -> Result<String, CommandError> {

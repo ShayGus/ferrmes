@@ -4,10 +4,10 @@
 //! `hermes_cli/runtime_provider_custom.py` and `agent/custom_entry_pool.py` of Hermes Agent v1.0.8 (MIT, see
 //! test-kit/HERMES-LICENSE).
 
-use reqwest::Url;
+use reqwest::{Url, header::HeaderMap};
 
 use super::{
-    Config, Extras, NO_KEY, Place, RouteError, chat_completions, filled, is_host, is_key,
+    ApiKey, Config, Extras, NO_KEY, Place, RouteError, chat_completions, filled, is_host, is_key,
     is_loopback, is_word_for_custom, key_for,
 };
 use crate::gateway::servers::{self, Secret, Server};
@@ -101,26 +101,16 @@ impl Config {
         if let Some(mode) = self.mode_at(&address, is_chosen, key.is_pooled) {
             return Err(RouteError::ApiMode(mode));
         }
-        let here = || {
-            let all = self.servers().iter();
-            all.filter(|server| servers::is_same_address(&server.base_url, &base_url))
-        };
-        let with_headers = || here().find(|server| !server.headers.is_empty());
         let headers_of = if is_custom {
-            match self.other_holder(&owners, &key.text) {
-                None if owners.is_by_key => owners.one,
-                None => with_headers(),
-                holder => holder,
-            }
+            self.holder_of_headers(&owners, &base_url, &key.text)
         } else {
-            with_headers()
+            self.with_headers(&base_url)
         };
         let headers = headers_of.map(Extras::headers_of).transpose()?;
+        let named = self.servers_at(&base_url).next();
+        let shown = named.filter(|_| wanted == "custom").map(Server::slug);
         Ok(Place {
-            shown: here()
-                .next()
-                .filter(|_| wanted == "custom")
-                .map_or_else(|| "custom".to_owned(), Server::slug),
+            shown: shown.unwrap_or_else(|| "custom".to_owned()),
             url,
             key: key.text,
             extras: Extras {
@@ -129,6 +119,65 @@ impl Config {
             },
             base_url,
         })
+    }
+
+    fn servers_at(&self, base_url: &str) -> impl Iterator<Item = &Server> {
+        let all = self.servers().iter();
+        all.filter(move |server| servers::is_same_address(&server.base_url, base_url))
+    }
+
+    pub(super) fn with_headers(&self, base_url: &str) -> Option<&Server> {
+        let mut here = self.servers_at(base_url);
+        here.find(|server| !server.headers.is_empty())
+    }
+
+    /// The server whose headers go with this key.
+    fn holder_of_headers<'c>(
+        &'c self,
+        owners: &Owners<'c>,
+        base_url: &str,
+        key: &str,
+    ) -> Option<&'c Server> {
+        match self.other_holder(owners, key) {
+            None if owners.is_by_key => owners.one,
+            None => self.with_headers(base_url),
+            holder => holder,
+        }
+    }
+
+    /// The headers for a server that a person chose, which the settings can have under another name by now or not at all
+    /// (`get_custom_provider_extra_headers`).
+    pub(super) fn headers_for(
+        &self,
+        wanted: &str,
+        base_url: &str,
+        key: &str,
+    ) -> Result<HeaderMap, RouteError> {
+        let named = |server: &&Server| server.is_named(wanted);
+        let server = if wanted == "custom" {
+            self.holder_of_headers(&self.owners_of(base_url), base_url, key)
+        } else {
+            let named = self.servers_at(base_url).find(named);
+            named.or_else(|| self.with_headers(base_url))
+        };
+        let headers = server.map(Extras::headers_of).transpose()?;
+        Ok(headers.unwrap_or_default())
+    }
+
+    /// The key for an address that a person chose while nobody knew one. Here `model.base_url` counts also beside another
+    /// `model.provider` (`resolve_provider_client` in `agent/auxiliary_client.py`).
+    pub(in crate::gateway) fn key_at(&self, base_url: &str) -> ApiKey {
+        let usual = self.model.base_url.as_deref();
+        let own = usual
+            .filter(|usual| is_same_text(usual, base_url))
+            .and_then(|_| {
+                let OwnKey { text, variable } = self.own_key();
+                let text = text.map(str::to_owned);
+                text.or_else(|| self.env.get(variable?))
+                    .filter(|key| is_key(key))
+            });
+        let of_server = || Some(self.unnamed_place("custom", Some(base_url)).ok()?.key);
+        own.or_else(of_server).map_or_else(ApiKey::none, ApiKey)
     }
 
     /// `is_usual_left`: `CUSTOM_BASE_URL` sends the route to another address than `model.base_url`.
@@ -361,7 +410,7 @@ impl Config {
 }
 
 /// `_norm_url`: only the space around an address and the last slash do not count.
-fn is_same_text(one: &str, other: &str) -> bool {
+pub(super) fn is_same_text(one: &str, other: &str) -> bool {
     let plain = |address: &str| address.trim().trim_end_matches('/').to_owned();
     plain(one) == plain(other)
 }

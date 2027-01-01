@@ -7,8 +7,10 @@ use std::{
 
 use ferrmes_types::{JsonObject, Route as SavedRoute, Timestamp};
 
-use super::{OnTitle, Progress, Session};
-use crate::gateway::{config::Route, ids::SubmissionId, turn::Kept, wire::Outcome};
+use super::{OnTitle, Progress, Session, StopCause};
+use crate::gateway::{
+    config::Route, ids::SubmissionId, message_times::Clock, turn::Kept, wire::Outcome,
+};
 
 /// Who wrote the message of this turn, and where.
 #[derive(Clone, Debug, Default)]

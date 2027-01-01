@@ -32,6 +32,8 @@ pub(super) struct Server {
     pub(super) context_length: Option<i64>,
     models: Vec<(String, Option<i64>)>,
     pub(super) usual_model: Option<String>,
+    /// Whether Hermes asks the server for its models.
+    pub(super) is_asked: bool,
 }
 
 /// Where the key of a server is.
@@ -72,6 +74,11 @@ impl Server {
     pub(super) fn window_of(&self, model: &str) -> Option<i64> {
         let (_, tokens) = self.models.iter().find(|(name, _)| name == model)?;
         *tokens
+    }
+
+    /// The names of the models in `models`, each once (`_declared_model_ids`).
+    pub(super) fn listed_models(&self) -> Vec<String> {
+        each_once(self.models.iter().map(|(name, _)| &**name))
     }
 
     /// The model as the settings write it, if they name it for this server.
@@ -165,6 +172,10 @@ impl Server {
                 .and_then(above_zero),
             models: models(entry.get("models")),
             usual_model: text(&["model", "default_model"]),
+            is_asked: !matches!(
+                entry.get("discover_models"),
+                Some(Yaml::Bool(_) | Yaml::Text(_))
+            ) || is_asked(entry),
             key,
         })
     }
@@ -394,7 +405,7 @@ pub(super) fn slug(name: &str) -> String {
 }
 
 /// `custom_provider_aliases`: every name that a person can use for a server.
-fn names(name: &str, key: Option<&str>) -> BTreeSet<String> {
+pub(super) fn names(name: &str, key: Option<&str>) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for name in [Some(name), key].into_iter().flatten() {
         let raw = name.trim().to_lowercase();
@@ -417,7 +428,7 @@ pub(super) fn hyphened(name: &str) -> String {
     name.trim().to_lowercase().replace(' ', "-")
 }
 
-fn entries(file: &Yaml) -> &[(Yaml, Yaml)] {
+pub(super) fn entries(file: &Yaml) -> &[(Yaml, Yaml)] {
     match file.get("providers") {
         Some(Yaml::Map(entries)) => entries,
         _ => &[],
@@ -425,7 +436,7 @@ fn entries(file: &Yaml) -> &[(Yaml, Yaml)] {
 }
 
 /// `is_provider_enabled`. What is no map is not on.
-fn is_on(entry: &Yaml) -> bool {
+pub(super) fn is_on(entry: &Yaml) -> bool {
     if !matches!(entry, Yaml::Map(_)) {
         return false;
     }
@@ -436,8 +447,34 @@ fn is_on(entry: &Yaml) -> bool {
     }
 }
 
-fn filled(value: Option<&Yaml>) -> Option<&Yaml> {
+pub(super) fn filled(value: Option<&Yaml>) -> Option<&Yaml> {
     value.filter(|value| is_python_truthy(&value.to_json()))
+}
+
+/// `_discover_flag`.
+pub(super) fn is_asked(entry: &Yaml) -> bool {
+    match entry.get("discover_models") {
+        None => true,
+        Some(Yaml::Text(text)) => !["false", "no", "0"].contains(&&*text.to_lowercase()),
+        Some(other) => is_python_truthy(&other.to_json()),
+    }
+}
+
+/// The names of the models in `models`, in each form that the setting can have (`_declared_model_ids`).
+pub(super) fn listed_models(listed: Option<&Yaml>) -> Vec<String> {
+    match listed {
+        Some(Yaml::Text(name)) => each_once([&**name]),
+        listed => each_once(models(listed).iter().map(|(name, _)| &**name)),
+    }
+}
+
+fn each_once<'n>(names: impl IntoIterator<Item = &'n str>) -> Vec<String> {
+    let mut known = BTreeSet::new();
+    let names = names.into_iter().map(str::trim);
+    names
+        .filter(|name| !name.is_empty() && known.insert(name.to_lowercase()))
+        .map(str::to_owned)
+        .collect()
 }
 
 fn size(entry: &Yaml) -> Option<i64> {
@@ -479,7 +516,7 @@ pub(super) fn api_mode(name: &str) -> Option<String> {
 }
 
 /// The values can be secrets, so they never go into a log.
-fn headers(entry: &Yaml) -> Vec<(String, String)> {
+pub(super) fn headers(entry: &Yaml) -> Vec<(String, String)> {
     let Some(Yaml::Map(headers)) = entry.get("extra_headers") else {
         return Vec::new();
     };

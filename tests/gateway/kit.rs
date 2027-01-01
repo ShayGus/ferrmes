@@ -157,7 +157,7 @@ impl Model {
             models: Arc::default(),
         };
         let router = Router::new()
-            .route("/v1/chat/completions", post(answer))
+            .route("/v1/chat/completions", post(answer_with_headers))
             .route("/v1/models", get(models))
             // A chat can be long.
             .layer(DefaultBodyLimit::disable())
@@ -192,8 +192,19 @@ impl Model {
         self.script.title_requests.lock().unwrap().clone()
     }
 
-    pub fn authorizations(&self) -> Vec<Option<String>> {
-        self.script.authorizations.lock().unwrap().clone()
+    /// The header with this name in each request.
+    pub fn headers(&self, name: &str) -> Vec<Option<String>> {
+        let headers = self.script.headers.lock().unwrap();
+        let values = headers.iter().map(|headers| headers.get(name));
+        values
+            .map(|value| value.map(|value| value.to_str().unwrap().to_owned()))
+            .collect()
+    }
+
+    /// Puts this header into all answers from now on.
+    pub fn adds_header(&self, name: &'static str, value: &'static str) {
+        let mut headers = self.script.more_headers.lock().unwrap();
+        headers.insert(name, HeaderValue::from_static(value));
     }
 
     pub fn base_url(&self) -> &str {
@@ -239,22 +250,25 @@ async fn models(State(script): State<Script>) -> Response {
     axum::Json(json!({"object": "list", "data": names.collect::<Vec<_>>()})).into_response()
 }
 
-async fn answer(
+async fn answer_with_headers(
     State(script): State<Script>,
     headers: HeaderMap,
     request: Bytes,
 ) -> Response {
-    let auth = headers
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned);
     let request: Value = serde_json::from_slice(&request).unwrap();
     if wants_title(&request) {
         script.title_requests.lock().unwrap().push(request);
         let title = script.titles.lock().unwrap().pop_front();
         return title_answer(title.as_deref()).into_response();
     }
-    script.authorizations.lock().unwrap().push(auth);
+    script.headers.lock().unwrap().push(headers);
+    let more = Arc::clone(&script.more_headers);
+    let mut response = answer(script, request).await;
+    response.headers_mut().extend(more.lock().unwrap().clone());
+    response
+}
+
+async fn answer(script: Script, request: Value) -> Response {
     let wants_stream = request["stream"] == true;
     let number = {
         let mut requests = script.requests.lock().unwrap();

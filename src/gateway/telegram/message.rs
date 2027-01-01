@@ -88,8 +88,15 @@ pub(super) fn with_references(event: &MessageEvent) -> Option<&str> {
     Some(&*event.text).filter(|text| text.contains('@') && !is_carried_over(event))
 }
 
-/// The whole message for the model (`_prepare_inbound_message_text`). `attached`: what the names in the text stand for.
-pub(super) fn for_model(event: &MessageEvent, profile: &TelegramProfile, attached: &str) -> String {
+/// The whole message for the model (`_prepare_inbound_message_text`).
+///
+/// `attached` is what the names in the text stand for, and `voices` is the note about the voice clips.
+pub(super) fn for_model(
+    event: &MessageEvent,
+    profile: &TelegramProfile,
+    attached: &str,
+    voices: Option<String>,
+) -> String {
     if is_carried_over(event) {
         // It already names its sender and its place.
         return event.text.clone();

@@ -3,16 +3,19 @@
 //! The rules are from `gateway/run_agent_cache.py`, `gateway/run_turn_prepare.py` and `gateway/slash_commands_model.py`
 //! of Hermes Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tracing::info;
 
-use super::{chats::Place, rooms::Room, talk::Talk};
+use super::{
+    chats::{self, Place, Wanted},
+    talk::Talk,
+};
 use crate::gateway::{
     Gateway,
-    config::{ApiKey, Route, RouteError},
+    config::{ApiKey, Route},
 };
 
-/// The only provider that ferrmes has: the server of a `base_url`.
+/// The server of a `base_url` without a name.
 pub(super) const CUSTOM: &str = "custom";
 
 /// It counts whole. The settings can name another server later, and the conversation stays on this one.
@@ -24,6 +27,53 @@ pub(super) struct Own {
     pub(super) base_url: Option<String>,
     /// `None`: each turn uses the one that belongs to the server then.
     pub(super) key: Option<ApiKey>,
+    /// What the settings of the server added to each request at the time of the choice.
+    pub(super) body: Map<String, Value>,
+}
+
+impl Own {
+    fn from_saved(saved: Wanted) -> Option<Self> {
+        Some(Self {
+            model: saved.model?,
+            provider: saved.provider.unwrap_or_default(),
+            base_url: saved.base_url,
+            key: None,
+            body: Map::new(),
+        })
+    }
+
+    /// The model server for the next turn.
+    pub(super) async fn route(&self, gateway: &Gateway) -> Result<Route, String> {
+        let (Some(base_url), Some(key)) = (&self.base_url, &self.key) else {
+            return self.route_of_settings(gateway).await;
+        };
+        let config = gateway.read_settings().await;
+        let config = config.map_err(|error| error.to_string())?;
+        let is_unnamed = self.provider.eq_ignore_ascii_case(CUSTOM);
+        let key = match key {
+            key if !key.is_unknown() => key.clone(),
+            _ if is_unnamed => config.key_at(base_url),
+            _ => return self.route_of_settings(gateway).await,
+        };
+        let body = self.body.clone();
+        let route = config.route_kept(&self.model, &self.provider, base_url, key, body);
+        route.map_err(|error| error.to_string())
+    }
+
+    /// The chat then uses the name of the choice, and not `custom`.
+    async fn route_of_settings(&self, gateway: &Gateway) -> Result<Route, String> {
+        let filled = |text: &str| Some(text.to_owned()).filter(|text| !text.is_empty());
+        let wanted = Wanted {
+            model: Some(self.model.clone()),
+            provider: filled(&self.provider),
+            base_url: self.base_url.clone(),
+        };
+        let mut route = chats::route_for(gateway, &wanted).await?;
+        if let Some(provider) = wanted.provider {
+            route.provider = provider.trim().to_lowercase();
+        }
+        Ok(route)
+    }
 }
 
 /// The choice in memory (`model_override` and `one_turn_restore`). `state.db` has only the one that stays, and never its
@@ -93,20 +143,13 @@ pub(super) async fn recall(
     if own.is_some() {
         return own;
     }
-    let saved = &entry["model_override"];
-    let text = |name: &str| {
-        let text = saved[name].as_str().filter(|text| !text.is_empty());
-        text.map(str::to_owned)
-    };
-    let mut own = Own {
-        model: text("model")?,
-        provider: text("provider").unwrap_or_default(),
-        base_url: text("base_url"),
-        key: None,
-    };
-    if let Ok(route) = route_to(gateway, &own).await {
+    let mut own = Own::from_saved(Wanted::of_chat(entry)?)?;
+    if !own.provider.is_empty()
+        && let Ok(route) = own.route_of_settings(gateway).await
+    {
         own.base_url.get_or_insert(route.base_url);
         own.key = Some(route.key);
+        own.body = route.extras.body;
     }
     info!(
         target: "gateway.run",
@@ -115,31 +158,4 @@ pub(super) async fn recall(
     );
     talk.choices().put(own.clone());
     Some(own)
-}
-
-/// The model server for the next turn.
-pub(super) async fn route_of(
-    gateway: &Gateway,
-    own: Option<&Own>,
-    room: &Room,
-) -> Result<Route, String> {
-    if let Some(own) = own {
-        return route_to(gateway, own).await;
-    }
-    let (model, provider) = (room.model.as_deref(), room.provider.as_deref());
-    super::chats::route_for(gateway, model, provider).await
-}
-
-async fn route_to(gateway: &Gateway, own: &Own) -> Result<Route, String> {
-    if !["", CUSTOM, "auto"].contains(&&*own.provider) {
-        return Err(RouteError::Provider(own.provider.clone()).to_string());
-    }
-    let config = gateway.read_settings().await;
-    let config = config.map_err(|error| error.to_string())?;
-    let (_, usual) = config.usual();
-    let route = match own.base_url.as_deref().or(usual) {
-        Some(address) => config.route_to(&own.model, address, own.key.clone()),
-        None => config.route(Some(&own.model)),
-    };
-    route.map_err(|error| error.to_string())
 }

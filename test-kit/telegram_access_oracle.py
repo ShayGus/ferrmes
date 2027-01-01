@@ -154,6 +154,7 @@ def profiles(home, case):
         "unauthorized_dm_behavior": config.unauthorized_dm_behavior,
         "unauthorized_dm_decline_message": config.unauthorized_dm_decline_message,
         "quick_commands": config.quick_commands,
+        "stt_enabled": config.stt_enabled,
         "connected": Platform.TELEGRAM in config.get_connected_platforms(),
         "variables": {name: value for name, value in sorted(os.environ.items())
                       if VARIABLES.fullmatch(name) and before.get(name) != value},

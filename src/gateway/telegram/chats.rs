@@ -16,7 +16,7 @@ use tracing::{info, warn};
 
 use super::{
     live::Moment,
-    own_model::{recall, route_of},
+    own_model::{Own, recall},
     queue,
     rooms::Room,
     session_context::SessionContext,
@@ -27,7 +27,7 @@ use super::{
 use crate::gateway::{
     Gateway,
     agent::Start,
-    config::{Route, RouteError},
+    config::Route,
     home_of_the_person,
     ids::random_hex,
     session::{About, ChatApp, Part, Request, Session, scope_in},
@@ -115,10 +115,9 @@ pub(super) async fn open(
         })
         .await?;
     let saved = saved.ok_or(ChatError::Gone)?;
-    let own = once.cloned().or_else(|| Wanted::of_chat(&entry));
     let room = Room::of(&now.choices.settings, source);
     let own = recall(gateway, talk, place, &entry).await;
-    let mut route = route_of(gateway, own.as_ref(), &room).await;
+    let (mut route, mut missing) = next_route(gateway, room, own).await;
     if let Ok(route) = &mut route {
         let thinking = talk.thinking.lock();
         let thinking = thinking.unwrap_or_else(PoisonError::into_inner);
@@ -286,16 +285,27 @@ pub(super) fn folder_of(now: &Moment) -> Option<String> {
         .or(home)
 }
 
-/// The model server for the next turn. The settings are read for each message, as in Hermes. A `provider` wins over the
-/// one of the settings.
-pub(super) async fn route_for(
-    gateway: &Gateway,
-    model: Option<&str>,
-    provider: Option<&str>,
-) -> Result<Route, String> {
-    let provider = provider.map(|name| strip(name).to_lowercase());
-    if let Some(name) = provider.filter(|name| !["custom", "auto"].contains(&&**name)) {
-        return Err(RouteError::Provider(name).to_string());
+/// The model and the server that a conversation asks for. What is not here is as in the settings for all.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Wanted {
+    pub(super) model: Option<String>,
+    pub(super) provider: Option<String>,
+    /// The address of the provider `custom` when a person chose it.
+    pub(super) base_url: Option<String>,
+}
+
+impl Wanted {
+    /// What a person chose for the chat with `/model`.
+    pub(super) fn of_chat(entry: &Value) -> Option<Self> {
+        let text = |name: &str| {
+            let text = entry.get("model_override")?.get(name)?.as_str()?;
+            (!text.is_empty()).then(|| text.to_owned())
+        };
+        Some(Self {
+            model: Some(text("model")?),
+            provider: text("provider"),
+            base_url: text("base_url"),
+        })
     }
 }
 
@@ -318,44 +328,35 @@ pub(super) async fn route_for(gateway: &Gateway, wanted: &Wanted) -> Result<Rout
     route.map_err(|error| error.to_string())
 }
 
-/// The model server for what a person chose with `/model`. The chat then uses the name of the choice, and not `custom`.
-async fn route_of_choice(gateway: &Gateway, choice: &Wanted) -> Result<Route, String> {
-    let mut route = route_for(gateway, choice).await?;
-    if let Some(provider) = &choice.provider {
-        route.provider = provider.trim().to_lowercase();
-    }
-    Ok(route)
-}
-
 /// The server for the next turn: the one of `own`, the choice of a person, or else the one of the place
 /// (`_resolve_session_agent_runtime`).
 pub(super) async fn next_route(
     gateway: &Gateway,
     room: Room,
-    own: Option<Wanted>,
+    own: Option<Own>,
 ) -> (Result<Route, String>, Option<Missing>) {
     let Some(own) = own else {
         return (route_for(gateway, &room.into()).await, None);
     };
-    let route = route_of_choice(gateway, &own).await;
-    let (Err(problem), Some(provider)) = (&route, &own.provider) else {
-        return (route, None);
+    let route = own.route(gateway).await;
+    let problem = match &route {
+        Err(problem) if !own.provider.is_empty() => problem.clone(),
+        _ => return (route, None),
     };
     let has_server = room.provider.is_some();
     let route = route_for(gateway, &room.into()).await;
     let notice = route.as_ref().ok().filter(|_| !has_server).map(|route| {
-        let model = own.model.as_deref().unwrap_or_default();
         format!(
             "⚠️ Provider fallback: {}/{} unavailable; using {}/{} for this response.",
-            provider.trim(),
-            model.trim(),
+            own.provider.trim(),
+            own.model.trim(),
             route.provider,
             route.model
         )
     });
     let missing = Missing {
-        provider: provider.clone(),
-        problem: problem.clone(),
+        provider: own.provider,
+        problem,
         notice,
     };
     (route, Some(missing))

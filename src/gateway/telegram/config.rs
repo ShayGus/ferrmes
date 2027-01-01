@@ -249,6 +249,8 @@ pub(crate) struct TelegramProfile {
     pub(crate) decline_message: String,
     /// The commands that the owner added. A change counts after a new start.
     pub(super) quick_commands: Map<String, Value>,
+    /// Whether the owner wants the text of a voice message. The model reads another note without it.
+    pub(crate) hears_voices: bool,
 }
 
 /// What a wrong `config.yaml` means. A running gateway reads the files again after each change.
@@ -321,6 +323,12 @@ impl TelegramProfile {
                 .filter(|text| is_truthy_value(text))
                 .map_or_default(|text| strip(&python_text(text)).to_owned()),
             quick_commands: object(base.get(QUICK_COMMANDS).cloned().unwrap_or_default()),
+            hears_voices: flag(
+                base.get("stt_enabled")
+                    .filter(|value| !value.is_null())
+                    .or_else(|| base.get("stt")?.get("enabled")),
+                true,
+            ),
             gateway_restart_notification: true,
             typing_indicator: true,
             // The variables decide later whether a relay is there at all.
@@ -539,6 +547,7 @@ impl TelegramProfile {
             "unauthorized_dm_behavior": self.unauthorized_dm.as_str(),
             "unauthorized_dm_decline_message": self.decline_message,
             "quick_commands": self.quick_commands,
+            "stt_enabled": self.hears_voices,
             "connected": self.is_connected(),
         })
     }
@@ -620,6 +629,11 @@ fn merge(
             let kind = python_type_name(commands);
             warn!(target: LOG, "Ignoring invalid quick_commands in config.yaml (expected mapping, got {kind})");
         }
+    }
+    if let Some(speech) = yaml.get("stt").or_else(|| gateway.get("stt"))
+        && speech.is_object()
+    {
+        base.insert("stt".to_owned(), speech.clone());
     }
     let dm_default = base.get(DM_BEHAVIOR).cloned().unwrap_or("pair".into());
 

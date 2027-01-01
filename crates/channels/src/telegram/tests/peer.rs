@@ -244,6 +244,25 @@ async fn receive(
 ) -> Response {
     let method = uri.path().rsplit('/').next().unwrap();
     let (fields, files) = decode(&headers, std::str::from_utf8(&body).unwrap());
+    let answer = {
+        let mut state = state.lock().unwrap();
+        if method == "getUpdates" {
+            state.outage_answer(&fields)
+        } else {
+            None
+        }
+    };
+    if let Some(answer) = answer {
+        if answer.is_null() {
+            std::future::pending::<()>().await;
+        }
+        let Some(code) = answer.as_u64() else {
+            return axum::Json(json!({"ok": true, "result": answer})).into_response();
+        };
+        let error = json!({"ok": false, "error_code": code, "description": "outage"});
+        let status = StatusCode::from_u16(code.try_into().unwrap()).unwrap();
+        return (status, axum::Json(error)).into_response();
+    }
     let (next, gate) = {
         let mut state = state.lock().unwrap();
         let is_edit = method == "editMessageText";

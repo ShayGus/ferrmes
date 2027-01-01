@@ -8,7 +8,7 @@ use futures_util::StreamExt;
 use jiff::Timestamp;
 use reqwest::{
     Client, Response, StatusCode, Url,
-    header::{self, HeaderMap},
+    header::{self, HeaderMap, HeaderName, HeaderValue},
 };
 use serde::{
     Deserialize, Deserializer, Serialize, Serializer,
@@ -1084,20 +1084,23 @@ impl LlmClient {
         timeout(limit, answer).await.unwrap_or_else(|_| Err(late()))
     }
 
-    /// Asks a server for the names of its models.
+    /// Asks a server for the names of its models. A later header replaces an earlier one with the same name.
     pub(super) async fn list(
         &self,
         url: &str,
-        key: Option<&str>,
+        headers: &[(String, String)],
         limit: Duration,
     ) -> Result<Value, Unlisted> {
         let url = Url::parse(url).map_err(|_| Unlisted::Failed)?;
-        let question = self.client(&url).get(url);
-        let question = question.header(header::USER_AGENT, AGENT);
-        let question = match key {
-            Some(key) => question.bearer_auth(key),
-            None => question,
-        };
+        let mut all = HeaderMap::new();
+        all.insert(header::USER_AGENT, HeaderValue::from_static(AGENT));
+        for (name, value) in headers {
+            let name = HeaderName::try_from(name).map_err(|_| Unlisted::Failed)?;
+            let mut value = HeaderValue::try_from(value).map_err(|_| Unlisted::Failed)?;
+            value.set_sensitive(true);
+            all.insert(name, value);
+        }
+        let question = self.client(&url).get(url).headers(all);
         let answer = async {
             let answer = question.send().await?.error_for_status()?;
             answer.bytes().await
@@ -1146,6 +1149,7 @@ impl LlmClient {
     }
 
     async fn post(&self, route: &Route, question: Vec<u8>) -> Result<Response, LlmError> {
+        // The headers of the settings come last, because they replace the usual ones, also the key.
         let response = self
             .client(&route.url)
             .post(route.url.clone())

@@ -5,7 +5,7 @@
 //! v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fs::{self, File, TryLockError},
     io,
     path::{Path, PathBuf},
@@ -28,7 +28,6 @@ use tokio::task::spawn_blocking;
 use tracing::debug;
 
 use super::{
-    config::ApiKey,
     llm::{LlmClient, Unlisted},
     python_type_name,
 };
@@ -56,29 +55,35 @@ static DRAWS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!("(?i)(?:^|[/_.-])(?:{NAMES})(?:$|[/_.-])")).expect("a valid pattern")
 });
 
-/// A model server, and the key that it gets.
-#[derive(Clone)]
-pub(super) struct Server {
-    base_url: String,
-    key: Option<String>,
-    /// `providers.ollama.base_url`: this server is an Ollama, whatever its port.
-    ollama: String,
+/// A name and a value. The values can be secrets, so they never go into a log.
+pub(super) type Header = (String, String);
+
+const KEY_HEADER: &str = "Authorization";
+
+/// `providers.ollama`: the server there is an Ollama, whatever its port.
+#[derive(Clone, Default)]
+pub(super) struct Ollama {
+    pub(super) base_url: String,
+    /// What each question to this server carries.
+    pub(super) headers: Vec<Header>,
+    pub(super) key: Option<String>,
 }
 
-impl Server {
-    /// `settings` is the whole `config.yaml`. A text for a server without a key goes to the server too.
-    pub(super) fn at(base_url: &str, key: Option<&ApiKey>, settings: &Value) -> Self {
-        let ollama = &settings["providers"]["ollama"];
-        let names = ["base_url", "api", "url"].into_iter();
-        let mut addresses = names.filter_map(|name| ollama[name].as_str());
-        let ollama = addresses.find(|address| !address.is_empty());
-        Self {
-            base_url: base_url.trim().trim_end_matches('/').to_owned(),
-            key: key.map(|key| key.secret().to_owned()),
-            ollama: ollama.unwrap_or_default().trim().to_owned(),
-        }
-    }
+/// A model server, with what a question about its models carries.
+#[derive(Clone)]
+pub(super) struct Endpoint {
+    /// The name that Hermes uses for the server while it asks. Some names mean an Ollama.
+    pub(super) name: String,
+    pub(super) base_url: String,
+    /// A text for a server without a key goes to the server too.
+    pub(super) key: Option<String>,
+    /// The ones of the settings. They come last, so one of them can take the place of the key.
+    pub(super) headers: Vec<Header>,
+    pub(super) api_mode: Option<String>,
+    pub(super) ollama: Ollama,
+}
 
+impl Endpoint {
     /// `_parse_openrouter_preset`: the name to look for in the list. A preset of `OpenRouter` belongs to one account, so
     /// the list does not have it. `None`: the name is only a preset.
     fn listed_name<'n>(&self, model: &'n str) -> Result<Option<&'n str>, String> {
@@ -117,17 +122,62 @@ impl Server {
         if host == "ollama.com" || host.ends_with(".ollama.com") {
             return Certainty::No;
         }
-        let configured = Url::parse(root_of_ollama(self.ollama.trim_end_matches('/')));
-        let path = |url: &Url| url.path().trim_end_matches('/').to_owned();
-        let is_configured = configured
-            .is_ok_and(|other| other.origin() == root.origin() && path(&other) == path(&root));
-        if is_configured {
+        let name = self.name.to_lowercase();
+        let has_name = name.starts_with("custom:") && name.ends_with("-ollama")
+            || name == "custom:ollama"
+            || name == "ollama" && self.ollama.base_url.is_empty();
+        if has_name || self.is_ollama_of_settings() {
             Certainty::Yes
-        } else if root.port() == Some(PORT_OF_OLLAMA) {
+        } else if name == "ollama" || root.port() == Some(PORT_OF_OLLAMA) {
             Certainty::IfItAnswers
         } else {
             Certainty::No
         }
+    }
+
+    /// `_same_ollama_native_root`
+    fn is_ollama_of_settings(&self) -> bool {
+        let root = |address: &str| {
+            let url = Url::parse(root_of_ollama(address.trim_end_matches('/'))).ok()?;
+            let path = url.path().trim_end_matches('/').to_owned();
+            Some((url.origin(), path))
+        };
+        root(&self.ollama.base_url).is_some_and(|other| root(&self.base_url) == Some(other))
+    }
+
+    /// The headers for `/models`.
+    fn all_headers(&self) -> Vec<Header> {
+        let key = self.key.iter().flat_map(|key| {
+            if self.api_mode.as_deref() == Some("anthropic_messages") {
+                let version = ("anthropic-version", "2023-06-01".to_owned());
+                vec![("x-api-key", key.clone()), version]
+            } else {
+                vec![(KEY_HEADER, format!("Bearer {key}"))]
+            }
+        });
+        let key = key.map(|(name, value)| (name.to_owned(), value));
+        key.chain(self.headers.iter().cloned()).collect()
+    }
+
+    /// The headers for the list of an Ollama (`_get_ollama_native_headers`). A later one replaces an earlier one.
+    fn headers_of_ollama(&self) -> Vec<Header> {
+        let is_usual = self.is_ollama_of_settings();
+        let usual = self.ollama.headers.iter().filter(|_| is_usual).cloned();
+        let mut usual: Vec<_> = usual.collect();
+        let is_for_key = |(name, _): &Header| name.eq_ignore_ascii_case(KEY_HEADER);
+        let usual_key = self.ollama.key.as_ref().filter(|_| is_usual);
+        let usual_key = usual_key.filter(|_| !usual.iter().any(is_for_key));
+        if let Some(key) = self.key.as_ref().or(usual_key) {
+            usual.retain(|header| !is_for_key(header));
+            usual.push((KEY_HEADER.to_owned(), format!("Bearer {key}")));
+        }
+        let is_ours = |(name, _): &Header| {
+            let mut ours = self.headers.iter();
+            ours.any(|(other, _)| other.eq_ignore_ascii_case(name))
+        };
+        usual.retain(|header| !is_ours(header));
+        usual.extend(self.headers.iter().cloned());
+        usual
     }
 
     /// `base`, and the same with or without `/v1`.
@@ -140,7 +190,13 @@ impl Server {
 
     /// `_custom_endpoint_fingerprint`
     fn fingerprint(&self) -> String {
-        let text = format!("{}||{{}}", self.key.as_deref().unwrap_or_default());
+        let headers: BTreeMap<_, _> = self.headers.iter().cloned().collect();
+        let text = format!(
+            "{}|{}|{}",
+            self.key.as_deref().unwrap_or_default(),
+            self.api_mode.as_deref().unwrap_or_default(),
+            python_json(&headers)
+        );
         base16ct::lower::encode_string(&Blake2b::<U8>::digest(text))
     }
 
@@ -163,6 +219,15 @@ fn root_of_ollama(base_url: &str) -> &str {
     let ends = ["/api/tags", "/v1/models", "/api", "/v1"];
     let root = ends.iter().find_map(|end| base_url.strip_suffix(end));
     root.map_or(base_url, |root| root.trim_end_matches('/'))
+}
+
+/// Where the models for a row of the card come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Source {
+    Server,
+    /// Only the chosen server answers live. The others must not let the person wait.
+    Disk,
+    Settings,
 }
 
 /// The models of a server.
@@ -193,14 +258,15 @@ struct Seen {
     drawing: HashSet<String>,
     /// The host and the port of each server that let all questions wait.
     silent: HashMap<String, Instant>,
-    /// For the address and the key of an Ollama. `None`: it gave no list.
-    ollama: HashMap<(String, Option<String>), OllamaAnswer>,
+    /// For the address and the headers of an Ollama.
+    ollama: HashMap<(String, Vec<Header>), OllamaAnswer>,
     refreshing: HashSet<String>,
 }
 
 #[derive(Clone)]
 struct OllamaAnswer {
     at: Instant,
+    /// `None`: it gave no list.
     models: Option<Vec<String>>,
 }
 
@@ -228,40 +294,89 @@ impl Catalog {
         DRAWS.is_match(model.trim()) || self.seen().drawing.contains(&model.trim().to_lowercase())
     }
 
-    /// The models for the card. `None`: the server gave no list, and none is on the disk.
-    pub(super) async fn for_card(self: &Arc<Self>, server: &Server) -> Option<Listed> {
+    /// The models for the card (`_discover_endpoint_models`). `None`: the ones of the settings count. `is_pinned`: the
+    /// settings have a list that an Ollama cannot change.
+    pub(super) async fn for_card(
+        self: &Arc<Self>,
+        server: &Endpoint,
+        from: Source,
+        is_pinned: bool,
+    ) -> Option<Listed> {
         let limit = LONGEST_FOR_A_CARD;
-        if self.is_ollama(server).await {
-            let listed = self.kept(server, true, OLLAMA_LASTS, limit).await;
-            if listed.is_some() {
-                return listed;
+        match from {
+            Source::Settings => None,
+            Source::Disk => {
+                let row = self.find(server).await?;
+                let listed = self.known(server, &row, false, HOUR, limit)?;
+                let is_usable = if listed.is_native {
+                    !is_pinned
+                } else {
+                    !listed.models.is_empty()
+                };
+                is_usable.then_some(listed)
+            }
+            Source::Server if self.is_ollama(server).await => {
+                if is_pinned {
+                    return None;
+                }
+                let listed = self.kept(server, true, OLLAMA_LASTS, limit).await;
+                if listed.is_some() {
+                    return listed;
+                }
+                // The name of this list in the file has all the headers of the question.
+                let headers = server.headers_of_ollama();
+                let server = Endpoint {
+                    headers,
+                    ..server.clone()
+                };
+                self.kept(&server, false, HOUR, limit).await
+            }
+            Source::Server => {
+                let listed = self.kept(server, false, HOUR, limit).await;
+                listed.filter(|listed| !listed.models.is_empty())
             }
         }
-        self.kept(server, false, HOUR, limit).await
+    }
+
+    async fn find(&self, server: &Endpoint) -> Option<Row> {
+        let (file, server) = (self.file.clone(), server.clone());
+        let row = spawn_blocking(move || Row::find(&file, &server)).await;
+        let row = row.ok().flatten();
+        row.filter(|row| !row.listed.models.is_empty() || row.listed.is_native)
+    }
+
+    /// The list on the disk, while it is not too old. One that is not new gets a successor in the background.
+    fn known(
+        self: &Arc<Self>,
+        server: &Endpoint,
+        row: &Row,
+        is_native: bool,
+        lasts: Duration,
+        limit: Duration,
+    ) -> Option<Listed> {
+        if row.age >= lasts {
+            if row.listed.models.is_empty() || row.age >= OLDEST {
+                return None;
+            }
+            self.refresh(server, is_native, limit);
+        }
+        Some(self.for_chats(row.listed.clone()))
     }
 
     /// `cached_fetch_api_models`: the list on the disk if it is not old, else a new one.
     async fn kept(
         self: &Arc<Self>,
-        server: &Server,
+        server: &Endpoint,
         is_native: bool,
         lasts: Duration,
         limit: Duration,
     ) -> Option<Listed> {
-        let row = {
-            let (file, server) = (self.file.clone(), server.clone());
-            let row = spawn_blocking(move || Row::find(&file, &server)).await;
-            row.ok().flatten()
-        };
-        let usable = row.filter(|row| !row.listed.models.is_empty() || row.listed.is_native);
-        if let Some(row) = &usable {
-            if row.age < lasts {
-                return Some(self.for_chats(row.listed.clone()));
-            }
-            if !row.listed.models.is_empty() && row.age < OLDEST {
-                self.refresh(server, is_native, limit);
-                return Some(self.for_chats(row.listed.clone()));
-            }
+        let row = self.find(server).await;
+        let known = row
+            .as_ref()
+            .and_then(|row| self.known(server, row, is_native, lasts, limit));
+        if known.is_some() {
+            return known;
         }
         let listed = match self.ask(server, is_native, limit).await {
             Some(new) if new.is_worth_keeping() => {
@@ -269,7 +384,7 @@ impl Catalog {
                 Some(new)
             }
             // The server is away, and an old list is better than none.
-            new => usable
+            new => row
                 .map(|row| row.listed)
                 .filter(|old| !old.models.is_empty())
                 .or(new),
@@ -282,7 +397,7 @@ impl Catalog {
         listed
     }
 
-    async fn ask(&self, server: &Server, is_native: bool, limit: Duration) -> Option<Listed> {
+    async fn ask(&self, server: &Endpoint, is_native: bool, limit: Duration) -> Option<Listed> {
         let models = if is_native {
             self.ollama_models(server, limit).await
         } else {
@@ -295,7 +410,7 @@ impl Catalog {
     }
 
     /// Asks for a new list while the person already has the old one. Only one question for a server runs at a time.
-    fn refresh(self: &Arc<Self>, server: &Server, is_native: bool, limit: Duration) {
+    fn refresh(self: &Arc<Self>, server: &Endpoint, is_native: bool, limit: Duration) {
         let name = server.row_name();
         if !self.seen().refreshing.insert(name.clone()) {
             return;
@@ -311,7 +426,7 @@ impl Catalog {
         });
     }
 
-    async fn keep(&self, server: &Server, listed: Listed) {
+    async fn keep(&self, server: &Endpoint, listed: Listed) {
         let (file, server) = (self.file.clone(), server.clone());
         let kept = spawn_blocking(move || {
             let _lock = lock(&file)?;
@@ -340,7 +455,7 @@ impl Catalog {
     }
 
     /// Whether the server gives the names in the way of Ollama.
-    pub(super) async fn is_ollama(&self, server: &Server) -> bool {
+    pub(super) async fn is_ollama(&self, server: &Endpoint) -> bool {
         match server.may_be_ollama() {
             Certainty::Yes => true,
             Certainty::No => false,
@@ -352,9 +467,10 @@ impl Catalog {
     }
 
     /// `probe_ollama_local_models`
-    async fn ollama_models(&self, server: &Server, limit: Duration) -> Option<Vec<String>> {
+    async fn ollama_models(&self, server: &Endpoint, limit: Duration) -> Option<Vec<String>> {
         const MOST: usize = 256;
-        let name = (server.root().to_owned(), server.key.clone());
+        let headers = server.headers_of_ollama();
+        let name = (server.root().to_owned(), headers.clone());
         if let Some(OllamaAnswer { at, models }) = self.seen().ollama.get(&name) {
             let lasts = if models.is_some() {
                 OLLAMA_LASTS
@@ -366,7 +482,7 @@ impl Catalog {
             }
         }
         let url = format!("{}/api/tags", server.root());
-        let answer = self.llm.list(&url, server.key.as_deref(), limit).await;
+        let answer = self.llm.list(&url, &headers, limit).await;
         let models = answer.ok().as_ref().and_then(names_of_ollama);
         let mut seen = self.seen();
         if seen.ollama.len() >= MOST {
@@ -381,7 +497,7 @@ impl Catalog {
     }
 
     /// `probe_api_models`: asks the address in the settings, then the same with or without `/v1`.
-    async fn probe(&self, server: &Server, limit: Duration) -> Probe {
+    async fn probe(&self, server: &Endpoint, limit: Duration) -> Probe {
         let host = Url::parse(&server.base_url).ok().and_then(|url| {
             let port = url.port_or_known_default()?;
             Some(format!("{}:{port}", url.host_str()?))
@@ -394,10 +510,11 @@ impl Catalog {
             return Probe::Unreachable;
         }
         let other = server.other_base();
+        let headers = server.all_headers();
         let mut is_silent = true;
         for (base, is_other) in [(&server.base_url, false), (&other, true)] {
             let url = format!("{base}/models");
-            match self.llm.list(&url, server.key.as_deref(), limit).await {
+            match self.llm.list(&url, &headers, limit).await {
                 Ok(answer) => {
                     self.seen().silent.remove(&host);
                     return match self.names(&answer) {
@@ -457,11 +574,11 @@ impl Catalog {
     }
 
     /// The only model of the server (`_auto_detect_local_model`). The question goes without the key.
-    pub(super) async fn only_model(&self, server: &Server) -> Option<String> {
-        let base = &server.base_url;
+    pub(super) async fn only_model(&self, base_url: &str) -> Option<String> {
+        let base = base_url.trim_end_matches('/');
         let end = if base.ends_with("/v1") { "" } else { "/v1" };
         let url = format!("{base}{end}/models");
-        let answer = self.llm.list(&url, None, LONGEST_FOR_A_NAME).await.ok()?;
+        let answer = self.llm.list(&url, &[], LONGEST_FOR_A_NAME).await.ok()?;
         match answer["data"].as_array()?.as_slice() {
             [model] => model["id"].as_str().filter(|name| !name.is_empty()),
             _ => None,
@@ -473,7 +590,7 @@ impl Catalog {
     /// can use the name.
     pub(super) async fn check(
         &self,
-        server: &Server,
+        server: &Endpoint,
         model: &str,
     ) -> Result<Option<String>, String> {
         let Some(wanted) = server.listed_name(model)? else {
@@ -517,13 +634,18 @@ impl Catalog {
     }
 
     /// `_validate_ollama_native`
-    async fn check_ollama(&self, server: &Server, model: &str) -> Option<String> {
+    async fn check_ollama(&self, server: &Endpoint, model: &str) -> Option<String> {
         let mut models = self.ollama_models(server, LONGEST_FOR_OLLAMA).await;
-        if models.is_none()
-            && let Probe::Listed { models: others, .. } =
-                self.probe(server, LONGEST_FOR_A_NAME).await
-        {
-            models = Some(others);
+        if models.is_none() {
+            let server = Endpoint {
+                headers: server.headers_of_ollama(),
+                ..server.clone()
+            };
+            if let Probe::Listed { models: others, .. } =
+                self.probe(&server, LONGEST_FOR_A_NAME).await
+            {
+                models = Some(others);
+            }
         }
         let Some(models) = models else {
             return Some(format!(
@@ -620,7 +742,7 @@ struct Row {
 
 impl Row {
     /// `None`: the file has no list of this server for this key. The read can wait for the disk.
-    fn find(file: &Path, server: &Server) -> Option<Self> {
+    fn find(file: &Path, server: &Endpoint) -> Option<Self> {
         let rows = read(file);
         let row = rows.get(&server.row_name())?;
         let is_same = row["fp"].as_str() == Some(&server.fingerprint());
@@ -639,7 +761,7 @@ impl Row {
         })
     }
 
-    fn json(server: &Server, listed: &Listed) -> Value {
+    fn json(server: &Endpoint, listed: &Listed) -> Value {
         json!({
             "fp": server.fingerprint(), "at": now().as_secs_f64(), "models": listed.models,
             "native_catalog": listed.is_native,
@@ -691,7 +813,7 @@ mod tests {
     struct Kit {
         _folder: tempfile::TempDir,
         catalog: Arc<Catalog>,
-        server: Server,
+        server: Endpoint,
     }
 
     impl Kit {
@@ -705,10 +827,13 @@ mod tests {
                     Arc::new(LlmClient::new().unwrap()),
                 )),
                 _folder: folder,
-                server: Server {
+                server: Endpoint {
+                    name: "custom".to_owned(),
                     base_url: format!("http://{}/v1", listener.local_addr().unwrap()),
                     key: Some("test-key".to_owned()),
-                    ollama: String::new(),
+                    headers: Vec::new(),
+                    api_mode: None,
+                    ollama: Ollama::default(),
                 },
             };
             (kit, listener)
@@ -725,7 +850,8 @@ mod tests {
 
         /// The names on the card, with a space between them.
         async fn models(&self) -> Option<String> {
-            let listed = self.catalog.for_card(&self.server).await?;
+            let listed = self.catalog.for_card(&self.server, Source::Server, false);
+            let listed = listed.await?;
             Some(listed.models.join(" "))
         }
     }

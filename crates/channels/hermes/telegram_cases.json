@@ -8901,6 +8901,139 @@
       "bytes": "AAAA"
     }
   ],
+  "polling": [
+    [
+      "network"
+    ],
+    [
+      "conflict"
+    ],
+    [
+      "timeout",
+      "timeout",
+      "network"
+    ],
+    [
+      "flood",
+      "bad request",
+      "flood"
+    ],
+    [
+      "bad request",
+      "forbidden",
+      "invalid",
+      "bad request",
+      "bad request",
+      "bad request",
+      "bad request",
+      "bad request",
+      "bad request",
+      "bad request",
+      "timeout",
+      "bad request"
+    ],
+    [
+      "token"
+    ]
+  ],
+  "outage": [
+    {
+      "env": {
+        "TELEGRAM_ALLOWED_USERS": "7"
+      },
+      "polls": [
+        [],
+        502,
+        [
+          {
+            "update_id": 5,
+            "message": {
+              "message_id": 5,
+              "date": 1700000000,
+              "text": "Hello",
+              "chat": {
+                "id": 7,
+                "type": "private",
+                "first_name": "Ada"
+              },
+              "from": {
+                "id": 7,
+                "is_bot": false,
+                "first_name": "Ada"
+              }
+            }
+          }
+        ]
+      ],
+      "until": 4,
+      "end": 5
+    },
+    {
+      "env": {
+        "TELEGRAM_ALLOWED_USERS": "7"
+      },
+      "polls": [
+        [],
+        502,
+        409,
+        [
+          {
+            "update_id": 5,
+            "message": {
+              "message_id": 5,
+              "date": 1700000000,
+              "text": "Hello",
+              "chat": {
+                "id": 7,
+                "type": "private",
+                "first_name": "Ada"
+              },
+              "from": {
+                "id": 7,
+                "is_bot": false,
+                "first_name": "Ada"
+              }
+            }
+          }
+        ],
+        null,
+        502
+      ],
+      "until": 5,
+      "end": 5
+    },
+    {
+      "env": {
+        "TELEGRAM_ALLOWED_USERS": "7"
+      },
+      "polls": [
+        [
+          {
+            "update_id": 5,
+            "message": {
+              "message_id": 5,
+              "date": 1700000000,
+              "text": "Hello",
+              "chat": {
+                "id": 7,
+                "type": "private",
+                "first_name": "Ada"
+              },
+              "from": {
+                "id": 7,
+                "is_bot": false,
+                "first_name": "Ada"
+              }
+            }
+          }
+        ],
+        409,
+        502
+      ],
+      "until": 3,
+      "end": 3
+    }
+  ],
   "pickers": [
     {
       "choices": [

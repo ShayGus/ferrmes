@@ -8,7 +8,7 @@ use std::{
     mem,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicU64, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
     },
     time::{Duration, SystemTime},
 };
@@ -32,7 +32,7 @@ use crate::gateway::{
     active_sessions::Slot,
     agent::rounds::{repr, to_number},
     dialect::Thinking,
-    session::Session,
+    session::{Session, StopCause},
 };
 
 /// The most commands that wait in one conversation (`_BUSY_QUEUE_MAX_PENDING`).
@@ -129,6 +129,9 @@ pub(super) struct Talk {
     choices: Mutex<Choices>,
     /// How long the model of this conversation thinks (`/reasoning`), until a new chat or a restart.
     pub(super) thinking: Mutex<Option<Thinking>>,
+    /// The next turn has another model than the last one. Hermes lets the agent of the last turn go then, so the texts
+    /// about the chat show the new model at once.
+    pub(super) has_new_model: AtomicBool,
     /// What the model must know at its next turn, and the chat does not keep.
     pub(super) note: Mutex<Option<String>>,
     /// A turn holds it while its chat works. After `/stop`, the next turn waits here until the old one let go.
@@ -414,6 +417,7 @@ impl Talk {
             && known_files.is_empty()
             && is_free(&self.confirm)
             && is_free(&self.thinking)
+            && !self.has_new_model.load(Relaxed)
             && is_free(&self.note)
             && self.waiting.is_empty()
             && self.choices().is_empty()
@@ -481,7 +485,7 @@ impl Talk {
         let session = running.session.as_ref().filter(|_| interrupts)?;
         let event = first.take_if(|event| event.kind != MessageKind::Photo)?;
         running.interruption = Interruption::Overtaken;
-        session.stop_turn();
+        session.stop_turn(StopCause::NewMessage);
         debug!(target: "gateway.run", "PRIORITY interrupt by a command that waited: {}", event.message_id);
         None
     }
@@ -722,12 +726,12 @@ impl Talk {
 
     pub(super) fn stopped_by(&self, run: Run) -> Option<StopCause> {
         let state = self.state();
-        state.run != run
-            || state.has_waiting()
-                && state
-                    .running
-                    .as_ref()
-                    .is_some_and(|running| running.interruption == Interruption::Overtaken)
+        if state.run != run {
+            return Some(StopCause::Person);
+        }
+        let running = state.running.as_ref()?;
+        let is_overtaken = running.interruption == Interruption::Overtaken;
+        (is_overtaken && state.has_waiting()).then_some(StopCause::NewMessage)
     }
 
     /// What follows a turn at once and is no message of the table: a text that the person gave to the turn too late, or
@@ -856,7 +860,7 @@ impl Talk {
             (waits, state.overtake())
         };
         if let Some(session) = session {
-            session.stop_turn();
+            session.stop_turn(StopCause::NewMessage);
         }
         waits
     }

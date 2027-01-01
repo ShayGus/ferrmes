@@ -14,7 +14,7 @@ use ferrmes_approval::{
 };
 use ferrmes_channels::{ApprovalAnswer, ChatKind, MessageEvent};
 
-use super::{model::Choice, talk::Talk};
+use super::{model::Switch, talk::Talk};
 
 /// After this time, the question counts for nothing.
 const LIFE: Duration = Duration::from_secs(300);
@@ -71,7 +71,7 @@ impl Destructive {
 /// What a question asks for.
 pub(super) enum Asks {
     Throw(Destructive),
-    Switch(Box<Choice>),
+    Switch(Box<Switch>),
 }
 
 impl Asks {

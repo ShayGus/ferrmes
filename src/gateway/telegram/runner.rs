@@ -37,7 +37,7 @@ use super::{
     ledger,
     live::LiveProfile,
     platform_changes::Changes,
-    port::{Port, Recovery},
+    port::Port,
     queue, resume,
     waiting::Waiter,
 };

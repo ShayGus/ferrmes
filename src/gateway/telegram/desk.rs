@@ -38,7 +38,7 @@ use super::{
     delivery::recipient,
     display::{Display, Switch},
     live::Moment,
-    model::{Choice, Question},
+    model::{self, Question},
     mute::{self, Mutes},
     origin::with_origin,
     own_commands::{self, Does, Failure, Quick, answer_of},
@@ -324,7 +324,7 @@ enum Arrived {
 enum Slow {
     Command(Command, String),
     /// The person said yes to this model.
-    Switch(Box<Choice>),
+    Switch(Box<model::Switch>),
     /// The words for `sh -c`, or why there are none.
     Quick(Result<Vec<String>, String>),
     /// The command of a plugin, and how the person wrote it.
@@ -335,7 +335,7 @@ impl Slow {
     async fn run(self, order: &Order<'_>) -> Result<Reply, Failure> {
         let reply = match self {
             Self::Command(command, args) => order.answer(command, &args).await,
-            Self::Switch(choice) => order.switch_after_question(&choice).await.into(),
+            Self::Switch(switch) => order.switch_after_question(&switch).await.into(),
             Self::Quick(words) => {
                 let agent = &order.gateway.agent;
                 let end = match words {
@@ -380,7 +380,8 @@ enum Shown {
 }
 
 impl Shown {
-    async fn send(self, channel: &Arc<TelegramChannel>, to: Recipient) {
+    /// `is_beside`: Hermes sends the text around the way of an answer to a message.
+    async fn send(self, channel: &Arc<TelegramChannel>, to: Recipient, is_beside: bool) {
         let text = match self {
             Self::Text(text) => Some(text),
             // The text is for a chat that does not take the buttons.
@@ -393,8 +394,13 @@ impl Shown {
                 }
             },
         };
-        if let Some(text) = text.filter(|text| !text.is_empty()) {
+        let Some(text) = text.filter(|text| !text.is_empty()) else {
+            return;
+        };
+        if is_beside {
             send(Arc::clone(channel), to, text).await;
+        } else {
+            respond(Arc::clone(channel), to, text).await;
         }
     }
 }
@@ -796,6 +802,17 @@ async fn fail(gateway: &Gateway, channel: &TelegramChannel, event: &MessageEvent
     tell_of_error(gateway, channel, &recipient(event)).await;
 }
 
+/// Sends the answer to a message.
+pub(super) async fn respond(channel: Arc<TelegramChannel>, to: Recipient, text: String) {
+    info!(
+        target: "gateway.platforms.base",
+        "[{NAME}] Sending response ({} chars) to {}",
+        text.chars().count(),
+        to.chat_id
+    );
+    send(channel, to, text).await;
+}
+
 pub(super) async fn send(channel: Arc<TelegramChannel>, to: Recipient, text: String) {
     if let Err(problem) = send_with_retry(&*channel, &to, &text).await {
         error!(target: BASE, "[{NAME}] Failed to send response: {}", problem.text);
@@ -940,7 +957,7 @@ impl<'v> Visit<'v> {
             if has_marks {
                 channel.on_processing_start(&event).await;
             }
-            Box::pin(shown.send(&channel, recipient(&event))).await;
+            Box::pin(shown.send(&channel, recipient(&event), !has_marks)).await;
             if has_marks {
                 let done = ProcessingOutcome::Success;
                 channel.on_processing_complete(&event, done, None).await;
@@ -1049,7 +1066,7 @@ impl<'v> Visit<'v> {
             Some(Reply::Nothing | Reply::Turn(_)) | None => None,
         };
         if let Some(shown) = shown {
-            Box::pin(shown.send(channel, recipient(&event))).await;
+            Box::pin(shown.send(channel, recipient(&event), self.is_beside)).await;
         }
         typing.stop().await;
         if has_marks {
@@ -1061,9 +1078,9 @@ impl<'v> Visit<'v> {
         let Question {
             title,
             text,
-            choice,
+            switch,
         } = question;
-        self.ask(Asks::Switch(choice), title, text)
+        self.ask(Asks::Switch(switch), title, text)
     }
 
     /// The conversation waits for a yes from now on.
@@ -1442,7 +1459,7 @@ impl<'v> Visit<'v> {
         if ![Command::Status, Command::Context].contains(&command)
             && let Some(refusal) = self.denial(command.name())
         {
-            return self.say_to_command(command, line, refusal);
+            return self.say_to_command(command, &line, refusal);
         }
         let route = &self.place.route;
         let text = match command {
@@ -1511,7 +1528,7 @@ impl<'v> Visit<'v> {
             }
             command => cannot_run_now(command.name()),
         };
-        self.say_to_command(command, line, text);
+        self.say_to_command(command, &line, text);
     }
 
     /// Hermes logs the answers to the commands that end a turn (`dispatch_active_session_command`).
@@ -1645,8 +1662,8 @@ impl<'v> Visit<'v> {
                 let text = text.await;
                 self.say(text);
             }
-            Asks::Switch(choice) if said == Said::Cancel => self.say(choice.refused()),
-            Asks::Switch(choice) => self.run_apart(Slow::Switch(choice)),
+            Asks::Switch(switch) if said == Said::Cancel => self.say(switch.refused()),
+            Asks::Switch(switch) => self.run_apart(Slow::Switch(switch)),
         }
     }
 

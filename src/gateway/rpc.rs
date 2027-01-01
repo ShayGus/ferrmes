@@ -1706,7 +1706,7 @@ pub(super) mod tests {
         // The chat has no model, so its turn ends as soon as the file takes it.
         let work = Arc::clone(&session).work(Arc::clone(&gateway.llm));
         let turn = async { tokio::join!(work, is_free) };
-        tokio::time::timeout(Duration::from_mins(5), turn)
+        tokio::time::timeout(Duration::from_mins(5), Box::pin(turn))
             .await
             .unwrap();
         assert_eq!(receipt(&session, &admission)["status"], "terminal");

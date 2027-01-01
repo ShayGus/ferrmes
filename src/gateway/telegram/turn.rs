@@ -37,7 +37,7 @@ use tracing::{debug, error, info, warn};
 use super::{
     approvals::Asker,
     bot_loops,
-    chats::{self, Chat, ChatError, Place},
+    chats::{self, Chat, ChatError, Missing, Place},
     commands::about_route,
     config::TELEGRAM,
     delivery::{Delivered, Delivery, LedgerBracket, recipient},
@@ -69,7 +69,9 @@ use crate::gateway::{
     outbox::{Frame, Outbox},
     plugins::live_settings,
     root_of,
-    session::{EndOfTurn, MessageOptions, NewMessage, OnTitle, Session, TurnAdmission},
+    session::{
+        EndOfTurn, MessageOptions, NewMessage, OnTitle, Session, StopCause, TurnAdmission, Work,
+    },
     stream_consumer::{
         StreamConsumer, StreamConsumerConfig, StreamHandle, StreamOutcome, StreamingConfig,
         is_intentional_silence_response,
@@ -784,11 +786,11 @@ impl OneTurn<'_> {
     async fn work(&self) -> Result<(ProcessingOutcome, Option<String>, bool), TurnError> {
         if let Err(refusal) = self.take_slot().await {
             self.all.talk.has_worked(self.run, false);
-            self.settle_without_a_turn().await;
+            let is_settled = self.complete_without_a_turn().await;
             if !self.is_cut() {
                 respond(Arc::clone(self.channel), self.to.clone(), refusal).await;
             }
-            return Ok((ProcessingOutcome::Success, None, true));
+            return Ok((ProcessingOutcome::Success, None, is_settled));
         }
         let gateway = &self.all.gateway;
         let look = {
@@ -856,9 +858,11 @@ impl OneTurn<'_> {
         let bubble = self.bubble(look, &traces);
         let growing = self.grow(look, bubble.as_ref());
         let session = &chat.session;
-        let message = self.new_message(look, &attached, chat, raw_messages.as_deref());
+        let message = self
+            .new_message(look, &attached, chat, raw_messages.as_deref())
+            .await;
         let mut end = self
-            .run_in(session, look, message, growing.as_ref(), bubble, &traces)
+            .run_in(look, chat, message, growing.as_ref(), bubble, &traces)
             .await?;
         drop(floor);
         let shown = match growing {
@@ -991,6 +995,28 @@ impl OneTurn<'_> {
         }
     }
 
+    /// Takes a place among the turns of all chats, or says why there is none.
+    async fn take_slot(&self) -> Result<(), String> {
+        let Turns {
+            gateway,
+            place,
+            talk,
+            ..
+        } = self.all;
+        if !talk.needs_slot(self.run) {
+            return Ok(());
+        }
+        let source = &self.event.source;
+        let claim = Claim {
+            route: place.route.clone(),
+            platform: TELEGRAM.to_owned(),
+            chat_id: source.chat_id.clone(),
+            user_id: source.user_id.clone().unwrap_or_default(),
+        };
+        talk.take_slot(self.run, gateway.active.claim(claim).await?);
+        Ok(())
+    }
+
     /// Deletes the messages that told of the work.
     async fn remove(&self, traces: &Traces) {
         let ids = mem::take(&mut *traces.lock().unwrap_or_else(PoisonError::into_inner));
@@ -1043,6 +1069,7 @@ impl OneTurn<'_> {
         app.inbound = Some(message::inbound(self.event));
         app.words = Some(self.event.text.clone()).filter(|text| !text.is_empty());
         app.on_title = Some(self.on_title());
+        app.clock.clone_from(&look.clock);
         session.set_chat_app(app);
     }
 
@@ -1148,12 +1175,13 @@ impl OneTurn<'_> {
     async fn run_in(
         &self,
         look: &Look,
+        chat: &Chat,
         message: NewMessage,
         growing: Option<&Growing>,
         bubble: Option<Bubble>,
         traces: &Traces,
     ) -> Result<EndOfTurn, TurnError> {
-        let gateway = &self.all.gateway;
+        let (gateway, session) = (&self.all.gateway, &chat.session);
         let outbox = match growing {
             Some(growing) if growing.takes_parts => Outbox::default(),
             _ => Outbox::of_whole_answers(),
@@ -1337,7 +1365,10 @@ impl OneTurn<'_> {
         chat: &Chat,
         raw_messages: Option<&[StoredMessage]>,
     ) -> NewMessage {
-        let mut whole = message::for_model(self.event, &look.now.profile, attached);
+        let profile = &look.now.profile;
+        let clips = message::voice_clips(self.event);
+        let voices = voices::note(clips, profile.hears_voices).await;
+        let mut whole = message::for_model(self.event, profile, attached, voices);
         let mut saved = message::for_history(self.event, &whole);
         if let Some(clock) = &look.clock
             && !whole.is_empty()

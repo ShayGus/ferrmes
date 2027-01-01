@@ -13678,6 +13678,244 @@
       ]
     ]
   ],
+  "polling": [
+    {
+      "pauses": [
+        1
+      ],
+      "recovery": [
+        "_handle_polling_network_error"
+      ],
+      "has_ended": false,
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: Bad Gateway"
+      ]
+    },
+    {
+      "pauses": [
+        1
+      ],
+      "recovery": [
+        "_handle_polling_conflict"
+      ],
+      "has_ended": false,
+      "log": []
+    },
+    {
+      "pauses": [
+        1
+      ],
+      "recovery": [
+        "_handle_polling_network_error"
+      ],
+      "has_ended": false,
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: Bad Gateway"
+      ]
+    },
+    {
+      "pauses": [
+        3.5,
+        5.25,
+        3.5
+      ],
+      "recovery": [],
+      "has_ended": false,
+      "log": [
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong"
+      ]
+    },
+    {
+      "pauses": [
+        1,
+        1.5,
+        2.25,
+        3.375,
+        5.0625,
+        7.59375,
+        11.390625,
+        17.0859375,
+        25.62890625,
+        30,
+        1
+      ],
+      "recovery": [],
+      "has_ended": false,
+      "log": [
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: no",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: Invalid server response",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong",
+        "ERROR plugins.platforms.telegram.adapter: [Telegram] Telegram polling error: wrong"
+      ]
+    },
+    {
+      "pauses": [],
+      "recovery": [],
+      "has_ended": true,
+      "log": [
+        "ERROR telegram.ext: Network Retry Loop (Polling Updates): Invalid token. Aborting retry loop."
+      ]
+    }
+  ],
+  "outage": [
+    {
+      "calls": [
+        "getMe",
+        "deleteWebhook",
+        "deleteWebhook",
+        [
+          "getUpdates",
+          "10",
+          "0"
+        ],
+        [
+          "getUpdates",
+          "10",
+          "0"
+        ],
+        [
+          "getUpdates",
+          "10",
+          "0"
+        ],
+        [
+          "getUpdates",
+          "10",
+          "6"
+        ],
+        "sendMessage",
+        "deleteWebhook",
+        [
+          "getUpdates",
+          "10",
+          "6"
+        ],
+        [
+          "getUpdates",
+          "0",
+          "6"
+        ]
+      ],
+      "received": [
+        "Hello"
+      ],
+      "sent": [
+        true,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: preserving Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: false)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 1)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: outage",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: outage",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling restarted after network error (attempt 1); health pending getUpdates progress",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram"
+      ]
+    },
+    {
+      "calls": [
+        "getMe",
+        "deleteWebhook",
+        "deleteWebhook",
+        [
+          "getUpdates",
+          "10",
+          "0"
+        ],
+        [
+          "getUpdates",
+          "10",
+          "0"
+        ],
+        [
+          "getUpdates",
+          "10",
+          "0"
+        ],
+        [
+          "getUpdates",
+          "10",
+          "0"
+        ],
+        [
+          "getUpdates",
+          "10",
+          "6"
+        ],
+        "sendMessage",
+        [
+          "getUpdates",
+          "0",
+          "6"
+        ]
+      ],
+      "received": [
+        "Hello"
+      ],
+      "sent": [
+        true,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: preserving Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: false)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 1)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error, scheduling reconnect: outage",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram network error (attempt 1/10), reconnecting in 5s. Error: outage",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram",
+        "ERROR telegram.ext.Updater: Error while calling `get_updates` one more time to mark all fetched updates. Suppressing error to ensure graceful shutdown. When polling for updates is restarted, updates may be fetched again. Please adjust timeouts via `ApplicationBuilder` or the parameter `get_updates_request` of `Bot`."
+      ]
+    },
+    {
+      "calls": [
+        "getMe",
+        "deleteWebhook",
+        "deleteWebhook",
+        [
+          "getUpdates",
+          "10",
+          "0"
+        ],
+        [
+          "getUpdates",
+          "10",
+          "6"
+        ],
+        [
+          "getUpdates",
+          "0",
+          "6"
+        ],
+        "sendMessage"
+      ],
+      "received": [
+        "Hello"
+      ],
+      "sent": [
+        true,
+        null
+      ],
+      "log": [
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connecting to Telegram (attempt 1/8)…",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Cold boot: preserving Telegram updates queued while offline (platforms.telegram.extra.drop_pending_on_cold_boot: false)",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Telegram polling confirmed healthy: getUpdates progressing (generation 1)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Connected to Telegram (polling mode)",
+        "WARNING plugins.platforms.telegram.adapter: [Telegram] Telegram polling conflict (1/5) — previous session still held open on Telegram's servers. Waiting 20s for it to expire. Error: outage",
+        "INFO plugins.platforms.telegram.adapter: [Telegram] Disconnected from Telegram",
+        "ERROR telegram.ext.Updater: Error while calling `get_updates` one more time to mark all fetched updates. Suppressing error to ensure graceful shutdown. When polling for updates is restarted, updates may be fetched again. Please adjust timeouts via `ApplicationBuilder` or the parameter `get_updates_request` of `Bot`."
+      ]
+    }
+  ],
   "pickers": [
     {
       "calls": [

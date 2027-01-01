@@ -240,6 +240,10 @@ record telegram_talks_oracle.py tests/gateway/hermes/telegram_talks.json
 record titles_oracle.py tests/gateway/hermes/titles.json
 ```
 
+`model_routes_oracle.py` records which model server the gateway of Hermes takes for a chat of Telegram, where a server that a person chose goes after the settings changed (`kept`), what `/model` does with the name of a server, how many tokens a model can read, and what `/usage` says about the limits of a server. The tests in `src/gateway/telegram/tests/routes.rs` compare with the file.
+
+`active_sessions_oracle.py` records how `max_concurrent_sessions` counts the chats that work at the same time: the refusals, the file `runtime/active_sessions.json` after each step, and its rights. A test in `src/gateway/active_sessions.rs` compares with the file.
+
 ### Random steps
 
 Two ignored tests use Proptest to run random steps on Rust and Hermes and compare the results. The generators in the table below document which steps and log entries they exclude for open tasks. Run the tests by hand from the repository root with the [test environment](#make-the-test-environment-one-time).
