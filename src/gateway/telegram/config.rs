@@ -247,7 +247,7 @@ pub(crate) struct TelegramProfile {
     pub(crate) unauthorized_dm: UnauthorizedDm,
     /// The text of the owner for a refusal. Empty: the text of Hermes.
     pub(crate) decline_message: String,
-    /// The commands that the owner added. A change counts after a new start.
+    /// The commands that the owner added. A change counts after a new start of the gateway.
     pub(super) quick_commands: Map<String, Value>,
     /// Whether the owner wants the text of a voice message. The model reads another note without it.
     pub(crate) hears_voices: bool,
@@ -510,6 +510,7 @@ impl TelegramProfile {
             thread_sessions_per_user: self.thread_sessions_per_user,
             unauthorized_dm: self.unauthorized_dm,
             decline_message: std::mem::take(&mut self.decline_message),
+            quick_commands: std::mem::take(&mut self.quick_commands),
             hears_voices: self.hears_voices,
             ..newer
         };

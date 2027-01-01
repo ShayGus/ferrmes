@@ -117,8 +117,10 @@ class BotApi:
         self.number += 1
         person = {"id": OWNER, "is_bot": False, "first_name": "Ada"}
         chat = {"id": OWNER, "type": "private", "first_name": "Ada"}
-        self.updates.append({"update_id": self.number, "message": {
-            "message_id": self.number, "date": int(time.time()), "chat": chat, "from": person, "text": text}})
+        message = {"message_id": self.number, "date": int(time.time()), "chat": chat, "from": person, "text": text}
+        if text.startswith("/"):
+            message["entities"] = [{"type": "bot_command", "offset": 0, "length": len(text.split()[0])}]
+        self.updates.append({"update_id": self.number, "message": message})
 
     @staticmethod
     def told(method, fields, token):
