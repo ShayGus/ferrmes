@@ -41,14 +41,13 @@ use super::{
     commands::about_route,
     config::TELEGRAM,
     delivery::{Delivered, Delivery, LedgerBracket, recipient},
-    desk::respond,
     display::{self, Display, Switch},
     live::Moment,
     message,
     progress::{Bubble, Heartbeat, Traces, Way},
     queue::{self, Preflight},
     reconcile,
-    registry::Line,
+    registry::{Command, Found, Line},
     resume,
     rooms::Room,
     runner::Bot,
@@ -120,9 +119,9 @@ struct Look {
 }
 
 impl Look {
-    /// It reads files.
-    fn of(gateway: &Gateway, bot: &Bot) -> Self {
-        if let Err(problem) = bot.live.read_variables() {
+    /// It reads files. Only a turn also reads `.env` again.
+    fn of(gateway: &Gateway, bot: &Bot, is_for_turn: bool) -> Self {
+        if is_for_turn && let Err(problem) = bot.live.read_variables() {
             warn!(target: RUN, "Reading .env again failed: {problem}");
         }
         let now = bot.live.now();
@@ -743,6 +742,59 @@ impl Turns {
     }
 }
 
+/// The answer to a message that starts no turn.
+pub(super) struct Answer<'a> {
+    pub(super) gateway: &'a Arc<Gateway>,
+    pub(super) bot: &'a Arc<Bot>,
+    pub(super) channel: &'a Arc<TelegramChannel>,
+    pub(super) talk: &'a Talk,
+    pub(super) place: &'a Place,
+    pub(super) event: &'a MessageEvent,
+}
+
+impl Answer<'_> {
+    /// It goes the way of the answer of a turn, with the files that it names (`_process_message_in_task`).
+    pub(super) async fn send(&self, text: &str) -> ProcessingOutcome {
+        let (gateway, bot) = (Arc::clone(self.gateway), Arc::clone(self.bot));
+        let look = match spawn_blocking(move || Look::of(&gateway, &bot, false)).await {
+            Ok(look) => look,
+            Err(problem) => {
+                error!(target: BASE, "[Telegram] Error handling message: {problem}");
+                return ProcessingOutcome::Failure;
+            }
+        };
+        let is_ephemeral = is_ephemeral(self.event);
+        let mut delivery = Delivery {
+            channel: self.channel,
+            to: recipient(self.event),
+            policy: &look.policy,
+            known_files: &self.talk.known_files,
+            shows_warnings: look.display.shows_warnings(),
+            pause: look.pause,
+            ledger: Some(LedgerBracket {
+                gateway: self.gateway,
+                bot: self.bot,
+                yaml: &look.yaml,
+                route: &self.place.route,
+                scope: &self.place.scope,
+                event: self.event,
+                is_ephemeral,
+                turn_token: None,
+            }),
+        };
+        let delivered = delivery.send(text, "", false, is_ephemeral, false).await;
+        outcome_of(delivered, text)
+    }
+}
+
+/// The commands with an `EphemeralReply` in Hermes. The path of a file in such an answer is only text.
+fn is_ephemeral(event: &MessageEvent) -> bool {
+    use Command::{Busy, New, Stop, Yolo};
+    let line = Line::of(event);
+    let found = line.map(|line| line.find());
+    matches!(found, Some(Found::Command(New | Stop | Yolo | Busy)))
+}
+
 /// Tells the chat that its message failed.
 pub(super) async fn tell_of_error(gateway: &Gateway, channel: &TelegramChannel, to: &Recipient) {
     let settings = live_settings().all(gateway.home.path()).to_json();
@@ -787,15 +839,24 @@ impl OneTurn<'_> {
         if let Err(refusal) = self.take_slot().await {
             self.all.talk.has_worked(self.run, false);
             let is_settled = self.complete_without_a_turn().await;
-            if !self.is_cut() {
-                respond(Arc::clone(self.channel), self.to.clone(), refusal).await;
+            if self.is_cut() {
+                return Ok((ProcessingOutcome::Success, None, is_settled));
             }
-            return Ok((ProcessingOutcome::Success, None, is_settled));
+            let answer = Answer {
+                gateway: &self.all.gateway,
+                bot: &self.all.bot,
+                channel: self.channel,
+                talk: &self.all.talk,
+                place: &self.all.place,
+                event: self.event,
+            };
+            let outcome = Box::pin(answer.send(&refusal)).await;
+            return Ok((outcome, None, is_settled));
         }
         let gateway = &self.all.gateway;
         let look = {
             let (gateway, bot) = (Arc::clone(gateway), Arc::clone(&self.all.bot));
-            spawn_blocking(move || Look::of(&gateway, &bot)).await?
+            spawn_blocking(move || Look::of(&gateway, &bot, true)).await?
         };
         let source = &self.event.source;
         let floor = self.all.talk.floor.lock().await;

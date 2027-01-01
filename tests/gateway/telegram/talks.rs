@@ -145,6 +145,7 @@ impl<'c> Talk<'c> {
                 return Some(text.replace(port, "PORT").replace(folder, "HOME"));
             }
             let media = fields["media"].as_str().or(fields["parts"].as_str())?;
+            let media = media.replace(' ', "");
             let count = media.matches(r#""type":"photo""#).count();
             Some(format!("<{method}: {count}>"))
         });
@@ -277,7 +278,7 @@ async fn a_talk_goes_as_with_hermes() {
     }
     let cases = brand_oracle::apply_json(cases);
     let cases = cases.as_array().unwrap();
-    assert_eq!(cases.len(), 53);
+    assert_eq!(cases.len(), 56);
     let differences: Vec<_> = stream::iter(cases)
         .map(|case| async { Talk::start(&shared, case).await.run().await })
         .buffer_unordered(16)

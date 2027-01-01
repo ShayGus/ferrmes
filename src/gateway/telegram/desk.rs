@@ -49,7 +49,7 @@ use super::{
     strangers::Entry,
     talk::{Doing, Ended, MOST_WAITING, Run, Talk, Talks, Waits, Way},
     topics::{self, Area, Cooldowns, texts},
-    turn::{Turns, tell_of_error},
+    turn::{Answer, Turns, tell_of_error},
     typing::Typing,
     waiting::Waiter,
     wording::GENERIC_FAILURE,
@@ -381,7 +381,8 @@ enum Shown {
 
 impl Shown {
     /// `is_beside`: Hermes sends the text around the way of an answer to a message.
-    async fn send(self, channel: &Arc<TelegramChannel>, to: Recipient, is_beside: bool) {
+    async fn send(self, answer: Answer<'_>, is_beside: bool) -> ProcessingOutcome {
+        let (channel, to) = (answer.channel, recipient(answer.event));
         let text = match self {
             Self::Text(text) => Some(text),
             // The text is for a chat that does not take the buttons.
@@ -395,12 +396,13 @@ impl Shown {
             },
         };
         let Some(text) = text.filter(|text| !text.is_empty()) else {
-            return;
+            return ProcessingOutcome::Success;
         };
         if is_beside {
             send(Arc::clone(channel), to, text).await;
+            ProcessingOutcome::Success
         } else {
-            respond(Arc::clone(channel), to, text).await;
+            answer.send(&text).await
         }
     }
 }
@@ -802,17 +804,6 @@ async fn fail(gateway: &Gateway, channel: &TelegramChannel, event: &MessageEvent
     tell_of_error(gateway, channel, &recipient(event)).await;
 }
 
-/// Sends the answer to a message.
-pub(super) async fn respond(channel: Arc<TelegramChannel>, to: Recipient, text: String) {
-    info!(
-        target: "gateway.platforms.base",
-        "[{NAME}] Sending response ({} chars) to {}",
-        text.chars().count(),
-        to.chat_id
-    );
-    send(channel, to, text).await;
-}
-
 pub(super) async fn send(channel: Arc<TelegramChannel>, to: Recipient, text: String) {
     if let Err(problem) = send_with_retry(&*channel, &to, &text).await {
         error!(target: BASE, "[{NAME}] Failed to send response: {}", problem.text);
@@ -951,16 +942,25 @@ impl<'v> Visit<'v> {
 
     /// An answer to a message that starts no turn. The chat shows the same marks as for a turn.
     fn show(&self, shown: Shown) {
+        let (gateway, bot) = (Arc::clone(self.gateway), Arc::clone(self.bot));
         let (channel, event) = (Arc::clone(self.channel), self.event.clone());
+        let (talk, place) = (Arc::clone(&self.talk), self.place.clone());
         let has_marks = !self.is_beside;
         self.bot.desk.spawn(async move {
             if has_marks {
                 channel.on_processing_start(&event).await;
             }
-            Box::pin(shown.send(&channel, recipient(&event), !has_marks)).await;
+            let answer = Answer {
+                gateway: &gateway,
+                bot: &bot,
+                channel: &channel,
+                talk: &talk,
+                place: &place,
+                event: &event,
+            };
+            let outcome = Box::pin(shown.send(answer, !has_marks)).await;
             if has_marks {
-                let done = ProcessingOutcome::Success;
-                channel.on_processing_complete(&event, done, None).await;
+                channel.on_processing_complete(&event, outcome, None).await;
             }
         });
     }
@@ -1039,7 +1039,7 @@ impl<'v> Visit<'v> {
             () = end.cancelled() => None,
             () = self.bot.desk.is_closed.cancelled() => None,
         };
-        let outcome = if done.is_some() {
+        let mut outcome = if done.is_some() {
             ProcessingOutcome::Success
         } else {
             ProcessingOutcome::Cancelled
@@ -1066,7 +1066,15 @@ impl<'v> Visit<'v> {
             Some(Reply::Nothing | Reply::Turn(_)) | None => None,
         };
         if let Some(shown) = shown {
-            Box::pin(shown.send(channel, recipient(&event), self.is_beside)).await;
+            let answer = Answer {
+                gateway: self.gateway,
+                bot: self.bot,
+                channel,
+                talk: &self.talk,
+                place: &self.place,
+                event: &event,
+            };
+            outcome = Box::pin(shown.send(answer, self.is_beside)).await;
         }
         typing.stop().await;
         if has_marks {
