@@ -10,7 +10,7 @@ use std::{
     },
     path::{Path, PathBuf},
     process::Command,
-    sync::{Arc, LazyLock, Mutex},
+    sync::{Arc, LazyLock, Mutex, mpsc},
     thread,
     time::{Duration, SystemTime},
 };
@@ -146,12 +146,40 @@ impl ApprovalGate for Person {
     }
 }
 
+/// Tells when a program that opened a pipe before the tool has written its first text, or has lost its reader.
+#[derive(Clone, Default)]
+struct FirstText(Arc<Mutex<Option<mpsc::Receiver<()>>>>);
+
+impl FirstText {
+    /// A tool asks for the environment right before it runs a program. It gets the usual one, but only after the first text.
+    ///
+    /// `patch` opens the pipe and closes it at once, and then a shell opens it again and reads. The first open frees the other
+    /// program. If that one writes only after the second open, the shell gets the text and the patch works, in Hermes too.
+    /// Without this wait, chance decides which of the two comes first.
+    fn environment(
+        &self,
+    ) -> impl Fn(&ToolContext) -> Option<Vec<(String, String)>> + Send + Sync + use<> {
+        let Self(first_text) = self.clone();
+        move |_| {
+            let written = first_text.lock().unwrap().take();
+            if let Some(written) = written {
+                assert!(
+                    written.recv_timeout(Duration::from_secs(10)).is_ok(),
+                    "the tool did not open the pipe before it ran a program"
+                );
+            }
+            None
+        }
+    }
+}
+
 pub(crate) struct World {
     root: PathBuf,
     registry: ToolRegistry,
     tools: FileTools,
     /// The shells of the chats. A new one stands for shells that were quiet for too long.
     terminal: Arc<Mutex<Arc<TerminalTool>>>,
+    first_text: FirstText,
     host: Host,
     /// Not in the home of the case, where a search would find the files of a shell.
     _of_shells: TempDir,
@@ -227,6 +255,7 @@ impl World {
         );
         let terminal = Arc::new(Mutex::new(terminal_of(&host)));
         let [of_shell, of_script] = [(); 2].map(|()| Arc::clone(&terminal));
+        let first_text = FirstText::default();
 
         let mut settings = FileToolSettings::from_config(&case["config"]);
         settings.opened_folders = vec![work.clone()];
@@ -235,6 +264,7 @@ impl World {
         }
         let mut tools = FileTools::new(move |_| settings.clone())
             .with_variables(move |name| variables.get(name).cloned())
+            .with_child_environment(first_text.environment())
             .with_shell(move |ctx| {
                 let terminal = Arc::clone(&of_shell.lock().unwrap());
                 let OpenShell { name, limit } = terminal.open_shell(ctx)?;
@@ -261,6 +291,7 @@ impl World {
             registry,
             tools,
             terminal,
+            first_text,
             host,
             _of_shells: of_shells,
             ctx,
@@ -329,12 +360,19 @@ impl World {
         if let Some(pipe) = step["feed"].as_str() {
             let (pipe, texts) = (work.join(pipe), step["texts"].clone());
             let is_first = step["first"] == json!(true);
+            let (wrote, written) = mpsc::channel();
+            if is_first {
+                *self.first_text.0.lock().unwrap() = Some(written);
+            }
             thread::spawn(move || {
                 for (number, part) in texts.as_array().unwrap().iter().enumerate() {
                     if number > 0 || !is_first {
                         thread::sleep(Duration::from_secs(1));
                     }
-                    if fs::write(&pipe, text(part)).is_err() {
+                    let is_lost = fs::write(&pipe, text(part)).is_err();
+                    // It fails when nobody waits for this text.
+                    wrote.send(()).unwrap_or_default();
+                    if is_lost {
                         break;
                     }
                 }
