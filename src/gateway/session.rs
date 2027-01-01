@@ -20,7 +20,7 @@ use ferrmes_storage::{
     AdmissionError, LostTurn, NextPart, Notices, SettleAdmission, Store, StoreError, TurnOutcome,
     TurnQuestion, TurnUsage,
 };
-use ferrmes_tools::LoggedRow;
+use ferrmes_tools::{LoggedRow, NO_TURN_LIMIT};
 use ferrmes_types::{
     BatchMessage, Json, JsonObject, MessageId, MessageUid, ModelConfig, Route as SavedRoute,
     Session as SavedSession, SessionId as SavedId, StoredMessage, Timestamp,
@@ -271,6 +271,17 @@ pub(super) struct Work {
     pub(super) calls: i64,
     /// The most requests of the turn.
     pub(super) most: i64,
+}
+
+impl Work {
+    /// `format_iteration_progress`
+    pub(super) fn iteration(&self) -> String {
+        let Self { calls, most, .. } = self;
+        match *most {
+            NO_TURN_LIMIT => format!("iteration {calls}"),
+            most => format!("iteration {calls}/{most}"),
+        }
+    }
 }
 
 /// What the model server refused in the requests of the chat.

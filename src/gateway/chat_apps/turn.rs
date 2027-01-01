@@ -23,7 +23,6 @@ use ferrmes_storage::{
     AdmissionError, AdmissionIntent, AdmissionRow, AdmissionStatus, ClaimOutcome, ExpectedHead,
     TurnOutcome,
 };
-use ferrmes_tools::NO_TURN_LIMIT;
 use ferrmes_types::{SessionId as SavedId, StoredMessage, Wtf8};
 use ferrmes_yaml::Yaml;
 use futures_util::{FutureExt as _, future::join_all};
@@ -46,7 +45,7 @@ use super::{
     lanes,
     live::Moment,
     message,
-    progress::{self, Bubble, Heartbeat, Hide, Traces, Way},
+    progress::{self, Bubble, Heartbeat, Hide, Traces, Way, Words},
     queue::{self, Preflight},
     reconcile,
     registry::{Command, Found, Line},
@@ -226,12 +225,7 @@ struct GaveUp {
 impl GaveUp {
     fn text(&self) -> String {
         let (minutes, seconds) = (minutes(self.limit), self.silent.as_secs());
-        let Work { last, calls, most } = &self.work;
-        // `format_iteration_progress`
-        let iteration = match *most {
-            NO_TURN_LIMIT => format!("iteration {calls}"),
-            most => format!("iteration {calls}/{most}"),
-        };
+        let (last, iteration) = (&self.work.last, self.work.iteration());
         let reason = match &self.tool {
             Some(tool) => format!(
                 "The agent appears stuck on tool `{tool}` ({seconds}s since last activity, {iteration})."
@@ -300,9 +294,20 @@ pub(super) struct Turns {
 /// A text that came too late for its turn. The sender of the turn waits for its answer too.
 struct Late {
     event: MessageEvent,
+    /// The message that the first of these turns answers.
+    opener: MessageEvent,
     waiter: Option<Waiter>,
     /// The request of the turn, whose copies wait for this answer too.
     request: Option<String>,
+}
+
+/// Who gets the answer of a turn.
+struct Receivers<'t> {
+    /// The message that the answer quotes, if no other turn follows at once.
+    opener: &'t MessageEvent,
+    waiter: Option<&'t Waiter>,
+    /// The same message can come again under this id, and its sender waits too.
+    request: Option<&'t str>,
 }
 
 /// One step of [`Turns::drain`] after reading `session_admissions`.
@@ -349,6 +354,7 @@ impl Turns {
             channel = self.bot.channel().unwrap_or(channel);
             if let Some(Late {
                 event,
+                opener,
                 waiter,
                 request,
             }) = late.take()
@@ -363,11 +369,14 @@ impl Turns {
                     current_run,
                     &event,
                     TurnAdmission::InternalNoLedger,
-                    waiter.as_ref(),
-                    request.as_deref(),
+                    Receivers {
+                        opener: &opener,
+                        waiter: waiter.as_ref(),
+                        request: request.as_deref(),
+                    },
                 ))
                 .await;
-                late = self.follows(current_run, &event, unheard, waiter, request);
+                late = self.follows(current_run, &event, unheard, &opener, waiter, request);
                 continue;
             }
             match Box::pin(self.drain_one_queued(&channel, current_run, &initial_owner)).await {
@@ -394,11 +403,25 @@ impl Turns {
         }
     }
 
+    /// The message that the answer of a row of turns quotes. A correction through a relay takes its place
+    /// (`_redirect_active_turn`). In the other chat apps, Hermes moves the anchor of a copy, and the answer does not see it.
+    fn opened(&self, run: Run, event: &MessageEvent, opener: &MessageEvent) -> MessageEvent {
+        let mut opener = opener.clone();
+        let now = self.talk.answered(run);
+        let now =
+            now.filter(|now| now.source.relay.is_some() && now.message_id != event.message_id);
+        if let Some(correction) = now {
+            opener.message_id = correction.message_id;
+        }
+        opener
+    }
+
     fn follows(
         &self,
         run: Run,
         event: &MessageEvent,
         unheard: Option<String>,
+        opener: &MessageEvent,
         waiter: Option<Waiter>,
         mut request: Option<String>,
     ) -> Option<Late> {
@@ -408,11 +431,14 @@ impl Turns {
             self.talk.waiting.end(&request);
         }
         let route = &self.place.route;
-        let event = self.talk.follows(run, event, unheard, route)?;
+        let opener = self.opened(run, event, opener);
+        let (event, goes_on) = self.talk.follows(run, event, unheard, route)?;
+        let opener = if goes_on { opener } else { event.clone() };
         // A command answers its own sender.
         let waiter = waiter.filter(|_| Line::of(&event).is_none());
         Some(Late {
             event,
+            opener,
             waiter,
             request,
         })
@@ -477,6 +503,7 @@ impl Turns {
         }
         if let Some(older) = self.talk.orphan_before(&event, &self.place.route) {
             let late = Late {
+                opener: older.clone(),
                 event: older,
                 waiter: None,
                 request: None,
@@ -679,8 +706,11 @@ impl Turns {
                 admission_id: admission_id.clone(),
                 generation,
             },
-            waiter.as_ref(),
-            Some(&request),
+            Receivers {
+                opener: &event,
+                waiter: waiter.as_ref(),
+                request: Some(&request),
+            },
         ))
         .await;
         if !settled_by_session {
@@ -693,7 +723,7 @@ impl Turns {
         }
         let _ = queue::release_admission_media(&self.gateway, &admission_id).await;
         webhook::end(&self.gateway, &self.bot, &admission_id).await;
-        let late = self.follows(next_run, &event, unheard, waiter, Some(request));
+        let late = self.follows(next_run, &event, unheard, &event, waiter, Some(request));
         DrainStep::Continue(next_run, late.map(Box::new))
     }
 
@@ -718,11 +748,14 @@ impl Turns {
             run,
             &event,
             TurnAdmission::InternalNoLedger,
-            Some(&waiter),
-            None,
+            Receivers {
+                opener: &event,
+                waiter: Some(&waiter),
+                request: None,
+            },
         ))
         .await;
-        let late = self.follows(run, &event, unheard, Some(waiter), None);
+        let late = self.follows(run, &event, unheard, &event, Some(waiter), None);
         if self.talk.end_internal_or_drain(run, late.is_some()) {
             if let Ok(Some(entry)) = chats::entry(&self.gateway, &self.place).await
                 && let Some(sid) = entry["session_id"]
@@ -770,9 +803,13 @@ impl Turns {
         run: Run,
         event: &MessageEvent,
         admission: TurnAdmission,
-        waiter: Option<&Waiter>,
-        request: Option<&str>,
+        receivers: Receivers<'_>,
     ) -> (Option<String>, bool) {
+        let Receivers {
+            opener,
+            waiter,
+            request,
+        } = receivers;
         // The token comes before the look, so an end of the connection waits for this turn or is seen here.
         let token = waiter.map(|waiter| waiter.channel.waiters.token());
         let living = waiter.filter(|waiter| !waiter.has_ended());
@@ -791,6 +828,7 @@ impl Turns {
             run,
             event,
             admission,
+            opener,
             waiter,
             request,
             typing: &typing,
@@ -900,14 +938,18 @@ pub(super) async fn tell_of_error(
     channel: &Connection,
     event: &MessageEvent,
 ) {
-    let to = &recipient(event);
     let settings = live_settings().all(gateway.home.path()).to_json();
     let text = if Display::new(settings, bot.live_of(&event.source).app).shows_warnings() {
         GENERIC_FAILURE
     } else {
         TURN_ERROR
     };
-    if let Err(problem) = channel.send(to, text).await {
+    // It quotes no message.
+    let to = Recipient {
+        reply_to: None,
+        ..recipient(event)
+    };
+    if let Err(problem) = channel.send(&to, text).await {
         error!(target: BASE, "[{}] Failed to send error notification to user: {}", channel.log_name(), problem.text);
     }
 }
@@ -925,6 +967,8 @@ struct OneTurn<'t> {
     run: Run,
     event: &'t MessageEvent,
     admission: TurnAdmission,
+    /// The message that the answer quotes, if no other turn follows at once.
+    opener: &'t MessageEvent,
     waiter: Option<&'t Waiter>,
     /// The same message can come again under this id, and its sender waits too.
     request: Option<&'t str>,
@@ -1028,7 +1072,6 @@ impl OneTurn<'_> {
         let traces = Traces::default();
         let bubble = self.bubble(look, &traces);
         let growing = self.grow(look, bubble.as_ref());
-        let session = &chat.session;
         let message = self
             .new_message(look, &attached, chat, raw_messages.as_deref())
             .await;
@@ -1040,7 +1083,8 @@ impl OneTurn<'_> {
             Some(growing) => self.finish_growing(growing, &end).await,
             None => None,
         };
-        self.note(session, &end).await;
+        let is_first = raw_messages.is_none_or(|messages| messages.is_empty());
+        self.note(chat, &end, is_first).await;
         self.all.talk.has_worked(self.run, end.unheard.is_some());
         let deliver = self.deliver(
             chat,
@@ -1099,9 +1143,7 @@ impl OneTurn<'_> {
     }
 
     async fn load_raw_messages(&self, chat: &Chat) -> Option<Vec<StoredMessage>> {
-        let sid = chat.entry["session_id"]
-            .as_str()
-            .and_then(|id| SavedId::new(id).ok())?;
+        let sid = saved_id(chat)?;
         self.all
             .gateway
             .storage
@@ -1523,11 +1565,16 @@ impl OneTurn<'_> {
             "HERMES_AGENT_NOTIFY_INTERVAL",
             Duration::from_secs(180),
         )?;
+        let words = match kind {
+            display::Heartbeat::General => Words::General,
+            _ if display.is_on(Switch::ShowsBusyDetail) => Words::Full,
+            _ => Words::Short,
+        };
         Some(Heartbeat::start(
             Arc::clone(self.channel),
             lanes::as_notice(self.place(), &self.event.source).interim(),
             pause,
-            kind == display::Heartbeat::General,
+            words,
             (Arc::clone(&self.all.talk), self.run),
             Arc::clone(traces),
         ))
@@ -1822,6 +1869,32 @@ impl OneTurn<'_> {
         }
     }
 
+    /// What the answer quotes, and the message under which the ledger keeps it.
+    ///
+    /// The last answer of a row of turns quotes the message that opened the first of them, see [`Turns::opened`]. The
+    /// answers before it go another way (`_deliver_queued_first_response`).
+    fn place_of_the_answer(&self, end: &EndOfTurn) -> (Recipient, MessageEvent) {
+        let talk = &self.all.talk;
+        if let Some(own) = talk.before_another(self.run, self.event, end.unheard.is_some()) {
+            let to = recipient(&own);
+            return (
+                to,
+                MessageEvent {
+                    text: String::new(),
+                    ..own
+                },
+            );
+        }
+        let opener = self.all.opened(self.run, self.event, self.opener);
+        let to = recipient(&opener);
+        let answered = self.answered();
+        let mut recorded = opener;
+        if !answered.message_id.is_empty() {
+            recorded.message_id.clone_from(&answered.message_id);
+        }
+        (to, recorded)
+    }
+
     /// Sends the answer, or what is still missing of it. Returns whether there was one.
     async fn deliver(
         &self,
@@ -1840,7 +1913,8 @@ impl OneTurn<'_> {
             return (ProcessingOutcome::Cancelled, false);
         }
         let answered = self.answered();
-        let to = &recipient(&answered);
+        let (to, recorded) = self.place_of_the_answer(end);
+        let to = &to;
         let hider = self.hider(look.display.keeps_phone_numbers());
         let reader = Reader {
             is_bot: self.is_for_bot(),
@@ -1886,9 +1960,7 @@ impl OneTurn<'_> {
                 return (ProcessingOutcome::Cancelled, false);
             }
         }
-        // The answer to a late text belongs to the message that opened the turn.
-        let opened = self.waiter.map_or(&*answered, |waiter| &waiter.event);
-        let mut delivery = self.delivery(look, channel, opened, turn_token.take());
+        let mut delivery = self.delivery(look, channel, &recorded, turn_token.take());
         delivery.to = to.clone();
         let delivery_uncertain =
             is_shown && is_model_text && shown.is_some_and(|s| s.outcome.delivery_uncertain);
@@ -1951,10 +2023,18 @@ impl OneTurn<'_> {
 
     /// Notes the turn in the saved route. This comes before the conversation is free, because a command can change
     /// the same route.
-    async fn note(&self, session: &Session, end: &EndOfTurn) {
+    async fn note(&self, chat: &Chat, end: &EndOfTurn, is_first: bool) {
         let (gateway, place) = (&self.all.gateway, &self.all.place);
         if !self.all.talk.is_current(self.run) {
             return;
+        }
+        let is_kept = end.failure_reason != Some("content_policy_blocked")
+            && !wording::is_context_overflow(end);
+        if is_first
+            && is_kept
+            && let Some(id) = saved_id(chat)
+        {
+            chats::mark_first_turn(gateway, id).await;
         }
         if resume::should_clear_resume_pending(end) {
             let key = place.route.clone();
@@ -1975,10 +2055,14 @@ impl OneTurn<'_> {
         chats::note_turn(gateway, place, end.context_tokens).await;
         if end.is_exhausted {
             let source = &self.event.source;
-            let moved = chats::reset_exhausted(gateway, place, source, session).await;
+            let moved = chats::reset_exhausted(gateway, place, source, &chat.session).await;
             self.all.talk.go_on_in_a_new_chat(moved > 0);
         }
     }
+}
+
+fn saved_id(chat: &Chat) -> Option<SavedId> {
+    SavedId::new(chat.entry["session_id"].as_str()?).ok()
 }
 
 fn is_answer(response: &str) -> bool {
@@ -2111,6 +2195,7 @@ impl Show<'_> {
         let text = payload["text"].as_str();
         let talk = &self.turn.all.talk;
         match frame["params"]["type"].as_str().unwrap_or_default() {
+            "message.start" => talk.has_begun(self.turn.run),
             "message.delta" => {
                 let Some(growing) = self.growing.filter(|growing| growing.takes_parts) else {
                     return;

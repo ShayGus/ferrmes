@@ -65,6 +65,36 @@ async fn linked_device_exports_the_account_and_releases_its_store() {
     assert!(linked(&store).await.unwrap());
 }
 
+#[test]
+fn only_a_stop_that_lost_something_gets_a_warning() {
+    use super::ended_as_usual;
+    use whatsapp_rust::{BotRunOutcome, DrainOutcome, RunCompletionReason};
+
+    let stopped = BotRunOutcome::Completed(RunCompletionReason::ShutdownRequested);
+    let removed_on_the_phone =
+        BotRunOutcome::Completed(RunCompletionReason::AutoReconnectDisabled {
+            connection: None,
+            connect_error: None,
+            protocol_error: None,
+        });
+    assert!(ended_as_usual(DrainOutcome::Completed, &stopped));
+    assert!(ended_as_usual(DrainOutcome::Unobserved, &stopped));
+    assert!(ended_as_usual(
+        DrainOutcome::Completed,
+        &removed_on_the_phone
+    ));
+    assert!(!ended_as_usual(DrainOutcome::Failed, &stopped));
+    assert!(!ended_as_usual(DrainOutcome::TimedOut, &stopped));
+    assert!(!ended_as_usual(
+        DrainOutcome::Completed,
+        &BotRunOutcome::AbortRequested
+    ));
+    assert!(!ended_as_usual(
+        DrainOutcome::Completed,
+        &BotRunOutcome::Unobserved
+    ));
+}
+
 #[tokio::test]
 async fn cancelled_publication_finishes_before_restart_and_preserves_the_new_pid() {
     use super::{Device, save_synthetic_device, session};

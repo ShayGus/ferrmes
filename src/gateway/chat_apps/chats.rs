@@ -8,7 +8,9 @@ use chrono::Local;
 use ferrmes_approval::{OsFamily, python_path::expanduser};
 use ferrmes_channels::{ChatKind, MessageEvent, Platform, RelaySource, SessionSource};
 use ferrmes_storage::{ChannelOpen, OpenedChannel, Store, StoreError};
-use ferrmes_types::{Content, NewMessage, SessionId as SavedId, Source, Timestamp, UserMessage};
+use ferrmes_types::{
+    Content, NewMessage, OtherMessage, Role, SessionId as SavedId, Source, Timestamp, UserMessage,
+};
 use serde_json::{Map, Value, json};
 use tracing::{info, warn};
 
@@ -18,7 +20,6 @@ use super::{
     queue,
     rooms::Room,
     session_context::SessionContext,
-    session_key::with_one_id,
     strip,
     talk::Talk,
     telegram::topics,
@@ -61,11 +62,12 @@ impl Place {
         splits_threads: bool,
     ) -> Self {
         let profile = gateway.home.name();
-        let source = with_one_id(source, gateway.home.path());
         Self {
             route: now
                 .profile
-                .session_key(&source, Some(profile), || splits_threads),
+                .session_key(source, Some(profile), now.people().as_ref(), || {
+                    splits_threads
+                }),
             scope: scope_in(gateway.home.path()),
         }
     }
@@ -529,6 +531,22 @@ pub(super) async fn forget_model_after_stop(gateway: &Gateway, place: &Place) ->
         }
     }
     is_new
+}
+
+/// The row that Hermes writes after the first turn of a chat. It is no message: nobody reads it, but the counts of a
+/// chat have it.
+pub(super) async fn mark_first_turn(gateway: &Gateway, chat: SavedId) {
+    let id = chat.clone();
+    let mark = OtherMessage::new(Role::from("session_meta"), Content::Empty);
+    let saved = gateway
+        .storage
+        .write(move |store| store.append(&id, &NewMessage::from(mark)));
+    if let Err(problem) = saved.await {
+        warn!(
+            target: "gateway.session",
+            "Session DB transcript append failed for {chat}: {}", problem.log_message()
+        );
+    }
 }
 
 /// The size of the last request, and the time of the last message.

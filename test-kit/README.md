@@ -206,7 +206,7 @@ test-kit/venv/bin/python -B test-kit/backup_oracle.py test-kit/hermes
 cargo test --locked -p ferrmes-storage --test backup
 ```
 
-`telegram_access_oracle.py` records what the gateway of Hermes decides before a message of Telegram starts a turn: the variables of `.env`, the settings from the files, who may use the bot, the guard against loops of bots, the session key, the "Current Session Context" text and the pairing store. It also records texts of a turn: what the chat shows for a failure, a turn without an answer, a call of a tool, a question about a permission, the thoughts and the line below the answer, and what the model reads for a message. Its other parts are the names of all commands of Hermes and the menu of the bot with the commands of plugins. The script explains the parts at its top. `pairing_cli_oracle.py` runs `hermes pairing` in homes that it makes itself. The tests in `src/gateway/chat_apps/tests.rs` and `tests/cli_pairing.rs` compare with the files. To add a case, write it without its answers. Each script but the last one takes less than a minute. From the repository root:
+`telegram_access_oracle.py` records what the gateway of Hermes decides before a message of Telegram starts a turn: the variables of `.env`, the settings from the files, who may use the bot, the guard against loops of bots, the session key, the "Current Session Context" text and the pairing store. It also records texts of a turn: what the chat shows for a failure, a turn without an answer, a call of a tool, a question about a permission, the thoughts and the line below the answer, and what the model reads for a message. Its other parts are the names of all commands of Hermes and the menu of the bot with the commands of plugins. The script explains the parts at its top. `pairing_cli_oracle.py` runs `hermes pairing` in homes that it makes itself. The tests in `src/gateway/chat_apps/tests.rs` and `tests/cli_pairing.rs` compare with the files. `whatsapp_access.json` has the same parts for WhatsApp, and the same script records them. To add a case, write it without its answers. Each script but the last one takes less than a minute. From the repository root:
 
 ```sh
 record() { test-kit/venv/bin/python -B "test-kit/$1" test-kit/hermes "$2" > "$2".tmp && mv "$2".tmp "$2"; }
@@ -214,6 +214,7 @@ record telegram_access_oracle.py tests/gateway/hermes/telegram_access.json
 record telegram_access_oracle.py tests/gateway/hermes/email_access.json
 record telegram_access_oracle.py tests/gateway/hermes/sms_access.json
 record telegram_access_oracle.py tests/gateway/hermes/relay_access.json
+record telegram_access_oracle.py tests/gateway/hermes/whatsapp_access.json
 record pairing_cli_oracle.py tests/fixtures/pairing_cli.json
 record telegram_routes_oracle.py tests/gateway/hermes/telegram_routes.json
 record model_routes_oracle.py tests/gateway/hermes/model_routes.json
@@ -267,6 +268,12 @@ The tests are in `tests/gateway/telegram/commands.rs`, `src/gateway/chat_apps/mo
 record telegram_commands_oracle.py tests/gateway/hermes/telegram_commands.json
 record telegram_talks_oracle.py tests/gateway/hermes/telegram_talks.json
 record titles_oracle.py tests/gateway/hermes/titles.json
+```
+
+`whatsapp_talks_oracle.py` records talks with the whole gateway of Hermes in WhatsApp: who may write, messages and files in both directions, commands, questions about a permission, what happens when a message comes during a turn, and answers to web requests. A stand-in takes the place of the Node bridge, and another one that of the model server. The saved answers are the calls to the bridge, the texts that the model reads, and the warnings in the log. The test in `tests/gateway/whatsapp/talks.rs` has the same talks with ferrmes and compares. The script explains the steps at its top, and takes names of talks behind the file as `telegram_talks_oracle.py` does:
+
+```sh
+record whatsapp_talks_oracle.py tests/gateway/hermes/whatsapp_talks.json
 ```
 
 `model_routes_oracle.py` records which model server the gateway of Hermes takes for a chat of Telegram, where a server that a person chose goes after the settings changed (`kept`), what `/model` does with the name of a server, how many tokens a model can read, and what `/usage` says about the limits of a server. The tests in `src/gateway/chat_apps/tests/routes.rs` compare with the file.

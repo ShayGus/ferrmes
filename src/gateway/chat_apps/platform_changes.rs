@@ -524,7 +524,7 @@ mod tests {
                 }
                 let now = live.now();
                 let variables = now.variables().all().iter().filter(|(name, _)| {
-                    let own = format!("{}_", app.name().to_uppercase());
+                    let own = app.variable("");
                     let other = app.other_variables();
                     let mut rest = [&*own, "GATEWAY_"].into_iter().chain(other);
                     let rest = rest.find_map(|start| name.strip_prefix(start));

@@ -224,6 +224,8 @@ pub(crate) struct AppProfile {
     pub(super) token: Option<String>,
     /// Only for an app that needs more variables than a token.
     pub(super) found: Found,
+    /// A variable turns on an app that has no key.
+    pub(super) is_on_in_variables: bool,
     pub(super) reply_to_mode: Option<&'static str>,
     pub(crate) home_channel: Option<HomeChannel>,
     pub(crate) gateway_restart_notification: bool,

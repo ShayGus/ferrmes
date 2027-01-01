@@ -640,7 +640,8 @@ async fn undo_and_retry_change_what_the_model_gets() {
     let first = [("user".to_owned(), "First".to_owned())];
     assert_eq!(model.last_chat(), first);
     api.write(OWNER, "/undo");
-    api.says("Undid 1 turn(s) (2 message(s))").await;
+    // The third one is the row that Hermes adds after the first turn of a chat.
+    api.says("Undid 1 turn(s) (3 message(s))").await;
     api.write(OWNER, "Third");
     api.says("Three").await;
     assert_eq!(model.last_chat(), [("user".to_owned(), "Third".to_owned())]);

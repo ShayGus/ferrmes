@@ -9,7 +9,9 @@ use std::{
     time::Duration,
 };
 
-use ferrmes_channels::{Platform, RelaySettings, warn_unusable_yaml, yaml_layers};
+use ferrmes_channels::{
+    Platform, RelaySettings, WhatsAppPeople, WhatsAppRules, warn_unusable_yaml, yaml_layers,
+};
 use ferrmes_tools::is_truthy_value;
 use ferrmes_yaml::Yaml;
 use serde_json::Value;
@@ -124,6 +126,7 @@ impl Profiles {
 
 struct State {
     profile: Arc<AppProfile>,
+    own_rules: Option<WhatsAppRules>,
     files: [Option<Version>; 2],
     variables: Arc<Variables>,
     /// The files of the last mistake, so the log has each mistake once.
@@ -179,15 +182,31 @@ pub(super) struct Newer {
 /// The settings and the variables that decide about one message.
 pub(crate) struct Moment {
     pub(super) app: &'static dyn App,
+    home: PathBuf,
     pub(crate) profile: Arc<AppProfile>,
     pub(crate) choices: Choices,
     variables: Arc<Variables>,
+    own_rules: Option<WhatsAppRules>,
     pub(super) busy: Busy,
 }
 
 impl Moment {
     pub(crate) fn variable(&self, name: &str) -> Option<&str> {
         self.variables.value(name)
+    }
+
+    /// Who is who in this app. `None`: each person has one id.
+    pub(super) fn people(&self) -> Option<WhatsAppPeople> {
+        self.app
+            .people(&self.home, &self.profile, self.variable("HOME"))
+    }
+
+    /// The rules that the bot itself has for the people who write to it. Each connection has those of its start, and only
+    /// a list in a variable changes later.
+    pub(super) fn own_rules(&self) -> Option<WhatsAppRules> {
+        let variable = |name: &str| self.variable(name).map(str::to_owned);
+        let rules = self.own_rules.as_ref();
+        rules.map(|rules| rules.with_list_of_now(variable))
     }
 
     pub(super) fn display(&self) -> Display {
@@ -241,6 +260,7 @@ impl LiveProfile {
         let settings = yaml.to_json();
         let busy = Busy::of(&variables, &settings["display"]);
         let state = State {
+            own_rules: app.own_rules(&profile, &variables),
             profile: Arc::new(profile),
             files,
             variables: Arc::new(variables),
@@ -334,15 +354,23 @@ impl LiveProfile {
         state.files = newer.files;
     }
 
+    /// A new connection reads the rules of the bot for the people who write to it.
+    pub(super) fn settle_own_rules(&self) {
+        let mut state = self.state();
+        state.own_rules = self.app.own_rules(&state.profile, &state.variables);
+    }
+
     /// The settings of this moment, with the lists of the last event.
     pub(crate) fn now(&self) -> Moment {
         reading(|| {
             let state = self.state();
             Moment {
                 app: self.app,
+                home: self.home.clone(),
                 profile: Arc::clone(&state.profile),
                 choices: Choices::of(&self.home),
                 variables: Arc::clone(&state.variables),
+                own_rules: state.own_rules.clone(),
                 busy: state.busy,
             }
         })
@@ -401,6 +429,13 @@ impl LiveProfile {
             let seconds = Yaml::Text(text).to_float().unwrap_or_default();
             Duration::try_from_secs_f64(seconds.max(0.0)).unwrap_or(Duration::MAX)
         })
+    }
+
+    /// The same as [`Moment::people`], without a look at the files of the settings.
+    pub(super) fn people(&self) -> Option<WhatsAppPeople> {
+        let user_home = self.variable("HOME");
+        self.app
+            .people(&self.home, &self.profile(), user_home.as_deref())
     }
 
     /// The folder of the profile.

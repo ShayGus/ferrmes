@@ -17,4 +17,4 @@ pub use crate::webhooks::{
 pub use crate::whatsapp::{
     format::message as whatsapp_message, settings::list as whatsapp_allow_list,
 };
-pub use crate::{a2a::test_kit as a2a, email::test_kit as email};
+pub use crate::{a2a::test_kit as a2a, email::test_kit as email, whatsapp::test_kit as whatsapp};

@@ -35,6 +35,7 @@ mod testing;
 #[cfg(test)]
 mod tests;
 mod text;
+mod unusable;
 mod url;
 mod url_safety;
 mod web_client;
@@ -79,6 +80,7 @@ pub use telegram::{
 };
 pub use telegram_onboarding::{TelegramBot, TelegramOnboarding};
 pub use text::{TextUnit, command_text, split, without_markdown};
+pub use unusable::UnusableChannel;
 pub use url_safety::UrlPolicy;
 pub use webhooks::{
     WebhookChannel, WebhookDelivery, WebhookProfile, WebhookRuntime, WebhookSettings,
@@ -86,8 +88,8 @@ pub use webhooks::{
     is_profile_name, live_profiles, normalize_profile, profile_layout, select_profile,
 };
 pub use whatsapp::{
-    WhatsAppChannel, WhatsAppSettings, WhatsAppTranscriber, legacy_or, whatsapp_aliases,
-    whatsapp_id,
+    WhatsAppChannel, WhatsAppPeople, WhatsAppRules, WhatsAppSettings, WhatsAppTranscriber,
+    legacy_or, whatsapp_id,
 };
 
 /// The gateway test bridge calls the same functions as the running channels.

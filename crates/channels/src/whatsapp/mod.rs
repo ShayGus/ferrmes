@@ -15,6 +15,8 @@ mod session;
 pub(super) mod settings;
 mod setup;
 mod standalone;
+#[cfg(feature = "test-kit")]
+pub mod test_kit;
 #[cfg(test)]
 mod tests;
 mod transport;
@@ -42,10 +44,10 @@ use crate::{
 };
 
 pub use self::{
-    identity::{whatsapp_aliases, whatsapp_id},
+    identity::{WhatsAppPeople, whatsapp_id},
     inbound::WhatsAppTranscriber,
     session::legacy_or,
-    settings::WhatsAppSettings,
+    settings::{WhatsAppRules, WhatsAppSettings},
 };
 
 const LOG: &str = "hermes_plugins.platforms__whatsapp.adapter";
@@ -74,6 +76,16 @@ impl WhatsAppChannel {
     #[must_use]
     pub fn new(settings: WhatsAppSettings, gateway: Arc<dyn Gateway>) -> Self {
         let cache = FileCache::new(settings.home.clone(), None, None);
+        Self::with_files(settings, gateway, cache)
+    }
+
+    /// The same with the limits and the rights of the files that the gateway keeps.
+    #[must_use]
+    pub fn with_files(
+        settings: WhatsAppSettings,
+        gateway: Arc<dyn Gateway>,
+        cache: FileCache,
+    ) -> Self {
         let sent = SentIndex::new(&settings.home);
         Self {
             adapter: Arc::new(Adapter {

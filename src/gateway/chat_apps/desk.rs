@@ -37,7 +37,7 @@ use super::{
     connection::Connection,
     delivery::{recipient, recipient_of_notice},
     display::Switch,
-    live::Moment,
+    live::{Moment, reading},
     model::{self, Question},
     mute::{self, Mutes},
     origin::with_origin,
@@ -47,6 +47,7 @@ use super::{
     registry::{self, Command, Found, Line},
     relay::{Receipt, Taken},
     runner::Bot,
+    session_key::chat_of,
     strangers::Entry,
     talk::{Doing, Ended, MOST_WAITING, Run, Talk, Talks, Waits, Way},
     telegram::{
@@ -1593,7 +1594,7 @@ impl<'v> Visit<'v> {
             Joined::Steered | Joined::Redirected => {}
             // Hermes drops the words of the command here.
             Joined::Interrupts => self.talk.interrupt_without_a_message(),
-            Joined::Queued => match self.talk.wait(&self.event) {
+            Joined::Queued => match self.talk.wait(&self.event, false) {
                 Waits::Queued => {}
                 Waits::Full => self.refuse_when_full(),
                 Waits::NoTurn => return self.begin_again(Row::Commands),
@@ -1812,10 +1813,12 @@ impl<'v> Visit<'v> {
         let cancelled_own = queue::cancel_queued_for_route(self.gateway, &self.place).await;
         let route = &self.place.route;
         let thread = self.event.source.thread_id.as_deref();
+        let people = reading(|| self.now.people());
+        let chat = reading(|| chat_of(&self.event.source, people.as_ref()));
         let running = self.bot.desk.talks.running();
         let others = running
             .into_iter()
-            .filter(|(other, _)| is_same_chat(route, other, &self.event.source.chat_id, thread));
+            .filter(|(other, _)| is_same_chat(route, other, &chat, thread));
         let mut stopped = Vec::new();
         for (other, talk) in others {
             talk.revoke_question(&self.order().answerer());
@@ -1997,7 +2000,8 @@ impl<'v> Visit<'v> {
         let waits = if interrupts {
             self.talk.interrupt_with(&self.event)
         } else {
-            self.talk.wait(&self.event)
+            // Telegram and a relay mark a command, so there each one keeps its own turn.
+            self.talk.wait(&self.event, is_only_queued)
         };
         match waits {
             Waits::Queued => {}
@@ -2106,13 +2110,15 @@ impl<'v> Visit<'v> {
     fn ack(&self, done: Joined, doing: Option<&Doing>) -> String {
         let display = self.now.display();
         let mut detail = Vec::new();
-        if let Some(doing) = doing.filter(|doing| !doing.is_starting)
+        if let Some(doing) = doing
+            && let Some(work) = &doing.work
             && display.is_on(Switch::ShowsBusyDetail)
         {
             let minutes = doing.since.elapsed().unwrap_or_default().as_secs() / 60;
             if minutes > 0 {
                 detail.push(format!("{minutes} min elapsed"));
             }
+            detail.push(work.iteration());
             detail.extend(doing.tool.as_ref().map(|tool| format!("running: {tool}")));
         }
         let detail = if detail.is_empty() {
@@ -2248,6 +2254,21 @@ mod tests {
                 "{other} {thread:?}"
             );
         }
+    }
+
+    /// The case of `tests/gateway/test_stop_chat_scope.py` of Hermes for the id of another device of the same person.
+    #[test]
+    fn a_stop_reaches_a_whatsapp_chat_in_each_form_of_its_id() {
+        let home = tempfile::tempdir().unwrap();
+        let people = ferrmes_channels::WhatsAppPeople::of_home(home.path());
+        let source = ferrmes_channels::SessionSource::new(
+            ferrmes_channels::Platform::WhatsApp,
+            "1234567890:7@s.whatsapp.net",
+        );
+        let chat = chat_of(&source, Some(&people));
+        let own = "agent:main:whatsapp:dm:1234567890:t1";
+        let running = "agent:main:whatsapp:dm:1234567890";
+        assert!(is_same_chat(own, running, &chat, Some("t1")), "{chat}");
     }
 
     /// The patterns for a restart in `gateway/platforms/base.py` of Hermes, with the name of ferrmes.

@@ -548,7 +548,7 @@ pub(super) fn unanswered_tool_calls_record(
     let filtered: Vec<&StoredMessage> = messages
         .iter()
         .filter(|msg| {
-            !(matches!(msg.body, Message::System(_))
+            !(is_bookkeeping(msg)
                 || separates_overheard
                     && matches!(msg.body, Message::User(_))
                     && msg.details.observed)
@@ -732,13 +732,18 @@ pub(super) fn wrap_fresh_tool_tail(message: &str) -> String {
     format!("{FRESH_TOOL_TAIL_NOTE}\n\n{message}")
 }
 
+/// A row that is no part of the talk, as `chats::mark_first_turn` writes one.
+fn is_bookkeeping(message: &StoredMessage) -> bool {
+    match &message.body {
+        Message::System(_) => true,
+        Message::Other(note) => note.role.as_str() == "session_meta",
+        _ => false,
+    }
+}
+
 /// Returns the timestamp of the last non-system message and whether it is a `tool` message.
 pub(super) fn last_message_info(messages: &[StoredMessage]) -> (Option<f64>, bool) {
-    let Some(last) = messages
-        .iter()
-        .rev()
-        .find(|m| !matches!(m.body, Message::System(_)))
-    else {
+    let Some(last) = messages.iter().rev().find(|m| !is_bookkeeping(m)) else {
         return (None, false);
     };
     let ts = last.timestamp.map(ferrmes_types::Timestamp::as_secs_f64);
@@ -1044,10 +1049,7 @@ pub(super) fn crash_left_reply(
     active_token: Option<&str>,
     keeps_all: bool,
 ) -> Option<String> {
-    let visible: Vec<&StoredMessage> = messages
-        .iter()
-        .filter(|m| !matches!(m.body, Message::System(_)))
-        .collect();
+    let visible: Vec<&StoredMessage> = messages.iter().filter(|m| !is_bookkeeping(m)).collect();
     let last = *visible.last()?;
     let Message::Assistant(assistant) = &last.body else {
         return None;

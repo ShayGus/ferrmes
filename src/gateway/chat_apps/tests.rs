@@ -1,6 +1,7 @@
-//! ferrmes against the saved answers of Hermes v1.0.8 in `tests/gateway/hermes/telegram_access.json`, which
-//! `test-kit/telegram_access_oracle.py` makes. The task asked for the same start gate, settings, access checks,
-//! pairing store, session key and session context as Hermes.
+//! ferrmes against the saved answers of Hermes v1.0.8 in `tests/gateway/hermes/telegram_access.json`, and for the other
+//! chat apps in `whatsapp_access.json`, `email_access.json` and `sms_access.json` beside it.
+//! `test-kit/telegram_access_oracle.py` makes them. The task asked for the same start gate, settings, access checks, pairing
+//! store, session key and session context as Hermes.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -50,12 +51,12 @@ use super::{
     relay::{Relay, app_of},
     saving::save,
     session_context::SessionContext,
-    session_key::with_one_id,
     sms::Sms,
     strangers::Entry,
     telegram::{Telegram, observed::OVERHEARD, settings},
     variables::Variables,
     voices,
+    whatsapp::WhatsApp,
     wording::{FooterFacts, Hider, explain_nothing, footer_of, reasoning},
 };
 use crate::gateway::{
@@ -79,7 +80,6 @@ static SAVED: LazyLock<Value> = LazyLock::new(|| {
     let saved = include_str!("../../../tests/gateway/hermes/telegram_access.json");
     brand::apply_json(serde_json::from_str(saved).unwrap())
 });
-
 /// The answers for email, in the same form.
 static SAVED_OF_EMAIL: LazyLock<Value> = LazyLock::new(|| {
     let saved = include_str!("../../../tests/gateway/hermes/email_access.json");
@@ -98,16 +98,30 @@ static SAVED_OF_RELAY: LazyLock<Value> = LazyLock::new(|| {
     brand::apply_json(serde_json::from_str(saved).unwrap())
 });
 
+/// The answers for `WhatsApp`, in the same form.
+static SAVED_OF_WHATSAPP: LazyLock<Value> = LazyLock::new(|| {
+    let saved = include_str!("../../../tests/gateway/hermes/whatsapp_access.json");
+    brand::apply_json(serde_json::from_str(saved).unwrap())
+});
+
 /// Runs all cases of a part of the apps behind a relay.
 pub(super) fn compare_behind_relay(part: &str, answer: impl Fn(&Value) -> Value) {
     compare_all(&SAVED_OF_RELAY[part], answer);
 }
 
-/// Runs all cases of a part of each app.
+/// Runs all cases of a part of each app that has saved answers for it.
 pub(super) fn compare_apps(part: &str, answer: impl Fn(&'static dyn App, &Value) -> Value) {
-    compare_all(&SAVED[part], |case| answer(&Telegram, case));
-    compare_all(&SAVED_OF_EMAIL[part], |case| answer(&Email, case));
-    compare_all(&SAVED_OF_SMS[part], |case| answer(&Sms, case));
+    let apps: [(&'static dyn App, &Value); 4] = [
+        (&Telegram, &SAVED),
+        (&WhatsApp, &SAVED_OF_WHATSAPP),
+        (&Email, &SAVED_OF_EMAIL),
+        (&Sms, &SAVED_OF_SMS),
+    ];
+    for (app, saved) in apps {
+        if let Some(cases) = saved.get(part) {
+            compare_all(cases, |case| answer(app, case));
+        }
+    }
 }
 
 /// Runs all cases of a part, and names each one that differs.
@@ -180,7 +194,7 @@ impl Home {
         app: &'static dyn App,
         case: &Value,
     ) -> Result<Arc<LiveProfile>, ProfileError> {
-        let process: BTreeMap<_, _> = text_map(&case["process"]);
+        let process = self.process(case);
         LiveProfile::with(
             app,
             &self.path(),
@@ -191,12 +205,20 @@ impl Home {
         .map(Arc::new)
     }
 
+    /// The variables of the process. The home is in the folder of the person.
+    fn process(&self, case: &Value) -> BTreeMap<String, String> {
+        let mut process = text_map(&case["process"]);
+        let folder = self.0.path().to_str().unwrap();
+        process.insert("HOME".to_owned(), folder.to_owned());
+        process
+    }
+
     /// The text of this computer with the names of the saved answers.
     fn clean(&self, text: &str) -> String {
         let home = self.path();
         let text = text.replace(home.to_str().unwrap(), "HOME");
         let mut clean = text;
-        for app in ["telegram", "email", "sms"] {
+        for app in ["telegram", "whatsapp", "email", "sms"] {
             let approve = format!("approve {app} ");
             let mut parts = clean.split(&approve);
             let mut text = parts.next().unwrap().to_owned();
@@ -332,7 +354,7 @@ fn a_profile_gives_the_same_settings_as_on_hermes() {
         let expected = &case["expected"];
         let now = live.now();
         let mut ours = now.profile.shown(app);
-        let process = text_map(&case["process"]);
+        let process = home.process(case);
         let before = Variables::start(&home.path(), home.managed().as_deref(), &process).unwrap();
         let is_new = |name: &str, value: &str| before.value(name) != Some(value);
         let set = now.variables().all().iter();
@@ -341,7 +363,7 @@ fn a_profile_gives_the_same_settings_as_on_hermes() {
             .map(|(name, value)| (name.clone(), Value::from(value.as_str())))
             .collect();
         // The channel reads this list as JSON, so the spaces and escapes in it have no meaning.
-        let name = "TELEGRAM_MENTION_PATTERNS";
+        let name = &*app.variable("MENTION_PATTERNS");
         let read = |text: &Value| serde_json::from_str::<Value>(text.as_str()?).ok();
         let theirs = expected.pointer("/variables").and_then(|all| all.get(name));
         let patterns = ours["variables"].get_mut(name);
@@ -514,6 +536,24 @@ fn an_exchange_of_bots_ends_as_on_hermes() {
     });
 }
 
+/// `allow_admin_from` names a person by each of their ids.
+#[test]
+fn an_admin_runs_the_commands_that_hermes_runs() {
+    compare_apps("admins", |app, case| {
+        let home = Home::of(case);
+        let live = home.live_of(app, case).unwrap();
+        let steps = case["steps"].as_array().unwrap().iter().map(|step| {
+            let source = source_of(app.platform(), &step["source"]);
+            let policy = live.commands(source.chat_kind).unwrap();
+            policy.can_run(
+                source.user_id.as_deref().unwrap_or_default(),
+                step["command"].as_str().unwrap(),
+            )
+        });
+        steps.map(Value::from).collect()
+    });
+}
+
 fn profile_with(extra: &Value, group: bool, thread: bool) -> AppProfile {
     let mut profile = AppProfile::default();
     profile.extra = extra.as_object().cloned().unwrap_or_default();
@@ -524,24 +564,32 @@ fn profile_with(extra: &Value, group: bool, thread: bool) -> AppProfile {
 
 #[test]
 fn a_message_goes_to_the_same_conversation_as_on_hermes() {
-    let answer = |case: &Value| {
-        let home = Home::of(case);
-        let profile = profile_with(
+    let answer = |app: &'static dyn App, case: &Value| {
+        let mut profile = profile_with(
             &case["extra"],
             case["group"] != false,
             case["thread"] == true,
         );
-        let source = source(&case["source"]);
+        let source = source_of(app.platform(), &case["source"]);
+        let home = Home::of(case);
+        if let Some(folder) = case["session_path"].as_str() {
+            let folder = home.path().join(folder).to_str().unwrap().into();
+            profile.extra.insert("session_path".to_owned(), folder);
+            profile.enabled = true;
+        }
+        let people = app.people(&home.path(), &profile, None);
         let (key, logged) = capture_logs(|| {
-            let source = with_one_id(&source, &home.path());
-            profile.session_key(&source, case["profile"].as_str(), || {
+            profile.session_key(&source, case["profile"].as_str(), people.as_ref(), || {
                 case["topic_mode"] == true
             })
         });
         json!({"key": key, "text": profile.with_sender(&source, "hello"), "logs": log_lines(&logged)})
     };
-    compare("keys", answer);
-    compare_behind_relay("keys", answer);
+    compare_apps("keys", answer);
+    compare_behind_relay("keys", |case| {
+        let platform = case["source"]["platform"].as_str().unwrap();
+        answer(app_of(Platform::from_name(platform).unwrap()), case)
+    });
 }
 
 /// What [`Moment::hides_ids`] says with `privacy.redact_pii` of the case.
@@ -628,7 +676,7 @@ fn files_of(home: &Path, folder: &Path, files: &mut Map<String, Value>) {
 
 #[test]
 fn the_pairing_store_gives_the_answers_and_files_of_hermes() {
-    compare("stores", |case| {
+    compare_apps("stores", |app, case| {
         let home = Home::of(case);
         let folder = home.path();
         let mut clock = 1_767_225_600.0;
@@ -643,7 +691,7 @@ fn the_pairing_store_gives_the_answers_and_files_of_hermes() {
             let steps = case["steps"].as_array().unwrap().iter().map(|step| {
                 clock += step["after"].as_f64().unwrap_or_default();
                 TEST_CLOCK.set(Some(clock));
-                let platform = step["platform"].as_str().unwrap_or("telegram");
+                let platform = step["platform"].as_str().unwrap_or(app.name());
                 let user = step["user"].as_str().unwrap_or_default();
                 match step["do"].as_str().unwrap() {
                     "write" => {
@@ -702,11 +750,11 @@ fn the_pairing_store_gives_the_answers_and_files_of_hermes() {
         TEST_CLOCK.set(None);
         let mut files = Map::new();
         files_of(&home.path(), &home.path(), &mut files);
-        // Both programs keep the names of one person in a set, so their order in this file has no meaning.
-        let limits = files
-            .iter_mut()
-            .filter(|(name, _)| name.ends_with("_rate_limits.json"));
-        for (name, row) in limits {
+        // Both programs keep the names of one person in a set, so their order in these files has no meaning.
+        let times = files.iter_mut().filter(|(name, _)| {
+            name.ends_with("_rate_limits.json") || name.ends_with("_declined.json")
+        });
+        for (name, row) in times {
             let expected = &case["expected"]["files"][name][1];
             let read =
                 |text: &Value| serde_json::from_str::<Value>(text.as_str().unwrap()).unwrap();

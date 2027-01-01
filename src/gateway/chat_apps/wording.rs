@@ -378,7 +378,7 @@ pub(super) fn explain_nothing(end: &EndOfTurn, text: String) -> String {
 
 /// Whether the turn failed because the chat is too long (`is_context_overflow_failure_result`). The last guess of
 /// Hermes, for a failure without a reason, is not here: each failure of this port has one.
-fn is_context_overflow(end: &EndOfTurn) -> bool {
+pub(super) fn is_context_overflow(end: &EndOfTurn) -> bool {
     const TOO_LONG: [&str; 3] = ["context_overflow", "payload_too_large", "long_context_tier"];
     const SAY_NOTHING: [&str; 2] = ["format_error", "unknown"];
     const PHRASES: [&str; 12] = [

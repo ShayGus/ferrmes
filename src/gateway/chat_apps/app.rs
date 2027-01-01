@@ -2,9 +2,11 @@
 //!
 //! It is the part of `PlatformEntry` in `gateway/platform_registry.py` of Hermes Agent v1.0.8 that this gateway needs.
 
-use std::{error::Error, sync::Arc, time::Duration};
+use std::{error::Error, path::Path, sync::Arc, time::Duration};
 
-use ferrmes_channels::{Channel, FileCache, Gateway, Platform, SettingsError};
+use ferrmes_channels::{
+    Channel, FileCache, Gateway, Platform, SettingsError, WhatsAppPeople, WhatsAppRules,
+};
 use serde_json::{Map, Value};
 
 use super::{
@@ -157,6 +159,31 @@ pub(crate) trait App: Send + Sync {
     /// answer, for example to name a person.
     fn is_pii_safe(&self) -> bool {
         true
+    }
+
+    /// Whether the state file says why a connection that lives receives no messages (`DEGRADED_STATUS_CODE`).
+    fn names_its_trouble(&self) -> bool {
+        false
+    }
+
+    /// Whether the bot itself can let everybody in, with `dm_policy` or `group_policy` (`own_policy_env`).
+    fn has_own_policies(&self) -> bool {
+        false
+    }
+
+    /// The rules that the bot itself has for the people who write to it (`OwnAccessPolicyMixin`).
+    fn own_rules(&self, _profile: &AppProfile, _variables: &Variables) -> Option<WhatsAppRules> {
+        None
+    }
+
+    /// Who is who, if a person can have more than one id. `user_home` is the folder that `~` means.
+    fn people(
+        &self,
+        _home: &Path,
+        _profile: &AppProfile,
+        _user_home: Option<&str>,
+    ) -> Option<WhatsAppPeople> {
+        None
     }
 
     /// The time of a try to connect at the start, and of each later one. At the start, the gateway waits for it.
