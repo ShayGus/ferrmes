@@ -1631,6 +1631,33 @@
      ]
     }
    ]
+  },
+  {
+   "name": "imap_loose_lines",
+   "steps": [
+    {
+     "do": "check",
+     "imap": [
+      {
+       "id": "accept",
+       "capabilities": [
+        "IMAP4rev1  ID"
+       ],
+       "id_reply": "* ID ()\r\n* X-NOTE  one (two)\r\n* 3 X-COUNT\r\n",
+       "uids": "1  2",
+       "gap": "  ",
+       "messages": {
+        "1": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n"
+        },
+        "2": {
+         "mail": "From: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message2@example.test>\r\n\r\nHello 2\r\n"
+        }
+       }
+      }
+     ]
+    }
+   ]
   }
  ]
 }

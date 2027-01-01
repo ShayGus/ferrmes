@@ -31,12 +31,14 @@ use tempfile::TempDir;
 
 use super::{
     access::Access,
+    app::App,
     approvals::{Shown, question, short_question},
     bot_loops::{BotLoopGuard, BotLoopSettings, Chain, Count, TurnEnd},
     commands::{Busy, BusyMode},
-    config::{AppProfile, HomeChannel, StartGate},
+    config::{AppProfile, HomeChannel, ProfileError, StartGate, Warned},
     confirm::Said,
     display::{Display, Heartbeat, Switch, Thoughts},
+    email::Email,
     live::LiveProfile,
     message::{for_model, reply_pointer, shown_name, voice_clips},
     origin::with_origin,
@@ -72,6 +74,18 @@ static SAVED: LazyLock<Value> = LazyLock::new(|| {
     let saved = include_str!("../../../tests/gateway/hermes/telegram_access.json");
     brand::apply_json(serde_json::from_str(saved).unwrap())
 });
+
+/// The answers for email, in the same form.
+static SAVED_OF_EMAIL: LazyLock<Value> = LazyLock::new(|| {
+    let saved = include_str!("../../../tests/gateway/hermes/email_access.json");
+    brand::apply_json(serde_json::from_str(saved).unwrap())
+});
+
+/// Runs all cases of a part of each app.
+pub(super) fn compare_apps(part: &str, answer: impl Fn(&'static dyn App, &Value) -> Value) {
+    compare_all(&SAVED[part], |case| answer(&Telegram, case));
+    compare_all(&SAVED_OF_EMAIL[part], |case| answer(&Email, case));
+}
 
 /// Runs all cases of a part, and names each one that differs.
 pub(super) fn compare(part: &str, answer: impl Fn(&Value) -> Value) {
@@ -134,28 +148,44 @@ impl Home {
         Some(self.path().join("managed")).filter(|folder| folder.is_dir())
     }
 
-    pub(super) fn live(
+    pub(super) fn live(&self, case: &Value) -> Result<Arc<LiveProfile>, ProfileError> {
+        self.live_of(&Telegram, case)
+    }
+
+    pub(super) fn live_of(
         &self,
+        app: &'static dyn App,
         case: &Value,
-    ) -> Result<Arc<LiveProfile>, super::config::ProfileError> {
+    ) -> Result<Arc<LiveProfile>, ProfileError> {
         let process: BTreeMap<_, _> = text_map(&case["process"]);
-        LiveProfile::with(&Telegram, &self.path(), self.managed(), &process).map(Arc::new)
+        LiveProfile::with(
+            app,
+            &self.path(),
+            self.managed(),
+            &process,
+            Warned::default(),
+        )
+        .map(Arc::new)
     }
 
     /// The text of this computer with the names of the saved answers.
     fn clean(&self, text: &str) -> String {
         let home = self.path();
         let text = text.replace(home.to_str().unwrap(), "HOME");
-        let mut parts = text.split("approve telegram ");
-        let mut clean = parts.next().unwrap().to_owned();
-        for part in parts {
-            let part = if part.starts_with('<') {
-                part
-            } else {
-                &part[8..]
-            };
-            let code = if part.starts_with('<') { "" } else { "CODE" };
-            clean = format!("{clean}approve telegram {code}{part}");
+        let mut clean = text;
+        for app in ["telegram", "email"] {
+            let approve = format!("approve {app} ");
+            let mut parts = clean.split(&approve);
+            let mut text = parts.next().unwrap().to_owned();
+            for part in parts {
+                let (code, part) = if part.starts_with('<') {
+                    ("", part)
+                } else {
+                    ("CODE", &part[8..])
+                };
+                text = format!("{text}{approve}{code}{part}");
+            }
+            clean = text;
         }
         match clean.split_once("pairing code: `") {
             Some((before, after)) => format!("{before}pairing code: `CODE{}", &after[8..]),
@@ -189,11 +219,12 @@ pub(super) fn log_lines(logged: &str) -> Value {
 }
 
 fn source(case: &Value) -> SessionSource {
+    source_of(Platform::Telegram, case)
+}
+
+fn source_of(platform: Platform, case: &Value) -> SessionSource {
     let text = |name: &str| case[name].as_str().map(str::to_owned);
-    let mut source = SessionSource::new(
-        Platform::Telegram,
-        case["chat_id"].as_str().unwrap_or("100"),
-    );
+    let mut source = SessionSource::new(platform, case["chat_id"].as_str().unwrap_or("100"));
     source.chat_kind = match case["chat_type"].as_str().unwrap() {
         "" => ChatKind::Ambiguous,
         "dm" => ChatKind::Direct,
@@ -256,15 +287,15 @@ fn a_file_of_variables_reads_as_on_hermes() {
 
 #[test]
 fn a_profile_gives_the_same_settings_as_on_hermes() {
-    compare("profiles", |case| {
+    compare_apps("profiles", |app, case| {
         let home = Home::of(case);
-        let (loaded, logged) = capture_logs(|| home.live(case));
+        let (loaded, logged) = capture_logs(|| home.live_of(app, case));
         let Ok(live) = loaded else {
             return json!({"error": "KeyError"});
         };
         let expected = &case["expected"];
         let now = live.now();
-        let mut ours = now.profile.shown(&Telegram);
+        let mut ours = now.profile.shown(app);
         let process = text_map(&case["process"]);
         let before = Variables::start(&home.path(), home.managed().as_deref(), &process).unwrap();
         let is_new = |name: &str, value: &str| before.value(name) != Some(value);
@@ -309,19 +340,19 @@ fn a_profile_gives_the_same_settings_as_on_hermes() {
 
 #[test]
 fn each_sender_gets_what_hermes_gives_them() {
-    compare("chats", |case| {
+    compare_apps("chats", |app, case| {
         let home = Home::of(case);
-        let live = home.live(case).unwrap();
+        let live = home.live_of(app, case).unwrap();
         let access = Access::new(Arc::clone(&live)).unwrap();
         for user in case["approved"].as_array().into_iter().flatten() {
             let user = user.as_str().unwrap();
             let code = access
                 .pairing
-                .generate_code("telegram", user, "")
+                .generate_code(app.name(), user, "")
                 .unwrap()
                 .unwrap();
             let store = PairingStore::of_command(&home.path()).unwrap();
-            store.approve_code("telegram", &code).unwrap().unwrap();
+            store.approve_code(app.name(), &code).unwrap().unwrap();
         }
         let mut clock = 1000.;
         let (steps, logged) = capture_logs(|| {
@@ -332,7 +363,7 @@ fn each_sender_gets_what_hermes_gives_them() {
                 }
                 clock += step["after"].as_f64().unwrap_or_default();
                 access.bot_loops.set_clock(clock);
-                let source = source(&step["source"]);
+                let source = source_of(app.platform(), &step["source"]);
                 let chat = source.chat_id.clone();
                 let text = step["text"].as_str().unwrap_or("hello");
                 let event = MessageEvent::new(source, text, MessageKind::Text, RawMessage::None);
@@ -475,7 +506,7 @@ fn a_message_goes_to_the_same_conversation_as_on_hermes() {
 
 #[test]
 fn the_model_reads_the_same_text_about_the_chat_as_on_hermes() {
-    compare("prompts", |case| {
+    compare_apps("prompts", |app, case| {
         let list = |name: &str| case[name].as_array().cloned().unwrap_or_default();
         let platform = |name: &Value| Platform::from_name(name.as_str().unwrap());
         // `local` is no chat app of ferrmes, and Hermes leaves it out of this list.
@@ -493,7 +524,7 @@ fn the_model_reads_the_same_text_about_the_chat_as_on_hermes() {
             (platform(&row[0]).unwrap(), channel)
         });
         let context = SessionContext {
-            source: &source(&case["source"]),
+            source: &source_of(app.platform(), &case["source"]),
             is_shared: case["shared"] == true,
             connected: &connected,
             home_channels: &channels.collect::<Vec<_>>(),
@@ -751,7 +782,7 @@ fn a_running_bot_takes_a_changed_list_one_time() {
 #[test]
 fn a_profile_loads_from_its_own_home() {
     let (home, _) = live_with("telegram:\n  allow_from: ['7']\n", "");
-    let live = LiveProfile::load(&Telegram, &home.path()).unwrap();
+    let live = LiveProfile::load(&Telegram, &home.path(), Warned::default()).unwrap();
     assert_eq!(live.profile().extra["allow_from"], json!(["7"]));
 }
 
@@ -969,8 +1000,8 @@ fn an_approval_ends_when_its_file_changes_or_closes() {
 /// The settings of `display`, as the chat gets them.
 #[test]
 fn the_chat_shows_what_hermes_shows() {
-    compare("displays", |case| {
-        let display = Display::new(json!({"display": case["display"]}), &Telegram);
+    compare_apps("displays", |app, case| {
+        let display = Display::new(json!({"display": case["display"]}), app);
         let (mode, logged) = capture_logs(|| display.tool_mode(case["mode"].as_str()));
         let heartbeat = match display.heartbeat() {
             Heartbeat::Off => json!(false),

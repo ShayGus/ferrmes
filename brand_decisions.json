@@ -698,6 +698,10 @@
       "A home channel is where ferrmes delivers cron job results"
     ],
     [
+      "Hermes already received a different message under this message id",
+      "ferrmes already received a different message under this message id"
+    ],
+    [
       "path is a sensitive credential or internal Hermes path and cannot be attached",
       "path is a sensitive credential or internal ferrmes path and cannot be attached"
     ],

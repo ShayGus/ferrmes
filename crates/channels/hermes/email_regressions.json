@@ -9,7 +9,32 @@
   "<sender@example.test<other@example.test",
   "Name <sender@example.test (unterminated",
   "Name <a@x.or",
-  "x@y <x@y"
+  "x@y <x@y",
+  "Support: Help <a@example.test>",
+  "CORP\\jdoe <a@example.test>",
+  "\"a@example.test\"",
+  "a@example.test,",
+  "Bob <a@example.test>,",
+  "Undisclosed:a@example.test;",
+  "\"Bob\" a@example.test",
+  "Team: a@example.test, b@example.test;",
+  "\"Bob, (x\" <a@example.test>",
+  "Bob (one (two)) <a@example.test>",
+  "Bob <@relay.test:a@example.test>",
+  "\"a\\\"b\" @ example.test",
+  "a . b@example . test",
+  "a@[192.0.2.1]",
+  "\"a[b\"@example.test",
+  "a@b@example.test",
+  "\"Bob\\\" <a@example.test>",
+  "Bob) <a@example.test>",
+  "Bob [x] <a@example.test>",
+  "Bob; <a@example.test>",
+  "A@example.test <a@EXAMPLE.test>",
+  "<<a@example.test>>",
+  "Bob <a@example.test> (x)",
+  "(x) a@example.test",
+  "(a@example.test)"
  ],
  "authentication": [],
  "decode": [
@@ -127,6 +152,22 @@
    "name": "standalone invalid soft break",
    "mail": "From: Sender <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: \r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n= \n",
    "skip": false
+  },
+  {
+   "name": "values on the next line",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nMessage-ID:\r\n <one@example.test>\r\nIn-Reply-To:\r\n\t<zero@example.test>\r\nSubject:\r\n Re: plans\r\nAuto-Submitted:\r\n no\r\nContent-Type:\r\n text/plain\r\nContent-Transfer-Encoding:\r\n base64\r\n\r\naGVsbG8=\r\n"
+  },
+  {
+   "name": "machine on the next line",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nPrecedence:\r\n bulk\r\n\r\nhello\r\n"
+  },
+  {
+   "name": "empty value with blank lines",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nSubject:\r\n \r\n\t\r\nMessage-ID: <one@example.test>\r\n\r\nhello\r\n"
+  },
+  {
+   "name": "blanks after the transfer encoding",
+   "mail": "From: Test <a@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass header.from=example.test\r\nContent-Type: multipart/mixed; boundary=B\r\n\r\n--B\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: quoted-printable \t\r\n\r\ncaf=C3=A9\r\n--B\r\nContent-Type: application/pdf; name=a.pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\nContent-Transfer-Encoding: BASE64 \r\n\r\nPQ==\r\n--B--\r\n"
   }
  ]
 }

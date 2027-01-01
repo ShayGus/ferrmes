@@ -254,6 +254,11 @@ impl ferrmes_channels::Gateway for Port {
         }
     }
 
+    fn is_sender_authorized(&self, user: &str, kind: ChatKind, chat: &str) -> Option<bool> {
+        let access = &self.bot.upgrade()?.access;
+        Some(!user.is_empty() && access.may_press(user, kind, chat, false))
+    }
+
     fn telegram_authorized(
         &self,
         user: &str,

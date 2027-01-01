@@ -1,7 +1,9 @@
-"""Record what Hermes v1.0.8 decides before a message of Telegram starts a turn.
+"""Record what Hermes v1.0.8 decides before a message of a chat app starts a turn.
 
     telegram_access_oracle.py HERMES tests/gateway/hermes/telegram_access.json > NEW
 
+The name of the file begins with the name of the app. `email_access.json` has the parts `profiles`, `changes`, `chats`,
+`prompts` and `displays` for email. The text below says Telegram for the app.
 Each part of the file is a list of cases, and each case gets `expected`:
   variables  a `.env` file, or `steps` that write and read it again -> the variables that it sets
   profiles   the files and variables of a profile -> the Telegram settings of the gateway
@@ -44,6 +46,7 @@ from types import SimpleNamespace
 if os.environ.get("PYTHONHASHSEED") != "0":  # the order of a set is in some answers
     os.execve(sys.executable, [sys.executable, "-B", *sys.argv], {**os.environ, "PYTHONHASHSEED": "0"})
 root, source = sys.argv[1:]
+APP = Path(source).name.split("_")[0]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(root).resolve()))
 temporary = tempfile.TemporaryDirectory()
@@ -76,6 +79,7 @@ from gateway.session import (SessionContext, SessionSource, build_session_contex
                              label_shared_sender)
 from gateway.session_dm_threads import dm_thread_key_source
 from hermes_cli.env_loader import load_hermes_dotenv
+from plugins.platforms.email.adapter import EmailAdapter
 from plugins.platforms.telegram.adapter import TelegramAdapter
 from plugins.platforms.telegram.telegram_live_gates import refresh_telegram_gates
 
@@ -83,7 +87,8 @@ LOGGERS = ("gateway.config", "gateway.config_env", "gateway.config_loader", "gat
            "gateway.platforms._shared", "gateway.bot_loop_guard", "gateway.pairing", "gateway.session_dm_threads",
            "gateway.display_config",
            "hermes_cli.config")
-VARIABLES = re.compile(r"(TELEGRAM|GATEWAY)_[A-Z_]+")
+PLATFORM = Platform(APP)
+VARIABLES = re.compile(f"({APP.upper()}|GATEWAY)_[A-Z_]+")
 lines = []
 
 
@@ -95,7 +100,7 @@ class Keep(logging.Handler):
 
 def clean(value, home):
     text = json.dumps(value, ensure_ascii=False).replace(str(home), "HOME")
-    text = re.sub(r"(pairing code: `|approve telegram )[A-Z2-9]{8}`", r"\1CODE`", text)
+    text = re.sub(rf"(pairing code: `|approve {APP} )[A-Z2-9]{{8}}`", r"\1CODE`", text)
     # The name of the copy of a broken file has the time in it.
     text = re.sub(r"corrupt\.\d{8}-\d{6}", "corrupt.TIME", text)
     return json.loads(text)
@@ -126,6 +131,7 @@ def start(home, case):
     for name in ("get_managed_dir", "load_managed_config", "load_managed_env"):
         getattr(getattr(managed_scope, name, None), "cache_clear", lambda: None)()
     load_hermes_dotenv(hermes_home=home)
+    discover_plugins()  # Hermes knows the apps of each home on their own
     lines.clear()
 
 
@@ -147,7 +153,7 @@ def profiles(home, case):
         config = load_gateway_config()
     except Exception as error:
         return {"error": type(error).__name__}
-    telegram = config.platforms.get(Platform.TELEGRAM)
+    found = config.platforms.get(PLATFORM)
     answer = {
         "group_sessions_per_user": config.group_sessions_per_user,
         "thread_sessions_per_user": config.thread_sessions_per_user,
@@ -155,18 +161,18 @@ def profiles(home, case):
         "unauthorized_dm_decline_message": config.unauthorized_dm_decline_message,
         "quick_commands": config.quick_commands,
         "stt_enabled": config.stt_enabled,
-        "connected": Platform.TELEGRAM in config.get_connected_platforms(),
+        "connected": PLATFORM in config.get_connected_platforms(),
         "variables": {name: value for name, value in sorted(os.environ.items())
                       if VARIABLES.fullmatch(name) and before.get(name) != value},
     }
-    if telegram is not None:
-        channel = telegram.home_channel
+    if found is not None:
+        channel = found.home_channel
         answer |= {
-            "enabled": telegram.enabled, "token": telegram.token, "reply_to_mode": telegram.reply_to_mode,
+            "enabled": found.enabled, "token": found.token, "reply_to_mode": found.reply_to_mode,
             "home_channel": channel and [str(channel.chat_id), channel.name, channel.thread_id],
-            "gateway_restart_notification": telegram.gateway_restart_notification,
-            "typing_indicator": telegram.typing_indicator, "typing_status_text": telegram.typing_status_text,
-            "extra": telegram.extra,
+            "gateway_restart_notification": found.gateway_restart_notification,
+            "typing_indicator": found.typing_indicator, "typing_status_text": found.typing_status_text,
+            "extra": found.extra,
         }
     return {**answer, "logs": lines[:]}
 
@@ -217,10 +223,10 @@ def changes(home, case):
             if not step.get("is_live", True):
                 runner.adapters.clear()
             receipt = await runner.reconcile_profile_platforms(None, reason="watcher")
-            did = [word for word in ("started", "restarted", "stopped") if "telegram" in receipt[word]]
+            did = [word for word in ("started", "restarted", "stopped") if APP in receipt[word]]
             if step.get("turn"):
                 load_hermes_dotenv(hermes_home=home)
-            settings = runner.config.platforms.get(Platform.TELEGRAM)
+            settings = runner.config.platforms.get(PLATFORM)
             channel = settings and settings.home_channel
             answers.append({
                 "did": did, "home_channel": channel and [str(channel.chat_id), channel.name, channel.thread_id],
@@ -232,7 +238,7 @@ def changes(home, case):
 
 
 def sender(data):
-    fields = {"platform": "telegram", "chat_id": "100", **data}
+    fields = {"platform": APP, "chat_id": "100", **data}
     relay = fields.pop("relay", False)
     origin = SessionSource(platform=Platform(fields.pop("platform")), **fields)
     origin.delivered_via_upstream_relay = relay
@@ -244,7 +250,7 @@ def chats(home, case):
     config = load_gateway_config()
     runner = object.__new__(gateway.run.GatewayRunner)
     runner.config = config
-    adapter = TelegramAdapter(config.platforms[Platform.TELEGRAM])
+    adapter = {"email": EmailAdapter, "telegram": TelegramAdapter}[APP](config.platforms[PLATFORM])
     sent = []
 
     async def send(chat_id, content, reply_to=None, metadata=None):
@@ -252,21 +258,22 @@ def chats(home, case):
         return SendResult(success=True, message_id="1")
 
     adapter.send = send
-    runner.adapters = {Platform.TELEGRAM: adapter}
+    runner.adapters = {PLATFORM: adapter}
     runner.pairing_store = pairing.PairingStore()
     runner._scale_to_zero_note_real_inbound = lambda: None
     guard_clock = [1000.0]
     runner._bot_loop_guard = BotLoopGuard(clock=lambda: guard_clock[0])
     mark_live_gate_baseline(adapter)
     for user in case.get("approved", []):
-        runner.pairing_store._approve_user("telegram", user)
+        runner.pairing_store._approve_user(APP, user)
     lines.clear()
     answers = []
     for step in case["steps"]:
         write(home, step.get("files", {}))
         if step.get("turn", True):  # a turn of another message started since the last step
             load_hermes_dotenv(hermes_home=home)
-        refresh_telegram_gates(adapter)
+        if APP == "telegram":
+            refresh_telegram_gates(adapter)
         guard_clock[0] += step.get("after", 0)
         sent.clear()
         origin = sender(step["source"])
@@ -319,7 +326,7 @@ def keys(home, case):
 
 
 def prompts(home, case):
-    os.environ.update(HOME=str(home.parent), HERMES_HOME=str(home))
+    start(home, case)
     context = SessionContext(
         source=sender(case["source"]), connected_platforms=[Platform(name) for name in case.get("connected", [])],
         home_channels={Platform(name): HomeChannel(platform=Platform(name), chat_id=chat, name=title)
@@ -346,14 +353,14 @@ def displays(home, case):
              "interim_assistant_messages", "suppress_warning_notifications", "long_running_notifications",
              "busy_ack_detail", "busy_steer_ack_enabled", "cleanup_progress", "friendly_tool_labels")
     lines.clear()
-    mode = resolve_tool_progress(config, "telegram", case.get("mode"))[0]
-    answer = {name: resolve_display_setting(config, "telegram", name) for name in names}
+    mode = resolve_tool_progress(config, APP, case.get("mode"))[0]
+    answer = {name: resolve_display_setting(config, APP, name) for name in names}
     # `gateway/run_turn.py` gives these casts and this default.
     answer["tool_preview_length"] = max(int(answer["tool_preview_length"] or 0), 0)
     labels = answer["friendly_tool_labels"]
     answer["friendly_tool_labels"] = True if labels is None else bool(labels)
-    answer["thinking_progress"] = bool(resolve_display_setting(config, "telegram", "thinking_progress", False))
-    footer = resolve_footer_config(config, "telegram")
+    answer["thinking_progress"] = bool(resolve_display_setting(config, APP, "thinking_progress", False))
+    footer = resolve_footer_config(config, APP)
     return {**answer, "mode": mode, "footer": [footer["enabled"], footer["fields"]], "logs": lines[:]}
 
 
@@ -585,7 +592,7 @@ def stores(home, case):
     store = pairing.PairingStore()
     codes, answers = {}, []
     for step in case["steps"]:
-        do, platform, user = step["do"], step.get("platform", "telegram"), step.get("user", "")
+        do, platform, user = step["do"], step.get("platform", APP), step.get("user", "")
         clock[0] += step.get("after", 0)
         if do == "write":
             write(home, step["files"])

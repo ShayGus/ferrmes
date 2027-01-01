@@ -10,8 +10,8 @@ use std::{
 };
 
 use ferrmes_prompt::{
-    PromptSizeBreakdown, PromptSizeInput, compute_prompt_breakdown, format_commas,
-    has_telegram_rich_messages, is_truthy_env, plugin_platform_hints,
+    PromptSizeBreakdown, PromptSizeInput, compute_prompt_breakdown, format_commas, is_truthy_env,
+    plugin_platform_hints,
 };
 use ferrmes_tools::{SchemaContext, get_tool_definitions};
 use ferrmes_types::str_repr;
@@ -54,8 +54,6 @@ pub(crate) fn prompt_size(home: &Path, platform: &str) -> Result<PromptSizeBreak
         is_one_shot: false,
         tools: names(&tools).map(str::to_owned).collect(),
     });
-    prompt.plugin_platform_hints = plugin_platform_hints(&prompt.valid_tool_names);
-    prompt.telegram_rich_messages = has_telegram_rich_messages(&settings);
     prompt.desktop_terminal = is_truthy_env(agent.variable("HERMES_DESKTOP_TERMINAL").as_deref());
     prompt.cron_deliver_platform = agent.variable("HERMES_CRON_AUTO_DELIVER_PLATFORM");
     let mut size = compute_prompt_breakdown(&PromptSizeInput {

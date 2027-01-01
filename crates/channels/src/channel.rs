@@ -382,6 +382,12 @@ pub trait Channel: Any + Send + Sync {
 
     async fn chat_info(&self, chat_id: &str) -> ChatInfo;
 
+    /// Whether [`Self::edit_message`] works. Without it, the chat gets no list of the tools, because each change of the
+    /// list would be a new message (`send_progress_messages` in `gateway/run_turn_progress.py`).
+    fn can_edit(&self) -> bool {
+        false
+    }
+
     /// Changes a message of ferrmes. `is_last` says that the text is complete. A text that is too long for the message
     /// goes on in new messages to `to`.
     async fn edit_message(

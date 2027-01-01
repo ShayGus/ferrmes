@@ -54,60 +54,12 @@ fn clauses(value: &str) -> Option<Vec<String>> {
     Some(fields)
 }
 
-#[must_use]
-pub fn address(raw: &str) -> Option<String> {
-    static FOLD: LazyLock<Regex> = LazyLock::new(|| pattern(r"\r?\n[ \t]+"));
-    static QUOTED: LazyLock<Regex> = LazyLock::new(|| pattern(r#""(?:[^"\\]|\\.)*""#));
-    static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
-        pattern(
-            r#"^(?:"(?:[^"\\\r\n]|\\.)*"|[^"\\@,:;<>\s()\[\]\x00-\x1f]+)@[^"\\@,:;<>\s()\[\]\x00-\x1f]+$"#,
-        )
-    });
-    let value = FOLD.replace_all(raw, " ");
-    if value.chars().count() > 2048 || value.matches('(').count() > 64 {
-        return None;
-    }
-    let fields = clauses(&value)?;
-    let [value] = fields.as_slice() else {
-        return None;
-    };
-    let value = strip(value);
-    let addr = if let Some(inner) = value.strip_suffix('>') {
-        let (display, mailbox) = inner.rsplit_once('<')?;
-        let plain = QUOTED.replace_all(display, "");
-        if plain.contains(['<', '>', ':', ';', '"', '\\'])
-            || (plain.contains('@') && !strip(&plain).eq_ignore_ascii_case(mailbox))
-            || (plain.contains(',') && display.contains('"'))
-        {
-            return None;
-        }
-        strip(mailbox)
-    } else if let Some((name, mailbox)) = value.split_once('<') {
-        // parseaddr accepts a truncated closing bracket if there is
-        // exactly one unambiguous mailbox and no list or group syntax.
-        if QUOTED
-            .replace_all(name, "")
-            .contains(['@', ',', ':', ';', '>', '"'])
-        {
-            return None;
-        }
-        strip(mailbox)
-    } else {
-        value
-    };
-    if !ADDRESS.is_match(addr) || addr.matches('@').count() != 1 {
-        return None;
-    }
-    Some(addr.to_ascii_lowercase())
-}
-
 fn domain(address: &str) -> &str {
-    strip(address.rsplit('@').next().unwrap_or_default()).trim_end_matches('.')
+    strip(address.rsplit('@').next().unwrap_or_default())
 }
 
 fn aligned(a: &str, b: &str) -> bool {
-    let a = domain(a).to_ascii_lowercase();
-    let b = domain(b).to_ascii_lowercase();
+    let [a, b] = [a, b].map(|address| domain(address).trim_end_matches('.').to_ascii_lowercase());
     let suffix = |a: &str, b: &str| {
         a.strip_suffix(b)
             .is_some_and(|prefix| prefix.ends_with('.'))

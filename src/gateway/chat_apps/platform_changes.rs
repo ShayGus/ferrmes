@@ -474,10 +474,10 @@ mod tests {
     /// says if the bot starts, connects again or stops, which home channel counts then, and what the mistake is.
     #[test]
     fn a_change_of_the_settings_does_the_same_as_in_hermes() {
-        compare("changes", |case| {
+        compare_apps("changes", |app, case| {
             let home = Home::of(case);
             let mut seen = Changes::since(&home.path()).seen.into_inner();
-            let live = home.live(case).unwrap();
+            let live = home.live_of(app, case).unwrap();
             let profile = live.profile();
             if profile.enabled {
                 let print = BuildPrint::of(live.app, &profile, &seen.env);
@@ -492,7 +492,7 @@ mod tests {
                 let (changed, mistake) = match seen.look(&[(&live, is_live)], env) {
                     Ok(found) => {
                         let [(plan, newer)] = found.try_into().ok().unwrap();
-                        let changed = Changed::of([("telegram", plan)]);
+                        let changed = Changed::of([(app.name(), plan)]);
                         if !changed.is_empty() {
                             live.use_newer(newer);
                             is_live = changed.stopped.is_empty();
@@ -515,7 +515,8 @@ mod tests {
                 }
                 let now = live.now();
                 let variables = now.variables().all().iter().filter(|(name, _)| {
-                    let mut rest = ["TELEGRAM_", "GATEWAY_"].into_iter();
+                    let own = format!("{}_", app.name().to_uppercase());
+                    let mut rest = [&*own, "GATEWAY_"].into_iter();
                     let rest = rest.find_map(|start| name.strip_prefix(start));
                     let is_sign = |sign: char| sign.is_ascii_uppercase() || sign == '_';
                     rest.is_some_and(|rest| !rest.is_empty() && rest.chars().all(is_sign))

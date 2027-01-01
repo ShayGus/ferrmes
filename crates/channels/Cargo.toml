@@ -41,7 +41,7 @@ indexmap = { workspace = true, features = ["serde"] }
 ipnet = "2.12.3"
 jiff.workspace = true
 lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport"] }
-mail-parser = { version = "1.1.0", features = ["full_encoding"] }
+mail-parser.workspace = true
 md-5 = "0.11"
 mozjpeg = { version = "0.10.13", default-features = false }
 # imap-proto reports how many bytes a partial response still needs with nom::Needed.

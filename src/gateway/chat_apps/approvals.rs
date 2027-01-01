@@ -59,13 +59,42 @@ impl Asker {
             },
             timeout: request.timeout_s,
         };
+        if self.channel.has_approval_buttons() && self.ask_with_buttons(&request, &shown).await {
+            return;
+        }
+        let id = &request.request_id;
+        let mut text = question(&request, &shown);
+        if self.channel.cuts_off(&text) {
+            let (short, is_deny_only) = short_question(&request, &shown);
+            text = short;
+            if is_deny_only {
+                self.state
+                    .restrict_gateway_approval_text_to_deny(&self.route, id);
+            }
+        }
+        // A chat app can make no sound for a message in the middle of a turn, and nobody would see that a command waits.
+        let to = Recipient {
+            notify: Some(true),
+            ..self.to.clone()
+        };
+        let sent = timeout(TIME_TO_SEND, self.channel.send(&to, &text)).await;
+        self.log_text(id, sent.as_ref().ok());
+        self.watch(id, shown, None);
+    }
+
+    /// Returns false when the question must go out as a text.
+    async fn ask_with_buttons(
+        self: &Arc<Self>,
+        request: &GatewayApprovalRequest,
+        shown: &Shown,
+    ) -> bool {
         let id = &request.request_id;
         let card = CommandApproval {
             request_id: Some(id.clone()),
             session_key: self.route.clone(),
             command: shown.command.clone(),
             reason: shown.reason.clone(),
-            answers: answers(&request),
+            answers: answers(request),
             timeout_seconds: shown.timeout,
             smart_denied: request.smart_denied,
         };
@@ -84,35 +113,19 @@ impl Asker {
                     self.to.chat_id,
                     or_none(self.to.thread_id.as_deref()),
                 );
-                self.watch(id, shown, sent.message_id);
-                return;
+                self.watch(id, shown.clone(), sent.message_id);
+                true
             }
             Err(_) => {
                 // The card can be in the chat, so a second question would be one too many.
                 warn!(target: RUN, "Button-based approval send timed out — treating as possibly-delivered (no re-send; the prompt stays armed for a late tap)");
-                return;
+                true
             }
             Ok(Err(_)) => {
                 warn!(target: RUN, "Button-based approval failed (send returned error), falling back to text");
+                false
             }
         }
-        let mut text = question(&request, &shown);
-        if self.channel.cuts_off(&text) {
-            let (short, is_deny_only) = short_question(&request, &shown);
-            text = short;
-            if is_deny_only {
-                self.state
-                    .restrict_gateway_approval_text_to_deny(&self.route, id);
-            }
-        }
-        // A chat app can make no sound for a message in the middle of a turn, and nobody would see that a command waits.
-        let to = Recipient {
-            notify: Some(true),
-            ..self.to.clone()
-        };
-        let sent = timeout(TIME_TO_SEND, self.channel.send(&to, &text)).await;
-        self.log_text(id, sent.as_ref().ok());
-        self.watch(id, shown, None);
     }
 
     fn log_text(&self, id: &str, sent: Option<&SendResult>) {

@@ -299,6 +299,10 @@ impl Channel for TelegramChannel {
         };
         outbound::info(&api, chat_id).await
     }
+    fn can_edit(&self) -> bool {
+        true
+    }
+
     async fn edit_message(
         &self,
         to: &Recipient,

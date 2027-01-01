@@ -33,6 +33,7 @@ use super::{
     access::Access,
     app::App,
     chats::{self, Place},
+    config::Warned,
     connection::Connection,
     desk::Desk,
     ledger,
@@ -207,10 +208,11 @@ impl Bot {
     pub(super) fn new(
         app: &'static dyn App,
         home: &Path,
+        warned: Warned,
         resume_claims: Arc<Mutex<resume::ResumeClaims>>,
     ) -> Option<Arc<Self>> {
         let name = app.name();
-        let live = match LiveProfile::load(app, home) {
+        let live = match LiveProfile::load(app, home, warned) {
             Ok(live) => Arc::new(live),
             Err(problem) => {
                 error!(target: RUN, "✗ {name} error: {}", crate::with_causes(&problem));
@@ -537,6 +539,38 @@ impl Bot {
             );
             debug!(target: "gateway.run", "The {what_for} disconnect did not end");
         }
+    }
+
+    /// Whether a connection can start with the settings of now. Says why not (`create_adapter` in
+    /// `gateway/platform_registry.py` and `_prepare_primary_adapter`). Only a change of the settings helps then.
+    pub(super) fn can_start(&self, gateway: &Gateway) -> bool {
+        let app = self.live.app;
+        if app.can_start(&self.live.profile()) {
+            return true;
+        }
+        let (name, hint) = (app.name(), app.install_hint());
+        warn!(
+            target: "gateway.platform_registry",
+            "Platform '{}' requirements not met{hint}", app.log_name()
+        );
+        error!(
+            target: RUN,
+            "Platform '{name}' is registered but adapter creation failed (check dependencies and config)"
+        );
+        warn!(target: CHANGES, "No adapter available for {name}");
+        let text = format!(
+            "No adapter available for enabled {name}; check the plugin, dependencies, and credentials."
+        );
+        self.write_state(
+            gateway,
+            &PlatformChange {
+                state: "fatal",
+                error: Some((Some("adapter_unavailable"), Some(&text))),
+                needs_attention: Some(true),
+                ..PlatformChange::default()
+            },
+        );
+        false
     }
 
     /// Connects with the settings of now. `None`: the gateway ends.

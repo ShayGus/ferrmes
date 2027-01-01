@@ -85,6 +85,15 @@ impl Shown {
         busy_detail: true,
         preview: 40,
     };
+
+    /// `_TIER_MINIMAL`: for an app where each message is a letter of its own. Only the answer comes.
+    pub(super) const MINIMAL: Self = Self {
+        tools: ToolMode::Off,
+        comments: false,
+        heartbeats: false,
+        busy_detail: false,
+        preview: 0,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

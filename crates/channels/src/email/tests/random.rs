@@ -8,7 +8,35 @@ use serde_json::{Value, json};
 use super::{home, message_answer};
 use crate::testing::{Oracle, compare_generated};
 
+/// A usual sender, or one of the loose forms that `parseaddr` of Python reads.
+fn senders() -> impl Strategy<Value = String> {
+    let piece = select(vec![
+        "a@example.test",
+        "b@example.test",
+        "<",
+        ">",
+        "<a@example.test>",
+        "Bob",
+        " ",
+        "\"",
+        ",",
+        ";",
+        ":",
+        "(",
+        ")",
+        "\\",
+        "@",
+        ".",
+        "[",
+        "]",
+        "\r\n ",
+    ]);
+    let loose = proptest::collection::vec(piece, 1..8).prop_map(|pieces| pieces.concat());
+    prop_oneof![Just("Sender <a@example.test>".to_owned()), loose]
+}
+
 fn messages() -> impl Strategy<Value = Value> {
+    let gap = select(vec![": ", ":", ":\t", ":\r\n ", ":\n\t", ": \r\n \r\n "]);
     let field = select(vec![
         "a",
         "Test ",
@@ -29,7 +57,14 @@ fn messages() -> impl Strategy<Value = Value> {
         "text/plain; charset=us-ascii",
         "text/plain; charset=\"utf-8\"",
     ]);
-    let encoding = select(vec!["8bit", "base64", "quoted-printable"]);
+    let encoding = select(vec![
+        "8bit",
+        "base64",
+        "quoted-printable",
+        "base64 ",
+        "Base64\t",
+        "quoted-printable  ",
+    ]);
     let body = proptest::collection::vec(
         select(vec![
             "a", "€", "hello", " ", "<p>", "</p>", "&nbsp;", "<br />", "=20", "=", "\n",
@@ -51,23 +86,24 @@ fn messages() -> impl Strategy<Value = Value> {
         Some("no close"),
         Some("no separator"),
     ]);
-    (subject, line, content, encoding, body, file, split, any::<bool>()).prop_map(
-        |(subject, nl, content, encoding, body, file, split, skip)| {
+    let start = (senders(), gap, subject);
+    (start, line, content, encoding, body, file, split, any::<bool>()).prop_map(
+        |((sender, gap, subject), nl, content, encoding, body, file, split, skip)| {
             let value = subject.join("");
             let headers = format!(
-                "From: Sender <a@example.test>{nl}Authentication-Results: mx.test; dmarc=pass{nl}Subject: {value}{nl}"
+                "From{gap}{sender}{nl}Authentication-Results{gap}mx.test; dmarc=pass{nl}Message-ID{gap}<1@example.test>{nl}Subject{gap}{value}{nl}"
             );
             let text = body.join("");
             // Encode literal equals signs for the live parity comparison.
             // A malformed '= ' soft break is the intentional ferrmes-zb1
             // difference, tested separately against both named recordings.
-            let text = match encoding {
-                "base64" => STANDARD.encode(text),
+            let text = match encoding.trim_end() {
+                "base64" | "Base64" => STANDARD.encode(text),
                 "quoted-printable" => text.replace('=', "=3D"),
                 _ => text,
             };
             let part = format!(
-                "Content-Type: {content}{nl}Content-Transfer-Encoding: {encoding}{nl}{nl}{text}"
+                "Content-Type: {content}{nl}Content-Transfer-Encoding{gap}{encoding}{nl}{nl}{text}"
             );
             let mail = if let Some(mode) = split {
                 let marker = if mode == "damaged" { "B2" } else { "B1" };

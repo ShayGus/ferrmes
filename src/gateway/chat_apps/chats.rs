@@ -651,16 +651,11 @@ pub(super) fn chat_app(
     source: &SessionSource,
 ) -> ChatApp {
     let home = crate::gateway::shown_path(gateway.home.path());
-    let homes: Vec<_> = now
-        .profile
-        .home_channel
-        .iter()
-        .map(|home| (source.platform, home.clone()))
-        .collect();
+    let (connected, homes) = gateway.bots.places();
     let context = SessionContext {
         source,
         is_shared: now.profile.is_shared(source),
-        connected: &[source.platform],
+        connected: &connected,
         home_channels: &homes,
         home: &home,
         hides_ids: now.choices.hides_ids,

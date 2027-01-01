@@ -1,46 +1,90 @@
 //! Keep one buffer for IMAP messages, including literals and replies that
-//! arrive together. Only an untagged capability list needs a parser fallback.
+//! arrive together. What imap-proto refuses gets a second, looser reader.
 
 use std::{borrow::Cow, io};
 
-use imap_proto::{Capability, ParseResult, Response};
-use nom::Needed;
+use imap_proto::{AttributeValue, Capability, MailboxDatum, Response};
+use nom::{IResult, Needed};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio_util::bytes::{Buf as _, BytesMut};
 
 use super::{Error, Stream};
 
-fn parse(bytes: &[u8]) -> ParseResult<'_> {
-    let error = match Response::parse(bytes) {
-        Ok(frame) => return Ok(frame),
-        Err(error) => error,
-    };
-    // imap-proto requires IMAP4rev1 even for the extension list after
-    // LOGIN. imaplib checks the version only at the initial greeting.
-    let Some(items) = bytes.strip_prefix(b"* CAPABILITY ") else {
-        return Err(error);
-    };
-    let Some(end) = items.iter().position(|&byte| byte == b'\n') else {
-        return Err(nom::Err::Incomplete(Needed::Unknown));
-    };
-    let Some(line) = items[..end].strip_suffix(b"\r") else {
-        return Err(error);
-    };
-    let Ok(names) = std::str::from_utf8(line) else {
-        return Err(error);
-    };
-    if !names.is_ascii()
-        || names
-            .split_ascii_whitespace()
-            .any(|name| name.eq_ignore_ascii_case("IMAP4REV1"))
-    {
-        return Err(error);
+/// A response of the server. `None`: one that imaplib reads too, and that no command here asks for.
+type Known<'a> = Option<Response<'a>>;
+
+fn parse(bytes: &[u8]) -> IResult<&[u8], Known<'_>> {
+    // Some servers send an empty line after a literal.
+    if let Some(rest) = bytes.strip_prefix(b"\r\n") {
+        return Ok((rest, None));
     }
-    let capabilities = names
-        .split_ascii_whitespace()
-        .map(|name| Capability::Atom(Cow::Borrowed(name)))
-        .collect();
-    Ok((&items[end + 1..], Response::Capabilities(capabilities)))
+    match Response::parse(bytes) {
+        Ok((rest, response)) => Ok((rest, Some(response))),
+        Err(nom::Err::Incomplete(needed)) => Err(nom::Err::Incomplete(needed)),
+        Err(error) => parse_loosely(bytes).unwrap_or(Err(error)),
+    }
+}
+
+/// The size of the literal that follows this line.
+fn literal(line: &[u8]) -> Option<usize> {
+    let size = line
+        .strip_suffix(b"}")?
+        .rsplit(|&byte| byte == b'{')
+        .next()?;
+    str::from_utf8(size).ok()?.parse().ok()
+}
+
+/// imap-proto wants each blank and word of the standard. imaplib takes `* WORD` and `* NUMBER WORD` with any text behind
+/// (`_get_response`), and Hermes splits this text at its blanks. `None`: imaplib does not take the line either, or it says
+/// how a command ended.
+fn parse_loosely(bytes: &[u8]) -> Option<IResult<&[u8], Known<'_>>> {
+    let (mut first, mut text, mut rest) = (None, None, bytes);
+    loop {
+        let Some(end) = rest.iter().position(|&byte| byte == b'\n') else {
+            return Some(Err(nom::Err::Incomplete(Needed::Unknown)));
+        };
+        let line = rest[..end].strip_suffix(b"\r")?;
+        first = first.or(Some(line));
+        rest = &rest[end + 1..];
+        let Some(size) = literal(line) else {
+            break;
+        };
+        let Some((content, behind)) = rest.split_at_checked(size) else {
+            let missing = Needed::new(size - rest.len());
+            return Some(Err(nom::Err::Incomplete(missing)));
+        };
+        text = text.or(Some(content));
+        rest = behind;
+    }
+    let line = first?.strip_prefix(b"* ")?;
+    let digits = line.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    let (number, line) = line.split_at(digits);
+    let line = match digits {
+        0 => line,
+        _ => line.strip_prefix(b" ")?,
+    };
+    let is_of_word = |byte: &&u8| byte.is_ascii_uppercase() || **byte == b'-';
+    let (word, line) = line.split_at(line.iter().take_while(is_of_word).count());
+    let words = || Some(str::from_utf8(line).ok()?.split_ascii_whitespace());
+    let response = match word {
+        b"" | b"OK" | b"NO" | b"BAD" | b"BYE" | b"PREAUTH" => return None,
+        b"CAPABILITY" if !line.is_ascii() => return None,
+        b"CAPABILITY" => {
+            let names = words()?.map(|name| Capability::Atom(name.into()));
+            Some(Response::Capabilities(names.collect()))
+        }
+        b"SEARCH" => {
+            let numbers = words()?.map(str::parse).collect::<Result<_, _>>();
+            Some(Response::MailboxData(MailboxDatum::Search(numbers.ok()?)))
+        }
+        b"FETCH" => {
+            let text = AttributeValue::Rfc822(text.map(Cow::Borrowed));
+            let number = str::from_utf8(number).ok()?.parse().ok()?;
+            Some(Response::Fetch(number, vec![text]))
+        }
+        _ => None,
+    };
+    Some(Ok((rest, response)))
 }
 
 fn invalid() -> Error {
@@ -93,9 +137,15 @@ impl Responses {
                 }
             }
             let (used, result) = match parse(&self.pending) {
-                Ok((rest, response)) => {
+                Ok((rest, Some(response))) => {
                     let used = self.pending.len() - rest.len();
                     (used, inspect(&response, &self.pending[..used]))
+                }
+                Ok((rest, None)) => {
+                    let used = self.pending.len() - rest.len();
+                    self.pending.advance(used);
+                    required = 1;
+                    continue;
                 }
                 Err(nom::Err::Incomplete(needed)) => {
                     // Wait for a whole declared literal before parsing it

@@ -1,6 +1,7 @@
 //! Email adapter for Hermes Agent v1.0.8 (plugins/platforms/email).
 //! See test-kit/HERMES-LICENSE for the upstream MIT notice.
 
+mod address;
 mod decode;
 mod identity;
 mod imap;

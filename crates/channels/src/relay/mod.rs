@@ -320,6 +320,10 @@ impl Channel for RelayChannel {
         self.send_with_metadata(to, text, json!({})).await
     }
 
+    fn can_edit(&self) -> bool {
+        true
+    }
+
     async fn edit_message(
         &self,
         to: &Recipient,

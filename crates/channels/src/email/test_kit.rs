@@ -7,8 +7,8 @@ use super::{
 use base64::prelude::{BASE64_STANDARD, Engine as _};
 
 pub use super::{
+    address::of_sender as address,
     decode::{header, html},
-    identity::address,
 };
 
 /// The test kit puts a Python byte string in a base64 envelope.

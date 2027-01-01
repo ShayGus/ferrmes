@@ -4,7 +4,7 @@
 //! The rules are those of `gateway/run_inbound_hooks.py`, `gateway/run_busy.py`, `gateway/platforms/base.py` and
 //! `gateway/session_context_refs.py`.
 
-use std::{fs, path::Path, time::Duration};
+use std::{fs, time::Duration};
 
 use futures_util::{StreamExt, stream};
 use rusqlite::Connection;
@@ -13,7 +13,7 @@ use serde_json::Value;
 use super::{BotApi, OWNER, TOKEN, command};
 use crate::{
     brand_oracle,
-    kit::{A_MOMENT, Gateway, Model, Reply, chat_in},
+    kit::{A_MOMENT, Gateway, Model, Reply, chat_in, warnings},
 };
 
 /// The parts of the log that the saved answers have.
@@ -247,7 +247,7 @@ impl<'c> Talk<'c> {
                 )];
             }
         }
-        let log = warnings(self.gateway.home());
+        let log = warnings(self.gateway.home(), &PARTS);
         let wanted = texts(&self.case["log"]);
         if log == wanted {
             return Vec::new();
@@ -256,23 +256,6 @@ impl<'c> Talk<'c> {
             "{name}, the log:\n  found  {log:#?}\n  wanted {wanted:#?}"
         )]
     }
-}
-
-/// The warnings and errors in the log, without their time.
-fn warnings(home: &Path) -> Vec<String> {
-    let log = fs::read_to_string(home.join("logs/errors.log")).unwrap_or_default();
-    let lines = log.lines().filter_map(|line| line.splitn(3, ' ').nth(2));
-    let lines = lines.filter(|line| {
-        let part = line
-            .split(' ')
-            .nth(1)
-            .and_then(|part| part.strip_suffix(':'));
-        ["WARNING ", "ERROR "]
-            .iter()
-            .any(|level| line.starts_with(level))
-            && part.is_some_and(|part| PARTS.contains(&part))
-    });
-    lines.map(str::to_owned).collect()
 }
 
 /// Each talk has the same answers, the same texts for the model and the same warnings as in Hermes.

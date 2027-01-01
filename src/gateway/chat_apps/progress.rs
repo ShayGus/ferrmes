@@ -181,7 +181,8 @@ impl Bubble {
             let (preview, hide) = (style.preview, Arc::clone(&way.hide));
             Lane::start(|events| write_log(events, file, preview, hide))
         });
-        let list = (has_tools || has_thoughts).then(|| {
+        let has_list = (has_tools || has_thoughts) && channel.can_edit();
+        let list = has_list.then(|| {
             let list = List {
                 channel,
                 to,

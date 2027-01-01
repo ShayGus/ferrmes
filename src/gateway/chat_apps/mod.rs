@@ -17,6 +17,7 @@ mod connection;
 mod delivery;
 mod desk;
 mod display;
+mod email;
 mod ledger;
 mod listing;
 mod live;

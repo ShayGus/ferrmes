@@ -3,7 +3,10 @@
 
 mod random;
 mod wire;
-use super::identity::{self, Authentication};
+use super::{
+    address,
+    identity::{self, Authentication},
+};
 use crate::testing::read_json;
 use serde_json::{Value, json};
 
@@ -170,7 +173,7 @@ fn profile_settings() {
 fn sender_addresses() {
     for (case, expected) in cases("identity") {
         assert_eq!(
-            identity::address(field(&case)).unwrap_or_default(),
+            address::of_sender(field(&case)).unwrap_or_default(),
             expected,
             "{case}"
         );

@@ -5852,5 +5852,99 @@
    ],
    "smtp": []
   }
+ ],
+ "imap_loose_lines": [
+  {
+   "result": null,
+   "events": [
+    {
+     "text": "[Subject: hello]\n\nHello 1",
+     "kind": "text",
+     "message_id": "<message1@example.test>",
+     "chat": "sender@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "sender@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<message1@example.test>",
+     "reply_to": null,
+     "attachments": []
+    },
+    {
+     "text": "[Subject: hello]\n\nHello 2",
+     "kind": "text",
+     "message_id": "<message2@example.test>",
+     "chat": "sender@example.test",
+     "chat_kind": "dm",
+     "chat_name": "Test",
+     "sender": "sender@example.test",
+     "name": "Test",
+     "bot": false,
+     "source_id": "<message2@example.test>",
+     "reply_to": null,
+     "attachments": []
+    }
+   ],
+   "log": [
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:99aa3f9383 (7 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from sender@example.test, subject: hello",
+    "INFO hermes_plugins.platforms__email.adapter: [Email] New message from h:99aa3f9383 (7 chars, 0 attachments)",
+    "DEBUG hermes_plugins.platforms__email.adapter: [Email] Message from sender@example.test, subject: hello"
+   ],
+   "imap": [
+    [
+     [
+      "",
+      "* OK test server\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1  ID\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGIN <ACCOUNT> <PASSWORD>",
+      "<TAG> OK done\r\n"
+     ],
+     [
+      "CAPABILITY",
+      "* CAPABILITY IMAP4rev1 ID\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "ID (\"name\" \"hermes-agent\" \"version\" \"1.0.8\" \"vendor\" \"NousResearch\" \"support-email\" \"noreply@nousresearch.com\")",
+      "* ID ()\r\n* X-NOTE  one (two)\r\n* 3 X-COUNT\r\n\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "SELECT INBOX",
+      "* 0 EXISTS\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID SEARCH UNSEEN",
+      "* SEARCH 1  2\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 1 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 1  BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0>  {134}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 1 (RFC822)",
+      "* 1 FETCH (UID 1  RFC822  {143}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message1@example.test>\r\n\r\nHello 1\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 2 (BODY.PEEK[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0.65537>)",
+      "* 1 FETCH (UID 2  BODY[HEADER.FIELDS (FROM AUTHENTICATION-RESULTS AUTO-SUBMITTED PRECEDENCE X-AUTO-RESPONSE-SUPPRESS LIST-UNSUBSCRIBE)]<0>  {134}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message2@example.test>\r\n\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "UID FETCH 2 (RFC822)",
+      "* 1 FETCH (UID 2  RFC822  {143}\r\nFrom: Test <sender@example.test>\r\nAuthentication-Results: mx.test; dmarc=pass\r\nSubject: hello\r\nMessage-ID: <message2@example.test>\r\n\r\nHello 2\r\n)\r\n<TAG> OK done\r\n"
+     ],
+     [
+      "LOGOUT",
+      "* BYE logout\r\n<TAG> OK done\r\n"
+     ]
+    ]
+   ],
+   "smtp": []
+  }
  ]
 }

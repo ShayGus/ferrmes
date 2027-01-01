@@ -179,6 +179,9 @@ impl Access {
         if let Some(own) = extra.get(DM_BEHAVIOR) {
             return UnauthorizedDm::parse(Some(own)).unwrap_or(of_all);
         }
+        if now.app.ignores_strangers() {
+            return UnauthorizedDm::Ignore;
+        }
         if of_all != UnauthorizedDm::Pair {
             return of_all;
         }

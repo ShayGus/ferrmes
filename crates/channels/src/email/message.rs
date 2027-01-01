@@ -5,7 +5,7 @@ use std::path::Path;
 use tracing::{debug, info};
 
 use super::{
-    Adapter, LOG, Thread, decode,
+    Adapter, LOG, Thread, address, decode,
     identity::{self, Authentication},
     parts::Part,
 };
@@ -56,7 +56,7 @@ fn automatic(part: &Part<'_>) -> bool {
 
 fn metadata(part: &Part<'_>, pin: &str) -> Option<Metadata> {
     let sender = decode::ascii(part.field("From").unwrap_or_default());
-    let Some(address) = identity::address(&sender) else {
+    let Some(address) = address::of_sender(&sender) else {
         debug!(target: LOG,"[Email] Dropping message with no parseable From address: {}",str_repr(&sender));
         return None;
     };

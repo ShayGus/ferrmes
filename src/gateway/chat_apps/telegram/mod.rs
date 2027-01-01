@@ -95,6 +95,10 @@ impl App for Telegram {
         true
     }
 
+    fn has_live_lists(&self) -> bool {
+        true
+    }
+
     fn can_allow_bots(&self) -> bool {
         true
     }

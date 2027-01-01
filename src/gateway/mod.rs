@@ -2031,6 +2031,7 @@ pub(super) fn platform_of(source: &str) -> Option<&'static str> {
         "cron" => Some("cron"),
         "bot_room" => Some("bot_room"),
         "telegram" => Some("telegram"),
+        "email" => Some("email"),
         _ => None,
     }
 }

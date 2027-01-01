@@ -27,12 +27,8 @@ const LOGGERS: [&str; 4] = [
 ];
 /// The calls that do not depend on the time.
 const CALLS: [&str; 4] = ["getMe", "sendMessage", "editMessageText", SIGN];
-/// The lines that ferrmes does not have: the count of the runs of a chat, and the warning of the start that nobody may
-/// write to the bot.
-const OTHER_LINES: [&str; 2] = [
-    "Invalidated run generation for ",
-    "No env user allowlists configured.",
-];
+/// The line that ferrmes does not have: the count of the runs of a chat.
+const OTHER_LINE: &str = "Invalidated run generation for ";
 /// The call for a sign on a message.
 const SIGN: &str = "setMessageReaction";
 /// Hermes knows a token by its form, and the one of the cases is too short for it.
@@ -289,7 +285,7 @@ impl Run {
         let lines = expected["log"].as_array().into_iter().flatten();
         let lines = lines.map(|line| plain(line.as_str().unwrap()).replace(TOKEN[0], TOKEN[1]));
         let lines = lines.map(|line| self.without_the_finder(line));
-        let is_in_both = |line: &String| !OTHER_LINES.iter().any(|other| line.contains(other));
+        let is_in_both = |line: &String| !line.contains(OTHER_LINE);
         let calls = expected["calls"].as_array().into_iter().flatten();
         let calls = calls.map(|call| {
             let text = in_ferrmes(call[1].as_str().unwrap());

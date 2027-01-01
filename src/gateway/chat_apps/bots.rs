@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use ferrmes_channels::Platform;
 use futures_util::future::join_all;
 use tokio::{
     sync::Notify,
@@ -21,7 +22,8 @@ use tracing::{error, info, warn};
 use super::{
     app::App,
     commands::BusyMode,
-    config::StartGate,
+    config::{HomeChannel, StartGate, Warned},
+    email::Email,
     ledger,
     platform_changes::Changes,
     queue, resume,
@@ -35,7 +37,28 @@ const RUN: &str = "gateway.run";
 const PAUSE: Duration = Duration::from_secs(10);
 
 /// The chat apps that the agent can talk through. They start, stop and stand in an answer in this order.
-const APPS: [&dyn App; 1] = [&Telegram];
+pub(super) const APPS: [&dyn App; 2] = [&Telegram, &Email];
+
+/// The platforms whose lists of allowed people count for [`Bots::warn_without_a_list`] (`_ALLOWLIST_ENV_PLATFORMS`).
+const WITH_LISTS: [&str; 11] = [
+    "TELEGRAM",
+    "DISCORD",
+    "WHATSAPP",
+    "WHATSAPP_CLOUD",
+    "SLACK",
+    "SIGNAL",
+    "EMAIL",
+    "SMS",
+    "MATTERMOST",
+    "MATRIX",
+    "BLUEBUBBLES",
+];
+const OTHER_LISTS: [&str; 4] = [
+    "SIGNAL_GROUP_ALLOWED_USERS",
+    "TELEGRAM_GROUP_ALLOWED_USERS",
+    "TELEGRAM_GROUP_ALLOWED_CHATS",
+    "GATEWAY_ALLOWED_USERS",
+];
 
 /// One bot for each chat app, also for an app that is off.
 pub(in crate::gateway) struct Bots {
@@ -60,7 +83,12 @@ impl Bots {
         let resume_claims = Arc::new(Mutex::default());
         let (mut all, mut mistake) = (Vec::new(), None);
         for app in apps {
-            let Some(bot) = Bot::new(*app, home, Arc::clone(&resume_claims)) else {
+            let warned = if all.is_empty() {
+                Warned::default()
+            } else {
+                Warned::of_the_next_app()
+            };
+            let Some(bot) = Bot::new(*app, home, warned, Arc::clone(&resume_claims)) else {
                 all.clear();
                 mistake = Some(app.log_name());
                 break;
@@ -133,6 +161,24 @@ impl Bots {
                 .any(|bot| bot.is_live() || (could_run && bot.live.profile().enabled))
     }
 
+    /// The chat apps that the model reads about, by their names, and the home channels of these
+    /// (`get_connected_platforms` in `gateway/config.py`).
+    pub(super) fn places(&self) -> (Vec<Platform>, Vec<(Platform, HomeChannel)>) {
+        let apps = self
+            .all
+            .iter()
+            .map(|bot| (bot.live.app, bot.live.profile()));
+        let mut apps: Vec<_> = apps
+            .filter(|(app, profile)| profile.is_connected(*app))
+            .collect();
+        apps.sort_by_key(|(app, _)| app.name());
+        let homes = apps
+            .iter()
+            .filter_map(|(app, profile)| Some((app.platform(), profile.home_channel.clone()?)));
+        let homes = homes.collect();
+        (apps.iter().map(|(app, _)| app.platform()).collect(), homes)
+    }
+
     /// Routes of conversations that currently have an active turn.
     pub(in crate::gateway) fn active_routes(&self) -> Vec<String> {
         self.all
@@ -194,6 +240,9 @@ impl Bots {
             gate != StartGate::Off
         });
         let wanted: Vec<_> = wanted.cloned().collect();
+        if self.all.iter().any(|bot| bot.live.profile().enabled) {
+            self.warn_without_a_list();
+        }
         self.changes.note_start(&wanted).await;
         for bot in &wanted {
             bot.hold_messages();
@@ -205,11 +254,13 @@ impl Bots {
             }
             return None;
         };
-        for (bot, _) in &failed {
+        let is_connected = |bot: &Arc<Bot>| connected.iter().any(|other| Arc::ptr_eq(bot, other));
+        let others: Vec<_> = wanted.iter().filter(|bot| !is_connected(bot)).collect();
+        for bot in &others {
             bot.let_messages_go();
         }
         if connected.is_empty() {
-            for (bot, _) in &failed {
+            for bot in others {
                 let (gateway, bot) = (Arc::clone(gateway), Arc::clone(bot));
                 Arc::clone(&bot).spawn(async move {
                     ledger::cleanup_boot_obligations_disconnected(&gateway, &bot).await;
@@ -218,7 +269,7 @@ impl Bots {
         } else {
             restore(gateway, &connected).await;
         }
-        tell_of_failures(gateway, connected.len(), &failed);
+        tell_of_failures(gateway, wanted.len(), connected.len(), &failed);
         if gateway.bot_end.initialized() || gateway.drain.is_cancelled() {
             return None;
         }
@@ -229,14 +280,41 @@ impl Bots {
         Some(connected.iter().map(|bot| bot.name()).collect())
     }
 
+    /// `_start_check_access_policy`. Hermes has one environment, and here each bot has what its settings put there.
+    fn warn_without_a_list(&self) {
+        let has = |name: &str, is_set: fn(&str) -> bool| {
+            let mut values = self.all.iter().filter_map(|bot| bot.live.variable(name));
+            values.any(|value| is_set(&value))
+        };
+        let is_filled = |value: &str| !value.is_empty();
+        let is_yes = |value: &str| ["true", "1", "yes"].contains(&value.to_lowercase().as_str());
+        let has_list = OTHER_LISTS.iter().any(|name| has(name, is_filled));
+        let is_open = has("GATEWAY_ALLOW_ALL_USERS", is_yes);
+        let of_an_app = |app: &&str| {
+            has(&format!("{app}_ALLOWED_USERS"), is_filled)
+                || has(&format!("{app}_ALLOW_ALL_USERS"), is_yes)
+        };
+        if has_list || is_open || WITH_LISTS.iter().any(of_an_app) {
+            return;
+        }
+        warn!(
+            target: RUN,
+            "No env user allowlists configured. Messaging platforms default to pairing/allowlist policies and will deny \
+             unknown senders unless you configure platform allowlists (e.g., TELEGRAM_ALLOWED_USERS=your_id) or \
+             explicitly opt in with GATEWAY_ALLOW_ALL_USERS=true plus dm_policy/group_policy: open on the platform."
+        );
+    }
+
     /// Connects these bots at the same time. What came of each one counts when all of them are ready, in their order
-    /// (`_start_connect_pending` and `_start_aggregate_connect_results`). `None`: the gateway ends.
+    /// (`_start_connect_pending` and `_start_aggregate_connect_results`). A bot that cannot start is neither connected nor
+    /// failed. `None`: the gateway ends.
     pub(super) async fn connect(
         &self,
         gateway: &Arc<Gateway>,
         bots: &[Arc<Bot>],
         takes_over: bool,
     ) -> Option<(Vec<Arc<Bot>>, Vec<(Arc<Bot>, Failure)>)> {
+        let bots: Vec<_> = bots.iter().filter(|bot| bot.can_start(gateway)).collect();
         let tries = bots.iter().map(|bot| bot.try_first(gateway, takes_over));
         let tries = join_all(tries).await;
         let is_over = tries.iter().any(Option::is_none);
@@ -324,8 +402,13 @@ impl Bots {
 }
 
 /// Says what the failed starts mean for the gateway, and ends it if another one has the bots
-/// (`_start_handle_no_connections`).
-fn tell_of_failures(gateway: &Gateway, connected: usize, failed: &[(Arc<Bot>, Failure)]) {
+/// (`_start_handle_no_connections`). `wanted` is the number of all bots that the settings ask for.
+fn tell_of_failures(
+    gateway: &Gateway,
+    wanted: usize,
+    connected: usize,
+    failed: &[(Arc<Bot>, Failure)],
+) {
     let of = |is_retryable| {
         let failed = failed.iter();
         let failed = failed.filter(move |(_, failure)| failure.is_retryable == is_retryable);
@@ -376,21 +459,22 @@ fn tell_of_failures(gateway: &Gateway, connected: usize, failed: &[(Arc<Bot>, Fa
              can recover."
         );
     }
-    if failed.is_empty() {
+    if wanted == 0 {
         warn!(target: RUN, "No messaging platforms enabled.");
         info!(target: RUN, "Gateway will continue running for cron job execution.");
         return;
     }
+    if retries > 0 {
+        warn!(
+            target: RUN,
+            "Gateway started with no connected platforms — {retries} platform(s) queued for retry: {to_retry}"
+        );
+    }
     warn!(
         target: RUN,
-        "Gateway started with no connected platforms — {retries} platform(s) queued for retry: {to_retry}"
-    );
-    warn!(
-        target: RUN,
-        "No adapter could be created for any of the {} configured platform(s). Check that required dependencies are \
-         installed and credentials are set. Gateway will continue for cron job execution; platforms whose plugin may \
-         still register are queued for background retry.",
-        failed.len()
+        "No adapter could be created for any of the {wanted} configured platform(s). Check that required dependencies \
+         are installed and credentials are set. Gateway will continue for cron job execution; platforms whose plugin \
+         may still register are queued for background retry."
     );
 }
 
@@ -501,7 +585,7 @@ mod tests {
                 .into_iter()
                 .map(|(bot, is_retryable)| (bot, Failure::for_test("no", *is_retryable)))
                 .collect();
-            let ((), log) = capture_logs(|| tell_of_failures(&gateway, connected, &failed));
+            let ((), log) = capture_logs(|| tell_of_failures(&gateway, 2, connected, &failed));
             let lines = log
                 .lines()
                 .filter_map(|line| line.split_once("gateway.run: "));
