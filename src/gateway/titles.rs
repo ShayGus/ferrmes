@@ -136,7 +136,7 @@ impl Titler {
 
     async fn ask(&self) -> Option<String> {
         let message = question::for_model(&self.message);
-        if !question::is_titleable(&message) {
+        if !question::is_worth_asking(&message) {
             return None;
         }
         let auxiliary = self.auxiliary().await;
@@ -293,6 +293,21 @@ mod tests {
         }
     }
 
+    /// Intent: a chat goes on after a message of any length. An album of ten text files gives one of a megabyte.
+    #[test]
+    fn a_very_long_message_gives_a_title_too() {
+        let text = "Look at these words. ".repeat(100_000);
+        assert!(question::is_titleable(&text));
+        let title = question::title(&text);
+        assert_eq!(
+            title.as_deref(),
+            Some("Look at these words. Look at these words. Look…")
+        );
+        let files = "@file:notes.txt ".repeat(100_000);
+        assert!(!question::is_titleable(&files));
+        assert_eq!(question::title(&files), None);
+    }
+
     /// Intent: the title from an answer of the model is the one of Hermes v1.0.8, also from an answer that has more
     /// than a title, or none.
     #[test]
@@ -303,7 +318,7 @@ mod tests {
                 finish_reason: case["finish_reason"].as_str().unwrap_or("stop").to_owned(),
             };
             let message = question::for_model(case["text"].as_str().unwrap());
-            if !question::is_titleable(&message) {
+            if !question::is_worth_asking(&message) {
                 // Hermes asks nothing about such a message.
                 assert_eq!(case["expected"]["title"], Value::Null, "{case}");
                 continue;

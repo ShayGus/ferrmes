@@ -2,8 +2,8 @@
 
 use std::sync::LazyLock;
 
-use fancy_regex::Regex;
 use ferrmes_redact::python::{is_space, lines};
+use regex::Regex;
 
 use crate::gateway::text::strip;
 
@@ -76,6 +76,12 @@ pub(super) fn for_model(message: &str) -> String {
     unwrap(message).chars().take(LONGEST_INPUT).collect()
 }
 
+/// Whether the part of the message for the model is worth a question. It can start with the words of a program that stood
+/// inside a wrapper.
+pub(super) fn is_worth_asking(input: &str) -> bool {
+    !strip(input).is_empty() && !has_only_files(input)
+}
+
 /// `" ".join(text.split())`
 pub(super) fn join_words(text: &str) -> String {
     let words = text.split(is_space).filter(|word| !word.is_empty());
@@ -125,19 +131,31 @@ fn unwrap_once(text: &str) -> &str {
     strip(&body[..length])
 }
 
+/// Whether the message has nothing but names of files. It reads the text once: a message can have megabytes.
+///
 /// Hermes: `_attachment_only_opener`.
 fn has_only_files(message: &str) -> bool {
-    static FILES: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    static FILE: LazyLock<Option<Regex>> = LazyLock::new(|| {
         Regex::new(
-            r#"(?<![\w/])@(?:file|folder):(?:(?:`[^`\n]+`|"[^"\n]+"|'[^'\n]+')(?::\d+(?:-\d+)?)?|\S+)"#,
+            r#"^@(?:file|folder):(?:(?:`[^`\n]+`|"[^"\n]+"|'[^'\n]+')(?::\d+(?:-\d+)?)?|[^\s\x1c-\x1f]+)"#,
         )
         .ok()
     });
-    let message = without_context(message);
-    let rest = FILES
-        .as_ref()
-        .map_or_else(|| message.into(), |files| files.replace_all(message, ""));
-    strip(&rest).is_empty()
+    let mut rest = without_context(message).trim_start_matches(is_space);
+    let mut is_after_word = false;
+    while !rest.is_empty() {
+        let file = FILE.as_ref().and_then(|file| file.find(rest));
+        let Some(file) = file.filter(|_| !is_after_word) else {
+            return false;
+        };
+        let last = file.as_str().chars().next_back();
+        let after = &rest[file.end()..];
+        rest = after.trim_start_matches(is_space);
+        // `user@file:name` is an address and no file.
+        is_after_word = rest.len() == after.len()
+            && last.is_some_and(|last| last.is_alphanumeric() || ['_', '/'].contains(&last));
+    }
+    true
 }
 
 /// The message without the content of the files that it names.
