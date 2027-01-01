@@ -34,8 +34,11 @@ os.environ.update(HOME=temporary.name, HERMES_HOME=str(Path(temporary.name) / "i
                   HERMES_DISABLE_LAZY_INSTALLS="1", HERMES_MANAGED_DIR=str(Path(temporary.name) / "none"))
 
 
+HERE = ("127.0.0.1", "::1", "localhost")
+
+
 def offline(event, args):
-    if event == "socket.getaddrinfo" and args[0] != "127.0.0.1" or event == "socket.connect" and args[1][0] != "127.0.0.1":
+    if event == "socket.getaddrinfo" and args[0] not in HERE or event == "socket.connect" and args[1][0] not in HERE:
         raise PermissionError("no network in this script")
 
 
@@ -86,7 +89,10 @@ def chats(home, case):
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["content-length"])))
-            requests.append({"path": self.path, "authorization": self.headers["authorization"], "body": body})
+            request = {"path": self.path, "authorization": self.headers["authorization"], "body": body}
+            if team := self.headers["x-team"]:
+                request["team"] = team
+            requests.append(request)
             reply = replies.pop(0)
             data = json.dumps(reply["body"]).encode()
             self.send_response(reply.get("status", 200))
@@ -97,10 +103,11 @@ def chats(home, case):
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Server)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    address = f"http://127.0.0.1:{server.server_port}/v1"
+    host = f"http://127.0.0.1:{server.server_port}"
+    address = f"{host}/v1"
     model = {"default": "test-model", "provider": "custom", "base_url": address, "api_key": "test-key"}
     os.environ.update(HERMES_HOME=str(home), HOME=str(home.parent))
-    config = json.dumps({"model": model, **case.get("config", {})}).replace("SERVER", address)
+    config = json.dumps({"model": model, **case.get("config", {})}).replace("SERVER", address).replace("HOST", host).replace("PORT", str(server.server_port))
     (home / "config.yaml").write_text(config)
     from persistence.conversation.sessions import NewSession
     from persistence_assembly import open_persistence, profile_scope
@@ -146,7 +153,8 @@ def chats(home, case):
                "cost_source")
     usage = [list(row) for row in file.execute(f"SELECT {columns} FROM session_model_usage WHERE session_id = 'chat'")]
     found = {"steps": steps, "requests": requests, "pauses": pauses, "log": log.lines, "usage": usage}
-    return json.loads(json.dumps(found).replace(address, "SERVER"))
+    return json.loads(json.dumps(found).replace(address, "SERVER").replace(host, "HOST")
+                      .replace(f":{server.server_port}", ":PORT"))
 
 
 def answer(task):

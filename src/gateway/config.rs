@@ -1,5 +1,6 @@
 //! Reads the settings that this part of the gateway uses from `config.yaml` and `.env`.
 
+mod beside;
 mod offers;
 mod unnamed;
 
@@ -33,6 +34,7 @@ use super::{
     windows::{Pin, Window, window},
 };
 use crate::logging::{Limit, LogSettings};
+pub(super) use beside::{OwnServer, is_program};
 pub(super) use offers::{Current, Offer, OldEntry};
 
 const DEFAULT_IDLE_EXIT: Duration = Duration::from_mins(10);
@@ -613,7 +615,11 @@ impl Config {
         Self::from_expanded(file, env, false)
     }
 
-    fn from_expanded(file: Yaml, env: Environment, broken_file: bool) -> serde_json::Result<Self> {
+    pub(super) fn from_expanded(
+        file: Yaml,
+        env: Environment,
+        broken_file: bool,
+    ) -> serde_json::Result<Self> {
         let model: Option<ModelFile> = serde_json::from_value(file.to_json())?;
         Ok(Self {
             model: ModelSettings::from_file(model.unwrap_or_default()),

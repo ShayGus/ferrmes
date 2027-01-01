@@ -245,6 +245,7 @@ mod tests {
     use crate::gateway::{
         auxiliary::{Choice, stand_in::serve},
         capture_logs,
+        config::Config,
     };
 
     /// The answers of Hermes v1.0.8, from `test-kit/titles_oracle.py`.
@@ -256,12 +257,17 @@ mod tests {
         SAVED[part].as_array().unwrap()
     }
 
-    /// The lines of this module, as the recording has them.
+    /// The lines about titles and about the server for them, as the recording has them.
+    const LINES: [&str; 2] = [
+        "agent.title_generator: ",
+        "agent.auxiliary_client: resolve_provider_client: ",
+    ];
+
     fn lines(log: &str) -> Vec<String> {
         let lines = log.lines().filter_map(|line| {
-            let (before, line) = line.split_once("agent.title_generator: ")?;
-            let is_warning = before.contains("WARN");
-            is_warning.then(|| format!("WARNING agent.title_generator: {line}"))
+            let start = LINES.iter().find_map(|start| line.find(start))?;
+            let (before, line) = line.split_at(start);
+            before.contains("WARN").then(|| format!("WARNING {line}"))
         });
         lines.collect()
     }
@@ -273,7 +279,7 @@ mod tests {
             .unwrap()
             .iter()
             .map(|line| line.as_str().unwrap());
-        let lines = lines.filter(|line| line.contains(" agent.title_generator: "));
+        let lines = lines.filter(|line| LINES.iter().any(|start| line.contains(start)));
         // Hermes adds the name of a Python type and what to look at.
         lines
             .map(|line| line.split(" (type=").next().unwrap())
@@ -368,8 +374,17 @@ mod tests {
         let home = folder.path();
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}/v1", listener.local_addr().unwrap());
-        let config = case.get("config").map_or("{}".to_owned(), Value::to_string);
-        fs::write(home.join("config.yaml"), config.replace("SERVER", &address)).unwrap();
+        let host = address.trim_end_matches("/v1");
+        let (_, port) = host.rsplit_once(':').unwrap();
+        let mut config = json!({"model": {
+            "default": "test-model", "provider": "custom", "base_url": address, "api_key": "test-key",
+        }});
+        for (name, value) in case["config"].as_object().into_iter().flatten() {
+            config[name] = value.clone();
+        }
+        let config = config.to_string().replace("SERVER", &address);
+        let config = config.replace("HOST", host).replace("PORT", port);
+        fs::write(home.join("config.yaml"), config).unwrap();
         let path = home.join("state.db");
         let storage = Storage::open(path, StoreOptions::default()).await.unwrap();
         let storage = Arc::new(storage);
@@ -389,11 +404,7 @@ mod tests {
             };
             storage.write(make).await.unwrap();
         }
-        let route = Route {
-            model: "test-model".to_owned(),
-            ..Route::example()
-        };
-        let route = route.at(&address, "test-key".to_owned()).unwrap();
+        let route = Config::read(home).await.unwrap().route(None).unwrap();
         let llm = Arc::new(LlmClient::new().unwrap());
         let mut replies = case["replies"].as_array().cloned().unwrap_or_default();
         for reply in &mut replies {
@@ -439,6 +450,9 @@ mod tests {
             "steps": steps, "requests": requests, "pauses": pauses, "usage": usage(home),
         });
         let found = found.to_string().replace(&address, "SERVER");
+        let found = found
+            .replace(host, "HOST")
+            .replace(&format!(":{port}"), ":PORT");
         serde_json::from_str(&found).unwrap()
     }
 

@@ -23,10 +23,11 @@ use tokio::{task::spawn_blocking, time::sleep};
 
 use super::{
     agent::rounds::number,
-    config::Route,
+    config::{Config, OwnServer, Route, is_program},
     dialect::{self, Dialect, FIELDS_OF_THOUGHTS, LOWEST_LEVEL, Thinking},
     llm::{Aside, LlmClient},
     plugins::live_settings,
+    servers::is_vendor,
     text::strip,
     usage::TokenUsage,
     wire::Usage,
@@ -136,13 +137,40 @@ impl Memory {
 
 impl Refused {
     fn by(route: &Route, what: What) -> Self {
-        let model = route.model.clone();
+        let model = match &what {
+            // Hermes: `_bare_model`. The same model can come with and without the name of its maker.
+            What::Temperature => {
+                let name = route.model.trim().to_lowercase();
+                name.rsplit('/').next().unwrap_or_default().to_owned()
+            }
+            What::NoThoughts | What::Format(_) => route.model.clone(),
+        };
         Self {
             host: host(route),
             model,
             what,
         }
     }
+}
+
+fn with_model(mut route: Route, model: Option<String>) -> Route {
+    if let Some(model) = model {
+        route.model = model;
+    }
+    route
+}
+
+/// Hermes: `missing_provider_credentials_message`.
+fn no_server(provider: &str) -> String {
+    let provider = provider.to_lowercase();
+    if is_vendor(&provider) {
+        return format!("the port has no provider {provider} for this question");
+    }
+    let variable = provider.to_uppercase().replace('-', "_");
+    format!(
+        "Provider '{provider}' is set in config.yaml but no API key was found. Set the {variable}_API_KEY environment \
+         variable, or switch to a different provider with `hermes model`."
+    )
 }
 
 /// The name of the server with its port, as the address has it.
@@ -159,7 +187,8 @@ pub(super) struct Auxiliary<'a> {
     llm: &'a LlmClient,
     /// The model server of the chat.
     chat: &'a Route,
-    settings: Yaml,
+    /// All settings of the profile.
+    file: Yaml,
     variables: Arc<Environment>,
 }
 
@@ -167,22 +196,26 @@ impl<'a> Auxiliary<'a> {
     pub(super) async fn new(task: Task, llm: &'a LlmClient, chat: &'a Route, home: &Path) -> Self {
         let home = home.to_owned();
         let read = move || {
-            let settings = live_settings().all(&home);
-            let settings = settings.get("auxiliary").cloned();
-            (settings, live_settings().variables(&home))
+            let settings = live_settings();
+            (settings.all(&home), settings.variables(&home))
         };
-        let (settings, variables) = spawn_blocking(read).await.unwrap_or_default();
+        let read = spawn_blocking(read).await;
+        let (file, variables) = read.unwrap_or_else(|_| (Yaml::Null, Arc::default()));
         Self {
             task,
             llm,
             chat,
-            settings: settings.unwrap_or(Yaml::Null),
+            file,
             variables,
         }
     }
 
     pub(super) fn own(&self) -> &Yaml {
-        self.settings.get(self.task.name()).unwrap_or(&Yaml::Null)
+        self.setting(self.task.name()).unwrap_or(&Yaml::Null)
+    }
+
+    fn setting(&self, name: &str) -> Option<&Yaml> {
+        self.file.get("auxiliary")?.get(name)
     }
 
     /// Hermes: `_call_llm_impl` and `_ladder_parameter_rungs`.
@@ -252,7 +285,7 @@ impl<'a> Auxiliary<'a> {
         body: &Map<String, Value>,
         limit: Duration,
     ) -> Result<Value, Failure> {
-        let retries = self.settings.get("transient_retries");
+        let retries = self.setting("transient_retries");
         let retries = retries.and_then(Yaml::to_integer);
         let retries = retries.map_or(USUAL_RETRIES, |count| {
             u32::try_from(count.max(0)).map_or(MOST_RETRIES, |count| count.min(MOST_RETRIES))
@@ -300,29 +333,43 @@ impl<'a> Auxiliary<'a> {
             let text = own.get(name).filter(|value| !matches!(value, Yaml::Null))?;
             Some(text.to_text().trim().to_owned()).filter(|text| !text.is_empty())
         };
-        let mut route = self.chat.clone();
-        if let Some(model) = text("model").filter(|model| !model.eq_ignore_ascii_case("auto")) {
-            route.model = model;
-        }
         if let Some(form) = text("api_mode").filter(|form| form != "chat_completions") {
             return Err(format!("the port has no api_mode {form}"));
         }
-        let provider = text("provider").unwrap_or_else(|| "auto".to_owned());
+        let model = text("model").filter(|model| !model.eq_ignore_ascii_case("auto"));
+        let provider = text("provider").filter(|name| !name.eq_ignore_ascii_case("auto"));
         let key = text("api_key").or_else(|| {
             let name = text("key_env").or_else(|| text("api_key_env"))?;
             self.variables
                 .value(&name)
                 .filter(|key| !key.trim().is_empty())
         });
-        match (provider.as_str(), text("base_url"), key) {
-            (_, Some(address), Some(key)) => route
-                .at(&address, key)
-                .ok_or_else(|| format!("{address} is no address of a model server")),
-            ("auto", ..) | ("custom", None, _) => Ok(route),
-            (provider, ..) => Err(format!(
-                "the port has no provider {provider} for this question"
-            )),
-        }
+        let base_url = text("base_url");
+        let own = match (provider, &base_url, &key) {
+            (provider, Some(_), Some(_)) => provider
+                .filter(|name| is_program(name))
+                .unwrap_or_else(|| "custom".to_owned()),
+            (Some(provider), ..) => provider,
+            (None, ..) => {
+                // A server of the person does not know a model of `OpenRouter`.
+                let model = model.filter(|model| {
+                    let is_of_router = |model: &str| model.contains('/');
+                    !is_of_router(model) || is_of_router(&self.chat.model)
+                });
+                return Ok(with_model(self.chat.clone(), model));
+            }
+        };
+        let config = Config::from_expanded(self.file.clone(), (*self.variables).clone(), false);
+        let config = config.map_err(|problem| problem.to_string())?;
+        let server = OwnServer {
+            provider: own.clone(),
+            base_url,
+            key,
+        };
+        let route = config.route_beside(self.chat, server);
+        let route = route.map_err(|problem| problem.to_string())?;
+        let route = route.ok_or_else(|| no_server(&own))?;
+        Ok(with_model(route, model))
     }
 
     /// Hermes: `_build_call_kwargs`.
@@ -757,15 +804,19 @@ pub(super) mod stand_in {
             let field = |name: &str| {
                 let mut fields = lines.iter().filter_map(|line| line.split_once(": "));
                 let field = fields.find(|(field, _)| field.eq_ignore_ascii_case(name));
-                field.unwrap().1.trim_end().to_owned()
+                Some(field?.1.trim_end().to_owned())
             };
-            let mut body = vec![0; field("content-length").parse().unwrap()];
+            let length = field("content-length").unwrap();
+            let mut body = vec![0; length.parse().unwrap()];
             client.read_exact(&mut body).await.unwrap();
-            let request = json!({
+            let mut request = json!({
                 "path": lines[0].split(' ').nth(1),
-                "authorization": field("authorization"),
+                "authorization": field("authorization").unwrap(),
                 "body": serde_json::from_slice::<Value>(&body).unwrap(),
             });
+            if let Some(team) = field("x-team") {
+                request["team"] = team.into();
+            }
             requests.push((Instant::now(), request));
             if let Some(status) = reply.get("status") {
                 let body = reply["body"].to_string();
@@ -778,5 +829,41 @@ pub(super) mod stand_in {
             }
         }
         requests
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Intent: a model whose server refused a temperature gets none with the next question, also when the settings write
+    /// it with the name of its maker by then. Hermes: `_bare_model`, and
+    /// `test_route_that_rejected_temperature_omits_it_next_call` in `test_unsupported_temperature_retry.py`.
+    #[test]
+    fn a_refused_temperature_is_known_for_each_name_of_the_model() {
+        let route = |model: &str| with_model(Route::example(), Some(model.to_owned()));
+        let (llm, chat) = (LlmClient::new().unwrap(), Route::example());
+        llm.memory().add(&route("Acme/Relay-X"), What::Temperature);
+        let auxiliary = Auxiliary {
+            task: Task::Approval,
+            llm: &llm,
+            chat: &chat,
+            file: Yaml::Null,
+            variables: Arc::default(),
+        };
+        let question = Question {
+            system: "",
+            user: "",
+            longest: 16,
+            temperature: Some(0),
+            can_think: false,
+            format: None,
+        };
+        let sent = |model: &str| {
+            let body = auxiliary.body(&question, &route(model));
+            body.get("temperature").cloned()
+        };
+        assert_eq!(sent("relay-x"), None);
+        assert_eq!(sent("relay-y"), Some(json!(0)));
     }
 }
