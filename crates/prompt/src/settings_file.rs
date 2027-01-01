@@ -46,6 +46,36 @@ pub enum Setting<'a> {
         path: Vec<&'a str>,
         value: Leaf<'a>,
     },
+    /// One value of an entry in a list at the root. Nothing happens if the list does not have the entry.
+    InItem {
+        list: &'a str,
+        place: usize,
+        key: &'a str,
+        value: Part<'a>,
+    },
+}
+
+/// A value inside an entry of a list.
+#[derive(Clone, Copy, Debug)]
+pub enum Part<'a> {
+    Leaf(Leaf<'a>),
+    /// A map with these names, each with an empty map.
+    Names(&'a [String]),
+}
+
+impl Part<'_> {
+    fn value(self) -> Yaml {
+        match self {
+            Self::Leaf(leaf) => leaf.value(),
+            Self::Names(names) => {
+                let mut map = Vec::new();
+                for name in names {
+                    set(&mut map, name, Yaml::Map(Vec::new()));
+                }
+                Yaml::Map(map)
+            }
+        }
+    }
 }
 
 /// A value that has no parts.
@@ -215,6 +245,18 @@ fn values_with(settings: Yaml, setting: &Setting<'_>) -> Result<Option<Yaml>, Ed
             value: Leaf::Absent,
         } => remove_at(&mut settings, path),
         Setting::At { ref path, value } => set_at(&mut settings, path, value.value()),
+        Setting::InItem {
+            list,
+            place,
+            key,
+            value,
+        } => match value_of(&mut settings, list) {
+            Some(Yaml::List(items)) => match items.get_mut(place) {
+                Some(Yaml::Map(entry)) => set(entry, key, value.value()),
+                _ => false,
+            },
+            _ => false,
+        },
     };
     Ok(is_new.then_some(Yaml::Map(settings)))
 }
@@ -300,6 +342,8 @@ fn whole(setting: &Setting<'_>) -> String {
         Setting::List { key, ref values } => format!("{key}:{}", lines(values, 2)),
         Setting::Default { key, value } => format!("{key}: {value}"),
         Setting::At { ref path, value } => below(path, value, 0),
+        // A file without the entry stays as it is.
+        Setting::InItem { .. } => String::new(),
     }
 }
 
@@ -396,7 +440,56 @@ fn edits(text: &str, root: &Node, setting: &Setting<'_>) -> Vec<Edit> {
             value: Leaf::Absent,
         } => removal(text, root, path).into_iter().collect(),
         Setting::At { path, value } => leaf_edit(text, root, path, *value).into_iter().collect(),
+        Setting::InItem {
+            list,
+            place,
+            key,
+            value,
+        } => {
+            let edit = item_edit(text, root, (list, *place, key), *value);
+            edit.into_iter().collect()
+        }
     }
+}
+
+/// The edit for the value of `key` in the entry at a place of a list.
+fn item_edit(
+    text: &str,
+    root: &Node,
+    (list, place, key): (&str, usize, &str),
+    value: Part<'_>,
+) -> Option<Edit> {
+    let list = &root.entry(list)?.value;
+    let item = list.items.get(place)?;
+    let outer = [root, list].into_iter().find(|node| node.is_flow);
+    let outer = outer.unwrap_or(item);
+    let old = item.entry(key);
+    let new = match value {
+        Part::Leaf(leaf) => leaf.written(old.and_then(|old| old.value.quote), item.is_flow),
+        Part::Names(_) => {
+            let Yaml::Map(names) = value.value() else {
+                return None;
+            };
+            let names = names.iter();
+            let names =
+                names.map(|(name, _)| written(&name.to_text(), None, item.is_flow) + ": {}");
+            let names: Vec<_> = names.collect();
+            if item.is_flow || names.is_empty() {
+                format!("{{{}}}", names.join(", "))
+            } else {
+                let next = format!("\n{}", " ".repeat(column(text, item.start) + 2));
+                let lines = next.clone() + &names.join(&next);
+                return Some(match old {
+                    Some(old) => old.fill(text, &lines),
+                    None => item.add(text, &format!("{key}:{lines}"), outer),
+                });
+            }
+        }
+    };
+    Some(match old {
+        Some(old) => old.replace(&new, outer),
+        None => item.add(text, &format!("{key}: {new}"), outer),
+    })
 }
 
 fn text_edit(text: &str, root: &Node, setting: &TextSetting<'_>) -> Edit {

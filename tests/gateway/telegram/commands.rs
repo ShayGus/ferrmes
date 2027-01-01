@@ -5,6 +5,7 @@
 //! in `hermes_cli/models.py`.
 
 use std::{
+    os::unix::fs::PermissionsExt,
     path::Path,
     process::Command,
     sync::{Arc, Mutex},
@@ -49,7 +50,8 @@ struct Server {
     proxy: String,
     /// What the gateway uses for `LOCAL`.
     local: String,
-    /// What it says to each path. `null`: the connection breaks.
+    /// What it says to each path, with the address before the path if the servers of a case differ. `null`: the
+    /// connection breaks.
     answers: Arc<Value>,
     /// The address and the key of each question for models.
     asked: Arc<Mutex<Vec<Value>>>,
@@ -97,9 +99,20 @@ impl Server {
                 json!({"choices": [{"delta": {"content": "Fine"}, "finish_reason": "stop"}]});
             return format!("data: {chunk}\n\ndata: [DONE]\n\n").into_response();
         }
-        let asked = json!([address, key]);
-        server.asked.lock().unwrap().push(asked);
-        match server.answers.get(uri.path()) {
+        let mut asked = vec![json!(address), json!(key)];
+        let others = headers
+            .iter()
+            .filter(|(name, _)| name.as_str().starts_with("x-"));
+        let others: serde_json::Map<_, _> = others
+            .map(|(name, value)| (name.to_string(), value.to_str().unwrap().into()))
+            .collect();
+        if !others.is_empty() {
+            asked.push(others.into());
+        }
+        server.asked.lock().unwrap().push(asked.into());
+        let address = address.replace(&server.local, LOCAL);
+        let answer = server.answers.get(&address);
+        match answer.or_else(|| server.answers.get(uri.path())) {
             None => StatusCode::NOT_FOUND.into_response(),
             Some(Value::Null) => {
                 let end = std::io::Error::other("the connection breaks");
@@ -126,23 +139,52 @@ fn settings(gateway: &Gateway) -> Value {
     settings
 }
 
-/// The names of the buttons below a message, without the ones that move in the card.
-fn buttons(call: &Value) -> Vec<String> {
+/// The names and the data of the buttons below a message, without the ones that move in the card.
+fn buttons(call: &Value) -> (Vec<String>, Vec<String>) {
     let keyboard: Value = serde_json::from_str(call["reply_markup"].as_str().unwrap()).unwrap();
     let rows = keyboard["inline_keyboard"].as_array().unwrap().iter();
-    let names = rows.flat_map(|row| row.as_array().unwrap());
-    let names = names.map(|button| button["text"].as_str().unwrap().to_owned());
-    names.filter(|name| !name.starts_with(['✗', '◀'])).collect()
+    let buttons = rows.flat_map(|row| row.as_array().unwrap());
+    let text = |button: &Value, name: &str| button[name].as_str().unwrap().to_owned();
+    let buttons = buttons.map(|button| (text(button, "text"), text(button, "callback_data")));
+    buttons
+        .filter(|(name, _)| !name.starts_with(['✗', '◀']))
+        .unzip()
+}
+
+/// What is on the buttons for the models of a server.
+fn model_buttons(models: &Value) -> Value {
+    let models = models.as_array().unwrap();
+    let names = models.iter().enumerate().map(|(index, name)| {
+        // The channel numbers the models with the same name.
+        let is_only = models.iter().filter(|other| *other == name).count() == 1;
+        let name = name.as_str().unwrap();
+        let name = if name == LONG_NAME[0] {
+            LONG_NAME[1]
+        } else {
+            name
+        };
+        if is_only {
+            name.to_owned()
+        } else {
+            format!("{name} #{}", index + 1)
+        }
+    });
+    names.collect()
+}
+
+/// The part of `config.yaml` that the gateway needs for this channel.
+fn telegram(api: &BotApi) -> String {
+    format!(
+        "platforms:\n  telegram:\n    extra:\n      base_url: {}\n",
+        api.base_url
+    )
 }
 
 /// Writes `config.yaml` with these settings.
 fn configure(home: &Path, settings: &str, api: &BotApi, server: &Server) {
     let settings = settings.replace(LOCAL, &server.local);
-    let telegram = format!(
-        "platforms:\n  telegram:\n    extra:\n      base_url: {}\n",
-        api.base_url
-    );
-    std::fs::write(home.join("config.yaml"), format!("{settings}{telegram}")).unwrap();
+    let text = settings + &telegram(api);
+    std::fs::write(home.join("config.yaml"), text).unwrap();
 }
 
 /// The program that starts the gateway of a case.
@@ -218,19 +260,20 @@ impl<'c> Talk<'c> {
         .await
     }
 
-    /// Presses a button, and gives the message after it.
-    async fn tap(&self, card: &Value, name: &str) -> Value {
+    /// Presses the button with this data, and gives the message after it.
+    async fn tap(&self, card: &Value, data: &str) -> Value {
         let known = self.api.calls("editMessageText").len();
-        self.api.press(OWNER, card, name);
+        let chat = json!({"id": OWNER, "type": "private", "first_name": "Ada"});
+        self.api.press_button(&chat, OWNER, card, data);
         let mut edited = self.call_after("editMessageText", known).await;
         // The card stays the same message.
         edited["sent"] = card["sent"].clone();
         edited
     }
 
-    /// Compares the card with the one of Hermes. Returns it, with its models open.
-    async fn card(&mut self, what: &str, card: Value, wanted: &Value) -> Value {
-        let names = buttons(&card);
+    /// Compares the card with the one of Hermes, and returns it. A card with servers also shows the models of each one.
+    async fn card(&mut self, what: &str, mut card: Value, wanted: &Value) -> Value {
+        let (names, _) = buttons(&card);
         if let Some(choices) = wanted["choices"].as_array() {
             let title = plain(wanted["title"].as_str().unwrap());
             let text = plain(card["text"].as_str().unwrap());
@@ -242,40 +285,63 @@ impl<'c> Talk<'c> {
             self.compare(what, &names.into(), &choices.collect());
             return card;
         }
-        let row = &wanted["rows"][0];
-        assert_eq!(wanted["rows"].as_array().unwrap().len(), 1);
-        let provider = format!("✓ {} ({})", row[1].as_str().unwrap(), row[4]);
-        self.compare(what, &names.into(), &json!([provider]));
+        let rows = wanted["rows"].as_array().unwrap();
+        let providers = rows.iter().map(|row| {
+            let mark = if row[2] == true { "✓ " } else { "" };
+            format!("{mark}{} ({})", row[1].as_str().unwrap(), row[4])
+        });
+        self.compare(what, &names.into(), &providers.collect());
         let model = wanted["model"].as_str().unwrap();
         let model = if model.is_empty() { "unknown" } else { model };
+        let label = wanted["label"].as_str().or(rows[0][1].as_str()).unwrap();
         let text = format!(
-            "⚙ Model Configuration\n\nCurrent model: {model}\nProvider: {}\n\nSelect a provider:",
-            row[1].as_str().unwrap()
+            "⚙ Model Configuration\n\nCurrent model: {model}\nProvider: {label}\n\nSelect a provider:"
         );
         self.compare(
             what,
             &plain(card["text"].as_str().unwrap()).into(),
             &plain(&text).into(),
         );
-        let models = self.tap(&card, row[1].as_str().unwrap()).await;
-        let names = row[3].as_array().unwrap();
-        let shown = names.iter().enumerate().map(|(index, name)| {
-            // The channel numbers the models with the same name.
-            let is_only = names.iter().filter(|other| *other == name).count() == 1;
-            let name = name.as_str().unwrap();
-            let name = if name == LONG_NAME[0] {
-                LONG_NAME[1]
-            } else {
-                name
+        for row in rows {
+            let slug = row[0].as_str().unwrap();
+            let Some(models) = self.open(&card, slug).await else {
+                self.differences
+                    .push(format!("{}, {what}: no row {slug}", self.case["name"]));
+                continue;
             };
-            if is_only {
-                name.to_owned()
-            } else {
-                format!("{name} #{}", index + 1)
-            }
-        });
-        self.compare(what, &buttons(&models).into(), &shown.collect());
-        models
+            let what = format!("{what}, {slug}");
+            self.compare(&what, &buttons(&models).0.into(), &model_buttons(&row[3]));
+            card = self.tap(&models, "mb").await;
+        }
+        card
+    }
+
+    /// Opens the models of a server.
+    async fn open(&self, card: &Value, slug: &str) -> Option<Value> {
+        let data = format!("mp:{slug}");
+        let has_row = buttons(card).1.contains(&data);
+        if has_row {
+            Some(self.tap(card, &data).await)
+        } else {
+            None
+        }
+    }
+
+    /// Takes a choice of the card. `None`: the card does not have it.
+    async fn take(&self, card: &Value, step: &Value) -> Option<Value> {
+        let value = step["tap"].as_str().unwrap();
+        let slug = step["provider"].as_str().unwrap_or("custom");
+        let has_servers = buttons(card).1.iter().any(|data| data.starts_with("mp:"));
+        let card = if has_servers {
+            &self.open(card, slug).await?
+        } else {
+            card
+        };
+        let (names, data) = buttons(card);
+        // A choice can have an explanation behind its word.
+        let is_meant = |name: &String| name.split(" — ").next() == Some(value);
+        let index = names.iter().position(is_meant)?;
+        Some(self.tap(card, &data[index]).await)
     }
 
     async fn run(mut self) -> Vec<String> {
@@ -295,12 +361,13 @@ impl<'c> Talk<'c> {
             }
             let what = step.to_string();
             self.server.asked.lock().unwrap().clear();
-            let answer = if let Some(value) = step["tap"].as_str() {
-                if !card["reply_markup"].as_str().unwrap().contains(value) {
-                    // The step before it has the difference.
+            let answer = if step["tap"].is_string() {
+                let Some(answer) = self.take(&card, step).await else {
+                    self.differences
+                        .push(format!("{}, {what}: no such button", self.case["name"]));
                     return self.differences;
-                }
-                self.tap(&card, value).await
+                };
+                answer
             } else {
                 let words = step.as_str().unwrap();
                 if !words.starts_with('/') {
@@ -334,6 +401,14 @@ impl<'c> Talk<'c> {
         let before = ferrmes_yaml::safe_load(before).unwrap().to_json();
         let config_wanted = Some(&expected["config"]).filter(|config| !config.is_null());
         self.compare("config.yaml", &config, config_wanted.unwrap_or(&before));
+        if expected["file"].is_array() {
+            let file = self.gateway.home().join("config.yaml");
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+            let text = std::fs::read_to_string(&file).unwrap();
+            let text = text.replace(&telegram(&self.api), "");
+            let file = json!([text, format!("{mode:o}")]);
+            self.compare("the text of config.yaml", &file, &expected["file"]);
+        }
         let lists = self.gateway.home().join("provider_models_cache.json");
         let lists = std::fs::read_to_string(lists).unwrap_or_else(|_| "{}".to_owned());
         let mut lists: Value = serde_json::from_str(&lists).unwrap();
@@ -392,7 +467,7 @@ async fn a_command_with_a_card_does_what_hermes_does() {
     let cases = include_str!("../hermes/telegram_commands.json");
     let cases = brand_oracle::apply_json(serde_json::from_str(cases).unwrap());
     let cases = cases["talks"].as_array().unwrap();
-    assert_eq!(cases.len(), 107);
+    assert_eq!(cases.len(), 141);
     let differences: Vec<_> = stream::iter(cases)
         .map(|case| async { Talk::start(case).await.run().await })
         .buffer_unordered(8)

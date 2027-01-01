@@ -33,7 +33,7 @@ use super::{
     windows::{Pin, Window, window},
 };
 use crate::logging::{Limit, LogSettings};
-pub(super) use offers::{Current, Offer};
+pub(super) use offers::{Current, Offer, OldEntry};
 
 const DEFAULT_IDLE_EXIT: Duration = Duration::from_mins(10);
 const DEFAULT_ATTEMPTS: NonZeroU32 = NonZeroU32::new(3).unwrap();

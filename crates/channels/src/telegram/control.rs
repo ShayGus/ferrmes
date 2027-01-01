@@ -809,7 +809,7 @@ impl super::TelegramChannel {
         .await
     }
 
-    /// Sends the card with the providers and their models.
+    /// Sends the card with the providers and their models. `provider` is the name of the current one, as a person reads it.
     ///
     /// # Errors
     /// Returns an error if the bot is offline or Telegram cannot deliver the keyboard.
@@ -828,16 +828,11 @@ impl super::TelegramChannel {
         } else {
             model
         };
-        let name = providers
-            .iter()
-            .find(|p| p["slug"] == provider)
-            .and_then(|p| p["name"].as_str())
-            .unwrap_or(provider);
         let heading = format!(
             "⚙ *{}*\n\n{}\n{}\n\n{}",
             tr(lang, "picker.title"),
             tr(lang, "picker.current_model").replace("{model}", &format!("\x60{model}\x60")),
-            tr(lang, "picker.provider_label").replace("{provider}", name),
+            tr(lang, "picker.provider_label").replace("{provider}", provider),
             tr(lang, "picker.select_provider")
         );
         self.send_control(

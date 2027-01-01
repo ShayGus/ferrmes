@@ -224,7 +224,7 @@ async fn pickers_do_what_hermes_does_for_each_tap() {
                 let providers = input["providers"].as_array().unwrap().clone();
                 let model = input["model"].as_str().unwrap_or("small");
                 channel
-                    .send_model_picker(&to, providers, model, "custom", choices.clone())
+                    .send_model_picker(&to, providers, model, "Custom endpoint", choices.clone())
                     .await
             };
             error = sent.err().map_or(Value::Null, |error| error.text.into());
@@ -280,7 +280,7 @@ async fn a_slow_tap_on_an_old_picker_leaves_the_newer_one() {
         let row = json!({"slug": "custom", "name": "Custom endpoint", "models": ["small", "big"]});
         let to = Recipient::chat("-12");
         let sent = channel
-            .send_model_picker(&to, vec![row], "small", "custom", picks.clone())
+            .send_model_picker(&to, vec![row], "small", "Custom endpoint", picks.clone())
             .await;
         sent.unwrap().message_id.unwrap()
     };

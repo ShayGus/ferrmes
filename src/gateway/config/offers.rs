@@ -3,16 +3,22 @@
 //! The rules are from `hermes_cli/model_switch_providers.py` of Hermes Agent v1.0.8 (MIT, see
 //! test-kit/HERMES-LICENSE).
 
-use std::collections::BTreeSet;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    net::Ipv4Addr,
+};
 
+use ferrmes_redact::python::is_space;
 use ferrmes_yaml::Yaml;
+use reqwest::Url;
 
 use super::{
-    ApiKey, Config, NO_KEY, chat_completions, filled, is_key, key_for, unnamed::is_same_text,
+    ApiKey, Config, Environment, NO_KEY, apply_overlay, chat_completions, filled, is_key, key_for,
+    unnamed::is_same_text,
 };
 use crate::gateway::{
     catalog::{Endpoint, Header, Ollama, Source},
-    servers::{self, Server},
+    servers::{self, Secret},
 };
 
 const CUSTOM: &str = "custom";
@@ -37,8 +43,111 @@ pub(in crate::gateway) struct Offer {
     pub(in crate::gateway) is_pinned: bool,
     pub(in crate::gateway) from: Source,
     pub(in crate::gateway) endpoint: Endpoint,
-    /// For a server of the older list: where its key is.
-    pub(in crate::gateway) secret: Option<String>,
+    /// For a server of the older list.
+    pub(in crate::gateway) entry: Option<OldEntry>,
+}
+
+impl Offer {
+    /// A name with a space is no model of a public server, and Hermes refuses it there (`drop_unofferable_model_ids`).
+    pub(in crate::gateway) fn drop_refused_names(&mut self) {
+        let name = self.slug.trim().to_lowercase();
+        let is_own = name == CUSTOM || name.starts_with("custom:") || OWN_SERVERS.contains(&&*name);
+        if !is_own && !is_in_own_network(&self.base_url) {
+            self.models.retain(|model| !model.contains(is_space));
+        }
+    }
+}
+
+/// `_SELF_HOSTED_PROVIDERS`, with the other spellings that Hermes knows.
+const OWN_SERVERS: [&str; 9] = [
+    "lmstudio",
+    "lm-studio",
+    "lm_studio",
+    "ollama",
+    "local",
+    "vllm",
+    "llamacpp",
+    "llama.cpp",
+    "llama-cpp",
+];
+
+/// `_non_public_host`
+fn is_in_own_network(address: &str) -> bool {
+    const ENDINGS: [&str; 6] = [
+        ".localhost",
+        ".local",
+        ".lan",
+        ".internal",
+        ".home",
+        ".localdomain",
+    ];
+    let address = address.trim();
+    let url = if address.contains("://") {
+        Url::parse(address)
+    } else {
+        Url::parse(&format!("http://{address}"))
+    };
+    let Ok(url) = url else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or_default().trim_end_matches('.');
+    if let Ok(ip) = host.parse::<Ipv4Addr>() {
+        return ip.is_loopback() || ip.is_private() || ip.is_unspecified();
+    }
+    // An address of version 6 has no dot either.
+    !host.is_empty() && (!host.contains('.') || ENDINGS.iter().any(|end| host.ends_with(end)))
+}
+
+/// What tells the entries for one server in `custom_providers:`.
+#[derive(Clone)]
+pub(in crate::gateway) struct OldEntry {
+    address: String,
+    secret: String,
+    api_mode: Option<String>,
+    headers: BTreeMap<String, String>,
+    env: Environment,
+}
+
+impl OldEntry {
+    /// The places of its entries in the list of the file. Only the ones count that have no `models` of the person and
+    /// not these `models` yet (`_save_discovered_models_to_config`).
+    pub(in crate::gateway) fn places_without(&self, file: &Yaml, models: &[String]) -> Vec<usize> {
+        let file = apply_overlay(file, None, &self.env);
+        let Some(Yaml::List(entries)) = file.get("custom_providers") else {
+            return Vec::new();
+        };
+        let is_ours = |entry: &Yaml| {
+            let address = text(entry, &["base_url", "url"]).unwrap_or_default();
+            let headers = || BTreeMap::from_iter(servers::headers(entry));
+            matches!(entry, Yaml::Map(_))
+                && plain(&address) == self.address
+                && mode_of(entry) == self.api_mode
+                && (self.headers.is_empty() || headers() == self.headers)
+                && secret_of(entry).1 == self.secret
+                && !has_models(entry, models)
+        };
+        let places = entries.iter().enumerate();
+        let places = places.filter(|(_, entry)| is_ours(entry));
+        places.map(|(place, _)| place).collect()
+    }
+}
+
+/// `_discovered_catalog_stale`, the other way round.
+fn has_models(entry: &Yaml, found: &[String]) -> bool {
+    let found: Vec<_> = found.iter().cloned().map(Yaml::Text).collect();
+    let is_found = entry.get("models_discovered") == Some(&Yaml::Bool(true));
+    match entry.get("models") {
+        Some(models @ Yaml::Map(names)) => {
+            let has_old_mark =
+                models.get("__discovered_model_catalog__") == Some(&Yaml::Bool(true));
+            !has_old_mark && (!is_found || names.iter().map(|(name, _)| name).eq(&found))
+        }
+        Some(Yaml::List(names)) => {
+            let has_notes = names.iter().any(|name| matches!(name, Yaml::Map(_)));
+            has_notes || *names == found
+        }
+        _ => false,
+    }
 }
 
 /// The entries of the settings for one server.
@@ -170,6 +279,40 @@ fn text(entry: &Yaml, names: &[&str]) -> Option<String> {
     filled(Some(value.to_text()))
 }
 
+/// `_entry_api_mode`
+fn mode_of(entry: &Yaml) -> Option<String> {
+    text(entry, &["api_mode", "transport"]).map(|mode| mode.to_lowercase())
+}
+
+/// Where the key of an entry is, also as one word (`_entry_credentials`).
+fn secret_of(entry: &Yaml) -> (Secret, String) {
+    let command = text(entry, &["key_cmd"]);
+    let secret = Secret {
+        text: text(entry, &["api_key"]),
+        variable: text(entry, &["key_env", "api_key_env"]),
+        is_from_a_command: command.is_some(),
+    };
+    let word = word_for(&secret) + &command.unwrap_or_default();
+    (secret, word)
+}
+
+fn word_for(secret: &Secret) -> String {
+    match secret {
+        Secret {
+            is_from_a_command: true,
+            ..
+        } => FROM_A_COMMAND.to_owned(),
+        Secret {
+            text: Some(key), ..
+        } => key.clone(),
+        Secret {
+            variable: Some(name),
+            ..
+        } => format!("env:{name}"),
+        _ => String::new(),
+    }
+}
+
 impl Config {
     /// The rows of the card (`list_authenticated_providers`), without the vendors that ferrmes cannot use.
     pub(in crate::gateway) fn offers(&self, current: &Current<'_>) -> Vec<Offer> {
@@ -209,13 +352,13 @@ impl Config {
             );
             let name = name.unwrap_or_else(|| slug.clone());
             let base_url = text(entry, &["base_url", "api", "url"]).unwrap_or_default();
-            let (api_key, secret) = self.secret_of(entry);
+            let (secret, word) = secret_of(entry);
             let mut headers = servers::headers(entry);
             headers.sort();
             let group = GroupKey {
                 address: plain(&base_url),
-                secret,
-                api_mode: text(entry, &["api_mode", "transport"]).map(|mode| mode.to_lowercase()),
+                secret: word,
+                api_mode: mode_of(entry),
                 headers,
                 prefix: String::new(),
             };
@@ -225,7 +368,7 @@ impl Config {
                 name: group_name(&name),
                 is_asked: !base_url.is_empty() && servers::is_asked(entry),
                 base_url,
-                api_key,
+                api_key: self.key_in(&secret),
                 api_mode: text(entry, &["api_mode"]),
                 is_pinned: false,
                 models: Vec::new(),
@@ -336,12 +479,11 @@ impl Config {
             } else {
                 prefix
             };
-            let (api_key, secret) = self.secret_of_server(server);
             let mut headers = server.headers.clone();
             headers.sort();
             let key = GroupKey {
                 address: address.clone(),
-                secret,
+                secret: word_for(&server.secret),
                 api_mode: server.api_mode.clone(),
                 headers,
                 prefix: prefix.to_lowercase(),
@@ -359,7 +501,7 @@ impl Config {
                 full_names: Vec::new(),
                 aliases: BTreeSet::new(),
             });
-            group.api_key = group.api_key.take().or(api_key);
+            group.api_key = group.api_key.take().or_else(|| self.key_in(&server.secret));
             group.is_asked &= server.is_asked;
             group
                 .aliases
@@ -396,15 +538,20 @@ impl Config {
             ours.insert(group.slug.clone());
             rows.slugs.insert(group.slug.clone());
             let asked_as = if is_ollama { "ollama" } else { CUSTOM };
-            let secret = group.key.secret.clone();
+            let entry = OldEntry {
+                address: plain(&group.base_url),
+                secret: group.key.secret.clone(),
+                api_mode: group.key.api_mode.clone(),
+                headers: group.key.headers.iter().cloned().collect(),
+                env: self.env.clone(),
+            };
             let mut row = self.offer(group, asked_as.to_owned(), is_current);
-            row.secret = Some(secret);
+            row.entry = Some(entry);
             rows.offers.push(row);
         }
     }
 
     fn offer(&self, group: Group, asked_as: String, is_current: bool) -> Offer {
-        // ferrmes has no key from a command yet.
         let has_no_key = group.key.secret.starts_with(FROM_A_COMMAND);
         let has_reason = group.api_key.is_some() || !group.is_pinned;
         let from = if !group.is_asked || has_no_key {
@@ -430,39 +577,15 @@ impl Config {
             models: group.models,
             is_pinned: group.is_pinned,
             from,
-            secret: None,
+            entry: None,
         }
     }
 
-    /// The key of an entry, and a text that says where it is (`_entry_credentials`).
-    fn secret_of(&self, entry: &Yaml) -> (Option<String>, String) {
-        if let Some(command) = text(entry, &["key_cmd"]) {
-            return (None, format!("{FROM_A_COMMAND}{command}"));
-        }
-        self.key_and_place(
-            text(entry, &["api_key"]),
-            text(entry, &["key_env", "api_key_env"]),
-        )
-    }
-
-    fn secret_of_server(&self, server: &Server) -> (Option<String>, String) {
-        if server.secret.is_from_a_command {
-            return (None, FROM_A_COMMAND.to_owned());
-        }
-        self.key_and_place(server.secret.text.clone(), server.secret.variable.clone())
-    }
-
-    fn key_and_place(
-        &self,
-        key: Option<String>,
-        variable: Option<String>,
-    ) -> (Option<String>, String) {
-        let place = match (&key, &variable) {
-            (Some(key), _) => key.clone(),
-            (None, Some(name)) => format!("env:{name}"),
-            (None, None) => String::new(),
-        };
-        (key.or_else(|| self.env.get(&variable?)), place)
+    /// ferrmes has no key from a command yet.
+    fn key_in(&self, secret: &Secret) -> Option<String> {
+        let variable = || self.env.get(secret.variable.as_deref()?);
+        let key = secret.text.clone().or_else(variable);
+        key.filter(|_| !secret.is_from_a_command)
     }
 
     /// `providers.ollama`, which says for every other server whether it is an Ollama.
@@ -477,7 +600,7 @@ impl Config {
         Ollama {
             base_url: text(entry, &["base_url", "api", "url"]).unwrap_or_default(),
             headers: servers::headers(entry),
-            key: self.secret_of(entry).0,
+            key: self.key_in(&secret_of(entry).0),
         }
     }
 
@@ -535,6 +658,11 @@ impl Config {
         self.credential_of(&server).map(ApiKey)
     }
 
+    /// Whether the name is a key of `providers:`, which finds this server and no other.
+    pub(in crate::gateway) fn has_entry(&self, name: &str) -> bool {
+        servers::of_key(&self.file, name).is_some()
+    }
+
     /// Whether the settings name the model for this server (`_config_declares_model`). Each letter counts.
     pub(in crate::gateway) fn names_model(
         &self,
@@ -559,11 +687,47 @@ impl Config {
     }
 }
 
-const FROM_A_COMMAND: &str = "command:";
+/// A key cannot start so.
+const FROM_A_COMMAND: &str = "\u{0}command:";
 
 /// `_models_config_is_allowlist`. A list that Hermes got from the server itself is no list of the person.
 fn is_pinned(entry: &Yaml, listed: &[String]) -> bool {
     let is_found = entry.get("models_discovered") == Some(&Yaml::Bool(true));
     let is_list = matches!(entry.get("models"), Some(Yaml::Text(_) | Yaml::List(_)));
     is_list && !is_found && !listed.is_empty()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_in_own_network;
+
+    /// `provider_allows_model_whitespace` in `hermes_cli/models_validate.py` gave these answers for a server with a name.
+    #[test]
+    fn names_with_spaces_are_for_servers_in_the_own_network() {
+        let own = [
+            "http://10.0.0.1/v1",
+            "http://172.20.0.1./v1",
+            "http://192.168.1.2:8080",
+            "http://0.0.0.0:1/v1",
+            "http://[::1]/v1",
+            "http://[fe80::1]/v1",
+            "http://a.LAN:80/v1",
+            "http://x.localhost",
+            "box:8080/v1",
+        ];
+        let public = [
+            "",
+            "example.com/v1",
+            "https://api.example.com/v1",
+            "http://1.2.3.4/v1",
+            "http://172.32.0.1/v1",
+            "http://lan.example.com",
+        ];
+        for address in own {
+            assert!(is_in_own_network(address), "{address}");
+        }
+        for address in public {
+            assert!(!is_in_own_network(address), "{address}");
+        }
+    }
 }

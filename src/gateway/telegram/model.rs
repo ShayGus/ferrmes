@@ -522,16 +522,29 @@ impl Order<'_> {
             })?;
             return Ok((choice, kept));
         }
-        let (provider, base_url) = (Some(&*choice.provider), Some(&*choice.base_url));
+        // Hermes looks for any other server again by its name. That can find another one, which then gets the chat.
+        let base_url = config
+            .has_entry(&choice.provider)
+            .then_some(&*choice.base_url);
         let mut kept = Kept {
             base_url: choice.base_url.clone(),
             key: ApiKey::unknown(),
             body: Map::new(),
         };
-        match config.route_to(Some(&choice.model), provider, base_url) {
+        let mut found = None;
+        match config.route_to(Some(&choice.model), Some(&choice.provider), base_url) {
             Ok(route) => {
-                kept.key = route.key;
-                kept.body = route.extras.body;
+                kept = Kept {
+                    base_url: route.base_url,
+                    key: route.key,
+                    body: route.extras.body,
+                };
+                found = Some(config.choice_at(
+                    choice.model.clone(),
+                    choice.provider.clone(),
+                    choice.label.clone(),
+                    &kept.base_url,
+                ));
             }
             // A person can choose a server that is off. Each turn without a key of its own then says so.
             Err(RouteError::Off(_)) if named.is_some() => {
@@ -542,7 +555,7 @@ impl Order<'_> {
             Err(RouteError::NoCredentials(_)) => {}
             Err(problem) => return Err(problem.to_string()),
         }
-        Ok((choice, kept))
+        Ok((found.unwrap_or(choice), kept))
     }
 
     fn kept_now(pick: &Pick) -> Option<Kept> {

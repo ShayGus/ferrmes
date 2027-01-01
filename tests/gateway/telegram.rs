@@ -138,7 +138,11 @@ impl BotApi {
     }
 
     fn press_in(&self, chat: &Value, user: i64, call: &Value, name: &str) {
-        let data = Self::button(call, name);
+        self.press_button(chat, user, call, &Self::button(call, name));
+    }
+
+    /// Presses the button with this data.
+    fn press_button(&self, chat: &Value, user: i64, call: &Value, data: &str) {
         let message = json!({
             "message_id": call["sent"], "date": now(), "text": "question",
             "chat": chat,

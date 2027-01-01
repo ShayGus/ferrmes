@@ -4,12 +4,15 @@
 
 Each part of the file is a list of cases, and each case gets `expected`:
   talks      a `config.yaml` and a model server, then what one person does -> the answers, the cards, the calls to the
-             server, the changed settings and the saved lists of models. A step is a command, a message to the model,
-             `{"tap": VALUE}` on the last card, `{"config": TEXT}` for a new `config.yaml`, or `{"restart": true}`. For
-             a message, the answer is the model, the key, the address and the note for the model.
+             server, the changed settings and the saved lists of models. With `shows_file`, also the text and the mode of
+             `config.yaml` after them. A step is a command, a message to the model,
+             `{"tap": VALUE}` on the last card (with the name of its server in `provider`, or `custom`),
+             `{"config": TEXT}` for a new `config.yaml`, or `{"restart": true}`. For a message, the answer is the
+             model, the key, the address and the note for the model.
   sizes      a chat with `tokens` in its last request, and `/model big` in it -> the question before the change
 Each case runs in a process of its own with a temporary home. The script opens no connection: `server` has the answers
-to the paths that Hermes asks for, and `null` is a server that does not answer.
+to the paths that Hermes asks for, with the address before the path if the servers of a case differ. `null` is a server
+that does not answer.
 """
 import asyncio
 import copy
@@ -55,6 +58,7 @@ from gateway.config import Platform
 from gateway.platforms.base import MessageEvent
 from gateway.session import SessionSource
 from hermes_cli.plugins import discover_plugins
+from hermes_cli.providers import get_label
 from run_agent import AIAgent
 from utils.files import fast_safe_load
 
@@ -77,7 +81,10 @@ class Cards:
     async def send_model_picker(self, *, providers, current_model, current_provider, on_model_selected, **_):
         rows = [[row["slug"], row["name"], row["is_current"], row["models"], row["total_models"]] for row in providers]
         self.shown = {"model": current_model, "provider": current_provider, "rows": rows}
-        self.tapped = lambda tap: on_model_selected("1", tap, "custom")
+        label = get_label(current_provider)
+        if label != rows[0][1]:
+            self.shown["label"] = label
+        self.tapped = lambda tap, provider="custom": on_model_selected("1", tap, provider)
         return SimpleNamespace(success=self.works)
 
 
@@ -109,8 +116,10 @@ def talks(home, case):
         where = urllib.parse.urlparse(request.full_url)
         if where.hostname not in SERVERS:  # Hermes also asks the servers of other providers
             raise urllib.error.URLError(ConnectionRefusedError())
-        asked.append([where.netloc + where.path, request.get_header("Authorization")])
-        answer = case.get("server", {}).get(where.path, 404)
+        headers = {name.lower(): value for name, value in request.header_items() if name.lower().startswith("x-")}
+        asked.append([where.netloc + where.path, request.get_header("Authorization"), *([headers] if headers else [])])
+        answers = case.get("server", {})
+        answer = answers.get(where.netloc + where.path, answers.get(where.path, 404))
         if answer is None:
             raise urllib.error.URLError(ConnectionRefusedError())
         if isinstance(answer, int):
@@ -163,7 +172,7 @@ def talks(home, case):
             elif isinstance(step, dict) and "restart" in step:
                 runner, answer = start(), {}
             elif isinstance(step, dict):
-                answer = {"text": await bot.tapped(step["tap"]) if bot.tapped else "NO CARD"}
+                answer = {"text": await bot.tapped(*step.values()) if bot.tapped else "NO CARD"}
             elif not step.startswith("/"):
                 answer = turn(runner, person)
             else:
@@ -180,12 +189,16 @@ def talks(home, case):
     said = asyncio.run(run())
     before = [step["config"] for step in case["steps"] if isinstance(step, dict) and "config" in step]
     before = fast_safe_load([case["config"], *before][-1])
-    after = fast_safe_load((home / "config.yaml").read_text())
+    file = home / "config.yaml"
+    after = fast_safe_load(file.read_text())
     saved = home / "provider_models_cache.json"
     saved = json.loads(saved.read_text()) if saved.exists() else {}
     for row in saved.values():
         del row["at"]
-    return {"steps": said, "config": after if after != before else None, "lists": saved}
+    answer = {"steps": said, "config": after if after != before else None, "lists": saved}
+    if case.get("shows_file"):
+        answer["file"] = [file.read_text(), f"{file.stat().st_mode & 0o777:o}"]
+    return answer
 
 
 def sizes(home, case):

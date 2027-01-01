@@ -6,13 +6,18 @@
 use std::cmp::Reverse;
 
 use serde_json::{Value, json};
+use tokio::task::spawn_blocking;
 
 use super::{
     cards::{Does, Shows},
     commands::{Order, Reply},
     model::{Pick, USAGE, label, or_custom, or_unknown},
+    saving::save_models,
 };
-use crate::gateway::config::{Config, Current, Offer};
+use crate::gateway::{
+    catalog::Source,
+    config::{Config, Current, Offer},
+};
 
 /// A server with the models that the person can take.
 struct Row {
@@ -87,21 +92,37 @@ impl Order<'_> {
             label(&provider)
         );
         let has_something =
-            |row: &&Row| !row.offer.models.is_empty() || !row.offer.base_url.is_empty();
-        let providers: Vec<_> = rows.iter().filter(has_something).map(Row::json).collect();
+            |row: &Row| !row.offer.models.is_empty() || !row.offer.base_url.is_empty();
+        let rows = rows.into_iter().filter(has_something).map(|mut row| {
+            row.offer.drop_refused_names();
+            row
+        });
+        let providers: Vec<_> = rows.map(|row| row.json()).collect();
         if providers.is_empty() {
             return text.into();
         }
         let shows = Shows::Models {
             providers,
             model,
-            provider,
+            provider: label(&provider),
         };
         Reply::Card(Box::new(self.card(
             shows,
             Does::Switch(Box::new(pick)),
             text,
         )))
+    }
+
+    /// `config.yaml` keeps what a server of the older list named.
+    async fn keep_models(&self, offer: &mut Offer) {
+        let Some(server) = offer.entry.take().filter(|_| !offer.models.is_empty()) else {
+            return;
+        };
+        let home = self.gateway.home.path().to_owned();
+        let models = offer.models.clone();
+        let saved = spawn_blocking(move || save_models(&home, &server, &models));
+        // Only a panic ends it early, and that has its own line in the log.
+        saved.await.ok();
     }
 
     async fn rows(&self, config: &Config, current: &Current<'_>) -> Vec<Row> {
@@ -113,6 +134,9 @@ impl Order<'_> {
             if let Some(listed) = listed.await {
                 is_empty_ollama = listed.is_native && listed.models.is_empty();
                 offer.models = listed.models;
+                if offer.from == Source::Server {
+                    self.keep_models(&mut offer).await;
+                }
             }
             offer.models.retain(|model| !catalog.draws(model));
             rows.push(Row {

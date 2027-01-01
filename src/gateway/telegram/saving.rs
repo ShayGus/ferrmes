@@ -2,10 +2,15 @@
 
 use std::path::Path;
 
-use ferrmes_prompt::settings_file::{Leaf, Setting, change_settings};
+use ferrmes_prompt::settings_file::{Leaf, Part, Setting, change_settings};
 use ferrmes_yaml::Yaml;
 
-use crate::gateway::{agent::choices::IGNORED, disk, live_settings::is_ignored};
+use crate::gateway::{
+    agent::choices::{CONFIG_VERSION, IGNORED, is_managed},
+    config::OldEntry,
+    disk,
+    live_settings::is_ignored,
+};
 
 /// One changed value, with the names that lead to it.
 pub(super) type Change<'c> = (Vec<&'c str>, Leaf<'c>);
@@ -33,6 +38,40 @@ pub(super) fn save_by<'c>(
         Ok(settings.collect())
     });
     saved.map_err(|problem| problem.to_string())
+}
+
+/// Keeps the models that a server of `custom_providers:` named, for the times when nobody asks it. It reads and writes
+/// files.
+pub(super) fn save_models(home: &Path, server: &OldEntry, models: &[String]) {
+    const LIST: &str = "custom_providers";
+    if is_managed(home) || disk::owner_of_setting(LIST, None).is_some() || is_ignored() {
+        return;
+    }
+    let saved = change_settings(&home.join("config.yaml"), false, |file| {
+        let places = server.places_without(file, models);
+        if places.is_empty() {
+            return Err("it has them already".to_owned());
+        }
+        let in_item = |place, key, value| Setting::InItem {
+            list: LIST,
+            place,
+            key,
+            value,
+        };
+        let changes = places.into_iter().flat_map(|place| {
+            [
+                in_item(place, "models", Part::Names(models)),
+                in_item(place, "models_discovered", Part::Leaf(Leaf::Switch(true))),
+            ]
+        });
+        let version = Setting::Default {
+            key: "_config_version",
+            value: CONFIG_VERSION,
+        };
+        Ok(changes.chain([version]).collect())
+    });
+    // Hermes says nothing about a problem here: the card has the models already.
+    saved.ok();
 }
 
 fn refuse_managed(changes: &[Change<'_>]) -> Result<(), String> {
