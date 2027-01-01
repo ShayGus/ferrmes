@@ -619,6 +619,24 @@ mod tests {
     /// A program that runs until the test ends.
     struct Other(Child);
 
+    impl Other {
+        /// Linux gives a start in steps of 1/100 second. `Words` tells the two programs apart by their starts, so this one
+        /// needs another start than the test.
+        fn new() -> Self {
+            loop {
+                let other = Self(Command::new("sleep").arg("600").spawn().unwrap());
+                if Some(other.start()) != own_start() {
+                    return other;
+                }
+            }
+        }
+
+        fn start(&self) -> f64 {
+            let stat = process_stat(&self.0.id().to_string()).unwrap();
+            stat.created().unwrap()
+        }
+    }
+
     impl Drop for Other {
         fn drop(&mut self) {
             self.0.kill().unwrap();
@@ -637,15 +655,13 @@ mod tests {
         fn new(other: &Other) -> Self {
             let mut dead = Command::new("true").spawn().unwrap();
             dead.wait().unwrap();
-            let other = other.0.id().to_string();
-            let start = process_stat(&other).unwrap().created().unwrap();
             Self {
                 began: seconds(),
                 known: vec![
                     ("OWN_START", format!("{:?}", own_start().unwrap())),
-                    ("OTHER_START", format!("{start:?}")),
+                    ("OTHER_START", format!("{:?}", other.start())),
                     ("OWN", std::process::id().to_string()),
-                    ("OTHER", other),
+                    ("OTHER", other.0.id().to_string()),
                     ("DEAD", dead.id().to_string()),
                 ],
                 ages: HashSet::new(),
@@ -710,7 +726,7 @@ mod tests {
 
     #[test]
     fn the_file_of_the_turns_is_the_one_of_hermes() {
-        let other = Other(Command::new("sleep").arg("600").spawn().unwrap());
+        let other = Other::new();
         let mut words = Words::new(&other);
         let pid = Regex::new(r"\bpid=(\d+)").unwrap();
         for case in cases("claims") {
