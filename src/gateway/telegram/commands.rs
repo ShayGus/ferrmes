@@ -239,7 +239,7 @@ impl Order<'_> {
     }
 
     async fn try_start_new(&self, title: &str) -> Result<String, CommandError> {
-        self.talk.forget_choices();
+        self.talk.start_over();
         let source = &self.event.source;
         let fresh = chats::reset(self.gateway, self.place, source, true).await?;
         self.talk

@@ -7,8 +7,11 @@ Each talk starts the real gateway with the shared `config` and `plugin` of the f
 for the model server. A step is a text of the person, or
   {"command": "ends"}   the command that waits for the file `end` in the home folder of the user goes on
   {"model": "answers"}  the model ends the answer that it holds. It holds each answer to a text in `holds`
+  {"send": "goes"}      Telegram confirms the message that it holds. It holds each text in `holds_sends` until then
   {"tap": NAME}         a tap on this button of the last card
+A text in `overflows` is too long for the model, each time. The first time, the model says so after {"model": "answers"}.
 `files` of a talk go into the home folder of the user, each as a text or as [text, times]. A long one shows as <NAME>.
+Pictures show as their method and their number, and the home folder as HOME.
 Each step gets in `expected` what the bot said and what the model got before the next step. `log` has the warnings and
 errors of the parts in LOGGERS. A talk with files also gets `saved`: the texts of the person in `state.db`. Two things that
 ferrmes does not have yet are left out: the note for the model about the first message ever, and the tip after `/new`. The
@@ -35,6 +38,7 @@ CHAT = {"id": 42, "type": "private", "first_name": "Ada"}
 LONG = 1000
 QUIET = 4.5  # so long nothing more happens before the next step
 SLOW = 20  # so long the first message can take to its first sign: the first turn of Hermes starts slowly
+TOO_LONG = "This model's maximum context length is 200000 tokens. However, your messages resulted in 900000 tokens."
 FIRST_NOTE = "\n\n[System note: This is the user's very first message ever."
 root, source, *names = sys.argv[1:]
 root = Path(root).resolve()
@@ -45,7 +49,7 @@ class Talk:
         self.shared, self.case = shared, case
         self.lock, self.updates, self.number = threading.Lock(), [], 0
         self.said, self.asked, self.card, self.last = [], [], None, time.time()
-        self.is_held = threading.Event()
+        self.is_held, self.is_sent = threading.Event(), threading.Event()
 
     def files(self):
         for name, text in self.case.get("files", {}).items():
@@ -89,16 +93,38 @@ class Talk:
                     "accepted_gift_types": dict.fromkeys(gifts, False)}
         if method == "getWebhookInfo":
             return {"url": "", "has_custom_certificate": False, "pending_update_count": 0}
+        if method in ("sendPhoto", "sendMediaGroup"):
+            with self.lock:
+                count = len(re.findall(r'"type": *"photo"', fields["raw"])) or 1
+                self.said.append(f"<{method}: {count}>")
+                self.last = time.time()
+                message = {"message_id": 1000 + len(self.said), "chat": CHAT, "date": int(time.time())}
+            return [message] * count if method == "sendMediaGroup" else message
         if method == "sendMessage":
             with self.lock:
-                self.said.append(re.sub(r"(?s)\n✦ Tip:.*|(?<=\.1:)\d+", lambda found: "PORT" * found[0].isdigit(),
-                                        fields["text"]))
+                text = re.sub(r"(?s)\n✦ Tip:.*|(?<=\.1:)\d+", lambda found: "PORT" * found[0].isdigit(), fields["text"])
+                self.said.append(text.replace(re.sub(r"([^a-z0-9/])", r"\\\1", self.folder), "HOME"))
                 self.last = time.time()
                 message = {"message_id": 1000 + len(self.said), "chat": CHAT, "date": int(time.time()),
                            "text": fields["text"]}
                 if fields.get("reply_markup"):
                     self.card = message, json.loads(fields["reply_markup"])
+            if fields["text"] in self.case.get("holds_sends", []):
+                self.is_sent.wait(60)
             return message
+        return True
+
+    def overflows(self, body):
+        text = next(m["content"] for m in reversed(body["messages"]) if m["role"] == "user").split(FIRST_NOTE)[0]
+        if text not in self.case.get("overflows", []):
+            return False
+        with self.lock:
+            is_first = text not in self.asked
+            self.asked.append(text)
+            self.last = time.time()
+        if is_first:
+            self.is_held.clear()
+            self.is_held.wait(120)
         return True
 
     def model(self, body, write):
@@ -142,11 +168,16 @@ class Talk:
                 raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 if self.path.startswith("/bot"):
                     is_json = "json" in self.headers.get("Content-Type", "")
-                    fields = json.loads(raw) if is_json else {k: v[0] for k, v in parse_qs(raw.decode()).items()}
+                    raw = raw.decode("utf-8", "replace")
+                    fields = json.loads(raw) if is_json else {k: v[0] for k, v in parse_qs(raw).items()}
+                    fields["raw"] = fields.get("media", raw)
                     result = talk.telegram(self.path.rsplit("/", 1)[1].split("?")[0], fields)
                     return self.answer({"ok": True, "result": result})
                 if not self.path.endswith("/chat/completions"):  # Hermes looks for the size of a model
                     return self.answer({}, 404)
+                body = json.loads(raw)
+                if talk.overflows(body):
+                    return self.answer({"error": {"message": TOO_LONG, "code": "context_length_exceeded"}}, 413)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.end_headers()
@@ -158,7 +189,7 @@ class Talk:
                     except OSError:  # Hermes stopped the turn
                         pass
 
-                talk.model(json.loads(raw), write)
+                talk.model(body, write)
 
         return Handler
 
@@ -172,6 +203,8 @@ class Talk:
             (folder / "end").touch()
         elif "model" in step:
             self.is_held.set()
+        elif "send" in step:
+            self.is_sent.set()
         else:
             if self.card is None:
                 raise ValueError(f"{self.case['name']}: no card before {step}")
@@ -194,6 +227,7 @@ class Talk:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{server.server_port}"
         with tempfile.TemporaryDirectory() as folder:
+            self.folder = folder
             folder = Path(folder)
             home = folder / "home"
             plugin = home / "plugins/sidecar"

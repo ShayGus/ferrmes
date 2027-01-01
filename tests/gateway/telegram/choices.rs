@@ -73,7 +73,7 @@ async fn a_model_for_one_turn_ends_with_it() {
 async fn a_command_that_comes_with_the_answer_finds_no_turn() {
     let model = Model::start([Reply::Text(&["One"]), Reply::Held(vec!["Two".to_owned()])]).await;
     let api = BotApi::start().await;
-    api.script.lock().unwrap().unconfirmed = Some("One");
+    api.script.lock().unwrap().unconfirmed = Some("One".to_owned());
     let gateway = start(&model, &api, "").await;
     api.write(OWNER, "First");
     api.says("One").await;

@@ -75,19 +75,23 @@ fn short(case: &Value, text: String) -> String {
 impl<'c> Talk<'c> {
     async fn start(shared: &Value, case: &'c Value) -> Self {
         let steps = case["expected"].as_array().unwrap().iter();
-        let held = &case["holds"];
+        let has = |name: &str, text: &str| {
+            let list = case[name].as_array();
+            list.is_some_and(|list| list.iter().any(|one| one == text))
+        };
         let replies = steps.flat_map(|step| texts(&step["model"])).map(|text| {
-            let is_held = held
-                .as_array()
-                .is_some_and(|held| held.contains(&text.into()));
-            if is_held {
+            if has("holds", &text) {
                 Reply::Held(vec!["done".to_owned()])
+            } else if has("overflows", &text) {
+                Reply::TooLong
             } else {
                 Reply::Text(&["Fine"])
             }
         });
         let model = Model::start(replies).await;
         let api = BotApi::start().await;
+        let unconfirmed = case["holds_sends"][0].as_str();
+        api.script.lock().unwrap().unconfirmed = unconfirmed.map(str::to_owned);
         let folder = tempfile::tempdir().unwrap();
         let home = folder.path().join("home");
         let plugin = home.join("plugins/sidecar");
@@ -131,11 +135,20 @@ impl<'c> Talk<'c> {
     }
 
     fn said(&self) -> Vec<String> {
-        let calls = self.api.calls("sendMessage").into_iter();
         let port = self.model.base_url().rsplit(':').next().unwrap();
         let port = port.trim_end_matches("/v1");
-        let texts = calls.map(|call| plain(call["text"].as_str().unwrap()));
-        texts.map(|text| text.replace(port, "PORT")).collect()
+        let folder = self.gateway.home().parent().unwrap().to_str().unwrap();
+        let script = self.api.script.lock().unwrap();
+        let said = script.calls.iter().filter_map(|(method, fields)| {
+            if method == "sendMessage" {
+                let text = plain(fields["text"].as_str().unwrap());
+                return Some(text.replace(port, "PORT").replace(folder, "HOME"));
+            }
+            let media = fields["media"].as_str().or(fields["parts"].as_str())?;
+            let count = media.matches(r#""type":"photo""#).count();
+            Some(format!("<{method}: {count}>"))
+        });
+        said.collect()
     }
 
     fn asked(&self) -> Vec<String> {
@@ -166,6 +179,8 @@ impl<'c> Talk<'c> {
             self.api.press(OWNER, &card.unwrap(), name);
         } else if step.get("command").is_some() {
             fs::write(self.gateway.home().with_file_name("end"), "").unwrap();
+        } else if step.get("send").is_some() {
+            self.api.script.lock().unwrap().unconfirmed = None;
         } else {
             self.model.go_on();
         }
@@ -262,7 +277,7 @@ async fn a_talk_goes_as_with_hermes() {
     }
     let cases = brand_oracle::apply_json(cases);
     let cases = cases.as_array().unwrap();
-    assert_eq!(cases.len(), 42);
+    assert_eq!(cases.len(), 53);
     let differences: Vec<_> = stream::iter(cases)
         .map(|case| async { Talk::start(&shared, case).await.run().await })
         .buffer_unordered(16)

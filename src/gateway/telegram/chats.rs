@@ -208,13 +208,15 @@ pub(super) async fn route(
     Ok((made.id, entry))
 }
 
-/// Puts the text of a message into its chat, without a turn.
+/// Puts the text of a message into the chat of its conversation, without a turn. Returns `false` if it has no chat.
 pub(super) async fn append_text(
     gateway: &Gateway,
     place: &Place,
     event: &MessageEvent,
-) -> Result<(), ChatError> {
-    let (id, _) = route(gateway, place, &event.source).await?;
+) -> Result<bool, StorageError> {
+    let Some(id) = id_of(entry(gateway, place).await?) else {
+        return Ok(false);
+    };
     let message = NewMessage::from(UserMessage {
         content: Content::Text(event.text.clone()),
     });
@@ -222,7 +224,7 @@ pub(super) async fn append_text(
     storage
         .write(move |store| store.append(&id, &message))
         .await?;
-    Ok(())
+    Ok(true)
 }
 
 /// Leads a conversation from the chat `old` to the chat `to`. What the person chose for the conversation stays.
@@ -370,6 +372,10 @@ pub(super) async fn entry(gateway: &Gateway, place: &Place) -> Result<Option<Val
     Ok(entry.filter(Value::is_object))
 }
 
+fn id_of(entry: Option<Value>) -> Option<SavedId> {
+    SavedId::new(entry?["session_id"].as_str()?).ok()
+}
+
 fn entry_of(opened: &OpenedChannel) -> Value {
     serde_json::from_str(&opened.entry_json).unwrap_or_default()
 }
@@ -382,9 +388,7 @@ pub(super) async fn reset(
     source: &SessionSource,
     is_fresh: bool,
 ) -> Result<Option<(SavedId, SavedId)>, ChatError> {
-    let entry = entry(gateway, place).await?;
-    let old = entry.and_then(|entry| SavedId::new(entry["session_id"].as_str()?).ok());
-    let Some(old) = old else {
+    let Some(old) = id_of(entry(gateway, place).await?) else {
         return Ok(None);
     };
     let mut wanted = new_open(place, source, Some(is_fresh))?;
@@ -449,15 +453,14 @@ pub(super) async fn reset_exhausted(
     place: &Place,
     source: &SessionSource,
     session: &Session,
-) {
+) -> usize {
     info!(target: RUN, "Auto-resetting session {} after compression exhaustion.", session.id());
     match reset(gateway, place, source, false).await {
-        Ok(Some((old, new))) => {
-            let _ = queue::rehome_queued_after_reset(gateway, &old, &new).await;
-        }
-        Ok(None) => {}
+        Ok(Some((old, new))) => queue::rehome_queued_after_reset(gateway, &old, &new).await,
+        Ok(None) => 0,
         Err(problem) => {
             warn!(target: RUN, "Auto-resetting session failed: {problem}");
+            0
         }
     }
 }

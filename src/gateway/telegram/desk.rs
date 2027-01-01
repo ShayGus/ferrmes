@@ -463,6 +463,11 @@ impl Desk {
         self.put(Arrived::Confirmed(channel, confirm, said));
     }
 
+    /// Takes what this conversation kept behind something that is over.
+    pub(super) fn go_on_with(&self, channel: Arc<TelegramChannel>, talk: Arc<Talk>) {
+        self.put(Arrived::Held(channel, talk));
+    }
+
     /// Ends the time in which a command has the conversation. The first one that waits is next.
     pub(super) fn release(&self, channel: Arc<TelegramChannel>, talk: Arc<Talk>) {
         self.put(Arrived::Done(channel, talk));
@@ -620,13 +625,17 @@ impl Desk {
         let talk = Arc::clone(&visit.talk);
         let line = Line::of(&visit.event);
         let is_message = line.is_none();
-        // Only these wait for the command that has the conversation (`should_bypass_active_session`).
+        // Only these wait (`should_bypass_active_session`).
         if let Some(line) = line.filter(|line| matches!(line.find(), Found::Unknown))
-            && talk.is_parked()
-            && !talk.is_running()
+            && talk.is_held_up()
         {
+            if talk.comes_later(&visit.event) {
+                return Some(talk);
+            }
             if let Some(visit) = visit.own_command_beside(line) {
                 visit.wait_behind_another();
+            } else {
+                talk.block_later();
             }
             return Some(talk);
         }
@@ -642,6 +651,9 @@ impl Desk {
                 visit.hold();
                 return Some(talk);
             }
+        }
+        if !is_message {
+            talk.block_later();
         }
         Box::pin(visit.work(look.paused.as_ref(), look.is_muted)).await;
         Some(talk)
@@ -884,7 +896,7 @@ impl<'v> Visit<'v> {
             bot,
             channel,
             now,
-            is_beside: talk.is_parked() || talk.is_running(),
+            is_beside: talk.is_parked() || talk.has_turn(),
             talk,
             of_plugins: Vec::new(),
             area,
@@ -1020,7 +1032,7 @@ impl<'v> Visit<'v> {
             Err(Failure::OfCommand) if self.is_beside && self.talk.is_running() => {
                 return self.message_beside_a_turn(Row::Commands);
             }
-            Err(Failure::OfCommand) if self.is_beside && self.talk.is_parked() => {
+            Err(Failure::OfCommand) if self.is_beside && self.talk.is_held_up() => {
                 return self.wait_behind_another();
             }
             Err(Failure::OfCommand) => typed.map(|name| unknown(&name).into()),
@@ -1090,7 +1102,9 @@ impl<'v> Visit<'v> {
             }
             return;
         }
-        if self.event.allow_gateway_control && !self.waits_for_approval() {
+        // During a turn, `/always` and `/cancel` are texts for the model, as all unknown names.
+        let is_for_turn = matches!(found, Some(Found::Unknown)) && self.talk.is_running();
+        if self.event.allow_gateway_control && !self.waits_for_approval() && !is_for_turn {
             let command = line.as_ref().map(|line| &*line.name);
             match self
                 .talk
@@ -1211,7 +1225,7 @@ impl<'v> Visit<'v> {
                 }
             };
             if bot.desk.is_closed.run_until_cancelled(hold).await.is_some() {
-                bot.desk.put(Arrived::Held(channel, talk));
+                bot.desk.go_on_with(channel, talk);
             }
         });
     }
@@ -1345,17 +1359,20 @@ impl<'v> Visit<'v> {
         None
     }
 
-    /// The command waits for the one that has the conversation.
+    /// The command waits for the one that has the conversation, or for the answer on its way.
     fn wait_behind_another(self) {
-        if !self.talk.keep(&self.event) {
-            self.refuse_when_full();
-        }
         let done = if BusyMode::of(&self.now) == BusyMode::Interrupt {
             Joined::Interrupts
         } else {
             Joined::Queued
         };
-        self.say(self.ack_if_due(done, None).unwrap_or_default());
+        if !self.talk.keep(&self.event) {
+            self.refuse_when_full();
+        }
+        if let Some(notice) = self.ack_if_due(done, None) {
+            self.talk.block_later();
+            self.say(notice);
+        }
     }
 
     async fn known_command(mut self, command: Command, line: &Line) {
@@ -1522,10 +1539,19 @@ impl<'v> Visit<'v> {
             .clear_session(&self.place.route);
         let route = &self.place.route;
         info!(target: RUN, "STOP for session {route} — agent interrupted, session lock released");
+        self.hand_over();
         if is_starting {
             "⚡ Force-stopped. The agent was still starting — session unlocked.".to_owned()
         } else {
             "⚡ Stopped. You can continue this session.".to_owned()
+        }
+    }
+
+    /// The first command that waits runs now, if nothing else has the conversation.
+    fn hand_over(&self) {
+        if self.talk.hand_over() {
+            let (channel, talk) = (Arc::clone(self.channel), Arc::clone(&self.talk));
+            self.bot.desk.release(channel, talk);
         }
     }
 
@@ -1546,6 +1572,10 @@ impl<'v> Visit<'v> {
         for (other, talk) in others {
             talk.revoke_question(&self.user, &self.policy);
             talk.stop();
+            if talk.hand_over() {
+                let channel = Arc::clone(self.channel);
+                self.bot.desk.release(channel, Arc::clone(&talk));
+            }
             let other_place = Place {
                 route: other.clone(),
                 scope: self.place.scope.clone(),
@@ -1573,6 +1603,9 @@ impl<'v> Visit<'v> {
     async fn confirm_first(self, command: Destructive) {
         let approvals = &self.now.choices.settings["approvals"];
         if approvals["destructive_slash_confirm"] == false {
+            if command == Destructive::New {
+                self.talk.stop_command();
+            }
             let text = self.run_destructive(command, &self.event).await;
             return self.say_as_turn(text);
         }
@@ -1583,11 +1616,13 @@ impl<'v> Visit<'v> {
     async fn run_destructive(&self, command: Destructive, event: &MessageEvent) -> String {
         match command {
             Destructive::New => {
-                self.talk.stop();
+                self.talk.stop_turn();
                 let _ = queue::cancel_queued_for_route(self.gateway, &self.place).await;
                 let line = Line::of(event);
                 let title = line.map_or_default(|line| line.args);
-                self.order().start_new(&title).await
+                let text = self.order().start_new(&title).await;
+                self.hand_over();
+                text
             }
             Destructive::Undo(_) => {
                 let line = Line::of(event);

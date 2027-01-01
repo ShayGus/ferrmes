@@ -58,6 +58,8 @@ pub enum Reply {
     },
     /// The parts of an answer that ends after [`Model::go_on`].
     Held(Vec<String>),
+    /// The chat is too long for the model. It says so after [`Model::go_on`].
+    TooLong,
     /// The start of an answer. Then the server closes the connection.
     CutOff(&'static str),
     /// An answer stopped by the output token limit.
@@ -164,7 +166,7 @@ impl Model {
         Self { base_url, script }
     }
 
-    /// Lets a [`Reply::Held`] end, or a [`Reply::Deltas`] begin.
+    /// Lets a [`Reply::Held`] end, or a [`Reply::TooLong`] or [`Reply::Deltas`] begin.
     pub fn go_on(&self) {
         self.script.go_on.notify_one();
     }
@@ -280,6 +282,12 @@ async fn answer(
         Reply::Refused(status, reason) => {
             let body = json!({"error": {"message": reason}}).to_string();
             return (status, [(header::RETRY_AFTER, "0.05")], body).into_response();
+        }
+        Reply::TooLong => {
+            script.go_on.notified().await;
+            let message = "This model's maximum context length is 200000 tokens. However, your messages resulted in 900000 tokens.";
+            let body = json!({"error": {"message": message, "code": "context_length_exceeded"}});
+            return (StatusCode::PAYLOAD_TOO_LARGE, axum::Json(body)).into_response();
         }
         Reply::Held(texts) => {
             // Many parts at once, because the answer is long.

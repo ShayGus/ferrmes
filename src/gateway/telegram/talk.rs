@@ -103,12 +103,15 @@ impl Talks {
         out
     }
 
-    /// The commands of all conversations that no turn took, in their order.
+    /// The commands of all conversations that no turn took, in their order. As in Hermes, the first one is lost: it
+    /// empties its place (`cancel_background_tasks`) before it saves the others.
     pub(super) fn drain_commands(&self) -> Vec<(String, Vec<MessageEvent>)> {
         let talks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let waiting = talks.iter().map(|(route, talk)| {
-            let Commands { first, others } = mem::take(&mut talk.state().commands);
-            (route.clone(), first.into_iter().chain(others).collect())
+            let mut state = talk.state();
+            state.join_after_answer();
+            let Commands { others, .. } = mem::take(&mut state.commands);
+            (route.clone(), others.into())
         });
         waiting.collect()
     }
@@ -145,11 +148,14 @@ struct State {
     run: Run,
     running: Option<Running>,
     commands: Commands,
+    after_answer: AfterAnswer,
     held: Option<Held>,
     /// What came after the messages in `held`, in one of their lanes.
     behind: VecDeque<MessageEvent>,
     /// The end of the command that has the conversation without a turn.
     parked: Option<CancellationToken>,
+    /// The chat of the last turn was too long, and the messages that waited go before the commands.
+    messages_first: bool,
     /// The last notice that a message waits.
     noticed: Option<Instant>,
     /// The turns with a command or a late text since the last one with a message of its own.
@@ -165,6 +171,23 @@ struct State {
 struct Commands {
     first: Option<MessageEvent>,
     others: VecDeque<MessageEvent>,
+}
+
+/// The commands of a plugin or the settings that came while an answer was on its way. No turn takes them.
+#[derive(Default)]
+struct AfterAnswer {
+    /// The first one runs when the answer is there.
+    commands: Commands,
+    /// A notice, or the answer of a command, waits for the answer on its way too. Hermes takes the next message only
+    /// after it, so the commands that came since then are new ones later.
+    blocks: bool,
+    later: VecDeque<MessageEvent>,
+}
+
+impl AfterAnswer {
+    fn is_empty(&self) -> bool {
+        self.commands.is_empty() && self.later.is_empty()
+    }
 }
 
 impl Commands {
@@ -396,17 +419,30 @@ impl Talk {
             && self.choices().is_empty()
             && !self.is_parked()
             && self.state().commands.is_empty()
+            && self.state().after_answer.is_empty()
     }
 
-    /// A new chat has nothing of what the person chose for the old one (`ConversationState.clear`).
-    pub(super) fn forget_choices(&self) {
+    /// A new chat has nothing of what the person chose for the old one (`ConversationState.clear`). Of the commands, the
+    /// first one stays (`_pending_messages`).
+    pub(super) fn start_over(&self) {
+        self.forget_choices();
+        self.state().commands.others.clear();
+    }
+
+    /// A new chat takes the place of one that became too long (`_hmwa_rotate_exhausted_session`). All commands stay.
+    /// `has_messages`: messages wait for the new chat.
+    pub(super) fn go_on_in_a_new_chat(&self, has_messages: bool) {
+        self.forget_choices();
+        self.state().messages_first = has_messages;
+    }
+
+    fn forget_choices(&self) {
         fn clear<T>(value: &Mutex<Option<T>>) {
             *value.lock().unwrap_or_else(PoisonError::into_inner) = None;
         }
         clear(&self.note);
         clear(&self.thinking);
         *self.choices() = Choices::default();
-        self.state().commands = Commands::default();
     }
 
     pub(super) fn choices(&self) -> MutexGuard<'_, Choices> {
@@ -457,9 +493,43 @@ impl Talk {
         }
     }
 
-    /// Keeps a command until the one that has the conversation is done. Returns false if too many wait.
+    /// Keeps a command until the one that has the conversation is done, or until the answer on its way is there. Returns
+    /// false if too many wait.
     pub(super) fn keep(&self, event: &MessageEvent) -> bool {
-        self.state().commands.keep(event)
+        let mut state = self.state();
+        if state.parked.is_some() {
+            state.commands.keep(event)
+        } else {
+            state.after_answer.commands.keep(event)
+        }
+    }
+
+    /// A text goes out beside the answer on its way, if there is one. See `AfterAnswer::blocks`.
+    pub(super) fn block_later(&self) {
+        let mut state = self.state();
+        state.after_answer.blocks |= state.is_held_up() && state.parked.is_none();
+    }
+
+    /// Keeps a command that Hermes takes only later. Returns false if it takes it now.
+    pub(super) fn comes_later(&self, event: &MessageEvent) -> bool {
+        let mut state = self.state();
+        let AfterAnswer { blocks, later, .. } = &mut state.after_answer;
+        if *blocks {
+            later.push_back(event.clone());
+        }
+        *blocks
+    }
+
+    /// Whether a command of a plugin or the settings has to wait, and no turn works: another one has the conversation, or
+    /// an answer is on its way.
+    pub(super) fn is_held_up(&self) -> bool {
+        self.state().is_held_up()
+    }
+
+    /// Gives the conversation to the first command that waits, if nothing else has it. Returns whether `unpark` and then
+    /// `next_behind` have something to give out.
+    pub(super) fn hand_over(&self) -> bool {
+        self.state().hand_over()
     }
 
     /// Whether a turn works, or the next one follows at once. Hermes gives the conversation free before it sends the
@@ -554,6 +624,11 @@ impl Talk {
         }
     }
 
+    /// Whether `next_behind` has commands to give out when the next turn works.
+    pub(super) fn has_later(&self) -> bool {
+        !self.state().after_answer.later.is_empty()
+    }
+
     /// Advances the active drain worker to its next claimed or carry-over turn under a fresh `Run`.
     /// Returns `None` if the conversation was stopped or superseded.
     pub(super) fn advance_drain(&self, run: Run, event: &MessageEvent) -> Option<Run> {
@@ -588,11 +663,11 @@ impl Talk {
             return Ended::Rescan;
         }
         state.running = None;
-        if state.commands.first.is_none() || state.parked.is_some() {
-            return Ended::Over;
+        if state.hand_over() {
+            Ended::Command
+        } else {
+            Ended::Over
         }
-        state.parked = Some(CancellationToken::new());
-        Ended::Command
     }
 
     /// Releases the conversation when the drain worker stops early (for example on gateway shutdown)
@@ -672,7 +747,11 @@ impl Talk {
         if !is_current {
             return late;
         }
-        let mut next = late.or_else(|| state.commands.next());
+        let waits_for_messages = mem::take(&mut state.messages_first);
+        let mut next = late.or_else(|| {
+            let commands = &mut state.commands;
+            (!waits_for_messages).then(|| commands.next()).flatten()
+        });
         if next.is_some() && state.following < MOST_FOLLOWING {
             state.following += 1;
             return next;
@@ -723,6 +802,7 @@ impl Talk {
         }
         let running = state.running.as_ref();
         if follows
+            || !state.after_answer.is_empty()
             || running.is_some_and(|running| running.rescan_queued || running.has_pending_durable)
         {
             if let Some(running) = &mut state.running {
@@ -805,13 +885,23 @@ impl Talk {
     /// the caller. Returns whether a turn ran.
     pub(super) fn stop(&self) -> bool {
         self.stop_command();
+        {
+            let mut state = self.state();
+            state.commands.first = None;
+            state.after_answer.commands.first = None;
+        }
+        self.stop_turn()
+    }
+
+    /// As `stop`, but the command that has the conversation goes on, and the first one that waits for it stays.
+    pub(super) fn stop_turn(&self) -> bool {
         self.admit_epoch.fetch_add(1, Relaxed);
         self.waiting.clear();
         let running = {
             let mut state = self.state();
             state.run.0 += 1;
             state.held = None;
-            state.commands.first = None;
+            state.messages_first = false;
             state.noticed = None;
             state.following = 0;
             state.running.take()
@@ -869,6 +959,12 @@ impl Talk {
     /// The first message whose lane is free again.
     pub(super) fn next_behind(&self) -> Option<MessageEvent> {
         let mut state = self.state();
+        if !state.is_held_up() {
+            let AfterAnswer { blocks, later, .. } = &mut state.after_answer;
+            *blocks = false;
+            let later = mem::take(later);
+            state.behind.extend(later);
+        }
         let State { held, behind, .. } = &mut *state;
         let held = held.as_ref();
         let place = behind
@@ -919,6 +1015,29 @@ impl Talk {
 }
 
 impl State {
+    fn hand_over(&mut self) -> bool {
+        if self.parked.is_some() || self.running.is_some() {
+            return false;
+        }
+        self.join_after_answer();
+        if self.commands.first.is_some() {
+            self.parked = Some(CancellationToken::new());
+        }
+        self.parked.is_some() || !self.after_answer.later.is_empty()
+    }
+
+    fn join_after_answer(&mut self) {
+        let Commands { first, others } = mem::take(&mut self.after_answer.commands);
+        if let Some(command) = first {
+            self.commands.put(command);
+        }
+        self.commands.others.extend(others);
+    }
+
+    fn is_held_up(&self) -> bool {
+        (self.parked.is_some() || self.running.is_some()) && !self.is_running()
+    }
+
     fn is_running(&self) -> bool {
         let running = self.running.as_ref();
         running.is_some_and(|running| running.phase == WorkPhase::Working || self.has_waiting())

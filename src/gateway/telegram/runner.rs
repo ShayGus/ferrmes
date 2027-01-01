@@ -322,8 +322,15 @@ impl Bot {
                 scope: scope.clone(),
             };
             for command in commands {
-                if let Err(problem) = chats::append_text(gateway, &place, &command).await {
-                    warn!(target: RUN, "Failed to recover pending message for {}: {problem}", place.route);
+                let route = &place.route;
+                match chats::append_text(gateway, &place, &command).await {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        warn!(target: RUN, "Cannot recover pending message for {route}: it has no chat");
+                    }
+                    Err(problem) => {
+                        warn!(target: RUN, "Failed to recover pending message for {route}: {problem}");
+                    }
                 }
             }
         }

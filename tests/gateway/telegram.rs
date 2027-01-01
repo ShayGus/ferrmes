@@ -66,7 +66,7 @@ struct Script {
     /// Telegram takes no message with buttons.
     refuses_cards: bool,
     /// A text that Telegram has, but does not confirm yet.
-    unconfirmed: Option<&'static str>,
+    unconfirmed: Option<String>,
 }
 
 /// The Bot API: it gives the messages of a test and keeps all calls.
@@ -306,8 +306,8 @@ async fn receive(
     }
     let result = answer(&mut script.lock().unwrap(), &method, &mut fields);
     let is_unconfirmed = || {
-        let text = script.lock().unwrap().unconfirmed;
-        method == "sendMessage" && text.is_some_and(|text| fields["text"] == text)
+        let text = &script.lock().unwrap().unconfirmed;
+        method == "sendMessage" && text.as_ref().is_some_and(|text| fields["text"] == *text)
     };
     let is_held = || script.lock().unwrap().held == Some(&*method);
     while is_unconfirmed() || is_held() {
@@ -337,6 +337,11 @@ fn answer(script: &mut Script, method: &str, fields: &mut Value) -> Value {
         }
         "createForumTopic" => {
             json!({"message_thread_id": 9, "name": fields["name"], "icon_color": 7_322_096})
+        }
+        "sendMediaGroup" => {
+            let chat = json!({"id": OWNER, "type": "private", "first_name": "Ada"});
+            let photos = [json!({"file_id": "1", "file_unique_id": "1", "width": 1, "height": 1})];
+            json!([{"message_id": 900, "chat": chat, "date": now(), "photo": photos}])
         }
         "sendDocument" => {
             let chat = json!({"id": OWNER, "type": "private", "first_name": "Ada"});

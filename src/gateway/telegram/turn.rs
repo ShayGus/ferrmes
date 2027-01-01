@@ -313,7 +313,7 @@ impl Turns {
             // A new connection takes the place of the one that the message came from.
             channel = self.bot.channel().unwrap_or(channel);
             if let Some(Late { event, waiter }) = late.take() {
-                let Some(next_run) = self.talk.advance_drain(current_run, &event) else {
+                let Some(next_run) = self.advance(&channel, current_run, &event) else {
                     return;
                 };
                 current_run = next_run;
@@ -364,6 +364,21 @@ impl Turns {
         // A command answers its own sender.
         let waiter = waiter.filter(|_| Line::of(&event).is_none());
         Some(Late { event, waiter })
+    }
+
+    /// Starts the next turn. `None`: somebody stopped the conversation.
+    fn advance(
+        &self,
+        channel: &Arc<TelegramChannel>,
+        run: Run,
+        event: &MessageEvent,
+    ) -> Option<Run> {
+        let next = self.talk.advance_drain(run, event)?;
+        if self.talk.has_later() {
+            let desk = &self.bot.desk;
+            desk.go_on_with(Arc::clone(channel), Arc::clone(&self.talk));
+        }
+        Some(next)
     }
 
     /// Keeps what no turn takes any more, because the gateway ends.
@@ -561,7 +576,7 @@ impl Turns {
         self.talk.waiting.goes_on();
         let admission_id = claimed.admission_id;
         let generation = claimed.generation.unwrap_or(1);
-        let Some(next_run) = self.talk.advance_drain(current_run, &event) else {
+        let Some(next_run) = self.advance(channel, current_run, &event) else {
             queue::settle_claimed_fallback(
                 &self.gateway,
                 &admission_id,
@@ -787,7 +802,7 @@ impl OneTurn<'_> {
             topics::follow(gateway, place, source, topic).await;
         }
         if chats::forget_model_after_stop(gateway, place).await {
-            self.all.talk.forget_choices();
+            self.all.talk.start_over();
         }
         let talk = &self.all.talk;
         self.is_once
@@ -1593,8 +1608,9 @@ impl OneTurn<'_> {
         }
         chats::note_turn(gateway, place, end.context_tokens).await;
         if end.is_exhausted {
-            chats::reset_exhausted(gateway, place, &self.event.source, session).await;
-            self.all.talk.forget_choices();
+            let source = &self.event.source;
+            let moved = chats::reset_exhausted(gateway, place, source, session).await;
+            self.all.talk.go_on_in_a_new_chat(moved > 0);
         }
     }
 }
