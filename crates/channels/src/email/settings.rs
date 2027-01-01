@@ -16,6 +16,15 @@ fn tls<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
         value => Some(crate::python::truth(&value)),
     })
 }
+/// `str(value or "")`.
+fn text<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let value = Value::deserialize(d)?;
+    Ok(if crate::python::truth(&value) {
+        crate::python_text(&value)
+    } else {
+        String::new()
+    })
+}
 fn flag<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
     Ok(crate::python::truth(&Value::deserialize(d)?))
 }
@@ -45,18 +54,25 @@ const REQUIRED: [&str; 4] = [
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct EmailConfig {
+    #[serde(deserialize_with = "text")]
     pub address: String,
+    #[serde(deserialize_with = "text")]
     pub imap_host: String,
+    #[serde(deserialize_with = "text")]
     pub smtp_host: String,
+    #[serde(deserialize_with = "text")]
     pub imap_security: String,
+    #[serde(deserialize_with = "text")]
     pub smtp_security: String,
     #[serde(deserialize_with = "tls")]
     pub imap_tls_verify: Option<bool>,
     #[serde(deserialize_with = "tls")]
     pub smtp_tls_verify: Option<bool>,
+    #[serde(deserialize_with = "text")]
     pub authserv_id: String,
     #[serde(deserialize_with = "auth")]
     pub require_authenticated_sender: Option<bool>,
+    #[serde(deserialize_with = "text")]
     pub unauthorized_dm_behavior: String,
     #[serde(deserialize_with = "flag")]
     pub skip_attachments: bool,
@@ -324,9 +340,13 @@ impl EmailSettings {
 fn hermes_distinguishes_truthy_strings_tls_tokens_and_explicit_null() {
     let config: EmailConfig = serde_json::from_value(serde_json::json!({
         "imap_tls_verify":"false","smtp_tls_verify":" YES ","require_authenticated_sender":null,
-        "skip_attachments":"false","bot_users":" a, b ,,"
+        "skip_attachments":"false","bot_users":" a, b ,,","authserv_id":5,"imap_security":false,"address":null
     }))
     .unwrap();
+    assert_eq!(
+        [config.authserv_id, config.imap_security, config.address],
+        ["5", "", ""]
+    );
     assert_eq!(config.imap_tls_verify, Some(false));
     assert_eq!(config.smtp_tls_verify, Some(true));
     assert_eq!(config.require_authenticated_sender, Some(false));

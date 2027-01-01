@@ -41,6 +41,7 @@ hmac = "0.13.0"
 hyper-util = { version = "0.1.22", default-features = false }
 indexmap = "2.15.0"
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+mail-parser = { version = "1.1.0", features = ["full_encoding"] }
 # From version 0.30, a lock on a part of a file and a look at an open file by its number need `unsafe` code.
 nix = { version = "0.29.0", default-features = false }
 openssl = "0.10.83"
@@ -168,6 +169,7 @@ assert-json-diff.workspace = true
 ferrmes-channels = { path = "crates/channels", features = ["test-kit"] }
 ferrmes-program-folder = { path = "crates/program-folder" }
 hmac.workspace = true
+mail-parser.workspace = true
 openssl.workspace = true
 rusqlite.workspace = true
 rustix = { workspace = true, features = ["pty"] }

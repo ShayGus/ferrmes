@@ -4,8 +4,9 @@ use std::{collections::HashSet, env, path::PathBuf};
 
 use ferrmes_prompt::{
     CodingContextMode, ContextLoadOptions, EnvironmentHintsInput, ModelGate, PromptBuildInput,
-    credential_store_dirs, parse_coding_instructions, parse_platform_hint_overrides,
-    resolve_embedder_environment_hint, resolve_ephemeral_system_prompt_with_env,
+    credential_store_dirs, has_telegram_rich_messages, parse_coding_instructions,
+    parse_platform_hint_overrides, plugin_platform_hints, resolve_embedder_environment_hint,
+    resolve_ephemeral_system_prompt_with_env,
 };
 use ferrmes_yaml::Yaml;
 use jiff::{Timestamp, ZonedDateTime, tz::TimeZone};
@@ -99,6 +100,8 @@ impl Agent {
         input.box_local_timezone = Some(TimeZone::system());
         input.configured_timezone_iana = zone_name;
         input.valid_tool_names = facts.tools;
+        input.plugin_platform_hints = plugin_platform_hints(&input.valid_tool_names);
+        input.telegram_rich_messages = has_telegram_rich_messages(facts.settings);
         input.context_length = usize::try_from(facts.context_length).ok();
         input.is_oneshot = facts.is_one_shot;
         input.task_completion_guidance = is_on(agent, "task_completion_guidance");

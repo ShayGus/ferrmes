@@ -120,7 +120,7 @@ struct Look {
 impl Look {
     /// It reads files. Only a turn also reads `.env` again.
     fn of(gateway: &Gateway, bot: &Bot, is_for_turn: bool) -> Self {
-        if is_for_turn && let Err(problem) = bot.live.read_variables() {
+        if is_for_turn && let Err(problem) = gateway.bots.read_variables() {
             warn!(target: RUN, "Reading .env again failed: {problem}");
         }
         let now = bot.live.now();
@@ -1585,10 +1585,11 @@ impl OneTurn<'_> {
             info!(target: BASE, "[{}] Suppressing stale response for interrupted session {route}", self.channel.log_name());
             return (ProcessingOutcome::Cancelled, false);
         }
-        // A message that joined the turn can have moved the place of the answer.
         let answered = talk.answered(self.run);
         let answered = answered.as_ref().unwrap_or(self.event);
-        let to = &recipient(answered);
+        // The answer stays below the message that opened the turn, also after a correction: `_redirect_active_turn` of
+        // Hermes moves the anchor of a copy of this message, and `_send_final_text` does not see it.
+        let to = &recipient(self.event);
         let agent = &self.all.gateway.agent;
         let hider = Hider {
             redactor: agent.redactor(),
@@ -1643,7 +1644,7 @@ impl OneTurn<'_> {
                 yaml: &look.yaml,
                 route,
                 scope: &self.all.place.scope,
-                event: answered,
+                event: self.event,
                 is_ephemeral: false,
                 turn_token: turn_token.take(),
             }),

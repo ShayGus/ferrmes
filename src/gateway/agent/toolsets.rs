@@ -31,7 +31,7 @@ pub(in crate::gateway) struct Toolsets {
 /// The programs of this computer share the tools of the command line.
 fn platform_of_tools(platform: &str) -> &str {
     match platform {
-        "acp" | "telegram" => platform,
+        "acp" | "telegram" | "email" => platform,
         _ => "cli",
     }
 }

@@ -20,10 +20,15 @@ use ferrmes_tools::{
 };
 use ferrmes_types::str_repr;
 use serde_json::{Map, Value};
-use tracing::{error, info, warn};
+use tracing::{
+    error, info,
+    subscriber::{NoSubscriber, with_default},
+    warn,
+};
 
 use super::{
     app::App,
+    bots::APPS,
     strip,
     variables::{Variables, is_blank},
 };
@@ -196,6 +201,16 @@ pub(crate) enum StartGate {
     Start,
 }
 
+/// How much of what an app needs to connect the variables have.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Found {
+    #[default]
+    Nothing,
+    /// Enough to count as connected, and too little to start.
+    Part,
+    All,
+}
+
 /// The settings of a chat app in one profile. It has the keys, so it has no `Debug`.
 #[derive(Clone, Default)]
 #[expect(
@@ -207,6 +222,8 @@ pub(crate) struct AppProfile {
     pub(super) is_known: bool,
     pub(crate) enabled: bool,
     pub(super) token: Option<String>,
+    /// Only for an app that needs more variables than a token.
+    pub(super) found: Found,
     pub(super) reply_to_mode: Option<&'static str>,
     pub(crate) home_channel: Option<HomeChannel>,
     pub(crate) gateway_restart_notification: bool,
@@ -242,6 +259,27 @@ pub(super) enum Load {
 pub(crate) struct Warned {
     app: AtomicBool,
     relay: AtomicBool,
+    /// Another app reads the same files, and it writes what the log says about all of them. Hermes reads the files once
+    /// for all its platforms.
+    is_told: bool,
+}
+
+impl Warned {
+    pub(super) fn of_the_next_app() -> Self {
+        Self {
+            is_told: true,
+            ..Self::default()
+        }
+    }
+
+    /// Does work whose lines in the log are about all apps.
+    fn for_all<T>(&self, work: impl FnOnce() -> T) -> T {
+        if self.is_told {
+            with_default(NoSubscriber::default(), work)
+        } else {
+            work()
+        }
+    }
 }
 
 impl AppProfile {
@@ -254,16 +292,23 @@ impl AppProfile {
         load: Load,
         warned: &Warned,
     ) -> Result<Self, ProfileError> {
-        let legacy = legacy_settings(home);
-        let mut bridge = Bridge {
-            variables: variables.clone(),
-            seen: BTreeSet::new(),
-            has_mistake: false,
-        };
-        let layered = yaml_layers(home, managed, variables.all())
-            .and_then(|(yaml, managed)| merge(app, legacy.clone(), &yaml, &managed, &mut bridge));
+        let legacy = warned.for_all(|| legacy_settings(home));
+        let mut bridge = Bridge::new(variables);
+        let layered = warned
+            .for_all(|| yaml_layers(home, managed, variables.all()))
+            .and_then(|(yaml, managed)| {
+                let base = merge(app, legacy.clone(), &yaml, &managed, &mut bridge, warned)?;
+                let others = merge_others(app, &legacy, &yaml, &managed, variables)?;
+                Ok((base, others))
+            });
         let base = match layered {
-            Ok(base) => {
+            Ok((base, others)) => {
+                // At the start, each of the others loads too, and then says so itself.
+                if load == Load::Again {
+                    for (other, base) in others {
+                        Self::typed(other, &base)?;
+                    }
+                }
                 if !bridge.has_mistake {
                     bridge.variables.retract(&bridge.seen);
                 }
@@ -271,7 +316,7 @@ impl AppProfile {
             }
             Err(error) if load == Load::Again => return Err(ProfileError::Yaml(error)),
             Err(error) => {
-                warn_unusable_yaml(home, &error);
+                warned.for_all(|| warn_unusable_yaml(home, &error));
                 bridge.variables = variables.clone();
                 object(legacy)
             }
@@ -364,7 +409,7 @@ impl AppProfile {
         let relay = url.is_some_and(|url| !is_blank(url));
         let allows_both = variables.filled("GATEWAY_RELAY_ALLOW_DIRECT_PLATFORMS");
         let allows_both = allows_both.is_some_and(|value| truth_token(value) == Some(true));
-        if relay && !relay_is_on && !warned.relay.swap(true, Relaxed) {
+        if relay && !relay_is_on && !warned.is_told && !warned.relay.swap(true, Relaxed) {
             warn!(target: LOG, "Platform 'relay' is explicitly disabled by platforms.relay.enabled: false in config.yaml, so the credentials found in the environment (GATEWAY_RELAY_URL) will NOT start its adapter. Environment credentials no longer override an explicit disable. Remove the key or set platforms.relay.enabled: true to turn it back on.");
         }
         if self.enabled && relay && relay_is_on && !allows_both {
@@ -431,6 +476,13 @@ impl AppProfile {
     /// Whether the app is one of the connected platforms that the model reads about.
     pub(crate) fn is_connected(&self, app: &dyn App) -> bool {
         self.enabled && app.can_connect(self)
+    }
+
+    /// A token or a key counts as connected for an app that has no rule of its own about them.
+    pub(super) fn has_key(&self) -> bool {
+        let key = self.as_written.get("api_key");
+        let token = self.token.as_deref();
+        token.is_some_and(|token| !token.is_empty()) || key.is_some_and(is_truthy_value)
     }
 
     /// A setting of `extra` for the connection. The gateway adds how it splits groups into chats, unless `extra` says it.
@@ -539,6 +591,28 @@ impl HomeChannel {
     }
 }
 
+/// An app, and what the files say about it before a setting has a type.
+type Merged = (&'static dyn App, Map<String, Value>);
+
+/// What the files say about the other apps. Hermes reads the settings of all apps at once, so a mistake in those of one
+/// app counts for each of them.
+fn merge_others(
+    app: &dyn App,
+    legacy: &Value,
+    yaml: &Value,
+    managed: &Value,
+    variables: &Variables,
+) -> Result<Vec<Merged>, SettingsError> {
+    let others = APPS.into_iter().filter(|other| other.name() != app.name());
+    let merged = others.map(|other| {
+        let mut bridge = Bridge::new(variables);
+        let warned = Warned::default();
+        let base = merge(other, legacy.clone(), yaml, managed, &mut bridge, &warned)?;
+        Ok((other, base))
+    });
+    with_default(NoSubscriber::default(), || merged.collect())
+}
+
 /// `_load_yaml_layer`: the settings of the gateway from all files, before a setting has a type.
 fn merge(
     app: &dyn App,
@@ -546,6 +620,7 @@ fn merge(
     yaml: &Value,
     managed: &Value,
     bridge: &mut Bridge,
+    told: &Warned,
 ) -> Result<Map<String, Value>, SettingsError> {
     if !is_truthy_value(yaml) {
         return Ok(object(base));
@@ -582,7 +657,7 @@ fn merge(
     if let Some(commands) = quick_commands.into_iter().find(|all| !all.is_null()) {
         if commands.is_object() {
             base.insert(QUICK_COMMANDS.to_owned(), commands.clone());
-        } else {
+        } else if !told.is_told {
             let kind = python_type_name(commands);
             warn!(target: LOG, "Ignoring invalid quick_commands in config.yaml (expected mapping, got {kind})");
         }
@@ -606,7 +681,7 @@ fn merge(
 
     let mut warned = HashSet::new();
     let name = app.name();
-    for (name, own_keys) in [(name, app.own_keys()), (RELAY, &[])] {
+    let mut share = |name, own_keys| {
         let ours = authored.get(name);
         share_keys(
             yaml,
@@ -617,7 +692,9 @@ fn merge(
             &mut platforms,
             &mut warned,
         );
-    }
+    };
+    share(name, app.own_keys());
+    told.for_all(|| share(RELAY, &[]));
     if let Some((block, is_root)) = section(yaml, name) {
         let ours = authored.get(name);
         let mut block = effective(ours, block, name, is_root, &mut warned);
@@ -628,7 +705,7 @@ fn merge(
             Err(_) => bridge.has_mistake = true,
         }
     }
-    bridge.allow_all(yaml);
+    told.for_all(|| bridge.allow_all(yaml));
     app.bridge_top(bridge, yaml, &mut platforms)?;
     base.insert("platforms".to_owned(), platforms.into());
     Ok(base)
@@ -853,6 +930,14 @@ pub(crate) struct Bridge {
 }
 
 impl Bridge {
+    fn new(variables: &Variables) -> Self {
+        Self {
+            variables: variables.clone(),
+            seen: BTreeSet::new(),
+            has_mistake: false,
+        }
+    }
+
     pub(super) fn set(&mut self, name: &'static str, value: &Value) -> Result<(), SettingsError> {
         let text = match value {
             Value::Array(items) => items.iter().map(python_text).collect::<Vec<_>>().join(","),

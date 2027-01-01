@@ -647,6 +647,23 @@ impl Drop for Gateway {
     }
 }
 
+/// The warnings and errors of these parts in the log, without their time.
+pub fn warnings(home: &Path, parts: &[&str]) -> Vec<String> {
+    let log = std::fs::read_to_string(home.join("logs/errors.log")).unwrap_or_default();
+    let lines = log.lines().filter_map(|line| line.splitn(3, ' ').nth(2));
+    let lines = lines.filter(|line| {
+        let part = line
+            .split(' ')
+            .nth(1)
+            .and_then(|part| part.strip_suffix(':'));
+        ["WARNING ", "ERROR "]
+            .iter()
+            .any(|level| line.starts_with(level))
+            && part.is_some_and(|part| parts.contains(&part))
+    });
+    lines.map(str::to_owned).collect()
+}
+
 /// Waits until a program ends. Kills it when that takes too long.
 pub async fn end_of(process: &mut Child) -> ExitStatus {
     let end = Instant::now() + PATIENCE;

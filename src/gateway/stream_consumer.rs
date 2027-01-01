@@ -203,7 +203,7 @@ impl StreamingConfig {
 
     /// Effective streaming for `platform` given the full `config.yaml` root, applying Hermes
     /// `display.platforms.<platform>.streaming` defaults (`telegram: true`, `discord: false`,
-    /// `slack: false`).
+    /// `slack: false`, `email: false`).
     #[must_use]
     pub fn enabled_for_platform(&self, root_config: Option<&Yaml>, platform: &str) -> bool {
         let override_val = platform_streaming_override(root_config, platform);
@@ -225,7 +225,7 @@ pub fn platform_streaming_override(root_config: Option<&Yaml>, platform: &str) -
     }
     match platform.to_ascii_lowercase().as_str() {
         "telegram" => Some(true),
-        "discord" | "slack" => Some(false),
+        "discord" | "slack" | "email" => Some(false),
         _ => None,
     }
 }

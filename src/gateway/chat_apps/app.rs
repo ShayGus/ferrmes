@@ -32,6 +32,16 @@ pub(crate) trait App: Send + Sync {
     /// Whether the settings have all that the app needs to connect (`is_connected`).
     fn can_connect(&self, profile: &AppProfile) -> bool;
 
+    /// Whether a connection of the app can start (`check_fn`). An app that counts as connected can still lack something.
+    fn can_start(&self, _profile: &AppProfile) -> bool {
+        true
+    }
+
+    /// What the log says after a start that could not be (`install_hint`), with the space before it.
+    fn install_hint(&self) -> &'static str {
+        ""
+    }
+
     /// A new connection with the settings of now (`adapter_factory`).
     fn channel(
         &self,
@@ -93,6 +103,17 @@ pub(crate) trait App: Send + Sync {
 
     /// Whether the people of `allow_from` may also use the bot in groups (`allow_from_covers_groups`).
     fn allow_from_covers_groups(&self) -> bool {
+        false
+    }
+
+    /// Whether a changed list in `config.yaml` counts for the next message (`refresh_live_gate_extra`). The others get it
+    /// with the next look of the gateway at its files.
+    fn has_live_lists(&self) -> bool {
+        false
+    }
+
+    /// Whether a stranger gets no answer while the settings of this app do not ask for one.
+    fn ignores_strangers(&self) -> bool {
         false
     }
 

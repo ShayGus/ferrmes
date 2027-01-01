@@ -274,6 +274,10 @@ impl Channel for WhatsAppChannel {
         })
     }
 
+    fn can_edit(&self) -> bool {
+        true
+    }
+
     async fn edit_message(
         &self,
         to: &Recipient,

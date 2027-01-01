@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, the model can read and change files and run commands with your permission, and the gateway returns the answer and saves the chat. A Telegram bot can do the same, see [Telegram in the gateway](#telegram-in-the-gateway). It has no other tools, no skills and no long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, the model can read and change files and run commands with your permission, and the gateway returns the answer and saves the chat. A person can do the same through a Telegram bot and by email, see [Telegram in the gateway](#telegram-in-the-gateway) and [Email in the gateway](#email-in-the-gateway). It has no other tools, no skills and no long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -56,7 +56,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 These things are not ported:
 
-- The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [chat apps](#the-channels-today) other than Telegram, and timed jobs.
+- The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [chat apps](#the-channels-today) other than Telegram and email, and timed jobs.
 - Commands in Docker, over SSH or in another place than this computer.
 - Hooks in `config.yaml`. The gateway does not run them. A `pre_tool_call` hook that stops a tool in Hermes stops nothing here. With `--accept-hooks`, the gateway refuses a chat that has hooks. Without it, the chat starts and the hooks do not run.
 - Most of what a plugin can add. The gateway [loads plugins](#the-loader-for-plugins), but nothing calls their hooks yet, and they cannot add tools. A plugin can add [a command for Telegram](#telegram-in-the-gateway).
@@ -93,13 +93,13 @@ Each call and its result are in `state.db`. Long results go into a file, and the
 
 ## The channels today
 
-A channel connects a chat app or another program with the gateway. The gateway starts [Telegram](#telegram-in-the-gateway) and runs agent turns for it. **It does not yet start the other connections.** The library exposes them separately. The `whatsapp` setup command, the `webhook` subscription commands and `pairing` can run without the gateway.
+A channel connects a chat app or another program with the gateway. The gateway starts [Telegram](#telegram-in-the-gateway) and [email](#email-in-the-gateway) and runs agent turns for them. **It does not yet start the other connections.** The library exposes them separately. The `whatsapp` setup command, the `webhook` subscription commands and `pairing` can run without the gateway.
 
 | Connection | What the library handles |
 | --- | --- |
 | Telegram | Bot setup, long polling, webhooks, private and group messages, topics, media, formatted replies and buttons. A gateway that replaces a disconnected adapter supplies the active channel for its profile through `Gateway::replacement`. |
 | WhatsApp | A personal account through `whatsapp-rust`, the local bridge HTTP interface, account files and delivery. The bridge is compiled into ferrmes without Node.js (ferrmes-h03), so setup checks the native transport and SQLite store before pairing and has no npm packages to refresh. Migrating an existing Hermes account requires scanning a new QR code once. Pairing and delivery with a real account **require a joint test with the owner before merge. This check is pending.** |
-| Email | IMAP, SMTP, message parsing, attachments, sender checks and replies |
+| Email | IMAP, SMTP, message parsing, attachments, sender checks and replies. The gateway keeps the list of the letters that it saw when a new connection replaces the old one. |
 | Webhooks | Signed requests, subscriptions, duplicate delivery, admission and the HTTP response to the sender. The CLI follows redirects to FTP when testing a webhook or sending a batch, as Hermes does. Plugin destinations require a registration lookup through `run_with_plugins`. The standalone CLI does not yet load the Python plugin registry. It rejects plugin targets on subscribe and marks them invalid on list. The integration is tracked in ferrmes-e9y.6.3. |
 | Relay | WebSocket setup, provisioning, platform policies, incoming events, media, delivery and reconnects. The gateway supplies the default Nous login. Slack parent commands use the built-in command table and query the gateway for plugin commands through `Gateway::has_slack_plugin_command`. Connecting that lookup to the Python registry is pending (ferrmes-e9y.7.3). |
 | Agent2Agent | Agent cards, JSON-RPC, streaming updates, task records and push callbacks |
@@ -143,6 +143,20 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 - Each text passes the [search for keys](#keys-in-the-log) before it goes to Telegram. The raw error of a model server does not go there.
 
 These parts of Hermes are missing for Telegram: skills, memory, voice, timed jobs, and `@diff`, `@staged`, `@git:` and `@url:` in a message. A model that you choose on a card during a turn starts with the next turn, and `/stop` does not end the background programs of the chat. A `/steer` or a new message does not move a running terminal command to the background.
+
+## Email in the gateway
+
+`ferrmes gateway run` connects to a mailbox when `.env` has `EMAIL_ADDRESS`, `EMAIL_PASSWORD`, `EMAIL_IMAP_HOST` and `EMAIL_SMTP_HOST`. A letter to the mailbox starts a turn, and the answer is a letter. Email and Telegram work at the same time. The rules, texts and settings are those of Hermes v1.0.8, with the name ferrmes in the texts.
+
+- The gateway looks for new letters each 15 seconds, or as `EMAIL_POLL_INTERVAL` says. It does not answer a letter that was in the mailbox before the gateway started. After a lost connection it tries again, and then it answers the letters that came in the meantime.
+- `EMAIL_ALLOWED_USERS` says who may write, with full addresses. `EMAIL_ALLOW_ALL_USERS=true` allows each person. Without one of them, nobody can use the mailbox. A stranger gets no answer, unless `unauthorized_dm_behavior` of email in `config.yaml` is `pair` or `decline`. With `pair` the stranger gets a code for `ferrmes pairing approve email <code>`.
+- A sender address is easy to forge. The gateway takes a letter only when the mail server of the mailbox says in `Authentication-Results` that the sender is real. `EMAIL_AUTHSERV_ID` is the name of that server. `EMAIL_TRUST_FROM_HEADER=true`, or `require_authenticated_sender: false` for email in `config.yaml`, turns this check off. Letters from machines, such as newsletters and automatic replies, start no turn.
+- The answer goes into the thread of the letter that started the turn. Each sender address has one chat, also for a letter with another subject. `/new` starts a new chat.
+- A file that comes with a letter goes to the model as a path. The model cannot see what a picture shows: it reads that a picture came and where the file is. It can work on the file with commands. Hermes shows the picture to a model that can see it, or gives the model a description. `skip_attachments: true` for email leaves the files out. A line `MEDIA:<path>` in an answer sends that file as an attachment.
+- A letter cannot change after it is sent. Thus the answer comes as a whole, also with `streaming.enabled`, and the chat does not show the calls of tools. When a command needs a permission, the gateway asks in a letter, and the person answers with `/approve` or `/deny`.
+- The commands, the waiting messages, the settings of a chat and the changes of settings in a running gateway work as for [Telegram](#telegram-in-the-gateway), without the buttons and the menu. `EMAIL_HOME_ADDRESS` is the home channel, and `/sethome` sets it.
+
+The parts that are missing for Telegram are missing for email too. Before it stops, Hermes also writes to each chat with an open turn and to the home channel. ferrmes does not do this yet, for both apps.
 
 ## The database today
 

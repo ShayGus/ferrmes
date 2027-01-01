@@ -25,7 +25,7 @@ use crate::gateway::{
 };
 
 /// An app that says only what each one must say.
-struct Other;
+pub(in crate::gateway::chat_apps) struct Other;
 
 impl App for Other {
     fn platform(&self) -> Platform {
@@ -61,7 +61,8 @@ fn the_people_of_direct_messages_and_bots_get_no_way_into_its_groups() {
     };
     let home = Home::of(&json!({"files": {"config.yaml": format!("sms:\n{lists}")}}));
     let variables = BTreeMap::from([("SMS_ALLOW_BOTS".to_owned(), "all".to_owned())]);
-    let other = LiveProfile::with(&Other, &home.path(), None, &variables).unwrap();
+    let other =
+        LiveProfile::with(&Other, &home.path(), None, &variables, Warned::default()).unwrap();
     let other = Arc::new(other);
     let (_home, telegram) = live_with(&format!("telegram:\n{lists}"), "");
 

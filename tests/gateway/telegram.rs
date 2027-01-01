@@ -3,6 +3,7 @@
 //! The rules are those of the Telegram gateway of Hermes v1.0.8: `gateway/run_inbound.py`, `gateway/run_busy.py`,
 //! `gateway/slash_commands.py` and `plugins/platforms/telegram/adapter.py`. The texts name ferrmes.
 
+mod beside_email;
 mod changes;
 mod choices;
 mod commands;
@@ -730,8 +731,9 @@ async fn start_without_grace(model: &Model, api: &BotApi, more: &str) -> Gateway
     gateway
 }
 
-/// Without a setting, a message during an answer changes the turn: the model stops and answers again. The answer is one
-/// to the new message (`_redirect_active_turn` in `gateway/run_busy.py`).
+/// Without a setting, a message during an answer changes the turn: the model stops and answers again. The notice is a
+/// reply to the new message. The answer stays one to the first message, as in a run of the whole Hermes:
+/// `_redirect_active_turn` in `gateway/run_busy.py` moves the anchor of a copy that the last send does not read.
 #[tokio::test]
 async fn a_message_during_an_answer_corrects_the_turn() {
     let model = Model::start([Reply::Stuck("Wrong"), Reply::Text(&["Right"])]).await;
@@ -742,9 +744,8 @@ async fn a_message_during_an_answer_corrects_the_turn() {
     api.write(OWNER, "No, at two");
     let notice = api.says("Redirected current run").await;
     let answer = api.says("Right").await;
-    let correction = notice["reply_parameters"].clone();
-    assert!(!correction.is_null());
-    assert_eq!(answer["reply_parameters"], correction);
+    assert_eq!(notice["reply_parameters"], "{\"message_id\": 2}");
+    assert_eq!(answer["reply_parameters"], "{\"message_id\": 1}");
     assert_eq!(model.requests().len(), 2);
     let chat = model.last_chat();
     let (who, last) = chat.last().unwrap();

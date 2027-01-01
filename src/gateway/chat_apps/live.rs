@@ -141,8 +141,13 @@ impl Moment {
 }
 
 impl LiveProfile {
-    pub(crate) fn load(app: &'static dyn App, home: &Path) -> Result<Self, ProfileError> {
-        Self::with(app, home, managed_dir(), &Variables::of_process())
+    /// `warned` says which warnings the log has already.
+    pub(super) fn load(
+        app: &'static dyn App,
+        home: &Path,
+        warned: Warned,
+    ) -> Result<Self, ProfileError> {
+        Self::with(app, home, managed_dir(), &Variables::of_process(), warned)
     }
 
     pub(super) fn with(
@@ -150,11 +155,11 @@ impl LiveProfile {
         home: &Path,
         managed: Option<PathBuf>,
         process: &BTreeMap<String, String>,
+        warned: Warned,
     ) -> Result<Self, ProfileError> {
         // Before the read, so a change during the read counts as a change.
         let files = versions(home, managed.as_deref());
         let mut variables = Variables::start_after_the_loader(home, managed.as_deref(), process)?;
-        let warned = Warned::default();
         let profile = AppProfile::load(
             app,
             home,
@@ -196,6 +201,9 @@ impl LiveProfile {
     /// Reads the lists again if `config.yaml` changed. After a mistake in the file, the old lists stay and the next
     /// call tries again.
     fn refresh(&self, state: &mut State) {
+        if !self.app.has_live_lists() {
+            return;
+        }
         let managed = self.managed.as_deref();
         let files = versions(&self.home, managed);
         if files == state.files {

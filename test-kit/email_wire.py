@@ -122,7 +122,7 @@ class Peer(socketserver.BaseRequestHandler):
                 self.reply("LOGIN <ACCOUNT> <PASSWORD>", prefix + "<TAG> " + script.get("login", "OK done"))
             elif command.startswith("ID "):
                 assert mode != "absent"
-                self.reply(command, "<TAG> BAD ID rejected" if mode == "reject" else f"* ID NIL\r\n{ok}")
+                self.reply(command, "<TAG> BAD ID rejected" if mode == "reject" else f"{script.get('id_reply', '* ID NIL')}\r\n{ok}")
             elif command == "SELECT INBOX":
                 self.reply(command, f"* 0 EXISTS\r\n{ok}")
             elif command.startswith("UID SEARCH "):
@@ -147,8 +147,9 @@ class Peer(socketserver.BaseRequestHandler):
                 else:
                     payload = message["mail"]
                     label = "RFC822"
+                gap = script.get("gap", " ")
                 length = 65537 if payload == "<OVERSIZE>" else len(payload.encode())
-                self.reply(command, f"* 1 FETCH (UID {uid} {label} {{{length}}}\r\n{payload})\r\n{ok}")
+                self.reply(command, f"* 1 FETCH (UID {uid}{gap}{label}{gap}{{{length}}}\r\n{payload})\r\n{ok}")
             elif command.startswith("UID STORE "):
                 self.reply(command, ok if not script.get("store_error") else "<TAG> NO store failed")
             elif command == "LOGOUT":

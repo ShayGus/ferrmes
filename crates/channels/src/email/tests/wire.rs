@@ -532,6 +532,7 @@ scenarios!(
     imap_invalid_inline,
     imap_legacy_capabilities,
     imap_unversioned_capabilities,
+    imap_loose_lines,
 );
 
 #[tokio::test]

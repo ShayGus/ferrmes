@@ -23,6 +23,14 @@ fn without_newline(line: &[u8]) -> &[u8] {
         .unwrap_or(line)
 }
 
+/// A value can start on the line below its name (`header_source_parse`).
+fn trimmed(mut value: &[u8]) -> &[u8] {
+    while let [b' ' | b'\t' | b'\r' | b'\n', rest @ ..] | [rest @ .., b'\r' | b'\n'] = value {
+        value = rest;
+    }
+    value
+}
+
 /// Offsets of physical lines, preserving CR, LF and CRLF even when mixed.
 fn lines(raw: &[u8]) -> impl Iterator<Item = (usize, usize)> + '_ {
     let mut end = 0;
@@ -163,7 +171,7 @@ impl<'a> Part<'a> {
                 continue;
             }
             if let Some((name, value)) = active.take() {
-                fields.push((name, without_newline(&raw[value..start])));
+                fields.push((name, trimmed(&raw[value..start])));
             }
             if line.is_empty() {
                 body = end;
@@ -184,15 +192,11 @@ impl<'a> Part<'a> {
             if let Ok(name) = std::str::from_utf8(name)
                 && !name.is_empty()
             {
-                let mut value = colon + 1;
-                while matches!(line.get(value), Some(b' ' | b'\t')) {
-                    value += 1;
-                }
-                active = Some((name, start + value));
+                active = Some((name, start + colon + 1));
             }
         }
         if let Some((name, value)) = active {
-            fields.push((name, without_newline(&raw[value..])));
+            fields.push((name, trimmed(&raw[value..])));
         }
         let mut part = Self {
             fields,
@@ -215,6 +219,11 @@ impl<'a> Part<'a> {
         self.fields
             .iter()
             .find_map(|(key, value)| key.eq_ignore_ascii_case(name).then_some(*value))
+    }
+
+    fn encoding(&self) -> String {
+        let value = self.field("Content-Transfer-Encoding").unwrap_or_default();
+        strip(&decode::ascii(value)).to_lowercase()
     }
 
     fn content_parameter(&self, name: &str) -> Option<String> {
@@ -254,7 +263,7 @@ impl<'a> Part<'a> {
                 body = &body[..end];
             }
         }
-        decode::payload(body, self.field("Content-Transfer-Encoding"))
+        decode::payload(body, &self.encoding())
     }
 
     pub fn text(&self) -> String {
@@ -266,11 +275,7 @@ impl<'a> Part<'a> {
     pub fn body_text(&self) -> Option<String> {
         let charset = self.content_parameter("charset").filter(|s| s.is_ascii());
         if self.mime.starts_with("text/") {
-            return readable(
-                self.body,
-                self.field("Content-Transfer-Encoding"),
-                charset.as_deref(),
-            );
+            return readable(self.body, &self.encoding(), charset.as_deref());
         }
         let payload = self.payload();
         (!payload.is_empty()).then(|| decode::text(&payload, charset.as_deref()))
@@ -404,22 +409,20 @@ fn readable_bytes(payload: &[u8], charset: Option<&str>) -> String {
 
 /// The four text repairs in ferrmes-zb1 apply only to text, never to
 /// binary attachments or a fallback body from malformed multipart mail.
-fn readable(raw: &[u8], encoding: Option<&[u8]>, charset: Option<&str>) -> Option<String> {
-    let mut coding = encoding.unwrap_or_default();
-    if let Some(open) = coding.iter().position(|c| *c == b'(')
-        && coding.trim_ascii_end().ends_with(b")")
+fn readable(raw: &[u8], mut coding: &str, charset: Option<&str>) -> Option<String> {
+    if let Some((before, _)) = coding.split_once('(')
+        && coding.ends_with(')')
     {
-        coding = coding[..open].trim_ascii_end();
+        coding = before.trim_ascii_end();
     }
-    if coding.eq_ignore_ascii_case(b"base64")
+    if coding == "base64"
         && let Some(text) = with_footer(raw, charset)
     {
         return Some(text);
     }
     let mut joined = Vec::new();
     let mut body = raw;
-    if coding.eq_ignore_ascii_case(b"quoted-printable") && raw.windows(2).any(|pair| pair == b"= ")
-    {
+    if coding == "quoted-printable" && raw.windows(2).any(|pair| pair == b"= ") {
         let mut copied = 0;
         for (start, end) in lines(raw) {
             let line = without_newline(&raw[start..end]);
@@ -433,7 +436,7 @@ fn readable(raw: &[u8], encoding: Option<&[u8]>, charset: Option<&str>) -> Optio
             body = &joined;
         }
     }
-    let payload = decode::payload(body, Some(coding));
+    let payload = decode::payload(body, coding);
     (!payload.is_empty()).then(|| readable_bytes(&payload, charset))
 }
 

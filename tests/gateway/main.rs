@@ -5,6 +5,7 @@ mod agent;
 mod brand_oracle;
 mod chats;
 mod disk_watchdog;
+mod email;
 mod hermes;
 mod kit;
 #[cfg(target_os = "linux")]

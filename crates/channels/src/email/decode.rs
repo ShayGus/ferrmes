@@ -187,17 +187,16 @@ fn quoted_printable(mut raw: &[u8], header: bool) -> Vec<u8> {
     result
 }
 
-pub(super) fn payload<'a>(raw: &'a [u8], encoding: Option<&[u8]>) -> Cow<'a, [u8]> {
-    let encoding = encoding.map(<[u8]>::to_ascii_lowercase);
-    match encoding.as_deref() {
-        Some(b"base64") => Cow::Owned(base64(raw).unwrap_or_else(|| {
+pub(super) fn payload<'a>(raw: &'a [u8], encoding: &str) -> Cow<'a, [u8]> {
+    match encoding {
+        "base64" => Cow::Owned(base64(raw).unwrap_or_else(|| {
             raw.iter()
                 .copied()
                 .filter(|b| !matches!(b, b'\r' | b'\n'))
                 .collect()
         })),
-        Some(b"quoted-printable") => Cow::Owned(quoted_printable(raw, false)),
-        Some(b"x-uuencode" | b"uuencode" | b"uue" | b"x-uue") => match uuencoding::decode(raw) {
+        "quoted-printable" => Cow::Owned(quoted_printable(raw, false)),
+        "x-uuencode" | "uuencode" | "uue" | "x-uue" => match uuencoding::decode(raw) {
             Ok(value) => Cow::Owned(value.data),
             Err(_) => Cow::Borrowed(raw),
         },

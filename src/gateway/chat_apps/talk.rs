@@ -24,7 +24,6 @@ use tracing::{debug, warn};
 use super::{
     confirm::Confirm,
     connection::Connection,
-    delivery::recipient,
     own_model::Choices,
     registry::Line,
     waiting::{Waiter, Waiting},
@@ -839,10 +838,6 @@ impl Talk {
             && let Some(app) = running.session.as_ref().and_then(|chat| chat.chat_app())
         {
             app.has_many_actors.store(true, Relaxed);
-        }
-        if way == Way::Redirect {
-            // The answer is now one to this message.
-            running.event.reply_anchor_override = recipient(event).reply_to;
         }
         true
     }
