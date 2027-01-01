@@ -373,6 +373,11 @@ pub(super) async fn entry(gateway: &Gateway, place: &Place) -> Result<Option<Val
     Ok(entry.filter(Value::is_object))
 }
 
+/// The chat of a conversation, if it has one.
+pub(super) async fn id(gateway: &Gateway, place: &Place) -> Option<SavedId> {
+    id_of(entry(gateway, place).await.ok()?)
+}
+
 fn id_of(entry: Option<Value>) -> Option<SavedId> {
     SavedId::new(entry?["session_id"].as_str()?).ok()
 }

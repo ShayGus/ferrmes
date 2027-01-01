@@ -6,7 +6,7 @@
 
 use std::{
     env,
-    sync::{Arc, PoisonError, atomic::Ordering::Relaxed},
+    sync::{Arc, atomic::Ordering::Relaxed},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -242,11 +242,6 @@ impl Order<'_> {
         self.talk.start_over();
         let source = &self.event.source;
         let fresh = chats::reset(self.gateway, self.place, source, true).await?;
-        self.talk
-            .known_files
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
         let was_there = fresh.is_some();
         let id = if let Some((_, id)) = fresh {
             id

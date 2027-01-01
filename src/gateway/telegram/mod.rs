@@ -33,6 +33,7 @@ mod resume;
 mod rooms;
 mod runner;
 mod saving;
+mod sent_files;
 mod session_context;
 mod session_key;
 mod strangers;

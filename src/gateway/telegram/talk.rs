@@ -4,7 +4,7 @@
 //! `gateway/platforms/base.py` of Hermes (MIT, see test-kit/HERMES-LICENSE).
 
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{HashMap, VecDeque},
     mem,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -121,8 +121,6 @@ impl Talks {
 #[derive(Default)]
 pub(super) struct Talk {
     state: Mutex<State>,
-    /// The files that the conversation already got.
-    pub(super) known_files: Mutex<HashSet<String>>,
     /// The command that waits for a yes.
     pub(super) confirm: Mutex<Option<Confirm>>,
     /// The model that the person chose for this conversation.
@@ -411,10 +409,7 @@ impl Talk {
                 .unwrap_or_else(PoisonError::into_inner)
                 .is_none()
         }
-        let known_files = self.known_files.lock();
-        let known_files = known_files.unwrap_or_else(PoisonError::into_inner);
         !self.has_turn()
-            && known_files.is_empty()
             && is_free(&self.confirm)
             && is_free(&self.thinking)
             && !self.has_new_model.load(Relaxed)

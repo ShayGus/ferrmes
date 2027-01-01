@@ -747,7 +747,6 @@ pub(super) struct Answer<'a> {
     pub(super) gateway: &'a Arc<Gateway>,
     pub(super) bot: &'a Arc<Bot>,
     pub(super) channel: &'a Arc<TelegramChannel>,
-    pub(super) talk: &'a Talk,
     pub(super) place: &'a Place,
     pub(super) event: &'a MessageEvent,
 }
@@ -768,7 +767,8 @@ impl Answer<'_> {
             channel: self.channel,
             to: recipient(self.event),
             policy: &look.policy,
-            known_files: &self.talk.known_files,
+            gateway: self.gateway,
+            place: self.place,
             shows_warnings: look.display.shows_warnings(),
             pause: look.pause,
             ledger: Some(LedgerBracket {
@@ -846,7 +846,6 @@ impl OneTurn<'_> {
                 gateway: &self.all.gateway,
                 bot: &self.all.bot,
                 channel: self.channel,
-                talk: &self.all.talk,
                 place: &self.all.place,
                 event: self.event,
             };
@@ -1188,8 +1187,6 @@ impl OneTurn<'_> {
         let talk = &all.talk;
         let note = Some(AFTER_STOP.to_owned());
         *talk.note.lock().unwrap_or_else(PoisonError::into_inner) = note;
-        let files = talk.known_files.lock();
-        files.unwrap_or_else(PoisonError::into_inner).clear();
         if self.is_for_bot() {
             return;
         }
@@ -1627,7 +1624,8 @@ impl OneTurn<'_> {
             channel,
             to: to.clone(),
             policy: &look.policy,
-            known_files: &talk.known_files,
+            gateway: &self.all.gateway,
+            place: &self.all.place,
             shows_warnings: look.display.shows_warnings(),
             pause: look.pause,
             ledger: Some(LedgerBracket {

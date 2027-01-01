@@ -2,25 +2,20 @@
 //!
 //! The rules, the texts and the log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
 
-use std::{
-    collections::HashSet,
-    mem,
-    path::Path,
-    sync::{Arc, Mutex, PoisonError},
-    time::Duration,
-};
+use std::{mem, path::Path, sync::Arc, time::Duration};
 
 use ferrmes_channels::{
     Channel as _, ChatKind, Image, MessageEvent, Recipient, SendError, SendResult, SessionSource,
     TelegramChannel, TelegramRoute, send_with_retry,
 };
+use ferrmes_prompt::python_repr;
 use ferrmes_yaml::Yaml;
 use percent_encoding::percent_decode_str;
 use serde_json::Value;
 use tokio::time::sleep;
 use tracing::{debug, error, info, warn};
 
-use super::{ledger, runner::Bot};
+use super::{chats::Place, ledger, runner::Bot, sent_files};
 use crate::gateway::{
     Gateway,
     media_extract::{
@@ -106,8 +101,8 @@ pub(super) struct Delivery<'d> {
     pub(super) channel: &'d Arc<TelegramChannel>,
     pub(super) to: Recipient,
     pub(super) policy: &'d MediaPolicy,
-    /// The files that this conversation already got. An answer that names one again does not send it again.
-    pub(super) known_files: &'d Mutex<HashSet<String>>,
+    pub(super) gateway: &'d Arc<Gateway>,
+    pub(super) place: &'d Place,
     pub(super) shows_warnings: bool,
     pub(super) pause: Duration,
     pub(super) ledger: Option<LedgerBracket<'d>>,
@@ -152,7 +147,7 @@ impl Delivery<'_> {
                 .await;
         }
         let mut delivered = Delivered::default();
-        let mut parts = self.take_apart(answer, is_notice);
+        let mut parts = self.take_apart(answer, is_notice).await;
         let captioned = (parts.text.is_empty() && !footer.is_empty())
             .then(|| Self::put_below_photo(&mut parts, footer))
             .flatten();
@@ -236,21 +231,17 @@ impl Delivery<'_> {
                 .send_images(&to, &parts.images, Duration::ZERO)
                 .await;
             has_caption = captioned.is_some_and(|captioned| captioned.has_landed(&sent));
-            self.remember_photos(&parts.images, &sent);
             if let Err(problem) = sent {
                 warn!(target: "gateway.run", "[Telegram] Post-stream image batch delivery failed: {}", problem.text);
             }
         }
         for file in &parts.files {
-            match self.send_file(&to, file).await {
-                Ok(_) => self.remember(&file.path),
-                Err(problem) => {
-                    warn!(target: "gateway.run", "[Telegram] Post-stream media delivery failed: {}", problem.text);
-                }
+            if let Err(problem) = self.send_file(&to, file).await {
+                warn!(target: "gateway.run", "[Telegram] Post-stream media delivery failed: {}", problem.text);
             }
         }
         if delivery_uncertain && !answer.is_empty() && self.ledger.is_some() {
-            let extracted = self.take_apart(answer, false).text;
+            let extracted = self.take_apart(answer, false).await.text;
             if !extracted.is_empty()
                 && let Some(ctx) = &mut self.ledger
             {
@@ -294,7 +285,7 @@ impl Delivery<'_> {
     }
 
     /// `_extract_response_content`.
-    fn take_apart(&self, answer: &str, is_notice: bool) -> Parts {
+    async fn take_apart(&self, answer: &str, is_notice: bool) -> Parts {
         let media = extract_media(answer, self.policy);
         let (files, _) = filter_media_delivery_paths(&media.items, self.policy);
         let (images, text) = extract_images(&media.cleaned);
@@ -309,14 +300,14 @@ impl Delivery<'_> {
             let (found, rest) = extract_local_files(&text, self.policy);
             text = rest;
             local = filter_local_delivery_paths(&found, self.policy);
-            let known = self
-                .known_files
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+        }
+        if !local.is_empty() {
+            let known = sent_files::of_earlier_turns(self.gateway, self.place, self.policy).await;
             let (old, new): (Vec<_>, Vec<_>) =
                 local.into_iter().partition(|path| known.contains(path));
             if !old.is_empty() {
-                info!(target: BASE, "[Telegram] Suppressing {} bare local file path(s) already delivered in this session", old.len());
+                let count = old.len();
+                info!(target: BASE, "[Telegram] Suppressing {count} bare local file path(s) already delivered in this session: {}", python_repr(&old.into()));
             }
             local = new;
         }
@@ -366,24 +357,6 @@ impl Delivery<'_> {
         Some(captioned)
     }
 
-    fn remember(&self, path: &str) {
-        let mut known = self
-            .known_files
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        known.insert(path.to_owned());
-    }
-
-    /// Only a photo that the chat has is a known one.
-    fn remember_photos(&self, photos: &[Image], sent: &SendResult) {
-        let has_landed = |photo: &&Image| has_landed(&photo.url, sent);
-        for photo in photos.iter().filter(has_landed) {
-            if let Some(path) = photo.url.strip_prefix("file://") {
-                self.remember(&percent_decode_str(path).decode_utf8_lossy());
-            }
-        }
-    }
-
     /// `_deliver_attachments`.
     async fn send_files(
         &self,
@@ -407,18 +380,15 @@ impl Delivery<'_> {
             }
             let sent = self.send_file(&to, file).await;
             delivered.note(&sent);
-            match sent {
-                Ok(_) => self.remember(&file.path),
-                Err(problem) => {
-                    let is_told = raw(problem.raw_response.as_deref(), "failure_notice_sent");
-                    let ending = ending(&file.path);
-                    let kind = match () {
-                        () if file.is_voice || is_sound(&ending) => "audio",
-                        () if VIDEOS.contains(&&*ending) => "video",
-                        () => "file",
-                    };
-                    self.tell_of_loss(&file.path, kind, &problem, is_told).await;
-                }
+            if let Err(problem) = sent {
+                let is_told = raw(problem.raw_response.as_deref(), "failure_notice_sent");
+                let ending = ending(&file.path);
+                let kind = match () {
+                    () if file.is_voice || is_sound(&ending) => "audio",
+                    () if VIDEOS.contains(&&*ending) => "video",
+                    () => "file",
+                };
+                self.tell_of_loss(&file.path, kind, &problem, is_told).await;
             }
         }
     }
@@ -433,7 +403,6 @@ impl Delivery<'_> {
         let to = self.beside();
         let sent = self.channel.send_images(&to, photos, self.pause).await;
         delivered.note(&sent);
-        self.remember_photos(photos, &sent);
         if let Err(problem) = &sent {
             let is_told = problem.link_fallback
                 || ["failure_notice_sent", "linked", "deferred"]
