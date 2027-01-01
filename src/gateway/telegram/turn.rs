@@ -393,7 +393,7 @@ impl Turns {
         }
         let (gateway, bot) = (&self.gateway, &self.bot);
         let intent = AdmissionIntent::Queue;
-        let sender = Some(channel);
+        let sender = Some(&**channel);
         let kept =
             queue::admit_telegram_message(gateway, bot, &self.place, &late, sender, intent).await;
         if let Err(problem) = kept {
@@ -431,7 +431,12 @@ impl Turns {
             return DrainStep::Stop;
         }
         if let Some(older) = self.talk.orphan_before(&event, &self.place.route) {
-            return DrainStep::Continue(current_run, Some(Box::new(older)));
+            let waiter = None;
+            let late = Late {
+                event: older,
+                waiter,
+            };
+            return DrainStep::Continue(current_run, Some(Box::new(late)));
         }
         self.claim_and_run_head(channel, current_run, &owner, &head.admission_id, event)
             .await
@@ -1044,7 +1049,7 @@ impl OneTurn<'_> {
             Ok(Attached::Refused(refusal)) => {
                 // Hermes gives no thread, also in a topic.
                 let to = Recipient::chat(&self.event.source.chat_id);
-                if !self.is_for_bot() {
+                if !self.is_for_bot() && !self.is_cut() {
                     say(self.channel, &to, &refusal).await;
                 }
                 None
