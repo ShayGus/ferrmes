@@ -5,8 +5,8 @@
 Each part of the file is a list of cases, and each case gets `expected`:
   texts      a first message -> whether it can give a title, and the title that comes at once
   answers    a first message and what the model says -> the title, and the lines of the log
-  chats      a `config.yaml`, the questions of a chat and what the model server replies -> the titles after each step,
-             the requests, the pauses between them, the lines of the log and the saved usage. Other chats can have a
+  chats      a `config.yaml` with its `.env`, the questions of a chat and what the model server replies -> the titles
+             after each step, the requests, the pauses between them, the lines of the log and the saved usage. Other chats can have a
              title already. A question can come with a title that a person gives the chat before it. `server` has other
              names for the server of the chat, as after a choice with `/model`.
 Each case of `chats` runs in a process of its own with a temporary home and a server of its own.
@@ -48,6 +48,7 @@ sys.addaudithook(offline)
 answers_to = os.fdopen(os.dup(1), "w")
 os.dup2(2, 1)
 from agent import auxiliary_client, title_generator
+from hermes_cli.env_loader import load_hermes_dotenv
 
 
 class Lines(logging.Handler):
@@ -110,6 +111,8 @@ def chats(home, case):
     os.environ.update(HERMES_HOME=str(home), HOME=str(home.parent))
     config = json.dumps({"model": model, **case.get("config", {})}).replace("SERVER", address).replace("HOST", host).replace("PORT", str(server.server_port))
     (home / "config.yaml").write_text(config)
+    (home / ".env").write_text(case.get("env", "").replace("PORT", str(server.server_port)))
+    load_hermes_dotenv(hermes_home=home)
     from persistence.conversation.sessions import NewSession
     from persistence_assembly import open_persistence, profile_scope
 

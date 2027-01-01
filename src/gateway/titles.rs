@@ -385,6 +385,8 @@ mod tests {
         let config = config.to_string().replace("SERVER", &address);
         let config = config.replace("HOST", host).replace("PORT", port);
         fs::write(home.join("config.yaml"), config).unwrap();
+        let env = case["env"].as_str().unwrap_or_default();
+        fs::write(home.join(".env"), env.replace("PORT", port)).unwrap();
         let path = home.join("state.db");
         let storage = Storage::open(path, StoreOptions::default()).await.unwrap();
         let storage = Arc::new(storage);
