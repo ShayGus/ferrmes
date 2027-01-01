@@ -31,6 +31,8 @@ pub(super) struct Script {
     pub files: VecDeque<Vec<u8>>,
     pub file_gate: Option<Arc<tokio::sync::Notify>>,
     pub file_errors: VecDeque<Value>,
+    /// The next change of a message gets its answer after this.
+    pub edit_gate: Option<Arc<tokio::sync::Notify>>,
     pub polls: usize,
     /// The answers to the requests for messages: messages, the status of an error, or null for no answer.
     outage: Option<VecDeque<Value>>,
@@ -261,9 +263,11 @@ async fn receive(
         let status = StatusCode::from_u16(code.try_into().unwrap()).unwrap();
         return (status, axum::Json(error)).into_response();
     }
-    let next = {
+    let (next, gate) = {
         let mut state = state.lock().unwrap();
-        if method == "getUpdates" && fields["timeout"] != "0" {
+        let is_edit = method == "editMessageText";
+        let gate = is_edit.then(|| state.edit_gate.take()).flatten();
+        let next = if method == "getUpdates" && fields["timeout"] != "0" {
             state.polls += 1;
             if state.polls > 1 && state.updates.is_empty() {
                 None
@@ -272,8 +276,12 @@ async fn receive(
             }
         } else {
             Some(state.response(method, &fields, &files))
-        }
+        };
+        (next, gate)
     };
+    if let Some(gate) = gate {
+        gate.notified().await;
+    }
     if let Some(response) = next {
         return response;
     }

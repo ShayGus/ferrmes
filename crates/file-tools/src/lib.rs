@@ -25,6 +25,7 @@ mod places;
 mod posix;
 mod python;
 mod read_tool;
+mod references;
 mod results;
 mod safety;
 mod schemas;
@@ -41,7 +42,9 @@ mod v4a;
 mod version;
 mod write_tool;
 
+pub use difflib::close_matches;
 pub use file_tools::{ChatShell, FileTools};
+pub use references::{Attached, ChatOfReferences};
 pub use settings::FileToolSettings;
 
 /// A pattern of this crate.

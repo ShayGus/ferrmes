@@ -26,7 +26,7 @@ use super::{VERSION, meta};
 pub(super) use marks::remove_from_resets;
 pub(super) use names::DONE as NAMES_DONE;
 pub(super) use tables::{give_scope_to_routes, give_task_to_usage};
-pub(crate) use titles::make_unique as make_titles_unique;
+pub(crate) use titles::{make_unique as make_titles_unique, next_title};
 
 /// Does the steps that came after this version, and writes the present one.
 pub(super) fn change_rows(

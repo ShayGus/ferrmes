@@ -24,6 +24,11 @@ pub(super) fn pattern(words: &str) -> Regex {
     pattern.build().expect("the pattern is wrong")
 }
 
+/// `text.strip()`. Unlike Rust, Python counts the four separators of ASCII as white space.
+pub(super) fn strip(text: &str) -> &str {
+    text.trim_matches(|sign: char| sign.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&sign))
+}
+
 /// A text from a client.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(transparent)]

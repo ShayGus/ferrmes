@@ -278,7 +278,7 @@ fn a_python_package_is_checked_from_its_entry_point() {
         ),
         (
             "agenda_events.py",
-            "def register(ctx):\n    ctx.register_command('events', print)\n",
+            "def register(ctx):\n    ctx.register_skill('events', print)\n",
         ),
     ];
     let folder = place.path().join("packages");
@@ -314,11 +314,11 @@ fn a_python_package_is_checked_from_its_entry_point() {
             ),
             (
                 "Plugin 'events': agenda_events.py:2",
-                "hermes_cli.plugins_context.PluginContext.register_command"
+                "hermes_cli.plugins_context.PluginContext.register_skill"
             ),
             (
                 "Failed to load plugin 'events'",
-                "hermes_cli.plugins_context.PluginContext.register_command"
+                "hermes_cli.plugins_context.PluginContext.register_skill"
             ),
         ]
     );

@@ -123,6 +123,29 @@ async fn a_suspended_chat_starts_new_and_says_so_once() {
     assert_eq!(notices.count(), 1);
 }
 
+/// `_prepare_gateway_turn` in Hermes: the model gets the note about the stop with the first message of the new chat.
+/// When the bot refuses the files of that message, the note goes with it.
+#[tokio::test]
+async fn a_refused_message_on_a_suspended_chat_takes_the_note_along() {
+    let model = Model::start([Reply::Text(&["One"]), Reply::Text(&["Two"])]).await;
+    let api = BotApi::start().await;
+    let mut gateway = start(&model, &api, "").await;
+    for name in ["a.txt", "b.txt"] {
+        std::fs::write(gateway.home().with_file_name(name), "x".repeat(270_000)).unwrap();
+    }
+    api.write(OWNER, "First");
+    api.says("One").await;
+    let suspended =
+        "UPDATE gateway_routing SET entry_json = json_set(entry_json, '$.suspended', json('true'))";
+    start_again_after(&mut gateway, Signal::KILL, suspended).await;
+    api.write(OWNER, "Read @file:a.txt and @file:b.txt");
+    api.says("Session reset after being stopped.").await;
+    api.says("@ context injection refused").await;
+    api.write(OWNER, "Second");
+    api.says("Two").await;
+    assert_eq!(model.last_chat(), said(&[("user", "Second")]));
+}
+
 /// `_record_model_switch` in Hermes: a typed `/model` uses the mark of the new chat up, also for one turn. The next
 /// turn then has the note about the model, and no notice about the stop.
 #[tokio::test]
@@ -157,4 +180,41 @@ async fn a_model_for_one_turn_on_a_suspended_chat_keeps_its_note() {
             .any(|text| text.contains("after being stopped")),
         "{texts:?}"
     );
+}
+
+/// `_hmwa_open_session` in Hermes: the first message after a stopped chat takes away what the person chose for the old
+/// one, here the model from a card and `/reasoning`.
+#[tokio::test]
+async fn a_choice_on_a_suspended_chat_goes_with_its_next_message() {
+    let model = Model::start([Reply::Text(&["One"]), Reply::Text(&["Two"])]).await;
+    model.has_models(&["small", "big"]);
+    let api = BotApi::start().await;
+    let mut gateway = start(&model, &api, "").await;
+    api.write(OWNER, "First");
+    api.says("One").await;
+    let suspended =
+        "UPDATE gateway_routing SET entry_json = json_set(entry_json, '$.suspended', json('true'))";
+    start_again_after(&mut gateway, Signal::KILL, suspended).await;
+    api.write(OWNER, "/reasoning high");
+    api.says("Reasoning effort set to `high`").await;
+    api.write(OWNER, "/model");
+    let mut card = api.says("Model Configuration").await;
+    let sent = card["sent"].take();
+    for (taps, name) in ["Custom endpoint", "big"].into_iter().enumerate() {
+        card["sent"] = sent.clone();
+        api.press(OWNER, &card, name);
+        soon(async {
+            while api.calls("editMessageText").len() <= taps {
+                tokio::time::sleep(A_MOMENT).await;
+            }
+        })
+        .await;
+        card = api.calls("editMessageText").remove(taps);
+    }
+    assert!(card["text"].as_str().unwrap().contains("big"), "{card}");
+    api.write(OWNER, "Second");
+    api.says("Two").await;
+    assert_eq!(model.requests()[1]["model"], "small");
+    api.write(OWNER, "/reasoning");
+    api.says("medium (default)").await;
 }

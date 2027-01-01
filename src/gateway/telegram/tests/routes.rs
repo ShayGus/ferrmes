@@ -93,7 +93,7 @@ fn server(route: &Route) -> Value {
         "api_key": route.key.secret(),
         "api_mode": "chat_completions",
         "headers": headers,
-        "body": route.extras.body,
+        "body": route.extras.fields(),
         "about": about_route(route),
     })
 }
@@ -145,17 +145,14 @@ fn a_saved_choice_goes_after_a_restart_where_hermes_sends_it() {
         let (provider, address) = (saved["provider"].as_str(), saved["base_url"].as_str());
         let (answer, _) = with_config(case, |config, _| {
             match config.route_to(saved["model"].as_str(), provider, address) {
-                Ok(route) => server(&route),
+                Ok(route) => server(&route.named(provider.unwrap())),
                 Err(error) => json!({"error": error.to_string()}),
             }
         });
         let mut answer = with_names_of(&case["expected"], answer);
         if let Some(answer) = answer.as_object_mut() {
-            // The chat shows the name of the choice, and only a new chat tells about its server.
+            // Only a new chat tells about its server.
             answer.remove("about");
-            if let Some(shown) = answer.get_mut("provider") {
-                *shown = saved["provider"].clone();
-            }
         }
         answer
     });
@@ -167,12 +164,12 @@ fn a_switch_takes_the_model_and_the_server_of_hermes() {
         let (answer, _) = with_config(case, |config, settings| {
             let (model, provider) = (text_of(case, "model"), case["provider"].as_str());
             let provider = provider.filter(|name| !name.is_empty());
-            let choice = match config.choose(model, provider, None, None) {
+            // Each server of these cases is on this computer. Hermes takes no text before a model for a server then.
+            let (choice, way) = match config.choose(model, provider, None, None, false) {
                 Ok(choice) => choice,
                 Err(error) => return json!({"error": error.to_string()}),
             };
-            let (wanted, address) = (Some(&*choice.provider), Some(&*choice.base_url));
-            let route = config.route_to(Some(&choice.model), wanted, address);
+            let route = config.route_of(&choice, &way);
             let key = route.as_ref().map_or("", |route| route.key.secret());
             let saved = saved_choice(&settings["model"], &choice).into_iter();
             let saved: BTreeMap<_, _> = saved.collect();

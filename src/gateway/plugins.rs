@@ -18,7 +18,10 @@ use std::{
 };
 
 use ferrmes_plugin_library::ProgramFolder;
-use ferrmes_plugins::{HookExit, Loader, Places, PluginError, Rules, Settings, Surroundings};
+use ferrmes_plugins::{
+    CommandCall, HookExit, Loader, Places, PluginCommand, PluginError, Rules, Settings,
+    Surroundings,
+};
 use serde_json::{Map, json, value::RawValue};
 use tokio::{
     signal::unix::Signal,
@@ -30,7 +33,7 @@ use tokio::{
 };
 use tokio_util::task::TaskTracker;
 
-use super::{live_settings::LiveSettings, python_gate};
+use super::{live_settings::LiveSettings, python_gate, telegram};
 use crate::logging;
 
 /// A process can start Python once.
@@ -293,6 +296,7 @@ fn start_python(
         command,
         home,
         log_level,
+        taken_commands: telegram::taken_commands(),
     };
     let root = folder.root().to_owned();
     let read_rules = move |home: &Path| Rules {
@@ -485,6 +489,35 @@ impl Plugins {
                 None
             }
         }
+    }
+}
+
+/// The slash commands of the plugins. A program without Python has none. It can wait for the search at the start.
+pub(super) fn commands(home: &Path) -> Result<Vec<PluginCommand>, PluginError> {
+    LOADER
+        .get()
+        .map_or_else(|| Ok(Vec::new()), |loader| loader.commands(home))
+}
+
+/// Calls the command of a plugin. `None`: this program has no Python.
+pub(super) async fn run_command(
+    home: &Path,
+    call: CommandCall,
+) -> Option<Result<Option<String>, PluginError>> {
+    Some(LOADER.get()?.run_command(home, call).await)
+}
+
+/// Writes the error of a command into the log, with what Python was doing. It needs Python, so it can wait.
+pub(super) fn log_command_failure(logger: &str, level: u8, text: &str, error: &PluginError) {
+    if let Some(loader) = LOADER.get() {
+        loader.log_failure(logger, level, text, error);
+    }
+}
+
+/// Ends the gateway as the `SystemExit` or the Ctrl-C in a command of a plugin says.
+pub(super) fn end_after_command(error: &PluginError) {
+    if let Some(loader) = LOADER.get() {
+        loader.end_with(error);
     }
 }
 

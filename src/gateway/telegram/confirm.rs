@@ -1,4 +1,5 @@
-//! The question before a command that throws a part of the chat away: `/new`, `/reset` and `/undo`.
+//! The question before a command that throws a part of the chat away (`/new`, `/reset` and `/undo`), and before
+//! `/model` takes a model with a warning.
 //!
 //! Ported from `approval/slash_confirm.py` and `gateway/run_busy.py` of Hermes Agent v1.0.8 (MIT, see
 //! test-kit/HERMES-LICENSE).
@@ -13,7 +14,7 @@ use ferrmes_approval::{
 };
 use ferrmes_channels::{ApprovalAnswer, ChatKind, MessageEvent};
 
-use super::talk::Talk;
+use super::{model::Switch, talk::Talk};
 
 /// After this time, the question counts for nothing.
 const LIFE: Duration = Duration::from_secs(300);
@@ -67,10 +68,25 @@ impl Destructive {
     }
 }
 
+/// What a question asks for.
+pub(super) enum Asks {
+    Throw(Destructive),
+    Switch(Box<Switch>),
+}
+
+impl Asks {
+    const fn name(&self) -> &'static str {
+        match self {
+            Self::Throw(command) => command.name(),
+            Self::Switch(_) => "model",
+        }
+    }
+}
+
 /// The command that waits for a yes.
 pub(super) struct Confirm {
     pub(super) id: String,
-    pub(super) command: Destructive,
+    pub(super) asks: Asks,
     /// The message with the command.
     pub(super) event: MessageEvent,
     authority: PromptAuthority,
@@ -108,29 +124,29 @@ impl From<ApprovalAnswer> for Said {
     }
 }
 
+/// Who may answer what this message asked for: its sender and the `approvers`.
+pub(super) fn authority_of(event: &MessageEvent, approvers: Vec<String>) -> PromptAuthority {
+    let source = &event.source;
+    let (user, name) = match &event.user_id {
+        Some(_) => (&event.user_id, &event.user_name),
+        None => (&source.user_id, &source.user_name),
+    };
+    PromptAuthority {
+        requester_id: user.clone().unwrap_or_default(),
+        requester_name: name.clone().unwrap_or_default(),
+        chat_type: source.chat_kind.as_str().to_owned(),
+        approvers,
+        approvers_only: false,
+    }
+}
+
 impl Confirm {
     /// `approvers` is `approvals.approvers`: who may answer the questions of other people.
-    pub(super) fn new(
-        id: String,
-        command: Destructive,
-        event: MessageEvent,
-        approvers: Vec<String>,
-    ) -> Self {
-        let source = &event.source;
-        let (user, name) = match &event.user_id {
-            Some(_) => (&event.user_id, &event.user_name),
-            None => (&source.user_id, &source.user_name),
-        };
-        let authority = PromptAuthority {
-            requester_id: user.clone().unwrap_or_default(),
-            requester_name: name.clone().unwrap_or_default(),
-            chat_type: source.chat_kind.as_str().to_owned(),
-            approvers,
-            approvers_only: false,
-        };
+    pub(super) fn new(id: String, asks: Asks, event: MessageEvent, approvers: Vec<String>) -> Self {
+        let authority = authority_of(&event, approvers);
         Self {
             id,
-            command,
+            asks,
             event,
             authority,
             asked: SystemTime::now(),
@@ -148,7 +164,7 @@ impl Confirm {
             policy: AnswerPolicy::Chat(policy),
             admitted: true,
         };
-        command_refusal(&self.authority, &answerer, self.command.name())
+        command_refusal(&self.authority, &answerer, self.asks.name())
     }
 }
 
@@ -228,7 +244,8 @@ impl Talk {
             return Answered::Nothing;
         };
         // A message from before `/new` can come after its question.
-        if confirm.command == Destructive::New && event.received_at < confirm.asked {
+        let is_new = matches!(confirm.asks, Asks::Throw(Destructive::New));
+        if is_new && event.received_at < confirm.asked {
             *waiting = Some(confirm);
             return Answered::Nothing;
         }

@@ -1243,7 +1243,7 @@ async fn try_schedule_one_resume(
     let run = talk.begin(&event)?;
     let token = resume_interruption_token(entry);
     if !bot.claim_resume_interruption(session_key, &token) {
-        let _ = talk.end_internal_or_drain(run);
+        let _ = talk.end_internal_or_drain(run, false);
         return None;
     }
     let turns = Turns {
@@ -1272,7 +1272,7 @@ async fn try_schedule_one_resume(
         )
         .await
         {
-            if talk.end_internal_or_drain(run) {
+            if talk.end_internal_or_drain(run, false) {
                 talk.finish_drain_aborted(run);
             }
             return;

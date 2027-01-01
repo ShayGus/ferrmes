@@ -13398,6 +13398,522 @@
    }
   ]
  },
+ "commands": {
+  "names, texts and refusals": [
+   {
+    "commands": [
+     [
+      "two-words",
+      "Says it",
+      "<words>",
+      false
+     ],
+     [
+      "plain",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "under_score",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "under-score",
+      "The other one",
+      "",
+      false
+     ],
+     [
+      "mid",
+      "Plugin command",
+      "",
+      true
+     ],
+     [
+      "mode",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "bell",
+      "Plugin command",
+      "",
+      false
+     ]
+    ],
+    "log": [
+     [
+      "INFO",
+      "capability_check plugin=names capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+      "hermes_cli.plugin_capabilities"
+     ],
+     [
+      "WARNING",
+      "Plugin 'names' tried to register a command with an empty name."
+     ],
+     [
+      "WARNING",
+      "Plugin 'names' tried to register a command with an empty name."
+     ],
+     [
+      "WARNING",
+      "Plugin 'names' tried to register command '/status' which conflicts with a built-in command. Skipping."
+     ],
+     [
+      "WARNING",
+      "Plugin 'names' tried to register command '/set_home' which conflicts with a built-in command. Skipping."
+     ],
+     [
+      "WARNING",
+      "Plugin 'names' tried to register command '/reload-mcp' which conflicts with a built-in command. Skipping."
+     ],
+     [
+      "WARNING",
+      "Plugin 'names' tried to register command '/config' which conflicts with a built-in command. Skipping."
+     ],
+     [
+      "INFO",
+      "Plugin discovery complete: 1 found, 1 enabled"
+     ]
+    ]
+   }
+  ],
+  "the last plugin has the name, and the one before gets it back": [
+   {
+    "commands": [
+     [
+      "shared",
+      "From b",
+      "",
+      false
+     ],
+     [
+      "only-a",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "only-b",
+      "Plugin command",
+      "",
+      false
+     ]
+    ],
+    "log": [
+     [
+      "INFO",
+      "capability_check plugin=a capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+      "hermes_cli.plugin_capabilities"
+     ],
+     [
+      "INFO",
+      "capability_check plugin=b capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+      "hermes_cli.plugin_capabilities"
+     ],
+     [
+      "INFO",
+      "Plugin discovery complete: 2 found, 2 enabled"
+     ]
+    ],
+    "ran": [
+     "<place>/home a",
+     "<place>/home b"
+    ]
+   },
+   {
+    "says": "b says one"
+   },
+   {
+    "commands": [
+     [
+      "shared",
+      "From a",
+      "",
+      false
+     ],
+     [
+      "only-a",
+      "Plugin command",
+      "",
+      false
+     ]
+    ]
+   },
+   {
+    "says": "a says two"
+   },
+   {
+    "commands": []
+   }
+  ],
+  "one plugin registers a name twice": [
+   {
+    "commands": [
+     [
+      "again",
+      "Second",
+      "[x]",
+      true
+     ],
+     [
+      "other",
+      "Plugin command",
+      "",
+      false
+     ]
+    ],
+    "log": [
+     [
+      "INFO",
+      "capability_check plugin=twice capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+      "hermes_cli.plugin_capabilities"
+     ],
+     [
+      "INFO",
+      "Plugin discovery complete: 1 found, 1 enabled"
+     ]
+    ]
+   },
+   {
+    "says": "second"
+   },
+   {
+    "commands": []
+   }
+  ],
+  "a reload": [
+   {
+    "commands": [
+     [
+      "shared",
+      "From a",
+      "",
+      false
+     ],
+     [
+      "only-a",
+      "Plugin command",
+      "",
+      false
+     ]
+    ],
+    "log": [
+     [
+      "INFO",
+      "capability_check plugin=a capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+      "hermes_cli.plugin_capabilities"
+     ],
+     [
+      "INFO",
+      "Plugin discovery complete: 1 found, 1 enabled"
+     ]
+    ],
+    "ran": [
+     "<place>/home a"
+    ]
+   },
+   {
+    "commands": [
+     [
+      "shared",
+      "From a",
+      "",
+      false
+     ],
+     [
+      "new-a",
+      "Plugin command",
+      "",
+      false
+     ]
+    ],
+    "log": [
+     [
+      "INFO",
+      "capability_check plugin=a capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+      "hermes_cli.plugin_capabilities"
+     ],
+     [
+      "INFO",
+      "Plugin discovery complete: 1 found, 1 enabled"
+     ]
+    ],
+    "ran": [
+     "<place>/home a"
+    ]
+   },
+   {
+    "says": "a says again"
+   }
+  ],
+  "a plugin that fails after a registration": [
+   {
+    "commands": [],
+    "log": [
+     [
+      "INFO",
+      "capability_check plugin=broken capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+      "hermes_cli.plugin_capabilities"
+     ],
+     [
+      "WARNING",
+      "Failed to load plugin 'broken': broken"
+     ],
+     [
+      "INFO",
+      "Plugin discovery complete: 1 found, 0 enabled"
+     ]
+    ]
+   }
+  ],
+  "a call": [
+   {
+    "commands": [
+     [
+      "variables",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "everything",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "some",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "takes_its_name",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "only_named",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "by_position",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "everything_else",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "side_question",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "nothing",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "later",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "gives_a_coroutine",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "gives_a_future",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "the_home",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "fails",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "fails_later",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "leaves",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "text",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "number",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "zero",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "none",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "empty",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "list",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "odd",
+      "Plugin command",
+      "",
+      false
+     ],
+     [
+      "off",
+      "Plugin command",
+      "",
+      false
+     ]
+    ],
+    "log": [
+     [
+      "INFO",
+      "capability_check plugin=calls capability=tools.override decision=deny checked_by=plugin_capability_granted evidence=not granted",
+      "hermes_cli.plugin_capabilities"
+     ],
+     [
+      "INFO",
+      "Plugin discovery complete: 1 found, 1 enabled"
+     ]
+    ]
+   },
+   {
+    "says": "PLATFORM=telegram SOURCE= CHAT_ID=42 CHAT_TYPE=dm CHAT_NAME=Ada THREAD_ID= USER_ID=42 USER_ID_ALT= USER_NAME=Ada L SCOPE_ID= KEY=agent:main:telegram:dm:42 ID=20260101_000000_abcd MESSAGE_ID=7 PROFILE= PARENT_CHAT_ID= ACTOR_ID=42 ACTOR_NAME=Ada L"
+   },
+   {
+    "says": "PLATFORM=telegram SOURCE= CHAT_ID=-1009 CHAT_TYPE=group CHAT_NAME=Team THREAD_ID=12 USER_ID=5 USER_ID_ALT= USER_NAME=Bo SCOPE_ID= KEY=agent:main:telegram:group:-1009:12:5 ID= MESSAGE_ID=8 PROFILE= PARENT_CHAT_ID= ACTOR_ID=5 ACTOR_NAME=Bo"
+   },
+   {
+    "says": "'a  b' platform='telegram' session_id='20260101_000000_abcd' session_key='agent:main:telegram:dm:42' source=SessionSource(platform=<Platform.TELEGRAM: 'telegram'>, chat_id='42', chat_name='Ada', chat_type='dm', user_id='42', user_name='Ada L', thread_id=None, chat_topic=None, user_id_alt=None, chat_id_alt=None, is_bot=False, scope_id=None, guild_id=None, parent_chat_id=None, message_id='7', role_authorized=False, profile=None, auto_thread_created=False, auto_thread_initial_name=None, prospective_thread_id=None, shared_session=False, delivered_via_upstream_relay=False)"
+   },
+   {
+    "says": "'' platform='telegram' session_id='' session_key='agent:main:telegram:group:-1009:12:5' source=SessionSource(platform=<Platform.TELEGRAM: 'telegram'>, chat_id='-1009', chat_name='Team', chat_type='group', user_id='5', user_name='Bo', thread_id='12', chat_topic='Plans', user_id_alt=None, chat_id_alt=None, is_bot=False, scope_id=None, guild_id=None, parent_chat_id=None, message_id='8', role_authorized=False, profile=None, auto_thread_created=False, auto_thread_initial_name=None, prospective_thread_id=None, shared_session=False, delivered_via_upstream_relay=False)"
+   },
+   {
+    "says": "'x y' '20260101_000000_abcd' 'telegram' 'default'"
+   },
+   {
+    "says": "x y"
+   },
+   {
+    "error": "TypeError: only_named() takes 0 positional arguments but 1 positional argument (and 1 keyword-only argument) were given"
+   },
+   {
+    "says": "x y agent:main:telegram:dm:42"
+   },
+   {
+    "says": "('x y',) ['platform', 'session_id', 'session_key', 'source']"
+   },
+   {
+    "says": "None"
+   },
+   {
+    "error": "TypeError: nothing() takes 0 positional arguments but 1 was given"
+   },
+   {
+    "says": "later x y 42"
+   },
+   {
+    "says": "later x y 42"
+   },
+   {
+    "says": "later x y 42"
+   },
+   {
+    "says": "a thread",
+    "ran": [
+     "<place>/home runs x y"
+    ]
+   },
+   {
+    "error": "ValueError: no luck"
+   },
+   {
+    "error": "ValueError: no luck either"
+   },
+   {
+    "error": "SystemExit: 3"
+   },
+   {
+    "says": "x y"
+   },
+   {
+    "says": "5"
+   },
+   {
+    "says": null
+   },
+   {
+    "says": null
+   },
+   {
+    "says": null
+   },
+   {
+    "says": "['a', 1]"
+   },
+   {
+    "says": "odd"
+   },
+   {
+    "says": null
+   }
+  ]
+ },
  "hooks": [
   [
    "ops loads steps"

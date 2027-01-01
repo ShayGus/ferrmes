@@ -686,6 +686,22 @@
       "dashboard and run `ferrmes setup`"
     ],
     [
+      "are not designed for use with Hermes Agent.",
+      "are not designed for use with ferrmes."
+    ],
+    [
+      "has known pricing above Hermes' safety threshold",
+      "has known pricing above ferrmes' safety threshold"
+    ],
+    [
+      "A home channel is where Hermes delivers cron job results",
+      "A home channel is where ferrmes delivers cron job results"
+    ],
+    [
+      "path is a sensitive credential or internal Hermes path and cannot be attached",
+      "path is a sensitive credential or internal ferrmes path and cannot be attached"
+    ],
+    [
       "Check 'hermes model' for available providers",
       "Check 'ferrmes model' for available providers"
     ],

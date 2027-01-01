@@ -35,6 +35,11 @@ It also has the numbers of three open files, which have two digits here, as in a
                                    this pipe. It opens the pipe again for each one. With "first", it opens the pipe at
                                    once and the next step comes a second later.
                  "describe"        no call: the answer is what a model reads about this tool
+                 "attach"          no call: the person sends this message, which has references such as `@file:a.txt`. The
+                                   answer is the text for the model, or null if nothing changes, or what the person reads
+                                   as "refused". "tokens" is how many of them the model takes, if not 200,000. "chat" is
+                                   the folder of the chat, if it is not `$T/work`. "open" is a database that Hermes has
+                                   open.
                  "write", "text"   another program writes this file, and sets its time to "at" seconds after the last one
                  "remove"          another program deletes this file
                  "other_tool"      a tool that is no file tool runs in this chat
@@ -48,6 +53,7 @@ The cases follow the tests of Hermes (MIT, see HERMES-LICENSE).
 import hashlib
 import json
 import logging
+import mimetypes
 import multiprocessing
 import os
 import re
@@ -160,6 +166,26 @@ def short(text: str):
     return {"start": text[:500], "end": text[-500:], "sha256": hashlib.sha256(text.encode()).hexdigest()}
 
 
+def attach(step: dict, root: str):
+    from agent import context_references
+    from hermes_cli import sqlite_safe_read
+
+    # The types of Python alone, because each computer has other ones in /etc/mime.types.
+    mimetypes._db = mimetypes.MimeTypes()
+    if "open" in step:
+        sqlite_safe_read.track_connection(step["open"])
+    folder = step.get("chat", str(Path(root, "work")))
+    result = context_references.preprocess_context_references(
+        step["attach"], cwd=folder, allowed_root=folder, context_length=step.get("tokens", 200_000))
+    if "open" in step:
+        sqlite_safe_read.untrack_connection(step["open"])
+    if result.blocked:
+        return {"refused": clean("\n".join(result.warnings), root)}
+    # The number counts the path of the folder of the case too, which has another length in each run.
+    text = re.sub(r"\d+(?= tokens\)\n\$T)", "<number>", clean(result.message, root))
+    return short(text) if result.expanded else None
+
+
 def run(case: dict, root: str) -> dict:
     case = fill({key: value for key, value in case.items() if key != "expected"}, root)
     work, home = Path(root, "work"), Path(root, "home")
@@ -231,6 +257,8 @@ def run(case: dict, root: str) -> dict:
             context.set_interrupt(False)
         elif "describe" in step:
             answers.extend(registry.get_definitions({step["describe"]}))
+        elif "attach" in step:
+            answers.append(attach(step, root))
         elif "feed" in step:
             threading.Thread(target=feed, args=(work / step["feed"], step), daemon=True).start()
             sleep(1 if step.get("first") else 0)
@@ -257,7 +285,10 @@ def run(case: dict, root: str) -> dict:
     # The terminal makes these folders, and the file tools of Hermes run in its shell.
     cache = os.path.relpath(os.path.realpath(os.environ.get("HERMES_HOME", hermes_home)), root) + "/cache"
     is_scratch = re.compile(re.escape(cache) + "(/(scratch|terminal)(/.*)?)?").fullmatch
-    after = {path: file for path, file in tree(Path(root)).items() if path in before or not is_scratch(path)}
+    found = tree(Path(root))
+    after = {path: file for path, file in found.items() if path in before or not is_scratch(path)}
+    if cache in found and any(path.startswith(cache + "/") for path in after):
+        after[cache] = found[cache]
     changed = {path: after.get(path) for path in sorted(before | after) if before.get(path) != after.get(path)}
     return {"answers": answers, "files": {clean(path, root): file for path, file in changed.items()}}
 

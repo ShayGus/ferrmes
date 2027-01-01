@@ -206,7 +206,7 @@ test-kit/venv/bin/python -B test-kit/backup_oracle.py test-kit/hermes
 cargo test --locked -p ferrmes-storage --test backup
 ```
 
-`telegram_access_oracle.py` records what the gateway of Hermes decides before a message of Telegram starts a turn: the variables of `.env`, the settings from the files, who may use the bot, the guard against loops of bots, the session key, the "Current Session Context" text and the pairing store. It also records texts of a turn: what the chat shows for a failure, a turn without an answer, a call of a tool, a question about a permission, the thoughts and the line below the answer, and what the model reads for a message. The script explains the parts at its top. `pairing_cli_oracle.py` runs `hermes pairing` in homes that it makes itself. The tests in `src/gateway/telegram/tests.rs` and `tests/cli_pairing.rs` compare with the files. To add a case, write it without its answers. Each script but the last one takes less than a minute. From the repository root:
+`telegram_access_oracle.py` records what the gateway of Hermes decides before a message of Telegram starts a turn: the variables of `.env`, the settings from the files, who may use the bot, the guard against loops of bots, the session key, the "Current Session Context" text and the pairing store. It also records texts of a turn: what the chat shows for a failure, a turn without an answer, a call of a tool, a question about a permission, the thoughts and the line below the answer, and what the model reads for a message. Its other parts are the names of all commands of Hermes and the menu of the bot with the commands of plugins. The script explains the parts at its top. `pairing_cli_oracle.py` runs `hermes pairing` in homes that it makes itself. The tests in `src/gateway/telegram/tests.rs` and `tests/cli_pairing.rs` compare with the files. To add a case, write it without its answers. Each script but the last one takes less than a minute. From the repository root:
 
 ```sh
 record() { test-kit/venv/bin/python -B "test-kit/$1" test-kit/hermes "$2" > "$2".tmp && mv "$2".tmp "$2"; }
@@ -223,6 +223,22 @@ record platform_changes_oracle.py tests/gateway/hermes/platform_changes.json
 Some moments depend on the clock. Hermes looks each half second if a turn goes on. In the case "a message waits and both have time", the saved answer is that of a run in which this look did not come between the two turns. Otherwise Hermes ends the connection there, and the second message gets no answer. ferrmes always waits until no chat has a turn. In the cases with `finder: either`, the look of each 30 seconds and the question of the client come at the same moment, so the test takes either reason in the log.
 
 `telegram_routes_oracle.py` records which saved chat the gateway of Hermes goes on in after a new start, and what it does to the routes, the rows of `sessions` and the log. The test in `src/gateway/telegram/chats/tests.rs` compares with the file.
+
+Three more scripts record the commands and titles in Telegram:
+
+| Script | File in `tests/gateway/hermes` | What it records |
+|---|---|---|
+| `telegram_commands_oracle.py` | `telegram_commands.json` | `/model`, `/reasoning` and other commands with buttons: the answers, the cards, the questions to the model servers, the changed `config.yaml`, and the server, the model and the key of the next turn. Also the question before a new model for a large chat |
+| `telegram_talks_oracle.py` | `telegram_talks.json` | Talks with the whole gateway: commands of `quick_commands` and of a plugin, also during a turn and with the sound of each message, files in the answer of a command or that an answer names again, and files that a message names with `@file:` and `@folder:` |
+| `titles_oracle.py` | `titles.json` | Which first message can give a title, what the title is, and the questions to the model for it, with the server and the headers that the settings give them |
+
+The tests are in `tests/gateway/telegram/commands.rs`, `src/gateway/telegram/model.rs`, `tests/gateway/telegram/talks.rs` and `src/gateway/titles.rs`. `telegram_talks_oracle.py` also takes names of talks behind the file, and then records only those. It waits after each step, so it takes longer than the other two. The function `record` is the one above:
+
+```sh
+record telegram_commands_oracle.py tests/gateway/hermes/telegram_commands.json
+record telegram_talks_oracle.py tests/gateway/hermes/telegram_talks.json
+record titles_oracle.py tests/gateway/hermes/titles.json
+```
 
 `model_routes_oracle.py` records which model server the gateway of Hermes takes for a chat of Telegram, where a server that a person chose goes after the settings changed (`kept`), what `/model` does with the name of a server, how many tokens a model can read, and what `/usage` says about the limits of a server. The tests in `src/gateway/telegram/tests/routes.rs` compare with the file.
 
@@ -458,7 +474,7 @@ test-kit/venv/bin/python -B test-kit/approval_gate_oracle.py test-kit/hermes ans
 
 ## Answers for the tools for files in Rust
 
-`file_tools_oracle.py` runs the tools `read_file`, `write_file`, `patch` and `search_files` of Hermes for `crates/file-tools`. The cases are in `crates/file-tools/tests/hermes`, in one file for each part, with the answers of Hermes and the files that it left. The Rust tests need no Hermes. The script explains the fields of a case at its top.
+`file_tools_oracle.py` runs the tools `read_file`, `write_file`, `patch` and `search_files` of Hermes for `crates/file-tools`. The cases are in `crates/file-tools/tests/hermes`, in one file for each part, with the answers of Hermes and the files that it left. The Rust tests need no Hermes. The script explains the fields of a case at its top. `references.json` has no calls of a tool: its cases are messages with `@file:` and `@folder:`, and the answers are the texts that the model gets.
 
 To add a case, write it without `expected`. Then run the script from the root of the repository, with the environment from the [first section](#make-the-test-environment-one-time). Hermes needs the same ripgrep as the Rust tests, and `ripgrep.sh` downloads it once:
 
@@ -620,6 +636,8 @@ mkdir calls
 `lives.json` has homes whose plugins change while one process runs. Each step changes files, and then searches the plugins, does it again by force, or unloads them. The answer has the plugins and hooks after each step, the lines of the log, what the plugins wrote, their modules in Python, and what the listeners of the manager got. `life.py` stands before the code of each plugin.
 
 `calls.json` has what the rest of Hermes asks of its plugins: it calls hooks and middleware, in one turn or in several, and lets a plugin use its `ctx` to read and write settings. The answer has the result or the error of each step, the lines of the log, and the text and the permissions of the files that the step names. The log also has the warnings about `config.yaml`. `calls.py` stands after `life.py`, and has the functions that a step can call.
+
+`commands.json` has homes whose plugins register slash commands. The answer has the commands after each step, what a chat gets when somebody calls one, what the plugin wrote about the call, and the lines of the log.
 
 `missing_names_case.json` and `missing_names_answer.json` hold a separate case and its answer from the recorder's `case` mode. The Rust test compares the load with Hermes and checks that ferrmes adds only the approved warning for a missing name. Hermes has no such check, so `missing_names_cases.txt` has no answers of Hermes: a comment behind a line of a plugin says which message the line gets.
 

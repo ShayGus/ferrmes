@@ -5027,5 +5027,232 @@
     }
    }
   ]
+ },
+ {
+  "name": "a command of the owner changes with the bot",
+  "config": "quick_commands:\n  own:\n    type: exec\n    command: echo first\n",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "steps": [
+   {
+    "write": "/own"
+   },
+   {
+    "says": "first"
+   },
+   {
+    "config": "    typing_indicator: false\nquick_commands:\n  own:\n    type: exec\n    command: echo second\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "write": "/own"
+   },
+   {
+    "says": "first"
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {
+    "calls": [
+     [
+      "sendMessage",
+      "first"
+     ]
+    ]
+   },
+   {},
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ]
+   },
+   {
+    "calls": [
+     [
+      "sendMessage",
+      "first"
+     ]
+    ]
+   },
+   {}
+  ]
+ },
+ {
+  "name": "a command waits and the turn has no time",
+  "config": "onboarding:\n  seen:\n    busy_input_prompt: true\ndisplay:\n  busy_input_mode: queue\n",
+  "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\n",
+  "steps": [
+   {
+    "model": "waits"
+   },
+   {
+    "write": "Hi"
+   },
+   {
+    "model": "works"
+   },
+   {
+    "write": "/nosuch"
+   },
+   {
+    "env": "TELEGRAM_BOT_TOKEN=123456:made-up-token\nTELEGRAM_ALLOWED_USERS=42\nTELEGRAM_REPLY_TO_MODE=all\n"
+   },
+   {
+    "ask": {}
+   },
+   {
+    "model": "answers"
+   },
+   {
+    "write": "Again"
+   },
+   {
+    "says": "Done"
+   }
+  ],
+  "answers": [
+   {
+    "log": [
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ],
+    "state": {
+     "state": "connected",
+     "error_code": null,
+     "error_message": null,
+     "needs_attention": false,
+     "retrying_since": null
+    }
+   },
+   {},
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:ddced11044 chat=h:ddced11044 msg_len=2 reply_to_id=None"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "📬 No home channel is set for Telegram. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+     ]
+    ]
+   },
+   {},
+   {
+    "calls": [
+     [
+      "sendMessage",
+      "⏳ Queued for the next turn. I'll respond once the current task finishes."
+     ]
+    ]
+   },
+   {},
+   {
+    "said": {
+     "ok": true,
+     "protocol": 1,
+     "result": {
+      "applied": true,
+      "profile": "default",
+      "changed": true,
+      "platforms": {
+       "telegram": "connected"
+      },
+      "reasons": {},
+      "started": [],
+      "restarted": [
+       "telegram"
+      ],
+      "stopped": [],
+      "installed": []
+     }
+    },
+    "log": [
+     "INFO gateway.run_platform_reconcile: Platform reconcile (control-socket): start=[] restart=['telegram'] stop=[]",
+     "INFO gateway.run_platform_reconcile: Platform reconcile: telegram waits for 1 in-flight turn(s) before it goes down",
+     "INFO gateway.run: ✓ telegram disconnected (0.00s)",
+     "INFO gateway.run: Connecting to telegram...",
+     "INFO gateway.run: ✓ telegram connected"
+    ],
+    "calls": [
+     [
+      "getMe",
+      "123456:made-up-token"
+     ]
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=5.1s api_calls=1 response=4 chars"
+    ]
+   },
+   {
+    "log": [
+     "INFO gateway.run: inbound message: platform=telegram user=h:ddced11044 chat=h:ddced11044 msg_len=5 reply_to_id=None",
+     "INFO gateway.run: response ready: platform=telegram chat=42 session=agent:main:telegram:dm:42 time=0.1s api_calls=1 response=4 chars"
+    ],
+    "calls": [
+     [
+      "sendMessage",
+      "Done"
+     ]
+    ]
+   },
+   {}
+  ]
  }
 ]

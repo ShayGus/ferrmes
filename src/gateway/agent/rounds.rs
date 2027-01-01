@@ -371,7 +371,7 @@ pub(in crate::gateway) fn to_number(value: &Value) -> Option<f64> {
 }
 
 /// `float(text)` of Python. It allows one `_` between two digits.
-pub(super) fn number(text: &str) -> Option<f64> {
+pub(in crate::gateway) fn number(text: &str) -> Option<f64> {
     let text = text.trim();
     let is_digit = |place: Option<usize>| {
         place

@@ -2,17 +2,28 @@
 //!
 //! The log lines are from Hermes (MIT, see test-kit/HERMES-LICENSE).
 
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 use chrono::Local;
 use ferrmes_approval::{OsFamily, python_path::expanduser};
-use ferrmes_channels::SessionSource;
+use ferrmes_channels::{MessageEvent, SessionSource};
 use ferrmes_storage::{ChannelOpen, OpenedChannel, Store, StoreError};
-use ferrmes_types::{JsonObject, SessionId as SavedId, Source, Timestamp};
+use ferrmes_types::{
+    Content, JsonObject, NewMessage, SessionId as SavedId, Source, Timestamp, UserMessage,
+};
 use serde_json::{Map, Value, json};
 use tracing::{info, warn};
 
-use super::{live::Moment, queue, rooms::Room, session_context::SessionContext, strip, topics};
+use super::{
+    live::Moment,
+    own_model::{Own, recall},
+    queue,
+    rooms::Room,
+    session_context::SessionContext,
+    strip,
+    talk::Talk,
+    topics,
+};
 use crate::gateway::{
     Gateway,
     agent::Start,
@@ -82,13 +93,13 @@ pub(super) struct Missing {
     pub(super) notice: Option<String>,
 }
 
-/// Opens the chat of a conversation, or makes one. `once` is the model for the next turn only.
+/// Opens the chat of a conversation, or makes one. `talk` has what the person chose for its next turn.
 pub(super) async fn open(
     gateway: &Arc<Gateway>,
     now: &Moment,
+    talk: &Talk,
     place: &Place,
     source: &SessionSource,
-    once: Option<&Wanted>,
 ) -> Result<Chat, ChatError> {
     let made = found(gateway, place, source).await?;
     let entry = entry_of(&made);
@@ -104,9 +115,16 @@ pub(super) async fn open(
         })
         .await?;
     let saved = saved.ok_or(ChatError::Gone)?;
-    let own = once.cloned().or_else(|| Wanted::of_chat(&entry));
     let room = Room::of(&now.choices.settings, source);
-    let (route, mut missing) = next_route(gateway, room, own).await;
+    let own = recall(gateway, talk, place, &entry).await;
+    let (mut route, mut missing) = next_route(gateway, room, own).await;
+    if let Ok(route) = &mut route {
+        let thinking = talk.thinking.lock();
+        let thinking = thinking.unwrap_or_else(PoisonError::into_inner);
+        if let Some(thinking) = &*thinking {
+            route.thinking = thinking.clone();
+        }
+    }
     let id = made.id.to_string().into();
     let session = match gateway.any_session(&id) {
         Some(session) if session.goes_to(&route) || session.has_work(|_| false) => {
@@ -187,6 +205,25 @@ pub(super) async fn route(
     let made = found(gateway, place, source).await?;
     let entry = entry_of(&made);
     Ok((made.id, entry))
+}
+
+/// Puts the text of a message into the chat of its conversation, without a turn. Returns `false` if it has no chat.
+pub(super) async fn append_text(
+    gateway: &Gateway,
+    place: &Place,
+    event: &MessageEvent,
+) -> Result<bool, StorageError> {
+    let Some(id) = id_of(entry(gateway, place).await?) else {
+        return Ok(false);
+    };
+    let message = NewMessage::from(UserMessage {
+        content: Content::Text(event.text.clone()),
+    });
+    let storage = &gateway.storage;
+    storage
+        .write(move |store| store.append(&id, &message))
+        .await?;
+    Ok(true)
 }
 
 /// Leads a conversation from the chat `old` to the chat `to`. What the person chose for the conversation stays.
@@ -291,44 +328,35 @@ pub(super) async fn route_for(gateway: &Gateway, wanted: &Wanted) -> Result<Rout
     route.map_err(|error| error.to_string())
 }
 
-/// The model server for what a person chose with `/model`. The chat then uses the name of the choice, and not `custom`.
-async fn route_of_choice(gateway: &Gateway, choice: &Wanted) -> Result<Route, String> {
-    let mut route = route_for(gateway, choice).await?;
-    if let Some(provider) = &choice.provider {
-        route.provider = provider.trim().to_lowercase();
-    }
-    Ok(route)
-}
-
 /// The server for the next turn: the one of `own`, the choice of a person, or else the one of the place
 /// (`_resolve_session_agent_runtime`).
 pub(super) async fn next_route(
     gateway: &Gateway,
     room: Room,
-    own: Option<Wanted>,
+    own: Option<Own>,
 ) -> (Result<Route, String>, Option<Missing>) {
     let Some(own) = own else {
         return (route_for(gateway, &room.into()).await, None);
     };
-    let route = route_of_choice(gateway, &own).await;
-    let (Err(problem), Some(provider)) = (&route, &own.provider) else {
-        return (route, None);
+    let route = own.route(gateway).await;
+    let problem = match &route {
+        Err(problem) if !own.provider.is_empty() => problem.clone(),
+        _ => return (route, None),
     };
     let has_server = room.provider.is_some();
     let route = route_for(gateway, &room.into()).await;
     let notice = route.as_ref().ok().filter(|_| !has_server).map(|route| {
-        let model = own.model.as_deref().unwrap_or_default();
         format!(
             "⚠️ Provider fallback: {}/{} unavailable; using {}/{} for this response.",
-            provider.trim(),
-            model.trim(),
+            own.provider.trim(),
+            own.model.trim(),
             route.provider,
             route.model
         )
     });
     let missing = Missing {
-        provider: provider.clone(),
-        problem: problem.clone(),
+        provider: own.provider,
+        problem,
         notice,
     };
     (route, Some(missing))
@@ -345,6 +373,15 @@ pub(super) async fn entry(gateway: &Gateway, place: &Place) -> Result<Option<Val
     Ok(entry.filter(Value::is_object))
 }
 
+/// The chat of a conversation, if it has one.
+pub(super) async fn id(gateway: &Gateway, place: &Place) -> Option<SavedId> {
+    id_of(entry(gateway, place).await.ok()?)
+}
+
+fn id_of(entry: Option<Value>) -> Option<SavedId> {
+    SavedId::new(entry?["session_id"].as_str()?).ok()
+}
+
 fn entry_of(opened: &OpenedChannel) -> Value {
     serde_json::from_str(&opened.entry_json).unwrap_or_default()
 }
@@ -357,9 +394,7 @@ pub(super) async fn reset(
     source: &SessionSource,
     is_fresh: bool,
 ) -> Result<Option<(SavedId, SavedId)>, ChatError> {
-    let entry = entry(gateway, place).await?;
-    let old = entry.and_then(|entry| SavedId::new(entry["session_id"].as_str()?).ok());
-    let Some(old) = old else {
+    let Some(old) = id_of(entry(gateway, place).await?) else {
         return Ok(None);
     };
     let mut wanted = new_open(place, source, Some(is_fresh))?;
@@ -424,15 +459,14 @@ pub(super) async fn reset_exhausted(
     place: &Place,
     source: &SessionSource,
     session: &Session,
-) {
+) -> usize {
     info!(target: RUN, "Auto-resetting session {} after compression exhaustion.", session.id());
     match reset(gateway, place, source, false).await {
-        Ok(Some((old, new))) => {
-            let _ = queue::rehome_queued_after_reset(gateway, &old, &new).await;
-        }
-        Ok(None) => {}
+        Ok(Some((old, new))) => queue::rehome_queued_after_reset(gateway, &old, &new).await,
+        Ok(None) => 0,
         Err(problem) => {
             warn!(target: RUN, "Auto-resetting session failed: {problem}");
+            0
         }
     }
 }
@@ -455,6 +489,26 @@ pub(super) async fn change_entry(
         .write(move |store: &mut Store| store.upsert_routing_entry(&route, &scope, &text, when))
         .await?;
     Ok(true)
+}
+
+/// Whether the next turn starts new after a chat that the person stopped. Such a turn also takes away what the person
+/// chose since then (`_hmwa_open_session`); here goes the model of the route.
+pub(super) async fn forget_model_after_stop(gateway: &Gateway, place: &Place) -> bool {
+    let found = entry(gateway, place).await.ok().flatten();
+    let is_new = found.as_ref().is_some_and(|entry| {
+        ["suspended", "was_auto_reset"]
+            .iter()
+            .any(|mark| entry[*mark] == true)
+    });
+    if is_new && found.is_some_and(|entry| entry["model_override"].is_object()) {
+        let changed = change_entry(gateway, place, |entry| {
+            entry.insert("model_override".to_owned(), Value::Null);
+        });
+        if let Err(problem) = changed.await {
+            warn!(target: "gateway.session", "Session store save failed: {}", problem.log_message());
+        }
+    }
+    is_new
 }
 
 /// The size of the last request, and the time of the last message.
@@ -553,7 +607,7 @@ fn open_from(
 }
 
 /// `SessionSource.to_dict`.
-fn origin_of(source: &SessionSource) -> Map<String, Value> {
+pub(super) fn origin_of(source: &SessionSource) -> Map<String, Value> {
     let mut origin = json!({
         "platform": PLATFORM,
         "chat_id": source.chat_id,
@@ -617,6 +671,8 @@ pub(super) fn chat_app(
         context,
         own_prompt: Room::of(&now.choices.settings, source).system_prompt,
         inbound: None,
+        words: None,
+        on_title: None,
         separates_overheard: false,
         clock: None,
     }

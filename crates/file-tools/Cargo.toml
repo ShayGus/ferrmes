@@ -15,7 +15,9 @@ base64.workspace = true
 chrono.workspace = true
 fastrand = "2.5.0"
 ferrmes-plugin-library.workspace = true
+ferrmes-prompt.workspace = true
 ferrmes-redact.workspace = true
+ferrmes-settings.workspace = true
 ferrmes-tools = { path = "../tools" }
 ferrmes-types.workspace = true
 indexmap.workspace = true
@@ -29,7 +31,7 @@ tokio = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 unicase = "2.10.0"
 unicode-general-category.workspace = true
-unicode-normalization = "0.1.26"
+unicode-normalization.workspace = true
 
 [dev-dependencies]
 ferrmes-program-folder = { path = "../program-folder" }

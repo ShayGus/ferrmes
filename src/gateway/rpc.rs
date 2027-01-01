@@ -1395,6 +1395,7 @@ pub(super) mod tests {
         .unwrap();
         let state = home.path().join("state.db");
         let storage = Storage::open(state, StoreOptions::default()).await.unwrap();
+        let llm = Arc::new(LlmClient::new().unwrap());
         Arc::new(Gateway {
             bot: None,
             bot_end: tokio::sync::SetOnce::new(),
@@ -1420,7 +1421,8 @@ pub(super) mod tests {
             supervisor: None,
             host: String::new(),
             tickets: Tickets::default(),
-            llm: Arc::new(LlmClient::new().unwrap()),
+            llm: Arc::clone(&llm),
+            catalog: Arc::new(crate::gateway::catalog::Catalog::new(path, llm)),
             agent: Arc::new(crate::gateway::Agent::new(path).unwrap()),
             storage: Arc::new(storage),
             sessions: Mutex::new(HashMap::new()),
@@ -1704,7 +1706,7 @@ pub(super) mod tests {
         // The chat has no model, so its turn ends as soon as the file takes it.
         let work = Arc::clone(&session).work(Arc::clone(&gateway.llm));
         let turn = async { tokio::join!(work, is_free) };
-        tokio::time::timeout(Duration::from_mins(5), turn)
+        tokio::time::timeout(Duration::from_mins(5), Box::pin(turn))
             .await
             .unwrap();
         assert_eq!(receipt(&session, &admission)["status"], "terminal");

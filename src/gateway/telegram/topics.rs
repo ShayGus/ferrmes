@@ -17,17 +17,15 @@ use ferrmes_channels::{
 };
 use ferrmes_storage::{Bound, Reader, Store, Topic, TopicOwner};
 use ferrmes_types::SessionId as SavedId;
-use serde_json::Value;
 use tokio::task::spawn_blocking;
 use tracing::{debug, error, info, warn};
 
 use super::{
     chats::{self, ChatError, Place},
     delivery::recipient,
-    display::is_true,
     runner::Bot,
 };
-use crate::gateway::{Gateway, storage::StorageError};
+use crate::gateway::{Gateway, config::says_yes, storage::StorageError};
 
 const LOG: &str = "gateway.run";
 /// The tables have a column for the profile, because Hermes can serve several bots with one file.
@@ -295,15 +293,7 @@ pub(super) async fn topic_for_message(
 }
 
 fn has_switch(bot: &Bot, name: &str) -> bool {
-    bot.live.profile().extra.get(name).is_some_and(is_true_word)
-}
-
-/// `is_truthy_value`: a text must be one of the known words.
-fn is_true_word(value: &Value) -> bool {
-    match value {
-        Value::String(text) => ["1", "true", "yes", "on"].contains(&&*text.trim().to_lowercase()),
-        value => is_true(value),
-    }
+    bot.live.profile().extra.get(name).is_some_and(says_yes)
 }
 
 /// Telegram says that the topic is gone.

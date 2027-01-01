@@ -15,7 +15,10 @@ use ferrmes_channels::{
     yaml_layers,
 };
 use ferrmes_settings::os_error_class;
-use ferrmes_tools::{is_truthy_value, json_fmt::python_int};
+use ferrmes_tools::{
+    is_truthy_value,
+    json_fmt::{python_int, python_type_name},
+};
 use ferrmes_types::str_repr;
 use serde_json::{Map, Value};
 use tracing::{error, info, warn};
@@ -35,6 +38,7 @@ pub(super) const DM_BEHAVIOR: &str = "unauthorized_dm_behavior";
 const TOKEN: &str = "TELEGRAM_BOT_TOKEN";
 const REPLY_MODE: &str = "TELEGRAM_REPLY_TO_MODE";
 const HOME_CHANNEL: &str = "TELEGRAM_HOME_CHANNEL";
+const QUICK_COMMANDS: &str = "quick_commands";
 
 /// The settings of a platform block that are no settings of its adapter.
 const TYPED_KEYS: [&str; 10] = [
@@ -243,6 +247,8 @@ pub(crate) struct TelegramProfile {
     pub(crate) unauthorized_dm: UnauthorizedDm,
     /// The text of the owner for a refusal. Empty: the text of Hermes.
     pub(crate) decline_message: String,
+    /// The commands that the owner added. A change counts after a new start of the gateway.
+    pub(super) quick_commands: Map<String, Value>,
     /// Whether the owner wants the text of a voice message. The model reads another note without it.
     pub(crate) hears_voices: bool,
 }
@@ -316,6 +322,7 @@ impl TelegramProfile {
                 .get("unauthorized_dm_decline_message")
                 .filter(|text| is_truthy_value(text))
                 .map_or_default(|text| strip(&python_text(text)).to_owned()),
+            quick_commands: object(base.get(QUICK_COMMANDS).cloned().unwrap_or_default()),
             hears_voices: flag(
                 base.get("stt_enabled")
                     .filter(|value| !value.is_null())
@@ -503,6 +510,7 @@ impl TelegramProfile {
             thread_sessions_per_user: self.thread_sessions_per_user,
             unauthorized_dm: self.unauthorized_dm,
             decline_message: std::mem::take(&mut self.decline_message),
+            quick_commands: std::mem::take(&mut self.quick_commands),
             hears_voices: self.hears_voices,
             ..newer
         };
@@ -539,6 +547,7 @@ impl TelegramProfile {
             "thread_sessions_per_user": self.thread_sessions_per_user,
             "unauthorized_dm_behavior": self.unauthorized_dm.as_str(),
             "unauthorized_dm_decline_message": self.decline_message,
+            "quick_commands": self.quick_commands,
             "stt_enabled": self.hears_voices,
             "connected": self.is_connected(),
         })
@@ -611,6 +620,16 @@ fn merge(
             value.clone()
         };
         base.insert(name.to_owned(), value);
+    }
+    let quick_commands = [yaml, gateway].map(|place| place.get(QUICK_COMMANDS));
+    let quick_commands = quick_commands.into_iter().flatten();
+    if let Some(commands) = quick_commands.into_iter().find(|all| !all.is_null()) {
+        if commands.is_object() {
+            base.insert(QUICK_COMMANDS.to_owned(), commands.clone());
+        } else {
+            let kind = python_type_name(commands);
+            warn!(target: LOG, "Ignoring invalid quick_commands in config.yaml (expected mapping, got {kind})");
+        }
     }
     if let Some(speech) = yaml.get("stt").or_else(|| gateway.get("stt"))
         && speech.is_object()
@@ -1162,7 +1181,7 @@ fn reply_mode(value: &Value) -> Option<&'static str> {
 }
 
 /// The opposite of `has_usable_secret`: a text that stands for a token in an example.
-fn is_placeholder(token: &str) -> bool {
+pub(super) fn is_placeholder(token: &str) -> bool {
     let token = strip(token);
     let lower = token.to_lowercase();
     let is_crossed = |text: &str| !text.is_empty() && text.chars().all(|sign| sign == 'x');

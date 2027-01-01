@@ -184,6 +184,46 @@ async fn a_file_of_the_person_reaches_the_model() {
     assert!(text.ends_with("What do I need?"), "{text}");
 }
 
+/// The person can answer a text of somebody else. A file that this text names is no wish of the person
+/// (`test_quoted_reply_references_stay_literal_while_typed_ones_expand` of Hermes).
+#[tokio::test]
+async fn only_the_text_of_the_person_names_files() {
+    let model = Model::start([Reply::Text(&["One"]), Reply::Text(&["Two"])]).await;
+    let api = BotApi::start().await;
+    let gateway = start(&model, &api, "").await;
+    std::fs::write(
+        gateway.home().with_file_name("notes.txt"),
+        "Water the roses",
+    )
+    .unwrap();
+    let write = |quote: &str, text: &str| {
+        let person = |id: i64, name: &str| json!({"id": id, "is_bot": false, "first_name": name});
+        let chat = json!({"id": OWNER, "type": "private", "first_name": "Ada"});
+        let quoted = json!({
+            "message_id": 7, "date": now(), "chat": chat, "from": person(77, "Bob"), "text": quote,
+        });
+        let message = json!({
+            "date": now(), "chat": chat, "from": person(OWNER, "Ada"), "text": text, "reply_to_message": quoted,
+        });
+        api.put("message", message);
+    };
+    write("See @file:notes.txt", "What is this?");
+    api.says("One").await;
+    let text = model.last_chat().pop().unwrap().1;
+    assert_eq!(
+        text,
+        "[Replying to: \"See @file:notes.txt\"]\n\nWhat is this?"
+    );
+    write("Look", "Read @file:notes.txt");
+    api.says("Two").await;
+    let text = model.last_chat().pop().unwrap().1;
+    assert_eq!(
+        text,
+        "[Replying to: \"Look\"]\n\nRead @file:notes.txt\n\n--- Attached Context ---\n\n📄 @file:notes.txt (4 \
+         tokens)\n```\nWater the roses\n```"
+    );
+}
+
 /// A growing answer never shows a key, also when the key comes in parts.
 #[tokio::test]
 async fn a_growing_answer_hides_a_key() {

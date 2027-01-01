@@ -561,6 +561,45 @@ async def callback(step):
             await adapter._handle_callback_query(update, None)
     return {"calls": api.calls, "answers": answers}
 
+async def pickers(step):
+    api = BotApi(step)
+    adapter = adapter_for(step)
+    adapter._bot = Bot(token=adapter.config.token, request=api, get_updates_request=api)
+    adapter.set_authorization_check(lambda user, *args, **kwargs: user != "41")
+    picks = []
+
+    async def pick(chat, value, provider=None):
+        picks.append([value, provider])
+        if step.get("fails"):
+            raise RuntimeError("server *gone*")
+        return step.get("answer", "Now *new*.")
+
+    pick.prompt_authority = {"requester_id": "42", "requester_name": "Ada", "chat_type": "group", "approvers": []}
+    for _ in range(step.get("cards", 1)):
+        if "choices" in step:
+            result = await adapter.send_choice_picker("-12", "🧠 **Which one?**", step["choices"], "test", pick)
+        else:
+            result = await adapter.send_model_picker("-12", step["providers"], step.get("model", "small"), "custom",
+                                                     "test", pick)
+    if result.success is not True:
+        return {"calls": api.calls, "picks": picks, "error": result.error}
+    for i, (data, actor) in enumerate(step["taps"]):
+        query = {"id": f"tap-{i}", "chat_instance": "chat", "data": data,
+                 "from": {"id": actor, "first_name": "Sam", "is_bot": False}}
+        if not step.get("no_message"):
+            query["message"] = {"message_id": step.get("message_id", 210 + step.get("cards", 1)), "date": 1700000000,
+                                "chat": {"id": -12, "type": "supergroup", "title": "Sample"}, "text": "Card",
+                                **step.get("place", {})}
+        update = Update.de_json({"update_id": i + 10, "callback_query": query}, adapter._bot)
+        await adapter._handle_callback_query(update, None)
+    from hermes_cli.model_selection_guards import combined_selection_warning
+    warnings = {}
+    for model in [model for provider in step.get("providers", []) for model in provider["models"]]:
+        if warning := combined_selection_warning(model, provider="custom"):
+            warnings[model] = [warning.title, warning.message]
+    return {"calls": api.calls, "picks": picks, "warnings": warnings}
+
+
 async def lifecycle(step):
     from gateway.platforms.event import ProcessingOutcome
 
@@ -1074,6 +1113,8 @@ async def compare(cases):
                 answer = lobby_continuation(adapter, step)
             elif work == "callback":
                 answer = await callback(step)
+            elif work == "pickers":
+                answer = await pickers(step)
             elif work == "lanes":
                 with patch.dict(os.environ, TELEGRAM_ALLOWED_USERS="7"):
                     answer = lanes(step)

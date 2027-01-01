@@ -17,7 +17,7 @@ use std::{
 
 use base16ct::lower;
 use chrono::{Local, TimeZone};
-use ferrmes_file_tools::{ChatShell, FileToolSettings, FileTools};
+use ferrmes_file_tools::{Attached, ChatOfReferences, ChatShell, FileToolSettings, FileTools};
 use ferrmes_program_folder::{Programs, make};
 use ferrmes_terminal_tool::{EnvMap, Host, OpenShell, TerminalTool};
 use ferrmes_tools::{
@@ -34,6 +34,13 @@ use regex::{Captures, Regex};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
+
+/// The types that Python itself knows. Each computer has other ones in `/etc/mime.types`, so no answer depends on them.
+static MEDIA_TYPES: LazyLock<Value> = LazyLock::new(|| {
+    let path = "../channels/src/python/mime_types.json";
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
+    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+});
 
 /// The time of the first file: the start of 2026 in the time zone of this computer, because a list of a folder shows it.
 static START: LazyLock<u64> = LazyLock::new(|| {
@@ -167,6 +174,13 @@ fn terminal_of(host: &Host) -> Arc<TerminalTool> {
     Arc::new(TerminalTool::new(move |_| host.clone()))
 }
 
+fn media_type_in_python(name: &str) -> Option<String> {
+    let suffix = Path::new(name).extension()?.to_str()?.to_lowercase();
+    MEDIA_TYPES["types"][format!(".{suffix}")]
+        .as_str()
+        .map(str::to_owned)
+}
+
 impl World {
     pub(crate) fn new(case: &Value) -> Self {
         let computer = &*COMPUTER;
@@ -290,6 +304,33 @@ impl World {
     pub(crate) fn describe(&self, tool: &str) -> Value {
         let names = HashSet::from([tool.to_owned()]);
         self.registry.get_definitions(&names, false).pop().unwrap()
+    }
+
+    /// What becomes of a message with references.
+    pub(crate) fn attach(&self, step: &Json) -> Value {
+        let mut step = json_to_value(step);
+        fill(&mut step, self.root.to_str().unwrap());
+        let work = self.work();
+        let open_database = step["open"].as_str().map(PathBuf::from);
+        let chat = ChatOfReferences {
+            hermes_home: &self.ctx.hermes_home,
+            folder: step["chat"].as_str().unwrap_or(work.to_str().unwrap()),
+            context_length: step["tokens"].as_u64().unwrap_or(200_000),
+            open_databases: open_database.as_slice(),
+            media_type: &media_type_in_python,
+        };
+        let message = text(&step["attach"]);
+        match self.tools.attach(message, &chat) {
+            Attached::Nothing => Value::Null,
+            Attached::Text(text) => {
+                static TOKENS: LazyLock<Regex> =
+                    LazyLock::new(|| Regex::new(r"\d+( tokens\)\n\$T)").unwrap());
+                let text = self.clean(&format!("{}{text}", message.trim_start()));
+                // The number counts the path of the folder of the case too, which has another length in each run.
+                short(&TOKENS.replace_all(&text, "<number>$1"))
+            }
+            Attached::Refused(text) => json!({ "refused": self.clean(&text) }),
+        }
     }
 
     /// The answer of a call, or the error that Python raises there. Nothing for another step.

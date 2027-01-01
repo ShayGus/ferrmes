@@ -6,7 +6,7 @@
 
 use std::{
     env,
-    sync::{Arc, PoisonError, atomic::Ordering::Relaxed},
+    sync::{Arc, atomic::Ordering::Relaxed},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -27,12 +27,15 @@ use tokio::task::{JoinError, spawn_blocking};
 use tracing::{info, warn};
 
 use super::{
-    chats::{self, Chat, ChatError, Place, Wanted},
+    cards::Card,
+    chats::{self, Chat, ChatError, Place},
     config::HomeChannel,
     desk::Desk,
     display::{Display, ToolMode},
     live::Moment,
+    model::Question,
     mute::{self, Mutes, Span},
+    own_model::{Own, recall},
     pause,
     registry::{self, Command},
     rooms::Room,
@@ -64,6 +67,9 @@ const NO_HISTORY: &str = "⚠️ I can't read this conversation's history right 
 pub(super) enum Reply {
     Text(String),
     Nothing,
+    /// A card with buttons.
+    Card(Box<Card>),
+    Question(Question),
     /// The conversation goes on with this message.
     Turn(Box<MessageEvent>),
 }
@@ -134,13 +140,23 @@ impl Order<'_> {
             Command::Whoami => return self.whoami().into(),
             Command::Profile => return self.profile().into(),
             Command::SetHome => self.set_home().await,
-            Command::Model => self.model(args).await,
             Command::Personality => self.personality(args).await,
             Command::Verbose => self.verbose(args).await,
             Command::Footer => self.footer(args).await,
             Command::Mute => self.mute(args).await,
             Command::Yolo => self.yolo().await,
             Command::Approvals => self.approvals(args).await,
+            Command::Model | Command::Reasoning => {
+                let reply = if command == Command::Model {
+                    self.model(args).await
+                } else {
+                    self.reasoning(args).await
+                };
+                match reply {
+                    Ok(reply) => return reply,
+                    Err(problem) => Err(problem),
+                }
+            }
             Command::Busy => self.busy(args).await,
             Command::Help => {
                 let has_verbose = self.display().allows_verbose();
@@ -152,14 +168,8 @@ impl Order<'_> {
                 return Reply::Nothing;
             }
         };
-        let text = done.unwrap_or_else(|problem| {
-            warn!(target: LOG, "/{} failed: {problem}", command.name());
-            match problem {
-                CommandError::Text(text) => format!("Error: {text}"),
-                CommandError::History => NO_HISTORY.to_owned(),
-            }
-        });
-        text.into()
+        done.unwrap_or_else(|problem| problem.answer(command))
+            .into()
     }
 
     fn answerer(&self) -> Answerer<'_> {
@@ -182,10 +192,8 @@ impl Order<'_> {
     }
 
     pub(super) async fn chat(&self) -> Result<Chat, ChatError> {
-        let once = self.talk.once.lock();
-        let once = once.unwrap_or_else(PoisonError::into_inner).clone();
         let source = &self.event.source;
-        chats::open(self.gateway, self.now, self.place, source, once.as_ref()).await
+        chats::open(self.gateway, self.now, self.talk, self.place, source).await
     }
 
     /// The chat for a command that only reads it. The chat of a turn that runs stays as the turn made it.
@@ -231,23 +239,9 @@ impl Order<'_> {
     }
 
     async fn try_start_new(&self, title: &str) -> Result<String, CommandError> {
-        *self
-            .talk
-            .once
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = None;
-        *self
-            .talk
-            .note
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = None;
+        self.talk.start_over();
         let source = &self.event.source;
         let fresh = chats::reset(self.gateway, self.place, source, true).await?;
-        self.talk
-            .known_files
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
         let was_there = fresh.is_some();
         let id = if let Some((_, id)) = fresh {
             id
@@ -513,12 +507,13 @@ impl Order<'_> {
     async fn next_model(&self, entry: &Value, id: &SavedId) -> Result<Shown, CommandError> {
         let config = self.gateway.read_settings().await;
         let config = config.map_err(|problem| CommandError::Text(problem.to_string()))?;
-        let own = self.own_wanted(entry);
-        if let Some(Wanted {
-            model: Some(model),
-            provider: Some(provider),
+        let own = recall(self.gateway, self.talk, self.place, entry).await;
+        if let Some(Own {
+            model,
+            provider,
             base_url,
-        }) = own
+            ..
+        }) = own.filter(|own| !own.provider.is_empty())
         {
             let window = match base_url {
                 Some(base_url) => Some(config.window_at(&model, &base_url)),
@@ -549,16 +544,10 @@ impl Order<'_> {
 
     /// The model server that the next turn uses.
     pub(super) async fn current_route(&self, entry: &Value) -> Result<Route, String> {
-        let wanted = self.own_wanted(entry);
-        let wanted = wanted.unwrap_or_else(|| self.room().into());
-        chats::route_for(self.gateway, &wanted).await
-    }
-
-    /// What a person chose with `/model` for the next turn or for this conversation.
-    pub(super) fn own_wanted(&self, entry: &Value) -> Option<Wanted> {
-        let once = self.talk.once.lock();
-        let once = once.unwrap_or_else(PoisonError::into_inner).clone();
-        once.or_else(|| Wanted::of_chat(entry))
+        match recall(self.gateway, self.talk, self.place, entry).await {
+            Some(own) => own.route(self.gateway).await,
+            None => chats::route_for(self.gateway, &self.room().into()).await,
+        }
     }
 
     async fn context(&self, args: &str) -> Result<String, CommandError> {
@@ -1056,6 +1045,17 @@ pub(super) enum CommandError {
     Text(String),
     #[error("the history of the chat is not readable")]
     History,
+}
+
+impl CommandError {
+    /// What the person reads.
+    pub(super) fn answer(self, command: Command) -> String {
+        warn!(target: LOG, "/{} failed: {self}", command.name());
+        match self {
+            Self::Text(text) => format!("Error: {text}"),
+            Self::History => NO_HISTORY.to_owned(),
+        }
+    }
 }
 
 impl From<JoinError> for CommandError {

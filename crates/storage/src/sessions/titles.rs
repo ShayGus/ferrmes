@@ -1,7 +1,7 @@
-//! The title that a person gives a chat.
+//! The title of a chat. A person gives it, or a model, or it is the start of the first question.
 //!
-//! The rules and the texts are those of `persistence/sqlite/conversation/_store/titles.py` of Hermes (MIT, see
-//! test-kit/HERMES-LICENSE).
+//! The rules and the texts are those of `persistence/sqlite/conversation/_store/titles.py` and `_schema.py` of Hermes
+//! (MIT, see test-kit/HERMES-LICENSE).
 
 use std::sync::LazyLock;
 
@@ -10,7 +10,10 @@ use regex::Regex;
 use rusqlite::{OptionalExtension as _, Transaction};
 
 use super::{compression::tip, leases::earlier_parts};
-use crate::{Reader, Store, StoreError, schema::marks};
+use crate::{
+    Reader, Store, StoreError,
+    schema::{marks, next_title},
+};
 
 const LONGEST: usize = 100;
 /// The chat of a bot. Hermes finds it by its name.
@@ -22,6 +25,41 @@ const RECOVERABLE: [&str; 4] = [
     "superseded_by_resume",
     "startup_orphan_reap",
 ];
+
+/// Who gave a chat its title, from the weakest to the strongest. Only a stronger one takes the place of a title.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum TitleSource {
+    /// It is a part of the first question.
+    Question,
+    Model,
+    Person,
+}
+
+impl TitleSource {
+    const ALL: [Self; 3] = [Self::Question, Self::Model, Self::Person];
+
+    /// The name in the file.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Question => "derived",
+            Self::Model => "llm",
+            Self::Person => "user",
+        }
+    }
+
+    fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|source| source.name() == name)
+    }
+}
+
+/// The title of a chat, as the file has it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedTitle {
+    pub text: String,
+    /// `None` in a chat of an older program, or for a name that nobody knows.
+    pub source: Option<TitleSource>,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum TitleError {
@@ -74,6 +112,28 @@ impl Reader {
             Ok(title.flatten())
         })
     }
+
+    /// The same, with the one who gave the title.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn saved_title(&self, session: &SessionId) -> Result<Option<SavedTitle>, StoreError> {
+        self.read(|conn| {
+            let title = conn
+                .prepare_cached(
+                    "SELECT title, title_source FROM sessions WHERE id = ? AND title IS NOT NULL",
+                )?
+                .query_row([session.as_str()], |row| {
+                    let source: Option<String> = row.get(1)?;
+                    Ok(SavedTitle {
+                        text: row.get(0)?,
+                        source: source.as_deref().and_then(TitleSource::named),
+                    })
+                });
+            Ok(title.optional()?)
+        })
+    }
 }
 
 impl Store {
@@ -86,18 +146,10 @@ impl Store {
     pub fn set_title(&mut self, session: &SessionId, title: &str) -> Result<bool, TitleError> {
         let mut refusal = None;
         let is_set = self.write(|tx| {
-            let now = tx
-                .prepare_cached(
-                    "SELECT COALESCE(title, ''), COALESCE(hidden, 0) FROM sessions WHERE id = ?",
-                )?
-                .query_row([session.as_str()], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?))
-                })
-                .optional()?;
-            let Some((old, is_hidden)) = now else {
+            let Some(now) = Now::of(tx, session)? else {
                 return Ok(false);
             };
-            if old == BOT_CHAT && is_hidden && title != BOT_CHAT {
+            if now.is_of_the_bot && title != BOT_CHAT {
                 refusal = Some(TitleError::OfTheBot);
                 return Ok(false);
             }
@@ -106,15 +158,95 @@ impl Store {
                 refusal = Some(TitleError::Taken { title, holder });
                 return Ok(false);
             }
-            let changed = tx
-                .prepare_cached(
-                    "UPDATE sessions SET title = ?, title_source = 'user' WHERE id = ?",
-                )?
-                .execute((title, session.as_str()))?;
-            Ok(changed > 0)
+            set(tx, session, title, TitleSource::Person)?;
+            Ok(true)
         })?;
         refusal.map_or(Ok(is_set), Err)
     }
+
+    /// Gives a chat a title that no person wrote. Returns the title that the chat has now, or `None` if it keeps
+    /// another one or if there is no such chat. With `can_count`, a title that another chat has gets a number.
+    ///
+    /// # Errors
+    ///
+    /// If another chat has the title, if it is too long, or if the file does not work.
+    pub fn set_auto_title(
+        &mut self,
+        session: &SessionId,
+        title: &str,
+        source: TitleSource,
+        can_count: bool,
+    ) -> Result<Option<String>, TitleError> {
+        let Some(title) = clean_title(title)? else {
+            return Ok(None);
+        };
+        let mut refusal = None;
+        let given = self.write(|tx| {
+            let now = Now::of(tx, session)?.filter(|now| {
+                !(now.is_of_the_bot && title != BOT_CHAT)
+                    && now.authority.is_none_or(|authority| authority < source)
+            });
+            if now.is_none() {
+                return Ok(None);
+            }
+            let mut title = title.clone();
+            let mut holder = free(tx, session, &title)?;
+            if holder.is_some() && can_count {
+                title = next_title(tx, &title)?;
+                holder = free(tx, session, &title)?;
+            }
+            if let Some(holder) = holder {
+                refusal = Some(TitleError::Taken { title, holder });
+                return Ok(None);
+            }
+            set(tx, session, &title, source)?;
+            Ok(Some(title))
+        })?;
+        refusal.map_or(Ok(given), Err)
+    }
+}
+
+/// What a chat has before it gets a title.
+struct Now {
+    is_of_the_bot: bool,
+    /// `None`: the chat has no title.
+    authority: Option<TitleSource>,
+}
+
+impl Now {
+    /// `None`: there is no such chat.
+    fn of(tx: &Transaction<'_>, session: &SessionId) -> Result<Option<Self>, StoreError> {
+        let now = tx
+            .prepare_cached(
+                "SELECT title, title_source, COALESCE(hidden, 0) FROM sessions WHERE id = ?",
+            )?
+            .query_row([session.as_str()], |row| {
+                let (title, source) = (row.get::<_, Option<String>>(0)?, row.get(1)?);
+                Ok(Self {
+                    is_of_the_bot: title.as_deref() == Some(BOT_CHAT) && row.get(2)?,
+                    authority: title.map(|_| authority(source)),
+                })
+            });
+        Ok(now.optional()?)
+    }
+}
+
+/// An older program wrote no source. Then a person can have given the title.
+fn authority(source: Option<String>) -> TitleSource {
+    source.map_or(TitleSource::Person, |source| {
+        TitleSource::named(&source).unwrap_or(TitleSource::Question)
+    })
+}
+
+fn set(
+    tx: &Transaction<'_>,
+    session: &SessionId,
+    title: &str,
+    source: TitleSource,
+) -> Result<(), StoreError> {
+    tx.prepare_cached("UPDATE sessions SET title = ?, title_source = ? WHERE id = ?")?
+        .execute((title, source.name(), session.as_str()))?;
+    Ok(())
 }
 
 /// Takes the title away from a chat that needs it no more. Returns the chat that keeps it.
@@ -143,9 +275,13 @@ fn free(
     let Some((holder, is_archived_by_hand, is_empty)) = holder else {
         return Ok(None);
     };
-    let is_free = is_empty
-        || earlier_parts(tx, session.as_str())?.contains(&holder)
-        || title == BOT_CHAT && is_archived_by_hand && !is_recoverable(tx, &holder)?;
+    if earlier_parts(tx, session.as_str())?.contains(&holder) {
+        tx.prepare_cached("UPDATE sessions SET title = NULL WHERE id = ?")?
+            .execute([&holder])?;
+        return Ok(None);
+    }
+    let is_free =
+        is_empty || title == BOT_CHAT && is_archived_by_hand && !is_recoverable(tx, &holder)?;
     if !is_free {
         return Ok(Some(holder));
     }
@@ -201,12 +337,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let path = home.path().join("state.db");
         let mut store = Store::open(&path, StoreOptions::default()).unwrap();
-        let [first, second] = ["first", "second"].map(|id| {
-            let id = SessionId::new(id).unwrap();
-            let chat = NewSession::new(id.clone(), Source::new("telegram").unwrap());
-            store.create_session(&chat).unwrap();
-            id
-        });
+        let [first, second] = chats(&mut store, ["first", "second"]);
         assert!(store.set_title(&first, "Trip").unwrap());
         let taken = store.set_title(&second, "Trip").unwrap_err();
         assert_eq!(
@@ -246,6 +377,149 @@ mod tests {
         assert_eq!(reader.title(&second).unwrap().as_deref(), Some("Empty"));
     }
 
+    /// Intent: a chat that goes on after a compression takes the title of its earlier part, and leaves the rows as Hermes
+    /// v1.0.8 does. An empty chat that ended also loses who gave the title.
+    #[test]
+    fn a_chat_takes_the_title_of_its_earlier_part() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        let [first, empty, next] = chats(&mut store, ["first", "empty", "next"]);
+        store.set_title(&first, "proj").unwrap();
+        store.set_title(&empty, "ghost").unwrap();
+        let other = Connection::open(&path).unwrap();
+        other
+            .execute_batch(
+                "UPDATE sessions SET ended_at = 5 WHERE id != 'next';
+                 UPDATE sessions SET end_reason = 'compression' WHERE id = 'first';
+                 UPDATE sessions SET parent_session_id = 'first' WHERE id = 'next';",
+            )
+            .unwrap();
+        let row = |id: &str| -> (Option<String>, Option<String>) {
+            let read = "SELECT title, title_source FROM sessions WHERE id = ?";
+            let row = other.query_row(read, [id], |row| Ok((row.get(0)?, row.get(1)?)));
+            row.unwrap()
+        };
+        let person = || Some("user".to_owned());
+        assert!(store.set_title(&next, "proj").unwrap());
+        assert_eq!(row("first"), (None, person()));
+        assert_eq!(row("next"), (Some("proj".to_owned()), person()));
+        assert!(store.set_title(&next, "ghost").unwrap());
+        assert_eq!(row("empty"), (None, None));
+    }
+
+    fn chats<const COUNT: usize>(store: &mut Store, names: [&str; COUNT]) -> [SessionId; COUNT] {
+        names.map(|name| {
+            let id = SessionId::new(name).unwrap();
+            let chat = NewSession::new(id.clone(), Source::new("telegram").unwrap());
+            store.create_session(&chat).unwrap();
+            id
+        })
+    }
+
+    fn saved(text: &str, source: TitleSource) -> SavedTitle {
+        SavedTitle {
+            text: text.to_owned(),
+            source: Some(source),
+        }
+    }
+
+    /// The titles that chats get by themselves, as in `tests/contracts/conversation/test_sessions_contract.py` of
+    /// Hermes v1.0.8: only a better one takes the place of a title.
+    #[test]
+    fn a_title_only_gives_way_to_a_better_one() {
+        use TitleSource::{Model, Person, Question};
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        let [chat] = chats(&mut store, ["chat"]);
+        let title = |store: &Store| store.reader().unwrap().saved_title(&chat).unwrap();
+        for (new, source, now) in [
+            ("first words", Question, Some("first words")),
+            ("other words", Question, None),
+            ("by  a model", Model, Some("by a model")),
+            ("by the model again", Model, None),
+            ("words", Question, None),
+        ] {
+            let given = store.set_auto_title(&chat, new, source, true).unwrap();
+            assert_eq!(given.as_deref(), now, "{new}");
+        }
+        assert_eq!(title(&store), Some(saved("by a model", Model)));
+        assert!(store.set_title(&chat, "by a person").unwrap());
+        let given = store.set_auto_title(&chat, "model", Model, true).unwrap();
+        assert_eq!(given, None);
+        assert_eq!(title(&store), Some(saved("by a person", Person)));
+
+        // An older Hermes saved no giver, so the title can be the one of a person.
+        let other = Connection::open(&path).unwrap();
+        other
+            .execute("UPDATE sessions SET title_source = NULL", [])
+            .unwrap();
+        let given = store.set_auto_title(&chat, "model", Model, true).unwrap();
+        assert_eq!(given, None);
+        assert_eq!(title(&store).unwrap().source, None);
+    }
+
+    /// The same contract: a title that another chat has gets the next number, if it may have one.
+    #[test]
+    fn a_title_of_another_chat_gets_a_number() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        let [first, third, chat, last] = chats(&mut store, ["first", "third", "chat", "last"]);
+        store.set_title(&first, "100% proj").unwrap();
+        store.set_title(&third, "100% proj #3").unwrap();
+        let source = TitleSource::Model;
+        let refused = store.set_auto_title(&chat, "100% proj", source, false);
+        let problem = refused.unwrap_err().to_string();
+        assert_eq!(
+            problem,
+            "Title '100% proj' is already in use by session first"
+        );
+        assert_eq!(store.reader().unwrap().saved_title(&chat).unwrap(), None);
+        let given = store.set_auto_title(&chat, "100% proj", source, true);
+        assert_eq!(given.unwrap().as_deref(), Some("100% proj #4"));
+        let given = store.set_auto_title(&last, "100% proj #3", source, true);
+        assert_eq!(given.unwrap().as_deref(), Some("100% proj #5"));
+    }
+
+    /// `tests/persistence_sqlite/core/test_canonical_title_guard.py` of Hermes: the bot finds its own hidden chat by the
+    /// title, so nobody can change it, whoever gave it.
+    #[test]
+    fn the_own_chat_of_the_bot_keeps_its_title() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        for (title, is_hidden, is_of_the_bot) in [
+            ("Bot Chat", true, true),
+            ("Bot Chat", false, false),
+            ("Other", true, false),
+        ] {
+            let [chat] = chats(&mut store, [&*format!("{title} {is_hidden}")]);
+            let start = || {
+                let other = Connection::open(&path).unwrap();
+                other
+                    .execute("UPDATE sessions SET title = NULL", [])
+                    .unwrap();
+                other
+                    .execute(
+                        "UPDATE sessions SET title = ?, title_source = 'derived', hidden = ? WHERE id = ?",
+                        (title, is_hidden, chat.as_str()),
+                    )
+                    .unwrap();
+            };
+            start();
+            let given = store.set_auto_title(&chat, "New", TitleSource::Model, true);
+            assert_eq!(given.unwrap().is_none(), is_of_the_bot, "{chat:?}");
+            start();
+            let given = store.set_auto_title(&chat, title, TitleSource::Model, true);
+            assert_eq!(given.unwrap().as_deref(), Some(title), "{chat:?}");
+            assert!(store.set_title(&chat, title).unwrap(), "{chat:?}");
+            let refused = matches!(store.set_title(&chat, "New"), Err(TitleError::OfTheBot));
+            assert_eq!(refused, is_of_the_bot, "{chat:?}");
+        }
+    }
+
     #[test]
     fn a_chat_that_is_not_there_gets_no_title() {
         let home = tempfile::tempdir().unwrap();
@@ -253,5 +527,7 @@ mod tests {
             Store::open(&home.path().join("state.db"), StoreOptions::default()).unwrap();
         let chat = SessionId::new("gone").unwrap();
         assert!(!store.set_title(&chat, "Trip").unwrap());
+        let given = store.set_auto_title(&chat, "Trip", TitleSource::Model, true);
+        assert_eq!(given.unwrap(), None);
     }
 }

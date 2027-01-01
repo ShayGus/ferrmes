@@ -12,6 +12,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use ferrmes_terminal_tool::QuickEnd;
 use ferrmes_tools::Interrupt;
 use ferrmes_tools::approval::{
     ApprovalDecision, ApprovalGate, ApprovalKind, ApprovalRequest, DenyAllApprovalGate,
@@ -391,5 +392,79 @@ async fn programs_end_with_the_tool() -> Outcome {
     let folder = chat.close();
     eventually("the end of the program", || !runs(&leader)).await?;
     drop(folder);
+    Ok(())
+}
+
+/// The words after `sh -c`.
+fn words(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
+}
+
+/// `_hm_run_exec_quick_command` in `gateway/run_inbound_hooks.py` of Hermes: stdout, else stderr, and no key of the gateway.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_of_the_settings_gives_its_output() -> Outcome {
+    let env = json!({
+        "OPENROUTER_API_KEY": "synthetic", "HERMES_SESSION_KEY": "synthetic", "HERMES_TURN_LINEAGE": "1", "PLAIN": "yes",
+    });
+    let chat = new_chat(json!({"env": env}))?;
+    let shows_env = "echo $OPENROUTER_API_KEY $HERMES_SESSION_KEY $HERMES_TURN_LINEAGE $PLAIN";
+    for (words_of_case, output) in [
+        (vec!["echo out; echo err >&2"], "out\n"),
+        (vec!["echo err >&2; exit 3"], "err\n"),
+        (vec!["true"], ""),
+        (vec!["echo $0 $1", "a", "b"], "a b\n"),
+        (vec![shows_env], "yes\n"),
+    ] {
+        let end = chat.terminal.run_quick(words(&words_of_case)).await;
+        assert_eq!(
+            end,
+            QuickEnd::Output(output.as_bytes().to_vec()),
+            "{words_of_case:?}"
+        );
+    }
+    let end = chat.terminal.run_quick(words(&["a\0b"])).await;
+    assert_eq!(end, QuickEnd::Failed("embedded null byte".to_owned()));
+    Ok(())
+}
+
+/// `_stop_exec_tree` in `gateway/run_inbound_hooks.py` of Hermes: a program that left the group of the shell ends too, and
+/// so does one that the shell left behind.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_of_the_settings_ends_with_all_its_programs() -> Outcome {
+    let chat = new_chat(json!({}))?;
+    for (names, command) in [
+        (
+            vec!["shell", "group", "session"],
+            "sleep 60 & echo $! > group; setsid sh -c 'echo $$ > session; sleep 60' & echo $$ > shell; wait",
+        ),
+        (vec!["group"], "sleep 60 & echo $! > group"),
+    ] {
+        let folder = tempfile::tempdir()?;
+        let command = format!("cd {} && {{ {command}\n}}", folder.path().display());
+        let terminal = Arc::clone(&chat.terminal);
+        let run = tokio::spawn(async move { terminal.run_quick(words(&[&command])).await });
+        let mut programs = Vec::new();
+        for name in names {
+            programs.push(process(&folder.path().join(name)).await?);
+        }
+        let last = programs.last().ok_or("no program")?;
+        assert!(runs(last), "{programs:?}");
+        run.abort();
+        for program in &programs {
+            eventually("the end of a program", || !runs(program)).await?;
+        }
+    }
+    Ok(())
+}
+
+/// `_EXEC_QUICK_COMMAND_TIMEOUT` in `gateway/run_inbound_hooks.py` of Hermes. Here the shell ends at once, and what it left
+/// holds the pipe.
+#[tokio::test(start_paused = true)]
+async fn a_command_of_the_settings_has_thirty_seconds() -> Outcome {
+    let chat = new_chat(json!({}))?;
+    let begin = tokio::time::Instant::now();
+    let end = chat.terminal.run_quick(words(&["sleep 60 &"])).await;
+    assert_eq!(end, QuickEnd::TimedOut);
+    assert_eq!(begin.elapsed(), Duration::from_secs(30));
     Ok(())
 }

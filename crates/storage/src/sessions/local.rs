@@ -19,6 +19,7 @@ use crate::{
 
 const CREATE: &str = include_str!("create_local.sql");
 const ADD_USAGE: &str = include_str!("usage.sql");
+const ADD_TASK_USAGE: &str = include_str!("task_usage.sql");
 const RESET: &str = include_str!("reset.sql");
 /// Counts the new starts of a place, for example of the direct chat with a person.
 pub(super) const COUNT_RESET: &str =
@@ -232,6 +233,36 @@ impl Store {
     /// If the file does not work.
     pub fn add_usage(&mut self, part: &SessionId, usage: &TurnUsage) -> Result<(), StoreError> {
         self.write_for(WAIT, |tx| Ok(add_usage(tx, part, usage)?))
+    }
+
+    /// Adds what a question beside the turns used, such as the one for a title. The numbers of the chat stay.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn add_task_usage(
+        &mut self,
+        part: &SessionId,
+        task: &str,
+        usage: &TurnUsage,
+    ) -> Result<(), StoreError> {
+        self.write_for(WAIT, |tx| {
+            tx.prepare_cached(ADD_TASK_USAGE)?.execute(named_params! {
+                ":id": part.as_str(),
+                ":task": task,
+                ":model": usage.model,
+                ":provider": usage.provider,
+                ":base_url": usage.base_url,
+                ":calls": usage.calls,
+                ":input": usage.input,
+                ":output": usage.output,
+                ":cache_read": usage.cache_read,
+                ":cache_write": usage.cache_write,
+                ":reasoning": usage.reasoning,
+                ":now": Timestamp::now().as_secs_f64(),
+            })?;
+            Ok(())
+        })
     }
 
     /// Writes the route of the chat into its newest `part`.
@@ -870,6 +901,44 @@ mod tests {
             });
             assert_eq!(parts, expected, "{first}");
         }
+    }
+
+    /// `record_auxiliary_usage` in `persistence/sqlite/conversation/_store/usage.py` of Hermes: the questions beside the
+    /// turns have a row of their own, and the counts of the chat hold only the turns.
+    #[test]
+    fn a_question_beside_the_turns_does_not_count_for_the_chat() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("state.db");
+        let mut store = Store::open(&path, StoreOptions::default()).unwrap();
+        let id = SessionId::new("chat").unwrap();
+        let chat = NewSession::new(id.clone(), Source::new("telegram").unwrap());
+        store.create_session(&chat).unwrap();
+        let usage = |input| TurnUsage {
+            model: "small".to_owned(),
+            provider: "custom".to_owned(),
+            base_url: "http://127.0.0.1/v1".to_owned(),
+            calls: 1,
+            input,
+            output: 1,
+            cache_read: 0,
+            cache_write: 0,
+            reasoning: 0,
+        };
+        store.add_usage(&id, &usage(100)).unwrap();
+        for _ in 0..2 {
+            store
+                .add_task_usage(&id, "title_generation", &usage(7))
+                .unwrap();
+        }
+        let file = Connection::open(&path).unwrap();
+        let of_chat = file.query_row("SELECT input_tokens FROM sessions", [], |row| row.get(0));
+        assert_eq!(of_chat, Ok(100));
+        let rows =
+            "SELECT task, api_call_count, input_tokens FROM session_model_usage WHERE task <> ''";
+        let mut rows = file.prepare(rows).unwrap();
+        let rows = rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)));
+        let rows: Vec<(String, u64, u64)> = rows.unwrap().map(Result::unwrap).collect();
+        assert_eq!(rows, [("title_generation".to_owned(), 2, 14)]);
     }
 
     /// The parity rule. `lineage_owner` and `local_receipt` in `persistence/sqlite/authority/_local.py` of Hermes do not

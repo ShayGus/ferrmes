@@ -125,6 +125,16 @@ class Table:
 
 
 @dataclass
+class Command:
+    """The slash command of a plugin, as its last registration has it."""
+
+    handler: Callable
+    description: object  # A text, as long as the plugin gives one.
+    args_hint: str
+    runs_beside_turn: bool
+
+
+@dataclass
 class LoadedPlugin:
     """What became of one plugin. Hermes: hermes_cli/plugins.py."""
 
@@ -157,6 +167,8 @@ class PluginManager(PluginDispatchMixin):
         self.plugins: dict[str, LoadedPlugin] = {}
         self._hooks = Table()
         self._middleware = Table()
+        # All registrations of a name, because the one before works again when the last one goes.
+        self.commands: dict[str, list[Command]] = {}
         self._hook_running_callbacks: dict[tuple, object] = {}
         self._hook_abandoned: dict[tuple, set] = {}
         self._hook_timeout_suppressed_until: dict[tuple, float] = {}
@@ -167,7 +179,7 @@ class PluginManager(PluginDispatchMixin):
         self.owned: dict[str, list[PluginRegistration]] = {}
         self.order: list[PluginRegistration] = []
         self._carryover: list[PluginRegistration] = []
-        # For the two tables and the ledger. The thread of a plugin that took too long can change them while another plugin
+        # For the two tables, the commands and the ledger. The thread of a plugin that took too long can change them while another plugin
         # loads, and the loader waits for this lock at the end of the time. So no code of a plugin may run under it, also
         # no hash of a name and no end of an object.
         self.lock = threading.RLock()
@@ -323,16 +335,30 @@ class PluginManager(PluginDispatchMixin):
     def _forget_all_plugins(self) -> None:
         with self.lock:
             # What a plugin still holds here ends after the lock.
-            _old = self.owned, self.order, self.plugins, self._hooks.clear(), self._middleware.clear()
+            _old = (self.owned, self.order, self.plugins, self._hooks.clear(), self._middleware.clear(), self.commands)
             carried = {id(one) for one in self._carryover}
             self._carryover += [one for one in self._active_persistent() if id(one) not in carried]
-            self.owned, self.order, self.plugins = {}, [], {}
+            self.owned, self.order, self.plugins, self.commands = {}, [], {}, {}
         with self._hook_timeout_lock:
             self._hook_running_callbacks.clear()
             self._hook_abandoned.clear()
             self._hook_timeout_suppressed_until.clear()
         self._hook_failures_reported.clear()
         self.discovered = False
+
+    def remove_command(self, name: str, command: Command) -> None:
+        """The caller has its own reference to the command, so nothing of the plugin ends under the lock."""
+        with self.lock:
+            left = [one for one in self.commands.get(name, ()) if one is not command]
+            if left:
+                self.commands[name] = left
+            else:
+                self.commands.pop(name, None)
+
+    def last_commands(self) -> list[tuple[str, Command]]:
+        """The commands that a chat can call."""
+        with self.lock:
+            return [(name, registered[-1]) for name, registered in self.commands.items()]
 
     def _active_persistent(self) -> list[PluginRegistration]:
         return [one for owned in self.owned.values() for one in owned if one.persistent and one.active]

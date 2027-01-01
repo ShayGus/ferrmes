@@ -340,7 +340,8 @@ pub fn python_int(text: &str) -> Option<i128> {
 }
 
 /// `type(value).__name__`
-pub(crate) fn python_type_name(value: &Value) -> &'static str {
+#[must_use]
+pub fn python_type_name(value: &Value) -> &'static str {
     match value {
         Value::Null => "NoneType",
         Value::Bool(_) => "bool",

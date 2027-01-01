@@ -78,7 +78,7 @@ def register(ctx):
     _state(object())
 --- commands.py
 def add(to):
-    to.register_command("calendar", print)  # missing ctx.register_command
+    to.register_skill("calendar", print)  # missing ctx.register_skill
 --- hooks.py
 def add_hooks(ctx):
     ctx.register_hook("pre_tool_call", print)
@@ -110,7 +110,7 @@ def once(function):
 if sys.platform == "win32":
     @once
     def register(ctx):
-        ctx.register_command("calendar", print)  # missing ctx.register_command
+        ctx.register_skill("calendar", print)  # missing ctx.register_skill
 else:
     @once
     def register(ctx):
@@ -121,7 +121,7 @@ else:
 def register(ctx):
     api = same = ctx
     api.register_tool("calendar", None, None, None)  # missing ctx.register_tool
-    same.register_command("calendar", print)  # missing ctx.register_command
+    same.register_skill("calendar", print)  # missing ctx.register_skill
     api = object()
     api.register_skill("calendar")
     def on_start(**event):
@@ -139,7 +139,7 @@ def register(ctx):
 def _tools(ctx):
     ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
 def _commands(ctx):
-    ctx.register_command("calendar", print)  # missing ctx.register_command
+    ctx.register_skill("calendar", print)  # missing ctx.register_skill
 def register(ctx):
     for add in (_tools, _commands):
         add(ctx)
@@ -166,7 +166,7 @@ class Calendar(Base):
         return cls(ctx, "calendar")
     @staticmethod
     def add_commands(ctx):
-        ctx.register_command("calendar", print)  # missing ctx.register_command
+        ctx.register_skill("calendar", print)  # missing ctx.register_skill
 def _on_start(ctx, **event):
     ctx.dispatch_tool("calendar")  # missing ctx.dispatch_tool
 def register(ctx):
@@ -210,7 +210,7 @@ def _loop(ctx):
         if path == "two":
             api = ctx
             break
-    api.register_command("calendar", print)  # missing ctx.register_command
+    api.register_skill("calendar", print)  # missing ctx.register_skill
 def register(ctx):
     _name(ctx), _try(ctx), _loop(ctx)
 
@@ -357,7 +357,7 @@ from hermes_cli import config
 def _tools(ctx):
     ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
 def _commands(ctx):
-    ctx.register_command("calendar", print)  # missing ctx.register_command
+    ctx.register_skill("calendar", print)  # missing ctx.register_skill
 def _skills(ctx):
     ctx.register_skill("calendar", "SKILL.md")  # missing ctx.register_skill
 STEPS = (("tools", _tools), ("commands", _commands))
@@ -414,7 +414,7 @@ class Calendar:
         return self._ctx
     def start(self):
         self.ctx.register_tool("calendar", None, None, None)  # missing ctx.register_tool
-        self.api.register_command("calendar", print)  # missing ctx.register_command
+        self.api.register_skill("calendar", print)  # missing ctx.register_skill
 def _setup(name, ctx):
     name.media
     ctx.register_skill(name, "SKILL.md")  # missing ctx.register_skill

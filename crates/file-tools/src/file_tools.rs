@@ -46,12 +46,12 @@ pub struct ChatShell {
 #[derive(Clone)]
 pub struct FileTools {
     settings: Arc<Settings>,
-    variables: Arc<Variables>,
+    pub(crate) variables: Arc<Variables>,
     child_environment: Option<Arc<ChildEnvironment>>,
     shell: Option<Arc<ShellSource>>,
     script: Option<Arc<ScriptSource>>,
     check: Option<CheckFn>,
-    ripgrep: Option<String>,
+    pub(crate) ripgrep: Option<String>,
     state: Arc<State>,
 }
 

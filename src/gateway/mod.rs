@@ -5,8 +5,10 @@
 
 mod active_sessions;
 mod agent;
+mod auxiliary;
 #[cfg(test)]
 mod bridge;
+mod catalog;
 mod command;
 mod config;
 mod control;
@@ -49,6 +51,7 @@ mod telegram;
 mod text;
 mod thoughts;
 mod tickets;
+mod titles;
 mod tool_calls;
 mod turn;
 mod usage;
@@ -93,6 +96,7 @@ pub(crate) use telegram::{PairingError, PairingStore};
 
 use active_sessions::ActiveSessions;
 use agent::{Agent, ChatAgent, Start};
+use catalog::Catalog;
 use config::{Config, ConfigError, Environment};
 use control::{ControlError, ControlSocket};
 use home::{HomeError, ProfileHome};
@@ -332,6 +336,7 @@ struct Gateway {
     host: String,
     tickets: Tickets,
     llm: Arc<LlmClient>,
+    catalog: Arc<Catalog>,
     agent: Arc<Agent>,
     storage: Arc<Storage>,
     sessions: Mutex<HashMap<SessionId, Arc<Session>>>,
@@ -481,18 +486,18 @@ async fn serve(
     reads.at(Moment::Runtime).await;
     let storage = open_storage(&home, &config, &ownership).await?;
     let (instance_id, epoch) = begin_epoch(&storage, &home, &env, &ownership).await?;
-    let agent = start_agent(&home)?;
     let gateway = Arc::new(Gateway {
         is_only_for_chats: manner.is_only_for_chats,
         supervisor,
         identity: Arc::new(Identity::new(&home, instance_id, epoch)),
         ownership,
+        catalog: Arc::new(Catalog::new(home.path(), Arc::clone(&llm))),
         active: Arc::new(ActiveSessions::new(home.path(), config.most_sessions())),
+        agent: start_agent(&home)?,
         home,
         host: address,
         tickets: Tickets::default(),
         llm,
-        agent,
         storage: Arc::new(storage),
         sessions: Mutex::default(),
         local_since: OnceLock::new(),
@@ -1497,6 +1502,7 @@ impl Gateway {
         if let Some(bot) = &self.bot {
             bot.stop(self.patience.drain.saturating_sub(began.elapsed()))
                 .await;
+            bot.save_waiting_commands(self).await;
         }
         if !is_local_first && self.local_since.get().is_some() {
             end_local();

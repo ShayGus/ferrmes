@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 use super::text::pattern;
 
 /// From the weakest to the strongest.
-const LEVELS: [&str; 9] = [
+pub(super) const LEVELS: [&str; 9] = [
     "none",
     "minimal",
     "low",
@@ -29,7 +29,7 @@ const LEVELS: [&str; 9] = [
 const LAST_LEVEL_OF_SERVERS: usize = 6;
 const DEFAULT_LEVEL: &str = "medium";
 /// For a server that refuses a model without thoughts.
-const LOWEST_LEVEL: &str = "low";
+pub(super) const LOWEST_LEVEL: &str = "low";
 
 /// How long the model thinks before it answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,6 +44,11 @@ pub(super) enum Thinking {
 impl Thinking {
     /// `resolve_reasoning_config`: the setting for this model, or the one for all models.
     pub(super) fn from_settings(agent: Option<&Yaml>, model: &str) -> Self {
+        Self::set_in(agent, model).unwrap_or_else(|| Self::Level(DEFAULT_LEVEL.to_owned()))
+    }
+
+    /// `None`: the settings say nothing about it.
+    pub(super) fn set_in(agent: Option<&Yaml>, model: &str) -> Option<Self> {
         let setting = |name| agent?.get(name);
         let of_model = setting("reasoning_overrides").and_then(|all| for_model(all, model));
         let of_all = || {
@@ -58,9 +63,7 @@ impl Thinking {
             }
             thinking
         };
-        of_model
-            .or_else(of_all)
-            .unwrap_or_else(|| Self::Level(DEFAULT_LEVEL.to_owned()))
+        of_model.or_else(of_all)
     }
 
     /// `parse_reasoning_effort`. `None` is no setting, or a wrong one.
@@ -95,9 +98,7 @@ impl Thinking {
     /// person.
     pub(super) fn after_refusal(&self, problem: &str, model: &str) -> (Self, Option<String>) {
         let Self::Level(level) = self else {
-            let is_needed = says_near_field(problem, 48, 96, &NEEDED)
-                || says_near_field(problem, 48, 96, &WRONG_LEVEL);
-            let next = if is_needed {
+            let next = if needs_thoughts(problem) {
                 Self::Level(LOWEST_LEVEL.to_owned())
             } else {
                 Self::Unsaid
@@ -233,6 +234,16 @@ fn nearest<'a>(level: &'a str, levels: &[&'a str]) -> &'a str {
     nearest.or_else(weakest).unwrap_or(level)
 }
 
+/// `effort_display_label`: the level, and what the server gets for one that is only for this program.
+pub(super) fn label(level: &str) -> String {
+    let level = level.trim().to_lowercase();
+    let sent = nearest(&level, &LEVELS[..=LAST_LEVEL_OF_SERVERS]);
+    if sent == level {
+        return level;
+    }
+    format!("{level} (sends {sent} on this route)")
+}
+
 /// `rejection_listed_efforts`: the levels that the server says it takes.
 fn levels_in(problem: &str) -> Vec<&'static str> {
     static LISTS: LazyLock<[Regex; 2]> = LazyLock::new(|| {
@@ -314,6 +325,20 @@ fn near(text: &str, place: &regex::Match<'_>, before: usize, after: usize) -> St
         .collect()
 }
 
+/// The names under which a body can say something about thoughts (`PROFILE_REASONING_KEYS`).
+pub(super) const FIELDS_OF_THOUGHTS: [&str; 10] = [
+    "reasoning",
+    "reasoning_effort",
+    "thinking",
+    "thinking_config",
+    "thinkingconfig",
+    "thinking_budget",
+    "thinkingbudget",
+    "enable_thinking",
+    "think",
+    "verbosity",
+];
+
 /// Words of a server that does not know a field.
 const UNKNOWN: [&str; 12] = [
     "unsupported parameter",
@@ -336,11 +361,11 @@ pub(super) fn refuses_field(problem: &str, name: &str) -> bool {
     problem.contains(name) && UNKNOWN.iter().any(|words| problem.contains(words))
 }
 
-/// The `temperature` for a request that wants the most likely answer. `None` for a model that decides by itself.
+/// The `temperature` for a request that wants `wanted`. `None` for a model that decides by itself.
 ///
 /// Hermes: `_fixed_temperature_for_model` in `agent/auxiliary_client.py` and `_forbids_sampling_params` in
 /// `agent/anthropic_adapter.py`.
-pub(super) fn temperature(model: &str) -> Option<Value> {
+pub(super) fn temperature(model: &str, wanted: Option<u8>) -> Option<Value> {
     /// The models of Anthropic that still take it.
     const CLAUDE: [&str; 19] = [
         "claude-3",
@@ -384,8 +409,57 @@ pub(super) fn temperature(model: &str) -> Option<Value> {
         || name.starts_with("gemini-helium")
         || version.is_some_and(|version| version >= (3, 6))
         || (model.contains("claude") && !CLAUDE.iter().any(|old| model.contains(old)));
-    let fixed = name == "trinity-large-thinking";
-    (!decides).then(|| if fixed { 0.5.into() } else { 0.into() })
+    let fixed = (name == "trinity-large-thinking").then(|| 0.5.into());
+    fixed
+        .or_else(|| wanted.map(Value::from))
+        .filter(|_| !decides)
+}
+
+/// Whether the server refuses that the model does not think.
+///
+/// Hermes: `is_reasoning_required_rejection`.
+pub(super) fn needs_thoughts(problem: &str) -> bool {
+    says_near_field(problem, 48, 96, &NEEDED) || says_near_field(problem, 48, 96, &WRONG_LEVEL)
+}
+
+/// Whether the server refuses that the answer must have a form.
+///
+/// Hermes: `_is_structured_output_rejection` in `agent/auxiliary_client.py`.
+pub(super) fn refuses_format(problem: &str) -> bool {
+    const FIELDS: [&str; 2] = ["response_format", "output_config"];
+    const OF_OTHER_SERVERS: [&str; 6] = [
+        "guided_grammar",
+        "xgrammar",
+        "compile_grammar_error",
+        "response mime type",
+        "response_schema",
+        "response_json_schema",
+    ];
+    let problem = problem.to_lowercase();
+    let has = |words: &str| problem.contains(words);
+    OF_OTHER_SERVERS.iter().any(|words| has(words))
+        || has(FIELDS[0]) && (has("unavailable") || has("json_schema"))
+        || FIELDS.iter().any(|field| refuses_field(&problem, field))
+}
+
+/// Whether the server can give no answer the form, and not only this form.
+///
+/// Hermes: `is_capability_rejection` in `agent/auxiliary_structured_output.py`.
+pub(super) fn knows_no_format(problem: &str) -> bool {
+    const WORDS: [&str; 10] = [
+        "unavailable",
+        "does not support",
+        "doesn't support",
+        "not supported",
+        "unsupported parameter",
+        "unsupported_parameter",
+        "unknown parameter",
+        "unrecognized request argument",
+        "unrecognized parameter",
+        "extra inputs are not permitted",
+    ];
+    let problem = problem.to_lowercase();
+    !problem.contains("invalid schema") && WORDS.iter().any(|words| problem.contains(words))
 }
 
 /// Whether the server refuses what the request says about thoughts.

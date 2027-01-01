@@ -1,10 +1,13 @@
 //! What a chat of a chat app knows about its last message. A chat of this computer has none of it.
 
-use std::sync::{Arc, PoisonError, atomic::AtomicBool};
+use std::{
+    sync::{Arc, PoisonError, atomic::AtomicBool},
+    time::Duration,
+};
 
 use ferrmes_types::{JsonObject, Route as SavedRoute, Timestamp};
 
-use super::{Progress, Session, StopCause};
+use super::{OnTitle, Progress, Session, StopCause};
 use crate::gateway::{
     config::Route, ids::SubmissionId, message_times::Clock, turn::Kept, wire::Outcome,
 };
@@ -36,6 +39,9 @@ pub(in crate::gateway) struct ChatApp {
     /// The text that this place has instead of the personality.
     pub(in crate::gateway) own_prompt: Option<String>,
     pub(in crate::gateway) inbound: Option<Inbound>,
+    /// What the person wrote, before the program adds something. `None`: the message has no text of its own.
+    pub(in crate::gateway) words: Option<String>,
+    pub(in crate::gateway) on_title: Option<OnTitle>,
     /// The model gets the messages that the bot only overheard as a block before the question, not as questions.
     pub(in crate::gateway) separates_overheard: bool,
     /// Puts the times before the messages of the people. `None`: they come without a time.
@@ -163,6 +169,16 @@ pub(in crate::gateway) struct EndOfTurn {
 }
 
 impl Session {
+    /// The size of the last request. Zero in a chat without one since it is open, and in one that did nothing for
+    /// longer than `longest_idle`.
+    pub(in crate::gateway) fn size_of_last_request(&self, longest_idle: Duration) -> u64 {
+        let state = self.state();
+        if state.running.is_none() && state.ended.is_none_or(|at| at.elapsed() > longest_idle) {
+            return 0;
+        }
+        self.usage(&state).last_prompt_tokens
+    }
+
     /// The end of the turn for this message. `None` until the turn ended.
     pub(in crate::gateway) fn end_of(&self, submission: &SubmissionId) -> Option<EndOfTurn> {
         let model = self.model().map(str::to_owned);

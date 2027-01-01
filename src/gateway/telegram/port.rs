@@ -24,7 +24,7 @@ use super::{
     runner::{Bot, both},
     topics,
 };
-use crate::gateway::Gateway;
+use crate::gateway::{Gateway, plugins};
 
 /// One connection of the bot.
 pub(super) struct Port {
@@ -215,7 +215,10 @@ impl ferrmes_channels::Gateway for Port {
         let extra = Value::Object(bot.live.profile().extra.clone());
         let settings = bot.live.now().choices.settings;
         let has_verbose = Display::new(settings).allows_verbose();
-        Some(registry::menu(&extra, limit, has_verbose))
+        // As in Hermes, a menu says nothing about plugins that do not work.
+        let gateway = self.gateway.upgrade()?;
+        let of_plugins = plugins::commands(gateway.home.path()).unwrap_or_default();
+        Some(registry::menu(&extra, limit, has_verbose, &of_plugins))
     }
 
     fn telegram_replacement(&self, _profile: Option<&str>) -> Option<Arc<TelegramChannel>> {

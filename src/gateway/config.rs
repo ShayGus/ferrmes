@@ -1,5 +1,7 @@
 //! Reads the settings that this part of the gateway uses from `config.yaml` and `.env`.
 
+mod beside;
+mod offers;
 mod unnamed;
 
 use std::{
@@ -32,6 +34,8 @@ use super::{
     windows::{Pin, Window, window},
 };
 use crate::logging::{Limit, LogSettings};
+pub(super) use beside::{OwnServer, is_program};
+pub(super) use offers::{Current, Offer, OldEntry};
 
 const DEFAULT_IDLE_EXIT: Duration = Duration::from_mins(10);
 const DEFAULT_ATTEMPTS: NonZeroU32 = NonZeroU32::new(3).unwrap();
@@ -46,7 +50,7 @@ const DEFAULT_LOOP_LIMITS: LoopLimits = LoopLimits {
     max_strikes: 3,
 };
 /// Hermes sends this text to a server that needs no key.
-const NO_KEY: &str = "no-key-required";
+pub(super) const NO_KEY: &str = "no-key-required";
 const PROVIDER_VARIABLE: &str = "HERMES_INFERENCE_PROVIDER";
 
 #[derive(Debug, thiserror::Error)]
@@ -369,6 +373,16 @@ pub(super) struct Route {
 }
 
 impl Route {
+    /// The same after a choice with `/model`: the chat then uses the name of the choice. The fields of a server with a
+    /// name are in `body` already.
+    pub(super) fn named(mut self, provider: &str) -> Self {
+        self.provider = provider.trim().to_lowercase();
+        if self.provider != "custom" {
+            self.extras.body_of_address.clear();
+        }
+        self
+    }
+
     /// The same for another server. `None` if this is no address of one.
     pub(super) fn at(self, base_url: &str, key: String) -> Option<Self> {
         Some(Self {
@@ -385,7 +399,10 @@ impl Route {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(super) struct Extras {
     pub(super) headers: HeaderMap,
+    /// The fields of the server with the name that the chat uses. A choice with `/model` keeps them.
     pub(super) body: Map<String, Value>,
+    /// The fields of the address for this model, as the settings are now. Those in `body` go before them.
+    pub(super) body_of_address: Map<String, Value>,
 }
 
 impl Extras {
@@ -393,7 +410,15 @@ impl Extras {
         Ok(Self {
             headers: Self::headers_of(server)?,
             body: server.body.clone(),
+            ..Self::default()
         })
+    }
+
+    /// The fields that go into each request.
+    pub(super) fn fields(&self) -> Map<String, Value> {
+        let mut fields = self.body_of_address.clone();
+        fields.extend(self.body.clone());
+        fields
     }
 
     fn headers_of(server: &Server) -> Result<HeaderMap, RouteError> {
@@ -418,9 +443,11 @@ impl fmt::Debug for Extras {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let headers: Vec<_> = self.headers.keys().collect();
         let body: Vec<_> = self.body.keys().collect();
+        let body_of_address: Vec<_> = self.body_of_address.keys().collect();
         f.debug_struct("Extras")
             .field("headers", &headers)
             .field("body", &body)
+            .field("body_of_address", &body_of_address)
             .finish()
     }
 }
@@ -437,6 +464,26 @@ pub(super) struct Choice {
     pub(super) window: Window,
     /// The size is `model.context_length`, and not one of the settings of the server.
     pub(super) is_pinned: bool,
+}
+
+/// Where the address and the key of a choice are (`_resolve_switch_credentials`).
+#[derive(Debug)]
+pub(super) enum Way {
+    /// The chat stays at its server. Hermes looks for it again by its name.
+    Same,
+    /// In this entry of `providers:`, also while it is off.
+    Entry(Box<Server>),
+    /// Only the name says it. Two servers can have the same one, and then the first one gets the chat.
+    Name,
+}
+
+/// What a chat uses while the person chose nothing with `/model`.
+pub(super) struct Shown {
+    pub(super) model: Option<String>,
+    pub(super) provider: String,
+    pub(super) base_url: Option<String>,
+    /// Only the settings of a place give it here.
+    pub(super) key: Option<ApiKey>,
 }
 
 /// Where the requests of one server go.
@@ -456,6 +503,20 @@ pub(super) struct ApiKey(String);
 impl ApiKey {
     pub(super) fn secret(&self) -> &str {
         &self.0
+    }
+
+    /// What a server without a key gets.
+    pub(super) fn none() -> Self {
+        Self(NO_KEY.to_owned())
+    }
+
+    /// Nobody knew the key at the time of the choice. Each turn looks for it again.
+    pub(super) const fn unknown() -> Self {
+        Self(String::new())
+    }
+
+    pub(super) const fn is_unknown(&self) -> bool {
+        self.0.is_empty()
     }
 
     /// Removes the key from a text that another program wrote.
@@ -577,7 +638,11 @@ impl Config {
         Self::from_expanded(file, env, false)
     }
 
-    fn from_expanded(file: Yaml, env: Environment, broken_file: bool) -> serde_json::Result<Self> {
+    pub(super) fn from_expanded(
+        file: Yaml,
+        env: Environment,
+        broken_file: bool,
+    ) -> serde_json::Result<Self> {
         let model: Option<ModelFile> = serde_json::from_value(file.to_json())?;
         Ok(Self {
             model: ModelSettings::from_file(model.unwrap_or_default()),
@@ -808,6 +873,12 @@ impl Config {
         number.map(seconds)
     }
 
+    /// How long `model` thinks, or the usual model. `None`: the settings do not say it.
+    pub(super) fn thinking(&self, model: Option<&str>) -> Option<Thinking> {
+        let model = model.or(self.model.name.as_deref()).unwrap_or_default();
+        Thinking::set_in(self.file.get("agent"), model)
+    }
+
     /// Finds the model server for a new chat. `model` is the choice of the client, if it made one.
     pub(super) fn route(&self, model: Option<&str>) -> Result<Route, RouteError> {
         self.route_to(model, None, None)
@@ -850,8 +921,42 @@ impl Config {
         if !is_named {
             "custom".clone_into(&mut place.shown);
         }
-        Ok(Route {
-            provider: "custom".to_owned(),
+        Ok(self.route_at("custom", model, place))
+    }
+
+    /// The server that a person chose, while the gateway still knows the key of that choice. It counts whole, also when
+    /// the settings have no such server any more. Only the headers are those of now.
+    pub(super) fn route_kept(
+        &self,
+        model: &str,
+        provider: &str,
+        base_url: &str,
+        key: ApiKey,
+        body: Map<String, Value>,
+    ) -> Result<Route, RouteError> {
+        let wanted = provider.trim().to_lowercase();
+        let url = chat_completions(base_url).ok_or(RouteError::BaseUrl(base_url.to_owned()))?;
+        let base_url = base_url.trim_end_matches('/').to_owned();
+        let headers = self.headers_for(&wanted, &base_url, key.secret())?;
+        let place = Place {
+            shown: wanted.clone(),
+            key: key.0,
+            extras: Extras {
+                headers,
+                body,
+                ..Extras::default()
+            },
+            base_url,
+            url,
+        };
+        Ok(self.route_at(&wanted, model.to_owned(), place))
+    }
+
+    /// `model` on this server, with the settings that all servers have.
+    fn route_at(&self, provider: &str, model: String, place: Place) -> Route {
+        let body_of_address = self.fields_at(provider, &model, &place.base_url);
+        Route {
+            provider: provider.to_owned(),
             thinking: Thinking::from_settings(self.file.get("agent"), &model),
             window: self.window_with(self.pin_of_turn(), &model, &place.base_url),
             shown_window: self.window_with(self.pin(), &model, &place.base_url),
@@ -860,7 +965,10 @@ impl Config {
             url: place.url,
             key: ApiKey(place.key),
             shown_provider: place.shown,
-            extras: place.extras,
+            extras: Extras {
+                body_of_address,
+                ..place.extras
+            },
             reconnections: self
                 .env
                 .get("HERMES_STREAM_RETRIES")
@@ -882,7 +990,7 @@ impl Config {
             echoes_thoughts: self
                 .setting("model", "reasoning_echo")
                 .is_some_and(|echoes| is_truthy_value(&echoes.to_json())),
-        })
+        }
     }
 
     /// The server of a choice with `/model` whose address in the settings is another one by now. The chat stays at the
@@ -894,10 +1002,7 @@ impl Config {
             return Ok(place.clone());
         }
         let url = chat_completions(&base_url).ok_or(RouteError::BaseUrl(address.to_owned()))?;
-        let mut here = self.servers().iter();
-        let headers = here.find(|server| {
-            servers::is_same_address(&server.base_url, &base_url) && !server.headers.is_empty()
-        });
+        let headers = self.with_headers(&base_url);
         let headers = headers.map(Extras::headers_of).transpose()?;
         Ok(Place {
             key: if url.origin() == place.url.origin() {
@@ -907,7 +1012,7 @@ impl Config {
             },
             extras: Extras {
                 headers: headers.unwrap_or_default(),
-                body: place.extras.body.clone(),
+                ..place.extras.clone()
             },
             shown: place.shown.clone(),
             base_url,
@@ -925,6 +1030,18 @@ impl Config {
     /// `model.provider`.
     fn written_provider(&self) -> Option<String> {
         filled(self.model.provider.clone()).map(|name| name.to_lowercase())
+    }
+
+    /// `_custom_provider_extra_body_for_agent` with the servers of the settings.
+    pub(super) fn fields_at(
+        &self,
+        provider: &str,
+        model: &str,
+        base_url: &str,
+    ) -> Map<String, Value> {
+        let is_here = |server: &&Server| unnamed::is_same_text(&server.base_url, base_url);
+        let here = self.servers().iter().filter(is_here);
+        servers::fields(here, provider, model).unwrap_or_default()
     }
 
     /// All servers with a name. The log gets the mistakes in them once for each reading of the file.
@@ -1041,69 +1158,78 @@ impl Config {
         written.is_some_and(|name| name == "custom" || is_word_for_custom(&name))
     }
 
-    /// The model and the provider of a place with settings of its own, as `/model` names them (`channel_override_route`).
+    /// The model of a place with settings of its own, and its server, as `/model` names them (`channel_override_route`).
     /// A provider without a model counts only if the settings of the server have a usual model.
-    pub(super) fn shown_route(
-        &self,
-        model: Option<String>,
-        provider: Option<&str>,
-    ) -> (Option<String>, Option<String>) {
+    pub(super) fn shown_place(&self, model: Option<String>, provider: Option<&str>) -> Shown {
         let usual = self.usual_provider();
         let provider = provider
             .map(|name| name.trim().to_lowercase())
-            .filter(|name| !name.is_empty() && *name != usual);
+            .filter(|name| !name.is_empty());
         let of_server =
             || servers::find(&self.file, || self.servers(), provider.as_deref()?)?.usual_model;
-        let Some(model) = model.or_else(of_server) else {
-            return (filled(self.model.name.clone()), Some(self.usual_name()));
-        };
-        let shown = provider.map(|provider| {
-            let route = self.route_to(Some(&model), Some(&provider), None);
-            route.map_or(provider, |route| route.shown_provider)
+        let model = model.or_else(of_server);
+        let of_place = model.as_deref().zip(provider.as_deref());
+        let route = of_place
+            .and_then(|(model, provider)| self.route_to(Some(model), Some(provider), None).ok());
+        let named = provider.filter(|name| model.is_some() && *name != usual);
+        let named = named.map(|name| match &route {
+            Some(route) => route.shown_provider.clone(),
+            None => name,
         });
-        (Some(model), shown.or_else(|| Some(self.usual_name())))
+        let (base_url, key) = match route {
+            Some(route) => (Some(route.base_url), Some(route.key)),
+            None => (filled(self.model.base_url.clone()), None),
+        };
+        Shown {
+            model: model.or_else(|| filled(self.model.name.clone())),
+            provider: named.unwrap_or_else(|| self.usual_name()),
+            base_url,
+            key,
+        }
     }
 
     /// The provider of the settings as the person wrote it.
     fn usual_name(&self) -> String {
-        let name = filled(self.model.provider.clone()).or_else(|| self.env.get(PROVIDER_VARIABLE));
-        name.filter(|name| name.to_lowercase() != "auto")
+        filled(self.model.provider.clone())
+            .or_else(|| self.env.get(PROVIDER_VARIABLE))
             .unwrap_or_else(|| "custom".to_owned())
     }
 
     /// The model and the server for the words of `/model`: `switch_model` of Hermes. The chat now uses the provider `now`.
     /// `base_url` is its address if a person chose it. Without a model, the error has the address to ask for one.
+    /// `is_free`: the text before a `/` in the name of the model can be another server.
     pub(super) fn choose(
         &self,
         model: &str,
         provider: Option<&str>,
         now: Option<&str>,
         base_url: Option<&str>,
-    ) -> Result<Choice, RouteError> {
+        is_free: bool,
+    ) -> Result<(Choice, Way), RouteError> {
         let now = now.map_or_else(|| self.usual_name(), |name| name.trim().to_owned());
-        let (model, name) = match provider {
-            Some(provider) => (model.to_owned(), provider.trim().to_lowercase()),
-            None => self.with_model(&self.with_slash(model, &now), now)?,
+        let (model, name, source) = match provider {
+            Some(provider) => {
+                let name = provider.trim().to_lowercase();
+                (model.to_owned(), name, Source::Words)
+            }
+            None => self.with_model(&self.with_slash(model, &now), now, is_free)?,
         };
         let wanted = name.to_lowercase();
+        let provider_text = || provider.unwrap_or(&name).to_owned();
         let choice = |provider: String, label: String, shown: &str, address: &str| {
             let model = self.without_server(&model, &provider);
             if model.is_empty() {
                 return Err(RouteError::NoModelOfServer {
                     server: shown.to_owned(),
                     address: address.to_owned(),
-                    name: name.clone(),
+                    name: provider_text(),
                 });
             }
-            let pin = self.pin();
-            Ok(Choice {
-                window: self.window_with(pin, &model, address),
-                is_pinned: pin.of(&model, address).is_some_and(|tokens| tokens > 0),
-                model: model.clone(),
-                provider,
-                label,
-                base_url: address.trim_end_matches('/').to_owned(),
-            })
+            let way = match source {
+                Source::Chat => Way::Same,
+                Source::Words | Source::Settings | Source::Model => Way::Name,
+            };
+            Ok((self.choice_at(model, provider, label, address), way))
         };
         if provider.is_none() && servers::has_no_address(&self.file, &name) {
             return Err(RouteError::NotConnected {
@@ -1114,10 +1240,17 @@ impl Config {
         }
         if let Some(server) = servers::of_key(&self.file, &name) {
             let key = server.key.clone().unwrap_or_default();
-            let label = key.to_lowercase();
+            let label = servers::label(&key);
             let is_of_vendor = servers::is_name_of_vendor(&key);
             let provider = if is_of_vendor { server.slug() } else { key };
-            return choice(provider, label, &server.name, &server.base_url);
+            let (choice, way) = choice(provider, label, &server.name, &server.base_url)?;
+            let is_whole = match source {
+                Source::Words => true,
+                Source::Settings => !is_of_vendor,
+                Source::Chat | Source::Model => false,
+            };
+            let entry = || Way::Entry(Box::new(server));
+            return Ok((choice, if is_whole { entry() } else { way }));
         }
         if wanted != "custom" && servers::is_name_of_vendor(&wanted) {
             return Err(RouteError::Provider(wanted));
@@ -1137,15 +1270,38 @@ impl Config {
         if let Some(server) = named(&servers::hyphened(&wanted)) {
             return choice(name.clone(), wanted, &server.name, &server.base_url);
         }
-        let is_unnamed = wanted == "custom" || provider.is_none() && is_word_for_custom(&wanted);
+        let is_auto = provider.is_none() && wanted == "auto";
+        let is_word = provider.is_none() && is_word_for_custom(&wanted);
+        let is_unnamed = wanted == "custom" || is_auto || is_word;
         let usual = || filled(self.model.base_url.clone());
         let base_url = filled(base_url.map(str::to_owned)).or_else(usual);
         if let Some(base_url) = base_url.filter(|_| is_unnamed) {
-            let label = "Custom endpoint";
-            choice("custom".to_owned(), label.to_owned(), label, &base_url)
+            let (name, label) = if is_auto {
+                ("auto", "auto")
+            } else {
+                ("custom", "Custom endpoint")
+            };
+            choice(name.to_owned(), label.to_owned(), label, &base_url)
         } else {
-            let written = provider.map(str::to_owned);
-            Err(RouteError::UnknownChoice(written.unwrap_or(wanted)))
+            Err(RouteError::UnknownChoice(provider_text()))
+        }
+    }
+
+    pub(super) fn choice_at(
+        &self,
+        model: String,
+        provider: String,
+        label: String,
+        base_url: &str,
+    ) -> Choice {
+        let pin = self.pin();
+        Choice {
+            window: self.window_with(pin, &model, base_url),
+            is_pinned: pin.of(&model, base_url).is_some_and(|tokens| tokens > 0),
+            base_url: base_url.trim_end_matches('/').to_owned(),
+            model,
+            provider,
+            label,
         }
     }
 
@@ -1184,19 +1340,51 @@ impl Config {
         found.unwrap_or_else(|| model.to_owned())
     }
 
-    /// Finds the provider for a model without the name of one: the one whose settings name the model, or else `now`.
-    fn with_model(&self, model: &str, now: String) -> Result<(String, String), RouteError> {
+    /// The server of a new choice, with its key.
+    pub(super) fn route_of(&self, choice: &Choice, way: &Way) -> Result<Route, RouteError> {
+        let (model, provider) = (Some(&*choice.model), Some(&*choice.provider));
+        let Way::Entry(entry) = way else {
+            return self.route_to(model, provider, None);
+        };
+        let wanted = choice.provider.to_lowercase();
+        if servers::is_off(&self.file, &choice.provider) {
+            return Err(RouteError::Off(wanted));
+        }
+        // Another server can have the same name. Hermes takes from it all that is not in the entry, also the key.
+        let found = servers::find(&self.file, || self.servers(), &wanted);
+        let mut server = found.unwrap_or_else(|| (**entry).clone());
+        if self.credential_of(entry).is_some() {
+            server.secret = entry.secret.clone();
+        }
+        server.base_url.clone_from(&entry.base_url);
+        server.headers.clone_from(&entry.headers);
+        let place = self.place_of(&server, &wanted)?;
+        Ok(self.route_at("custom", choice.model.clone(), place))
+    }
+
+    /// Finds the provider for a model without the name of one: the one whose settings name the model, or else the one
+    /// whose key is before the model (`_resolve_provider_prefix`), or else `now`.
+    fn with_model(
+        &self,
+        model: &str,
+        now: String,
+        is_free: bool,
+    ) -> Result<(String, String, Source), RouteError> {
         let found = servers::with_model(&self.file, self.servers(), model);
         let is_now = |name: &str| {
             let server = servers::of_key(&self.file, name);
             name == now || server.is_some_and(|server| server.is_named(&now.to_lowercase()))
         };
         if let Some((_, model)) = found.iter().find(|(name, _)| is_now(name)) {
-            return Ok((model.clone(), now));
+            return Ok((model.clone(), now, Source::Chat));
         }
         match &found[..] {
-            [] => Ok((model.to_owned(), now)),
-            [(name, model)] => Ok((model.clone(), name.clone())),
+            [] => Ok(match self.before_model(model).filter(|_| is_free) {
+                Some((name, model)) if name == now => (model, name, Source::Chat),
+                Some((name, model)) => (model, name, Source::Model),
+                None => (model.to_owned(), now, Source::Chat),
+            }),
+            [(name, model)] => Ok((model.clone(), name.clone(), Source::Settings)),
             several => Err(RouteError::Several {
                 model: model.to_owned(),
                 names: several
@@ -1206,6 +1394,25 @@ impl Config {
                     .join(", "),
             }),
         }
+    }
+
+    /// The key of `providers:` in front of a model, and the model.
+    fn before_model(&self, model: &str) -> Option<(String, String)> {
+        let (name, model) = model.split_once('/')?;
+        let (name, model) = (name.trim().to_lowercase(), model.trim());
+        let has = |name: &str| {
+            let mut entries = servers::entries(&self.file).iter();
+            entries.any(|(key, _)| key.to_text().trim().to_lowercase() == name)
+        };
+        let of_custom = || Some("custom").filter(|name| has(name));
+        let name = if has(&name) {
+            name
+        } else {
+            of_custom()
+                .filter(|_| is_word_for_custom(&name))?
+                .to_owned()
+        };
+        (!name.is_empty() && !model.is_empty()).then(|| (name, model.to_owned()))
     }
 
     /// Only a clear no turns the guard off.
@@ -1224,6 +1431,19 @@ impl Config {
         let count = self.setting("agent", name)?.to_integer()?.max(0);
         Some(u32::try_from(count).unwrap_or(u32::MAX))
     }
+}
+
+/// What named the server of a choice.
+#[derive(Clone, Copy)]
+enum Source {
+    /// The words after the command.
+    Words,
+    /// The models in the settings of a server.
+    Settings,
+    /// The text before the model.
+    Model,
+    /// Nothing did, so the chat stays.
+    Chat,
 }
 
 /// See [`Config::is_standalone`].
@@ -1249,6 +1469,16 @@ fn is_on(value: Option<&Yaml>, default: bool) -> bool {
 /// Whether Hermes takes the text for a yes.
 pub(super) fn is_yes(text: &str) -> bool {
     ["1", "true", "yes", "on"].contains(&text.trim().to_lowercase().as_str())
+}
+
+/// Whether a setting says yes. A text must be one of the known words.
+///
+/// Hermes: `is_truthy_value` in `utils/env.py`.
+pub(super) fn says_yes(value: &Value) -> bool {
+    match value {
+        Value::String(text) => is_yes(text),
+        value => is_truthy_value(value),
+    }
 }
 
 /// Whether Hermes takes the text for a no. Other texts are none of both.

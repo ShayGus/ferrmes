@@ -3,8 +3,10 @@
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
+use futures_util::future::BoxFuture;
+
 use crate::{
-    ApprovalAnswer, ChannelSettings, ChatKind, Gateway, MessageEvent, Notices, Recipient,
+    ApprovalAnswer, ChannelSettings, ChatKind, Gateway, MessageEvent, Notices, Picker, Recipient,
     telegram::{api::Api, runtime::Link},
 };
 
@@ -154,6 +156,167 @@ async fn keyboard_authorization_expiry_and_toggles_follow_the_ptb_handler() {
         api.close().await;
         peer.close().await;
     }
+}
+
+struct Choices {
+    picks: Mutex<Vec<Value>>,
+    /// The title and text for each model that Hermes asks about first.
+    warnings: Value,
+    answer: Result<String, String>,
+}
+
+impl Picker for Choices {
+    fn refusal(&self, actor: &str) -> Option<String> {
+        (actor != "42").then(|| "Only Ada can answer this approval.".to_owned())
+    }
+
+    fn warning(&self, _: &str, model: &str) -> Option<(String, String)> {
+        let warning = &self.warnings[model];
+        Some((
+            warning[0].as_str()?.to_owned(),
+            warning[1].as_str()?.to_owned(),
+        ))
+    }
+
+    fn pick<'p>(
+        &'p self,
+        provider: Option<&'p str>,
+        value: &'p str,
+    ) -> BoxFuture<'p, Result<String, String>> {
+        self.picks.lock().unwrap().push(json!([value, provider]));
+        Box::pin(async { self.answer.clone() })
+    }
+}
+
+/// The cards of `/model` and `/reasoning`, by the adapter of Hermes: who may tap, wrong and old
+/// taps, pages, warnings and the text that takes the place of the card.
+#[tokio::test]
+async fn pickers_do_what_hermes_does_for_each_tap() {
+    for (input, expected) in cases::<Value, Value>("pickers") {
+        let peer = Peer::new(&input).await;
+        let gateway = Arc::new(Resolver {
+            expired: false,
+            answers: Mutex::default(),
+            reply: None,
+        });
+        let channel = peer.channel(&input, gateway);
+        let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+        channel.live.send_replace(Link::Live(Arc::clone(&api)));
+        let choices = Arc::new(Choices {
+            picks: Mutex::default(),
+            warnings: expected["warnings"].clone(),
+            answer: if input["fails"] == true {
+                Err("server *gone*".to_owned())
+            } else {
+                Ok("Now *new*.".to_owned())
+            },
+        });
+        let to = Recipient::chat("-12");
+        let cards = input["cards"].as_i64().unwrap_or(1);
+        let mut error = Value::Null;
+        for _ in 0..cards {
+            let sent = if let Some(items) = input["choices"].as_array() {
+                let title = "🧠 **Which one?**";
+                channel
+                    .send_choice_picker(&to, title, items.clone(), choices.clone())
+                    .await
+            } else {
+                let providers = input["providers"].as_array().unwrap().clone();
+                let model = input["model"].as_str().unwrap_or("small");
+                channel
+                    .send_model_picker(&to, providers, model, "Custom endpoint", choices.clone())
+                    .await
+            };
+            error = sent.err().map_or(Value::Null, |error| error.text.into());
+        }
+        assert_eq!(error, expected["error"], "{input}");
+        for (i, tap) in input["taps"].as_array().unwrap().iter().enumerate() {
+            let mut query = json!({
+                "id":format!("tap-{i}"),"chat_instance":"chat","data":tap[0],
+                "from":{"id":tap[1],"first_name":"Sam","is_bot":false}
+            });
+            if input["no_message"] != true {
+                query["message"] = json!({
+                    "message_id":input["message_id"].as_i64().unwrap_or(210 + cards),
+                    "date":1_700_000_000,"text":"Card",
+                    "chat":{"id":-12,"type":"supergroup","title":"Sample"}});
+                for (key, value) in input["place"].as_object().into_iter().flatten() {
+                    query["message"][key] = value.clone();
+                }
+            }
+            channel.core.callback(&api, &query).await;
+        }
+        assert_eq!(
+            json!(*choices.picks.lock().unwrap()),
+            expected["picks"],
+            "{input}"
+        );
+        assert_eq!(json!(peer.take()), expected["calls"], "{input}");
+        api.close().await;
+        peer.close().await;
+    }
+}
+
+/// `_handle_model_picker_callback` of Hermes: a chat has one card, the newest. A tap on an older one, still on its way,
+/// does not bring that one back.
+#[tokio::test]
+async fn a_slow_tap_on_an_old_picker_leaves_the_newer_one() {
+    let input = json!({});
+    let peer = Peer::new(&input).await;
+    let gateway = Arc::new(Resolver {
+        expired: false,
+        answers: Mutex::default(),
+        reply: None,
+    });
+    let channel = peer.channel(&input, gateway);
+    let api = Arc::new(Api::new(&channel.core.settings, None).await.unwrap());
+    channel.live.send_replace(Link::Live(Arc::clone(&api)));
+    let picks = Arc::new(Choices {
+        picks: Mutex::default(),
+        warnings: Value::Null,
+        answer: Ok("Now *new*.".to_owned()),
+    });
+    let show = async || {
+        let row = json!({"slug": "custom", "name": "Custom endpoint", "models": ["small", "big"]});
+        let to = Recipient::chat("-12");
+        let sent = channel
+            .send_model_picker(&to, vec![row], "small", "Custom endpoint", picks.clone())
+            .await;
+        sent.unwrap().message_id.unwrap()
+    };
+    let tap = async |id: &str, card: &str| {
+        let query = json!({
+            "id": id, "chat_instance": "chat", "data": "mp:custom",
+            "from": {"id": 42, "first_name": "Sam", "is_bot": false},
+            "message": {"message_id": card.parse::<i64>().unwrap(), "date": 1_700_000_000, "text": "Card",
+                "chat": {"id": -12, "type": "supergroup", "title": "Sample"}},
+        });
+        channel.core.callback(&api, &query).await;
+    };
+    let edited = || {
+        let state = peer.state.lock().unwrap();
+        let edits = state.calls.iter();
+        let edits = edits.filter(|call| call[0] == "editMessageText");
+        Vec::from_iter(edits.map(|call| call[1]["message_id"].as_str().unwrap().to_owned()))
+    };
+    let old = show().await;
+    let gate = Arc::new(tokio::sync::Notify::new());
+    peer.state.lock().unwrap().edit_gate = Some(Arc::clone(&gate));
+    let (new, ()) = tokio::join!(
+        async {
+            while edited().is_empty() {
+                tokio::task::yield_now().await;
+            }
+            let new = show().await;
+            gate.notify_one();
+            new
+        },
+        tap("old", &old),
+    );
+    tap("new", &new).await;
+    assert_eq!(edited(), [old, new]);
+    api.close().await;
+    peer.close().await;
 }
 
 #[tokio::test]

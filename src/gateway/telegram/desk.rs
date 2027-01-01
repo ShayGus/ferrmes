@@ -13,12 +13,15 @@ use ferrmes_channels::{
     Channel as _, ChatKind, MessageEvent, MessageKind, ProcessingOutcome, RawMessage, Recipient,
     SlashConfirm, TelegramChannel, send_with_retry,
 };
+use ferrmes_plugins::{PluginCommand, PluginError};
 use ferrmes_storage::AdmissionIntent;
+use ferrmes_terminal_tool::QuickEnd;
 use ferrmes_tools::json_fmt::python_int;
 use ferrmes_types::{Content, NewMessage, PlatformMessageId, UserMessage};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 use tokio::{
+    select,
     sync::{SetOnce, mpsc},
     task::spawn_blocking,
     time::{Instant, sleep_until},
@@ -27,30 +30,34 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::{debug, error, info, warn};
 
 use super::{
+    cards::Card,
     chats::{self, Place},
-    commands::{Busy, BusyMode, Order, Reply, seconds_of},
+    commands::{Busy, BusyMode, CommandError, Order, Reply, seconds_of},
     config::HomeChannel,
-    confirm::{Answered, Confirm, Destructive, Said},
+    confirm::{Answered, Asks, Confirm, Destructive, Said},
     delivery::recipient,
     display::{Display, Switch},
     live::Moment,
+    model::{self, Question},
     mute::{self, Mutes},
     origin::with_origin,
+    own_commands::{self, Does, Failure, Quick, answer_of},
     pause::Paused,
     queue::{self, AdmitOutcome, QueueError},
     registry::{self, Command, Found, Line},
     runner::Bot,
     strangers::Entry,
-    talk::{Doing, Run, Talk, Talks, Way},
+    talk::{Doing, Ended, MOST_WAITING, Run, Talk, Talks, Waits, Way},
     topics::{self, Area, Cooldowns, texts},
-    turn::Turns,
+    turn::{Answer, Turns, tell_of_error},
     typing::Typing,
     waiting::Waiter,
     wording::GENERIC_FAILURE,
 };
-use crate::gateway::Gateway;
+use crate::gateway::{Gateway, plugins};
 
 const RUN: &str = "gateway.run";
+const BASE: &str = "gateway.platforms.base";
 const NAME: &str = "Telegram";
 /// The words that answer a question about a dangerous command, with the command that they stand for.
 const APPROVAL_WORDS: [(&[&str], Command, &str); 4] = [
@@ -174,7 +181,7 @@ async fn process_pending_admit(item: PendingAdmit) {
                 }
                 return;
             }
-            if let Some(text) = ack {
+            if let Some(text) = ack.filter(|_| !event.source.is_bot) {
                 let to = recipient(&event);
                 bot.desk.spawn(send(Arc::clone(&channel), to, text));
             }
@@ -194,7 +201,7 @@ async fn process_pending_admit(item: PendingAdmit) {
             return;
         }
         Ok(AdmitOutcome::Reply(text)) => {
-            send_admit_reply(&bot, &channel, &event, text, as_turn_reply);
+            send_admit_reply(&bot, &channel, &event, text, as_turn_reply, true);
         }
         Ok(AdmitOutcome::AlreadyTerminal | AdmitOutcome::UnknownSettled) => {
             if preclaimed_run.is_some() {
@@ -211,7 +218,8 @@ async fn process_pending_admit(item: PendingAdmit) {
             } else {
                 "Sorry, I encountered an error."
             };
-            send_admit_reply(&bot, &channel, &event, text.to_owned(), as_turn_reply);
+            let text = text.to_owned();
+            send_admit_reply(&bot, &channel, &event, text, as_turn_reply, false);
         }
     }
     if let Some(run) = preclaimed_run {
@@ -246,22 +254,26 @@ fn send_admit_reply(
     event: &MessageEvent,
     text: String,
     as_turn_reply: bool,
+    has_sound: bool,
 ) {
     if text.is_empty() {
         return;
     }
     let channel = Arc::clone(channel);
     let event = event.clone();
+    let to = Recipient {
+        notify: has_sound.then_some(true),
+        ..recipient(&event)
+    };
     if as_turn_reply {
         bot.desk.spawn(async move {
             channel.on_processing_start(&event).await;
-            send(Arc::clone(&channel), recipient(&event), text).await;
+            send(Arc::clone(&channel), to, text).await;
             channel
                 .on_processing_complete(&event, ProcessingOutcome::Success, None)
                 .await;
         });
     } else {
-        let to = recipient(&event);
         bot.desk.spawn(send(channel, to, text));
     }
 }
@@ -274,7 +286,11 @@ async fn release_unused_drain(
     talk: &Arc<Talk>,
     run: Run,
 ) {
-    if talk.finish_drain_or_rescan(run)
+    let ended = talk.finish_drain_or_rescan(run);
+    if ended == Ended::Command {
+        bot.desk.release(Arc::clone(channel), Arc::clone(talk));
+    }
+    if ended == Ended::Rescan
         && let Ok(Some(entry)) = chats::entry(gateway, place).await
         && let Some(sid) = entry["session_id"]
             .as_str()
@@ -305,6 +321,94 @@ enum Arrived {
     Confirmed(Arc<TelegramChannel>, Box<Confirm>, Said),
     /// Startup restore finished (or timed out); drain any queued live inbound messages.
     RestoreFinished,
+    /// No command has this conversation any more.
+    Done(Arc<TelegramChannel>, Arc<Talk>),
+}
+
+/// Work that can wait long for a server or a program. Other conversations go on beside it.
+enum Slow {
+    Command(Command, String),
+    /// The person said yes to this model.
+    Switch(Box<model::Switch>),
+    /// The words for `sh -c`, or why there are none.
+    Quick(Result<Vec<String>, String>),
+    /// The command of a plugin, and how the person wrote it.
+    Plugin(String, Line),
+}
+
+impl Slow {
+    async fn run(self, order: &Order<'_>) -> Result<Reply, Failure> {
+        let reply = match self {
+            Self::Command(command, args) => order.answer(command, &args).await,
+            Self::Switch(switch) => order.switch_after_question(&switch).await.into(),
+            Self::Quick(words) => {
+                let agent = &order.gateway.agent;
+                let end = match words {
+                    Ok(words) => agent.terminal().run_quick(words).await,
+                    Err(problem) => QuickEnd::Failed(problem),
+                };
+                answer_of(end, agent.redactor()).into()
+            }
+            Self::Plugin(name, line) => return order.call_plugin(name, &line.args).await,
+        };
+        Ok(reply)
+    }
+
+    /// The name for the text that says that no such command is there.
+    fn typed(&self) -> Option<String> {
+        match self {
+            Self::Plugin(_, line) => Some(line.name.clone()),
+            _ => None,
+        }
+    }
+}
+
+/// Gives the conversation free when a slow command ends, also when it fails.
+struct Parked {
+    bot: Arc<Bot>,
+    channel: Arc<TelegramChannel>,
+    talk: Arc<Talk>,
+}
+
+impl Drop for Parked {
+    fn drop(&mut self) {
+        let (channel, talk) = (Arc::clone(&self.channel), Arc::clone(&self.talk));
+        self.bot.desk.release(channel, talk);
+    }
+}
+
+/// What a command shows in the chat.
+enum Shown {
+    Text(String),
+    Card(Box<Card>),
+    Question(SlashConfirm),
+}
+
+impl Shown {
+    /// `beside`: a text goes straight to this place, and not the way of an answer to a message.
+    async fn send(self, answer: Answer<'_>, beside: Option<Recipient>) -> ProcessingOutcome {
+        let (channel, to) = (answer.channel, recipient(answer.event));
+        let text = match self {
+            Self::Text(text) => Some(text),
+            // The text is for a chat that does not take the buttons.
+            Self::Card(card) => Box::pin(card.show(channel)).await,
+            Self::Question(question) => match channel.send_slash_confirm(&to, &question).await {
+                Ok(_) => None,
+                Err(problem) => {
+                    debug!(target: RUN, "send_slash_confirm failed: {}", problem.text);
+                    Some(question.text)
+                }
+            },
+        };
+        let Some(text) = text.filter(|text| !text.is_empty()) else {
+            return ProcessingOutcome::Success;
+        };
+        let Some(to) = beside else {
+            return answer.send(&text).await;
+        };
+        send(Arc::clone(channel), to, text).await;
+        ProcessingOutcome::Success
+    }
 }
 
 /// The place where all messages of the bot come together.
@@ -323,6 +427,8 @@ pub(super) struct Desk {
     /// The turns and the answers on their way.
     work: TaskTracker,
     is_closed: CancellationToken,
+    /// `/model` holds it, so that two of them do not mix what they save.
+    pub(super) switching: tokio::sync::Mutex<()>,
 }
 
 impl Desk {
@@ -338,6 +444,7 @@ impl Desk {
             cooldowns: Cooldowns::default(),
             work: TaskTracker::new(),
             is_closed: CancellationToken::new(),
+            switching: tokio::sync::Mutex::default(),
         }
     }
 
@@ -366,6 +473,16 @@ impl Desk {
 
     pub(super) fn confirm(&self, channel: Arc<TelegramChannel>, confirm: Box<Confirm>, said: Said) {
         self.put(Arrived::Confirmed(channel, confirm, said));
+    }
+
+    /// Takes what this conversation kept behind something that is over.
+    pub(super) fn go_on_with(&self, channel: Arc<TelegramChannel>, talk: Arc<Talk>) {
+        self.put(Arrived::Held(channel, talk));
+    }
+
+    /// Ends the time in which a command has the conversation. The first one that waits is next.
+    pub(super) fn release(&self, channel: Arc<TelegramChannel>, talk: Arc<Talk>) {
+        self.put(Arrived::Done(channel, talk));
     }
 
     fn put(&self, arrived: Arrived) {
@@ -447,11 +564,17 @@ impl Desk {
                     let now = bot.live.now();
                     let event = confirm.event.clone();
                     if let Some(visit) = Visit::new(gateway, bot, &channel, now, event).await {
-                        let text = visit.run_confirmed(&confirm, said).await;
                         let talk = Arc::clone(&visit.talk);
-                        visit.say(text);
+                        visit.run_confirmed(*confirm, said).await;
                         Self::go_on(gateway, bot, &channel, &talk).await;
                     }
+                }
+                Arrived::Done(channel, talk) => {
+                    let interrupts = BusyMode::of(&bot.live.now()) == BusyMode::Interrupt;
+                    if let Some(next) = talk.unpark(interrupts) {
+                        Box::pin(Self::handle(gateway, bot, &channel, next)).await;
+                    }
+                    Self::go_on(gateway, bot, &channel, &talk).await;
                 }
             }
         }
@@ -509,9 +632,25 @@ impl Desk {
                 return None;
             }
         }
-        let visit = Visit::new(gateway, bot, channel, look.now, event).await?;
+        let mut visit = Visit::new(gateway, bot, channel, look.now, event).await?;
+        visit.of_plugins = look.of_plugins;
         let talk = Arc::clone(&visit.talk);
-        let is_message = Line::of(&visit.event).is_none();
+        let line = Line::of(&visit.event);
+        let is_message = line.is_none();
+        // Only these wait (`should_bypass_active_session`).
+        if let Some(line) = line.filter(|line| matches!(line.find(), Found::Unknown))
+            && talk.is_held_up()
+        {
+            if talk.comes_later(&visit.event) {
+                return Some(talk);
+            }
+            if let Some(visit) = visit.own_command_beside(line) {
+                visit.wait_behind_another();
+            } else {
+                talk.block_later();
+            }
+            return Some(talk);
+        }
         if is_message && (talk.has_turn() || talk.holds()) {
             let can_wait = visit.waits_for_more();
             if can_wait && talk.keeps_behind(&visit.event) {
@@ -524,6 +663,9 @@ impl Desk {
                 visit.hold();
                 return Some(talk);
             }
+        }
+        if !is_message {
+            talk.block_later();
         }
         Box::pin(visit.work(look.paused.as_ref(), look.is_muted)).await;
         Some(talk)
@@ -565,6 +707,8 @@ struct Look {
     now: Moment,
     paused: Option<Paused>,
     is_muted: bool,
+    /// The commands of the plugins, if the message can be one of them.
+    of_plugins: Vec<PluginCommand>,
 }
 
 impl Look {
@@ -585,7 +729,11 @@ impl Look {
 
     fn of(gateway: &Gateway, bot: &Bot, event: &MessageEvent) -> Self {
         let home = gateway.home.path();
-        let is_muted = Line::of(event).is_none()
+        let line = Line::of(event);
+        let is_own = line
+            .as_ref()
+            .is_some_and(|line| matches!(line.find(), Found::Unknown | Found::OnlyInTerminal(_)));
+        let is_muted = line.is_none()
             && Mutes::of(home).is_muted(
                 &mute::key(&event.source.chat_id),
                 seconds_of(event.received_at),
@@ -594,6 +742,11 @@ impl Look {
             now: bot.live.now(),
             paused: Paused::of(home),
             is_muted,
+            of_plugins: if is_own {
+                own_commands::of_plugins(home)
+            } else {
+                Vec::new()
+            },
         }
     }
 }
@@ -635,20 +788,29 @@ fn plain(chat: &str, thread: Option<String>) -> Recipient {
     }
 }
 
-/// Sends the answer to a message.
-pub(super) async fn respond(channel: Arc<TelegramChannel>, to: Recipient, text: String) {
-    info!(
-        target: "gateway.platforms.base",
-        "[{NAME}] Sending response ({} chars) to {}",
-        text.chars().count(),
-        to.chat_id
-    );
-    send(channel, to, text).await;
+/// A `SystemExit` or a Ctrl-C in the command of a plugin ends the gateway. Python can be busy with other work.
+async fn end_after(problem: PluginError) {
+    let end = spawn_blocking(move || {
+        if problem.is_exit() {
+            plugins::end_after_command(&problem);
+        }
+    });
+    if let Err(problem) = end.await {
+        error!(target: RUN, "{problem}");
+    }
+}
+
+/// The end of a command that stopped with an error of the program.
+async fn fail(gateway: &Gateway, channel: &TelegramChannel, event: &MessageEvent, problem: &str) {
+    let failed = ProcessingOutcome::Failure;
+    channel.on_processing_complete(event, failed, None).await;
+    error!(target: BASE, "[{NAME}] Error handling message: {problem}");
+    tell_of_error(gateway, channel, &recipient(event)).await;
 }
 
 pub(super) async fn send(channel: Arc<TelegramChannel>, to: Recipient, text: String) {
     if let Err(problem) = send_with_retry(&*channel, &to, &text).await {
-        error!(target: "gateway.platforms.base", "[{NAME}] Failed to send response: {}", problem.text);
+        error!(target: BASE, "[{NAME}] Failed to send response: {}", problem.text);
     }
 }
 
@@ -715,6 +877,11 @@ struct Visit<'v> {
     event: MessageEvent,
     user: String,
     policy: SlashAccessPolicy,
+    of_plugins: Vec<PluginCommand>,
+    /// A turn or another command has the conversation. The answer to this message then has no marks of its own.
+    is_beside: bool,
+    /// The command takes the way of a message to a busy conversation, whose answers are notices.
+    is_noted: bool,
 }
 
 impl<'v> Visit<'v> {
@@ -737,12 +904,16 @@ impl<'v> Visit<'v> {
         };
         let user = event.user_id.clone();
         let user = user.or_else(|| event.source.user_id.clone());
+        let talk = bot.desk.talks.of(&place.route);
         Some(Self {
             gateway,
             bot,
             channel,
             now,
-            talk: bot.desk.talks.of(&place.route),
+            is_beside: talk.is_parked() || talk.has_turn(),
+            is_noted: false,
+            talk,
+            of_plugins: Vec::new(),
             area,
             place,
             event,
@@ -765,25 +936,205 @@ impl<'v> Visit<'v> {
         }
     }
 
+    /// The place of an answer beside a turn or a command.
+    fn beside(&self) -> Option<Recipient> {
+        self.is_beside.then(|| Recipient {
+            notify: (!self.is_noted).then_some(true),
+            ..recipient(&self.event)
+        })
+    }
+
     fn say(&self, text: String) {
         if !text.is_empty() {
+            let to = Recipient {
+                notify: Some(true),
+                ..recipient(&self.event)
+            };
+            self.bot
+                .desk
+                .spawn(send(Arc::clone(self.channel), to, text));
+        }
+    }
+
+    /// Says what happens to a message while the conversation is busy. It comes without a sound, and another bot gets
+    /// none, because it would answer (`_send_busy_reply`).
+    fn note(&self, text: String) {
+        if !text.is_empty() && !self.event.source.is_bot {
             let (channel, to) = (Arc::clone(self.channel), recipient(&self.event));
             self.bot.desk.spawn(send(channel, to, text));
         }
     }
 
-    /// An answer to a message that starts no turn. The chat shows the same marks as for a turn.
     fn say_as_turn(&self, text: String) {
+        self.show(Shown::Text(text));
+    }
+
+    /// An answer to a message that starts no turn. The chat shows the same marks as for a turn.
+    fn show(&self, shown: Shown) {
+        let (gateway, bot) = (Arc::clone(self.gateway), Arc::clone(self.bot));
         let (channel, event) = (Arc::clone(self.channel), self.event.clone());
+        let place = self.place.clone();
+        let beside = self.beside();
+        let has_marks = beside.is_none();
+        self.bot.desk.spawn(async move {
+            if has_marks {
+                channel.on_processing_start(&event).await;
+            }
+            let answer = Answer {
+                gateway: &gateway,
+                bot: &bot,
+                channel: &channel,
+                place: &place,
+                event: &event,
+            };
+            let outcome = Box::pin(shown.send(answer, beside)).await;
+            if has_marks {
+                channel.on_processing_complete(&event, outcome, None).await;
+            }
+        });
+    }
+
+    /// The message is a command that nothing can run.
+    fn fail(&self, problem: String) {
+        let (gateway, channel) = (Arc::clone(self.gateway), Arc::clone(self.channel));
+        let event = self.event.clone();
         self.bot.desk.spawn(async move {
             channel.on_processing_start(&event).await;
-            if !text.is_empty() {
-                respond(Arc::clone(&channel), recipient(&event), text).await;
-            }
-            channel
-                .on_processing_complete(&event, ProcessingOutcome::Success, None)
-                .await;
+            fail(&gateway, &channel, &event, &problem).await;
         });
+    }
+
+    /// Runs a slow command beside the messages of other conversations. If nothing else has this one, the next commands
+    /// of a plugin or the settings wait for its end, and `/stop` ends it.
+    fn run_apart(self, slow: Slow) {
+        let (gateway, bot) = (Arc::clone(self.gateway), Arc::clone(self.bot));
+        let channel = Arc::clone(self.channel);
+        let end = if self.is_beside {
+            None
+        } else {
+            self.talk.park()
+        };
+        let parked = end.is_some().then(|| Parked {
+            bot: Arc::clone(&bot),
+            channel: Arc::clone(&channel),
+            talk: Arc::clone(&self.talk),
+        });
+        let Self {
+            now,
+            area,
+            place,
+            talk,
+            event,
+            user,
+            policy,
+            of_plugins,
+            is_beside,
+            is_noted,
+            ..
+        } = self;
+        let desk = &self.bot.desk;
+        desk.spawn(async move {
+            let _parked = parked;
+            let visit = Visit {
+                gateway: &gateway,
+                bot: &bot,
+                channel: &channel,
+                now,
+                area,
+                place,
+                talk,
+                event,
+                user,
+                policy,
+                of_plugins,
+                is_beside,
+                is_noted,
+            };
+            Box::pin(visit.wait_for(slow, end.unwrap_or_default())).await;
+        });
+    }
+
+    async fn wait_for(self, slow: Slow, end: CancellationToken) {
+        let (channel, event) = (self.channel, self.event.clone());
+        // A yes to a question gets no marks of its own.
+        let has_marks = !self.is_beside && !matches!(slow, Slow::Switch(_));
+        let typed = slow.typed();
+        let shows_typing = has_marks && self.bot.live.profile().typing_indicator;
+        let typing = Typing::start(Arc::clone(channel), recipient(&event), shows_typing);
+        if has_marks {
+            channel.on_processing_start(&event).await;
+        }
+        let order = self.order();
+        let done = select! {
+            done = slow.run(&order) => Some(done),
+            () = end.cancelled() => None,
+            () = self.bot.desk.is_closed.cancelled() => None,
+        };
+        let mut outcome = if done.is_some() {
+            ProcessingOutcome::Success
+        } else {
+            ProcessingOutcome::Cancelled
+        };
+        let reply = match done.transpose() {
+            Ok(reply) => reply,
+            Err(Failure::OfCommand) if self.is_beside && self.talk.is_running() => {
+                return self.message_beside_a_turn(Row::Commands);
+            }
+            Err(Failure::OfCommand) if self.is_beside && self.talk.is_held_up() => {
+                return self.wait_behind_another();
+            }
+            Err(Failure::OfCommand) => typed.map(|name| unknown(&name).into()),
+            Err(Failure::OfProgram(problem, message)) => {
+                typing.stop().await;
+                fail(self.gateway, channel, &event, &message).await;
+                return end_after(problem).await;
+            }
+        };
+        let shown = match reply {
+            Some(Reply::Text(text)) => Some(Shown::Text(text)),
+            Some(Reply::Card(card)) => Some(Shown::Card(card)),
+            Some(Reply::Question(question)) => Some(self.question(question)),
+            Some(Reply::Nothing | Reply::Turn(_)) | None => None,
+        };
+        let is_heard = !self.is_noted || !event.source.is_bot;
+        if let Some(shown) = shown.filter(|_| is_heard) {
+            let answer = Answer {
+                gateway: self.gateway,
+                bot: self.bot,
+                channel,
+                place: &self.place,
+                event: &event,
+            };
+            outcome = Box::pin(shown.send(answer, self.beside())).await;
+        }
+        typing.stop().await;
+        if has_marks {
+            channel.on_processing_complete(&event, outcome, None).await;
+        }
+    }
+
+    fn question(&self, question: Question) -> Shown {
+        let Question {
+            title,
+            text,
+            switch,
+        } = question;
+        self.ask(Asks::Switch(switch), title, text)
+    }
+
+    /// The conversation waits for a yes from now on.
+    fn ask(&self, asks: Asks, title: String, text: String) -> Shown {
+        let approvers = approvers_of(&self.now.choices.settings["approvals"]["approvers"]);
+        let id = self.bot.desk.questions.fetch_add(1, Relaxed).to_string();
+        let event = self.event.clone();
+        self.talk
+            .ask(Confirm::new(id.clone(), asks, event, approvers));
+        Shown::Question(SlashConfirm {
+            id,
+            session_key: self.place.route.clone(),
+            title,
+            text,
+        })
     }
 
     fn waits_for_approval(&self) -> bool {
@@ -807,7 +1158,9 @@ impl<'v> Visit<'v> {
             }
             return;
         }
-        if self.event.allow_gateway_control && !self.waits_for_approval() {
+        // During a turn, `/always` and `/cancel` are texts for the model, as all unknown names.
+        let is_for_turn = matches!(found, Some(Found::Unknown)) && self.talk.is_running();
+        if self.event.allow_gateway_control && !self.waits_for_approval() && !is_for_turn {
             let command = line.as_ref().map(|line| &*line.name);
             match self
                 .talk
@@ -815,10 +1168,7 @@ impl<'v> Visit<'v> {
             {
                 Answered::Nothing => {}
                 Answered::Refused(refusal) => return self.say(refusal),
-                Answered::Run(confirm, said) => {
-                    let text = self.run_confirmed(&confirm, said).await;
-                    return self.say(text);
-                }
+                Answered::Run(confirm, said) => return self.run_confirmed(*confirm, said).await,
             }
         }
         let is_running = self.talk.is_running();
@@ -831,10 +1181,10 @@ impl<'v> Visit<'v> {
         }
         match (line.zip(found), is_running) {
             (Some((line, found)), true) => {
-                Box::pin(self.command_beside_a_turn(&line, found)).await;
+                Box::pin(self.command_beside_a_turn(line, found)).await;
             }
-            (Some((line, found)), false) => Box::pin(self.command(&line, found)).await,
-            (None, true) => self.message_beside_a_turn(),
+            (Some((line, found)), false) => Box::pin(self.command(line, found)).await,
+            (None, true) => self.message_beside_a_turn(Row::Messages),
             (None, false) => self.start_turn(),
         }
     }
@@ -899,6 +1249,12 @@ impl<'v> Visit<'v> {
         self.enqueue_admit(preclaimed_run, true, None, false);
     }
 
+    /// The end of a command that has no place among those that wait. As in Hermes, only the log says it.
+    fn refuse_when_full(&self) {
+        let route = &self.place.route;
+        warn!(target: RUN, "Dropping busy-mode follow-up for session {route} — pending queue at cap ({MOST_WAITING}).");
+    }
+
     /// `_kind` in `gateway/session_ingress_burst.py`.
     fn waits_for_more(&self) -> bool {
         match self.event.kind {
@@ -925,7 +1281,7 @@ impl<'v> Visit<'v> {
                 }
             };
             if bot.desk.is_closed.run_until_cancelled(hold).await.is_some() {
-                bot.desk.put(Arrived::Held(channel, talk));
+                bot.desk.go_on_with(channel, talk);
             }
         });
     }
@@ -933,8 +1289,7 @@ impl<'v> Visit<'v> {
     // Commands.
 
     /// Why the person may not run this command.
-    fn denial(&self, command: Command) -> Option<String> {
-        let name = command.name();
+    fn denial(&self, name: &str) -> Option<String> {
         if self.policy.can_run(&self.user, name) {
             return None;
         }
@@ -946,19 +1301,140 @@ impl<'v> Visit<'v> {
         Some(registry::refusal(name, &self.policy))
     }
 
-    async fn command(mut self, line: &Line, found: Found) {
-        let command = match found {
-            Found::Command(command) => command,
-            Found::Renamed(notice) => return self.say_as_turn(notice),
-            Found::Missing(name) => return self.say_as_turn(not_available(name)),
-            Found::Unknown => {
-                if let Some(refusal) = refusal_at_the_end(self.gateway, false) {
-                    return self.say_as_turn(refusal);
+    async fn command(mut self, mut line: Line, mut found: Found) {
+        if matches!(found, Found::Unknown)
+            && let Some(quick) = Quick::of(&self.now.profile.quick_commands, &line.name)
+        {
+            match quick.does() {
+                Ok(Some(Does::StandsFor(Some(target)))) => {
+                    line = self.stand_for(&target, &line.args);
+                    found = line.find();
                 }
-                return self.say_as_turn(unknown(&line.name));
+                Ok(_) => {}
+                Err(problem) => return self.fail(problem.to_string()),
             }
+        }
+        match found {
+            Found::Command(command) => Box::pin(self.known_command(command, &line)).await,
+            Found::Renamed(notice) => self.say_as_turn(notice),
+            Found::Missing(name) => {
+                let refusal = self.denial(name);
+                self.say_as_turn(refusal.unwrap_or_else(|| not_available(name)));
+            }
+            Found::OnlyInTerminal(_) | Found::Unknown => self.own_command(line),
+        }
+    }
+
+    /// Puts the command line of an alias in the place of the message (`_hm_expand_alias_quick_command`).
+    fn stand_for(&mut self, target: &str, args: &str) -> Line {
+        let text = format!("{target} {}", super::strip(args));
+        super::strip(&text).clone_into(&mut self.event.text);
+        let name = target.trim_start_matches('/').split_whitespace().next();
+        Line::of_setting(name.unwrap_or_default().to_owned(), &self.event.text)
+    }
+
+    /// A command of the settings or a plugin (`_hm_dispatch_quick_and_plugin_commands`).
+    fn own_command(mut self, mut line: Line) {
+        let mut plugins = self.of_plugins.iter();
+        if plugins.any(|command| command.name == line.name)
+            && let Some(refusal) = self.denial(&line.name)
+        {
+            return self.say_as_turn(refusal);
+        }
+        if let Some(refusal) = refusal_at_the_end(self.gateway, false) {
+            return self.say_as_turn(refusal);
+        }
+        if let Some(quick) = Quick::of(&self.now.profile.quick_commands, &line.name) {
+            let name = quick.name.to_owned();
+            if quick.entry.is_some()
+                && let Some(refusal) = self.denial(&name.to_lowercase())
+            {
+                return self.say_as_turn(refusal);
+            }
+            let text = match quick.does() {
+                Err(problem) => return self.fail(problem.to_string()),
+                Ok(Some(Does::Runs(words))) => return self.run_apart(Slow::Quick(words)),
+                Ok(Some(Does::Nothing)) => {
+                    Some(format!("Quick command '/{name}' has no command defined."))
+                }
+                Ok(Some(Does::StandsFor(None))) => {
+                    Some(format!("Quick command '/{name}' has no target defined."))
+                }
+                Ok(Some(Does::Unknown)) => Some(format!(
+                    "Quick command '/{name}' has unsupported type (supported: 'exec', 'alias')."
+                )),
+                Ok(Some(Does::StandsFor(Some(target)))) => {
+                    line = self.stand_for(&target, &line.args);
+                    None
+                }
+                Ok(None) => {
+                    line.name = name;
+                    None
+                }
+            };
+            if let Some(text) = text {
+                return self.say_as_turn(text);
+            }
+        }
+        if line.name.is_empty() {
+            return self.start_turn();
+        }
+        if let Some(command) = own_commands::of_plugin(&self.of_plugins, &line.name) {
+            let name = command.name.clone();
+            return match self.denial(&name) {
+                Some(refusal) => self.say_as_turn(refusal),
+                None => self.run_apart(Slow::Plugin(name, line)),
+            };
+        }
+        if registry::is_for_chats(&line.name) {
+            self.start_turn();
+        } else {
+            self.say_as_turn(unknown(&line.name));
+        }
+    }
+
+    /// A command of the settings or a plugin that comes while a turn or another command has the conversation. Some
+    /// commands of plugins run at once (`_hm_busy_plugin_command`). Returns the message if it has to wait.
+    fn own_command_beside(mut self, line: Line) -> Option<Self> {
+        if let Some(refusal) = refusal_at_the_end(self.gateway, true) {
+            self.note(refusal);
+            return None;
+        }
+        let quick = Quick::of(&self.now.profile.quick_commands, &line.name);
+        let command = own_commands::of_plugin(&self.of_plugins, &line.name)
+            .filter(|command| command.runs_beside_turn)
+            .filter(|_| quick.is_none_or(|quick| quick.entry.is_none()));
+        let Some(command) = command else {
+            return Some(self);
         };
-        if let Some(refusal) = self.denial(command) {
+        let name = command.name.clone();
+        if let Some(refusal) = self.denial(&name) {
+            self.note(refusal);
+        } else {
+            self.is_noted = true;
+            self.run_apart(Slow::Plugin(name, line));
+        }
+        None
+    }
+
+    /// The command waits for the one that has the conversation, or for the answer on its way.
+    fn wait_behind_another(self) {
+        let done = if BusyMode::of(&self.now) == BusyMode::Interrupt {
+            Joined::Interrupts
+        } else {
+            Joined::Queued
+        };
+        if !self.talk.keep(&self.event) {
+            self.refuse_when_full();
+        }
+        if let Some(notice) = self.ack_if_due(done, None) {
+            self.talk.block_later();
+            self.note(notice);
+        }
+    }
+
+    async fn known_command(mut self, command: Command, line: &Line) {
+        if let Some(refusal) = self.denial(command.name()) {
             return self.say_as_turn(refusal);
         }
         let reply = match command {
@@ -969,7 +1445,11 @@ impl<'v> Visit<'v> {
                     .confirm_first(Destructive::Undo(count_of(&line.args).unwrap_or(1)))
                     .await;
             }
-            Command::Stop => self.stop_without_a_turn().await.into(),
+            Command::Stop => {
+                let text = self.stop_without_a_turn().await;
+                text.unwrap_or_else(|problem| problem.answer(command))
+                    .into()
+            }
             Command::Queue | Command::Steer => {
                 let payload = super::strip(&line.args);
                 if payload.is_empty() && self.event.attachments.is_empty() {
@@ -984,10 +1464,13 @@ impl<'v> Visit<'v> {
                 self.event.kind = kind_of(&self.event);
                 return self.start_turn();
             }
+            Command::Model => return self.run_apart(Slow::Command(command, line.args.clone())),
             command => self.order().answer(command, &line.args).await,
         };
         match reply {
             Reply::Text(text) => self.say_as_turn(text),
+            Reply::Card(card) => self.show(Shown::Card(card)),
+            Reply::Question(question) => self.show(self.question(question)),
             Reply::Nothing => {}
             Reply::Turn(event) => {
                 self.event = *event;
@@ -996,18 +1479,28 @@ impl<'v> Visit<'v> {
         }
     }
 
-    async fn command_beside_a_turn(mut self, line: &Line, found: Found) {
+    async fn command_beside_a_turn(mut self, line: Line, found: Found) {
         let command = match found {
             Found::Command(command) => command,
             Found::Renamed(notice) => return self.say(notice),
-            Found::Missing(name) => return self.say(not_available(name)),
-            Found::Unknown => return self.say(unknown(&line.name)),
+            Found::Missing(name) => {
+                return self.say(self.denial(name).unwrap_or_else(|| not_available(name)));
+            }
+            Found::OnlyInTerminal(name) => {
+                return self.say(self.denial(name).unwrap_or_else(|| cannot_run_now(name)));
+            }
+            Found::Unknown => {
+                if let Some(visit) = self.own_command_beside(line) {
+                    visit.message_beside_a_turn(Row::Commands);
+                }
+                return;
+            }
         };
         // Each person sees the state of the chat.
         if ![Command::Status, Command::Context].contains(&command)
-            && let Some(refusal) = self.denial(command)
+            && let Some(refusal) = self.denial(command.name())
         {
-            return self.say_to_command(command, line, refusal);
+            return self.say_to_command(command, &line, refusal);
         }
         let route = &self.place.route;
         let text = match command {
@@ -1064,6 +1557,8 @@ impl<'v> Visit<'v> {
             command if command.works_beside_a_turn() => {
                 match self.order().answer(command, &line.args).await {
                     Reply::Text(text) => text,
+                    Reply::Card(card) => return self.show(Shown::Card(card)),
+                    Reply::Question(question) => return self.show(self.question(question)),
                     Reply::Nothing => return,
                     Reply::Turn(event) => {
                         self.event = *event;
@@ -1072,12 +1567,9 @@ impl<'v> Visit<'v> {
                     }
                 }
             }
-            command => format!(
-                "⏳ Agent is running — `/{}` can't run mid-turn. Wait for the current response or `/stop` first.",
-                command.name()
-            ),
+            command => cannot_run_now(command.name()),
         };
-        self.say_to_command(command, line, text);
+        self.say_to_command(command, &line, text);
     }
 
     /// Hermes logs the answers to the commands that end a turn (`dispatch_active_session_command`).
@@ -1105,6 +1597,7 @@ impl<'v> Visit<'v> {
             .clear_session(&self.place.route);
         let route = &self.place.route;
         info!(target: RUN, "STOP for session {route} — agent interrupted, session lock released");
+        self.hand_over();
         if is_starting {
             "⚡ Force-stopped. The agent was still starting — session unlocked.".to_owned()
         } else {
@@ -1112,9 +1605,20 @@ impl<'v> Visit<'v> {
         }
     }
 
+    /// The first command that waits runs now, if nothing else has the conversation.
+    fn hand_over(&self) {
+        if self.talk.hand_over() {
+            let (channel, talk) = (Arc::clone(self.channel), Arc::clone(&self.talk));
+            self.bot.desk.release(channel, talk);
+        }
+    }
+
     /// `/stop` where no turn runs. A turn of another person or topic of the same chat ends too.
-    async fn stop_without_a_turn(&self) -> String {
+    async fn stop_without_a_turn(&self) -> Result<String, CommandError> {
+        self.talk.stop_command();
         let had_question = self.talk.revoke_question(&self.user, &self.policy);
+        // It starts the chat, and a later `/new` says so.
+        self.order().chat().await?;
         let cancelled_own = queue::cancel_queued_for_route(self.gateway, &self.place).await;
         let route = &self.place.route;
         let thread = self.event.source.thread_id.as_deref();
@@ -1126,6 +1630,10 @@ impl<'v> Visit<'v> {
         for (other, talk) in others {
             talk.revoke_question(&self.user, &self.policy);
             talk.stop();
+            if talk.hand_over() {
+                let channel = Arc::clone(self.channel);
+                self.bot.desk.release(channel, Arc::clone(&talk));
+            }
             let other_place = Place {
                 route: other.clone(),
                 scope: self.place.scope.clone(),
@@ -1141,56 +1649,38 @@ impl<'v> Visit<'v> {
                 stopped.len(), stopped.join(", ")
             );
         }
-        if had_question || cancelled_own > 0 || !stopped.is_empty() {
-            "⚡ Stopped. You can continue this session.".to_owned()
+        let text = if had_question || cancelled_own > 0 || !stopped.is_empty() {
+            "⚡ Stopped. You can continue this session."
         } else {
-            "No active task to stop.".to_owned()
-        }
+            "No active task to stop."
+        };
+        Ok(text.to_owned())
     }
 
     /// Asks before a command that throws messages away, unless the settings say that nobody wants the question.
     async fn confirm_first(self, command: Destructive) {
         let approvals = &self.now.choices.settings["approvals"];
         if approvals["destructive_slash_confirm"] == false {
+            if command == Destructive::New {
+                self.talk.stop_command();
+            }
             let text = self.run_destructive(command, &self.event).await;
             return self.say_as_turn(text);
         }
-        let approvers = approvers_of(&approvals["approvers"]);
-        let id = self.bot.desk.questions.fetch_add(1, Relaxed).to_string();
-        self.talk.ask(Confirm::new(
-            id.clone(),
-            command,
-            self.event.clone(),
-            approvers,
-        ));
-        let question = SlashConfirm {
-            id,
-            session_key: self.place.route.clone(),
-            title: format!("/{}", command.name()),
-            text: command.question(),
-        };
-        let (channel, event) = (Arc::clone(self.channel), self.event);
-        self.bot.desk.spawn(async move {
-            channel.on_processing_start(&event).await;
-            let to = recipient(&event);
-            if let Err(problem) = channel.send_slash_confirm(&to, &question).await {
-                debug!(target: RUN, "send_slash_confirm failed: {}", problem.text);
-                respond(Arc::clone(&channel), to, question.text).await;
-            }
-            channel
-                .on_processing_complete(&event, ProcessingOutcome::Success, None)
-                .await;
-        });
+        let title = format!("/{}", command.name());
+        self.show(self.ask(Asks::Throw(command), title, command.question()));
     }
 
     async fn run_destructive(&self, command: Destructive, event: &MessageEvent) -> String {
         match command {
             Destructive::New => {
-                self.talk.stop();
+                self.talk.stop_turn();
                 let _ = queue::cancel_queued_for_route(self.gateway, &self.place).await;
                 let line = Line::of(event);
                 let title = line.map_or_default(|line| line.args);
-                self.order().start_new(&title).await
+                let text = self.order().start_new(&title).await;
+                self.hand_over();
+                text
             }
             Destructive::Undo(_) => {
                 let line = Line::of(event);
@@ -1206,8 +1696,24 @@ impl<'v> Visit<'v> {
     }
 
     /// Runs the command that waited for this answer.
-    async fn run_confirmed(&self, confirm: &Confirm, said: Said) -> String {
-        let command = confirm.command;
+    async fn run_confirmed(self, confirm: Confirm, said: Said) {
+        match confirm.asks {
+            Asks::Throw(command) => {
+                let text = self.throw_after_question(command, &confirm.event, said);
+                let text = text.await;
+                self.say(text);
+            }
+            Asks::Switch(switch) if said == Said::Cancel => self.say(switch.refused()),
+            Asks::Switch(switch) => self.run_apart(Slow::Switch(switch)),
+        }
+    }
+
+    async fn throw_after_question(
+        &self,
+        command: Destructive,
+        event: &MessageEvent,
+        said: Said,
+    ) -> String {
         if said == Said::Cancel {
             return format!("🟡 /{} cancelled. Conversation unchanged.", command.name());
         }
@@ -1226,7 +1732,7 @@ impl<'v> Visit<'v> {
                 "\n\n⚠️ Could not save that preference (config.yaml is not writable), so /clear, /new, /reset, and /undo will ask again next time. To silence it permanently, set `approvals.destructive_slash_confirm: false` in config.yaml."
             };
         }
-        let text = self.run_destructive(command, &confirm.event).await;
+        let text = self.run_destructive(command, event).await;
         // The answer to `/new` has its own form, and Hermes adds the note only to a plain text.
         if command == Destructive::New {
             text
@@ -1255,48 +1761,71 @@ impl<'v> Visit<'v> {
             "Approval response via plain text: session={} verb={} args='{args}'",
             self.place.route, command.name()
         );
-        self.say(text);
+        self.note(text);
         true
     }
 
     /// `_hm_busy_preempt` in `gateway/run_inbound.py`.
-    fn message_beside_a_turn(self) {
+    fn message_beside_a_turn(self, row: Row) {
         let Some(doing) = self.talk.doing() else {
-            return self.start_turn();
+            return self.begin_again(row);
         };
         if self.answer_approval() {
             return;
         }
         if let Some(refusal) = refusal_at_the_end(self.gateway, true) {
-            return self.say(refusal);
+            return self.note(refusal);
         }
         let mode = BusyMode::of(&self.now);
         let is_only_queued = self.event.kind == MessageKind::Text
             && mode != BusyMode::Steer
             && BusyMode::only_queues_text(&self.now);
-        let is_quiet = doing.is_starting
-            || is_only_queued
-            || mode == BusyMode::Interrupt && self.belongs_to_the_last(&doing);
+        // Hermes has a second way for a command (`_handle_active_session_busy_message`), and it always says what happens.
+        let is_quiet = is_only_queued
+            || row == Row::Messages
+                && (doing.is_starting
+                    || mode == BusyMode::Interrupt && self.belongs_to_the_last(&doing));
         let done = (!is_quiet).then(|| self.join_the_turn(mode));
-        if matches!(done, Some(Joined::Steered | Joined::Redirected)) {
-            if let Some(done) = done
-                && (done != Joined::Steered || self.shows_steer_acks())
-                && Busy::is_told(&self.now)
-                && self.talk.may_notice()
-            {
-                self.notice(self.ack(done, &doing));
-            }
-            return;
-        }
-        let mut ack = None;
-        if let Some(done) = done {
-            if Busy::is_told(&self.now) && !self.event.source.is_bot && self.talk.may_notice() {
-                ack = Some(self.ack(done, &doing));
-            }
-        } else if doing.is_starting {
+        if done.is_none() && doing.is_starting {
             self.tell_of_a_slow_start(&doing);
         }
-        self.enqueue_admit(None, false, ack, done == Some(Joined::Interrupts));
+        let ack = done.and_then(|done| self.ack_if_due(done, Some(&doing)));
+        if matches!(done, Some(Joined::Steered | Joined::Redirected)) {
+            return self.note(ack.unwrap_or_default());
+        }
+        let interrupts = done == Some(Joined::Interrupts);
+        if row == Row::Messages {
+            return self.enqueue_admit(None, false, ack, interrupts);
+        }
+        self.note(ack.unwrap_or_default());
+        let waits = if interrupts {
+            self.talk.interrupt_with(&self.event)
+        } else {
+            self.talk.wait(&self.event)
+        };
+        match waits {
+            Waits::Queued => {}
+            Waits::Full => self.refuse_when_full(),
+            Waits::NoTurn => self.begin_again(row),
+        }
+    }
+
+    /// The turn that had the conversation ended in this moment.
+    fn begin_again(self, row: Row) {
+        match row {
+            Row::Messages => self.start_turn(),
+            Row::Commands => self.bot.desk.take(Arc::clone(self.channel), self.event),
+        }
+    }
+
+    /// What the chat hears about a message that came while the conversation was busy. Another bot gets no notice, because
+    /// it would answer it.
+    fn ack_if_due(&self, done: Joined, doing: Option<&Doing>) -> Option<String> {
+        let is_due = Busy::is_told(&self.now)
+            && (done != Joined::Steered || self.shows_steer_acks())
+            && self.talk.may_notice()
+            && !self.event.source.is_bot;
+        is_due.then(|| self.ack(done, doing))
     }
 
     /// `pending_setup_busy_notice` in `gateway/run_turn_setup_guard.py`.
@@ -1311,7 +1840,7 @@ impl<'v> Visit<'v> {
             && waited.as_secs_f64() >= limit
             && self.talk.may_notice()
         {
-            self.say(format!(
+            self.note(format!(
                 "⏳ Still starting this turn ({} min, no agent activity yet). Your message is queued. Use /stop to cancel it and everything queued.",
                 (waited.as_secs() / 60).max(1)
             ));
@@ -1351,13 +1880,6 @@ impl<'v> Visit<'v> {
         )
     }
 
-    /// Another bot gets no notice, because it would answer it.
-    fn notice(&self, text: String) {
-        if !self.event.source.is_bot {
-            self.say(text);
-        }
-    }
-
     /// A text or voice message of the first seconds of a turn never stops it (`_hm_in_telegram_grace`).
     fn belongs_to_the_last(&self, doing: &Doing) -> bool {
         const USUAL: f64 = 3.0;
@@ -1379,10 +1901,12 @@ impl<'v> Visit<'v> {
         is_words && grace > 0.0 && (-1.0..=grace).contains(&after)
     }
 
-    fn ack(&self, done: Joined, doing: &Doing) -> String {
+    fn ack(&self, done: Joined, doing: Option<&Doing>) -> String {
         let display = Display::new(self.now.choices.settings.clone());
         let mut detail = Vec::new();
-        if display.is_on(Switch::ShowsBusyDetail) {
+        if let Some(doing) = doing.filter(|doing| !doing.is_starting)
+            && display.is_on(Switch::ShowsBusyDetail)
+        {
             let minutes = doing.since.elapsed().unwrap_or_default().as_secs() / 60;
             if minutes > 0 {
                 detail.push(format!("{minutes} min elapsed"));
@@ -1411,6 +1935,14 @@ impl<'v> Visit<'v> {
     }
 }
 
+/// Where a message waits for its turn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Row {
+    /// For a text that is a command, and that nothing runs beside a turn. It is not saved.
+    Commands,
+    Messages,
+}
+
 /// What a message does to the turn that runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Joined {
@@ -1434,6 +1966,12 @@ fn unknown(name: &str) -> String {
     warn!(target: RUN, "Unrecognized slash command /{name} from telegram — replying with unknown-command notice");
     format!(
         "Unknown command `/{name}`. Type /help to see what's available, or resend without the leading slash to send as a regular message."
+    )
+}
+
+fn cannot_run_now(name: &str) -> String {
+    format!(
+        "⏳ Agent is running — `/{name}` can't run mid-turn. Wait for the current response or `/stop` first."
     )
 }
 

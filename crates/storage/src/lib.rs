@@ -73,7 +73,7 @@ pub use sessions::agent::ChosenServer;
 pub use sessions::local::{LocalChat, NewReceipt, NextPart, TurnUsage, iso_local, iso_local_in};
 pub use sessions::orphans::{Donor, Orphan};
 pub use sessions::routing::{ChannelOpen, OpenedChannel, RoutingEntry, parse_iso_epoch};
-pub use sessions::titles::{TitleError, clean_title};
+pub use sessions::titles::{SavedTitle, TitleError, TitleSource, clean_title};
 pub use sessions::topics::{Bound, Topic, TopicOwner, TopicTarget, UnlinkedChat};
 pub use sessions::turns::{
     ADMISSION_QUEUE_MAX, ADMISSION_STEERING, AdmissionError, AdmissionIntent, AdmissionRow,

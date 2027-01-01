@@ -8,6 +8,7 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
+use ferrmes_redact::python::is_space;
 use ferrmes_yaml::Yaml;
 use reqwest::Url;
 use serde_json::{Map, Value};
@@ -32,6 +33,8 @@ pub(super) struct Server {
     pub(super) context_length: Option<i64>,
     models: Vec<(String, Option<i64>)>,
     pub(super) usual_model: Option<String>,
+    /// Whether Hermes asks the server for its models.
+    pub(super) is_asked: bool,
 }
 
 /// Where the key of a server is.
@@ -72,6 +75,11 @@ impl Server {
     pub(super) fn window_of(&self, model: &str) -> Option<i64> {
         let (_, tokens) = self.models.iter().find(|(name, _)| name == model)?;
         *tokens
+    }
+
+    /// The names of the models in `models`, each once (`_declared_model_ids`).
+    pub(super) fn listed_models(&self) -> Vec<String> {
+        each_once(self.models.iter().map(|(name, _)| &**name))
     }
 
     /// The model as the settings write it, if they name it for this server.
@@ -165,6 +173,10 @@ impl Server {
                 .and_then(above_zero),
             models: models(entry.get("models")),
             usual_model: text(&["model", "default_model"]),
+            is_asked: !matches!(
+                entry.get("discover_models"),
+                Some(Yaml::Bool(_) | Yaml::Text(_))
+            ) || is_asked(entry),
             key,
         })
     }
@@ -258,23 +270,24 @@ pub(super) fn find<'s>(
 /// The entry of `providers:` whose key a person wrote after `/model --provider` (`resolve_user_provider`). It can be off:
 /// Hermes finds that out with the next message.
 pub(super) fn of_key(file: &Yaml, wanted: &str) -> Option<Server> {
+    let (key, entry) = entry_at(file, wanted)?;
+    Server::as_written(key, entry)
+}
+
+fn entry_at<'f>(file: &'f Yaml, wanted: &str) -> Option<&'f (Yaml, Yaml)> {
     let entries = entries(file);
     let lower = wanted.to_lowercase();
     let is_exact = |key: &Yaml| matches!(key, Yaml::Text(key) if key == wanted);
     let is_alike =
         |key: &Yaml| matches!(key, Yaml::Text(key) if key.trim().to_lowercase() == lower);
-    let (key, entry) = entries
-        .iter()
-        .find(|(key, _)| is_exact(key))
-        .or_else(|| entries.iter().find(|(key, _)| is_alike(key)))?;
-    Server::as_written(key, entry)
+    let mut exact = entries.iter().filter(|(key, _)| is_exact(key));
+    let alike = || entries.iter().find(|(key, _)| is_alike(key));
+    exact.next().or_else(alike)
 }
 
 /// Whether `name` is the key of an entry in `providers:` that has no address.
 pub(super) fn has_no_address(file: &Yaml, name: &str) -> bool {
-    let mut entries = entries(file).iter();
-    let entry = entries.find(|(key, _)| matches!(key, Yaml::Text(key) if key == name));
-    entry.is_some_and(|(key, entry)| Server::as_written(key, entry).is_none())
+    entry_at(file, name).is_some_and(|(key, entry)| Server::as_written(key, entry).is_none())
 }
 
 /// The servers whose settings name the model, each with the name that `/model` gives it and the model as it is written
@@ -314,9 +327,7 @@ pub(super) fn with_model(file: &Yaml, all: &[Server], model: &str) -> Vec<(Strin
 
 /// The model in `models`, `model` or `default_model` of an entry, as the entry writes it.
 fn declared_as_written(entry: &Yaml, model: &str) -> Option<String> {
-    let of_list = models(entry.get("models"))
-        .into_iter()
-        .map(|(name, _)| name);
+    let of_list = listed_models(entry.get("models")).into_iter();
     let usual = ["model", "default_model"].map(|name| match entry.get(name) {
         Some(Yaml::Text(name)) => name.trim().to_owned(),
         _ => String::new(),
@@ -383,6 +394,25 @@ pub(super) fn is_same_address(one: &str, other: &str) -> bool {
     !one.trim().is_empty() && plain(one) == plain(other)
 }
 
+/// `get_label`
+pub(super) fn label(provider: &str) -> String {
+    const LOCAL: [&str; 7] = [
+        "custom",
+        "local",
+        "ollama",
+        "vllm",
+        "llamacpp",
+        "llama.cpp",
+        "llama-cpp",
+    ];
+    let provider = provider.trim_matches(is_space).to_lowercase();
+    if LOCAL.contains(&&*provider) {
+        "Custom endpoint".to_owned()
+    } else {
+        provider
+    }
+}
+
 /// `custom_provider_slug`.
 pub(super) fn slug(name: &str) -> String {
     let name = hyphened(name);
@@ -394,7 +424,7 @@ pub(super) fn slug(name: &str) -> String {
 }
 
 /// `custom_provider_aliases`: every name that a person can use for a server.
-fn names(name: &str, key: Option<&str>) -> BTreeSet<String> {
+pub(super) fn names(name: &str, key: Option<&str>) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for name in [Some(name), key].into_iter().flatten() {
         let raw = name.trim().to_lowercase();
@@ -417,7 +447,7 @@ pub(super) fn hyphened(name: &str) -> String {
     name.trim().to_lowercase().replace(' ', "-")
 }
 
-fn entries(file: &Yaml) -> &[(Yaml, Yaml)] {
+pub(super) fn entries(file: &Yaml) -> &[(Yaml, Yaml)] {
     match file.get("providers") {
         Some(Yaml::Map(entries)) => entries,
         _ => &[],
@@ -425,7 +455,7 @@ fn entries(file: &Yaml) -> &[(Yaml, Yaml)] {
 }
 
 /// `is_provider_enabled`. What is no map is not on.
-fn is_on(entry: &Yaml) -> bool {
+pub(super) fn is_on(entry: &Yaml) -> bool {
     if !matches!(entry, Yaml::Map(_)) {
         return false;
     }
@@ -436,8 +466,34 @@ fn is_on(entry: &Yaml) -> bool {
     }
 }
 
-fn filled(value: Option<&Yaml>) -> Option<&Yaml> {
+pub(super) fn filled(value: Option<&Yaml>) -> Option<&Yaml> {
     value.filter(|value| is_python_truthy(&value.to_json()))
+}
+
+/// `_discover_flag`.
+pub(super) fn is_asked(entry: &Yaml) -> bool {
+    match entry.get("discover_models") {
+        None => true,
+        Some(Yaml::Text(text)) => !["false", "no", "0"].contains(&&*text.to_lowercase()),
+        Some(other) => is_python_truthy(&other.to_json()),
+    }
+}
+
+/// The names of the models in `models`, in each form that the setting can have (`_declared_model_ids`).
+pub(super) fn listed_models(listed: Option<&Yaml>) -> Vec<String> {
+    match listed {
+        Some(Yaml::Text(name)) => each_once([&**name]),
+        listed => each_once(models(listed).iter().map(|(name, _)| &**name)),
+    }
+}
+
+fn each_once<'n>(names: impl IntoIterator<Item = &'n str>) -> Vec<String> {
+    let mut known = BTreeSet::new();
+    let names = names.into_iter().map(str::trim);
+    names
+        .filter(|name| !name.is_empty() && known.insert(name.to_lowercase()))
+        .map(str::to_owned)
+        .collect()
 }
 
 fn size(entry: &Yaml) -> Option<i64> {
@@ -479,7 +535,7 @@ pub(super) fn api_mode(name: &str) -> Option<String> {
 }
 
 /// The values can be secrets, so they never go into a log.
-fn headers(entry: &Yaml) -> Vec<(String, String)> {
+pub(super) fn headers(entry: &Yaml) -> Vec<(String, String)> {
     let Some(Yaml::Map(headers)) = entry.get("extra_headers") else {
         return Vec::new();
     };
@@ -529,6 +585,45 @@ fn models(models: Option<&Yaml>) -> Vec<(String, Option<i64>)> {
         }
         _ => Vec::new(),
     }
+}
+
+/// The fields for `model` on one of the servers at an address. Only a chat whose provider is `custom` or
+/// `custom:<name>` gets some (`_custom_provider_extra_body_for_agent` in `agent/agent_init.py`).
+pub(super) fn fields<'s>(
+    here: impl Iterator<Item = &'s Server>,
+    provider: &str,
+    model: &str,
+) -> Option<Map<String, Value>> {
+    let provider = provider.trim().to_lowercase();
+    let wanted = match provider.split_once(':') {
+        None if provider == "custom" => "",
+        Some(("custom", name)) => name.trim(),
+        _ => return None,
+    };
+    let is = |name: &str, other: &str| name.trim().to_lowercase() == other.trim().to_lowercase();
+    let is_wanted = |server: &&Server| {
+        let names = [Some(&server.name), server.key.as_ref()];
+        wanted.is_empty() || names.into_iter().flatten().any(|name| is(name, wanted))
+    };
+    let mut of_all_models = None;
+    for server in here
+        .filter(is_wanted)
+        .filter(|server| !server.body.is_empty())
+    {
+        let usual = server.usual_model.as_deref();
+        match usual.filter(|usual| !usual.trim().is_empty()) {
+            None => {
+                of_all_models.get_or_insert(&server.body);
+            }
+            Some(usual) => {
+                let mut models = server.models.iter().map(|(name, _)| &**name);
+                if is(usual, model) || models.any(|name| is(name, model)) {
+                    return Some(server.body.clone());
+                }
+            }
+        }
+    }
+    of_all_models.cloned()
 }
 
 /// `${NAME}` and `{region}` get their values later.

@@ -17,6 +17,7 @@ use std::{
 use ferrmes_channels::{
     Channel as _, ChatKind, MessageEvent, ProcessingOutcome, Recipient, TelegramChannel,
 };
+use ferrmes_file_tools::Attached;
 use ferrmes_storage::{
     AdmissionError, AdmissionIntent, AdmissionRow, AdmissionStatus, ClaimOutcome, ExpectedHead,
     TurnOutcome,
@@ -40,16 +41,17 @@ use super::{
     commands::about_route,
     config::TELEGRAM,
     delivery::{Delivered, Delivery, LedgerBracket, recipient},
-    desk::respond,
     display::{self, Display, Switch},
     live::Moment,
     message,
     progress::{Bubble, Heartbeat, Traces, Way},
     queue::{self, Preflight},
-    reconcile, resume,
+    reconcile,
+    registry::{Command, Found, Line},
+    resume,
     rooms::Room,
     runner::Bot,
-    talk::{self, Run, Talk},
+    talk::{Ended, Run, Talk},
     topics::{self, Area},
     typing::Typing,
     voices,
@@ -66,7 +68,9 @@ use crate::gateway::{
     outbox::{Frame, Outbox},
     plugins::live_settings,
     root_of,
-    session::{EndOfTurn, MessageOptions, NewMessage, Session, StopCause, TurnAdmission, Work},
+    session::{
+        EndOfTurn, MessageOptions, NewMessage, OnTitle, Session, StopCause, TurnAdmission, Work,
+    },
     stream_consumer::{
         StreamConsumer, StreamConsumerConfig, StreamHandle, StreamOutcome, StreamingConfig,
         is_intentional_silence_response,
@@ -115,9 +119,9 @@ struct Look {
 }
 
 impl Look {
-    /// It reads files.
-    fn of(gateway: &Gateway, bot: &Bot) -> Self {
-        if let Err(problem) = bot.live.read_variables() {
+    /// It reads files. Only a turn also reads `.env` again.
+    fn of(gateway: &Gateway, bot: &Bot, is_for_turn: bool) -> Self {
+        if is_for_turn && let Err(problem) = bot.live.read_variables() {
             warn!(target: RUN, "Reading .env again failed: {problem}");
         }
         let now = bot.live.now();
@@ -301,18 +305,8 @@ impl Turns {
         let mut retries = 0;
         loop {
             if self.gateway.drain.is_cancelled() {
-                if let Some(late) = late.take()
-                    && let Err(problem) = queue::admit_telegram_message(
-                        &self.gateway,
-                        &self.bot,
-                        &self.place,
-                        &late.event,
-                        Some(&channel),
-                        AdmissionIntent::Queue,
-                    )
-                    .await
-                {
-                    warn!(target: RUN, "Persisting late Telegram carry-over at shutdown failed: {problem}");
+                if let Some(late) = late.take() {
+                    self.keep_at_the_end(&channel, late.event).await;
                 }
                 self.talk.finish_drain_aborted(current_run);
                 return;
@@ -320,7 +314,7 @@ impl Turns {
             // A new connection takes the place of the one that the message came from.
             channel = self.bot.channel().unwrap_or(channel);
             if let Some(Late { event, waiter }) = late.take() {
-                let Some(next_run) = self.talk.advance_drain(current_run, &event) else {
+                let Some(next_run) = self.advance(&channel, current_run, &event) else {
                     return;
                 };
                 current_run = next_run;
@@ -333,11 +327,7 @@ impl Turns {
                     waiter.as_ref(),
                 ))
                 .await;
-                let answered = self.talk.answered(current_run).unwrap_or(event);
-                late = unheard.map(|text| Late {
-                    event: talk::carry_over(&answered, text),
-                    waiter,
-                });
+                late = self.follows(current_run, &event, unheard, waiter);
                 continue;
             }
             match Box::pin(self.drain_one_queued(&channel, current_run, &initial_owner)).await {
@@ -363,6 +353,67 @@ impl Turns {
         }
     }
 
+    fn follows(
+        &self,
+        run: Run,
+        event: &MessageEvent,
+        unheard: Option<String>,
+        waiter: Option<Waiter>,
+    ) -> Option<Late> {
+        let route = &self.place.route;
+        let event = self.talk.follows(run, event, unheard, route)?;
+        // A command answers its own sender.
+        let waiter = waiter.filter(|_| Line::of(&event).is_none());
+        Some(Late { event, waiter })
+    }
+
+    /// Starts the next turn. `None`: somebody stopped the conversation.
+    fn advance(
+        &self,
+        channel: &Arc<TelegramChannel>,
+        run: Run,
+        event: &MessageEvent,
+    ) -> Option<Run> {
+        let next = self.talk.advance_drain(run, event)?;
+        if self.talk.has_later() {
+            let desk = &self.bot.desk;
+            desk.go_on_with(Arc::clone(channel), Arc::clone(&self.talk));
+        }
+        Some(next)
+    }
+
+    /// Keeps what no turn takes any more, because the gateway ends.
+    async fn keep_at_the_end(&self, channel: &Arc<TelegramChannel>, late: MessageEvent) {
+        if Line::of(&late).is_some() {
+            let route = &self.place.route;
+            let restarts = self.gateway.ownership.wants_restart();
+            let action = if restarts { "restart" } else { "shutdown" };
+            info!(target: RUN, "Discarding pending follow-up for session {route} during gateway {action}");
+            return;
+        }
+        let (gateway, bot) = (&self.gateway, &self.bot);
+        let intent = AdmissionIntent::Queue;
+        let sender = Some(&**channel);
+        let kept =
+            queue::admit_telegram_message(gateway, bot, &self.place, &late, sender, intent).await;
+        if let Err(problem) = kept {
+            warn!(target: RUN, "Persisting late Telegram carry-over at shutdown failed: {problem}");
+        }
+    }
+
+    /// Gives the conversation free, unless a message came in this moment.
+    fn end_drain(&self, channel: &Arc<TelegramChannel>, run: Run) -> DrainStep {
+        match self.talk.finish_drain_or_rescan(run) {
+            Ended::Rescan => return DrainStep::Retry,
+            Ended::Over => {}
+            Ended::Command => {
+                let desk = &self.bot.desk;
+                desk.release(Arc::clone(channel), Arc::clone(&self.talk));
+            }
+        }
+        DrainStep::Stop
+    }
+
     async fn drain_one_queued(
         &self,
         channel: &Arc<TelegramChannel>,
@@ -373,15 +424,19 @@ impl Turns {
         let owner = self.current_owner(initial_owner).await;
         let _ = queue::settle_unknown_chat_turns(&self.gateway, &self.bot, &owner).await;
         let Some((head, event)) = self.next_ready_head(current_run, &owner).await else {
-            return if self.talk.finish_drain_or_rescan(current_run) {
-                DrainStep::Retry
-            } else {
-                DrainStep::Stop
-            };
+            return self.end_drain(channel, current_run);
         };
         if !self.talk.is_current(current_run) || self.gateway.drain.is_cancelled() {
             self.talk.finish_drain_aborted(current_run);
             return DrainStep::Stop;
+        }
+        if let Some(older) = self.talk.orphan_before(&event, &self.place.route) {
+            let waiter = None;
+            let late = Late {
+                event: older,
+                waiter,
+            };
+            return DrainStep::Continue(current_run, Some(Box::new(late)));
         }
         self.claim_and_run_head(channel, current_run, &owner, &head.admission_id, event)
             .await
@@ -503,11 +558,7 @@ impl Turns {
             Ok(Ok(ClaimOutcome::Claimed(row))) => *row,
             Ok(Ok(ClaimOutcome::HeadChanged)) => return DrainStep::Retry,
             Ok(Ok(ClaimOutcome::Empty | ClaimOutcome::Busy)) => {
-                return if self.talk.finish_drain_or_rescan(current_run) {
-                    DrainStep::Retry
-                } else {
-                    DrainStep::Stop
-                };
+                return self.end_drain(channel, current_run);
             }
             Ok(Err(AdmissionError::UnknownExecution)) => {
                 if queue::settle_unknown_chat_turns(&self.gateway, &self.bot, owner).await {
@@ -531,7 +582,7 @@ impl Turns {
         self.talk.waiting.goes_on();
         let admission_id = claimed.admission_id;
         let generation = claimed.generation.unwrap_or(1);
-        let Some(next_run) = self.talk.advance_drain(current_run, &event) else {
+        let Some(next_run) = self.advance(channel, current_run, &event) else {
             queue::settle_claimed_fallback(
                 &self.gateway,
                 &admission_id,
@@ -563,12 +614,8 @@ impl Turns {
             queue::settle_claimed_fallback(&self.gateway, &admission_id, generation, outcome).await;
         }
         let _ = queue::release_admission_media(&self.gateway, &admission_id).await;
-        let answered = self.talk.answered(next_run).unwrap_or(event);
-        let late = unheard.map(|text| {
-            let event = talk::carry_over(&answered, text);
-            Box::new(Late { event, waiter })
-        });
-        DrainStep::Continue(next_run, late)
+        let late = self.follows(next_run, &event, unheard, waiter);
+        DrainStep::Continue(next_run, late.map(Box::new))
     }
 
     /// Runs a single internal synthetic turn (such as `resume_pending` auto-resume) without
@@ -595,13 +642,8 @@ impl Turns {
             Some(&waiter),
         ))
         .await;
-        let answered = self.talk.answered(run).unwrap_or(event);
-        let late = unheard.map(|text| Late {
-            event: talk::carry_over(&answered, text),
-            waiter: Some(waiter),
-        });
-        let keep_draining = self.talk.end_internal_or_drain(run);
-        if keep_draining || late.is_some() {
+        let late = self.follows(run, &event, unheard, Some(waiter));
+        if self.talk.end_internal_or_drain(run, late.is_some()) {
             if let Ok(Some(entry)) = chats::entry(&self.gateway, &self.place).await
                 && let Some(sid) = entry["session_id"]
                     .as_str()
@@ -612,19 +654,10 @@ impl Turns {
                     .read(move |reader| reader.logical_owner(&sid))
                     .await
             {
-                let drain_run = if keep_draining {
-                    Some(run)
-                } else {
-                    self.talk.wake_or_begin_drain()
-                };
-                if let Some(drain_run) = drain_run {
-                    self.drain_with_late(channel, drain_run, owner, late).await;
-                    return;
-                }
+                self.drain_with_late(channel, run, owner, late).await;
+                return;
             }
-            if keep_draining {
-                self.talk.finish_drain_aborted(run);
-            }
+            self.talk.finish_drain_aborted(run);
         }
     }
 
@@ -701,7 +734,7 @@ impl Turns {
                 error!(target: BASE, "[Telegram] Error handling message: {problem}");
                 self.talk.has_worked(run, false);
                 if self.talk.is_current(run) && !turn.is_cut() {
-                    self.tell_of_error(channel, &to).await;
+                    tell_of_error(&self.gateway, channel, &to).await;
                 }
                 (ProcessingOutcome::Failure, None, false)
             }
@@ -712,17 +745,77 @@ impl Turns {
         }
         (unheard, settled)
     }
+}
 
-    async fn tell_of_error(&self, channel: &TelegramChannel, to: &Recipient) {
-        let settings = live_settings().all(self.gateway.home.path()).to_json();
-        let text = if Display::new(settings).shows_warnings() {
-            GENERIC_FAILURE
-        } else {
-            TURN_ERROR
+/// The answer to a message that starts no turn.
+pub(super) struct Answer<'a> {
+    pub(super) gateway: &'a Arc<Gateway>,
+    pub(super) bot: &'a Arc<Bot>,
+    pub(super) channel: &'a Arc<TelegramChannel>,
+    pub(super) place: &'a Place,
+    pub(super) event: &'a MessageEvent,
+}
+
+impl Answer<'_> {
+    /// It goes the way of the answer of a turn, with the files that it names (`_process_message_in_task`).
+    pub(super) async fn send(&self, text: &str) -> ProcessingOutcome {
+        let (gateway, bot) = (Arc::clone(self.gateway), Arc::clone(self.bot));
+        let look = match spawn_blocking(move || Look::of(&gateway, &bot, false)).await {
+            Ok(look) => look,
+            Err(problem) => {
+                error!(target: BASE, "[Telegram] Error handling message: {problem}");
+                return ProcessingOutcome::Failure;
+            }
         };
-        if let Err(problem) = channel.send(to, text).await {
-            error!(target: BASE, "[Telegram] Failed to send error notification to user: {}", problem.text);
-        }
+        let is_ephemeral = is_ephemeral(self.event);
+        let mut delivery = Delivery {
+            channel: self.channel,
+            to: recipient(self.event),
+            policy: &look.policy,
+            gateway: self.gateway,
+            place: self.place,
+            shows_warnings: look.display.shows_warnings(),
+            pause: look.pause,
+            ledger: Some(LedgerBracket {
+                gateway: self.gateway,
+                bot: self.bot,
+                yaml: &look.yaml,
+                route: &self.place.route,
+                scope: &self.place.scope,
+                event: self.event,
+                is_ephemeral,
+                turn_token: None,
+            }),
+        };
+        let delivered = delivery.send(text, "", false, is_ephemeral, false).await;
+        outcome_of(delivered, text)
+    }
+}
+
+/// The commands with an `EphemeralReply` in Hermes. The path of a file in such an answer is only text.
+fn is_ephemeral(event: &MessageEvent) -> bool {
+    use Command::{Busy, New, Stop, Yolo};
+    let line = Line::of(event);
+    let found = line.map(|line| line.find());
+    matches!(found, Some(Found::Command(New | Stop | Yolo | Busy)))
+}
+
+/// Tells the chat that its message failed.
+pub(super) async fn tell_of_error(gateway: &Gateway, channel: &TelegramChannel, to: &Recipient) {
+    let settings = live_settings().all(gateway.home.path()).to_json();
+    let text = if Display::new(settings).shows_warnings() {
+        GENERIC_FAILURE
+    } else {
+        TURN_ERROR
+    };
+    if let Err(problem) = channel.send(to, text).await {
+        error!(target: BASE, "[Telegram] Failed to send error notification to user: {}", problem.text);
+    }
+}
+
+async fn say(channel: &TelegramChannel, to: &Recipient, text: &str) {
+    if let Err(problem) = channel.send(to, text).await {
+        warn!(target: RUN, "Telegram notice failed: {}", problem.text);
     }
 }
 
@@ -750,35 +843,41 @@ impl OneTurn<'_> {
     async fn work(&self) -> Result<(ProcessingOutcome, Option<String>, bool), TurnError> {
         if let Err(refusal) = self.take_slot().await {
             self.all.talk.has_worked(self.run, false);
-            self.settle_without_a_turn().await;
-            if !self.is_cut() {
-                respond(Arc::clone(self.channel), self.to.clone(), refusal).await;
+            let is_settled = self.complete_without_a_turn().await;
+            if self.is_cut() {
+                return Ok((ProcessingOutcome::Success, None, is_settled));
             }
-            return Ok((ProcessingOutcome::Success, None, true));
+            let answer = Answer {
+                gateway: &self.all.gateway,
+                bot: &self.all.bot,
+                channel: self.channel,
+                place: &self.all.place,
+                event: self.event,
+            };
+            let outcome = Box::pin(answer.send(&refusal)).await;
+            return Ok((outcome, None, is_settled));
         }
         let gateway = &self.all.gateway;
         let look = {
             let (gateway, bot) = (Arc::clone(gateway), Arc::clone(&self.all.bot));
-            spawn_blocking(move || Look::of(&gateway, &bot)).await?
+            spawn_blocking(move || Look::of(&gateway, &bot, true)).await?
         };
         let source = &self.event.source;
         let floor = self.all.talk.floor.lock().await;
-        let once = self.all.talk.once.lock();
-        let once = once.unwrap_or_else(PoisonError::into_inner).take();
         let place = &self.all.place;
         if let Area::Topic(topic) = Area::of(gateway, source).await {
             topics::follow(gateway, place, source, topic).await;
         }
-        self.is_once.store(once.is_some(), Relaxed);
-        let chat = chats::open(gateway, &look.now, place, source, once.as_ref()).await;
-        if once.is_some() && chat.is_err() {
-            let mut note = self
-                .all
-                .talk
-                .note
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            *note = Some(END_OF_ONCE.to_owned());
+        if chats::forget_model_after_stop(gateway, place).await {
+            self.all.talk.start_over();
+        }
+        let talk = &self.all.talk;
+        self.is_once
+            .store(talk.choices().is_for_one_turn(), Relaxed);
+        let chat = chats::open(gateway, &look.now, talk, place, source).await;
+        talk.choices().end_turn();
+        if chat.is_err() {
+            self.end_once();
         }
         let chat = chat?;
         if !self.all.talk.has_opened(self.run, &chat.session) {
@@ -814,13 +913,22 @@ impl OneTurn<'_> {
         if chat.is_empty {
             self.offer_a_home(look).await;
         }
+        let Some(attached) = self.attach(look, &chat.session).await else {
+            self.all.talk.forget_note(AFTER_STOP);
+            self.end_once();
+            let is_settled = self.complete_without_a_turn().await;
+            return Ok((ProcessingOutcome::Success, None, is_settled));
+        };
         let raw_messages = self.load_raw_messages(chat).await;
         let traces = Traces::default();
         let bubble = self.bubble(look, &traces);
         let growing = self.grow(look, bubble.as_ref());
         let session = &chat.session;
+        let message = self
+            .new_message(look, &attached, chat, raw_messages.as_deref())
+            .await;
         let mut end = self
-            .run_in(look, chat, raw_messages, growing.as_ref(), bubble, &traces)
+            .run_in(look, chat, message, growing.as_ref(), bubble, &traces)
             .await?;
         drop(floor);
         let shown = match growing {
@@ -898,16 +1006,58 @@ impl OneTurn<'_> {
             .flatten()
     }
 
-    /// The message has its answer without a turn, so a restart must not ask again.
-    async fn settle_without_a_turn(&self) {
-        if let TurnAdmission::PreClaimed {
+    /// The model of one turn is over without a turn.
+    fn end_once(&self) {
+        if self.is_once.load(Relaxed) {
+            let note = self.all.talk.note.lock();
+            *note.unwrap_or_else(PoisonError::into_inner) = Some(END_OF_ONCE.to_owned());
+        }
+    }
+
+    /// Ends a message whose refusal is its answer. For Hermes it is a completed one. Returns whether it did.
+    async fn complete_without_a_turn(&self) -> bool {
+        let TurnAdmission::PreClaimed {
             admission_id,
             generation,
         } = &self.admission
-        {
-            let outcome = TurnOutcome::Completed;
-            queue::settle_claimed_fallback(&self.all.gateway, admission_id, *generation, outcome)
-                .await;
+        else {
+            return false;
+        };
+        let is_current = self.all.talk.is_current(self.run);
+        if is_current {
+            let (gateway, outcome) = (&self.all.gateway, TurnOutcome::Completed);
+            queue::settle_claimed_fallback(gateway, admission_id, *generation, outcome).await;
+        }
+        is_current
+    }
+
+    /// The files that the person names in the message (`_expand_inbound_context_references`). `None`: they are too large,
+    /// so the model does not get the message.
+    async fn attach(&self, look: &Look, session: &Session) -> Option<String> {
+        let Some(text) = message::with_references(self.event) else {
+            return Some(String::new());
+        };
+        let folder = chats::folder_of(&look.now).unwrap_or_else(|| "~".to_owned());
+        let agent = &self.all.gateway.agent;
+        let attached = match session.window() {
+            Ok(window) => agent.attach(text.to_owned(), folder, window).await,
+            Err(problem) => Err(problem.to_owned()),
+        };
+        match attached {
+            Ok(Attached::Nothing) => Some(String::new()),
+            Ok(Attached::Text(text)) => Some(text),
+            Ok(Attached::Refused(refusal)) => {
+                // Hermes gives no thread, also in a topic.
+                let to = Recipient::chat(&self.event.source.chat_id);
+                if !self.is_for_bot() && !self.is_cut() {
+                    say(self.channel, &to, &refusal).await;
+                }
+                None
+            }
+            Err(problem) => {
+                warn!(target: "gateway.session_context_refs", "@ context reference expansion failed: {problem}");
+                Some(String::new())
+            }
         }
     }
 
@@ -983,8 +1133,26 @@ impl OneTurn<'_> {
         }
         app.separates_overheard = prompt.is_some_and(|prompt| prompt.contains(OVERHEARD));
         app.inbound = Some(message::inbound(self.event));
+        app.words = Some(self.event.text.clone()).filter(|text| !text.is_empty());
+        app.on_title = Some(self.on_title());
         app.clock.clone_from(&look.clock);
         session.set_chat_app(app);
+    }
+
+    /// A topic gets the title that the model found for its chat.
+    fn on_title(&self) -> OnTitle {
+        let (gateway, bot) = (Arc::clone(&self.all.gateway), Arc::clone(&self.all.bot));
+        let source = self.event.source.clone();
+        OnTitle(Arc::new(move |chat, title| {
+            let (gateway, of_rename) = (Arc::clone(&gateway), Arc::clone(&bot));
+            bot.desk.spawn(topics::rename(
+                gateway,
+                of_rename,
+                source.clone(),
+                chat,
+                title,
+            ));
+        }))
     }
 
     /// Says once in a new chat that a home channel is missing. A person who cannot set one does not read it.
@@ -1006,7 +1174,7 @@ impl OneTurn<'_> {
             return;
         }
         let text = "📬 No home channel is set for Telegram. A home channel is where ferrmes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip.";
-        self.say(self.channel, text).await;
+        say(self.channel, &self.beside(), text).await;
     }
 
     /// Tells the model and the person that a new chat replaced the one that the person stopped.
@@ -1024,22 +1192,14 @@ impl OneTurn<'_> {
         let talk = &all.talk;
         let note = Some(AFTER_STOP.to_owned());
         *talk.note.lock().unwrap_or_else(PoisonError::into_inner) = note;
-        let files = talk.known_files.lock();
-        files.unwrap_or_else(PoisonError::into_inner).clear();
         if self.is_for_bot() {
             return;
         }
         let room = Room::of(&look.now.choices.settings, &self.event.source);
         let route = chats::route_for(gateway, &room.into()).await;
         let about = route.map_or_default(|route| format!("\n\n{}", about_route(&route)));
-        self.say(self.channel, &format!("{STOPPED_BEFORE}{about}"))
-            .await;
-    }
-
-    async fn say(&self, channel: &TelegramChannel, text: &str) {
-        if let Err(problem) = channel.send(&self.beside(), text).await {
-            warn!(target: RUN, "Telegram notice failed: {}", problem.text);
-        }
+        let text = format!("{STOPPED_BEFORE}{about}");
+        say(self.channel, &self.beside(), &text).await;
     }
 
     /// Starts the text that grows in the chat, if the settings want one.
@@ -1080,18 +1240,18 @@ impl OneTurn<'_> {
         &self,
         look: &Look,
         chat: &Chat,
-        raw_messages: Option<Vec<StoredMessage>>,
+        message: NewMessage,
         growing: Option<&Growing>,
         bubble: Option<Bubble>,
         traces: &Traces,
     ) -> Result<EndOfTurn, TurnError> {
         let (gateway, session) = (&self.all.gateway, &chat.session);
-        let outbox = Outbox::default();
+        let outbox = match growing {
+            Some(growing) if growing.takes_parts => Outbox::default(),
+            _ => Outbox::of_whole_answers(),
+        };
         session.watch(&outbox).await.map_err(TurnError::Refused)?;
-        let submission = SubmissionId::from(random_hex());
-        let message = self
-            .new_message(look, submission.clone(), chat, raw_messages.as_deref())
-            .await;
+        let submission = message.submission_id.clone();
         let submitted = session.submit(&outbox, message).await;
         if let Err(problem) = submitted {
             session.forget(&outbox);
@@ -1265,14 +1425,14 @@ impl OneTurn<'_> {
     async fn new_message(
         &self,
         look: &Look,
-        submission_id: SubmissionId,
+        attached: &str,
         chat: &Chat,
         raw_messages: Option<&[StoredMessage]>,
     ) -> NewMessage {
         let profile = &look.now.profile;
         let clips = message::voice_clips(self.event);
         let voices = voices::note(clips, profile.hears_voices).await;
-        let mut whole = message::for_model(self.event, profile, voices);
+        let mut whole = message::for_model(self.event, profile, attached, voices);
         let mut saved = message::for_history(self.event, &whole);
         if let Some(clock) = &look.clock
             && !whole.is_empty()
@@ -1343,7 +1503,7 @@ impl OneTurn<'_> {
         }
         let wire = |text: &str| WireText::from(Wtf8::new(text));
         NewMessage {
-            submission_id,
+            submission_id: SubmissionId::from(random_hex()),
             text: wire(saved.as_deref().unwrap_or(&whole)),
             text_for_model: saved.is_some().then(|| wire(&whole)),
             options: MessageOptions {
@@ -1469,7 +1629,8 @@ impl OneTurn<'_> {
             channel,
             to: to.clone(),
             policy: &look.policy,
-            known_files: &talk.known_files,
+            gateway: &self.all.gateway,
+            place: &self.all.place,
             shows_warnings: look.display.shows_warnings(),
             pause: look.pause,
             ledger: Some(LedgerBracket {
@@ -1543,7 +1704,9 @@ impl OneTurn<'_> {
         }
         chats::note_turn(gateway, place, end.context_tokens).await;
         if end.is_exhausted {
-            chats::reset_exhausted(gateway, place, &self.event.source, session).await;
+            let source = &self.event.source;
+            let moved = chats::reset_exhausted(gateway, place, source, session).await;
+            self.all.talk.go_on_in_a_new_chat(moved > 0);
         }
     }
 }

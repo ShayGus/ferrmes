@@ -3,10 +3,11 @@
 //! The rules are those of `gateway/run_topics.py`, `gateway/slash_commands_session.py` and
 //! `gateway/run_turn_prepare.py` of Hermes v1.0.8.
 
+use rusqlite::{Connection, Row};
 use serde_json::json;
 
 use super::{BotApi, OWNER, start};
-use crate::kit::{Gateway, Model, Reply};
+use crate::kit::{A_MOMENT, Gateway, Model, Reply, soon};
 
 /// The owner of the bot turned on topics with `@BotFather`.
 async fn with_topics() -> BotApi {
@@ -21,7 +22,7 @@ impl BotApi {
         self.script.lock().unwrap().me = me;
     }
 
-    fn count(&self, part: &str) -> usize {
+    pub(super) fn count(&self, part: &str) -> usize {
         let texts = self.texts();
         texts.iter().filter(|text| text.contains(part)).count()
     }
@@ -32,7 +33,7 @@ fn chat(texts: &[(&str, &str)]) -> Vec<(String, String)> {
     texts.iter().map(owned).collect()
 }
 
-async fn ready(model: &Model, more: &str) -> (BotApi, Gateway) {
+pub(super) async fn ready(model: &Model, more: &str) -> (BotApi, Gateway) {
     let api = with_topics().await;
     let gateway = start(model, &api, more).await;
     (api, gateway)
@@ -92,6 +93,32 @@ async fn each_topic_is_a_chat() {
     api.says("Four").await;
     let first = [("user", "First"), ("assistant", "One"), ("user", "Fourth")];
     assert_eq!(model.last_chat(), chat(&first));
+}
+
+/// As in Hermes (`_expand_inbound_context_references`), the bot refuses files that are too large outside the topic.
+#[tokio::test]
+async fn a_refusal_of_files_comes_outside_the_topic() {
+    let model = Model::start([]).await;
+    let (api, gateway) = ready(&model, "").await;
+    for name in ["a.txt", "b.txt"] {
+        std::fs::write(gateway.home().with_file_name(name), "x".repeat(270_000)).unwrap();
+    }
+    api.write(OWNER, "/topic");
+    api.says("topics are enabled").await;
+    api.write_in(OWNER, Some(5), "Read @file:a.txt and @file:b.txt");
+    let refusal = api.says("@ context injection refused").await;
+    assert_eq!(refusal.get("message_thread_id"), None);
+    assert_eq!(model.requests().len(), 0);
+    let file = Connection::open(gateway.home().join("state.db")).unwrap();
+    let ended = "SELECT status, outcome FROM session_admissions";
+    soon(async {
+        let read = |row: &Row<'_>| Ok((row.get(0)?, row.get(1)?));
+        let done = ("terminal".to_owned(), Some("completed".to_owned()));
+        while file.query_row(ended, [], read).unwrap() != done {
+            tokio::time::sleep(A_MOMENT).await;
+        }
+    })
+    .await;
 }
 
 /// `/title` also names the topic. `/new` gives the topic a new chat, and the next message goes to that one.

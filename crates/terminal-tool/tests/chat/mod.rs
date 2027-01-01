@@ -30,7 +30,7 @@ pub type Failure = Box<dyn Error + Send + Sync>;
 
 pub struct Chat {
     root: TempDir,
-    terminal: Arc<TerminalTool>,
+    pub terminal: Arc<TerminalTool>,
     pub tool: ToolRegistration,
     pub programs: Arc<Programs>,
     pub context: ToolContext,

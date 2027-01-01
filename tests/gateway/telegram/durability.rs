@@ -991,3 +991,69 @@ async fn stuck_session_auto_suspends_after_three_restart_interruptions() {
     assert_eq!(updated["suspended"], true, "{updated}");
     assert_eq!(model.requests().len(), 1);
 }
+
+/// `_run_agent_drain_pending`, `cancel_background_tasks` and `flush_overflow_to_file` in Hermes: when the gateway stops,
+/// the command that is next and the one in the slot behind it are lost. The others are messages of the chat after the
+/// next start.
+#[tokio::test]
+async fn commands_that_wait_at_the_end_stay_in_the_chat() {
+    let model = Model::start([
+        Reply::Held(vec!["Never".to_owned()]),
+        Reply::Text(&["Go on"]),
+    ])
+    .await;
+    let api = BotApi::start().await;
+    let mut gateway = start(
+        &model,
+        &api,
+        "agent:\n  restart_drain_timeout: 0.4\ndisplay:\n  busy_input_mode: queue\n",
+    )
+    .await;
+    api.write(OWNER, "Work");
+    requests(&model, 1).await;
+    for (place, command) in ["/one", "/two", "/three"].into_iter().enumerate() {
+        api.write(OWNER, command);
+        if place == 0 {
+            api.says("Queued for the next turn").await;
+        }
+    }
+    api.write(OWNER, "/whoami");
+    api.says("run mid-turn").await;
+    gateway.send_signal(Signal::TERM);
+    gateway.wait().await;
+    let file = Connection::open(gateway.home().join("state.db")).unwrap();
+    let mut texts = file
+        .prepare("SELECT content FROM messages WHERE role = 'user' ORDER BY id")
+        .unwrap();
+    let texts = texts.query_map([], |row| row.get::<_, String>(0)).unwrap();
+    let texts: Vec<_> = texts.map(Result::unwrap).collect();
+    assert_eq!(texts, ["Work", "/three"]);
+    let log = std::fs::read_to_string(gateway.home().join("logs/gateway.log")).unwrap();
+    let lost = "gateway.run: Discarding pending follow-up for session agent:main:telegram:dm:42 during gateway shutdown";
+    assert!(log.contains(lost), "{log}");
+}
+
+/// `_recover_one_payload` in Hermes: a message that waited in a conversation without a chat stays out of `state.db`.
+#[tokio::test]
+async fn commands_that_wait_at_the_end_make_no_chat() {
+    let model = Model::start([]).await;
+    let api = BotApi::start().await;
+    let config = "quick_commands:\n  slow: {type: exec, command: sleep 60}\n";
+    let mut gateway = start(&model, &api, config).await;
+    api.write(OWNER, "/slow");
+    api.write(OWNER, "/one");
+    api.says("Interrupting current task").await;
+    api.write(OWNER, "/two");
+    api.write(OWNER, "/whoami");
+    api.says("Slash commands").await;
+    gateway.send_signal(Signal::TERM);
+    gateway.wait().await;
+    let file = Connection::open(gateway.home().join("state.db")).unwrap();
+    let chats = file.query_row("SELECT count(*) FROM sessions", [], |row| {
+        row.get::<_, i64>(0)
+    });
+    assert_eq!(chats.unwrap(), 0);
+    let log = std::fs::read_to_string(gateway.home().join("logs/gateway.log")).unwrap();
+    let lost = "Cannot recover pending message for agent:main:telegram:dm:42";
+    assert!(log.contains(lost), "{log}");
+}

@@ -5,6 +5,7 @@
 
 mod changes;
 mod choices;
+mod commands;
 mod connection;
 mod durability;
 mod groups;
@@ -13,6 +14,8 @@ mod restarts;
 mod safety;
 mod settings;
 mod status;
+mod talks;
+mod titles;
 mod topics;
 
 use std::{
@@ -62,8 +65,10 @@ struct Script {
     flood_on_text: Option<(String, u64)>,
     /// A `sendMessage` or `editMessageText` containing this substring returns this HTTP status.
     status_on_text: Option<(String, StatusCode)>,
+    /// Telegram takes no message with buttons.
+    refuses_cards: bool,
     /// A text that Telegram has, but does not confirm yet.
-    unconfirmed: Option<&'static str>,
+    unconfirmed: Option<String>,
 }
 
 /// The Bot API: it gives the messages of a test and keeps all calls.
@@ -133,7 +138,11 @@ impl BotApi {
     }
 
     fn press_in(&self, chat: &Value, user: i64, call: &Value, name: &str) {
-        let data = Self::button(call, name);
+        self.press_button(chat, user, call, &Self::button(call, name));
+    }
+
+    /// Presses the button with this data.
+    fn press_button(&self, chat: &Value, user: i64, call: &Value, data: &str) {
         let message = json!({
             "message_id": call["sent"], "date": now(), "text": "question",
             "chat": chat,
@@ -182,11 +191,17 @@ impl BotApi {
 
     /// Waits for a text of the bot, and gives the call that sent it.
     async fn says(&self, part: &str) -> Value {
+        self.says_times(1, part).await
+    }
+
+    /// The message that is the last one of so many with this text.
+    async fn says_times(&self, times: usize, part: &str) -> Value {
         let shown = |call: &Value| call["text"].as_str().unwrap().replace('\\', "");
         let found = timeout(PATIENCE, async {
             loop {
                 let calls = self.calls("sendMessage");
-                if let Some(call) = calls.into_iter().find(|call| shown(call).contains(part)) {
+                let mut found = calls.into_iter().filter(|call| shown(call).contains(part));
+                if let Some(call) = found.nth(times - 1) {
                     return call;
                 }
                 tokio::time::sleep(A_MOMENT).await;
@@ -286,6 +301,10 @@ async fn receive(
             json!({"ok": false, "error_code": status.as_u16(), "description": status.as_str()});
         return (status, axum::Json(answer)).into_response();
     }
+    if script.lock().unwrap().refuses_cards && fields.get("reply_markup").is_some() {
+        let answer = json!({"ok": false, "error_code": 403, "description": "Forbidden"});
+        return (StatusCode::FORBIDDEN, axum::Json(answer)).into_response();
+    }
     if method == "getUpdates" {
         let until = tokio::time::Instant::now() + Duration::from_millis(500);
         let mut update = None;
@@ -299,8 +318,8 @@ async fn receive(
     }
     let result = answer(&mut script.lock().unwrap(), &method, &mut fields);
     let is_unconfirmed = || {
-        let text = script.lock().unwrap().unconfirmed;
-        method == "sendMessage" && text.is_some_and(|text| fields["text"] == text)
+        let text = &script.lock().unwrap().unconfirmed;
+        method == "sendMessage" && text.as_ref().is_some_and(|text| fields["text"] == *text)
     };
     let is_held = || script.lock().unwrap().held == Some(&*method);
     while is_unconfirmed() || is_held() {
@@ -330,6 +349,11 @@ fn answer(script: &mut Script, method: &str, fields: &mut Value) -> Value {
         }
         "createForumTopic" => {
             json!({"message_thread_id": 9, "name": fields["name"], "icon_color": 7_322_096})
+        }
+        "sendMediaGroup" => {
+            let chat = json!({"id": OWNER, "type": "private", "first_name": "Ada"});
+            let photos = [json!({"file_id": "1", "file_unique_id": "1", "width": 1, "height": 1})];
+            json!([{"message_id": 900, "chat": chat, "date": now(), "photo": photos}])
         }
         "sendDocument" => {
             let chat = json!({"id": OWNER, "type": "private", "first_name": "Ada"});
@@ -534,7 +558,7 @@ async fn a_command_gets_its_answer_without_the_model() {
     api.write(OWNER, "/status");
     api.says("Session").await;
     api.write(OWNER, "/model");
-    api.says("Current: `small` on custom").await;
+    api.says("Current model: `small`").await;
     api.write(OWNER, "/mute");
     api.says("Muted.").await;
     // Hermes finds the chat under the same name.

@@ -16,7 +16,7 @@ use axum::{
     extract::{DefaultBodyLimit, State},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
 };
 use ferrmes_program_folder::Programs;
 use futures_util::{SinkExt, StreamExt, stream};
@@ -58,6 +58,8 @@ pub enum Reply {
     },
     /// The parts of an answer that ends after [`Model::go_on`].
     Held(Vec<String>),
+    /// The chat is too long for the model. It says so after [`Model::go_on`].
+    TooLong,
     /// The start of an answer. Then the server closes the connection.
     CutOff(&'static str),
     /// An answer stopped by the output token limit.
@@ -101,6 +103,10 @@ struct Script {
     go_on: Arc<Notify>,
     /// The replies to requests that want no stream, if they have their own. After the last one, the server has an error.
     whole: Option<Arc<Mutex<VecDeque<Reply>>>>,
+    titles: Arc<Mutex<VecDeque<String>>>,
+    title_requests: Arc<Mutex<Vec<Value>>>,
+    /// The names in the list of the models. `None`: the server has no list.
+    models: Arc<Mutex<Option<&'static [&'static str]>>>,
 }
 
 impl Script {
@@ -146,9 +152,13 @@ impl Model {
             more_headers: Arc::default(),
             go_on: Arc::default(),
             whole: whole.map(|whole| Arc::new(Mutex::new(whole))),
+            titles: Arc::default(),
+            title_requests: Arc::default(),
+            models: Arc::default(),
         };
         let router = Router::new()
             .route("/v1/chat/completions", post(answer_with_headers))
+            .route("/v1/models", get(models))
             // A chat can be long.
             .layer(DefaultBodyLimit::disable())
             .with_state(script.clone());
@@ -156,13 +166,30 @@ impl Model {
         Self { base_url, script }
     }
 
-    /// Lets a [`Reply::Held`] end, or a [`Reply::Deltas`] begin.
+    /// Lets a [`Reply::Held`] end, or a [`Reply::TooLong`] or [`Reply::Deltas`] begin.
     pub fn go_on(&self) {
         self.script.go_on.notify_one();
     }
 
     pub fn requests(&self) -> Vec<Value> {
         self.script.requests.lock().unwrap().clone()
+    }
+
+    pub fn has_models(&self, names: &'static [&'static str]) {
+        *self.script.models.lock().unwrap() = Some(names);
+    }
+
+    /// The next question for a title gets this one.
+    pub fn give_title(&self, title: &str) {
+        self.script
+            .titles
+            .lock()
+            .unwrap()
+            .push_back(title.to_owned());
+    }
+
+    pub fn title_requests(&self) -> Vec<Value> {
+        self.script.title_requests.lock().unwrap().clone()
     }
 
     /// The header with this name in each request.
@@ -202,11 +229,38 @@ pub fn chat_in(request: &Value) -> Vec<Value> {
     messages.cloned().collect()
 }
 
+/// Whether the request is the one for the title of a chat. It comes beside the turns, so no script of a turn has it.
+pub fn wants_title(request: &Value) -> bool {
+    request["response_format"]["json_schema"]["name"] == "session_title"
+}
+
+/// The answer to a request for a title. Without a title, the chat keeps the one from its first message.
+pub fn title_answer(title: Option<&str>) -> axum::Json<Value> {
+    let content = title.map_or_else(String::new, |title| json!({"title": title}).to_string());
+    axum::Json(json!({
+        "choices": [{"message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
+    }))
+}
+
+async fn models(State(script): State<Script>) -> Response {
+    let Some(names) = *script.models.lock().unwrap() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let names = names.iter().map(|name| json!({"id": name}));
+    axum::Json(json!({"object": "list", "data": names.collect::<Vec<_>>()})).into_response()
+}
+
 async fn answer_with_headers(
     State(script): State<Script>,
     headers: HeaderMap,
     request: Bytes,
 ) -> Response {
+    let request: Value = serde_json::from_slice(&request).unwrap();
+    if wants_title(&request) {
+        script.title_requests.lock().unwrap().push(request);
+        let title = script.titles.lock().unwrap().pop_front();
+        return title_answer(title.as_deref()).into_response();
+    }
     script.headers.lock().unwrap().push(headers);
     let more = Arc::clone(&script.more_headers);
     let mut response = answer(script, request).await;
@@ -214,8 +268,7 @@ async fn answer_with_headers(
     response
 }
 
-async fn answer(script: Script, request: Bytes) -> Response {
-    let request: Value = serde_json::from_slice(&request).unwrap();
+async fn answer(script: Script, request: Value) -> Response {
     let wants_stream = request["stream"] == true;
     let number = {
         let mut requests = script.requests.lock().unwrap();
@@ -243,6 +296,12 @@ async fn answer(script: Script, request: Bytes) -> Response {
         Reply::Refused(status, reason) => {
             let body = json!({"error": {"message": reason}}).to_string();
             return (status, [(header::RETRY_AFTER, "0.05")], body).into_response();
+        }
+        Reply::TooLong => {
+            script.go_on.notified().await;
+            let message = "This model's maximum context length is 200000 tokens. However, your messages resulted in 900000 tokens.";
+            let body = json!({"error": {"message": message, "code": "context_length_exceeded"}});
+            return (StatusCode::PAYLOAD_TOO_LARGE, axum::Json(body)).into_response();
         }
         Reply::Held(texts) => {
             // Many parts at once, because the answer is long.
@@ -285,6 +344,15 @@ async fn answer(script: Script, request: Bytes) -> Response {
             (parts, End::Closed)
         }
     };
+    let kind = if wants_stream {
+        "text/event-stream"
+    } else {
+        "application/json"
+    };
+    (status, [(header::CONTENT_TYPE, kind)], body_of(parts, end)).into_response()
+}
+
+fn body_of(parts: Vec<String>, end: End) -> Body {
     let mut parts: Vec<_> = parts.into_iter().map(Ok).collect();
     match end {
         End::With(reason) => {
@@ -299,17 +367,11 @@ async fn answer(script: Script, request: Bytes) -> Response {
         tokio::time::sleep(Duration::from_millis(1)).await;
         part
     });
-    let body = if end == End::Stuck {
+    if end == End::Stuck {
         Body::from_stream(parts.chain(stream::pending()))
     } else {
         Body::from_stream(parts)
-    };
-    let kind = if wants_stream {
-        "text/event-stream"
-    } else {
-        "application/json"
-    };
-    (status, [(header::CONTENT_TYPE, kind)], body).into_response()
+    }
 }
 
 /// The answer to request `number`, as a whole.
@@ -409,9 +471,14 @@ impl Gateway {
 
     /// Stops the program, and starts it for the same home.
     pub async fn start_again(&mut self) {
+        self.start_again_as(command(&self.home)).await;
+    }
+
+    /// The same with this command.
+    pub async fn start_again_as(&mut self, mut command: Command) {
         self.send_signal(rustix::process::Signal::TERM);
         self.wait().await;
-        self.process = command(&self.home).spawn().unwrap();
+        self.process = command.spawn().unwrap();
         self.wait_for_the_start().await;
     }
 

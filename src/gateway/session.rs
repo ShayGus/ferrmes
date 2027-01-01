@@ -9,7 +9,7 @@ use std::{
     collections::BTreeSet,
     iter, mem,
     ops::{ControlFlow, RangeInclusive},
-    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock},
+    sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock, atomic::AtomicBool},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -79,6 +79,7 @@ mod commands;
 mod guide;
 mod limit;
 mod lost;
+mod naming;
 mod questions;
 mod row;
 mod tools;
@@ -88,6 +89,7 @@ use guide::Guide;
 pub(super) use chat_app::{ChatApp, EndOfTurn, Inbound};
 pub(super) use commands::YoloChange;
 pub(super) use lost::warn_about_lost_turns;
+pub(super) use naming::OnTitle;
 pub(super) use questions::{TakesQuestions, scope_in, warn_unsaved};
 pub(super) use row::finish_old_closes;
 
@@ -220,6 +222,8 @@ pub(super) struct Session {
     turns_changed: Arc<Notify>,
     active: Arc<ActiveSessions>,
     chat_app: RwLock<Option<Arc<ChatApp>>>,
+    /// See [`Session::leave_server`].
+    is_leaving: AtomicBool,
     state: Mutex<State>,
     /// Runs inside a resume read, after the open has started and before the rows are read.
     #[cfg(test)]
@@ -236,6 +240,8 @@ struct State {
     watchers: Vec<Watcher>,
     admissions: Vec<Admission>,
     running: Option<Running>,
+    /// When the last turn ended.
+    ended: Option<Instant>,
     /// Whether a task works on the waiting messages.
     has_worker: bool,
     questions: Questions,
@@ -521,6 +527,7 @@ impl Session {
         } = shared;
         Self {
             chat_app: RwLock::default(),
+            is_leaving: AtomicBool::default(),
             state: Mutex::new(State {
                 part: about.part.clone(),
                 sequence: Sequence::default(),
@@ -530,6 +537,7 @@ impl Session {
                 watchers: Vec::new(),
                 admissions: lost.into_iter().map(Admission::lost).collect(),
                 running: None,
+                ended: None,
                 has_worker: false,
                 questions: Questions::default(),
                 is_claimed: false,
@@ -628,6 +636,12 @@ impl Session {
 
     pub(super) fn model(&self) -> Option<&str> {
         self.about.route.as_ref().ok().map(|route| &*route.model)
+    }
+
+    /// How many tokens the model of the chat takes.
+    pub(super) fn window(&self) -> Result<u64, &str> {
+        let route = self.about.route.as_ref().map_err(|problem| &**problem)?;
+        Ok(route.window.tokens)
     }
 
     /// Lets a connection watch the chat, and returns all that it needs to show the chat.
@@ -917,10 +931,14 @@ impl Session {
         let span = tracing::error_span!("turn", chat = %self.about.id);
         while let Some(started) = self.start_turn().instrument(span.clone()).await {
             let turn = async {
+                let mut naming = None;
                 let stop = match started {
                     Ok(cancel) => {
                         let prepared = self.prepare().await;
                         self.save_question().await;
+                        if let Ok(route) = prepared {
+                            naming = self.begin_naming(llm, route).await;
+                        }
                         match prepared {
                             _ if cancel.is_cancelled() => {
                                 self.stop_cause().log();
@@ -933,6 +951,9 @@ impl Session {
                     Err(stop) => stop,
                 };
                 self.end_turn(stop).await;
+                if let Some(naming) = naming {
+                    self.finish_naming(naming);
+                }
             };
             turn.instrument(span.clone()).await;
         }
@@ -1956,10 +1977,10 @@ impl Session {
                 offset,
             };
             let message = Some(running.admission);
-            let has_client = self.publish(&mut state, message, "message.delta", &delta);
+            let is_shown = self.publish(&mut state, message, "message.delta", &delta);
             // `hermes -z` and `hermes chat -q` show only the whole answer at the end.
             let options = &state.admissions[running.admission].message.options;
-            if has_client && options.is_finite != Some(true) {
+            if is_shown && options.is_finite != Some(true) {
                 running.turn.was_seen(&text);
             }
         }
@@ -2725,6 +2746,7 @@ impl Session {
         state.admissions[place].progress = Progress::Ended(generation, Box::new(ended));
         // Under the same lock: who sees the end can stop the gateway at once, and then no turn may run any more.
         state.running = None;
+        state.ended = Some(Instant::now());
         state.is_claimed = !is_settled;
         // Nobody waits any more, so each question that still shows ends before the clients read the end of the turn.
         self.open_questions(&mut state, Some(place));
@@ -2866,7 +2888,7 @@ impl Session {
     }
 
     /// Sends one event to all watchers. `place` is the message that the event is about. Returns whether
-    /// there is a client that can get it.
+    /// there is a client that shows the parts of an answer.
     fn publish(
         &self,
         state: &mut State,
@@ -2897,10 +2919,8 @@ impl Session {
         state
             .watchers
             .retain(|watcher| watcher.outbox.event(chat, frame.clone(), gap));
-        state
-            .watchers
-            .iter()
-            .any(|watcher| !watcher.outbox.is_closed())
+        let mut watchers = state.watchers.iter();
+        watchers.any(|watcher| watcher.outbox.shows_parts())
     }
 
     fn event(

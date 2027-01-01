@@ -7,6 +7,7 @@
 )]
 
 mod calls;
+mod commands;
 mod missing_names;
 mod stops;
 
@@ -69,6 +70,9 @@ fn start_python(write_log: impl Fn(LogLine) + Send + Sync + 'static) -> Loader {
         command: vec!["hermes".into()],
         home: None,
         log_level: 10,
+        taken_commands: ["status", "config", "set-home", "reload-mcp"]
+            .map(str::to_owned)
+            .into(),
     };
     let rules = |home: &Path| RULES.lock().unwrap().as_ref().unwrap()(home);
     let (sender, receiver) = mpsc::channel();
@@ -1041,6 +1045,7 @@ fn a_missing_part_of_hermes_stops_the_plugin_with_its_name() {
         "on_unload",
         "plugin_id",
         "profile_name",
+        "register_command",
         "register_hook",
         "register_middleware",
         "set_config",

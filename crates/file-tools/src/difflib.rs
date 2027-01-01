@@ -224,6 +224,25 @@ pub(crate) fn unified_diff(old: &[&str], new: &[&str], from_file: &str, to_file:
     diff
 }
 
+/// `get_close_matches`: at most `most` of the options that are like the word, the best ones first.
+pub fn close_matches<'o>(
+    word: &str,
+    options: impl IntoIterator<Item = &'o str>,
+    most: usize,
+    cutoff: f64,
+) -> Vec<&'o str> {
+    let word: Vec<char> = word.chars().collect();
+    let like = options.into_iter().filter_map(|option| {
+        let signs: Vec<char> = option.chars().collect();
+        let ratio = SequenceMatcher::new(&signs, &word).ratio();
+        (ratio >= cutoff).then_some((ratio, option))
+    });
+    let mut like: Vec<_> = like.collect();
+    like.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.cmp(a.1)));
+    like.truncate(most);
+    like.into_iter().map(|(_, option)| option).collect()
+}
+
 /// `_format_range_unified(start, stop)`
 fn line_range(start: usize, stop: usize) -> String {
     match stop - start {

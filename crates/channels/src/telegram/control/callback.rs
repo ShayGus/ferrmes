@@ -19,6 +19,8 @@ struct Tap<'a> {
     body: &'a str,
     formatted: bool,
     thread: Option<String>,
+    /// The topic of a forum, and no thread of replies.
+    topic: Option<String>,
     kind: ChatKind,
     operation: &'a str,
     id: &'a str,
@@ -40,10 +42,36 @@ impl<'a> Tap<'a> {
             "mg:",
             "update_prompt:",
             "gt:",
+            "mb",
+            "mx",
         ]
         .iter()
         .any(|prefix| data.starts_with(prefix))
-            || matches!(data, "mb" | "mx")
+    }
+
+    fn is_for_a_picker(&self) -> bool {
+        !matches!(self.operation, "ea" | "sc" | "cl" | "gt" | "update_prompt")
+    }
+
+    /// Whether Telegram still shows the answer of this tap.
+    async fn answer(&self, api: &Api, text: Option<&str>, alert: bool) -> bool {
+        let mut form = Form::new();
+        form.set("callback_query_id", self.query);
+        if let Some(text) = text {
+            form.set("text", first_characters(text, 200));
+        }
+        if alert {
+            form.set("show_alert", "true");
+        }
+        let answered = api.call("answerCallbackQuery", &form).await;
+        !answered.is_err_and(|error| {
+            error.kind == super::super::api::Kind::BadRequest
+                && error.has(&[
+                    "query is too old",
+                    "query id is invalid",
+                    "response timeout expired",
+                ])
+        })
     }
 
     fn read(query: &'a Value, lang: &str) -> Option<Self> {
@@ -81,6 +109,9 @@ impl<'a> Tap<'a> {
             actor,
             user,
             chat,
+            topic: thread
+                .clone()
+                .filter(|_| message["is_topic_message"] == true),
             thread,
             kind,
             operation,
@@ -97,14 +128,8 @@ impl<'a> Tap<'a> {
     }
 
     async fn toast(&self, api: &Api, text: &str, alert: bool) {
-        let mut form = Form::new();
-        form.set("callback_query_id", self.query);
-        form.set("text", first_characters(text, 200));
-        if alert {
-            form.set("show_alert", "true");
-        }
         // An expired callback can still have resolved the gateway entry.
-        let _answered = api.call("answerCallbackQuery", &form).await;
+        let _is_shown = self.answer(api, Some(text), alert).await;
     }
 
     async fn edit(
@@ -296,9 +321,12 @@ impl Core {
             return;
         };
         if query["message"].is_null() && tap.operation != "gt" {
-            return tap
-                .toast(api, tr(lang, "slash_confirm.already_resolved"), false)
-                .await;
+            let key = if tap.is_for_a_picker() {
+                "picker.expired_rerun"
+            } else {
+                "slash_confirm.already_resolved"
+            };
+            return tap.toast(api, tr(lang, key), false).await;
         }
         if tap.operation == "ea" && tap.id.parse::<u64>().is_err() {
             return tap
@@ -326,10 +354,12 @@ impl Core {
         if tap.operation == "gt" {
             return self.triage(api, &tap).await;
         }
+        if tap.is_for_a_picker() {
+            return self.pick(api, &tap, lang).await;
+        }
         let key = match tap.operation {
             "ea" | "sc" | "cl" => format!("{}:{}", tap.operation, tap.id),
-            "update_prompt" => "update".into(),
-            _ => format!("{}:{}", tap.id, tap.chat),
+            _ => "update".into(),
         };
         let claimed = self
             .controls
@@ -338,11 +368,7 @@ impl Core {
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&key);
         let Some(card) = claimed else {
-            let stale = if tap.id == "model"
-                && !matches!(tap.operation, "sc" | "cl" | "ea" | "update_prompt")
-            {
-                "picker.expired_model"
-            } else if tap.operation == "ea" {
+            let stale = if tap.operation == "ea" {
                 "approval.toast_already_resolved"
             } else {
                 "slash_confirm.already_resolved"
@@ -355,8 +381,8 @@ impl Core {
                 .toast(api, tr(lang, "prompt.invalid_choice"), false)
                 .await;
         }
-        if matches!(card.action, Action::Picker { .. } | Action::Update { .. }) {
-            return self.extra_action(api, &tap, key, card, data).await;
+        if matches!(card.action, Action::Update { .. }) {
+            return self.update(api, &tap, key, card, data).await;
         }
         self.apply(api, tap, key, card, lang).await;
     }
@@ -429,47 +455,26 @@ impl Core {
 }
 
 impl Tap<'_> {
-    async fn edit_picker(
-        &self,
-        api: &Api,
-        title: &str,
-        markup: &Value,
-    ) -> Result<(), super::super::api::Error> {
+    async fn show_card(&self, api: &Api, text: &str, markup: &Value) {
         let mut form = Form::chat(&self.chat);
         form.set("message_id", &self.message);
-        form.set("text", title);
+        form.set("text", text);
         form.set("parse_mode", "MarkdownV2");
         form.set_json("reply_markup", markup);
-        api.call("editMessageText", &form).await.map(|_| ())
+        if let Err(error) = api.call("editMessageText", &form).await {
+            tracing::warn!("[Telegram] model picker re-render failed: {}", error.text);
+        }
     }
 
-    async fn show_selection(&self, api: &Api, lang: &str, result: Result<String, String>) {
-        let model = matches!(self.operation, "mm" | "mc");
-        let toast = if model {
-            tr(
-                lang,
-                if result.is_ok() {
-                    "picker.switched"
-                } else {
-                    "picker.switch_failed"
-                },
-            )
-        } else {
-            ""
-        };
-        let text = result.unwrap_or_else(|e| {
-            tr(
-                lang,
-                if model {
-                    "picker.switch_error"
-                } else {
-                    "picker.apply_error"
-                },
-            )
-            .replace("{error}", &e)
-        });
-        let _edited = self.edit(api, &markdown::format(&text), "MarkdownV2").await;
-        self.toast(api, toast, false).await;
+    /// The result of a choice takes the place of the card.
+    async fn show_selection(&self, api: &Api, text: &str) {
+        let shown = self.edit(api, &markdown::format(text), "MarkdownV2").await;
+        if shown.is_err() {
+            let mut form = Form::chat(&self.chat);
+            form.set("message_id", &self.message);
+            form.set("text", text);
+            let _shown = api.call("editMessageText", &form).await;
+        }
     }
 
     async fn show_answer(&self, api: &Api, lang: &str, shown: &str, ok: bool) {
@@ -544,8 +549,8 @@ fn picker_page(
 }
 
 impl Core {
-    async fn extra_action(&self, api: &Api, tap: &Tap<'_>, key: String, card: Card, data: &str) {
-        let (Action::Picker { session, .. } | Action::Update { session }) = &card.action else {
+    async fn update(&self, api: &Api, tap: &Tap<'_>, key: String, card: Card, data: &str) {
+        let Action::Update { session } = &card.action else {
             return;
         };
         if !super::has_button(&card.markup, data)
@@ -556,11 +561,7 @@ impl Core {
                 .toast(api, tr(self.language(), "prompt.invalid_choice"), true)
                 .await;
         }
-        if matches!(card.action, Action::Update { .. }) {
-            self.apply_update(api, tap, key, card).await;
-        } else {
-            self.apply_picker(api, tap, key, card).await;
-        }
+        self.apply_update(api, tap, key, card).await;
     }
 
     async fn apply_update(&self, api: &Api, tap: &Tap<'_>, key: String, card: Card) {
@@ -603,9 +604,32 @@ impl Core {
             .await;
     }
 
-    async fn apply_picker(&self, api: &Api, tap: &Tap<'_>, key: String, mut card: Card) {
+    /// A tap on the card of `/model` or on one with plain choices.
+    async fn pick(&self, api: &Api, tap: &Tap<'_>, lang: &str) {
+        let key = format!("{}:{}", tap.id, tap.chat);
+        let claimed = self
+            .controls
+            .cards
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&key);
+        let Some(mut card) = claimed else {
+            let expired = if tap.id == "model" {
+                "picker.expired_model"
+            } else {
+                "picker.expired_rerun"
+            };
+            return self.note_expiry(api, tap, tr(lang, expired)).await;
+        };
+        // A card from before a restart, or from before a newer card, keeps its buttons.
+        if card.message != tap.message {
+            self.controls.save(key, card);
+            return self
+                .note_expiry(api, tap, tr(lang, "picker.expired_rerun"))
+                .await;
+        }
         let Action::Picker {
-            session,
+            picker,
             items,
             provider,
             provider_page,
@@ -614,85 +638,43 @@ impl Core {
         else {
             return;
         };
-        let lang = self.language();
-        let previous = (*provider, *provider_page);
-        let index = tap.code.parse::<usize>().ok();
-        let mut page = 0;
-        let mut group = None;
-        let mut result = None;
-        let mut confirm = None;
-        match tap.operation {
-            "cp" => {
-                if let Some(item) = index.and_then(|i| items.get(i)) {
-                    result = Some(self.gateway.telegram_selection(
-                        &tap.chat,
-                        session,
-                        None,
-                        item["value"].as_str().unwrap_or_default(),
-                    ));
-                }
-            }
-            "mp" => *provider = items.iter().position(|p| p["slug"] == tap.code),
-            "mpg" => group = Some(tap.code),
-            "mb" => {
-                *provider = None;
-                page = *provider_page;
-            }
-            "mg" => page = index.unwrap_or_default(),
-            "mpv" => {
-                page = index.unwrap_or_default();
-                *provider_page = page;
-            }
-            "mx" => result = Some(Ok(tr(lang, "picker.cancelled").into())),
-            "mm" | "mc" => {
-                if let (Some(i), Some(p)) = (index, provider.and_then(|j| items.get(j)))
-                    && let (Some(model), Some(slug)) = (p["models"][i].as_str(), p["slug"].as_str())
-                {
-                    if tap.operation == "mm"
-                        && let Some(warning) = self.gateway.telegram_model_warning(slug, model)
-                    {
-                        confirm = Some((
-                            markdown::format(&warning),
-                            json!({"inline_keyboard":[[super::button(tr(lang,"picker.switch_anyway"),&format!("mc:{i}"))],[super::button(tr(lang,"picker.back"),"mb"),super::button(tr(lang,"picker.cancel"),"mx")]]}),
-                        ));
-                    } else {
-                        result = Some(self.gateway.telegram_selection(
-                            &tap.chat,
-                            session,
-                            Some(slug),
-                            model,
-                        ));
-                    }
-                }
-            }
-            _ => (),
-        }
-        if let Some(result) = result {
-            tap.show_selection(api, lang, result).await;
-        } else {
-            tap.toast(
-                api,
-                if confirm.is_some() {
-                    tr(lang, "picker.confirm_selection")
-                } else {
-                    ""
-                },
-                false,
-            )
-            .await;
-            let (title, markup) = confirm
-                .unwrap_or_else(|| picker_page(items, *provider, page, group, lang, heading));
-            match tap.edit_picker(api, &title, &markup).await {
-                Ok(()) => card.markup = markup,
-                Err(error) => {
-                    (*provider, *provider_page) = previous;
-                    tracing::warn!(
-                        "[Telegram] model picker re-render failed: {}",
-                        super::super::api::sanitized(&error.text, &self.settings.token)
-                    );
-                }
-            }
+        if let Some(refusal) = picker.refusal(&tap.actor) {
             self.controls.save(key, card);
+            return tap.toast(api, &refusal, true).await;
+        }
+        let screen = Screen {
+            picker: &**picker,
+            items,
+            provider,
+            provider_page,
+            heading,
+            lang,
+        };
+        let picked = screen.press(api, tap).await;
+        let Picked::Text(text, toast) = picked else {
+            return self.controls.put_back(key, card);
+        };
+        if tap.operation == "mx" {
+            tap.answer(api, None, false).await;
+            return tap.show_selection(api, &text).await;
+        }
+        tap.show_selection(api, &text).await;
+        tap.answer(api, toast.map(|key| tr(lang, key)), false).await;
+    }
+
+    /// Telegram takes no answer to an old tap, so the chat gets the text then.
+    async fn note_expiry(&self, api: &Api, tap: &Tap<'_>, text: &str) {
+        if tap.answer(api, Some(text), false).await {
+            return;
+        }
+        let mut to = Recipient::chat(&tap.chat);
+        to.thread_id.clone_from(&tap.topic);
+        let sent = self.output.plain_prompt(api, &to, text).await;
+        if let Err(problem) = sent {
+            tracing::debug!(
+                "[Telegram] expired-tap chat note could not be sent: {}",
+                problem.text
+            );
         }
     }
 
@@ -794,6 +776,135 @@ impl Core {
             }
         };
         tap.toast(api, &message, false).await;
+    }
+}
+
+/// What a tap on a card came to.
+enum Picked {
+    /// The card stays.
+    Open,
+    /// The card ends with this text, and the tap gets the text of this name.
+    Text(String, Option<&'static str>),
+}
+
+struct Screen<'s> {
+    picker: &'s dyn crate::Picker,
+    items: &'s [Value],
+    provider: &'s mut Option<usize>,
+    provider_page: &'s mut usize,
+    heading: &'s str,
+    lang: &'s str,
+}
+
+impl Screen<'_> {
+    async fn press(self, api: &Api, tap: &Tap<'_>) -> Picked {
+        let toast = |key: &'static str| tap.toast(api, tr(self.lang, key), false);
+        let index = tap.code.parse::<usize>().ok();
+        match tap.operation {
+            "cp" => {
+                let Some(item) = index.and_then(|index| self.items.get(index)) else {
+                    toast("picker.invalid_selection").await;
+                    return Picked::Open;
+                };
+                let value = item["value"].as_str().unwrap_or_default();
+                let text = self.picker.pick(None, value).await.unwrap_or_else(|error| {
+                    tracing::error!("Choice picker selection failed: {error}");
+                    tr(self.lang, "picker.apply_error").replace("{error}", &error)
+                });
+                return Picked::Text(text, None);
+            }
+            "mp" => {
+                let found = self.items.iter().position(|item| item["slug"] == tap.code);
+                if found.is_none() {
+                    toast("picker.provider_not_found").await;
+                    return Picked::Open;
+                }
+                *self.provider = found;
+                self.show(api, tap, found, 0, None).await;
+            }
+            "mpg" => {
+                if !self.items.iter().any(|item| item["group_id"] == tap.code) {
+                    toast("picker.group_not_found").await;
+                    return Picked::Open;
+                }
+                self.show(api, tap, None, 0, Some(tap.code)).await;
+            }
+            "mg" | "mpv" => {
+                let Some(page) = index else {
+                    toast("picker.invalid_page").await;
+                    return Picked::Open;
+                };
+                if tap.operation == "mg" {
+                    self.show(api, tap, *self.provider, page, None).await;
+                } else {
+                    *self.provider_page = page;
+                    self.show(api, tap, None, page, None).await;
+                }
+            }
+            "mm" | "mc" => return self.press_model(api, tap, index).await,
+            "mb" => self.show(api, tap, None, *self.provider_page, None).await,
+            "mx" if tap.code.is_empty() => {
+                return Picked::Text(tr(self.lang, "picker.cancelled").to_owned(), None);
+            }
+            // The number of the page is a button too.
+            _ => {
+                tap.answer(api, None, false).await;
+            }
+        }
+        Picked::Open
+    }
+
+    async fn press_model(&self, api: &Api, tap: &Tap<'_>, index: Option<usize>) -> Picked {
+        let Some(index) = index else {
+            let text = tr(self.lang, "picker.invalid_selection");
+            tap.toast(api, text, false).await;
+            return Picked::Open;
+        };
+        let provider = self.provider.and_then(|at| self.items.get(at));
+        let model = provider.and_then(|item| item["models"].get(index)?.as_str());
+        let slug = provider.and_then(|item| item["slug"].as_str());
+        let Some((model, slug)) = model.zip(slug) else {
+            let text = tr(self.lang, "picker.invalid_model_index");
+            tap.toast(api, text, false).await;
+            return Picked::Open;
+        };
+        if tap.operation == "mm"
+            && let Some((title, text)) = self.picker.warning(slug, model)
+        {
+            let button = |key: &str, data: &str| super::button(tr(self.lang, key), data);
+            let markup = json!({"inline_keyboard": [
+                [button("picker.switch_anyway", &format!("mc:{index}"))],
+                [button("picker.back", "mb"), button("picker.cancel", "mx")],
+            ]});
+            let text = markdown::format(&format!("⚠ *{title}*\n\n{text}"));
+            let toast = tr(self.lang, "picker.confirm_selection");
+            tap.answer(api, Some(toast), false).await;
+            tap.show_card(api, &text, &markup).await;
+            return Picked::Open;
+        }
+        match self.picker.pick(Some(slug), model).await {
+            Ok(text) => Picked::Text(text, Some("picker.switched")),
+            Err(error) => {
+                tracing::error!("Model picker switch failed: {error}");
+                let text = tr(self.lang, "picker.switch_error").replace("{error}", &error);
+                Picked::Text(text, Some("picker.switch_failed"))
+            }
+        }
+    }
+
+    async fn show(
+        &self,
+        api: &Api,
+        tap: &Tap<'_>,
+        provider: Option<usize>,
+        page: usize,
+        group: Option<&str>,
+    ) {
+        let (text, markup) =
+            picker_page(self.items, provider, page, group, self.lang, self.heading);
+        // The answer comes first, so the button stops waiting also if Telegram refuses the new card.
+        tap.answer(api, None, false).await;
+        tap.show_card(api, &text, &markup).await;
     }
 }
 

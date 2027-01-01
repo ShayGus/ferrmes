@@ -19,7 +19,8 @@ use std::{
 };
 
 use ferrmes_approval::ApprovalState;
-use ferrmes_file_tools::{ChatShell, FileToolSettings, FileTools};
+use ferrmes_channels::media_types;
+use ferrmes_file_tools::{Attached, ChatOfReferences, ChatShell, FileToolSettings, FileTools};
 use ferrmes_prompt::{
     EnvironmentProbeCache, SessionPromptCache, StoredSessionPrompt, SubdirectoryHints,
     ensure_default_soul_md,
@@ -33,6 +34,7 @@ use ferrmes_tools::{
 use ferrmes_types::{SessionId as SavedId, Timestamp};
 use ferrmes_yaml::Yaml;
 use serde_json::{Value, json};
+use tokio::task::spawn_blocking;
 
 pub(crate) use self::size::prompt_size;
 use self::{
@@ -42,6 +44,7 @@ use self::{
     toolsets::PLATFORM,
 };
 pub(super) use self::{
+    commands::of_chat,
     context::ForContext,
     launch::Launch,
     permissions::Asker,
@@ -71,6 +74,7 @@ pub(super) struct Agent {
     /// Shared across all turns of this profile so secrets such as `SUDO_PASSWORD` stay redacted in later turns.
     known_secrets: Arc<KnownSecrets>,
     approvals: Arc<ApprovalState>,
+    terminal: Arc<TerminalTool>,
     turns: Turns,
 }
 
@@ -120,6 +124,7 @@ impl Agent {
             redactor: Arc::new(Redactor::new(hides_keys(home))),
             known_secrets: Arc::new(KnownSecrets::new()),
             approvals: permissions::state(home),
+            terminal,
             turns,
         })
     }
@@ -133,8 +138,34 @@ impl Agent {
         &self.approvals
     }
 
+    pub(super) const fn terminal(&self) -> &Arc<TerminalTool> {
+        &self.terminal
+    }
+
     pub(super) const fn redactor(&self) -> &Arc<Redactor> {
         &self.redactor
+    }
+
+    /// Reads the files and the folders that a person names in a message. `window`: how many tokens the model takes.
+    pub(super) async fn attach(
+        self: &Arc<Self>,
+        message: String,
+        folder: String,
+        window: u64,
+    ) -> Result<Attached, String> {
+        let media_type = media_types().await.map_err(|problem| problem.to_string())?;
+        let agent = Arc::clone(self);
+        let read = spawn_blocking(move || {
+            let chat = ChatOfReferences {
+                hermes_home: &agent.home,
+                folder: &folder,
+                context_length: window,
+                open_databases: &[agent.home.join("state.db")],
+                media_type: &media_type,
+            };
+            agent.files.attach(&message, &chat)
+        });
+        read.await.map_err(|problem| problem.to_string())
     }
 
     pub(super) const fn known_secrets(&self) -> &Arc<KnownSecrets> {

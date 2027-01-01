@@ -23,6 +23,10 @@ const GRACE: Duration = Duration::from_secs(1);
 /// How long the stop waits after the signal that no program can refuse.
 const KILL_WAIT: Duration = Duration::from_secs(2);
 const PAUSE: Duration = Duration::from_millis(50);
+/// Between two looks at a shell that got the signal to die.
+const SHORT_PAUSE: Duration = Duration::from_millis(5);
+/// How often the list of the programs is made before they are killed. A list without a new one is the last.
+const MOST_LISTS: usize = 10;
 /// Two readings of the start of one program can differ by this many seconds.
 const START_DRIFT: u64 = 2;
 
@@ -82,6 +86,14 @@ impl Running {
         self.child.stdin().take()
     }
 
+    pub(crate) fn take_stdout(&mut self) -> Option<std::process::ChildStdout> {
+        self.child.stdout().take()
+    }
+
+    pub(crate) fn take_stderr(&mut self) -> Option<std::process::ChildStderr> {
+        self.child.stderr().take()
+    }
+
     /// Whether the shell ended. A shell that nobody asked for its code yet keeps its number, so a signal after a `false`
     /// can reach no other program.
     pub(crate) fn is_over(&mut self) -> bool {
@@ -132,6 +144,49 @@ impl Running {
             if !is_in_group {
                 program.kill();
             }
+        }
+    }
+
+    /// Ends the shell and everything it started, without a request before. When the shell has ended already, that is all
+    /// that it left in its group.
+    ///
+    /// Hermes: `_stop_exec_tree` in `gateway/run_inbound_hooks.py`, and `kill_process_tree` in `agent/deadline.py`.
+    pub(crate) fn kill(&mut self) {
+        if !self.is_over() {
+            self.kill_programs();
+        }
+        if self.is_same_leader() {
+            // Without a program in the group, nobody gets the signal.
+            kill_process_group(self.pid, Signal::KILL).ok();
+        }
+    }
+
+    /// Waits for the end of a shell that was killed, so that the system can forget it.
+    pub(crate) fn wait_after_kill(mut self) {
+        let end = Instant::now() + KILL_WAIT;
+        while !self.is_over() && Instant::now() < end {
+            thread::sleep(SHORT_PAUSE);
+        }
+    }
+
+    fn kill_programs(&mut self) {
+        // A program that stands still starts no other one after the list is made.
+        self.signal(Signal::STOP);
+        let mut programs: Vec<Descendant> = Vec::new();
+        for _ in 0..MOST_LISTS {
+            let known: Vec<_> = programs.iter().map(|program| program.pid).collect();
+            let all = descendants(self.pid).into_iter();
+            let new: Vec<_> = all.filter(|one| !known.contains(&one.pid)).collect();
+            if new.is_empty() {
+                break;
+            }
+            for program in &new {
+                program.signal(Signal::STOP);
+            }
+            programs.extend(new);
+        }
+        for program in programs.iter().rev() {
+            program.kill();
         }
     }
 

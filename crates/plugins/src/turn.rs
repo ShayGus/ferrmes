@@ -165,8 +165,8 @@ impl Turn {
     }
 }
 
-/// A call on an event loop that has not ended.
-struct Call(Option<Py<PyAny>>);
+/// A call that has not ended. The `cancel` of its object stops it.
+pub(crate) struct Call(pub(crate) Option<Py<PyAny>>);
 
 impl Drop for Call {
     fn drop(&mut self) {
