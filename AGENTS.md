@@ -64,6 +64,7 @@
 
 - For a bug, reproduce it with a failing regression test first when feasible. For new behavior, cover the normal path and a relevant boundary or failure. Derive expected results from the contract, independently of the implementation.
 - Keep tests deterministic. Use the public interface for integration tests. Never weaken assertions, skip tests or relax lint settings just to make a change pass.
+- Run `cargo-mutants` only through `test-kit/mutants.py <feature-id>`: once per feature, 15-minute hardcoded limit, only on new code that saves or deletes chats. Do not bypass `.cargo/mutants.toml` or clear a saved run record.
 - For a genuine lint exception, prefer a narrowly scoped `#[expect(specific_lint, reason = "...")]` that explains the invariant.
 - Before handing off Rust changes, run the following from the project root with `CARGO_BUILD_WARNINGS=deny` (Cargo 1.97+). Exercise affected optional features separately.
 
