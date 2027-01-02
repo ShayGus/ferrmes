@@ -105,7 +105,7 @@ impl BotApi {
         }
     }
 
-    fn put(&self, kind: &str, mut update: Value) {
+    pub(crate) fn put(&self, kind: &str, mut update: Value) {
         let mut script = self.script.lock().unwrap();
         script.updated += 1;
         let id = script.updated;
@@ -118,7 +118,7 @@ impl BotApi {
     }
 
     /// Somebody writes to the bot in private.
-    fn write(&self, user: i64, text: &str) {
+    pub(crate) fn write(&self, user: i64, text: &str) {
         self.write_in(user, None, text);
     }
 

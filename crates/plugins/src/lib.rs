@@ -12,6 +12,7 @@
 
 mod commands;
 mod discovery;
+mod dispatch;
 mod gate;
 mod hooks;
 mod install;
@@ -27,6 +28,10 @@ mod value;
 mod yaml;
 
 pub use commands::{CommandCall, PluginCommand};
+pub use dispatch::{
+    AdapterSendFn, AdapterSendOutcome, PostAdmissionResult, PreCommandCall, PreDispatchResult,
+    TranscriptAppendFn,
+};
 pub use hooks::HookExit;
 pub use install::{Dependencies, Enable, Install, InstallEnd, end_by_interrupt};
 pub use loop_watchdog::{LoopLimits, Watched};

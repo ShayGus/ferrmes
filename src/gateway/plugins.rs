@@ -492,6 +492,11 @@ impl Plugins {
     }
 }
 
+/// The Python loader, if Python was started in this process.
+pub(super) fn loader() -> Option<&'static Loader> {
+    LOADER.get()
+}
+
 /// The slash commands of the plugins. A program without Python has none. It can wait for the search at the start.
 pub(super) fn commands(home: &Path) -> Result<Vec<PluginCommand>, PluginError> {
     LOADER
