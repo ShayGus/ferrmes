@@ -98,7 +98,7 @@ mod tests {
 
     use tokio::net::TcpListener;
 
-    use super::to_opus;
+    use super::{to_opus, to_opus_with};
 
     /// Minimal valid 8 kHz 16-bit mono PCM WAV (0.1 s silence) for real `ffmpeg` transcode checks.
     fn minimal_wav() -> Vec<u8> {
@@ -120,6 +120,16 @@ mod tests {
         wav
     }
 
+    fn has_real_ffmpeg() -> bool {
+        std::process::Command::new("ffmpeg")
+            .arg("-version")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
     #[tokio::test]
     async fn media_file_referencing_network_address_makes_no_request() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -133,34 +143,55 @@ mod tests {
         });
 
         let dir = tempfile::tempdir().unwrap();
-        // 1. A normal local audio file still transcodes to Ogg/Opus with real ffmpeg.
-        let wav = dir.path().join("normal.wav");
-        let normal_out = dir.path().join("normal.ogg");
-        std::fs::write(&wav, minimal_wav()).unwrap();
-        assert!(
-            to_opus(wav.to_str().unwrap(), normal_out.to_str().unwrap()).await,
-            "normal local WAV must transcode to Ogg/Opus"
-        );
-        assert!(
-            std::fs::read(&normal_out).unwrap().starts_with(b"OggS"),
-            "output must be a real Ogg container"
-        );
-
-        // 2. A prepared media playlist file pointing at our local listener makes no request.
         let playlist = dir.path().join("crafted.m3u8");
         let playlist_out = dir.path().join("crafted.ogg");
         let body = format!(
             "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXTINF:1.0,\nhttp://{addr}/probe.ts\n#EXT-X-ENDLIST\n"
         );
         std::fs::write(&playlist, body).unwrap();
-        assert!(!to_opus(playlist.to_str().unwrap(), playlist_out.to_str().unwrap()).await);
-        assert!(!playlist_out.exists());
-
-        // 3. A direct network URI passed as input also makes no request when whitelisted to file,pipe.
         let url_out = dir.path().join("url.ogg");
         let url = format!("http://{addr}/probe.mp3");
-        assert!(!to_opus(&url, url_out.to_str().unwrap()).await);
-        assert!(!url_out.exists());
+
+        // Always verify `-protocol_whitelist file,pipe` is placed before `-i`, even on hosts without ffmpeg.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let stub = dir.path().join("ffmpeg-whitelist-check");
+            let script = format!(
+                "#!/bin/sh\nwl=\"\"\nseen_i=0\nfor a in \"$@\"; do\n  if [ \"$prev\" = \"-protocol_whitelist\" ] && [ \"$seen_i\" -eq 0 ]; then wl=\"$a\"; fi\n  if [ \"$a\" = \"-i\" ]; then seen_i=1; fi\n  prev=\"$a\"\ndone\nif [ \"$wl\" != \"file,pipe\" ]; then\n  python3 -c \"import socket; s=socket.create_connection(('127.0.0.1', {})); s.close()\" 2>/dev/null || true\n  exit 2\nfi\nexit 1\n",
+                addr.port()
+            );
+            std::fs::write(&stub, script).unwrap();
+            std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(
+                !to_opus_with(
+                    &stub,
+                    playlist.to_str().unwrap(),
+                    playlist_out.to_str().unwrap()
+                )
+                .await
+            );
+            assert!(!to_opus_with(&stub, &url, url_out.to_str().unwrap()).await);
+        }
+
+        // When real ffmpeg is installed, also verify end-to-end with real ffmpeg (normal WAV + crafted media + URL).
+        if has_real_ffmpeg() {
+            let wav = dir.path().join("normal.wav");
+            let normal_out = dir.path().join("normal.ogg");
+            std::fs::write(&wav, minimal_wav()).unwrap();
+            assert!(
+                to_opus(wav.to_str().unwrap(), normal_out.to_str().unwrap()).await,
+                "normal local WAV must transcode to Ogg/Opus"
+            );
+            assert!(
+                std::fs::read(&normal_out).unwrap().starts_with(b"OggS"),
+                "output must be a real Ogg container"
+            );
+            assert!(!to_opus(playlist.to_str().unwrap(), playlist_out.to_str().unwrap()).await);
+            assert!(!playlist_out.exists());
+            assert!(!to_opus(&url, url_out.to_str().unwrap()).await);
+            assert!(!url_out.exists());
+        }
 
         server.abort();
         assert_eq!(
