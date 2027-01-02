@@ -6,6 +6,7 @@
 use std::{
     fs::File,
     io::{self, Read, Write},
+    os::fd::{AsFd as _, BorrowedFd},
 };
 
 use rustix::termios::{
@@ -38,14 +39,30 @@ impl Answers for Terminal {
     }
 
     fn secret(&mut self, question: &str) -> io::Result<Option<String>> {
-        let mut terminal = File::options().read(true).write(true).open("/dev/tty")?;
-        write!(terminal, "{question}")?;
-        let hidden = Hidden::start(&terminal)?;
-        let answer = until_enter(&terminal);
+        if let Ok(mut terminal) = File::options().read(true).write(true).open("/dev/tty") {
+            write!(terminal, "{question}")?;
+            terminal.flush()?;
+            let hidden = Hidden::start(terminal.as_fd())?;
+            let answer = until_enter(&terminal);
+            drop(hidden);
+            let answer = answer?;
+            if answer.is_some() {
+                writeln!(terminal)?;
+            }
+            return Ok(answer);
+        }
+        // Fallback when no controlling /dev/tty exists, matching Python getpass.unix_getpass.
+        let mut stderr = io::stderr().lock();
+        write!(stderr, "{question}")?;
+        stderr.flush()?;
+        let stdin_fd = io::stdin();
+        let hidden = Hidden::start(stdin_fd.as_fd()).ok();
+        let mut stdin = io::stdin().lock();
+        let answer = until_enter(&mut stdin);
         drop(hidden);
         let answer = answer?;
         if answer.is_some() {
-            writeln!(terminal)?;
+            writeln!(stderr)?;
         }
         Ok(answer)
     }
@@ -53,12 +70,12 @@ impl Answers for Terminal {
 
 /// While this lives, the terminal shows nothing of what the person types.
 struct Hidden<'a> {
-    terminal: &'a File,
+    terminal: BorrowedFd<'a>,
     before: Termios,
 }
 
 impl<'a> Hidden<'a> {
-    fn start(terminal: &'a File) -> io::Result<Self> {
+    fn start(terminal: BorrowedFd<'a>) -> io::Result<Self> {
         let before = tcgetattr(terminal)?;
         let mut hidden = before.clone();
         // Without signals, Ctrl+C cannot end the program while the terminal is in this mode.

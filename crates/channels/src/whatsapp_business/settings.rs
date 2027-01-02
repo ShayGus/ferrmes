@@ -53,8 +53,8 @@ pub struct WhatsAppBusinessSettings {
     pub(super) part_length: usize,
     /// The ids of other bots.
     pub(super) bots: Vec<String>,
-    /// If the computer has `ffmpeg`.
-    pub(super) has_ffmpeg: bool,
+    /// Resolved path of `ffmpeg`, when found on `PATH`.
+    pub(super) ffmpeg: Option<PathBuf>,
     pub(super) max_idle: usize,
     pub(super) keep_alive: Duration,
     rules: WhatsAppRules,
@@ -108,7 +108,7 @@ impl WhatsAppBusinessSettings {
                 .map_or_else(|| "v20.0".to_owned(), json_str),
             part_length: LONGEST_TEXT.saturating_sub(prefix).max(1024),
             bots: crate::event::bot_users(extra.get("bot_users").unwrap_or(&Value::Null)),
-            has_ffmpeg: is_on_path("ffmpeg", variable("PATH").as_deref()),
+            ffmpeg: find_on_path("ffmpeg", variable("PATH").as_deref()),
             max_idle,
             keep_alive,
             rules: WhatsAppRules::read_business(extra, &variable),
@@ -167,12 +167,13 @@ fn path(text: &str) -> String {
     }
 }
 
-/// `shutil.which(name) is not None`.
-fn is_on_path(name: &str, folders: Option<&str>) -> bool {
+/// `shutil.which(name)`.
+fn find_on_path(name: &str, folders: Option<&str>) -> Option<PathBuf> {
     use std::os::unix::fs::PermissionsExt as _;
     let folders = folders.unwrap_or("/bin:/usr/bin");
-    std::env::split_paths(folders).any(|folder| {
-        let file = folder.join(name).metadata();
-        file.is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
+    std::env::split_paths(folders).find_map(|folder| {
+        let candidate = folder.join(name);
+        let file = candidate.metadata().ok()?;
+        (file.is_file() && file.permissions().mode() & 0o111 != 0).then_some(candidate)
     })
 }

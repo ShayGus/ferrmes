@@ -99,6 +99,8 @@ impl Listener for Proxy {
 struct Messages {
     /// The receiver, the kind, the text or the card, and the answer of Meta.
     sent: Mutex<Vec<Value>>,
+    /// The `context` object sent with each outbound message (`None` when omitted).
+    contexts: Mutex<Vec<Option<Value>>>,
     /// The messages that a typing sign marks as read.
     typing: Mutex<BTreeSet<String>>,
     /// The last card to each number.
@@ -204,6 +206,11 @@ fn answer(messages: &Messages, uri: &Uri, is_owner: bool, payload: &Value) -> (S
     };
     let sent = json!([to, kind, content, answer[0]]);
     messages.sent.lock().unwrap().push(sent);
+    messages
+        .contexts
+        .lock()
+        .unwrap()
+        .push(payload.get("context").cloned());
     let status = u16::try_from(answer[0].as_u64().unwrap()).unwrap();
     let status = StatusCode::from_u16(status).unwrap();
     (status, answer[1].take())
@@ -357,7 +364,19 @@ impl Servers for Meta {
         self.messages.sent.lock().unwrap().len()
     }
 
-    fn more(&self, _case: &Value) -> Value {
+    fn more(&self, case: &Value) -> Value {
+        if case["name"] == "a command asks for a yes" {
+            // Slash-confirm replies on WhatsApp Business must not attach `context.message_id`.
+            let sent = self.messages.sent.lock().unwrap();
+            let contexts = self.messages.contexts.lock().unwrap();
+            for (msg, ctx) in sent.iter().zip(contexts.iter()) {
+                if let Some(body) = msg[2].as_str()
+                    && (body.contains("/new cancelled") || body.contains("Session reset!"))
+                {
+                    assert_eq!(ctx, &None, "slash-confirm reply must omit context: {body}");
+                }
+            }
+        }
         json!({"typing": *self.messages.typing.lock().unwrap()})
     }
 

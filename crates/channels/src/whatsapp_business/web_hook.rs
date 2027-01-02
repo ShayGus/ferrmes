@@ -13,6 +13,7 @@ use axum::{
     routing::get,
 };
 use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
+use rustpython_wtf8::{CodePoint, Wtf8Buf};
 use serde_json::json;
 use subtle::ConstantTimeEq as _;
 use tracing::{error, warn};
@@ -21,7 +22,7 @@ use super::{Account, LOG};
 use crate::{
     ConnectError,
     listener::{self, ReadError, read_body},
-    python::{str_repr, strip},
+    python::strip,
     web_client::json::parse,
     webhooks::hmac_sha256,
     wire_json,
@@ -73,7 +74,7 @@ async fn show_health(State(account): State<Arc<Account>>) -> Response {
         "webhook_path": settings.path,
         "verify_token_configured": !settings.verify_token.is_empty(),
         "app_secret_configured": !settings.app_secret.is_empty(),
-        "ffmpeg_present": settings.has_ffmpeg,
+        "ffmpeg_present": settings.ffmpeg.is_some(),
         "accepted": account.accepted.load(Ordering::Relaxed),
         "duplicates": account.duplicates.load(Ordering::Relaxed),
         "rejected_signature": account.wrong_signatures.load(Ordering::Relaxed),
@@ -138,17 +139,18 @@ async fn receive(
         );
         return (StatusCode::SERVICE_UNAVAILABLE, "app_secret not configured").into_response();
     }
-    let signature = head
+    let raw_signature = head
         .headers
         .get(SIGNATURE)
-        .map(reqwest::header::HeaderValue::as_bytes);
-    let signature = String::from_utf8_lossy(signature.unwrap_or_default());
-    if !is_signed(secret, &body, &signature) {
+        .map_or_default(reqwest::header::HeaderValue::as_bytes);
+    let valid_sig = std::str::from_utf8(raw_signature)
+        .is_ok_and(|signature| is_signed(secret, &body, signature));
+    if !valid_sig {
         account.wrong_signatures.fetch_add(1, Ordering::Relaxed);
         warn!(
             target: LOG,
             "[whatsapp_cloud] rejected webhook: invalid X-Hub-Signature-256 (header={}, body_len={})",
-            str_repr(&signature),
+            header_repr(raw_signature),
             body.len(),
         );
         return empty(StatusCode::UNAUTHORIZED);
@@ -165,9 +167,23 @@ async fn receive(
     let taken = tokio::spawn(async move { account.take(&payload).await });
     match taken.await {
         Ok(Ok(())) => empty(StatusCode::OK),
-        Ok(Err(error)) => listener::fault(client.0.ip(), &error),
+        Ok(Err(error)) => listener::fault_of(client.0.ip(), error.kind, &error),
         Err(error) => listener::fault(client.0.ip(), &error),
     }
+}
+
+/// `repr(header)` as `aiohttp` decodes raw header bytes (`utf-8` with `surrogateescape`).
+fn header_repr(bytes: &[u8]) -> String {
+    let mut text = Wtf8Buf::with_capacity(bytes.len());
+    for chunk in bytes.utf8_chunks() {
+        text.push_str(chunk.valid());
+        for &byte in chunk.invalid() {
+            if let Some(code_point) = CodePoint::from_u32(0xdc00 | u32::from(byte)) {
+                text.push(code_point);
+            }
+        }
+    }
+    ferrmes_types::str_repr(&text)
 }
 
 /// Whether Meta wrote the message (`_verify_signature`).

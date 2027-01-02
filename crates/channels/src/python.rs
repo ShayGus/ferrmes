@@ -87,7 +87,10 @@ fn is_line_end(ch: char) -> bool {
 const MOST_DIGITS: usize = 4300;
 
 /// `int(text)`, or the text of the error. A number of Python can have thousands of digits, so it stays a text here.
-pub(crate) fn parse_int(text: &str) -> Result<String, String> {
+///
+/// # Errors
+/// Returns Python's `ValueError` text when `text` is not a base-10 integer or exceeds 4300 digits.
+pub fn parse_int(text: &str) -> Result<String, String> {
     let number: String = strip(text)
         .chars()
         .map(|ch| decimal_digit(ch).unwrap_or(ch))

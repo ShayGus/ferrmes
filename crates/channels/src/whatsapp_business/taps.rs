@@ -187,6 +187,23 @@ impl Account {
     }
 
     async fn answer_confirm(&self, from: &str, id: &str, choice: &str) -> bool {
+        let Some(session_key) = open(&self.confirms).get(id).cloned() else {
+            info!(
+                target: LOG,
+                "[whatsapp_cloud] slash_confirm tap with no matching state (confirm_id={id}) — likely stale",
+            );
+            return false;
+        };
+        if let Some(refusal) = self.gateway.slash_confirm_refusal(&session_key, id, from) {
+            self.reply(from, &refusal).await;
+            return true;
+        }
+        let answer = match choice {
+            "once" => ApprovalAnswer::Once,
+            "always" => ApprovalAnswer::Always,
+            "cancel" => ApprovalAnswer::Deny,
+            _ => return false,
+        };
         let Some(session_key) = open(&self.confirms).take(id) else {
             info!(
                 target: LOG,
@@ -195,15 +212,6 @@ impl Account {
             return false;
         };
         let keep = |session_key| open(&self.confirms).put(id.to_owned(), session_key);
-        let answer = match choice {
-            "once" => ApprovalAnswer::Once,
-            "always" => ApprovalAnswer::Always,
-            "cancel" => ApprovalAnswer::Deny,
-            _ => {
-                keep(session_key);
-                return false;
-            }
-        };
         match self
             .gateway
             .resolve_slash_confirm(&session_key, id, from, answer)

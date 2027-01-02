@@ -6,9 +6,10 @@
 use std::{
     collections::{HashMap, VecDeque},
     fs,
+    os::unix::fs::PermissionsExt as _,
+    path::PathBuf,
     sync::{LazyLock, Mutex as StdMutex},
     thread,
-    time::SystemTime,
 };
 
 use hmac::{Hmac, KeyInit as _, Mac as _};
@@ -195,6 +196,7 @@ impl Gateway for Taps {
 
 fn shown_event(event: &MessageEvent) -> Value {
     let source = &event.source;
+    assert_eq!(source.message_id, None);
     let RawMessage::Json(raw) = &event.raw else {
         panic!("a message of Meta comes with its JSON")
     };
@@ -297,7 +299,7 @@ impl Scenario {
         match WhatsAppBusinessSettings::read(home.clone().into(), extra, variable) {
             Ok(mut settings) => {
                 settings.graph = format!("http://127.0.0.1:{}", graph.port);
-                settings.has_ffmpeg = false;
+                settings.ffmpeg = None;
                 let channel = WhatsAppBusinessChannel::new(settings, gateway.clone());
                 let mut address = String::new();
                 let secret = extra
@@ -516,13 +518,18 @@ fn the_channel_does_what_hermes_does() {
 }
 
 type ResolvedApproval = (String, Option<String>, String, ApprovalAnswer);
+type ResolvedConfirm = (String, String, String, ApprovalAnswer);
+type DenyOnlyMark = (String, String, bool);
 
 /// A small gateway double for approval, clarify and intake parity tests.
 struct MockGateway {
     recorder: Recorder,
     refusal: StdMutex<Option<String>>,
+    slash_refusal: StdMutex<Option<String>>,
     expected_request: StdMutex<Option<String>>,
+    deny_only_marks: StdMutex<Vec<DenyOnlyMark>>,
     resolved: StdMutex<Vec<ResolvedApproval>>,
+    slash_resolved: StdMutex<Vec<ResolvedConfirm>>,
     clarified: StdMutex<Vec<(String, String)>>,
 }
 
@@ -531,8 +538,11 @@ impl MockGateway {
         Arc::new(Self {
             recorder: Recorder::new(&Value::Null, Proxies::from_variables(HashMap::new())),
             refusal: StdMutex::default(),
+            slash_refusal: StdMutex::default(),
             expected_request: StdMutex::default(),
+            deny_only_marks: StdMutex::default(),
             resolved: StdMutex::default(),
+            slash_resolved: StdMutex::default(),
             clarified: StdMutex::default(),
         })
     }
@@ -547,6 +557,14 @@ impl Gateway for MockGateway {
         self.recorder.await_typed_answer(question_id);
     }
 
+    fn set_approval_card_deny_only(&self, session_key: &str, request_id: &str, restricted: bool) {
+        self.deny_only_marks.lock().unwrap().push((
+            session_key.to_owned(),
+            request_id.to_owned(),
+            restricted,
+        ));
+    }
+
     fn approval_refusal(
         &self,
         _session_key: &str,
@@ -555,6 +573,10 @@ impl Gateway for MockGateway {
         _answer: ApprovalAnswer,
     ) -> Option<String> {
         self.refusal.lock().unwrap().clone()
+    }
+
+    fn slash_confirm_refusal(&self, _session_key: &str, _id: &str, _actor: &str) -> Option<String> {
+        self.slash_refusal.lock().unwrap().clone()
     }
 
     fn resolve_approval(
@@ -574,6 +596,22 @@ impl Gateway for MockGateway {
         Ok(expected
             .as_deref()
             .is_none_or(|wanted| request_id == Some(wanted)))
+    }
+
+    fn resolve_slash_confirm(
+        &self,
+        session_key: &str,
+        id: &str,
+        actor: &str,
+        answer: ApprovalAnswer,
+    ) -> Result<Option<String>, String> {
+        self.slash_resolved.lock().unwrap().push((
+            session_key.to_owned(),
+            id.to_owned(),
+            actor.to_owned(),
+            answer,
+        ));
+        Ok(Some("Confirmed.".to_owned()))
     }
 
     fn resolve_question(&self, _session_key: &str, id: &str, _actor: &str, answer: &str) -> bool {
@@ -755,21 +793,21 @@ fn null_yaml_secrets_stay_empty_and_bounded_caches_evict_oldest() {
     assert_eq!(settings.app_secret, "");
     assert_eq!(settings.verify_token, "");
 
-    let mut seen = SeenMessages::new(MOST_SEEN, Duration::MAX);
-    let now = SystemTime::now();
+    let mut seen = Newest::with_limit(MOST_SEEN);
     for i in 0..(MOST_SEEN + 5) {
-        assert!(!seen.is_repeat(&format!("wamid_{i}"), now));
+        assert!(!seen.is_repeat(&format!("wamid_{i}")));
     }
-    assert!(seen.is_repeat("wamid_5", now));
-    assert!(seen.is_repeat(&format!("wamid_{}", MOST_SEEN + 4), now));
-    assert!(!seen.is_repeat("wamid_0", now));
-    assert!(!seen.is_repeat("wamid_4", now));
+    assert_eq!(seen.entries.len(), MOST_SEEN);
+    assert!(seen.is_repeat("wamid_5"));
+    assert!(seen.is_repeat(&format!("wamid_{}", MOST_SEEN + 4)));
+    assert!(!seen.is_repeat("wamid_0"));
+    assert!(!seen.is_repeat("wamid_4"));
 
     let mut kept = Newest::default();
     for i in 0..(MOST_KEPT + 10) {
         kept.put(format!("id-{i}"), i);
     }
-    assert_eq!(kept.0.len(), MOST_KEPT);
+    assert_eq!(kept.entries.len(), MOST_KEPT);
     assert!(kept.get("id-0").is_none());
     assert_eq!(
         kept.get(&format!("id-{}", MOST_KEPT + 9)),
@@ -805,6 +843,10 @@ async fn approval_card_refusal_matches_hermes() {
         .send_command_approval(&to, &base_approval())
         .await
         .unwrap();
+    assert_eq!(
+        gateway.deny_only_marks.lock().unwrap().as_slice(),
+        &[("sess-1".to_owned(), "req-1".to_owned(), false)]
+    );
     let first = last_request_json(&graph);
     assert_eq!(first["context"]["message_id"], "wamid.in1");
     let buttons = first["interactive"]["action"]["buttons"]
@@ -974,11 +1016,16 @@ async fn approval_card_truncation_and_deny_only_match_hermes() {
     let mut fenced_req = base_approval();
     fenced_req.request_id = Some("req-fenced".to_owned());
     fenced_req.command = format!("echo '```' {} && rm -rf ~ # TAIL", "A".repeat(4000));
+    gateway.deny_only_marks.lock().unwrap().clear();
     let before_fenced = graph.requests.lock().unwrap().len();
     channel
         .send_command_approval(&to, &fenced_req)
         .await
         .unwrap();
+    assert_eq!(
+        gateway.deny_only_marks.lock().unwrap().as_slice(),
+        &[("sess-1".to_owned(), "req-fenced".to_owned(), true)]
+    );
     assert_eq!(graph.requests.lock().unwrap().len(), before_fenced + 1);
     assert_eq!(
         last_request_json(&graph)["interactive"]["action"]["buttons"]
@@ -1084,7 +1131,7 @@ async fn plain_audio_reply_image_and_size_caps_match_hermes() {
     )
     .unwrap();
     settings.graph = format!("http://127.0.0.1:{}", graph.port);
-    settings.has_ffmpeg = true;
+    settings.ffmpeg = Some(PathBuf::from("/nonexistent/ffmpeg"));
     let channel = WhatsAppBusinessChannel::new(settings, gateway.clone());
     channel.connect(false).await.unwrap();
 
@@ -1490,4 +1537,251 @@ async fn suffixed_bsuid_live_allowlist_intake_and_taps_match_hermes() {
         channel.disconnect().await;
         graph.server.abort();
     }
+}
+
+async fn voice_channel(
+    home: &std::path::Path,
+    answers: Vec<ServerAnswer>,
+    ffmpeg: Option<PathBuf>,
+) -> (WhatsAppBusinessChannel, FalseServer) {
+    let graph = FalseServer::start_at(move |_| answers.into()).await;
+    let extra = json!({
+        "phone_number_id": "1234567890",
+        "access_token": "test-token",
+        "webhook_host": "127.0.0.1",
+        "webhook_port": free_port(),
+    });
+    let mut settings =
+        WhatsAppBusinessSettings::read(home.to_path_buf(), extra.as_object().unwrap(), |_| None)
+            .unwrap();
+    settings.graph = format!("http://127.0.0.1:{}", graph.port);
+    settings.ffmpeg = ffmpeg;
+    let channel = WhatsAppBusinessChannel::new(settings, MockGateway::new());
+    channel.connect(false).await.unwrap();
+    (channel, graph)
+}
+
+#[tokio::test]
+async fn send_voice_ffmpeg_transcodes_cleans_up_falls_back_and_warns_once() {
+    let home = tempfile::tempdir().unwrap();
+    let bin = home.path().join("bin");
+    fs::create_dir(&bin).unwrap();
+    let ok_ffmpeg = bin.join("ffmpeg-ok");
+    fs::write(&ok_ffmpeg, "#!/bin/sh\nout=\"\"\nfor a in \"$@\"; do out=\"$a\"; done\nprintf 'OggS fake' > \"$out\"\n").unwrap();
+    fs::set_permissions(&ok_ffmpeg, fs::Permissions::from_mode(0o755)).unwrap();
+    let fail_ffmpeg = bin.join("ffmpeg-fail");
+    fs::write(&fail_ffmpeg, "#!/bin/sh\necho bad >&2\nexit 1\n").unwrap();
+    fs::set_permissions(&fail_ffmpeg, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mp3 = home.path().join("voice.mp3");
+    let ogg = home.path().join("voice.ogg");
+    fs::write(&mp3, b"ID3 fake").unwrap();
+    let to = Recipient::chat("15551234567");
+    let mp3_path = mp3.to_str().unwrap();
+
+    // 1. Working ffmpeg transcodes to Ogg/Opus, uploads audio/ogg; codecs=opus, and removes .ogg.
+    let (ch_ok, graph) = voice_channel(
+        home.path(),
+        vec![graph_upload_ok("m-opus"), graph_ok("wamid.opus")],
+        Some(ok_ffmpeg),
+    )
+    .await;
+    ch_ok.send_voice(&to, mp3_path, None).await.unwrap();
+    let upload = graph.requests.lock().unwrap()[0]["body"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(upload.contains("audio/ogg; codecs=opus") && upload.contains("OggS fake"));
+    assert!(!ogg.exists(), "transient .ogg must be cleaned up");
+    ch_ok.disconnect().await;
+    graph.server.abort();
+
+    // 2. Failing ffmpeg falls back to uploading MP3 as audio/mpeg.
+    let (ch_fail, graph) = voice_channel(
+        home.path(),
+        vec![graph_upload_ok("m-mp3"), graph_ok("wamid.mp3")],
+        Some(fail_ffmpeg),
+    )
+    .await;
+    ch_fail.send_voice(&to, mp3_path, None).await.unwrap();
+    let upload = graph.requests.lock().unwrap()[0]["body"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(upload.contains("audio/mpeg"));
+    assert!(!ogg.exists());
+    ch_fail.disconnect().await;
+    graph.server.abort();
+
+    // 3. Missing ffmpeg warns once across two consecutive MP3 voice sends.
+    Log::start();
+    let (ch_none, graph) = voice_channel(
+        home.path(),
+        vec![
+            graph_upload_ok("m1"),
+            graph_ok("w1"),
+            graph_upload_ok("m2"),
+            graph_ok("w2"),
+        ],
+        None,
+    )
+    .await;
+    for _ in 0..2 {
+        ch_none.send_voice(&to, mp3_path, None).await.unwrap();
+    }
+    let warnings = Log::lines()
+        .into_iter()
+        .filter(|line| line.contains("ffmpeg not found on PATH"))
+        .count();
+    assert_eq!(warnings, 1);
+    ch_none.disconnect().await;
+    graph.server.abort();
+}
+
+#[tokio::test]
+async fn slash_confirm_refusal_runs_before_choice_check_and_keeps_state() {
+    let home = tempfile::tempdir().unwrap();
+    let gateway = MockGateway::new();
+    let answers = (1..=3).map(|i| graph_ok(&format!("wamid.sc{i}"))).collect();
+    let (channel, graph, _) = connected_channel(
+        home.path(),
+        json!({}),
+        allow_all_env(),
+        answers,
+        gateway.clone(),
+    )
+    .await;
+    let req = SlashConfirm {
+        id: "cf-1".to_owned(),
+        session_key: "sess-sc".to_owned(),
+        title: "Confirm /new".to_owned(),
+        text: "Start fresh?".to_owned(),
+    };
+    channel
+        .send_slash_confirm(&Recipient::chat("15551234567"), &req)
+        .await
+        .unwrap();
+
+    // Unauthorized actor tapping even a bogus choice gets refused, never falls through to text, and keeps state.
+    *gateway.slash_refusal.lock().unwrap() = Some("Only Alice can confirm.".to_owned());
+    channel
+        .0
+        .take(&button_tap(
+            "15550000002",
+            "wamid.sc_bad",
+            "sc:bogus:cf-1",
+            "Bogus",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(gateway.recorder.events.lock().unwrap().len(), 0);
+    assert_eq!(gateway.slash_resolved.lock().unwrap().len(), 0);
+    assert_eq!(
+        last_request_json(&graph)["text"]["body"],
+        "Only Alice can confirm."
+    );
+    assert_eq!(
+        open(&channel.0.confirms).get("cf-1").map(String::as_str),
+        Some("sess-sc")
+    );
+
+    // Authorized actor can then confirm cleanly.
+    *gateway.slash_refusal.lock().unwrap() = None;
+    channel
+        .0
+        .take(&button_tap(
+            "15551234567",
+            "wamid.sc_ok",
+            "sc:once:cf-1",
+            "Approve Once",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        gateway.slash_resolved.lock().unwrap().as_slice(),
+        &[(
+            "sess-sc".to_owned(),
+            "cf-1".to_owned(),
+            "15551234567".to_owned(),
+            ApprovalAnswer::Once
+        )]
+    );
+    assert_eq!(last_request_json(&graph)["text"]["body"], "Confirmed.");
+    assert_eq!(open(&channel.0.confirms).get("cf-1"), None);
+
+    channel.disconnect().await;
+    graph.server.abort();
+}
+
+#[tokio::test]
+async fn malformed_webhook_types_and_non_utf8_signature_log_python_errors() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    Log::start();
+    let home = tempfile::tempdir().unwrap();
+    let gateway = MockGateway::new();
+    let (channel, graph, address) = connected_channel(
+        home.path(),
+        json!({"app_secret": "sig-secret"}),
+        allow_all_env(),
+        vec![],
+        gateway,
+    )
+    .await;
+
+    let sign = |body: &str| {
+        let mut mac = Hmac::<Sha256>::new_from_slice(b"sig-secret").unwrap();
+        mac.update(body.as_bytes());
+        format!(
+            "sha256={}",
+            base16ct::lower::encode_string(&mac.finalize().into_bytes())
+        )
+    };
+    for (body, expected_error) in [
+        (
+            r#"{"object":"whatsapp_business_account","entry":42}"#,
+            "TypeError:",
+        ),
+        (
+            r#"{"object":"whatsapp_business_account","entry":[{"id":"w","changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"1234567890"},"contacts":[{"wa_id":"1","profile":"bad"}]}}]}]}"#,
+            "AttributeError:",
+        ),
+    ] {
+        let req: Ask = serde_json::from_value(json!({
+            "method": "POST",
+            "path": "/whatsapp/webhook",
+            "headers": {"X-Hub-Signature-256": sign(body), "content-type": "application/json"},
+            "body": body,
+        }))
+        .unwrap();
+        let resp = ask(&address, &req).await;
+        assert_eq!(resp["status"], 500);
+        assert!(
+            Log::lines()
+                .iter()
+                .any(|line| line.contains(expected_error)),
+            "expected {expected_error} in {:?}",
+            Log::lines()
+        );
+    }
+
+    // Raw non-UTF-8 X-Hub-Signature-256 header logs Python surrogateescape (\udcff\udcfe).
+    let mut stream = tokio::net::TcpStream::connect(&address).await.unwrap();
+    stream
+        .write_all(b"POST /whatsapp/webhook HTTP/1.1\r\nHost: x\r\nX-Hub-Signature-256: \xff\xfe\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+        .await
+        .unwrap();
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).await.unwrap();
+    assert!(String::from_utf8_lossy(&raw).starts_with("HTTP/1.1 401"));
+    assert!(
+        Log::lines()
+            .iter()
+            .any(|line| line.contains(r"header='\udcff\udcfe'")),
+        "expected surrogateescape repr in {:?}",
+        Log::lines()
+    );
+
+    channel.disconnect().await;
+    graph.server.abort();
 }

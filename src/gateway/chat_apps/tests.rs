@@ -1707,3 +1707,61 @@ fn the_model_reads_the_same_text_for_a_message_as_on_hermes() {
         for_model(&event, &profile, "", voices).into()
     });
 }
+
+#[test]
+fn whatsapp_business_config_token_and_python_port_and_slash_gate_match_hermes() {
+    // 1. `config.yaml` token/api_key connects WhatsApp Business, matching config_connected_extra.
+    let home = Home::of(&json!({
+        "files": {
+            "config.yaml": "platforms:\n  whatsapp_cloud:\n    enabled: true\n    token: tok-1\n"
+        }
+    }));
+    let live = home.live_of(&WhatsAppBusiness, &json!({})).unwrap();
+    assert!(WhatsAppBusiness.can_connect(&live.profile()));
+
+    // 2. Python int syntax (`8_090`) in WHATSAPP_CLOUD_WEBHOOK_PORT is parsed.
+    let home = Home::of(&json!({
+        "files": {
+            ".env": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=1000100\nWHATSAPP_CLOUD_ACCESS_TOKEN=tok\nWHATSAPP_CLOUD_WEBHOOK_PORT=8_090\n"
+        }
+    }));
+    let live = home.live_of(&WhatsAppBusiness, &json!({})).unwrap();
+    assert_eq!(live.profile().extra.get("webhook_port"), Some(&json!(8090)));
+
+    // 3. `allow_admin_from` gates approval and slash-confirm answers on WhatsApp Business.
+    let home = Home::of(&json!({
+        "files": {
+            "config.yaml": "platforms:\n  whatsapp_cloud:\n    enabled: true\n    allow_admin_from: ['111']\n",
+            ".env": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=1000100\nWHATSAPP_CLOUD_ACCESS_TOKEN=tok\nWHATSAPP_CLOUD_ALLOWED_USERS=111,222\n"
+        }
+    }));
+    let live = home.live_of(&WhatsAppBusiness, &json!({})).unwrap();
+    let policy = live.commands(ChatKind::Direct).unwrap();
+    let authority = ferrmes_approval::PromptAuthority {
+        requester_id: "111".to_owned(),
+        requester_name: "Admin".to_owned(),
+        chat_type: "dm".to_owned(),
+        approvers: vec!["*".to_owned()],
+        approvers_only: false,
+    };
+    let member = ferrmes_approval::Answerer {
+        actor_id: "222",
+        policy: ferrmes_approval::AnswerPolicy::Chat(&policy),
+        admitted: true,
+    };
+    let admin = ferrmes_approval::Answerer {
+        actor_id: "111",
+        policy: ferrmes_approval::AnswerPolicy::Chat(&policy),
+        admitted: true,
+    };
+    assert!(ferrmes_approval::answer_refusal(&authority, &member, "once").is_some());
+    assert_eq!(
+        ferrmes_approval::answer_refusal(&authority, &admin, "once"),
+        None
+    );
+    assert!(ferrmes_approval::command_refusal(&authority, &member, "new").is_some());
+    assert_eq!(
+        ferrmes_approval::command_refusal(&authority, &admin, "new"),
+        None
+    );
+}

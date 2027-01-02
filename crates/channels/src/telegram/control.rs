@@ -360,15 +360,26 @@ impl Core {
         if request.smart_denied {
             allowed.retain(|a| matches!(a, ApprovalAnswer::Once | ApprovalAnswer::Deny));
         }
+        let request_id = request.request_id.as_deref().filter(|id| !id.is_empty());
+        let mut whole_shown = true;
         if truncated {
+            if let Some(id) = request_id {
+                self.gateway
+                    .set_approval_card_deny_only(&request.session_key, id, true);
+            }
             let full = format!("```\n{command}\n```");
             if command.contains("```")
                 || markdown::chunks(&markdown::format(&full), 4096).len() > 8
                 || self.output.send(api, to, &full).await.is_err()
             {
+                whole_shown = false;
                 body = approval_text(lang, request, false).0;
                 allowed.retain(|a| *a == ApprovalAnswer::Deny);
             }
+        }
+        if whole_shown && let Some(id) = request_id {
+            self.gateway
+                .set_approval_card_deny_only(&request.session_key, id, false);
         }
         let id = self.controls.next.fetch_add(1, Ordering::Relaxed);
         let buttons = allowed

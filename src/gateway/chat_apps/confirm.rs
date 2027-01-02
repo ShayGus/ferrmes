@@ -190,6 +190,13 @@ impl Talk {
         Some(confirm.event.source.clone())
     }
 
+    /// Why this person may not answer the waiting question, without taking it away.
+    pub(super) fn question_refusal(&self, id: &str, answerer: &Answerer<'_>) -> Option<String> {
+        let waiting = self.confirm.lock().unwrap_or_else(PoisonError::into_inner);
+        let confirm = waiting.as_ref().filter(|confirm| confirm.id == id)?;
+        confirm.refusal(answerer)
+    }
+
     /// Who may answer this question, and the command that it is about.
     pub(super) fn question_authority(&self, id: &str) -> Option<(PromptAuthority, Vec<String>)> {
         let waiting = self.confirm.lock().unwrap_or_else(PoisonError::into_inner);

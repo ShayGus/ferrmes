@@ -1,6 +1,6 @@
 //! Messages that Meta brings.
 
-use std::{sync::atomic::Ordering, time::SystemTime};
+use std::sync::atomic::Ordering;
 
 use serde_json::Value;
 use tracing::{debug, error, warn};
@@ -115,7 +115,7 @@ impl Account {
     /// Gives one message to the gateway. An error stays here, because Meta would send the whole call again.
     async fn take_message(&self, message: &Value, delivery: &Delivery<'_>) {
         let id = word(&message["id"]);
-        if open(&self.seen).is_repeat(&id, SystemTime::now()) {
+        if open(&self.seen).is_repeat(&id) {
             self.duplicates.fetch_add(1, Ordering::Relaxed);
             debug!(target: LOG, "[whatsapp_cloud] duplicate wamid {id}, skipping");
             return;
@@ -128,7 +128,8 @@ impl Account {
             Ok(None) => {}
             Err(error) => error!(
                 target: LOG,
-                "[whatsapp_cloud] failed to build event for wamid {id}\nAttributeError: {error}",
+                "[whatsapp_cloud] failed to build event for wamid {id}\n{}: {error}",
+                error.kind,
             ),
         }
     }
@@ -217,12 +218,12 @@ impl Account {
             chat_name: Some(name.clone().unwrap_or_else(|| chat.clone())),
             user_id: Some(chat.clone()),
             user_name: name,
-            message_id: Some(id).filter(|id| !id.is_empty()),
             ..SessionSource::new(Platform::WhatsAppBusiness, chat)
         };
         source.mark_bot(&self.settings.bots);
         let kind = message_kind(kind, content);
         let mut event = MessageEvent::new(source, body, kind, RawMessage::Json(message.clone()));
+        event.message_id = id;
         event.attachments = files;
         event.media_text_inlined = inlined;
         event.reply_to = reply_to;

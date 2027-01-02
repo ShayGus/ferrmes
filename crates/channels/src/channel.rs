@@ -87,6 +87,15 @@ pub trait Gateway: Send + Sync {
     /// Says that the next text of the user can be the answer to this question.
     fn await_typed_answer(&self, question_id: &str);
 
+    /// Mark whether a pending approval card may only deny until its full command has been shown.
+    fn set_approval_card_deny_only(
+        &self,
+        _session_key: &str,
+        _request_id: &str,
+        _restricted: bool,
+    ) {
+    }
+
     /// The localized refusal if this actor cannot answer this pending approval.
     fn approval_refusal(
         &self,
@@ -95,6 +104,11 @@ pub trait Gateway: Send + Sync {
         _actor: &str,
         _answer: ApprovalAnswer,
     ) -> Option<String> {
+        None
+    }
+
+    /// The localized refusal if this actor cannot answer this pending slash confirmation.
+    fn slash_confirm_refusal(&self, _session_key: &str, _id: &str, _actor: &str) -> Option<String> {
         None
     }
 

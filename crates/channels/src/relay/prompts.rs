@@ -93,11 +93,17 @@ impl RelayChannel {
         let lang = settings.notices.language();
         let mut full = true;
         if let Prompt::Command(r) = &mut prompt {
+            let request_id = r.request_id.as_deref().filter(|id| !id.is_empty());
             if r.smart_denied {
                 r.answers
                     .retain(|a| matches!(a, ApprovalAnswer::Once | ApprovalAnswer::Deny));
             }
             if approval(r, &desc, lang, true).1 {
+                if let Some(id) = request_id {
+                    self.context
+                        .gateway
+                        .set_approval_card_deny_only(&r.session_key, id, true);
+                }
                 let block = format!("```\n{}\n```", r.command);
                 full = !r.command.contains("```")
                     && desc.message_length(&block) <= desc.max_message_length()
@@ -115,6 +121,11 @@ impl RelayChannel {
                 if !full {
                     r.answers.retain(|a| *a == ApprovalAnswer::Deny);
                 }
+            }
+            if full && let Some(id) = request_id {
+                self.context
+                    .gateway
+                    .set_approval_card_deny_only(&r.session_key, id, false);
             }
         }
         let (kind, body, options) = prompt.render(&desc, lang, full);

@@ -98,3 +98,88 @@ pub(super) fn access_token(answer: &str) -> Result<(), String> {
             .to_owned())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validators_cover_every_rejection_and_boundary_in_hermes() {
+        assert!(phone_number_id("").unwrap_err().contains("required"));
+        assert!(
+            phone_number_id("+15551234567")
+                .unwrap_err()
+                .contains("numeric")
+        );
+        assert!(
+            phone_number_id("15551234567")
+                .unwrap_err()
+                .contains("looks like a phone number")
+        );
+        assert!(
+            phone_number_id("123456789")
+                .unwrap_err()
+                .contains("too short")
+        );
+        assert!(
+            phone_number_id(&"1".repeat(21))
+                .unwrap_err()
+                .contains("too long")
+        );
+        assert_eq!(phone_number_id("7794189252778687"), Ok(()));
+
+        assert!(business_id("123456789").is_err());
+        assert_eq!(business_id("1234567890"), Ok(()));
+        assert_eq!(business_id(&"1".repeat(25)), Ok(()));
+        assert!(business_id(&"1".repeat(26)).is_err());
+
+        assert!(app_id("123456789012").is_err());
+        assert_eq!(app_id("1234567890123"), Ok(()));
+        assert_eq!(app_id(&"1".repeat(20)), Ok(()));
+        assert!(app_id(&"1".repeat(21)).is_err());
+
+        assert!(app_secret("").unwrap_err().contains("required"));
+        assert!(
+            app_secret(&"g".repeat(32))
+                .unwrap_err()
+                .contains("hex string")
+        );
+        assert!(app_secret(&"a".repeat(31)).unwrap_err().contains("got 31"));
+        assert!(app_secret(&"a".repeat(33)).unwrap_err().contains("got 33"));
+        assert_eq!(app_secret(&"0a1b".repeat(8)), Ok(()));
+
+        assert!(access_token("").unwrap_err().contains("required"));
+        assert!(
+            access_token("sk-proj-abc")
+                .unwrap_err()
+                .contains("OpenAI key")
+        );
+        assert!(
+            access_token("xoxb-123")
+                .unwrap_err()
+                .contains("Slack token")
+        );
+        assert!(
+            access_token("xoxp-123")
+                .unwrap_err()
+                .contains("Slack token")
+        );
+        assert!(
+            access_token("ghp_abc")
+                .unwrap_err()
+                .contains("GitHub token")
+        );
+        assert!(
+            access_token("gho_abc")
+                .unwrap_err()
+                .contains("GitHub token")
+        );
+        assert!(
+            access_token("random-token")
+                .unwrap_err()
+                .contains("start with 'EAA'")
+        );
+        assert!(access_token("EAAshort").unwrap_err().contains("too short"));
+        assert_eq!(access_token(&format!("EAA{}", "x".repeat(97))), Ok(()));
+    }
+}

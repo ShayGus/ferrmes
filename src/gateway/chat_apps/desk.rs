@@ -10,8 +10,8 @@ use std::sync::{
 
 use ferrmes_approval::SlashAccessPolicy;
 use ferrmes_channels::{
-    Admission, ChatKind, MessageEvent, MessageKind, ProcessingOutcome, RawMessage, Recipient,
-    SlashConfirm, send_with_retry,
+    Admission, ChatKind, MessageEvent, MessageKind, Platform, ProcessingOutcome, RawMessage,
+    Recipient, SlashConfirm, send_with_retry,
 };
 use ferrmes_plugins::{PluginCommand, PluginError};
 use ferrmes_storage::AdmissionIntent;
@@ -720,7 +720,9 @@ impl Desk {
                     let now = bot.live_of(&event.source).now();
                     if let Some(mut visit) = Visit::new(gateway, bot, &channel, now, event).await {
                         visit.has_lane = false;
-                        if visit.event.source.relay.is_some() {
+                        if visit.event.source.relay.is_some()
+                            || visit.event.source.platform == Platform::WhatsAppBusiness
+                        {
                             visit.answers = Answers::ToChat;
                         }
                         let talk = Arc::clone(&visit.talk);

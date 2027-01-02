@@ -16,12 +16,9 @@ mod tests;
 mod value;
 mod web_hook;
 
-use std::{
-    sync::{
-        Arc, Mutex, PoisonError,
-        atomic::{AtomicBool, AtomicU64},
-    },
-    time::Duration,
+use std::sync::{
+    Arc, Mutex, PoisonError,
+    atomic::{AtomicBool, AtomicU64},
 };
 
 use async_trait::async_trait;
@@ -37,7 +34,7 @@ use self::{
 };
 use crate::{
     Channel, ChatInfo, ChatKind, CommandApproval, ConnectError, Connected, Gateway, Platform,
-    Question, Recipient, SeenMessages, SendError, SendResult, Sent, SlashConfirm, TextUnit,
+    Question, Recipient, SendError, SendResult, Sent, SlashConfirm, TextUnit,
     channel::credential_fingerprint, listener::Listener, python::strip, rich_sent::SentIndex,
     split, whatsapp::format,
 };
@@ -62,7 +59,7 @@ struct Account {
     listener: AsyncMutex<Option<Listener>>,
     /// The texts of old messages, because Meta names only the id of a message that somebody answers.
     sent: SentIndex,
-    seen: Mutex<SeenMessages>,
+    seen: Mutex<Newest<()>>,
     accepted: AtomicU64,
     duplicates: AtomicU64,
     wrong_signatures: AtomicU64,
@@ -84,29 +81,53 @@ struct Approval {
 }
 
 /// The newest entries. The oldest one goes when there are too many (`bounded_put`).
-struct Newest<V>(IndexMap<String, V>);
+struct Newest<V> {
+    entries: IndexMap<String, V>,
+    limit: usize,
+}
 
 impl<V> Default for Newest<V> {
     fn default() -> Self {
-        Self(IndexMap::new())
+        Self::with_limit(MOST_KEPT)
     }
 }
 
 impl<V> Newest<V> {
+    fn with_limit(limit: usize) -> Self {
+        Self {
+            entries: IndexMap::new(),
+            limit,
+        }
+    }
+
     fn put(&mut self, key: String, value: V) {
-        self.0.shift_remove(&key);
-        self.0.insert(key, value);
-        if self.0.len() > MOST_KEPT {
-            self.0.shift_remove_index(0);
+        self.entries.shift_remove(&key);
+        self.entries.insert(key, value);
+        if self.entries.len() > self.limit {
+            self.entries.shift_remove_index(0);
         }
     }
 
     fn get(&self, key: &str) -> Option<&V> {
-        self.0.get(key)
+        self.entries.get(key)
     }
 
     fn take(&mut self, key: &str) -> Option<V> {
-        self.0.shift_remove(key)
+        self.entries.shift_remove(key)
+    }
+}
+
+impl Newest<()> {
+    /// True if this non-empty wamid was already seen; otherwise records it with `O(1)` FIFO eviction.
+    fn is_repeat(&mut self, id: &str) -> bool {
+        if id.is_empty() {
+            return false;
+        }
+        if self.entries.contains_key(id) {
+            return true;
+        }
+        self.put(id.to_owned(), ());
+        false
     }
 }
 
@@ -193,8 +214,7 @@ impl WhatsAppBusinessChannel {
             graph: Graph::new(&settings),
             listener: AsyncMutex::default(),
             sent: SentIndex::new(&settings.home),
-            // Only the number of the ids has a limit, and no time.
-            seen: Mutex::new(SeenMessages::new(MOST_SEEN, Duration::MAX)),
+            seen: Mutex::new(Newest::with_limit(MOST_SEEN)),
             accepted: AtomicU64::default(),
             duplicates: AtomicU64::default(),
             wrong_signatures: AtomicU64::default(),
@@ -288,7 +308,7 @@ impl Channel for WhatsAppBusinessChannel {
     }
 
     async fn send_typing(&self, to: &Recipient) {
-        let last = open(&self.0.last_messages).0.get(&to.chat_id).cloned();
+        let last = open(&self.0.last_messages).get(&to.chat_id).cloned();
         if let Some(id) = last {
             self.0.graph.show_typing(&id).await;
         }
@@ -352,26 +372,39 @@ impl Channel for WhatsAppBusinessChannel {
         let language = notices.language();
         let (mut text, is_cut) = card::approval_text(request, language, true);
         let mut can_approve = card::can_approve(request);
+        let request_id = request.request_id.as_deref().filter(|id| !id.is_empty());
+        let mut whole_shown = true;
         if is_cut {
+            // Re-mark Deny-only while the full command is in flight so an early tap cannot approve it.
+            if let Some(request_id) = request_id {
+                self.0
+                    .gateway
+                    .set_approval_card_deny_only(&request.session_key, request_id, true);
+            }
             // The person must see the whole command before the button that lets it run.
             let command = &request.command;
-            let is_shown = !command.contains("```")
+            whole_shown = !command.contains("```")
                 && self
                     .0
                     .send(&to.chat_id, &format!("```\n{command}\n```"), None)
                     .await
                     .is_ok();
-            if !is_shown {
+            if !whole_shown {
                 (text, _) = card::approval_text(request, language, false);
                 can_approve = false;
             }
+        }
+        if whole_shown && let Some(request_id) = request_id {
+            self.0
+                .gateway
+                .set_approval_card_deny_only(&request.session_key, request_id, false);
         }
         let id = Uuid::new_v4().simple().to_string()[..12].to_owned();
         let card = card::approval(&id, &text, can_approve, notices);
         let sent = self.0.send_card(to, &card).await?;
         let waiting = Approval {
             session_key: request.session_key.clone(),
-            request_id: request.request_id.clone().filter(|id| !id.is_empty()),
+            request_id: request_id.map(str::to_owned),
             can_approve,
         };
         open(&self.0.approvals).put(id, waiting);

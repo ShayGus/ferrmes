@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     Attachment, Recipient, SendError, SendResult,
-    ffmpeg::to_opus,
+    ffmpeg::to_opus_with,
     python::{
         mime::{self, BINARY, Scope},
         os_error_text, str_repr, strip,
@@ -199,7 +199,7 @@ impl Account {
         if is_web_address(path) || !is_mp3(path) || fs::metadata(path).await.is_err() {
             return self.send_file(to, path, File::audio(None, caption)).await;
         }
-        if !self.settings.has_ffmpeg {
+        let Some(ffmpeg) = self.settings.ffmpeg.as_deref() else {
             if !self.told_of_no_ffmpeg.swap(true, Ordering::Relaxed) {
                 warn!(
                     target: LOG,
@@ -209,10 +209,10 @@ impl Account {
                 );
             }
             return self.send_audio(to, path, caption).await;
-        }
+        };
         let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
         let opus = format!("{stem}.ogg");
-        if !to_opus(path, &opus).await {
+        if !to_opus_with(ffmpeg, path, &opus).await {
             return self.send_audio(to, path, caption).await;
         }
         let sent = self

@@ -1,7 +1,7 @@
 //! Turns a sound into a voice message. Ported from `transcode_to_ogg_opus` in `gateway/platforms/base.py` of Hermes Agent
 //! v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
-use std::{io, process::Stdio, time::Duration};
+use std::{io, path::Path, process::Stdio, time::Duration};
 
 use tokio::{fs, process::Command, time::timeout};
 use tracing::warn;
@@ -10,7 +10,12 @@ use crate::{channel::LOG, text::first_characters};
 
 /// Writes the sound as Opus to `output`. Without `ffmpeg`, or if it fails, there is no such file afterwards.
 pub(crate) async fn to_opus(path: &str, output: &str) -> bool {
-    let run = Command::new("ffmpeg")
+    to_opus_with(Path::new("ffmpeg"), path, output).await
+}
+
+/// Writes the sound as Opus using the resolved `ffmpeg` executable.
+pub(crate) async fn to_opus_with(ffmpeg: &Path, path: &str, output: &str) -> bool {
+    let run = Command::new(ffmpeg)
         .kill_on_drop(true)
         .stdin(Stdio::null())
         .args([

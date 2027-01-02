@@ -7,7 +7,7 @@ use std::{path::Path, sync::Arc};
 
 use ferrmes_channels::{
     Channel, FileCache, Platform, WhatsAppBusinessChannel, WhatsAppBusinessSettings,
-    WhatsAppPeople, WhatsAppRules,
+    WhatsAppPeople, WhatsAppRules, python_int,
 };
 use serde_json::Value;
 
@@ -84,14 +84,16 @@ impl App for WhatsAppBusiness {
             }
         }
         let port = variables.filled("WHATSAPP_CLOUD_WEBHOOK_PORT");
-        if let Some(port) = port.and_then(|port| super::strip(port).parse::<i64>().ok()) {
+        if let Some(port) = port.and_then(|port| python_int(port).ok()?.parse::<i64>().ok()) {
             put("webhook_port", port.into());
         }
     }
 
     fn can_connect(&self, profile: &AppProfile) -> bool {
         let has = |name: &str| profile.extra.get(name).is_some_and(is_true);
-        profile.found == Found::All || (has("phone_number_id") && has("access_token"))
+        profile.found == Found::All
+            || profile.has_key()
+            || (has("phone_number_id") && has("access_token"))
     }
 
     fn channel(
