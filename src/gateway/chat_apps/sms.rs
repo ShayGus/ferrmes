@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use ferrmes_channels::{Channel, FileCache, Gateway, Platform, SmsChannel, SmsSettings};
+use ferrmes_channels::{Channel, FileCache, Platform, SmsChannel, SmsSettings};
 use serde_json::Value;
 
 use super::{
@@ -13,6 +13,7 @@ use super::{
     config::{AppProfile, Found, Warned},
     display::Shown,
     live::LiveProfile,
+    port::Port,
     variables::{Variables, is_blank},
 };
 
@@ -75,7 +76,7 @@ impl App for Sms {
     fn channel(
         &self,
         live: &Arc<LiveProfile>,
-        gateway: Arc<dyn Gateway>,
+        gateway: Arc<Port>,
         _files: FileCache,
     ) -> Result<Arc<dyn Channel>, NoChannel> {
         let profile = live.profile();

@@ -5,11 +5,15 @@ use std::io::{self, Write};
 use serde::Serialize;
 use serde_json::{Serializer, Value, ser::Formatter};
 
-pub(crate) fn ascii(value: &Value) -> String {
+/// `json.dumps(value)`
+#[must_use]
+pub fn ascii(value: &Value) -> String {
     render(value, true, false)
 }
 
-pub(crate) fn utf8(value: &Value, compact: bool) -> String {
+/// `json.dumps(value, ensure_ascii=False)`. `compact`: with the separators `,` and `:`.
+#[must_use]
+pub fn utf8(value: &Value, compact: bool) -> String {
     render(value, false, compact)
 }
 

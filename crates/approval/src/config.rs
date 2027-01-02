@@ -520,7 +520,7 @@ pub struct ApprovalContext {
     /// `gateway/session_context.py`).
     pub has_many_actors: Arc<AtomicBool>,
     pub chat_type: String,
-    pub api_turn_without_approver: bool,
+    pub api_turn_without_approver: Arc<AtomicBool>,
     /// `hermes_home_key()` when the turn runs in another profile than the one that Hermes started with
     /// (`get_hermes_home_override()`), for each route. That profile has its own permanent grants.
     pub profile_routed_home: Option<String>,
@@ -552,7 +552,7 @@ impl Default for ApprovalContext {
             actor_name: String::new(),
             has_many_actors: Arc::default(),
             chat_type: String::new(),
-            api_turn_without_approver: false,
+            api_turn_without_approver: Arc::default(),
             profile_routed_home: None,
             room_approval_mode: None,
             is_profile_routed: false,

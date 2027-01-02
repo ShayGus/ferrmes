@@ -6,8 +6,8 @@
 use std::{path::Path, sync::Arc};
 
 use ferrmes_channels::{
-    Channel, FileCache, Gateway, Platform, SettingsError, UnusableChannel, WhatsAppChannel,
-    WhatsAppPeople, WhatsAppRules, WhatsAppSettings,
+    Channel, FileCache, Platform, SettingsError, UnusableChannel, WhatsAppChannel, WhatsAppPeople,
+    WhatsAppRules, WhatsAppSettings,
 };
 use serde_json::{Map, Value};
 
@@ -16,6 +16,7 @@ use super::{
     config::{AppProfile, Bridge, Warned},
     display::Shown,
     live::{LiveProfile, reading},
+    port::Port,
     strip,
     variables::Variables,
 };
@@ -60,7 +61,7 @@ impl App for WhatsApp {
     fn channel(
         &self,
         live: &Arc<LiveProfile>,
-        gateway: Arc<dyn Gateway>,
+        gateway: Arc<Port>,
         files: FileCache,
     ) -> Result<Arc<dyn Channel>, NoChannel> {
         let settings = reading(|| {

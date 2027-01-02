@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use ferrmes_types::{Json, JsonObject, SessionId, Timestamp};
-use rusqlite::OptionalExtension;
+use rusqlite::{OptionalExtension, Transaction};
 
 use super::{delete_unused_prompts, local::WAIT, save_prompt};
 use crate::{Reader, Store, StoreError, schema::meta};
@@ -20,7 +20,9 @@ const NEW_STARTS: [&str; 6] = [
 ];
 
 /// In `state_meta`, before the name of a chat: its last client closed it, and the chat did not end yet.
-const CLOSE_PREFIX: &str = "gateway.viewer_close.v1:";
+pub(super) const CLOSE_PREFIX: &str = "gateway.viewer_close.v1:";
+/// The model that a program chose for a chat, in its settings.
+const MODEL_LOCK: &str = "browser_model_lock";
 /// How long the stamp of an activity waits for another program. Nobody misses one.
 const WAIT_FOR_A_STAMP: Duration = Duration::from_millis(500);
 
@@ -82,26 +84,34 @@ impl Store {
         changes: &JsonObject,
     ) -> Result<(), StoreError> {
         self.write_for(WAIT, |tx| {
-            let text = tx
-                .prepare_cached("SELECT model_config FROM sessions WHERE id = ?")?
-                .query_row([part.as_str()], |row| row.get::<_, Option<String>>(0))
-                .optional()?
-                .ok_or_else(|| StoreError::NoSession(part.clone()))?;
-            // Damaged settings count as none, as in Hermes.
-            let mut config = text
-                .and_then(|text| Json::parse(&text).ok()?.to_object())
-                .unwrap_or_default();
-            for (name, value) in changes.iter() {
-                let name = name.to_string_lossy();
-                if value.is_null() {
-                    config.remove(&name);
-                } else {
-                    config.insert(&name, value.clone());
-                }
-            }
-            let config = (!config.is_empty()).then(|| Json::from(&config));
+            let config = changed_config(tx, part, changes)?;
             tx.prepare_cached("UPDATE sessions SET model_config = ? WHERE id = ?")?
                 .execute((config.as_ref().map(Json::as_str), part.as_str()))?;
+            Ok(())
+        })
+    }
+
+    /// Notes the model that a program chose for a chat. Without a `model`, the one of the chat stays.
+    ///
+    /// Hermes: `update_session_runtime_lock` in `persistence/sqlite/conversation/_store/sessions.py`.
+    ///
+    /// # Errors
+    ///
+    /// If the chat is missing, or if the file does not work.
+    pub fn lock_model(
+        &mut self,
+        session: &SessionId,
+        lock: Json,
+        model: Option<&str>,
+    ) -> Result<(), StoreError> {
+        let mut change = JsonObject::default();
+        change.insert(MODEL_LOCK, lock);
+        self.write(|tx| {
+            let config = changed_config(tx, session, &change)?;
+            tx.prepare_cached(
+                "UPDATE sessions SET model_config = ?, model = COALESCE(?, model) WHERE id = ?",
+            )?
+            .execute((config.as_ref().map(Json::as_str), model, session.as_str()))?;
             Ok(())
         })
     }
@@ -174,7 +184,7 @@ impl Store {
             let mut config = config
                 .and_then(|text| Json::parse(&text).ok()?.to_object())
                 .unwrap_or_default();
-            config.remove("browser_model_lock");
+            config.remove(MODEL_LOCK);
             if !model.is_empty() {
                 config.insert("model", Json::from(model));
             }
@@ -363,6 +373,31 @@ impl Reader {
             Ok(pin.flatten())
         })
     }
+}
+
+/// The settings of a chat with the changes in them. Damaged settings count as none, as in Hermes.
+fn changed_config(
+    tx: &Transaction<'_>,
+    part: &SessionId,
+    changes: &JsonObject,
+) -> Result<Option<Json>, StoreError> {
+    let text = tx
+        .prepare_cached("SELECT model_config FROM sessions WHERE id = ?")?
+        .query_row([part.as_str()], |row| row.get::<_, Option<String>>(0))
+        .optional()?
+        .ok_or_else(|| StoreError::NoSession(part.clone()))?;
+    let mut config = text
+        .and_then(|text| Json::parse(&text).ok()?.to_object())
+        .unwrap_or_default();
+    for (name, value) in changes.iter() {
+        let name = name.to_string_lossy();
+        if value.is_null() {
+            config.remove(&name);
+        } else {
+            config.insert(&name, value.clone());
+        }
+    }
+    Ok((!config.is_empty()).then(|| Json::from(&config)))
 }
 
 #[cfg(test)]

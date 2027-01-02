@@ -29,6 +29,18 @@ pub(super) enum StorageError {
     Task(#[from] tokio::task::JoinError),
 }
 
+/// Whether the error with this name can go away by itself.
+pub(super) fn passes(name: &str) -> bool {
+    matches!(
+        name,
+        "DiskFull"
+            | "PermanentStoreError"
+            | "StoreContention"
+            | "StoreUnavailable"
+            | "TransientStoreError"
+    )
+}
+
 impl StorageError {
     pub(super) fn is_disk_full(&self) -> bool {
         matches!(self, Self::Store(error) if error.sqlite_problem() == Some(SqliteProblem::DiskFull))
@@ -44,16 +56,7 @@ impl StorageError {
 
     /// Whether a turn waits until the file takes its start.
     pub(super) fn can_pass(&self) -> bool {
-        matches!(
-            self.exception(),
-            Some(
-                "DiskFull"
-                    | "PermanentStoreError"
-                    | "StoreContention"
-                    | "StoreUnavailable"
-                    | "TransientStoreError"
-            )
-        )
+        self.exception().is_some_and(passes)
     }
 
     /// Returns the Hermes-verbatim log message (`ferrmes-3fk`), while `Display` renders the
@@ -73,7 +76,8 @@ impl StorageError {
         self.exception().map(|name| format!("{name}({text})"))
     }
 
-    fn exception(&self) -> Option<&'static str> {
+    /// The name of that error.
+    pub(super) fn exception(&self) -> Option<&'static str> {
         let error = match self {
             Self::Store(error) => error,
             Self::Closed => return Some("PermanentStoreError"),

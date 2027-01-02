@@ -17,7 +17,9 @@ use tracing::warn;
 use uuid::Uuid;
 
 use super::{
-    RETIRED_PREFIX, compression,
+    RETIRED_PREFIX,
+    api::{self, ApiTarget},
+    compression,
     leases::earlier_parts,
     local::{WAIT, count, open_again},
 };
@@ -35,10 +37,10 @@ pub const ADMISSION_QUEUE_MAX: i64 = 32;
 pub const ADMISSION_STEERING: &str = "steering";
 
 const WAIT_PREFIX: &str = "gateway.admission.wait.v1.";
-const QUEUE_HOLD_PREFIX: &str = "gateway.queue_hold.v1.";
-const ADMISSION_PREFIX: &str = "gateway.terminal_admission.v1.";
+pub(super) const QUEUE_HOLD_PREFIX: &str = "gateway.queue_hold.v1.";
+pub(super) const ADMISSION_PREFIX: &str = "gateway.terminal_admission.v1.";
 const IDENTITY_PREFIX: &str = "gateway.terminal_identity.v1.";
-const RESULT_PREFIX: &str = "gateway.admission_result.v1.";
+pub(super) const RESULT_PREFIX: &str = "gateway.admission.result.v1.";
 const REPLY_SURFACES: [&str; 3] = ["desktop", "cli", "tui"];
 const ADMITTED_CONFLICT_FIELD: &str = "request_id";
 const ADMITTED_CONFLICT_DETAIL: &str = "this request id was already admitted with another payload";
@@ -166,6 +168,8 @@ pub struct NewAdmission<'a> {
     pub request_id: &'a str,
     pub payload: &'a Json,
     pub intent: AdmissionIntent,
+    /// Only for a request of the API server.
+    pub api: Option<ApiTarget<'a>>,
 }
 
 /// Expected FIFO head for [`Store::claim_session_input`].
@@ -195,6 +199,12 @@ pub enum UnknownBoundary<'a> {
     IfOpen(&'a BatchMessage),
     /// Unattended / chat owner settlement: always append `note` to the compression tip.
     Always(&'a BatchMessage),
+    /// As `IfOpen`, but the gateway still has the end of the turn that the file did not take before. It gets saved now.
+    Found {
+        note: &'a BatchMessage,
+        outcome: TurnOutcome,
+        result: &'a Json,
+    },
 }
 
 /// Input to [`Store::settle_session_input`].
@@ -205,6 +215,8 @@ pub struct SettleAdmission<'a> {
     pub generation: i64,
     pub outcome: TurnOutcome,
     pub stop_note: Option<(&'a SessionId, i64, &'a BatchMessage)>,
+    /// The result for a program that asks for it later.
+    pub result: Option<&'a Json>,
 }
 
 /// Typed refusal or storage failure from the durable admission ledger.
@@ -229,6 +241,10 @@ pub enum AdmissionError {
     StaleGeneration,
     #[error("queue_held")]
     QueueHeld,
+    #[error("permission_denied")]
+    PermissionDenied,
+    #[error("chain_moved")]
+    ChainMoved,
     #[error(transparent)]
     Store(#[from] StoreError),
 }
@@ -313,6 +329,11 @@ impl Store {
             if queued >= ADMISSION_QUEUE_MAX {
                 queue_full_count = Some(queued);
                 return Ok(Err(AdmissionError::QueueFull));
+            }
+            if let Some(target) = input.api
+                && let Err(refused) = api::admit_target(tx, input, target)?
+            {
+                return Ok(Err(refused));
             }
             let admission_id = Uuid::new_v4().simple().to_string();
             let lineage: Json = [Json::from(input.session_id.as_str())]
@@ -495,6 +516,9 @@ impl Store {
                 add_stop_note(tx, part, last_row, note)?;
             }
             for member in &members {
+                if let Some(result) = settle.result {
+                    api::save_result(tx, &member.admission_id, result)?;
+                }
                 tx.prepare_cached(
                     "UPDATE session_admissions SET status = 'terminal', outcome = ? WHERE admission_id = ?",
                 )?
@@ -507,6 +531,49 @@ impl Store {
             let updated = load_admission(tx, settle.admission_id)?
                 .ok_or_else(|| StoreError::NotWritable("settled admission missing".to_owned()))?;
             Ok(Ok((updated, revision)))
+        })?
+    }
+
+    /// Notes that nobody knows how a started admission ended, because the file did not take its end. Returns the status
+    /// of the row after that. A row that is `terminal` or `unknown` already stays as it is.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AdmissionError::StaleEpoch`], [`AdmissionError::NotFound`],
+    /// [`AdmissionError::StaleGeneration`], or [`AdmissionError::Store`].
+    pub fn mark_admission_unknown(
+        &mut self,
+        epoch: i64,
+        admission_id: &str,
+        generation: i64,
+    ) -> Result<AdmissionStatus, AdmissionError> {
+        self.write_for(WAIT, |tx| {
+            if let Err(err) = check_epoch(tx, epoch) {
+                return Ok(Err(err));
+            }
+            let Some(row) = load_admission_or_tombstone(tx, admission_id)? else {
+                return Ok(Err(AdmissionError::NotFound));
+            };
+            if row.owner_epoch != Some(epoch) || row.generation != Some(generation) {
+                return Ok(Err(AdmissionError::StaleGeneration));
+            }
+            match row.status {
+                AdmissionStatus::Terminal | AdmissionStatus::Unknown => return Ok(Ok(row.status)),
+                AdmissionStatus::Queued => return Ok(Err(AdmissionError::StaleGeneration)),
+                AdmissionStatus::Started => {}
+            }
+            for member in execution_rows(tx, &row)? {
+                tx.prepare_cached(
+                    "UPDATE session_admissions SET status = 'unknown'
+                     WHERE admission_id = ? AND status = 'started'",
+                )?
+                .execute([&member.admission_id])?;
+            }
+            tx.prepare_cached(
+                "UPDATE sessions SET runtime_revision = runtime_revision + 1 WHERE id = ?",
+            )?
+            .execute([&row.target_session_id])?;
+            Ok(Ok(AdmissionStatus::Unknown))
         })?
     }
 
@@ -740,7 +807,7 @@ impl Store {
                 UnknownBoundary::Always(note) => {
                     add_note(tx, &tip, note)?;
                 }
-                UnknownBoundary::IfOpen(note) => {
+                UnknownBoundary::IfOpen(note) | UnknownBoundary::Found { note, .. } => {
                     if tail_of(tx, &tip)?.is_some_and(|tail| is_open(&tail, row.transcript_mark)) {
                         add_note(tx, &tip, note)?;
                     }
@@ -750,11 +817,19 @@ impl Store {
                 retire_admission_workers(tx, &row, row_epoch)?;
             }
             for member in &members {
+                let outcome = match boundary {
+                    UnknownBoundary::Found {
+                        outcome, result, ..
+                    } => {
+                        api::save_result(tx, &member.admission_id, result)?;
+                        outcome.name()
+                    }
+                    UnknownBoundary::IfOpen(_) | UnknownBoundary::Always(_) => "interrupted",
+                };
                 tx.prepare_cached(
-                    "UPDATE session_admissions SET status = 'terminal', outcome = 'interrupted'
-                     WHERE admission_id = ?",
+                    "UPDATE session_admissions SET status = 'terminal', outcome = ? WHERE admission_id = ?",
                 )?
-                .execute([&member.admission_id])?;
+                .execute((outcome, &member.admission_id))?;
                 drop_wait(tx, &member.admission_id)?;
             }
             let revision = count(tx, &target, "runtime_revision")?;
@@ -1077,7 +1152,7 @@ fn validate_text(value: &str) -> Result<(), AdmissionError> {
     Ok(())
 }
 
-fn check_epoch(conn: &Connection, epoch: i64) -> Result<(), AdmissionError> {
+pub(super) fn check_epoch(conn: &Connection, epoch: i64) -> Result<(), AdmissionError> {
     let stored: Option<i64> = conn
         .prepare_cached("SELECT epoch FROM runtime_epoch WHERE singleton = 1")
         .map_err(StoreError::from)?
@@ -1103,8 +1178,11 @@ fn check_retired_admission(
     if !meta::has(conn, &format!("{RETIRED_PREFIX}{}", input.session_id))? {
         return Ok(None);
     }
-    let identity_key =
-        terminal_identity_key(input.principal_id, input.session_id, input.request_id);
+    let identity_key = terminal_identity_key(
+        input.principal_id,
+        input.session_id.as_str(),
+        input.request_id,
+    );
     let Some(raw_id) = meta::get(conn, &identity_key)? else {
         return Ok(Some(Err(AdmissionError::NotFound)));
     };
@@ -1123,18 +1201,23 @@ fn check_retired_admission(
     Ok(Some(Ok(row)))
 }
 
-fn terminal_identity_key(principal_id: &str, session_id: &SessionId, request_id: &str) -> String {
+pub(super) fn terminal_identity_key(principal_id: &str, session: &str, request_id: &str) -> String {
     let payload = JsonObject::from_iter([
         ("principal".into(), Json::from(principal_id)),
         ("request".into(), Json::from(request_id)),
     ]);
-    let mut text = Wtf8Buf::from(r#"{"payload":"#);
-    push_canonical(&mut text, &Json::from(&payload));
-    text.push_str(r#","target":"#);
-    push_canonical(&mut text, &Json::from(session_id.as_str()));
-    text.push_str("}");
-    let hash = base16ct::lower::encode_string(&Sha256::digest(text.as_bytes()));
+    let hash = fingerprint(session, &Json::from(&payload));
     format!("{IDENTITY_PREFIX}{hash}")
+}
+
+/// Hermes: `admission_fingerprint` in `persistence/sqlite/_state/keys.py`.
+pub(super) fn fingerprint(session: &str, payload: &Json) -> String {
+    let mut text = Wtf8Buf::from(r#"{"payload":"#);
+    push_canonical(&mut text, payload);
+    text.push_str(r#","target":"#);
+    push_canonical(&mut text, &Json::from(session));
+    text.push_str("}");
+    base16ct::lower::encode_string(&Sha256::digest(text.as_bytes()))
 }
 
 fn load_admission(
@@ -1151,7 +1234,7 @@ fn load_admission(
     .transpose()
 }
 
-fn load_admission_or_tombstone(
+pub(super) fn load_admission_or_tombstone(
     conn: &Connection,
     admission_id: &str,
 ) -> Result<Option<AdmissionRow>, StoreError> {
@@ -1168,7 +1251,15 @@ fn load_tombstone_with_digest(
     let Some(raw) = meta::get(conn, &format!("{ADMISSION_PREFIX}{admission_id}"))? else {
         return Ok(None);
     };
-    let parsed = Json::parse(&raw)?;
+    tombstone(&raw, admission_id)
+}
+
+/// The row that stays of a deleted chat, with its digest.
+pub(super) fn tombstone(
+    raw: &str,
+    admission_id: &str,
+) -> Result<Option<(String, AdmissionRow)>, StoreError> {
+    let parsed = Json::parse(raw)?;
     let Some(obj) = parsed.to_object() else {
         return Ok(None);
     };
@@ -1449,7 +1540,7 @@ fn extract_media_refs(slot: &serde_json::Value, out: &mut Vec<MediaRef>) {
     }
 }
 
-fn collect_hosted_document_paths(text: &str, root: &Path, out: &mut HashSet<String>) {
+pub(super) fn collect_hosted_document_paths(text: &str, root: &Path, out: &mut HashSet<String>) {
     const MARKER: &str = "\n[Shared attachment] file: ";
     let mut rest = text;
     while let Some(idx) = rest.find(MARKER) {
@@ -1720,7 +1811,7 @@ fn digest_for_intent(chat: &SessionId, payload: &Json, intent: AdmissionIntent) 
 
 /// The text of a cell cannot have half of a surrogate pair, so Python writes only ASCII then.
 /// Hermes: `_sqlite_payload_json` in `persistence/sqlite/authority/_runtime.py`.
-fn for_cell(payload: &Wtf8) -> String {
+pub(super) fn for_cell(payload: &Wtf8) -> String {
     let escaped = |unit: u16| {
         let letter = char::from_u32(unit.into()).filter(|letter| matches!(letter, ' '..='~'));
         letter.map_or_else(|| format!("\\u{unit:04x}"), String::from)
@@ -1732,7 +1823,7 @@ fn for_cell(payload: &Wtf8) -> String {
 }
 
 /// `json.dumps(json, ensure_ascii=False, sort_keys=True, separators=(",", ":"))`.
-fn canonical(json: &Json) -> Wtf8Buf {
+pub(super) fn canonical(json: &Json) -> Wtf8Buf {
     let mut text = Wtf8Buf::new();
     push_canonical(&mut text, json);
     text
@@ -1983,30 +2074,25 @@ mod tests {
         let (_home, mut store, chat) = store_with_chat();
         let epoch = store.begin_epoch("owner-1").unwrap();
         let principal = r#"messaging:[null,"telegram","42",null,"7"]"#;
+        let input = |request_id, payload| NewAdmission {
+            epoch,
+            principal_id: principal,
+            session_id: &chat,
+            request_id,
+            payload,
+            intent: AdmissionIntent::Queue,
+            api: None,
+        };
         let payload_a = Json::from(json!({"text": "first", "native_text_v1": {"version": 1}}));
         let (first, created) = store
-            .admit_session_input(NewAdmission {
-                epoch,
-                principal_id: principal,
-                session_id: &chat,
-                request_id: "msg-1",
-                payload: &payload_a,
-                intent: AdmissionIntent::Queue,
-            })
+            .admit_session_input(input("msg-1", &payload_a))
             .unwrap();
         assert!(created);
         assert_eq!(first.status, AdmissionStatus::Queued);
 
         // Exact replay returns the same row without creating a duplicate.
         let (replay, created_again) = store
-            .admit_session_input(NewAdmission {
-                epoch,
-                principal_id: principal,
-                session_id: &chat,
-                request_id: "msg-1",
-                payload: &payload_a,
-                intent: AdmissionIntent::Queue,
-            })
+            .admit_session_input(input("msg-1", &payload_a))
             .unwrap();
         assert!(!created_again);
         assert_eq!(replay.admission_id, first.admission_id);
@@ -2014,14 +2100,7 @@ mod tests {
         // Different payload with the same request_id raises admission_conflict with request_id proof.
         let payload_diff = Json::from(json!({"text": "changed"}));
         let conflict = store
-            .admit_session_input(NewAdmission {
-                epoch,
-                principal_id: principal,
-                session_id: &chat,
-                request_id: "msg-1",
-                payload: &payload_diff,
-                intent: AdmissionIntent::Queue,
-            })
+            .admit_session_input(input("msg-1", &payload_diff))
             .unwrap_err();
         assert!(matches!(
             conflict,
@@ -2034,14 +2113,7 @@ mod tests {
         // Second message queues behind the first.
         let payload_b = Json::from(json!({"text": "second"}));
         let (second, _) = store
-            .admit_session_input(NewAdmission {
-                epoch,
-                principal_id: principal,
-                session_id: &chat,
-                request_id: "msg-2",
-                payload: &payload_b,
-                intent: AdmissionIntent::Queue,
-            })
+            .admit_session_input(input("msg-2", &payload_b))
             .unwrap();
 
         // Wrong expected head claims nothing.
@@ -2089,6 +2161,7 @@ mod tests {
                 generation: 1,
                 outcome: TurnOutcome::Completed,
                 stop_note: None,
+                result: None,
             })
             .unwrap();
         assert_eq!(settled.status, AdmissionStatus::Terminal);
@@ -2111,6 +2184,7 @@ mod tests {
                     request_id: &format!("cap-{idx}"),
                     payload: &Json::from(json!({"text": format!("msg {idx}")})),
                     intent: AdmissionIntent::Queue,
+                    api: None,
                 })
                 .unwrap();
         }
@@ -2122,6 +2196,7 @@ mod tests {
                 request_id: "cap-overflow",
                 payload: &Json::from(json!({"text": "overflow"})),
                 intent: AdmissionIntent::Queue,
+                api: None,
             })
             .unwrap_err();
         assert!(matches!(overflow, AdmissionError::QueueFull));
@@ -2185,6 +2260,7 @@ mod tests {
                 request_id: "m1",
                 payload: &Json::from(json!({"text": "run", "native_text_v1": {"version": 1}})),
                 intent: AdmissionIntent::Queue,
+                api: None,
             })
             .unwrap();
         let ClaimOutcome::Claimed(claimed) = store
@@ -2240,6 +2316,72 @@ mod tests {
         ));
     }
 
+    /// Hermes: `_mark_unknown` and `_resolve_unknown` in `gateway/session_settlement_recovery.py`.
+    #[test]
+    fn an_end_that_the_file_did_not_take_is_unknown_until_a_person_resolves_it() {
+        let (_home, mut store, chat) = store_with_chat();
+        let epoch = store.begin_epoch("owner").unwrap();
+        let (row, _) = store
+            .admit_session_input(NewAdmission {
+                epoch,
+                principal_id: "api",
+                session_id: &chat,
+                request_id: "r1",
+                payload: &Json::from(json!({"text": "run"})),
+                intent: AdmissionIntent::Queue,
+                api: None,
+            })
+            .unwrap();
+        let id = row.admission_id.as_str();
+        assert!(matches!(
+            store.mark_admission_unknown(epoch, id, 1),
+            Err(AdmissionError::StaleGeneration)
+        ));
+        let ClaimOutcome::Claimed(claimed) = store
+            .claim_session_input(epoch, &chat, ExpectedHead::Any)
+            .unwrap()
+        else {
+            panic!("expected Claimed");
+        };
+        let generation = claimed.generation.unwrap();
+        assert!(matches!(
+            store.mark_admission_unknown(epoch, id, generation + 1),
+            Err(AdmissionError::StaleGeneration)
+        ));
+        assert!(matches!(
+            store.mark_admission_unknown(epoch, "no-such-row", generation),
+            Err(AdmissionError::NotFound)
+        ));
+        for _ in 0..2 {
+            let status = store.mark_admission_unknown(epoch, id, generation).unwrap();
+            assert_eq!(status, AdmissionStatus::Unknown);
+        }
+
+        // The end that the gateway still had is saved now, with its own outcome.
+        let found = Json::from(json!({"result": {"final_response": "done"}, "usage": {}}));
+        let (resolved, _) = store
+            .resolve_unknown_session_input(
+                epoch,
+                id,
+                generation,
+                UnknownBoundary::Found {
+                    note: &note(),
+                    outcome: TurnOutcome::Completed,
+                    result: &found,
+                },
+                false,
+            )
+            .unwrap();
+        assert_eq!(resolved.status, AdmissionStatus::Terminal);
+        assert_eq!(resolved.outcome.as_deref(), Some("completed"));
+        assert_eq!(
+            store.reader().unwrap().admission_result(id).unwrap(),
+            Some(found)
+        );
+        let status = store.mark_admission_unknown(epoch, id, generation).unwrap();
+        assert_eq!(status, AdmissionStatus::Terminal);
+    }
+
     #[test]
     fn retry_input_strips_client_and_reply_surface_from_digest() {
         let chat = SessionId::new("local-1").unwrap();
@@ -2277,6 +2419,7 @@ mod tests {
                 request_id: "local-1",
                 payload: &Json::from(json!({"text": "local"})),
                 intent: AdmissionIntent::Queue,
+                api: None,
             })
             .unwrap();
         let _ = store
@@ -2290,6 +2433,7 @@ mod tests {
                 request_id: "tg-2",
                 payload: &Json::from(json!({"text": "queued follower"})),
                 intent: AdmissionIntent::Queue,
+                api: None,
             })
             .unwrap();
         // Reboot fences local-1 to `unknown`.
@@ -2327,6 +2471,7 @@ mod tests {
             request_id,
             payload,
             intent,
+            api: None,
         })
     }
 
@@ -2490,6 +2635,7 @@ mod tests {
                 generation: 1,
                 outcome: TurnOutcome::Completed,
                 stop_note: None,
+                result: None,
             })
             .unwrap();
         let ClaimOutcome::Claimed(next) = store
@@ -2546,6 +2692,7 @@ mod tests {
                     generation: g,
                     outcome: TurnOutcome::Completed,
                     stop_note: None,
+                    result: None,
                 })
                 .unwrap_err();
             if expect_epoch {
@@ -2569,7 +2716,8 @@ mod tests {
                 admission_id: &first.admission_id,
                 generation: gen1,
                 outcome: TurnOutcome::Completed,
-                stop_note: None
+                stop_note: None,
+                result: None,
             }),
             Err(AdmissionError::StaleGeneration)
         ));
@@ -2821,7 +2969,7 @@ mod tests {
         let payload = Json::from(json!({"text": "hello"}));
         let retired_sid = SessionId::new("retired-chat").unwrap();
         let digest = digest_for_intent(&retired_sid, &payload, AdmissionIntent::Queue);
-        let id_key = terminal_identity_key(principal, &retired_sid, "ret-1");
+        let id_key = terminal_identity_key(principal, retired_sid.as_str(), "ret-1");
         let tomb = json!({
             "seq": 7, "admission_id": "adm-ret-1", "request_id": "ret-1",
             "principal_id": principal, "target_session_id": retired_sid.as_str(),

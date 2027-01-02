@@ -740,6 +740,10 @@
     [
       "Hermes could not read the active-session registry at",
       "ferrmes could not read the active-session registry at"
+    ],
+    [
+      "Hermes is restarting. Your input is saved",
+      "ferrmes is restarting. Your input is saved"
     ]
   ]
 }

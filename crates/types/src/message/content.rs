@@ -18,6 +18,19 @@ pub enum Content {
     Bytes(Vec<u8>),
 }
 
+impl Content {
+    /// `None` for bytes, which JSON does not have.
+    #[must_use]
+    pub fn into_json(self) -> Option<Json> {
+        match self {
+            Self::Empty => Some(Value::Null.into()),
+            Self::Text(text) => Some(text.as_str().into()),
+            Self::Json(json) => Some(json),
+            Self::Bytes(_) => None,
+        }
+    }
+}
+
 /// `null` is no content, and a string is a text. A string with half of a surrogate pair stays JSON.
 impl From<Json> for Content {
     fn from(json: Json) -> Self {

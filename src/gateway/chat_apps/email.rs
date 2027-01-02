@@ -6,7 +6,7 @@
 use std::sync::{Arc, LazyLock};
 
 use ferrmes_channels::{
-    Channel, EmailAccounts, EmailChannel, EmailConfig, EmailSettings, FileCache, Gateway, Platform,
+    Channel, EmailAccounts, EmailChannel, EmailConfig, EmailSettings, FileCache, Platform,
 };
 use ferrmes_tools::is_truthy_value;
 use serde::Deserialize as _;
@@ -18,6 +18,7 @@ use super::{
     config::{AppProfile, Found, Warned},
     display::Shown,
     live::LiveProfile,
+    port::Port,
     variables::{Variables, is_blank},
 };
 
@@ -99,7 +100,7 @@ impl App for Email {
     fn channel(
         &self,
         live: &Arc<LiveProfile>,
-        gateway: Arc<dyn Gateway>,
+        gateway: Arc<Port>,
         files: FileCache,
     ) -> Result<Arc<dyn Channel>, NoChannel> {
         let extra = Value::Object(live.profile().extra.clone());

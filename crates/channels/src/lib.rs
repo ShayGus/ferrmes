@@ -45,7 +45,9 @@ mod wire_json;
 
 pub use a2a::{A2aChannel, A2aForward, A2aReceipt, A2aRuntime, A2aSettings};
 pub use api_server::{
-    ApiProfile, ApiReservation, ApiRuntime, ApiServer, ApiServerSettings, ApiWork,
+    ApiCall, ApiFront, ApiModelRoute, ApiProfile, ApiReservation, ApiRoute, ApiRuntime, ApiServer,
+    ApiServerSettings, ApiWork, BodyError as ApiBodyError, api_bool, api_broken, api_cut_off,
+    api_json, usable_api_key,
 };
 pub use atomic::publish_private;
 pub use channel::{
@@ -91,6 +93,7 @@ pub use whatsapp::{
     WhatsAppChannel, WhatsAppPeople, WhatsAppRules, WhatsAppSettings, WhatsAppTranscriber,
     legacy_or, whatsapp_id,
 };
+pub use wire_json::{ascii as ascii_json, utf8 as utf8_json};
 
 /// The gateway test bridge calls the same functions as the running channels.
 #[cfg(feature = "test-kit")]

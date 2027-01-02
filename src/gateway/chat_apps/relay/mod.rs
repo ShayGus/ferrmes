@@ -13,7 +13,7 @@ pub(super) mod threads;
 use std::sync::{Arc, Weak};
 
 use ferrmes_channels::{
-    Channel, FileCache, Gateway, Platform, RelayChannel, RelaySettings, SettingsError, python_text,
+    Channel, FileCache, Platform, RelayChannel, RelaySettings, SettingsError, python_text,
 };
 use ferrmes_tools::is_truthy_value;
 use serde_json::{Map, Value};
@@ -24,6 +24,7 @@ use super::{
     config::{AppProfile, Bridge, Warned, section},
     display::Shown,
     live::LiveProfile,
+    port::Port,
     runner::Bot,
     strip,
     variables::Variables,
@@ -96,7 +97,7 @@ impl App for Relay {
     fn channel(
         &self,
         live: &Arc<LiveProfile>,
-        gateway: Arc<dyn Gateway>,
+        gateway: Arc<Port>,
         _files: FileCache,
     ) -> Result<Arc<dyn Channel>, NoChannel> {
         Ok(Arc::new(RelayChannel::new(settings(live), gateway)))

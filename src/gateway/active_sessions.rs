@@ -488,7 +488,7 @@ fn is_running(entry: &Entry) -> Option<bool> {
 }
 
 /// Whether the system knows the program, also one that hides its times.
-fn exists(pid: u32) -> bool {
+pub(super) fn exists(pid: u32) -> bool {
     let pid = i32::try_from(pid).ok().and_then(Pid::from_raw);
     pid.is_some_and(|pid| test_kill_process(pid) != Err(Errno::SRCH))
 }

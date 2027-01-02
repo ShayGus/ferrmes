@@ -3,7 +3,7 @@
 //! The rules and the texts are from `hermes_cli/model_switch_providers.py` and `gateway/slash_commands_model.py` of
 //! Hermes Agent v1.0.8 (MIT, see test-kit/HERMES-LICENSE).
 
-use std::cmp::Reverse;
+use std::{cmp::Reverse, time::Duration};
 
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
@@ -15,16 +15,25 @@ use super::{
     saving::save_models,
 };
 use crate::gateway::{
-    catalog::Source,
+    Gateway,
+    catalog::{LONGEST_FOR_A_CARD, Source},
     config::{Config, Current, Offer},
     servers::label,
 };
 
 /// A server with the models that the person can take.
-struct Row {
-    offer: Offer,
+pub(in crate::gateway) struct Row {
+    pub(in crate::gateway) offer: Offer,
     /// An Ollama without a model says so, and the chosen one is not there either.
-    is_empty_ollama: bool,
+    pub(in crate::gateway) is_empty_ollama: bool,
+}
+
+/// Which servers give their models now, and how long each may take.
+#[derive(Clone, Copy)]
+pub(in crate::gateway) struct Asks {
+    /// Else only the current one. The others show what they gave before.
+    pub(in crate::gateway) all: bool,
+    pub(in crate::gateway) limit: Duration,
 }
 
 impl Row {
@@ -82,7 +91,13 @@ impl Order<'_> {
                     base_url: pick.current.base_url.as_deref().unwrap_or_default(),
                     model: &model,
                 };
-                self.rows(config, &current).await
+                {
+                    let asks = Asks {
+                        all: false,
+                        limit: LONGEST_FOR_A_CARD,
+                    };
+                    servers_with_models(self.gateway, config, &current, asks).await
+                }
             }
             None => Vec::new(),
         };
@@ -113,47 +128,53 @@ impl Order<'_> {
             text,
         )))
     }
+}
 
-    /// `config.yaml` keeps what a server of the older list named.
-    async fn keep_models(&self, offer: &mut Offer) {
-        let Some(server) = offer.entry.take().filter(|_| !offer.models.is_empty()) else {
-            return;
-        };
-        let home = self.gateway.home.path().to_owned();
-        let models = offer.models.clone();
-        let saved = spawn_blocking(move || save_models(&home, &server, &models));
-        // Only a panic ends it early, and that has its own line in the log.
-        saved.await.ok();
-    }
+/// `config.yaml` keeps what a server of the older list named.
+async fn keep_models(gateway: &Gateway, offer: &mut Offer) {
+    let Some(server) = offer.entry.take().filter(|_| !offer.models.is_empty()) else {
+        return;
+    };
+    let home = gateway.home.path().to_owned();
+    let models = offer.models.clone();
+    let saved = spawn_blocking(move || save_models(&home, &server, &models));
+    // Only a panic ends it early, and that has its own line in the log.
+    saved.await.ok();
+}
 
-    async fn rows(&self, config: &Config, current: &Current<'_>) -> Vec<Row> {
-        let catalog = &self.gateway.catalog;
-        let mut rows = Vec::new();
-        for mut offer in config.offers(current) {
-            let listed = catalog.for_card(&offer.endpoint, offer.from, offer.is_pinned);
-            let mut is_empty_ollama = false;
-            if let Some(listed) = listed.await {
-                is_empty_ollama = listed.is_native && listed.models.is_empty();
-                offer.models = listed.models;
-                if offer.from == Source::Server {
-                    self.keep_models(&mut offer).await;
-                }
-            }
-            rows.push(Row {
-                offer,
-                is_empty_ollama,
-            });
-        }
-        let now = rows
-            .iter_mut()
-            .find(|row| row.offer.is_current && !row.is_empty_ollama);
-        if let Some(Row { offer, .. }) = now {
-            let model = current.model.to_owned();
-            if !model.is_empty() && !offer.models.contains(&model) {
-                offer.models.insert(0, model);
+/// The servers of the settings with their models, the current one first (`list_authenticated_providers`).
+pub(in crate::gateway) async fn servers_with_models(
+    gateway: &Gateway,
+    config: &Config,
+    current: &Current<'_>,
+    asks: Asks,
+) -> Vec<Row> {
+    let catalog = &gateway.catalog;
+    let mut rows = Vec::new();
+    for mut offer in config.offers(current, asks.all) {
+        let listed = catalog.for_card(&offer.endpoint, offer.from, offer.is_pinned, asks.limit);
+        let mut is_empty_ollama = false;
+        if let Some(listed) = listed.await {
+            is_empty_ollama = listed.is_native && listed.models.is_empty();
+            offer.models = listed.models;
+            if offer.from == Source::Server {
+                keep_models(gateway, &mut offer).await;
             }
         }
-        rows.sort_by_key(|Row { offer, .. }| (!offer.is_current, Reverse(offer.models.len())));
-        rows
+        rows.push(Row {
+            offer,
+            is_empty_ollama,
+        });
     }
+    let now = rows
+        .iter_mut()
+        .find(|row| row.offer.is_current && !row.is_empty_ollama);
+    if let Some(Row { offer, .. }) = now {
+        let model = current.model.to_owned();
+        if !model.is_empty() && !offer.models.contains(&model) {
+            offer.models.insert(0, model);
+        }
+    }
+    rows.sort_by_key(|Row { offer, .. }| (!offer.is_current, Reverse(offer.models.len())));
+    rows
 }

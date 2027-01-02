@@ -89,14 +89,14 @@ impl Watched for LoopGuard {
         };
         let drain = gateway.patience.drain.as_secs_f64();
         let elapsed = self.stop_began.get().map(Instant::elapsed);
-        // ferrmes has no scheduled jobs, no HTTP API and no agents that work after their turn.
+        // ferrmes has no scheduled jobs and no agents that work after their turn.
         let snapshot = json!({
             "restart_requested": gateway.ownership.wants_restart(),
             "draining": gateway.ownership.is_draining(),
             "running": false,
             "active_agents": gateway.running_turns(),
             "active_cron_jobs": 0,
-            "active_api_runs": 0,
+            "active_api_runs": gateway.requests_of_programs(),
             "active_deferred_agent_workers": 0,
             "restart_drain_timeout": drain,
             "effective_drain_timeout": drain,

@@ -13,6 +13,7 @@ use super::{
 use crate::gateway::{
     Gateway,
     config::{ApiKey, Route},
+    session::scope_in,
 };
 
 /// The server of a `base_url` without a name.
@@ -42,10 +43,10 @@ impl Own {
         })
     }
 
-    /// The model server for the next turn.
-    pub(super) async fn route(&self, gateway: &Gateway) -> Result<Route, String> {
+    /// The model server for the next turn of the conversation `chat`.
+    pub(super) async fn route(&self, gateway: &Gateway, chat: &str) -> Result<Route, String> {
         let (Some(base_url), Some(key)) = (&self.base_url, &self.key) else {
-            return self.route_of_settings(gateway).await;
+            return self.noted_route(gateway, chat).await;
         };
         let config = gateway.read_settings().await;
         let config = config.map_err(|error| error.to_string())?;
@@ -53,11 +54,17 @@ impl Own {
         let key = match key {
             key if !key.is_unknown() => key.clone(),
             _ if is_unnamed => config.key_at(base_url),
-            _ => return self.route_of_settings(gateway).await,
+            _ => return self.noted_route(gateway, chat).await,
         };
         let body = self.body.clone();
         let route = config.route_kept(&self.model, &self.provider, base_url, key, body);
         route.map_err(|error| error.to_string())
+    }
+
+    async fn noted_route(&self, gateway: &Gateway, chat: &str) -> Result<Route, String> {
+        let route = self.route_of_settings(gateway).await?;
+        gateway.last_models.note(chat, &self.model);
+        Ok(route)
     }
 
     async fn route_of_settings(&self, gateway: &Gateway) -> Result<Route, String> {
@@ -157,4 +164,26 @@ pub(super) async fn recall(
     );
     talk.choices().put(own.clone());
     Some(own)
+}
+
+/// Whether a person chose a model for the chat of this route, in any chat app (`_session_model_override_for`).
+pub(in crate::gateway) async fn has_own_model(gateway: &Gateway, route: &str) -> bool {
+    let place = Place {
+        route: route.to_owned(),
+        scope: scope_in(gateway.home.path()),
+    };
+    let entry = chats::entry(gateway, &place).await;
+    let entry = entry.ok().flatten().unwrap_or_default();
+    let bots = gateway.bots.all();
+    let known = bots.iter().find_map(|bot| bot.desk.talks.find(route));
+    let of_entry = || {
+        let platform = entry["platform"].as_str()?;
+        let mut bots = bots.iter();
+        let bot = bots.find(|bot| bot.live.app.platform().as_str() == platform)?;
+        Some(bot.desk.talks.of(route))
+    };
+    match known.or_else(of_entry) {
+        Some(talk) => recall(gateway, &talk, &place, &entry).await.is_some(),
+        None => Wanted::of_chat(&entry).is_some(),
+    }
 }

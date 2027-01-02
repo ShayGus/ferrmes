@@ -215,7 +215,7 @@ pub(super) fn add_restart_failure_counts(home: &Path, strikes: &HashMap<String, 
 }
 
 /// Clears one completed session's restart-failure counter (`clear_restart_failure_count`).
-pub(super) fn clear_restart_failure_count(home: &Path, session_key: &str) {
+pub(in crate::gateway) fn clear_restart_failure_count(home: &Path, session_key: &str) {
     let path = stuck_loop_counts_path(home);
     if !path.exists() {
         return;
@@ -271,11 +271,15 @@ async fn suspend_stuck_loop_sessions(storage: &Storage, home: &Path, scope: &str
             for key in &suspended {
                 let count = counts.get(key).copied().unwrap_or(STUCK_LOOP_THRESHOLD);
                 warn!(
-                    target: RUN,
+                    target: "gateway.stuck_loop_counts",
                     "Auto-suspended stuck session {key} (active across {count} consecutive restarts — likely a stuck loop)"
                 );
             }
             drop_restart_failure_counts(home, &stuck_keys);
+            if !suspended.is_empty() {
+                let count = suspended.len();
+                warn!(target: RUN, "Auto-suspended {count} stuck-loop session(s)");
+            }
         }
         Err(problem) => {
             debug!(target: RUN, "Suspending stuck-loop sessions failed: {problem}");
@@ -533,7 +537,7 @@ pub(super) fn is_fresh_interruption(value: Option<&Value>, now: f64, window_secs
 
 /// True only when a turn completed cleanly without interruption, failure, or partial output
 /// (`_should_clear_resume_pending_after_turn` in Hermes).
-pub(super) const fn should_clear_resume_pending(end: &EndOfTurn) -> bool {
+pub(in crate::gateway) const fn should_clear_resume_pending(end: &EndOfTurn) -> bool {
     !end.is_interrupted && !end.is_failed && !end.is_partial && end.error.is_none()
 }
 
@@ -726,9 +730,65 @@ pub(super) fn prepare_resume_pending_message(
     }
 }
 
+/// The same for a program without a chat app of its own.
+pub(in crate::gateway) fn freshness_window(home: &Path) -> f64 {
+    let live = live_settings();
+    let variables = live.variables(home);
+    auto_continue_freshness_window(&live.all(home), |name| variables.value(name))
+}
+
+/// A turn that a stop of the gateway may have cut off, when the next message of its chat comes.
+pub(in crate::gateway) struct Interruption<'a> {
+    /// What `state.db` has of the route.
+    pub(in crate::gateway) entry: &'a Value,
+    /// The messages of the chat. Their last one says when the turn stopped.
+    pub(in crate::gateway) last: Option<&'a [StoredMessage]>,
+    /// The messages with the calls of tools that have no result. `None`: nobody can read them.
+    pub(in crate::gateway) unanswered_in: Option<&'a [StoredMessage]>,
+    pub(in crate::gateway) separates_overheard: bool,
+    /// How long the model still gets a note, in seconds.
+    pub(in crate::gateway) window: f64,
+    /// A person is there, who can answer a question.
+    pub(in crate::gateway) is_interactive: bool,
+}
+
+impl Interruption<'_> {
+    pub(in crate::gateway) fn is_marked(&self) -> bool {
+        self.entry["resume_pending"] == true
+    }
+
+    /// Whether the last message is not too old. Without a time, it counts as new.
+    pub(in crate::gateway) fn is_recent(&self) -> bool {
+        let last = self.last.and_then(|messages| last_message_info(messages).0);
+        last.is_none_or(|last| self.window <= 0.0 || now_epoch() - last <= self.window)
+    }
+
+    /// `message` with the note for the model, and the text that the chat keeps if it is another one
+    /// (`_prepare_turn_message`).
+    pub(in crate::gateway) fn note(&self, message: &str) -> Option<(String, Option<String>)> {
+        if !self.is_marked() {
+            return None;
+        }
+        let marked_at = self.entry.get("last_resume_marked_at");
+        let is_new = self.is_recent() || is_fresh_interruption(marked_at, now_epoch(), self.window);
+        if !is_new && !message.trim().is_empty() {
+            return None;
+        }
+        let record = unanswered_tool_calls_record(self.unanswered_in, self.separates_overheard);
+        let reason = self.entry["resume_reason"].as_str();
+        if is_new {
+            let (for_model, for_history) =
+                prepare_resume_pending_message(reason, message, self.is_interactive, &record);
+            return Some((for_model, Some(for_history)));
+        }
+        let note = build_resume_recovery_note(reason, "", self.is_interactive, &record);
+        Some((note, None))
+    }
+}
+
 /// Wraps a real user message when the transcript ends with a fresh `tool` message and the session
 /// is NOT marked `resume_pending`.
-pub(super) fn wrap_fresh_tool_tail(message: &str) -> String {
+pub(in crate::gateway) fn wrap_fresh_tool_tail(message: &str) -> String {
     format!("{FRESH_TOOL_TAIL_NOTE}\n\n{message}")
 }
 
@@ -742,7 +802,7 @@ fn is_bookkeeping(message: &StoredMessage) -> bool {
 }
 
 /// Returns the timestamp of the last non-system message and whether it is a `tool` message.
-pub(super) fn last_message_info(messages: &[StoredMessage]) -> (Option<f64>, bool) {
+pub(in crate::gateway) fn last_message_info(messages: &[StoredMessage]) -> (Option<f64>, bool) {
     let Some(last) = messages.iter().rev().find(|m| !is_bookkeeping(m)) else {
         return (None, false);
     };

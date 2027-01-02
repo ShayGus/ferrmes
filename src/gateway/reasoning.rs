@@ -182,6 +182,32 @@ pub(super) struct Received {
     pub(super) is_seen: bool,
 }
 
+/// The part with the line break that some models leave out between two parts of a summary. `last` is the letter before it.
+fn separated(last: Option<char>, part: &str) -> Cow<'_, str> {
+    let begins_block = part
+        .strip_prefix("**")
+        .is_some_and(|rest| rest.contains("**"));
+    if begins_block && last.is_some_and(|last| !is_space(last)) {
+        format!("\n\n{part}").into()
+    } else {
+        part.into()
+    }
+}
+
+/// The parts of a stream that a person sees one after the other.
+#[derive(Debug, Default)]
+pub(super) struct Parts {
+    last: Option<char>,
+}
+
+impl Parts {
+    pub(super) fn part<'a>(&mut self, part: &'a str) -> Cow<'a, str> {
+        let part = separated(self.last, part);
+        self.last = part.chars().next_back().or(self.last);
+        part
+    }
+}
+
 impl Received {
     /// The start of thoughts that did not come as thoughts in a stream, such as those between marks in the answer.
     ///
@@ -212,18 +238,7 @@ impl Received {
             return part.into();
         }
         let content = self.content.get_or_insert_default();
-        let begins_block = part
-            .strip_prefix("**")
-            .is_some_and(|rest| rest.contains("**"));
-        let is_glued = content
-            .chars()
-            .next_back()
-            .is_some_and(|last| !is_space(last));
-        let part: Cow<'a, str> = if begins_block && is_glued {
-            format!("\n\n{part}").into()
-        } else {
-            part.into()
-        };
+        let part = separated(content.chars().next_back(), part);
         *content += &part;
         part
     }

@@ -292,20 +292,36 @@ impl Programs {
 
     /// Whether a program of this shell still runs.
     pub(crate) fn runs_in(&self, shell: &str) -> bool {
-        lock(&self.list)
-            .iter()
-            .any(|program| program.shell == shell && !program.has_ended())
+        !self.running_in(shell).is_empty()
     }
 
-    /// Stops all programs at the same time, because each stop can take some seconds.
-    pub fn stop_all(&self) {
-        let list = lock(&self.list).clone();
-        thread::scope(|scope| {
-            for program in list.iter().filter(|program| !program.has_ended()) {
-                scope.spawn(|| program.stop());
-            }
-        });
+    /// The programs of this shell that still run.
+    pub(crate) fn running_in(&self, shell: &str) -> Vec<Arc<Program>> {
+        let mut list = lock(&self.list).clone();
+        list.retain(|program| program.shell == shell && !program.has_ended());
+        list
     }
+
+    /// Stops all programs.
+    pub fn stop_all(&self) {
+        let mut list = lock(&self.list).clone();
+        list.retain(|program| !program.has_ended());
+        stop_programs(&list);
+    }
+}
+
+/// Stops these programs at the same time, because each stop can take some seconds. Returns how many have ended.
+pub fn stop_programs(programs: &[Arc<Program>]) -> usize {
+    thread::scope(|scope| {
+        let stop = |program: &Arc<Program>| {
+            let program = Arc::clone(program);
+            scope.spawn(move || program.stop())
+        };
+        let stops: Vec<_> = programs.iter().map(stop).collect();
+        let ends = stops.into_iter().filter_map(|stop| stop.join().ok());
+        ends.filter(|end| !matches!(end, Stop::Incomplete(_)))
+            .count()
+    })
 }
 
 impl Drop for Programs {

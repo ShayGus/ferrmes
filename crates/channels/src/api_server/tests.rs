@@ -37,7 +37,16 @@ impl Gateway for Runtime {
     }
 }
 
+#[async_trait]
 impl ApiRuntime for Runtime {
+    fn gateway(&self) -> &dyn Gateway {
+        self
+    }
+
+    async fn answer(&self, call: ApiCall) -> Response {
+        panic!("health probes cannot use {:?}", call.route);
+    }
+
     fn served_profile(&self, name: &str) -> Result<Option<ApiProfile>, String> {
         if self.case["outage"] == true {
             return Err("configuration offline".to_owned());
@@ -175,7 +184,9 @@ async fn concurrency_counts_pending_and_unfinished_tasks_except_our_own_slot() {
         } else {
             ApiReservation::None
         };
-        let limited = if let Some(response) = server.concurrency_limited_response(reservation) {
+        let limited = if let Some(response) =
+            server.front().concurrency_limited_response(reservation)
+        {
             let (parts, body) = response.into_parts();
             let headers: Map<_, _> = parts
                 .headers
@@ -326,7 +337,7 @@ async fn http_responses_and_readiness_match_the_running_hermes_server() {
         let (mut api, _runtime) = server(home.path(), &data, &profile);
         if work_started {
             for n in 1..=25 {
-                api.record_run(n, Duration::from_millis(n));
+                api.front().record_run(n, Duration::from_millis(n));
             }
         }
         if next_day {

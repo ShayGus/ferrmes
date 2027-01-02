@@ -197,6 +197,14 @@ impl Room {
     }
 }
 
+/// The emoji of a tool for a program (`get_tool_emoji` without a default of its own).
+pub(in crate::gateway) fn emoji_for_programs(tool: &str) -> &'static str {
+    match face(tool) {
+        (emoji, Some(_)) => emoji,
+        _ => "⚡",
+    }
+}
+
 /// Narrow outbound surface needed by [`List`] so unit tests can drive partial-split
 /// continuation deterministically without a live Bot API server.
 trait ProgressSender: Send + Sync {

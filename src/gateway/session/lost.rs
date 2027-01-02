@@ -155,7 +155,7 @@ async fn settle(storage: &Storage, epoch: i64, chat: &str, admission: String, ge
 }
 
 /// What the chat says after a lost turn that a person discarded.
-pub(super) fn boundary() -> BatchMessage {
+pub(in crate::gateway) fn boundary() -> BatchMessage {
     saved::answer(&Added::lost())
 }
 

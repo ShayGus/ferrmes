@@ -1378,6 +1378,7 @@ pub(super) mod tests {
     use super::*;
     use crate::gateway::{
         Ending, Identity, Patience,
+        api_server::ApiTurns,
         chat_apps::Bots,
         home::{HomeSources, ProfileHome},
         ids::random_hex,
@@ -1401,6 +1402,8 @@ pub(super) mod tests {
         Arc::new(Gateway {
             bots: Bots::with_a_mistake(path),
             bot_end: tokio::sync::SetOnce::new(),
+            api: ApiTurns::default(),
+            last_models: crate::gateway::last_models::LastModels::default(),
             identity: Arc::new(Identity {
                 instance_id: random_hex().into(),
                 epoch: 1.into(),
@@ -1439,6 +1442,7 @@ pub(super) mod tests {
             runtime_ready: tokio::sync::SetOnce::new_with(Some(())),
             patience: Patience {
                 drain: Duration::ZERO,
+                programs: Duration::ZERO,
                 restart_warning: Duration::ZERO,
                 longest_silence: None,
             },

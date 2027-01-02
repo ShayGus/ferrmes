@@ -35,7 +35,7 @@ pub(super) struct Degraded {
 }
 
 /// One connection of the bot.
-pub(super) struct Port {
+pub(crate) struct Port {
     number: u64,
     pub(super) gateway: Weak<Gateway>,
     pub(super) bot: Weak<Bot>,
@@ -57,6 +57,11 @@ impl Port {
 
     pub(super) fn use_channel(&self, channel: &Arc<Connection>) {
         self.channel.get_or_init(|| Arc::downgrade(channel));
+    }
+
+    /// The gateway of the bot, until it ends.
+    pub(in crate::gateway) fn gateway(&self) -> Option<Arc<Gateway>> {
+        self.gateway.upgrade()
     }
 
     fn channel(&self) -> Option<Arc<Connection>> {

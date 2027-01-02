@@ -16,14 +16,15 @@ use ferrmes_tools::{
         DiffColors, EditFolders, EditSnapshot, bounded_args, bounded_result, build_tool_preview,
         inline_diff,
     },
+    json_fmt::python_json,
     results::detect_tool_failure,
 };
 use ferrmes_types::JsonObject;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use tokio::task::spawn_blocking;
 
 use crate::gateway::{
-    session::Session,
+    session::{Observed, Session, ToolCall},
     wire::{ToolEnd, ToolStart},
 };
 
@@ -135,9 +136,19 @@ impl ToolEvents {
         if let Some(edit) = edit {
             self.edits().insert(id.clone(), edit);
         }
-        let context = self.in_few_words(&name, &args, exact_args);
+        let context = self.in_few_words(&name, &args, exact_args.clone());
+        self.session.observe(|| Observed::ToolStarted {
+            call: ToolCall {
+                id: id.clone(),
+                tool: name.clone(),
+                args: Arc::new(args.clone()),
+                exact_args,
+            },
+            preview: Some(context.clone()).filter(|preview| !preview.is_empty()),
+        });
         let args = bounded_args(&args);
         let event = start(&id, &name, &context, &args);
+        self.session.note_tool(&id, Some(&name));
         self.session.tell_of_tool("tool.start", &event);
     }
 
@@ -161,9 +172,19 @@ impl ToolEvents {
         let failure = if is_error { " (error)" } else { "" };
         self.session
             .does(|| format!("tool completed: {name} ({seconds:.1}s){failure}"));
-        // Hermes judges the text for the client again. With a warning about a loop at its end, it is no JSON, so the failure of
-        // a command does not show there.
+        // Hermes judges the text for its clients again. With a warning about a loop at its end, it is no JSON, so the
+        // failure of a command does not show there.
         let is_error = detect_tool_failure(&name, &result).0;
+        self.session.observe(|| Observed::ToolEnded {
+            call: ToolCall {
+                id: id.clone(),
+                tool: name.clone(),
+                args: Arc::new(args.clone()),
+                exact_args: exact_args.clone(),
+            },
+            result: text_of(&result),
+            is_error,
+        });
         let edit = self.edits().remove(&id);
         let compare = move || {
             let text = result.as_text();
@@ -184,6 +205,7 @@ impl ToolEvents {
             inline_diff: diff.as_deref(),
             image_path: None,
         };
+        self.session.note_tool(&id, None);
         self.session.tell_of_tool("tool.complete", &event);
     }
 
@@ -220,6 +242,20 @@ fn start<'a>(
         tool_call_id: id,
         tool_name: name,
         args,
+    }
+}
+
+/// The result as a text. Hermes gives a result with pictures as the JSON of its parts.
+fn text_of(result: &ToolOutput) -> Arc<str> {
+    match result {
+        ToolOutput::Text(text) => text.as_str().into(),
+        ToolOutput::Multimodal {
+            content,
+            text_summary,
+        } => python_json(&json!({
+            "_multimodal": true, "content": content, "text_summary": text_summary,
+        }))
+        .into(),
     }
 }
 

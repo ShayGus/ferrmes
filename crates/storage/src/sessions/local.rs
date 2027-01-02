@@ -17,6 +17,9 @@ use crate::{
     messages::{check_open, turn::add_stop_note},
 };
 
+/// In `state_meta`, before the name of the first row of a chat: the settings of the chat, and all its rows.
+pub(super) const POLICY_PREFIX: &str = "gateway.local_policy.v1:";
+
 const CREATE: &str = include_str!("create_local.sql");
 const ADD_USAGE: &str = include_str!("usage.sql");
 const ADD_TASK_USAGE: &str = include_str!("task_usage.sql");
@@ -167,7 +170,7 @@ impl Store {
             if added > 0
                 && let Some(receipt) = receipt
             {
-                let key = format!("gateway.local_policy.v1:{}", session.id);
+                let key = format!("{POLICY_PREFIX}{}", session.id);
                 crate::schema::meta::set(tx, &key, receipt.receipt)?;
                 write_route(tx, receipt.route, receipt.entry, started_at.as_secs_f64())?;
             }
@@ -394,7 +397,7 @@ fn advance_local_target(
     child: &str,
     reset_at: Timestamp,
 ) -> Result<(), StoreError> {
-    let key = format!("gateway.local_policy.v1:{chat}");
+    let key = format!("{POLICY_PREFIX}{chat}");
     let Some(raw) = crate::schema::meta::get(tx, &key)? else {
         if chat.starts_with("local-") {
             return Err(StoreError::NotWritable("storage_unavailable".to_owned()));
@@ -587,7 +590,7 @@ impl Reader {
             if !parts.iter().any(|part| part.id == *id) {
                 return Ok(LocalChat::Broken);
             }
-            let key = format!("gateway.local_policy.v1:{}", parts[0].id);
+            let key = format!("{POLICY_PREFIX}{}", parts[0].id);
             let receipt = crate::schema::meta::get(&tx, &key)?;
             let lineage = receipt
                 .as_deref()

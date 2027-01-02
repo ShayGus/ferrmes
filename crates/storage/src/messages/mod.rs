@@ -1,18 +1,26 @@
 //! The messages of a chat.
 
-mod archives;
+pub(crate) mod archives;
 pub(crate) mod author;
+pub(crate) mod cells;
 mod checkpoints;
+pub(crate) mod client;
+pub(crate) mod cursor;
+mod display_order;
 mod fields;
+mod generations;
 mod identity;
 mod insert;
 pub(crate) mod links;
+pub(crate) mod pages;
 pub(crate) mod read;
 mod repair;
 pub(crate) mod rewind;
+mod tool_preview;
 pub(crate) mod tool_rows;
 pub(crate) mod turn;
 pub(crate) mod view;
+mod wire;
 
 use std::{collections::HashSet, num::NonZeroUsize};
 
@@ -185,6 +193,32 @@ impl Store {
                     .collect(),
             }),
         }
+    }
+
+    /// Saves the messages that the model sees in one chat also in another one, which has none yet. They keep their times and
+    /// their ids, so a program knows that they are the same.
+    ///
+    /// # Errors
+    ///
+    /// As for [`messages`](Self::messages) and [`append_batch`](Self::append_batch).
+    pub fn copy_messages(&mut self, from: &SessionId, to: &SessionId) -> Result<(), StoreError> {
+        let messages = self
+            .messages(from)?
+            .into_iter()
+            .map(|message| BatchMessage {
+                message: NewMessage {
+                    body: message.body,
+                    timestamp: message.timestamp,
+                    uid: message.uid,
+                    details: message.details,
+                },
+                links: message.links,
+                data_use: Vec::new(),
+                replay: BatchReplay::Fresh,
+            });
+        let messages: Vec<_> = messages.collect();
+        self.append_batch(to, &messages)?;
+        Ok(())
     }
 
     /// Reads the messages that the model sees, in order. A chat without messages and an unknown chat give an empty

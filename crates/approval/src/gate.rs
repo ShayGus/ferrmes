@@ -1401,7 +1401,9 @@ fn presence(state: &ApprovalState, ctx: &ApprovalContext) -> (bool, bool, bool) 
         && ctx.is_unattended_platform()
         && (state.gateway_notify_cb(&ctx.session_key).is_none()
             || ctx.is_notifier_blind_platform()
-            || ctx.api_turn_without_approver)
+            || ctx
+                .api_turn_without_approver
+                .load(std::sync::atomic::Ordering::Relaxed))
     {
         is_ask = false;
     }

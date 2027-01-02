@@ -12,11 +12,8 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use ferrmes_storage::{ReadOptions, Reader, StoreError, StoreOptions, os_error};
-use regex::Regex;
+use ferrmes_storage::{ReadOptions, Reader, StoreError, StoreOptions, archives_in, os_error};
 use tracing::{debug, warn};
-
-use crate::json_fmt::compile_regex;
 
 pub const SPILLOVER_SUBDIR: &str = "cache/spillover";
 /// The whole text of the outputs that a shortened chat had.
@@ -202,25 +199,5 @@ fn write_and_compare(path: &Path, data: &[u8], is_new: bool) -> Result<Option<u6
         if is_new && let Err(error) = fs::remove_file(path) {
             warn!(target: "tools.results", "Partial archive cleanup failed for {}: {}", path.display(), for_file(error));
         }
-    })
-}
-
-/// Each archive that a text names (`archive_refs_in_text`).
-pub fn archives_in(text: &str) -> impl Iterator<Item = String> {
-    static NAMES: LazyLock<[(&str, Regex); 2]> = LazyLock::new(|| {
-        [
-            (
-                SPILLOVER_SUBDIR,
-                compile_regex(r"spillover(?:/|\\+)([A-Za-z0-9_.-]+)"),
-            ),
-            (
-                PRUNED_SUBDIR,
-                compile_regex(r"cache/pruned/([A-Za-z0-9_.-]+)"),
-            ),
-        ]
-    });
-    NAMES.iter().flat_map(move |(subdir, name)| {
-        let names = name.captures_iter(text).filter_map(|found| found.get(1));
-        names.map(move |name| format!("{subdir}/{}", name.as_str()))
     })
 }

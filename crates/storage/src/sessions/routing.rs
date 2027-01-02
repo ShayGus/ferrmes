@@ -130,6 +130,33 @@ impl Store {
         })
     }
 
+    /// Changes the entry of a route. Returns `false` if it has none.
+    ///
+    /// # Errors
+    ///
+    /// If the file does not work.
+    pub fn change_routing_entry(
+        &mut self,
+        route: &str,
+        scope: &str,
+        now_epoch: f64,
+        change: impl Fn(&mut serde_json::Map<String, serde_json::Value>),
+    ) -> Result<bool, StoreError> {
+        let home = self.home_dir();
+        self.write_for(WAIT, |tx| {
+            let Some((existing, _)) = routing_entry(tx, route, scope, &home, now_epoch)? else {
+                return Ok(false);
+            };
+            let Ok(serde_json::Value::Object(mut entry)) =
+                serde_json::from_str(&existing.entry_json)
+            else {
+                return Ok(false);
+            };
+            change(&mut entry);
+            upsert_route(tx, route, scope, &text_of(entry), now_epoch)
+        })
+    }
+
     /// Removes one route. Another route, and the chat row, stay. A missing route removes nothing.
     ///
     /// This does not write `sessions.json`.
@@ -243,7 +270,7 @@ impl Store {
                 started_utc.as_str().into(),
             );
             obj.insert("updated_at".to_owned(), touched_local.as_str().into());
-            let encoded = serde_json::Value::Object(obj).to_string();
+            let encoded = text_of(obj);
             let wrote = upsert_route(tx, route, scope, &encoded, now_epoch)?;
             Ok(wrote.then(|| token.clone()))
         })
@@ -283,7 +310,7 @@ impl Store {
             }
             obj.insert("active_turn_token".to_owned(), serde_json::Value::Null);
             obj.insert("active_turn_started_at".to_owned(), serde_json::Value::Null);
-            let encoded = serde_json::Value::Object(obj).to_string();
+            let encoded = text_of(obj);
             upsert_route(tx, route, scope, &encoded, now_epoch)
         })
     }
@@ -323,7 +350,7 @@ impl Store {
                 "last_resume_marked_at".to_owned(),
                 marked_local.as_str().into(),
             );
-            let encoded = serde_json::Value::Object(obj).to_string();
+            let encoded = text_of(obj);
             upsert_route(tx, route, scope, &encoded, now_epoch)
         })
     }
@@ -358,7 +385,7 @@ impl Store {
             obj.insert("resume_pending".to_owned(), false.into());
             obj.insert("resume_reason".to_owned(), serde_json::Value::Null);
             obj.insert("last_resume_marked_at".to_owned(), serde_json::Value::Null);
-            let encoded = serde_json::Value::Object(obj).to_string();
+            let encoded = text_of(obj);
             upsert_route(tx, route, scope, &encoded, now_epoch)
         })
     }
@@ -395,7 +422,7 @@ impl Store {
                 }
                 obj.insert("active_turn_token".to_owned(), serde_json::Value::Null);
                 obj.insert("active_turn_started_at".to_owned(), serde_json::Value::Null);
-                let encoded = serde_json::Value::Object(obj).to_string();
+                let encoded = text_of(obj);
                 if upsert_route(tx, &route.session_key, scope, &encoded, now_epoch)? {
                     cleared += 1;
                 }
@@ -467,7 +494,7 @@ impl Store {
                 }
                 obj.insert("active_turn_token".to_owned(), serde_json::Value::Null);
                 obj.insert("active_turn_started_at".to_owned(), serde_json::Value::Null);
-                let encoded = serde_json::Value::Object(obj).to_string();
+                let encoded = text_of(obj);
                 let _ = upsert_route(tx, &route.session_key, scope, &encoded, now_epoch)?;
             }
             Ok(promoted)
@@ -505,12 +532,7 @@ impl Store {
                     continue;
                 }
                 obj.insert("suspended".to_owned(), true.into());
-                obj.insert("resume_pending".to_owned(), false.into());
-                obj.insert("resume_reason".to_owned(), serde_json::Value::Null);
-                obj.insert("last_resume_marked_at".to_owned(), serde_json::Value::Null);
-                obj.insert("active_turn_token".to_owned(), serde_json::Value::Null);
-                obj.insert("active_turn_started_at".to_owned(), serde_json::Value::Null);
-                let encoded = serde_json::Value::Object(obj).to_string();
+                let encoded = text_of(obj);
                 if upsert_route(tx, key, scope, &encoded, now_epoch)? {
                     suspended.push(key.clone());
                 }
@@ -909,6 +931,13 @@ pub(super) fn upsert_route(
         ":fence_prefix": ROUTE_FENCE_PREFIX,
     })?;
     Ok(wrote > 0)
+}
+
+/// The text of an entry, as `json.dumps` writes it.
+fn text_of(entry: serde_json::Map<String, serde_json::Value>) -> String {
+    Json::from(serde_json::Value::Object(entry))
+        .as_str()
+        .to_owned()
 }
 
 fn route_is_retired(

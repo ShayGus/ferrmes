@@ -7,6 +7,7 @@
 use std::{borrow::Cow, sync::LazyLock};
 
 use ferrmes_types::{Content, Json, Wtf8, Wtf8Buf};
+use regex::Regex;
 use serde::Deserialize;
 
 use crate::{
@@ -69,13 +70,36 @@ pub(super) fn text_of_part(part: &Json) -> Option<Wtf8Buf> {
 }
 
 /// Whether the message has the summary of a chat that Hermes made shorter.
-pub(crate) fn is_summary(content: &Content) -> bool {
+#[must_use]
+pub fn is_summary(content: &Content) -> bool {
     let text = text_of(content);
     let summary = match text.split_once(SUMMARY_DELIMITER) {
         Some((_, summary)) => summary,
         None => &text,
     };
     starts_summary(Wtf8::new(summary))
+}
+
+/// Whether the text is a summary that the model wrote again in its own words. Only the start and the heading of the task
+/// are still those of Hermes.
+#[must_use]
+pub fn is_paraphrased_summary(content: &Content) -> bool {
+    const START: &str = "[CONTEXT COMPACTION — REFERENCE ONLY]";
+    static TASK: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(r"(?m)^(?:## Historical Task Snapshot|## Active Task)[\s\x1c-\x1f]*\n").ok()
+    });
+    let text = text_of(content);
+    let summary = text
+        .split_once(SUMMARY_DELIMITER)
+        .map_or(&*text, |(_, summary)| summary);
+    let summary = summary.trim_start_matches(crate::hermes_format::is_whitespace);
+    let Some(rest) = summary.strip_prefix(START) else {
+        return false;
+    };
+    let head: String = rest.chars().take(400).collect();
+    let head = head.to_lowercase();
+    (head.contains("compacted") || head.contains("handoff"))
+        && TASK.as_ref().is_some_and(|task| task.is_match(summary))
 }
 
 pub(super) fn starts_summary(text: &Wtf8) -> bool {

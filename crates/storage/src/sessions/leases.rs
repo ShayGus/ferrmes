@@ -33,6 +33,12 @@ pub(crate) fn earlier_parts(conn: &Connection, chat: &str) -> rusqlite::Result<V
 /// Hermes reads the marks here with Python, and for [`earlier_parts`] with `SQLite`. The two disagree about settings that
 /// only one of them can read, for example with `NaN`.
 fn lease_owner(conn: &Connection, chat: &str) -> Result<String, StoreError> {
+    let parts = parts_to_first(conn, chat)?;
+    Ok(parts.into_iter().next_back().unwrap_or_default())
+}
+
+/// The chat and its older parts, as Python reads the marks. See [`lease_owner`].
+pub(crate) fn parts_to_first(conn: &Connection, chat: &str) -> Result<Vec<String>, StoreError> {
     let mut query = conn.prepare(
         "SELECT p.id, c.source, c.model_config FROM sessions c JOIN sessions p ON p.id = c.parent_session_id
          WHERE c.id = ? AND p.id != '' AND p.end_reason = 'compression'",
@@ -54,7 +60,7 @@ fn lease_owner(conn: &Connection, chat: &str) -> Result<String, StoreError> {
             {
                 parts.push(parent);
             }
-            _ => return Ok(part.to_owned()),
+            _ => return Ok(parts),
         }
     }
 }

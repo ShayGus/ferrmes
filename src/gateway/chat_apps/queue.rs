@@ -241,7 +241,7 @@ pub(super) enum Preflight {
 }
 
 /// `<home>/cache/documents/native-inputs` (unresolved).
-pub(super) fn native_inputs_store(home: &Path) -> PathBuf {
+pub(in crate::gateway) fn native_inputs_store(home: &Path) -> PathBuf {
     home.join("cache").join("documents").join("native-inputs")
 }
 
@@ -270,7 +270,7 @@ pub(super) fn request_id(event: &MessageEvent) -> String {
 
 /// Selects the true FIFO head matching `Store::claim_session_input`
 /// (`ORDER BY (intent = 'redirect') DESC, seq ASC`).
-pub(super) fn select_fifo_head(rows: &[AdmissionRow]) -> Option<&AdmissionRow> {
+pub(in crate::gateway) fn select_fifo_head(rows: &[AdmissionRow]) -> Option<&AdmissionRow> {
     rows.iter()
         .filter(|row| row.status == AdmissionStatus::Queued)
         .min_by_key(|row| (row.intent != AdmissionIntent::Redirect, row.seq))
@@ -357,6 +357,7 @@ pub(super) async fn admit_message(
                 request_id: &req_for_write,
                 payload: &payload,
                 intent,
+                api: None,
             }))
         })
         .await?;
@@ -983,6 +984,7 @@ pub(super) async fn settle_claimed_fallback(
                 generation,
                 outcome,
                 stop_note: None,
+                result: None,
             }) {
                 debug!(target: RUN, "Fallback settlement for {id} skipped: {err}");
             }
@@ -1118,7 +1120,7 @@ fn collect_aged_orphan_media(home: &Path, cutoff: f64, settled: &HashSet<String>
 }
 
 /// Deletes unheld retained native media files (`release_unheld_media` in `session_ingress_media.py`).
-pub(super) async fn release_unheld_media(
+pub(in crate::gateway) async fn release_unheld_media(
     gateway: &Gateway,
     refs: &[MediaRef],
     retain_history: bool,

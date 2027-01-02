@@ -360,7 +360,7 @@ impl<'a> Run<'a> {
         let on_part = |part: Part<'_>| {
             parts.lock().unwrap().push(match part {
                 Part::Text(text) => Some(text.to_owned()),
-                Part::Thoughts => None,
+                Part::Thoughts(_) => None,
                 Part::Began(_) | Part::Call(_) | Part::Other => return,
             });
         };

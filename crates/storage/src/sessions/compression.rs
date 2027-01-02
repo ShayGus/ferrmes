@@ -1,6 +1,6 @@
 //! Hermes copies `created_source` to older chats so a list filtered by source can find the root after compression.
 
-use std::collections::HashSet;
+use std::sync::LazyLock;
 
 use ferrmes_types::SessionId;
 use rusqlite::{
@@ -16,10 +16,22 @@ use crate::{
 /// The most parent links Hermes follows in one walk.
 const CHAIN_CAP: usize = 1000;
 
+/// See `is_next_part.sql`. A statement has `/*is_next_part*/` in place of it.
+pub(super) const IS_NEXT_PART: &str = include_str!("is_next_part.sql");
+static STEP: LazyLock<String> =
+    LazyLock::new(|| include_str!("chain_step.sql").replace("/*is_next_part*/", IS_NEXT_PART));
+
+/// The last part of a chat that Hermes made shorter, or the chat itself.
 pub(crate) fn tip(conn: &Connection, session: &SessionId) -> Result<SessionId, StoreError> {
+    let last = parts(conn, session)?.pop();
+    Ok(last.unwrap_or_else(|| session.clone()))
+}
+
+/// The chat and the parts after it, the last one at the end.
+pub(super) fn parts(conn: &Connection, session: &SessionId) -> Result<Vec<SessionId>, StoreError> {
+    let mut parts = vec![session.clone()];
     let mut current = session.clone();
-    let mut seen = HashSet::from([current.clone()]);
-    let mut step = conn.prepare_cached(include_str!("chain_step.sql"))?;
+    let mut step = conn.prepare_cached(&STEP)?;
     for _ in 0..CHAIN_CAP {
         let mut rows = step.query([current.as_str()])?;
         let Some(row) = rows.next()? else { break };
@@ -27,12 +39,13 @@ pub(crate) fn tip(conn: &Connection, session: &SessionId) -> Result<SessionId, S
         let Ok(child) = SessionId::new(child) else {
             break;
         };
-        if !seen.insert(child.clone()) {
+        if parts.contains(&child) {
             break;
         }
+        parts.push(child.clone());
         current = child;
     }
-    Ok(current)
+    Ok(parts)
 }
 
 /// Whether the chat still needs a source.
@@ -66,7 +79,7 @@ pub(super) fn stamp_ancestors(tx: &Transaction<'_>, id: &SessionId) -> rusqlite:
     {
         return Ok(());
     }
-    let mut step = tx.prepare_cached(include_str!("chain_step.sql"))?;
+    let mut step = tx.prepare_cached(&STEP)?;
     for _ in 0..CHAIN_CAP {
         if !is_truthy((&parent).into()) {
             break;

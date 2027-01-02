@@ -1,14 +1,21 @@
 //! The chats. Hermes calls them sessions.
 
 pub(crate) mod agent;
+pub(crate) mod api;
 pub(crate) mod compression;
+pub(crate) mod exclusive;
+mod flags;
 pub(crate) mod leases;
+pub(crate) mod listing;
 pub(crate) mod local;
 pub(crate) mod older;
 pub(crate) mod orphans;
 mod permissions;
+mod preview;
 mod profile;
 mod read;
+pub(crate) mod removal;
+mod restarts;
 mod route_recovery;
 pub(crate) mod routing;
 pub(crate) mod titles;

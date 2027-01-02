@@ -41,8 +41,8 @@ const OLLAMA_LASTS: Duration = Duration::from_mins(5);
 const OLLAMA_FAILURE_LASTS: Duration = Duration::from_secs(30);
 /// A server that did not answer at all is not asked again so soon.
 const SILENCE_LASTS: Duration = Duration::from_mins(1);
-const LONGEST_FOR_A_CARD: Duration = Duration::from_millis(1500);
-const LONGEST_FOR_A_NAME: Duration = Duration::from_secs(5);
+pub(super) const LONGEST_FOR_A_CARD: Duration = Duration::from_millis(1500);
+pub(super) const LONGEST_FOR_A_NAME: Duration = Duration::from_secs(5);
 const LONGEST_FOR_OLLAMA: Duration = Duration::from_secs(2);
 const LONGEST_TO_KNOW_OLLAMA: Duration = Duration::from_millis(500);
 const LONGEST_LOCK: Duration = Duration::from_secs(10);
@@ -303,8 +303,8 @@ impl Catalog {
         server: &Endpoint,
         from: Source,
         is_pinned: bool,
+        limit: Duration,
     ) -> Option<Listed> {
-        let limit = LONGEST_FOR_A_CARD;
         match from {
             Source::Settings => None,
             Source::Disk => {
@@ -863,7 +863,9 @@ mod tests {
 
         /// The names on the card, with a space between them.
         async fn models(&self) -> Option<String> {
-            let listed = self.catalog.for_card(&self.server, Source::Server, false);
+            let listed =
+                self.catalog
+                    .for_card(&self.server, Source::Server, false, LONGEST_FOR_A_CARD);
             let listed = listed.await?;
             Some(listed.models.join(" "))
         }

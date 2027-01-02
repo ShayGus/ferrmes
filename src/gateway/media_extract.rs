@@ -13,6 +13,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+use base64::{Engine as _, prelude::BASE64_STANDARD};
 use fancy_regex::Regex as FancyRegex;
 use ferrmes_yaml::Yaml;
 use regex::Regex;
@@ -1002,6 +1003,46 @@ fn path_lacks_deliverable_extension(path: &str) -> bool {
             let dot_ext = format!(".{}", ext.to_lowercase());
             !MEDIA_DELIVERY_EXTS.contains(&dot_ext.as_str())
         })
+}
+
+/// Puts each picture that a `MEDIA:` tag names into the text itself, because a program on another computer cannot read
+/// the file. Other tags stay (`_resolve_media_to_data_urls` of `gateway/platforms/api_server.py`).
+pub(super) fn with_pictures_inside(text: &str, policy: &MediaPolicy) -> Option<String> {
+    let scanned = terminal_sentinel_start(text).map_or(text, |end| &text[..end]);
+    let mut shown = String::new();
+    let mut done = 0;
+    for tag in MEDIA_TAG_CLEANUP_RE.captures_iter(scanned) {
+        let tag = tag.ok()?;
+        let (Some(whole), Some(path)) = (tag.get(0), tag.name("path")) else {
+            continue;
+        };
+        if let Some(picture) = picture_as_data(path.as_str(), policy) {
+            shown.push_str(&scanned[done..whole.start()]);
+            shown.push_str(&picture);
+            done = whole.end();
+        }
+    }
+    (done > 0).then(|| shown + &scanned[done..])
+}
+
+fn picture_as_data(path: &str, policy: &MediaPolicy) -> Option<String> {
+    /// `_MEDIA_DATA_URL_MAX_BYTES`
+    const LARGEST: u64 = 5 * 1024 * 1024;
+    let path = validate_media_delivery_path(path, policy)?;
+    let path = Path::new(&path);
+    let kind = match &*path.extension()?.to_str()?.to_lowercase() {
+        "png" => "png",
+        "jpg" | "jpeg" => "jpeg",
+        "gif" => "gif",
+        "webp" => "webp",
+        "bmp" => "bmp",
+        _ => return None,
+    };
+    if fs::metadata(path).ok()?.len() > LARGEST {
+        return None;
+    }
+    let data = BASE64_STANDARD.encode(fs::read(path).ok()?);
+    Some(format!("![image](data:image/{kind};base64,{data})"))
 }
 
 pub(super) fn terminal_sentinel_start(text: &str) -> Option<usize> {

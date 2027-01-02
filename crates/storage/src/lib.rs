@@ -53,9 +53,14 @@ pub use admin::{Health, Journal, JournalError, Repair, Statistics, StoreAdmin, W
 pub use error::{SqliteProblem, StoreError, says_disk_full};
 pub use files::folder::make as make_profile_dir;
 pub use hermes_format::{os_error, repr::str_repr};
+pub use messages::archives::archives_in;
 pub use messages::{
     Appended, BatchError, BatchUids, CanonicalRow, RowDisposition,
+    author::{is_paraphrased_summary, is_summary as is_compaction_summary},
+    client::client_message,
+    cursor::{CursorError, PageCursor},
     links::{OpenCalls, call_id, call_id_forms, result_id_forms},
+    pages::{MessagePage, PageRequest},
     rewind::{RewindError, Rewound},
     tool_rows::ToolRowChange,
     turn::TurnQuestion,
@@ -70,10 +75,14 @@ pub use recovery::{
 pub use search::{MessageSearch, SearchContext, SearchHit, SearchOrder};
 pub use search_index::renewal::{FileSize, Renewal, RenewalStep, RenewalWatch, Unfinished};
 pub use sessions::agent::ChosenServer;
+pub use sessions::api::{API_PRINCIPAL, ApiTarget, NewApiBinding, api_generation_id};
+pub use sessions::exclusive::{NewChatOfProgram, NoNewChat};
+pub use sessions::listing::ChatList;
 pub use sessions::local::{LocalChat, NewReceipt, NextPart, TurnUsage, iso_local, iso_local_in};
 pub use sessions::orphans::{Donor, Orphan};
+pub use sessions::removal::{LeftFile, NoRemoval};
 pub use sessions::routing::{ChannelOpen, OpenedChannel, RoutingEntry, parse_iso_epoch};
-pub use sessions::titles::{SavedTitle, TitleError, TitleSource, clean_title};
+pub use sessions::titles::{BOT_CHAT, SavedTitle, TitleError, TitleSource, clean_title};
 pub use sessions::topics::{Bound, Topic, TopicOwner, TopicTarget, UnlinkedChat};
 pub use sessions::turns::{
     ADMISSION_QUEUE_MAX, ADMISSION_STEERING, AdmissionError, AdmissionIntent, AdmissionRow,
@@ -81,7 +90,7 @@ pub use sessions::turns::{
     TurnInput, TurnOutcome, UnknownBoundary,
 };
 pub use sessions::webhooks::Origin;
-pub use small::open_small;
+pub use small::{make_private_first, make_small_private, open_small, open_small_in_memory};
 pub use store::{
     ClearedMarks, SmallValue, StorageProbe, Store,
     reader::{ReadOptions, Reader},

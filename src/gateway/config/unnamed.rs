@@ -121,7 +121,7 @@ impl Config {
         })
     }
 
-    fn servers_at(&self, base_url: &str) -> impl Iterator<Item = &Server> {
+    pub(super) fn servers_at(&self, base_url: &str) -> impl Iterator<Item = &Server> {
         let all = self.servers().iter();
         all.filter(move |server| servers::is_same_address(&server.base_url, base_url))
     }

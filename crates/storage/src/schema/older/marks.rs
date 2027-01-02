@@ -39,24 +39,40 @@ pub(crate) fn is_next_part(child: &str, parent: &str) -> String {
 /// Whether a chat is the one of a helper, also without a mark: it has a parent, and nothing says that it is something
 /// else.
 pub(crate) fn is_helper(chat: &str) -> String {
-    let has_parent = |condition: &str| {
-        format!(
-            "EXISTS (SELECT 1 FROM sessions p WHERE p.id = {chat}.parent_session_id AND {condition})"
-        )
-    };
-    let branched = has_parent(&format!(
-        "p.end_reason = 'branched' AND {chat}.started_at >= p.ended_at"
-    ));
-    let compressed = has_parent("p.end_reason = 'compression'");
-    let reset = has_parent(&format!(
+    format!(
+        "({chat}.parent_session_id IS NOT NULL AND NOT {} AND NOT {} AND NOT {})",
+        is_branch(chat),
+        has_parent(chat, "p.end_reason = 'compression'"),
+        is_after_reset(chat),
+    )
+}
+
+/// Whether a chat is a branch. An older one has no mark.
+pub(crate) fn is_branch(chat: &str) -> String {
+    let branched = format!("p.end_reason = 'branched' AND {chat}.started_at >= p.ended_at");
+    format!(
+        "({} IS NOT NULL OR {})",
+        mark(chat, BRANCHED_FROM),
+        has_parent(chat, &branched)
+    )
+}
+
+/// Whether a chat is the new one after a reset. An older one has no mark.
+pub(crate) fn is_after_reset(chat: &str) -> String {
+    let reset = format!(
         "p.end_reason IN ('session_reset', 'session_switch', 'idle', 'daily', 'suspended', 'resume_pending_expired')
              AND {chat}.session_key IS NOT NULL AND {chat}.session_key != '' AND {chat}.session_key = p.session_key"
-    ));
+    );
     format!(
-        "({chat}.parent_session_id IS NOT NULL
-          AND NOT ({} IS NOT NULL OR {branched}) AND NOT {compressed} AND NOT ({} IS NOT NULL OR {reset}))",
-        mark(chat, BRANCHED_FROM),
+        "({} IS NOT NULL OR {})",
         mark(chat, RESET_FROM),
+        has_parent(chat, &reset)
+    )
+}
+
+fn has_parent(chat: &str, condition: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM sessions p WHERE p.id = {chat}.parent_session_id AND {condition})"
     )
 }
 

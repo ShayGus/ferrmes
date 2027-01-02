@@ -20,7 +20,7 @@ use serde_json::{Value, json, value::to_raw_value};
 use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
 
-use super::{Session, State};
+use super::{Observed, Session, State};
 use crate::gateway::{
     ids::{Generation, SubscriptionId, random_hex},
     outbox::Outbox,
@@ -313,6 +313,19 @@ impl Session {
         }
     }
 
+    /// Hermes also tries to send the question as a text, which the API server cannot (`_approval_notify_sync` in
+    /// `gateway/run_turn_runner.py`).
+    fn log_unsent(&self, request: &str) {
+        const PROBLEM: &str = "API server uses HTTP request/response, not send()";
+        tracing::warn!(target: "gateway.run", "Prompt send failed: {PROBLEM}");
+        tracing::warn!(
+            target: "gateway.run",
+            "Exec approval text prompt send (success=False, outcome=failed, message_id=None, error={PROBLEM}, \
+             request_id={request}, session={})",
+            self.route(),
+        );
+    }
+
     /// Shows a question of the turn `generation`. It runs on a thread that can wait for the file.
     fn ask_person(
         self: &Arc<Self>,
@@ -326,13 +339,14 @@ impl Session {
             request.description = agent.known_secrets().redact(&request.description);
         }
         let request = &request;
+        let is_local = !self.is_of_a_chat_app();
         {
             let mut state = self.state();
             let runs = state.running_generation() == Some(generation.into());
             let place = state.place();
             let open = state.questions.open.as_mut().filter(|_| runs);
             let open = open.ok_or("stale_generation")?;
-            let update = open.register(generation.into(), request, true, now());
+            let update = open.register(generation.into(), request, is_local, now());
             self.show_change(&mut state, place, update);
         }
         let runtime = Handle::current();
@@ -347,6 +361,9 @@ impl Session {
             runtime.block_on(session.save_questions());
         };
         approvals.observe_gateway_settle(&self.route(), &request.request_id, Box::new(end));
+        if self.is_observed() {
+            self.log_unsent(&request.request_id);
+        }
         Ok(())
     }
 
@@ -359,6 +376,14 @@ impl Session {
         if !self.is_watched_by(outbox) {
             return Err(Refusal::NotWatching);
         }
+        self.respond_as_owner(answer).await
+    }
+
+    /// The same for a program whose right to answer the gateway checked itself.
+    pub(in crate::gateway) async fn respond_as_owner(
+        self: &Arc<Self>,
+        answer: PromptAnswer<'_>,
+    ) -> Answer {
         self.read_questions().await;
         let result = {
             let mut state = self.state();
@@ -386,6 +411,10 @@ impl Session {
 
     fn show_change(&self, state: &mut State, place: Option<usize>, update: PromptUpdate) {
         for (kind, payload) in update.events {
+            self.observe(|| Observed::Question {
+                kind,
+                payload: payload.clone(),
+            });
             self.publish(state, place, kind, &payload);
         }
         if update.ledger.is_some() {

@@ -5,7 +5,7 @@
 use std::{error::Error, path::Path, sync::Arc, time::Duration};
 
 use ferrmes_channels::{
-    Channel, FileCache, Gateway, Platform, SettingsError, WhatsAppPeople, WhatsAppRules,
+    Channel, FileCache, Platform, SettingsError, WhatsAppPeople, WhatsAppRules,
 };
 use serde_json::{Map, Value};
 
@@ -13,6 +13,7 @@ use super::{
     config::{AppProfile, Bridge, Warned},
     display::Shown,
     live::LiveProfile,
+    port::Port,
     variables::Variables,
 };
 
@@ -56,7 +57,7 @@ pub(crate) trait App: Send + Sync {
     fn channel(
         &self,
         live: &Arc<LiveProfile>,
-        gateway: Arc<dyn Gateway>,
+        gateway: Arc<Port>,
         files: FileCache,
     ) -> Result<Arc<dyn Channel>, NoChannel>;
 
@@ -147,6 +148,11 @@ pub(crate) trait App: Send + Sync {
 
     /// Whether a stranger gets no answer while the settings of this app do not ask for one.
     fn ignores_strangers(&self) -> bool {
+        false
+    }
+
+    /// Whether the app itself goes on with what waited for it before the start.
+    fn has_own_queue(&self) -> bool {
         false
     }
 

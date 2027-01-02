@@ -4,6 +4,7 @@
 //! is the same for each of them. What only one of them does is in [`telegram`] and in [`whatsapp`].
 
 mod access;
+mod api_server;
 mod app;
 mod approvals;
 mod bot_loops;
@@ -59,14 +60,37 @@ mod webhook;
 mod whatsapp;
 mod wording;
 
+use super::plugins::live_settings;
+use display::{Display, Switch};
+
 pub(super) use bots::Bots;
+pub(super) use chats::{entry_of_program, folder_of, open_of_program, origin_of};
+pub(super) use listing::{Asks, servers_with_models};
+pub(super) use live::LiveProfile;
+pub(super) use own_model::has_own_model;
 pub(crate) use pairing::{PairingError, PairingStore};
+pub(super) use port::Port;
+pub(super) use progress::emoji_for_programs;
+pub(super) use queue::{native_inputs_store, release_unheld_media, select_fifo_head};
 pub(super) use resume::{
-    clean_shutdown_marker_path, clear_pre_drain_resume_pending,
-    mark_active_sessions_resume_pending, record_shutdown_stuck_strikes, startup_recovery,
+    Interruption, clean_shutdown_marker_path, clear_pre_drain_resume_pending,
+    clear_restart_failure_count, freshness_window, last_message_info,
+    mark_active_sessions_resume_pending, record_shutdown_stuck_strikes,
+    should_clear_resume_pending, startup_recovery, wrap_fresh_tool_tail,
 };
+pub(super) use talk::MOST_FOLLOWING;
+pub(super) use turn::{AFTER_STOP, GaveUp};
+pub(super) use wording::hide_failure;
+
+use std::path::Path;
 
 use super::text::strip;
+
+/// Whether a program of the API server sees what the model says between its tools.
+pub(super) fn shows_comments_to_programs(home: &Path) -> bool {
+    let settings = live_settings().all(home).to_json();
+    Display::new(settings, &api_server::ApiServer).is_on(Switch::ShowsComments)
+}
 
 /// The names of the commands that no plugin can have.
 pub(super) fn taken_commands() -> Vec<String> {

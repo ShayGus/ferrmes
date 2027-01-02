@@ -16,6 +16,7 @@ use std::{
 };
 
 use ferrmes_redact::{KnownSecrets, Sureness};
+use ferrmes_storage::archives_in;
 use ferrmes_tools::{
     BudgetConfig, SyncToolHandler, ToolContext, ToolOutput, ToolOutputLimits, ToolRegistration,
     ToolRegistry, TurnToolResult, bound_error_text, bound_json_error_result,
@@ -31,7 +32,7 @@ use ferrmes_tools::{
         PERSISTED_OUTPUT_TAG, PINNED_INFINITE_TOOLS, classify_tool_failure, pageable_text,
     },
     safe_result_filename, sanitize_tool_error, shape_failure_error, spill_tool_output,
-    spillover::{Archives, archives_in},
+    spillover::Archives,
     truncate_head_tail, truncation_notice,
 };
 use hermes::{Outcome, list, matches_hermes, text};

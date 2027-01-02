@@ -214,6 +214,7 @@ fn group_of(
 /// The rows so far, and the names that are taken.
 struct Rows<'c> {
     current: &'c Current<'c>,
+    asks_all: bool,
     offers: Vec<Offer>,
     slugs: BTreeSet<String>,
     /// The names and the addresses in `providers:`.
@@ -312,9 +313,11 @@ fn word_for(secret: &Secret) -> String {
 
 impl Config {
     /// The rows of the card (`list_authenticated_providers`), without the vendors that ferrmes cannot use.
-    pub(in crate::gateway) fn offers(&self, current: &Current<'_>) -> Vec<Offer> {
+    /// `asks_all`: each server gives its models now, and not only the current one (`probe_custom_providers`).
+    pub(in crate::gateway) fn offers(&self, current: &Current<'_>, asks_all: bool) -> Vec<Offer> {
         let mut rows = Rows {
             current,
+            asks_all,
             offers: Vec::new(),
             slugs: BTreeSet::new(),
             places: BTreeSet::new(),
@@ -402,7 +405,7 @@ impl Config {
             } else {
                 CUSTOM.to_owned()
             };
-            let row = self.offer(group, asked_as, is_current);
+            let row = self.offer(group, asked_as, is_current, rows.asks_all);
             rows.offers.push(row);
         }
     }
@@ -458,8 +461,9 @@ impl Config {
             base_url: address,
         };
         rows.slugs.insert(CUSTOM.to_owned());
+        let asks_all = rows.asks_all;
         rows.offers
-            .push(self.offer(group, CUSTOM.to_owned(), is_here));
+            .push(self.offer(group, CUSTOM.to_owned(), is_here, asks_all));
     }
 
     /// `_lap_custom_provider_rows`: the older list, and each entry of `providers:` that has no row yet.
@@ -542,18 +546,18 @@ impl Config {
                 headers: group.key.headers.iter().cloned().collect(),
                 env: self.env.clone(),
             };
-            let mut row = self.offer(group, asked_as.to_owned(), is_current);
+            let mut row = self.offer(group, asked_as.to_owned(), is_current, rows.asks_all);
             row.entry = Some(entry);
             rows.offers.push(row);
         }
     }
 
-    fn offer(&self, group: Group, asked_as: String, is_current: bool) -> Offer {
+    fn offer(&self, group: Group, asked_as: String, is_current: bool, asks_all: bool) -> Offer {
         let has_no_key = group.key.secret.starts_with(FROM_A_COMMAND);
         let has_reason = group.api_key.is_some() || !group.is_pinned;
         let from = if !group.is_asked || has_no_key {
             Source::Settings
-        } else if is_current && has_reason {
+        } else if (is_current || asks_all) && has_reason {
             Source::Server
         } else {
             Source::Disk

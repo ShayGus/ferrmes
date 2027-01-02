@@ -5,6 +5,7 @@
 
 mod active_sessions;
 mod agent;
+mod api_server;
 mod auxiliary;
 #[cfg(test)]
 mod bridge;
@@ -15,9 +16,11 @@ mod config;
 mod control;
 mod dialect;
 mod disk;
+mod failure_reasons;
 mod home;
 mod host;
 mod ids;
+mod last_models;
 mod limits;
 mod live_settings;
 mod llm;
@@ -307,6 +310,8 @@ impl Ending {
 struct Patience {
     /// A stop ends the turns after this time.
     drain: Duration,
+    /// A program that waits for its answer gets this longer time (`cron_drain_timeout` in Hermes). Zero: it does not.
+    programs: Duration,
     /// Delay before the first warning about turns holding up a restart.
     restart_warning: Duration,
     /// A restart does not wait for a turn that heard nothing for so long.
@@ -317,9 +322,25 @@ impl Patience {
     fn of(config: &Config) -> Self {
         Self {
             drain: config.drain_time(),
+            programs: config.drain_time_of_programs(),
             restart_warning: config.restart_warning_time(),
             longest_silence: config.longest_silence(),
         }
+    }
+
+    /// How long a stop that began `elapsed` ago waits for the requests of programs. The program that watches over a stop
+    /// ends it after a minute, and the rest of the stop needs some of that (`resolve_cron_drain_budget`).
+    fn wait_for_programs(&self, elapsed: Duration) -> Duration {
+        const WATCH: Duration = Duration::from_mins(1);
+        const REST_OF_THE_STOP: Duration = Duration::from_secs(10);
+        if self.programs.is_zero() {
+            return self.drain;
+        }
+        let most = self.drain.saturating_add(WATCH);
+        let most = most
+            .saturating_sub(elapsed)
+            .saturating_sub(REST_OF_THE_STOP);
+        self.drain.max(self.programs.min(most))
     }
 }
 
@@ -368,6 +389,8 @@ struct Gateway {
     active: Arc<ActiveSessions>,
     bots: Bots,
     bot_end: SetOnce<BotEnd>,
+    api: api_server::ApiTurns,
+    last_models: last_models::LastModels,
 }
 
 /// Serves one home, and begins the log of the process. Returns the exit code when the gateway has stopped.
@@ -431,9 +454,8 @@ async fn serve(
         prepare_plugins_and_interrupts(names, &home, &env, level, is_managed).await?;
     let supervisor = control::supervisor(|name| env.get(name));
     // Whoever watches this gateway starts it again when it ends, so it must stay.
-    let window = config
-        .idle_exit()
-        .filter(|_| idle_exit && supervisor.is_none());
+    let can_end = idle_exit && supervisor.is_none();
+    let window = config.idle_exit().filter(|_| can_end);
     let reads = Arc::new(SettingsReads {
         home: home.path().to_owned(),
         env: Arc::clone(&env),
@@ -479,9 +501,7 @@ async fn serve(
     plugins::live_settings().reset_expanded_cache(home.path());
     ferrmes_settings::reset_managed_warning();
     mistake.inspect(|mistake| warn_of_mistake(&home, mistake));
-    if idle_exit {
-        announce_idle_exit(supervisor, window);
-    }
+    announce_idle_exit(idle_exit, supervisor, window);
     reads.at(Moment::Runtime).await;
     let storage = open_storage(&home, &config, &ownership).await?;
     let (instance_id, epoch) = begin_epoch(&storage, &home, &env, &ownership).await?;
@@ -516,6 +536,8 @@ async fn serve(
         loop_limits: config.loop_limits(),
         bots,
         bot_end: SetOnce::new(),
+        api: api_server::ApiTurns::default(),
+        last_models: last_models::LastModels::default(),
     });
     let requests = StopRequests::new(signals, &gateway.home, gateway.ownership.process());
     gateway
@@ -577,7 +599,10 @@ fn warn_of_mistake(home: &ProfileHome, mistake: &ConfigError) {
     );
 }
 
-fn announce_idle_exit(supervisor: Option<&str>, window: Option<Duration>) {
+fn announce_idle_exit(idle_exit: bool, supervisor: Option<&str>, window: Option<Duration>) {
+    if !idle_exit {
+        return;
+    }
     let ends = match (supervisor, window) {
         (Some(supervisor), _) => format!(" idle exit not armed: supervised by {supervisor}"),
         (None, None) => " idle exit disabled (gateway.unmanaged_idle_exit_seconds=0)".to_owned(),
@@ -946,7 +971,8 @@ impl Gateway {
 
     /// What the gateway says about itself, in the state file and on the control socket.
     fn status(&self) -> RuntimeStatus {
-        let mut status = self.ownership.status(self.running_turns());
+        let work = self.running_turns() + self.requests_of_programs();
+        let mut status = self.ownership.status(work);
         if self.ownership.is_draining() {
             status.active_work = Some(control::turns_of(self)).filter(|turns| !turns.is_empty());
         }
@@ -1227,6 +1253,16 @@ impl Gateway {
         Config::read(self.home.path()).await
     }
 
+    /// The routes of the turns of chat apps and of programs.
+    fn active_routes(&self) -> Vec<String> {
+        let sessions = self.sessions();
+        let of_programs = sessions.iter().filter(|session| session.is_observed());
+        let of_programs = of_programs.filter(|session| session.running_for().is_some());
+        let mut routes = self.bots.active_routes();
+        routes.extend(of_programs.map(|session| session.route()));
+        routes
+    }
+
     fn running_turns(&self) -> usize {
         let sessions = self.sessions().into_iter();
         sessions
@@ -1329,18 +1365,25 @@ impl Gateway {
                 .longest_silence
                 .is_some_and(|most| silence >= most)
         };
-        self.sessions()
-            .iter()
-            .any(|session| session.has_work(is_stuck))
+        self.requests_of_programs() > 0
+            || self
+                .sessions()
+                .iter()
+                .any(|session| session.has_work(is_stuck))
+    }
+
+    /// How many requests of the API server wait for their turn or its end.
+    fn requests_of_programs(&self) -> usize {
+        self.api.work().active_agent_work_count()
     }
 
     fn names_of_turns(&self) -> String {
         let pid = self.ownership.process().pid;
         let sessions = self.sessions().into_iter();
-        let names: Vec<_> = sessions
-            .filter(|session| session.running_for().is_some())
-            .map(|session| format!("chat(session={}, pid={pid})", session.route()))
-            .collect();
+        let sessions = sessions.filter(|session| session.running_for().is_some());
+        let chats = sessions.map(|session| format!("chat(session={}, pid={pid})", session.route()));
+        let requests = std::iter::repeat_n(format!("api(pid={pid})"), self.requests_of_programs());
+        let names: Vec<_> = chats.chain(requests).collect();
         if names.is_empty() {
             "nothing".to_owned()
         } else {
@@ -1364,6 +1407,7 @@ impl Gateway {
                         && self.turns.is_empty()
                         && !self.tickets.any_open()
                         && !has_queue()
+                        && self.requests_of_programs() == 0
                         && !self.bots.holds_the_gateway(self.is_only_for_chats)
                     {
                         return window;
@@ -1377,9 +1421,12 @@ impl Gateway {
         self.sessions().iter().any(|session| session.has_claim()) || self.bots.has_in_flight_turns()
     }
 
-    /// Returns when no chat has a claim. The task of a chat ends a moment later.
-    async fn turns_settled(&self) {
-        while self.has_claims() {
+    /// Gives the chats and the requests of programs their time to end.
+    async fn turns_settled(&self, for_chats: Duration, for_programs: Duration) {
+        let began = Instant::now();
+        while (self.has_claims() && began.elapsed() < for_chats)
+            || (self.requests_of_programs() > 0 && began.elapsed() < for_programs)
+        {
             tokio::time::sleep(A_MOMENT).await;
         }
     }
@@ -1405,7 +1452,8 @@ impl Gateway {
         self.drain.cancel();
         self.ownership.drain();
         self.turns_changed.notify_one();
-        let active_chats = self.bots.active_routes();
+        self.api.mark_the_stop().await;
+        let active_chats = self.active_routes();
         let resume_reason = if self.ownership.wants_restart() {
             "restart_timeout"
         } else {
@@ -1422,35 +1470,51 @@ impl Gateway {
                 .ok();
         }
         let (wait_began, at_start) = (Instant::now(), self.running_turns());
+        let programs_at_start = self.requests_of_programs();
+        let for_chats = self.patience.drain;
+        let for_programs = self.patience.wait_for_programs(began.elapsed());
+        if programs_at_start > 0 && for_programs > for_chats {
+            tracing::info!(
+                target: "gateway.run",
+                "Shutdown drain: 0 in-flight cron job(s), {programs_at_start} api_server run(s), 0 background \
+                 delegation(s) — waiting up to {:.0}s for them (cron_drain_timeout={:.0}s, restart_drain_timeout={:.0}s)",
+                for_programs.as_secs_f64(),
+                self.patience.programs.as_secs_f64(),
+                for_chats.as_secs_f64(),
+            );
+        }
+        self.turns_settled(for_chats, for_programs).await;
         // Hermes looks at the turns after the wait, and not at how the wait ended.
-        tokio::time::timeout(self.patience.drain, self.turns_settled())
-            .await
-            .ok();
         let mut stuck_routes = Vec::new();
-        let (took, is_too_late) = (wait_began.elapsed().as_secs_f64(), self.has_claims());
-        let now = self.running_turns();
+        let (now, programs_now) = (self.running_turns(), self.requests_of_programs());
+        let (took, is_too_late) = (
+            wait_began.elapsed().as_secs_f64(),
+            self.has_claims() || programs_now > 0,
+        );
         let name = if is_too_late { "True" } else { "False" };
         tracing::info!(
             target: "gateway.run",
             "Shutdown phase: drain done at +{:.2}s (drain took {took:.2}s, timed_out={name}, \
-             active_at_start={at_start}, active_now={now}, cron_at_start=0, cron_now=0, api_at_start=0, api_now=0, \
-             deferred_at_start=0, deferred_now=0, deleg_at_start=0, deleg_now=0)",
+             active_at_start={at_start}, active_now={now}, cron_at_start=0, cron_now=0, \
+             api_at_start={programs_at_start}, api_now={programs_now}, deferred_at_start=0, deferred_now=0, deleg_at_start=0, deleg_now=0)",
             began.elapsed().as_secs_f64()
         );
         if is_too_late {
             tracing::warn!(
                 target: "gateway.run",
                 "Gateway drain timed out after {took:.1}s with {now} active agent(s), 0 in-flight cron job(s), \
-                 0 api_server run(s), and 0 deferred agent worker(s); interrupting remaining work."
+                 {programs_now} api_server run(s), and 0 deferred agent worker(s); interrupting remaining work."
             );
-            stuck_routes = self.bots.active_routes();
+            stuck_routes = self.active_routes();
             let _ =
                 chat_apps::mark_active_sessions_resume_pending(self, &stuck_routes, resume_reason)
                     .await;
+            self.api.interrupt_runs().await;
         }
         // Also without a claim: from here on, no task of a chat may hold up the end.
         self.halt.end_turns(self.ownership.wants_restart());
         self.turns.wait().await;
+        self.api.close();
         if is_too_late {
             log_phase("post-interrupt tool kill done", began);
         }

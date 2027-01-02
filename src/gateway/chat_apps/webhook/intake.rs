@@ -88,6 +88,7 @@ pub(super) async fn admit(
             request_id: &request,
             payload: &payload,
             intent: AdmissionIntent::Queue,
+            api: None,
         }))
     });
     let (row, _) = admitted

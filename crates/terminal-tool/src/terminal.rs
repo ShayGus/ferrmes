@@ -35,7 +35,7 @@ use crate::home::apply_scratch;
 use crate::host::{CommandRules, Host};
 use crate::lifecycle_guard;
 use crate::loggers;
-use crate::programs::{Launch, Programs, grace_of};
+use crate::programs::{Launch, Program, Programs, grace_of};
 use crate::request::{Background, Notice, Request, is_true, schema};
 use crate::settings::bridge;
 use crate::shell::{CallFacts, Order, Shell, TimeLimit};
@@ -282,6 +282,12 @@ impl TerminalTool {
             sweep_pause: SWEEP_PAUSE,
             sweeper: OnceLock::new(),
         }
+    }
+
+    /// The programs in the background that the chat with this `HERMES_SESSION_KEY` started and that still run.
+    #[must_use]
+    pub fn programs_of(&self, session_key: &str) -> Vec<Arc<Program>> {
+        self.programs.running_in(&shell_of(session_key))
     }
 
     /// The programs in the background, for the tool that manages them.
@@ -768,9 +774,13 @@ fn facts(host: &HostSource, ctx: Option<&ToolContext>) -> Host {
 /// The key of the shell for the chat of this call.
 fn shell_key(host: &Host) -> String {
     match host.session_value("HERMES_SESSION_KEY") {
-        Some(key) if !key.is_empty() => format!("session:{key}"),
+        Some(key) if !key.is_empty() => shell_of(&key),
         _ => "default".to_owned(),
     }
+}
+
+fn shell_of(session_key: &str) -> String {
+    format!("session:{session_key}")
 }
 
 /// The folder of the chat. The first one comes from a setting, which can start with `~`.

@@ -488,6 +488,9 @@ pub(super) struct TurnResult<'a> {
     pub(super) output_tokens: u64,
     #[serde(flatten)]
     pub(super) of_whole_turn: Option<OfWholeTurn<'a>>,
+    /// What the person said to the turn of a program too late.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) pending_steer: Option<&'a str>,
 }
 
 /// What Hermes knows only about a turn that went to its own end. Such a turn has a `turn_exit_reason`.

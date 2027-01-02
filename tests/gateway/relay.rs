@@ -9,7 +9,7 @@ use std::{
         Arc, LazyLock, Mutex, MutexGuard,
         atomic::{AtomicBool, AtomicU32, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use axum::{
@@ -29,7 +29,7 @@ use serde_json::{Map, Value, json};
 use tokio::{net::TcpListener, sync::mpsc, time::sleep};
 
 use crate::{
-    kit::control_line,
+    kit::{A_MOMENT, PATIENCE, control_line},
     talks::{self, Servers},
 };
 
@@ -187,6 +187,17 @@ impl Connector {
             }
         }
         self.sockets.lock().unwrap().remove(&number);
+    }
+
+    /// How many calls Hermes makes before the next step that shows them.
+    fn calls_of_hermes(&self) -> usize {
+        fn calls(frame: &Value) -> Option<usize> {
+            frame["calls"].as_array().map(Vec::len)
+        }
+        let shown_before = self.seen().frames.iter().filter_map(calls).count();
+        let parts = self.case["expected"].as_array().unwrap().iter();
+        let frames = parts.flat_map(|part| part["frames"].as_array().unwrap());
+        frames.filter_map(calls).nth(shown_before).unwrap()
     }
 
     /// Notes a frame of the agent and says what comes back.
@@ -479,6 +490,12 @@ impl Servers for Relay {
         } else if let Some(frame) = step.get("frame") {
             connector.tell(frame);
         } else if step.get("calls").is_some() {
+            // The first frame of a slow bot can come later.
+            let wanted = connector.calls_of_hermes();
+            let began = Instant::now();
+            while connector.seen().calls.len() < wanted && began.elapsed() < PATIENCE {
+                sleep(A_MOMENT).await;
+            }
             let mut seen = connector.seen();
             let calls = std::mem::take(&mut seen.calls);
             seen.frames.push(json!({"calls": calls}));
