@@ -52,6 +52,38 @@ impl Typing {
         }
     }
 
+    /// Sends the first typing/read-receipt tick before starting the refresh loop, so a fast reply
+    /// cannot abort the initial tick mid-flight.
+    pub(super) async fn start_after_first(
+        channel: Arc<Connection>,
+        to: Recipient,
+        is_wanted: bool,
+    ) -> Self {
+        let to = channel.typing_place(to);
+        let is_paused = Arc::new(AtomicBool::new(false));
+        if is_wanted {
+            timeout(TIME_TO_SEND, channel.send_typing(&to)).await.ok();
+        }
+        let task = is_wanted.then(|| {
+            let (channel, to, is_paused) =
+                (Arc::clone(&channel), to.clone(), Arc::clone(&is_paused));
+            tokio::spawn(async move {
+                loop {
+                    sleep(PAUSE).await;
+                    if !is_paused.load(Relaxed) {
+                        timeout(TIME_TO_SEND, channel.send_typing(&to)).await.ok();
+                    }
+                }
+            })
+        });
+        Self {
+            channel,
+            to,
+            is_paused,
+            task: Mutex::new(task),
+        }
+    }
+
     /// While a person decides about a command, nobody types.
     pub(super) fn pause(&self, is_paused: bool) {
         self.is_paused.store(is_paused, Relaxed);
