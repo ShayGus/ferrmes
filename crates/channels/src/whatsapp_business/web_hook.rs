@@ -138,7 +138,10 @@ async fn receive(
         );
         return (StatusCode::SERVICE_UNAVAILABLE, "app_secret not configured").into_response();
     }
-    let signature = head.headers.get(SIGNATURE).map(|value| value.as_bytes());
+    let signature = head
+        .headers
+        .get(SIGNATURE)
+        .map(reqwest::header::HeaderValue::as_bytes);
     let signature = String::from_utf8_lossy(signature.unwrap_or_default());
     if !is_signed(secret, &body, &signature) {
         account.wrong_signatures.fetch_add(1, Ordering::Relaxed);

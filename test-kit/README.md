@@ -206,7 +206,7 @@ test-kit/venv/bin/python -B test-kit/backup_oracle.py test-kit/hermes
 cargo test --locked -p ferrmes-storage --test backup
 ```
 
-`telegram_access_oracle.py` records what the gateway of Hermes decides before a message of Telegram starts a turn: the variables of `.env`, the settings from the files, who may use the bot, the guard against loops of bots, the session key, the "Current Session Context" text and the pairing store. It also records texts of a turn: what the chat shows for a failure, a turn without an answer, a call of a tool, a question about a permission, the thoughts and the line below the answer, and what the model reads for a message. Its other parts are the names of all commands of Hermes and the menu of the bot with the commands of plugins. The script explains the parts at its top. `pairing_cli_oracle.py` runs `hermes pairing` in homes that it makes itself. The tests in `src/gateway/chat_apps/tests.rs` and `tests/cli_pairing.rs` compare with the files. `whatsapp_access.json` has the same parts for WhatsApp, and the same script records them. To add a case, write it without its answers. Each script but the last one takes less than a minute. From the repository root:
+`telegram_access_oracle.py` records what the gateway of Hermes decides before a message of Telegram starts a turn: the variables of `.env`, the settings from the files, who may use the bot, the guard against loops of bots, the session key, the "Current Session Context" text and the pairing store. It also records texts of a turn: what the chat shows for a failure, a turn without an answer, a call of a tool, a question about a permission, the thoughts and the line below the answer, and what the model reads for a message. Its other parts are the names of all commands of Hermes and the menu of the bot with the commands of plugins. The script explains the parts at its top. `pairing_cli_oracle.py` runs `hermes pairing` in homes that it makes itself. The tests in `src/gateway/chat_apps/tests.rs` and `tests/cli_pairing.rs` compare with the files. `whatsapp_access.json` and `whatsapp_cloud_access.json` have the same parts for WhatsApp and WhatsApp Business, and the same script records them. To add a case, write it without its answers. Each script but the last one takes less than a minute. From the repository root:
 
 ```sh
 record() { test-kit/venv/bin/python -B "test-kit/$1" test-kit/hermes "$2" > "$2".tmp && mv "$2".tmp "$2"; }
@@ -215,6 +215,7 @@ record telegram_access_oracle.py tests/gateway/hermes/email_access.json
 record telegram_access_oracle.py tests/gateway/hermes/sms_access.json
 record telegram_access_oracle.py tests/gateway/hermes/relay_access.json
 record telegram_access_oracle.py tests/gateway/hermes/whatsapp_access.json
+record telegram_access_oracle.py tests/gateway/hermes/whatsapp_cloud_access.json
 record pairing_cli_oracle.py tests/fixtures/pairing_cli.json
 record telegram_routes_oracle.py tests/gateway/hermes/telegram_routes.json
 record model_routes_oracle.py tests/gateway/hermes/model_routes.json
@@ -234,6 +235,12 @@ record email_talks_oracle.py tests/gateway/hermes/email_talks.json
 
 ```sh
 record sms_talks_oracle.py tests/gateway/hermes/sms_talks.json
+```
+
+`whatsapp_business_talks_oracle.py` does the same for WhatsApp Business, with a stand-in for the Graph API of Meta at its real address. It takes the messages, cards and files of the agent, gives the files of a person, and brings each message of a person to the web hook with a signature. The test in `tests/gateway/whatsapp_business.rs` has the same talks with ferrmes:
+
+```sh
+record whatsapp_business_talks_oracle.py tests/gateway/hermes/whatsapp_business_talks.json
 ```
 
 `webhook_talks_oracle.py` does the same for webhooks, with answers by email, SMS and Telegram. It also records the answers to the requests, each line of the webhooks in the log, and the chats in `state.db` with their messages. Some talks change `state.db` between two starts to what an older version of Hermes saved. The test in `tests/gateway/webhooks.rs` does the same steps with ferrmes:
@@ -435,7 +442,7 @@ test-kit/venv/bin/python -B test-kit/check_channel_answers.py
 To check only some groups, use `--only`. For example, these commands need no Node dependencies.
 
 ```sh
-test-kit/venv/bin/python -B test-kit/check_channel_answers.py --only base retry sms httpx certificates mime
+test-kit/venv/bin/python -B test-kit/check_channel_answers.py --only base retry sms whatsapp_business httpx certificates mime
 test-kit/venv/bin/python -B test-kit/check_channel_answers.py --only whatsapp_cli webhook_cli
 test-kit/venv/bin/python -B -m unittest -v test-kit/tests/test_whatsapp_cli_oracle.py
 ```

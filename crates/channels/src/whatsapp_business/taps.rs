@@ -118,6 +118,33 @@ impl Account {
     }
 
     async fn answer_approval(&self, from: &str, id: &str, choice: &str) -> bool {
+        let Some(waiting) = open(&self.approvals).get(id).cloned() else {
+            info!(
+                target: LOG,
+                "[whatsapp_cloud] approval tap with no matching state (approval_id={id}) — likely stale; falling back \
+                 to text",
+            );
+            return false;
+        };
+        let requested = if choice == "deny" {
+            ApprovalAnswer::Deny
+        } else {
+            ApprovalAnswer::Once
+        };
+        if let Some(refusal) = self.gateway.approval_refusal(
+            &waiting.session_key,
+            waiting.request_id.as_deref(),
+            from,
+            requested,
+        ) {
+            self.reply(from, &refusal).await;
+            return true;
+        }
+        let answer = match choice {
+            "approve" => ApprovalAnswer::Once,
+            "deny" => ApprovalAnswer::Deny,
+            _ => return false,
+        };
         let Some(waiting) = open(&self.approvals).take(id) else {
             info!(
                 target: LOG,
@@ -127,18 +154,15 @@ impl Account {
             return false;
         };
         let keep = |waiting| open(&self.approvals).put(id.to_owned(), waiting);
-        let answer = match choice {
-            "approve" => ApprovalAnswer::Once,
-            "deny" => ApprovalAnswer::Deny,
-            _ => {
-                keep(waiting);
-                return false;
-            }
-        };
         let (session_key, request_id) = (&waiting.session_key, waiting.request_id.as_deref());
-        let resolved = self
-            .gateway
-            .resolve_approval(session_key, request_id, from, answer);
+        // A card without a request id or restricted to Deny must never let Approve resolve the command.
+        let resolved =
+            if request_id.is_none() || (!waiting.can_approve && answer != ApprovalAnswer::Deny) {
+                Ok(false)
+            } else {
+                self.gateway
+                    .resolve_approval(session_key, request_id, from, answer)
+            };
         let words = &self.gateway.settings().notices.whatsapp;
         let text = match (resolved, answer) {
             // Only another person may answer, so the card goes on.

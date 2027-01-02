@@ -84,7 +84,7 @@ fn the_setup_goes_as_in_hermes() {
         };
         let is_done = Wizard {
             home: home.path(),
-            variables: variables(home.path()).unwrap(),
+            variables: env_values(home.path(), &BTreeMap::new()).unwrap(),
             answers: &mut terminal,
             output: &mut Screen(Rc::clone(&shown)),
         }

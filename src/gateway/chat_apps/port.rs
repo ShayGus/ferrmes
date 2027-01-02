@@ -103,6 +103,15 @@ fn trusts_environment(setting: &Value) -> bool {
     }
 }
 
+fn approval_choice(answer: ApprovalAnswer) -> &'static str {
+    match answer {
+        ApprovalAnswer::Once => "once",
+        ApprovalAnswer::Session => "session",
+        ApprovalAnswer::Always => "always",
+        ApprovalAnswer::Deny => "deny",
+    }
+}
+
 fn kind_of(name: &str) -> ChatKind {
     [ChatKind::Direct, ChatKind::Channel, ChatKind::Thread]
         .into_iter()
@@ -151,6 +160,37 @@ impl ferrmes_channels::Gateway for Port {
         }
     }
 
+    fn approval_refusal(
+        &self,
+        session_key: &str,
+        request_id: Option<&str>,
+        actor: &str,
+        answer: ApprovalAnswer,
+    ) -> Option<String> {
+        let (gateway, bot) = both(&self.gateway, &self.bot)?;
+        let waiting = gateway
+            .agent
+            .approvals()
+            .list_gateway_approval_authority(session_key);
+        let (_, authority) = waiting
+            .into_iter()
+            .find(|(id, _)| request_id.is_none_or(|wanted| wanted == id))?;
+        let choice = approval_choice(answer);
+        if bot.live.app.platform() == Platform::Relay {
+            return None;
+        }
+        let policy = match bot.live.commands(kind_of(&authority.chat_type)) {
+            Ok(policy) => policy,
+            Err(error) => return Some(error.to_string()),
+        };
+        let answerer = Answerer {
+            actor_id: actor,
+            policy: AnswerPolicy::Chat(&policy),
+            admitted: true,
+        };
+        answer_refusal(&authority, &answerer, choice)
+    }
+
     fn resolve_approval(
         &self,
         session_key: &str,
@@ -169,12 +209,7 @@ impl ferrmes_channels::Gateway for Port {
         let Some((id, authority)) = asked else {
             return Ok(false);
         };
-        let choice = match answer {
-            ApprovalAnswer::Once => "once",
-            ApprovalAnswer::Session => "session",
-            ApprovalAnswer::Always => "always",
-            ApprovalAnswer::Deny => "deny",
-        };
+        let choice = approval_choice(answer);
         let platform = bot.live.app.platform();
         // The relay asked who may answer, and it knows more about the person.
         let is_checked = platform == Platform::Relay;

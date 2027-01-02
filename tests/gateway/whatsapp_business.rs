@@ -1,10 +1,6 @@
 //! Conversations in `WhatsApp` Business. `test-kit/whatsapp_business_talks_oracle.py` recorded them with a stand-in for
 //! the Graph API of Meta, and here is the same one.
 
-#[expect(dead_code, reason = "other tests use the certificate for localhost")]
-#[path = "../../crates/channels/src/testing/tls.rs"]
-mod tls;
-
 use std::{
     collections::{BTreeSet, HashMap, VecDeque},
     fs, io,
@@ -35,6 +31,7 @@ use tokio_native_tls::{TlsAcceptor, TlsStream};
 use crate::{
     port,
     talks::{self, Servers},
+    tls,
 };
 
 const HOST: &str = "graph.facebook.com";
@@ -184,15 +181,14 @@ fn answer(messages: &Messages, uri: &Uri, is_owner: bool, payload: &Value) -> (S
     } else {
         ""
     };
+    // Each message takes a number, also one that Meta refuses.
+    let id = format!("wamid.OUT{}", messages.next_id());
     let failure = {
         let mut fails = messages.fails.lock().unwrap();
         let mut fails = fails.iter_mut();
         fails.find_map(|(start, answers)| text.starts_with(&*start).then(|| answers.pop_front())?)
     };
-    let mut answer: Value = failure.unwrap_or_else(|| {
-        let id = format!("wamid.OUT{}", messages.next_id());
-        json!([200, {"messages": [{"id": id}]}])
-    });
+    let mut answer: Value = failure.unwrap_or_else(|| json!([200, {"messages": [{"id": id}]}]));
     if !is_known {
         let refusal = json!({"error": {"message": "Invalid OAuth access token.", "code": 190}});
         answer = json!([401, refusal]);
@@ -377,5 +373,5 @@ impl Servers for Meta {
 /// Each person gets the same messages and cards, the model the same texts, and the log the same warnings as in Hermes.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_talk_in_whatsapp_business_goes_as_with_hermes() {
-    talks::go_as_with_hermes::<Meta>(include_str!("hermes/whatsapp_business_talks.json"), 16).await;
+    talks::go_as_with_hermes::<Meta>(include_str!("hermes/whatsapp_business_talks.json"), 15).await;
 }

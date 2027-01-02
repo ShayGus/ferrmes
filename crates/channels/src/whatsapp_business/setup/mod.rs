@@ -26,9 +26,9 @@ use self::{
 };
 use super::WhatsAppBusinessChannel;
 use crate::{
-    env_file::save_env_value,
+    env_file::{env_values, save_env_value},
     python::{is_whitespace, strip},
-    whatsapp::setup::{needs_terminal, variables},
+    whatsapp::setup::needs_terminal,
 };
 
 const LINE: &str = "──────────────────────────────────────────────────";
@@ -193,7 +193,7 @@ impl WhatsAppBusinessChannel {
         let folder = home.clone();
         let asked = spawn_blocking(move || {
             Wizard {
-                variables: variables(&folder)?,
+                variables: read_variables(&folder)?,
                 home: &folder,
                 answers: &mut Terminal::open()?,
                 output: &mut io::stdout(),
@@ -214,6 +214,19 @@ impl WhatsAppBusinessChannel {
             }
         }
     }
+}
+
+/// Reads `.env` and the process environment with `get_env_value` precedence: the process environment wins over `.env`.
+fn read_variables(home: &Path) -> io::Result<BTreeMap<String, String>> {
+    let env: BTreeMap<_, _> = std::env::vars_os()
+        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+        .collect();
+    let mut values = env_values(home, &env)?;
+    if let Some(dir) = crate::python::managed_dir() {
+        values.extend(env_values(&dir, &env)?);
+    }
+    values.extend(env);
+    Ok(values)
 }
 
 struct Wizard<'a> {

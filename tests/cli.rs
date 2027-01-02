@@ -91,6 +91,47 @@ fn whatsapp_matches_the_offline_hermes_command() {
 }
 
 #[test]
+fn whatsapp_business_matches_the_offline_hermes_command() {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        args: Vec<String>,
+        exit: i32,
+        stdout: String,
+        stderr: String,
+    }
+    let cases: Vec<Case> = serde_json::from_str(include_str!(
+        "../crates/channels/hermes/whatsapp_business_cli.json"
+    ))
+    .unwrap();
+    assert_eq!(cases.len(), 5);
+    for case in &cases {
+        let home = tempfile::tempdir().unwrap();
+        let profile = home.path().join("profile");
+        let output = Command::new(env!("CARGO_BIN_EXE_ferrmes"))
+            .env_clear()
+            .env("HOME", home.path())
+            .env("HERMES_HOME", &profile)
+            .args(&case.args)
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(output.stderr).unwrap(),
+            brand_oracle::apply_str(&case.stderr),
+            "{:?}",
+            case.args
+        );
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            brand_oracle::apply_str(&case.stdout),
+            "{:?}",
+            case.args
+        );
+        assert_eq!(output.status.code(), Some(case.exit), "{:?}", case.args);
+        assert!(!profile.exists(), "do not start setup without a terminal");
+    }
+}
+
+#[test]
 fn hermes_standalone_commands_resolve_existing_profiles_only() {
     let home = tempfile::tempdir().unwrap();
     let root = home.path();
@@ -116,7 +157,7 @@ fn hermes_standalone_commands_resolve_existing_profiles_only() {
             .output()
             .unwrap()
     };
-    for args in [&["webhook", "list"][..], &["whatsapp"]] {
+    for args in [&["webhook", "list"][..], &["whatsapp"], &["whatsapp-cloud"]] {
         let invalid = run(&["-p", "Work Bot"], args);
         assert_eq!(invalid.status.code(), Some(2));
         let error = String::from_utf8(invalid.stderr).unwrap();
@@ -143,13 +184,15 @@ fn hermes_standalone_commands_resolve_existing_profiles_only() {
             String::from_utf8_lossy(&list.stdout).contains("only-work"),
             "{list:?}"
         );
-        let setup = run(flags, &["whatsapp"]);
-        assert!(
-            String::from_utf8_lossy(&setup.stderr).contains("requires an interactive terminal"),
-            "{setup:?}"
-        );
+        for args in [&["whatsapp"][..], &["whatsapp-cloud"]] {
+            let setup = run(flags, args);
+            assert!(
+                String::from_utf8_lossy(&setup.stderr).contains("requires an interactive terminal"),
+                "{setup:?}"
+            );
+        }
     }
-    for args in [&["whatsapp"][..], &["webhook", "list"]] {
+    for args in [&["whatsapp"][..], &["whatsapp-cloud"], &["webhook", "list"]] {
         let result = run(&["--profile", "missing"], args);
         assert_eq!(result.status.code(), Some(1));
         assert!(

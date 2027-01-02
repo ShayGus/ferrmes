@@ -13,7 +13,6 @@ use qrcode::{QrCode, render::unicode::Dense1x2};
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
 
-pub(crate) use self::environment::variables;
 use self::{environment::Environment, wizard::Terminal};
 use super::{
     WhatsAppChannel, WhatsAppSettings, native,

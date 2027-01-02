@@ -21,8 +21,8 @@ options:
 pub(super) const BUSINESS_HELP: &str = "usage: ferrmes whatsapp-cloud [-h]
 
 Configure the official Meta WhatsApp Business Cloud API adapter (Business
-account required, public webhook URL required). Distinct from `ferrmes whatsapp`
-which sets up the Baileys bridge for personal accounts.
+account required, public webhook URL required). Distinct from `ferrmes
+whatsapp` which sets up the Baileys bridge for personal accounts.
 
 options:
   -h, --help  show this help message and exit";

@@ -1,5 +1,5 @@
 //! ferrmes against the saved answers of Hermes v1.0.8 in `tests/gateway/hermes/telegram_access.json`, and for the other
-//! chat apps in `whatsapp_access.json`, `email_access.json` and `sms_access.json` beside it.
+//! chat apps in `whatsapp_access.json`, `whatsapp_cloud_access.json`, `email_access.json` and `sms_access.json` beside it.
 //! `test-kit/telegram_access_oracle.py` makes them. The task asked for the same start gate, settings, access checks, pairing
 //! store, session key and session context as Hermes.
 
@@ -57,6 +57,7 @@ use super::{
     variables::Variables,
     voices,
     whatsapp::WhatsApp,
+    whatsapp_business::WhatsAppBusiness,
     wording::{FooterFacts, Hider, explain_nothing, footer_of, reasoning},
 };
 use crate::gateway::{
@@ -104,6 +105,12 @@ static SAVED_OF_WHATSAPP: LazyLock<Value> = LazyLock::new(|| {
     brand::apply_json(serde_json::from_str(saved).unwrap())
 });
 
+/// The answers for `WhatsApp` Business, in the same form.
+static SAVED_OF_WHATSAPP_BUSINESS: LazyLock<Value> = LazyLock::new(|| {
+    let saved = include_str!("../../../tests/gateway/hermes/whatsapp_cloud_access.json");
+    brand::apply_json(serde_json::from_str(saved).unwrap())
+});
+
 /// Runs all cases of a part of the apps behind a relay.
 pub(super) fn compare_behind_relay(part: &str, answer: impl Fn(&Value) -> Value) {
     compare_all(&SAVED_OF_RELAY[part], answer);
@@ -111,9 +118,10 @@ pub(super) fn compare_behind_relay(part: &str, answer: impl Fn(&Value) -> Value)
 
 /// Runs all cases of a part of each app that has saved answers for it.
 pub(super) fn compare_apps(part: &str, answer: impl Fn(&'static dyn App, &Value) -> Value) {
-    let apps: [(&'static dyn App, &Value); 4] = [
+    let apps: [(&'static dyn App, &Value); 5] = [
         (&Telegram, &SAVED),
         (&WhatsApp, &SAVED_OF_WHATSAPP),
+        (&WhatsAppBusiness, &SAVED_OF_WHATSAPP_BUSINESS),
         (&Email, &SAVED_OF_EMAIL),
         (&Sms, &SAVED_OF_SMS),
     ];
@@ -218,7 +226,7 @@ impl Home {
         let home = self.path();
         let text = text.replace(home.to_str().unwrap(), "HOME");
         let mut clean = text;
-        for app in ["telegram", "whatsapp", "email", "sms"] {
+        for app in ["telegram", "whatsapp", "whatsapp_cloud", "email", "sms"] {
             let approve = format!("approve {app} ");
             let mut parts = clean.split(&approve);
             let mut text = parts.next().unwrap().to_owned();

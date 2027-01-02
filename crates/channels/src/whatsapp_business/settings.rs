@@ -25,6 +25,8 @@ const LET_ALL_IN: [&str; 3] = [
     "WHATSAPP_CLOUD_ALLOW_ALL_USERS",
 ];
 
+type Variables = dyn Fn(&str) -> Option<String> + Send + Sync;
+
 /// Settings of one `WhatsApp` Business account.
 #[derive(Clone)]
 pub struct WhatsAppBusinessSettings {
@@ -57,7 +59,7 @@ pub struct WhatsAppBusinessSettings {
     pub(super) keep_alive: Duration,
     rules: WhatsAppRules,
     people: WhatsAppPeople,
-    variable: Arc<dyn Fn(&str) -> Option<String> + Send + Sync>,
+    variable: Arc<Variables>,
 }
 
 impl WhatsAppBusinessSettings {

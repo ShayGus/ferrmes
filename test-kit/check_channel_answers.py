@@ -24,6 +24,14 @@ def recordings(modules):
         yield channel, DATA / f"{channel}_answers.json", [
             "channel", HERMES, channel, DATA / f"{channel}_{suffix}.json",
         ]
+    yield "whatsapp_business", DATA / "whatsapp_business_answers.json", [
+        "channel", HERMES, "whatsapp_cloud", DATA / "whatsapp_business_scenarios.json",
+    ]
+    setup = DATA / "whatsapp_business_setup.json"
+    yield "whatsapp_business", setup, ["whatsapp_business_setup", HERMES, setup]
+    yield "whatsapp_business", DATA / "whatsapp_business_cli.json", [
+        "whatsapp_cli", HERMES, "--cloud",
+    ]
     yield "base", LIB / "src/notices.json", ["channel", HERMES, "notices"]
     yield "httpx", DATA / "httpx_answers.json", ["httpx", DATA / "httpx_scenarios.json"]
     yield "certificates", DATA / "certificates.json", ["certificates"]

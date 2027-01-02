@@ -22,7 +22,7 @@ use crate::{
 
 const TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 /// "Parameter value is not valid": most of the time the message is older than 30 days.
-const WRONG_PARAMETER: i64 = 131_009;
+const WRONG_PARAMETER: u32 = 131_009;
 
 pub(super) struct Graph {
     /// The address of the API with its version.
@@ -162,7 +162,7 @@ impl Graph {
             get(error, "code").ok().cloned()
         });
         let code = code.unwrap_or_default();
-        if code.as_f64() == Some(WRONG_PARAMETER as f64) {
+        if code.as_f64() == Some(f64::from(WRONG_PARAMETER)) {
             info!(
                 target: LOG,
                 "[whatsapp_cloud] typing/read indicator rejected: wamid {message_id} likely older than 30 days",
@@ -218,15 +218,18 @@ impl Graph {
     }
 
     /// Gets a file that somebody sent, with the type that Meta names.
-    pub(super) async fn download(&self, media_id: &str) -> Option<(Vec<u8>, String)> {
-        let client = self.client().await?;
+    pub(super) async fn download(
+        &self,
+        client: &HttpClient,
+        media_id: &str,
+    ) -> Option<(Vec<u8>, String)> {
         let about = format!("{}/{media_id}", self.api);
-        let about = self.fetch(&client, &about, "metadata", media_id).await?;
+        let about = self.fetch(client, &about, "metadata", media_id).await?;
         let about = about.json().unwrap_or_default();
         let field = |name| super::value::text(get(&about, name).ok());
         let url = Some(field("url")).filter(|url| !url.is_empty())?;
         // The address has a signature, but Meta wants the token too.
-        let file = self.fetch(&client, &url, "bytes", media_id).await?;
+        let file = self.fetch(client, &url, "bytes", media_id).await?;
         Some((file.body, field("mime_type")))
     }
 

@@ -78,10 +78,11 @@ impl<'f> File<'f> {
         }
     }
 
-    /// Meta shows no caption with a sound.
-    fn audio(media_type: Option<&'static str>) -> Self {
+    /// Meta shows no caption with a sound, though a caption is still saved in `SentIndex`.
+    fn audio(media_type: Option<&'static str>, caption: Option<&'f str>) -> Self {
         Self {
             media_type,
+            caption,
             ..Self::new("audio", 16 * MEGABYTE, "audio/mpeg")
         }
     }
@@ -133,14 +134,16 @@ impl Account {
             json!({"id": self.upload(source, &file).await.map_err(SendError::new)?})
         };
         let caption = file.caption.filter(|caption| !caption.is_empty());
-        if let Some(caption) = caption {
+        if let Some(caption) = caption
+            && file.kind != "audio"
+        {
             block["caption"] = caption.into();
         }
         if let Some(name) = file.name.filter(|name| !name.is_empty()) {
             block["filename"] = name.into();
         }
         let chat = &to.chat_id;
-        let payload = message(chat, file.kind, block, to.reply_to.as_deref());
+        let payload = message(chat, file.kind, &block, to.reply_to.as_deref());
         let sent = self.post(&payload, Kind::Media(file.kind)).await?;
         let id = sent.message_id.as_deref().filter(|id| !id.is_empty());
         if let Some(id) = id.filter(|_| !is_web_address(source)) {
@@ -187,9 +190,14 @@ impl Account {
     }
 
     /// Sends a sound as a voice message. Meta shows only Opus that way, so an MP3 file gets a new form first.
-    pub(super) async fn send_voice(&self, to: &Recipient, path: &str) -> SendResult {
+    pub(super) async fn send_voice(
+        &self,
+        to: &Recipient,
+        path: &str,
+        caption: Option<&str>,
+    ) -> SendResult {
         if is_web_address(path) || !is_mp3(path) || fs::metadata(path).await.is_err() {
-            return self.send_file(to, path, File::audio(None)).await;
+            return self.send_file(to, path, File::audio(None, caption)).await;
         }
         if !self.settings.has_ffmpeg {
             if !self.told_of_no_ffmpeg.swap(true, Ordering::Relaxed) {
@@ -200,23 +208,31 @@ impl Account {
                      Windows `winget install Gyan.FFmpeg`, macOS `brew install ffmpeg`, Linux package manager.",
                 );
             }
-            return self.send_audio(to, path).await;
+            return self.send_audio(to, path, caption).await;
         }
         let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
         let opus = format!("{stem}.ogg");
         if !to_opus(path, &opus).await {
-            return self.send_audio(to, path).await;
+            return self.send_audio(to, path, caption).await;
         }
-        let sent = self.send_file(to, &opus, File::audio(Some(OPUS))).await;
+        let sent = self
+            .send_file(to, &opus, File::audio(Some(OPUS), caption))
+            .await;
         // The new form was for this message only.
         drop(fs::remove_file(&opus).await);
         sent
     }
 
     /// Sends a sound as a file.
-    pub(super) async fn send_audio(&self, to: &Recipient, path: &str) -> SendResult {
+    pub(super) async fn send_audio(
+        &self,
+        to: &Recipient,
+        path: &str,
+        caption: Option<&str>,
+    ) -> SendResult {
         let media_type = is_mp3(path).then_some("audio/mpeg");
-        self.send_file(to, path, File::audio(media_type)).await
+        self.send_file(to, path, File::audio(media_type, caption))
+            .await
     }
 
     /// Gets the file of a message (`_collect_inbound_media`). A document without words gets its name as the text.
@@ -258,10 +274,12 @@ impl Account {
 
     /// `_download_media_to_cache`. The second value is the type that Meta says.
     async fn download(&self, id: &str, named_type: &str) -> Option<(PathBuf, String)> {
+        let client = self.graph.client().await?;
         // The id is a part of an address and of the name of a file.
-        let is_plain = id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+        let is_plain = !id.is_empty()
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
         if !is_plain {
             warn!(
                 target: LOG,
@@ -270,30 +288,47 @@ impl Account {
             );
             return None;
         }
-        let (bytes, media_type) = self.graph.download(id).await?;
+        let (bytes, media_type) = self.graph.download(&client, id).await?;
         let ending = match ending_for(named_type).await {
             Some(ending) => ending,
             None => ending_for(&media_type)
                 .await
                 .unwrap_or_else(|| ".bin".to_owned()),
         };
-        let folder = &self.settings.media;
+        let folder = self.settings.media.clone();
+        let home = self.settings.home.clone();
         let path = folder.join(format!("{id}{ending}"));
-        let written = async {
-            fs::create_dir_all(folder)
-                .await
-                .map_err(|error| file_error(&error, folder))?;
-            fs::write(&path, bytes)
-                .await
-                .map_err(|error| file_error(&error, &path))
+        let written = tokio::task::spawn_blocking(move || {
+            match ferrmes_storage::make_profile_dir(&folder, Some(&home)) {
+                Ok(()) => {}
+                Err(ferrmes_storage::StoreError::NoProfileHome(home)) => {
+                    return Err(format!(
+                        "FileNotFoundError: Named profile home does not exist: {}. \
+                         Create the profile explicitly before using it.",
+                        home.display()
+                    ));
+                }
+                Err(ferrmes_storage::StoreError::File { path, source }) => {
+                    return Err(format!("OSError: {}", file_error(&source, &path)));
+                }
+                Err(error) => return Err(format!("OSError: {error}")),
+            }
+            std::fs::write(&path, bytes)
+                .map_err(|error| format!("OSError: {}", file_error(&error, &path)))?;
+            Ok(path)
+        })
+        .await;
+        let path = match written {
+            Ok(Ok(path)) => path,
+            Ok(Err(reason)) => {
+                error!(
+                    target: LOG,
+                    "[whatsapp_cloud] failed to write cached media (id={id})\n{reason}",
+                );
+                return None;
+            }
+            Err(error) => std::panic::resume_unwind(error.into_panic()),
         };
-        if let Err(reason) = written.await {
-            error!(
-                target: LOG,
-                "[whatsapp_cloud] failed to write cached media (id={id})\nOSError: {reason}",
-            );
-            return None;
-        }
         Some((path, media_type))
     }
 

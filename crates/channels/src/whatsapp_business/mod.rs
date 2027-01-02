@@ -79,6 +79,8 @@ struct Account {
 struct Approval {
     session_key: String,
     request_id: Option<String>,
+    /// False when the whole command could not be shown, so only a Deny tap may resolve it.
+    can_approve: bool,
 }
 
 /// The newest entries. The oldest one goes when there are too many (`bounded_put`).
@@ -99,6 +101,10 @@ impl<V> Newest<V> {
         }
     }
 
+    fn get(&self, key: &str) -> Option<&V> {
+        self.0.get(key)
+    }
+
     fn take(&mut self, key: &str) -> Option<V> {
         self.0.shift_remove(key)
     }
@@ -109,7 +115,7 @@ fn open<V>(entries: &Mutex<V>) -> std::sync::MutexGuard<'_, V> {
 }
 
 /// `_outbound_payload`. `reply_to` is the message that this one shows as its question.
-fn message(chat: &str, kind: &str, block: Value, reply_to: Option<&str>) -> Value {
+fn message(chat: &str, kind: &str, block: &Value, reply_to: Option<&str>) -> Value {
     let mut payload = json!({
         "messaging_product": "whatsapp",
         "recipient_type": "individual",
@@ -143,7 +149,7 @@ impl Account {
         let mut reply_to = reply_to;
         for part in split(&text, self.settings.part_length, TextUnit::Character) {
             let block = json!({"body": part, "preview_url": true});
-            let payload = message(chat, "text", block, reply_to.take());
+            let payload = message(chat, "text", &block, reply_to.take());
             let sent = self.graph.post(&client, &payload, Kind::Text).await;
             let sent = sent.map_err(SendError::new)?;
             if !sent.is_empty() {
@@ -159,8 +165,12 @@ impl Account {
         })
     }
 
-    async fn send_card(&self, chat: &str, card: Value) -> SendResult {
-        let payload = message(chat, "interactive", card, None);
+    async fn send_card(&self, to: &Recipient, card: &Value) -> SendResult {
+        let reply_to = to
+            .metadata
+            .get("reply_to_message_id")
+            .and_then(Value::as_str);
+        let payload = message(&to.chat_id, "interactive", card, reply_to);
         self.post(&payload, Kind::Card).await
     }
 
@@ -297,21 +307,21 @@ impl Channel for WhatsAppBusinessChannel {
         self.0.send_file(to, path, File::image(caption)).await
     }
 
-    async fn send_voice(&self, to: &Recipient, path: &str, _caption: Option<&str>) -> SendResult {
-        self.0.send_voice(to, path).await
+    async fn send_voice(&self, to: &Recipient, path: &str, caption: Option<&str>) -> SendResult {
+        self.0.send_voice(to, path, caption).await
     }
 
     async fn send_audio(
         &self,
         to: &Recipient,
         path: &str,
-        _caption: Option<&str>,
+        caption: Option<&str>,
         is_voice: bool,
     ) -> SendResult {
         if is_voice {
-            self.0.send_voice(to, path).await
+            self.0.send_voice(to, path, caption).await
         } else {
-            self.0.send_audio(to, path).await
+            self.0.send_audio(to, path, caption).await
         }
     }
 
@@ -358,10 +368,11 @@ impl Channel for WhatsAppBusinessChannel {
         }
         let id = Uuid::new_v4().simple().to_string()[..12].to_owned();
         let card = card::approval(&id, &text, can_approve, notices);
-        let sent = self.0.send_card(&to.chat_id, card).await?;
+        let sent = self.0.send_card(to, &card).await?;
         let waiting = Approval {
             session_key: request.session_key.clone(),
             request_id: request.request_id.clone().filter(|id| !id.is_empty()),
+            can_approve,
         };
         open(&self.0.approvals).put(id, waiting);
         Ok(sent)
@@ -369,7 +380,7 @@ impl Channel for WhatsAppBusinessChannel {
 
     async fn send_slash_confirm(&self, to: &Recipient, request: &SlashConfirm) -> SendResult {
         let card = card::slash_confirm(request, self.0.gateway.settings().notices);
-        let sent = self.0.send_card(&to.chat_id, card).await?;
+        let sent = self.0.send_card(to, &card).await?;
         open(&self.0.confirms).put(request.id.clone(), request.session_key.clone());
         Ok(sent)
     }
@@ -377,10 +388,14 @@ impl Channel for WhatsAppBusinessChannel {
     async fn send_question(&self, to: &Recipient, question: &Question) -> SendResult {
         if question.choices.is_empty() {
             let text = format!("❓ {}", strip(&question.text));
-            return self.0.send(&to.chat_id, &text, None).await;
+            let reply_to = to
+                .metadata
+                .get("reply_to_message_id")
+                .and_then(Value::as_str);
+            return self.0.send(&to.chat_id, &text, reply_to).await;
         }
         let card = card::question(question, self.0.gateway.settings().notices);
-        let sent = self.0.send_card(&to.chat_id, card).await?;
+        let sent = self.0.send_card(to, &card).await?;
         open(&self.0.questions).put(question.id.clone(), question.session_key.clone());
         Ok(sent)
     }

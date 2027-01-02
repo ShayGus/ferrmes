@@ -780,6 +780,18 @@
     [
       "  Docs: https://hermes-agent.nousresearch.com/docs/user-guide/\n        messaging/whatsapp-cloud\n\n",
       ""
+    ],
+    [
+      "usage: hermes whatsapp-cloud",
+      "usage: ferrmes whatsapp-cloud"
+    ],
+    [
+      "`hermes\nwhatsapp`",
+      "`ferrmes\nwhatsapp`"
+    ],
+    [
+      "'hermes whatsapp-cloud'",
+      "'ferrmes whatsapp-cloud'"
     ]
   ]
 }

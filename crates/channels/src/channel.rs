@@ -87,6 +87,17 @@ pub trait Gateway: Send + Sync {
     /// Says that the next text of the user can be the answer to this question.
     fn await_typed_answer(&self, question_id: &str);
 
+    /// The localized refusal if this actor cannot answer this pending approval.
+    fn approval_refusal(
+        &self,
+        _session_key: &str,
+        _request_id: Option<&str>,
+        _actor: &str,
+        _answer: ApprovalAnswer,
+    ) -> Option<String> {
+        None
+    }
+
     /// Complete an interactive command approval. An error is shown to the actor.
     ///
     /// # Errors

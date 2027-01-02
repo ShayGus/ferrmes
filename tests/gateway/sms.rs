@@ -1,9 +1,5 @@
 //! Conversations by SMS. `test-kit/sms_talks_oracle.py` recorded them with a stand-in for Twilio, and here is the same one.
 
-#[expect(dead_code, reason = "other tests use the certificate for localhost")]
-#[path = "../../crates/channels/src/testing/tls.rs"]
-mod tls;
-
 use std::{
     collections::VecDeque,
     fs, io,
@@ -31,6 +27,7 @@ use tokio_native_tls::{TlsAcceptor, TlsStream};
 use crate::{
     port,
     talks::{self, Servers},
+    tls,
 };
 
 const HOST: &str = "api.twilio.com";

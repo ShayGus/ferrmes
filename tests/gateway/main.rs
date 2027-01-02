@@ -23,6 +23,9 @@ mod saved;
 mod sms;
 mod talks;
 mod telegram;
+#[expect(dead_code, reason = "other tests use the certificate for localhost")]
+#[path = "../../crates/channels/src/testing/tls.rs"]
+mod tls;
 mod webhooks;
 mod whatsapp;
 mod whatsapp_business;

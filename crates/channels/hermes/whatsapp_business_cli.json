@@ -1,0 +1,47 @@
+[
+  {
+    "args": [
+      "whatsapp-cloud",
+      "--help"
+    ],
+    "exit": 0,
+    "stdout": "usage: hermes whatsapp-cloud [-h]\n\nConfigure the official Meta WhatsApp Business Cloud API adapter (Business\naccount required, public webhook URL required). Distinct from `hermes\nwhatsapp` which sets up the Baileys bridge for personal accounts.\n\noptions:\n  -h, --help  show this help message and exit\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "whatsapp-cloud",
+      "-h"
+    ],
+    "exit": 0,
+    "stdout": "usage: hermes whatsapp-cloud [-h]\n\nConfigure the official Meta WhatsApp Business Cloud API adapter (Business\naccount required, public webhook URL required). Distinct from `hermes\nwhatsapp` which sets up the Baileys bridge for personal accounts.\n\noptions:\n  -h, --help  show this help message and exit\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "whatsapp-cloud"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "Error: 'hermes whatsapp-cloud' requires an interactive terminal.\nIt cannot be run through a pipe or non-interactive subprocess.\nRun it directly in your terminal instead.\n"
+  },
+  {
+    "args": [
+      "whatsapp-cloud",
+      "--unknown"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "usage: hermes [-h] [--version] [-z PROMPT] [--usage-file PATH]\n              [--cpu-profile PATH] [-m MODEL] [--provider PROVIDER]\n              [--reasoning LEVEL] [-t TOOLSETS] [--resume SESSION]\n              [--no-restore-cwd] [--in DIR] [--continue [SESSION_NAME]]\n              [--worktree] [--accept-hooks] [--skills SKILLS] [--yolo]\n              [--pass-session-id] [--checkpoints] [--ignore-user-config]\n              [--ignore-rules] [--safe-mode] [--tui] [--native] [--cli]\n              [--dev]\n              <command> ...\nhermes: error: unrecognized arguments: --unknown\n"
+  },
+  {
+    "args": [
+      "whatsapp-cloud",
+      "unexpected",
+      "argument"
+    ],
+    "exit": 2,
+    "stdout": "",
+    "stderr": "usage: hermes [-h] [--version] [-z PROMPT] [--usage-file PATH]\n              [--cpu-profile PATH] [-m MODEL] [--provider PROVIDER]\n              [--reasoning LEVEL] [-t TOOLSETS] [--resume SESSION]\n              [--no-restore-cwd] [--in DIR] [--continue [SESSION_NAME]]\n              [--worktree] [--accept-hooks] [--skills SKILLS] [--yolo]\n              [--pass-session-id] [--checkpoints] [--ignore-user-config]\n              [--ignore-rules] [--safe-mode] [--tui] [--native] [--cli]\n              [--dev]\n              <command> ...\nhermes: error: unrecognized arguments: unexpected argument\n"
+  }
+]

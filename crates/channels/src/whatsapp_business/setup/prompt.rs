@@ -73,15 +73,22 @@ impl<'a> Hidden<'a> {
 impl Drop for Hidden<'_> {
     fn drop(&mut self) {
         // The terminal is gone when this fails, so nobody is there who could read about it.
-        let _ = tcsetattr(self.terminal, OptionalActions::Flush, &self.before);
+        tcsetattr(self.terminal, OptionalActions::Flush, &self.before).ok();
     }
 }
 
 /// The keys of a terminal without its own line editor: Enter, Backspace, Ctrl+U, Ctrl+C and Ctrl+D.
-fn until_enter(keys: impl Read) -> io::Result<Option<String>> {
+fn until_enter(mut keys: impl Read) -> io::Result<Option<String>> {
     let mut line = Vec::new();
-    for key in keys.bytes() {
-        match key? {
+    let mut byte = [0u8; 1];
+    loop {
+        match keys.read(&mut byte) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+        match byte[0] {
             b'\n' | b'\r' => return Ok(Some(String::from_utf8_lossy(&line).into_owned())),
             3 => return Ok(None),
             4 if line.is_empty() => return Ok(None),

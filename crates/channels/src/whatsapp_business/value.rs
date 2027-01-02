@@ -43,10 +43,7 @@ pub(super) fn objects(value: &Value) -> Result<impl Iterator<Item = &Value>, Wro
 
 /// `str(value or "")`.
 pub(super) fn text(value: Option<&Value>) -> String {
-    value
-        .filter(|value| truth(value))
-        .map(json_str)
-        .unwrap_or_default()
+    value.filter(|value| truth(value)).map_or_default(json_str)
 }
 
 /// `str(value or "").strip()`.

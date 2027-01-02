@@ -195,19 +195,9 @@ impl Account {
         }
         let quoted = get(&message["context"], "id")?;
         let quoted = Some(word(quoted)).filter(|id| !id.is_empty());
-        let reply_to = match &quoted {
-            Some(id) => {
-                let author = word(&message["context"]["from"]);
-                let own = get(delivery.metadata, "display_phone_number")?;
-                Some(RepliedMessage {
-                    message_id: Some(id.clone()),
-                    text: self.sent.lookup(&chat, id).await,
-                    is_own: !author.is_empty() && author == word(own),
-                    ..RepliedMessage::default()
-                })
-            }
-            None => None,
-        };
+        let reply_to = self
+            .reply_context(message, &chat, delivery.metadata, quoted.as_deref())
+            .await?;
         let id = text(message.get("id"));
         if !id.is_empty() && !chat.is_empty() {
             open(&self.last_messages).put(chat.clone(), id.clone());
@@ -231,20 +221,44 @@ impl Account {
             ..SessionSource::new(Platform::WhatsAppBusiness, chat)
         };
         source.mark_bot(&self.settings.bots);
-        let kind = match kind {
-            "image" | "sticker" => MessageKind::Photo,
-            "video" => MessageKind::Video,
-            // A file with sound that the person added, and no voice message.
-            "audio" if content["voice"] == false => MessageKind::Audio,
-            "audio" | "voice" => MessageKind::Voice,
-            "document" => MessageKind::Document,
-            _ => MessageKind::Text,
-        };
+        let kind = message_kind(kind, content);
         let mut event = MessageEvent::new(source, body, kind, RawMessage::Json(message.clone()));
         event.attachments = files;
         event.media_text_inlined = inlined;
         event.reply_to = reply_to;
         Ok(Some(event))
+    }
+
+    async fn reply_context(
+        &self,
+        message: &Value,
+        chat: &str,
+        metadata: &Value,
+        quoted: Option<&str>,
+    ) -> Result<Option<RepliedMessage>, WrongForm> {
+        let Some(id) = quoted else {
+            return Ok(None);
+        };
+        let author = word(&message["context"]["from"]);
+        let own = get(metadata, "display_phone_number")?;
+        Ok(Some(RepliedMessage {
+            message_id: Some(id.to_owned()),
+            text: self.sent.lookup(chat, id).await,
+            is_own: !author.is_empty() && author == word(own),
+            ..RepliedMessage::default()
+        }))
+    }
+}
+
+fn message_kind(kind: &str, content: &Value) -> MessageKind {
+    match kind {
+        "image" | "sticker" => MessageKind::Photo,
+        "video" => MessageKind::Video,
+        // A file with sound that the person added, and no voice message.
+        "audio" if content["voice"] == false => MessageKind::Audio,
+        "audio" | "voice" => MessageKind::Voice,
+        "document" => MessageKind::Document,
+        _ => MessageKind::Text,
     }
 }
 

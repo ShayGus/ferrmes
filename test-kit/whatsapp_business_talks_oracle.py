@@ -183,7 +183,8 @@ class WhatsAppBusinessTalk(Talk):
         value = {"messaging_product": "whatsapp", "metadata": {"display_phone_number": "15550100", "phone_number_id": PHONE},
                  "contacts": [{"profile": {"name": "Ann"}, "wa_id": step.get("as", step["from"])}], "messages": [self.message(step)]}
         body = json.dumps({"object": "whatsapp_business_account",
-                           "entry": [{"id": "2000200", "changes": [{"field": "messages", "value": value}]}]}).encode()
+                           "entry": [{"id": "2000200", "changes": [{"field": "messages", "value": value}]}]},
+                          separators=(",", ":")).encode()
         key = SECRET.encode() if step.get("signed", True) else b"another-secret"
         signature = "sha256=" + hmac.new(key, body, hashlib.sha256).hexdigest()
         heads = {"Content-Type": "application/json", "X-Hub-Signature-256": signature}
