@@ -9,6 +9,7 @@ mod disk_watchdog;
 mod email;
 mod hermes;
 mod kit;
+mod plugin_hooks;
 #[cfg(target_os = "linux")]
 mod plugin_install;
 mod plugins;

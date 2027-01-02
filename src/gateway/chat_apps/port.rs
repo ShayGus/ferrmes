@@ -25,7 +25,7 @@ use super::{
     runner::{Bot, DEGRADED, both},
     telegram::topics,
 };
-use crate::gateway::{Gateway, plugins};
+use crate::gateway::{Gateway, plugin_hooks, plugins};
 
 /// The code and the text that the state file has while a connection lives and receives no messages.
 #[derive(Clone)]
@@ -144,6 +144,31 @@ impl ferrmes_channels::Gateway for Port {
         if let Some(bot) = self.bot.upgrade() {
             bot.desk.observe(event);
         }
+    }
+
+    fn platform_event(&self, event: Value, source: SessionSource) -> bool {
+        let Some((gateway, bot)) = both(&self.gateway, &self.bot) else {
+            return false;
+        };
+        if !plugin_hooks::has_hook(gateway.home.path(), "gateway_platform_event") {
+            return false;
+        }
+        let home = gateway.home.path().to_owned();
+        let access = Arc::clone(&bot.access);
+        bot.desk.spawn(async move {
+            let authorized = tokio::task::spawn_blocking(move || access.may_use(&source))
+                .await
+                .unwrap_or(false);
+            if authorized {
+                drop(
+                    tokio::task::spawn_blocking(move || {
+                        plugin_hooks::fire_platform_event(&home, &event);
+                    })
+                    .await,
+                );
+            }
+        });
+        true
     }
 
     fn resolve_approval(

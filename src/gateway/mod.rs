@@ -32,6 +32,7 @@ mod network;
 mod outages;
 mod outbox;
 mod ownership;
+mod plugin_hooks;
 mod plugins;
 mod privacy;
 mod profiles;

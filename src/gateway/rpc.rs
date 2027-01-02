@@ -777,6 +777,7 @@ impl Client {
             }
             "approval.respond" => self.respond(request).await,
             "slash.exec" => self.run_command(request).await,
+            "command.observe" => self.observe_command(request).await,
             "config.get" => self.read_setting(request).await,
             "config.set" => self.change_setting(request).await,
             "session.context_breakdown" => self.context_page(request).await,
@@ -842,6 +843,50 @@ impl Client {
             ..
         } = params;
         session.run_command(&command, !attachments.is_null()).await
+    }
+
+    async fn observe_command(&self, request: &Request) -> Answer {
+        let given: Map<String, Value> = request.params(&[])?;
+        let allowed = ["session_id", "profile", "name", "arg"];
+        if given.keys().any(|key| !allowed.contains(&key.as_str()))
+            || given
+                .values()
+                .any(|value| !value.is_null() && !value.is_string())
+        {
+            return Err(Refusal::InvalidValues);
+        }
+        let text = |name| given.get(name).and_then(Value::as_str).unwrap_or_default();
+        let profile = text("profile");
+        if !profile.is_empty() && !is_profile_of(profile, &self.gateway.identity.home) {
+            return Err(Refusal::WrongProfile);
+        }
+        let session_id = text("session_id");
+        if session_id.is_empty() {
+            return Err(Refusal::InvalidValues);
+        }
+        let id = SessionId::from(session_id.to_owned());
+        let session = self.gateway.open_session(&id).await?;
+        let raw_name = text("name").trim().trim_start_matches('/');
+        if raw_name.is_empty() || raw_name.split_whitespace().count() != 1 {
+            return Err(Refusal::InvalidValues);
+        }
+        let Some(canonical) = super::plugin_hooks::resolve_canonical_command(raw_name) else {
+            return Err(Refusal::UnsupportedCommand(None));
+        };
+        let is_escape = matches!(canonical, "stop" | "approve" | "deny");
+        let queued = if is_escape && session.is_running() {
+            false
+        } else {
+            super::plugin_hooks::queue_local_pre_command(
+                &self.gateway.identity.home,
+                session_id,
+                canonical,
+                &raw_name.to_ascii_lowercase(),
+                text("arg"),
+            )
+            .is_some()
+        };
+        Ok(to_raw_value(&json!({ "queued": queued }))?)
     }
 
     async fn read_setting(&self, request: &Request) -> Answer {

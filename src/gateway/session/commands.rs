@@ -20,6 +20,7 @@ use super::{Session, row::counted_answer};
 use crate::gateway::{
     agent::{ForContext, choices, permissions},
     config::Route,
+    plugin_hooks,
     plugins::live_settings,
     rpc::{Answer, Refusal},
     saved::{Past, to_value},
@@ -143,6 +144,11 @@ fn known_window(last_turn: &Value, route: &Route) -> Option<u64> {
 }
 
 impl Session {
+    /// Whether this session currently has a running turn.
+    pub(in crate::gateway) fn is_running(&self) -> bool {
+        self.state().running.is_some()
+    }
+
     /// Runs a command such as `/yolo`. `line` is what the person wrote.
     pub(in crate::gateway) async fn run_command(
         self: &Arc<Self>,
@@ -163,12 +169,24 @@ impl Session {
             return Err(Refusal::TakesNoFiles(command.name()));
         }
         let is_for_later = matches!(command, Command::Approvals | Command::Personality);
-        let output = if is_for_later && self.state().running.is_some() {
+        let is_running = self.state().running.is_some();
+        let output = if is_for_later && is_running {
             format!(
                 "⏳ Agent is running — `/{}` can't run mid-turn. Wait for the current response or `/stop` first.",
                 command.name()
             )
         } else {
+            let is_escape = matches!(command, Command::Approve | Command::Deny);
+            if !(is_escape && is_running) {
+                plugin_hooks::await_local_pre_command(
+                    &self.about.gateway.home,
+                    &self.id().to_string(),
+                    command.name(),
+                    &name.to_ascii_lowercase(),
+                    args,
+                )
+                .await;
+            }
             let (session, args) = (Arc::clone(self), args.to_owned());
             let output = spawn_blocking(move || session.output_of(command, &args)).await;
             output.map_err(|_| Refusal::Unavailable)??

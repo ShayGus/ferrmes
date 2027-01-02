@@ -13,7 +13,7 @@ use ferrmes_channels::{
     Admission, ChatKind, MessageEvent, MessageKind, ProcessingOutcome, RawMessage, Recipient,
     SlashConfirm, send_with_retry,
 };
-use ferrmes_plugins::{PluginCommand, PluginError};
+use ferrmes_plugins::{PluginCommand, PluginError, PostAdmissionResult, PreDispatchResult};
 use ferrmes_storage::AdmissionIntent;
 use ferrmes_terminal_tool::QuickEnd;
 use ferrmes_tools::json_fmt::python_int;
@@ -60,7 +60,11 @@ use super::{
     webhook::Deliveries,
     wording::GENERIC_FAILURE,
 };
-use crate::gateway::{Gateway, plugins};
+use crate::gateway::{
+    Gateway,
+    plugin_hooks::{self, CommandHookOutcome},
+    plugins,
+};
 
 const RUN: &str = "gateway.run";
 const BASE: &str = "gateway.platforms.base";
@@ -114,6 +118,16 @@ pub(super) struct PendingAdmit {
     receipt: Option<Receipt>,
 }
 
+impl PendingAdmit {
+    fn start_typing(&self, is_silent: bool) -> Option<Typing> {
+        self.preclaimed_run.filter(|_| !is_silent).map(|_| {
+            let to = recipient(&self.event);
+            let shows_typing = self.bot.live.profile().typing_indicator;
+            Typing::start(Arc::clone(&self.channel), to, shows_typing)
+        })
+    }
+}
+
 /// Runs all pending durable admissions for one `Talk` in strict arrival order.
 async fn run_admit_pipeline(talk: Arc<Talk>, mut rx: mpsc::UnboundedReceiver<PendingAdmit>) {
     loop {
@@ -136,7 +150,16 @@ async fn run_admit_pipeline(talk: Arc<Talk>, mut rx: mpsc::UnboundedReceiver<Pen
     }
 }
 
-async fn process_pending_admit(item: PendingAdmit) {
+async fn process_pending_admit(mut item: PendingAdmit) {
+    if item.talk.admit_epoch() != item.admit_epoch {
+        return end_before_turn(&item.talk, item.receipt, item.preclaimed_run);
+    }
+    // A message of a relay shows nothing before its turn.
+    let is_silent = item.receipt.is_some();
+    let mut typing = item.start_typing(is_silent);
+    if maybe_post_admission_consume(&mut item, &mut typing, is_silent).await {
+        return;
+    }
     let PendingAdmit {
         gateway,
         bot,
@@ -152,16 +175,6 @@ async fn process_pending_admit(item: PendingAdmit) {
         interrupt,
         mut receipt,
     } = item;
-    if talk.admit_epoch() != admit_epoch {
-        return end_before_turn(&talk, receipt, preclaimed_run);
-    }
-    // A message of a relay shows nothing before its turn.
-    let is_silent = receipt.is_some();
-    let typing = preclaimed_run.filter(|_| !is_silent).map(|_| {
-        let to = recipient(&event);
-        let shows_typing = bot.live.profile().typing_indicator;
-        Typing::start(Arc::clone(&channel), to, shows_typing)
-    });
     let waiter = Waiter {
         channel: Arc::clone(&channel),
         event: event.clone(),
@@ -246,6 +259,75 @@ fn end_before_turn(talk: &Talk, receipt: Option<Receipt>, run: Option<Run>) {
     if let Some(run) = run {
         talk.finish_drain_aborted(run);
     }
+}
+
+async fn maybe_post_admission_consume(
+    item: &mut PendingAdmit,
+    typing: &mut Option<Typing>,
+    is_silent: bool,
+) -> bool {
+    let home = item.gateway.home.path();
+    let already_committed_relay = if item.receipt.is_some() && !item.event.message_id.is_empty() {
+        let principal = queue::principal_id(&item.event.source);
+        let request_id = item.event.message_id.clone();
+        item.gateway
+            .storage
+            .read(move |reader| reader.admissions_of_request(&principal, &request_id))
+            .await
+            .is_ok_and(|rows| !rows.is_empty())
+    } else {
+        false
+    };
+    if already_committed_relay || !plugin_hooks::has_hook(home, "post_gateway_admission") {
+        return false;
+    }
+    let PostAdmissionResult::Handled(reply) =
+        plugin_hooks::post_gateway_admission(home, &item.place.route, &item.event).await
+    else {
+        return false;
+    };
+    if let Some(typing) = typing.take() {
+        typing.stop().await;
+    }
+    if let Some(receipt) = item.receipt.take() {
+        receipt.saved();
+    }
+    if let Some(reply) = reply {
+        let answer = Answer {
+            gateway: &item.gateway,
+            bot: &item.bot,
+            channel: &item.channel,
+            place: &item.place,
+            event: &item.event,
+        };
+        let is_first = item.preclaimed_run.is_some();
+        if is_first && !is_silent {
+            item.channel.on_processing_start(&item.event).await;
+        }
+        let outcome = if is_silent {
+            send(Arc::clone(&item.channel), recipient(&item.event), reply).await;
+            ProcessingOutcome::Success
+        } else {
+            answer.send(&reply).await
+        };
+        if is_first && !is_silent {
+            item.channel
+                .on_processing_complete(&item.event, outcome, None)
+                .await;
+        }
+    }
+    if let Some(run) = item.preclaimed_run.take() {
+        release_unused_drain(
+            &item.gateway,
+            &item.bot,
+            &item.channel,
+            &item.place,
+            &item.talk,
+            run,
+        )
+        .await;
+    }
+    true
 }
 
 /// Says in the chat why no turn comes for a message.
@@ -403,12 +485,16 @@ async fn release_unused_drain(
 /// Something that the connection gives to the desk.
 enum Arrived {
     Message(Arc<Connection>, Box<MessageEvent>),
+    /// A messaging event that already passed `pre_gateway_dispatch` off the desk loop.
+    PreDispatched(Arc<Connection>, Box<MessageEvent>),
     /// A message that is no command, from a relay. Its connector waits for the answer.
     Relayed(
         Arc<Connection>,
         Box<MessageEvent>,
         oneshot::Sender<Admission>,
     ),
+    /// A relay event that already passed auth and `pre_gateway_dispatch` off the desk loop.
+    PreDispatchedRelayed(Arc<Connection>, Box<MessageEvent>, Receipt),
     /// A message of a group that nobody sent to the bot.
     Observed(Box<MessageEvent>),
     /// Messages of this conversation waited long enough for more.
@@ -644,6 +730,9 @@ impl Desk {
                         restore_queue.push((channel, *event));
                         continue;
                     }
+                    Self::dispatch_or_serve(gateway, bot, &channel, *event).await;
+                }
+                Arrived::PreDispatched(channel, event) => {
                     Self::serve(gateway, bot, &channel, *event, None).await;
                 }
                 Arrived::Relayed(channel, event, answer) => {
@@ -652,6 +741,10 @@ impl Desk {
                     };
                     Self::serve(gateway, bot, &channel, *event, Some(receipt)).await;
                 }
+                Arrived::PreDispatchedRelayed(channel, event, receipt) => {
+                    Self::serve_pre_dispatched_relayed(gateway, bot, &channel, *event, receipt)
+                        .await;
+                }
                 Arrived::RestoreFinished => {
                     desk.queued_restore_routes
                         .lock()
@@ -659,7 +752,7 @@ impl Desk {
                         .clear();
                     let drained = restore_queue.len();
                     for (channel, event) in restore_queue.drain(..) {
-                        Self::serve(gateway, bot, &channel, event, None).await;
+                        Self::dispatch_or_serve(gateway, bot, &channel, event).await;
                     }
                     if drained > 0 {
                         info!(
@@ -724,6 +817,61 @@ impl Desk {
         refusal_at_the_end(gateway, false).or_else(|| gateway.active.refusal(&place.route))
     }
 
+    /// Runs `pre_gateway_dispatch` off the desk loop when registered; otherwise serves inline.
+    async fn dispatch_or_serve(
+        gateway: &Arc<Gateway>,
+        bot: &Arc<Bot>,
+        channel: &Arc<Connection>,
+        mut event: MessageEvent,
+    ) {
+        if !plugin_hooks::has_hook(gateway.home.path(), "pre_gateway_dispatch") {
+            Self::serve(gateway, bot, channel, event, None).await;
+            return;
+        }
+        let (gateway_clone, bot_clone, channel_clone) =
+            (Arc::clone(gateway), Arc::clone(bot), Arc::clone(channel));
+        bot.desk.spawn(async move {
+            match plugin_hooks::pre_gateway_dispatch(&gateway_clone, &event).await {
+                PreDispatchResult::Skip(_) => return,
+                PreDispatchResult::Rewrite(new_text) => {
+                    if event.telegram_typed_text.is_some() && new_text != event.text {
+                        event.telegram_typed_text = Some(new_text.trim().to_owned());
+                    }
+                    event.text = new_text;
+                }
+                PreDispatchResult::Allow => {}
+            }
+            bot_clone
+                .desk
+                .put(Arrived::PreDispatched(channel_clone, Box::new(event)));
+        });
+    }
+
+    async fn serve_pre_dispatched_relayed(
+        gateway: &Arc<Gateway>,
+        bot: &Arc<Bot>,
+        channel: &Arc<Connection>,
+        event: MessageEvent,
+        receipt: Receipt,
+    ) {
+        let Some(((), look)) = Look::with(gateway, bot, &event, |_| ()).await else {
+            return;
+        };
+        let Some(talk) = Box::pin(Self::handle_admitted(
+            gateway,
+            bot,
+            channel,
+            event,
+            Some(receipt),
+            look,
+        ))
+        .await
+        else {
+            return;
+        };
+        Self::go_on(gateway, bot, channel, &talk).await;
+    }
+
     async fn serve(
         gateway: &Arc<Gateway>,
         bot: &Arc<Bot>,
@@ -768,6 +916,56 @@ impl Desk {
                 return None;
             }
         }
+        // For Relay deliveries, `pre_gateway_dispatch` runs AFTER authorization (and never for a
+        // re-send of an already-committed delivery), off the desk loop so other chats keep flowing.
+        if plugin_hooks::has_hook(gateway.home.path(), "pre_gateway_dispatch")
+            && let Some(receipt) = receipt
+        {
+            let (gateway_clone, bot_clone, channel_clone) =
+                (Arc::clone(gateway), Arc::clone(bot), Arc::clone(channel));
+            bot.desk.spawn(async move {
+                let already_committed = if event.message_id.is_empty() {
+                    false
+                } else {
+                    let principal = queue::principal_id(&event.source);
+                    let request_id = event.message_id.clone();
+                    gateway_clone
+                        .storage
+                        .read(move |reader| reader.admissions_of_request(&principal, &request_id))
+                        .await
+                        .is_ok_and(|rows| !rows.is_empty())
+                };
+                if !already_committed {
+                    match plugin_hooks::pre_gateway_dispatch(&gateway_clone, &event).await {
+                        PreDispatchResult::Skip(_) => {
+                            receipt.saved();
+                            return;
+                        }
+                        PreDispatchResult::Rewrite(new_text) => {
+                            event.text = new_text;
+                        }
+                        PreDispatchResult::Allow => {}
+                    }
+                }
+                bot_clone.desk.put(Arrived::PreDispatchedRelayed(
+                    channel_clone,
+                    Box::new(event),
+                    receipt,
+                ));
+            });
+            return None;
+        }
+        Self::handle_admitted(gateway, bot, channel, event, receipt, look).await
+    }
+
+    async fn handle_admitted(
+        gateway: &Arc<Gateway>,
+        bot: &Arc<Bot>,
+        channel: &Arc<Connection>,
+        event: MessageEvent,
+        receipt: Option<Receipt>,
+        look: Look,
+    ) -> Option<Arc<Talk>> {
         let mut visit = Visit::new(gateway, bot, channel, look.now, event).await?;
         visit.of_plugins = look.of_plugins;
         visit.receipt = receipt;
@@ -1462,11 +1660,42 @@ impl<'v> Visit<'v> {
             }
         }
         match found {
-            Found::Command(command) => Box::pin(self.known_command(command, &line)).await,
+            Found::Command(command) => Box::pin(self.known_command(command, &line, true)).await,
             Found::Renamed(notice) => self.say_as_turn(notice),
             Found::Missing(name) => {
-                let refusal = self.denial(name);
-                self.say_as_turn(refusal.unwrap_or_else(|| not_available(name)));
+                if let Some(refusal) = self.denial(name) {
+                    return self.say_as_turn(refusal);
+                }
+                match plugin_hooks::run_gateway_command_hooks(
+                    self.gateway.home.path(),
+                    &self.event,
+                    &self.place.route,
+                    &line.name,
+                    name,
+                    &line.args,
+                )
+                .await
+                {
+                    CommandHookOutcome::Deny(message)
+                    | CommandHookOutcome::Handled(Some(message)) => self.say_as_turn(message),
+                    CommandHookOutcome::Handled(None) => {}
+                    CommandHookOutcome::Rewrite(new_text) => {
+                        self.event.text = new_text;
+                        if let Some(rewritten) = Line::of(&self.event) {
+                            match rewritten.find() {
+                                Found::Command(cmd) => {
+                                    Box::pin(self.known_command(cmd, &rewritten, false)).await;
+                                }
+                                Found::Renamed(notice) => self.say_as_turn(notice),
+                                Found::Missing(other) => self.say_as_turn(not_available(other)),
+                                Found::OnlyInTerminal(_) | Found::Unknown => {
+                                    self.own_command(rewritten);
+                                }
+                            }
+                        }
+                    }
+                    CommandHookOutcome::Continue => self.say_as_turn(not_available(name)),
+                }
             }
             Found::OnlyInTerminal(_) | Found::Unknown => self.own_command(line),
         }
@@ -1620,9 +1849,43 @@ impl<'v> Visit<'v> {
         }
     }
 
-    async fn known_command(mut self, command: Command, line: &Line) {
+    async fn known_command(mut self, command: Command, line: &Line, run_hooks: bool) {
         if let Some(refusal) = self.denial(command.name()) {
             return self.say_as_turn(refusal);
+        }
+        if run_hooks {
+            match plugin_hooks::run_gateway_command_hooks(
+                self.gateway.home.path(),
+                &self.event,
+                &self.place.route,
+                &line.name,
+                command.name(),
+                &line.args,
+            )
+            .await
+            {
+                CommandHookOutcome::Deny(message) | CommandHookOutcome::Handled(Some(message)) => {
+                    return self.say_as_turn(message);
+                }
+                CommandHookOutcome::Handled(None) => return,
+                CommandHookOutcome::Rewrite(new_text) => {
+                    self.event.text = new_text;
+                    if let Some(rewritten) = Line::of(&self.event) {
+                        match rewritten.find() {
+                            Found::Command(cmd) => {
+                                Box::pin(self.known_command(cmd, &rewritten, false)).await;
+                            }
+                            Found::Renamed(notice) => self.say_as_turn(notice),
+                            Found::Missing(other) => self.say_as_turn(not_available(other)),
+                            Found::OnlyInTerminal(_) | Found::Unknown => {
+                                self.own_command(rewritten);
+                            }
+                        }
+                    }
+                    return;
+                }
+                CommandHookOutcome::Continue => {}
+            }
         }
         let reply = match command {
             Command::New if self.area == Area::Lobby => texts::LOBBY_NEW.to_owned().into(),

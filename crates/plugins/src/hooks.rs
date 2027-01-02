@@ -179,6 +179,27 @@ impl Loader {
         })
     }
 
+    /// Calls the handlers of this home for an event such as `command:status` and collects their non-`None` dict results
+    /// in order. A handler that fails prints a line and stops nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::load_hooks`].
+    pub fn send_to_hooks_collect(
+        &self,
+        home: &Path,
+        event: &str,
+        context: &Map<String, Value>,
+    ) -> Result<Vec<Value>, PluginError> {
+        let context = serde_json::to_string(context).map_err(PluginError::Context)?;
+        let raw: String = Python::attach(|python| {
+            let arguments = (home.as_os_str(), event, context);
+            let collected = self.hooks.call_method1(python, "emit_collect", arguments)?;
+            collected.extract(python)
+        })?;
+        Ok(serde_json::from_str(&raw).unwrap_or_default())
+    }
+
     /// Makes [`Self::run_hooks`] end with this `SystemExit` or `KeyboardInterrupt`. In Hermes, one from a plugin ends the
     /// loop of the gateway, on which the hooks run too.
     pub fn end_with(&self, error: &PluginError) {

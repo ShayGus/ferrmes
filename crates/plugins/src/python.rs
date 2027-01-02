@@ -155,6 +155,8 @@ pub struct Loader {
     pub(crate) hooks: Arc<Py<PyModule>>,
     /// `commands.py`.
     pub(crate) commands: Arc<Py<PyModule>>,
+    /// `dispatch.py`.
+    pub(crate) dispatch: Arc<Py<PyModule>>,
     /// `loop_watchdog.py`.
     pub(crate) loop_watchdog: Arc<Py<PyModule>>,
     read_rules: Arc<ReadRules>,
@@ -317,6 +319,11 @@ impl Loader {
                 c"commands.py",
                 c"ferrmes_plugin_commands",
             )?;
+            let dispatch = module(
+                include_str!("dispatch.py"),
+                c"dispatch.py",
+                c"ferrmes_plugin_dispatch",
+            )?;
             let loop_watchdog = module(
                 include_str!("loop_watchdog.py"),
                 c"loop_watchdog.py",
@@ -326,6 +333,7 @@ impl Loader {
                 module: Arc::new(loader.unbind()),
                 hooks: Arc::new(hooks.unbind()),
                 commands: Arc::new(commands.unbind()),
+                dispatch: Arc::new(dispatch.unbind()),
                 loop_watchdog: Arc::new(loop_watchdog.unbind()),
                 read_rules: Arc::new(read_rules),
             };

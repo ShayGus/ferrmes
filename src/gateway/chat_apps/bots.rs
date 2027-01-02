@@ -146,7 +146,7 @@ impl Bots {
         }
     }
 
-    pub(super) fn all(&self) -> &[Arc<Bot>] {
+    pub(in crate::gateway) fn all(&self) -> &[Arc<Bot>] {
         &self.all
     }
 

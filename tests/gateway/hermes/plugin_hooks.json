@@ -1,0 +1,96 @@
+{
+  "ordering": {
+    "other_chat_while_pre_thinks": {
+      "order": [
+        "pre_start:chat_a:msgA",
+        "pre_start:chat_b:msgB",
+        "pre_end:chat_b:msgB",
+        "agent:chat_b:msgB",
+        "pre_end:chat_a:msgA",
+        "agent:chat_a:msgA"
+      ],
+      "r_a": "reply:msgA",
+      "r_b": "reply:msgB"
+    },
+    "stop_while_pre_thinks": {
+      "order": [
+        "pre_start:msg1",
+        "pre_start:/stop",
+        "pre_end:/stop",
+        "pre_end:msg1",
+        "agent:msg1"
+      ],
+      "r_stop": "No active task to stop.",
+      "r_1": "reply:msg1"
+    },
+    "fast_messages_while_pre_thinks": {
+      "order": [
+        "pre_start:fast1",
+        "pre_start:fast2",
+        "pre_end:fast2",
+        "agent:fast2",
+        "pre_end:fast1",
+        "agent:fast1"
+      ],
+      "r_2": "reply:fast2",
+      "r_1": "reply:fast1"
+    }
+  },
+  "behaviors": {
+    "stranger_skip": {
+      "result": null,
+      "seen": [
+        {
+          "text": "drop-stranger",
+          "user_id": "77",
+          "platform": "telegram"
+        }
+      ],
+      "adapter_sends": 0
+    },
+    "pre_rewrite_and_error": {
+      "r_rw": "agent:rewritten-by-plugin",
+      "r_err": "agent:boom",
+      "agent_texts": [
+        "rewritten-by-plugin",
+        "boom"
+      ]
+    },
+    "post_admission": {
+      "r_reply": "handled by plugin",
+      "r_silent": null,
+      "r_boom": "agent:consume-boom",
+      "agent_texts": [
+        "consume-boom"
+      ],
+      "payload_keys": [
+        "message_id",
+        "platform",
+        "session_key",
+        "source",
+        "telemetry_schema_version",
+        "text"
+      ]
+    },
+    "command_hooks": {
+      "r_deny": "Command `/help` was blocked by a hook.",
+      "r_handled": "custom status for status",
+      "pre_seen": [
+        {
+          "surface": "gateway",
+          "command": "help",
+          "alias_used": "help",
+          "args_raw": "",
+          "platform": "telegram"
+        },
+        {
+          "surface": "gateway",
+          "command": "status",
+          "alias_used": "status",
+          "args_raw": "",
+          "platform": "telegram"
+        }
+      ]
+    }
+  }
+}

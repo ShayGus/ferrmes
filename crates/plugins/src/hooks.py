@@ -106,13 +106,20 @@ class HookRegistry:
         return handlers
 
     async def emit(self, event_type: str, context: dict) -> None:
+        await self.emit_collect(event_type, context)
+
+    async def emit_collect(self, event_type: str, context: dict) -> list[object]:
+        results: list[object] = []
         for fn in self._resolve_handlers(event_type):
             try:
                 result = fn(event_type, context)
                 if asyncio.iscoroutine(result):
-                    await result
+                    result = await result
+                if result is not None:
+                    results.append(result)
             except Exception as e:
                 print(f"[hooks] Error in handler for '{event_type}': {e}", flush=True)
+        return results
 
 
 # The hooks of each home. A home gets its entry with its first event. Only the thread of the loop uses it.
@@ -137,6 +144,10 @@ async def _load() -> int:
 async def _emit(event_type: str, context: dict) -> bool:
     await _active().emit(event_type, context)
     return True
+
+
+async def _emit_collect(event_type: str, context: dict) -> list[object]:
+    return await _active().emit_collect(event_type, context)
 
 
 # Made before the loop runs, because a call can come from another thread at any time.
@@ -354,3 +365,19 @@ def load(home: str) -> int | None:
 def emit(home: str, event_type: str, context: str) -> bool:
     """`context` is JSON. All handlers of an event get the same object, as in Hermes."""
     return bool(_call(home, _emit, event_type, json.loads(context)))
+
+
+def emit_collect(home: str, event_type: str, context: str) -> str:
+    """`context` is JSON. Returns JSON array of dict/JSON-serializable handler results."""
+    results = _call(home, _emit_collect, event_type, json.loads(context))
+    if not isinstance(results, list):
+        return "[]"
+    serializable = []
+    for item in results:
+        if isinstance(item, dict):
+            try:
+                json.dumps(item)
+                serializable.append(item)
+            except (TypeError, ValueError):
+                pass
+    return json.dumps(serializable)

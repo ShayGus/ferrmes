@@ -418,7 +418,7 @@ impl Bot {
     }
 
     /// The connection of now.
-    pub(super) fn channel(&self) -> Option<Arc<Connection>> {
+    pub(in crate::gateway) fn channel(&self) -> Option<Arc<Connection>> {
         self.slot()
             .adapter
             .as_ref()

@@ -2,7 +2,8 @@
 
 use std::sync::Arc;
 
-use ferrmes_channels::{Admission, MessageEvent, RawMessage, WebhookDelivery};
+use ferrmes_channels::{Admission, MessageEvent, RawMessage, Recipient, WebhookDelivery};
+use ferrmes_plugins::{PostAdmissionResult, PreDispatchResult};
 use ferrmes_storage::{AdmissionIntent, AdmissionRow, NewAdmission};
 use ferrmes_tools::json_fmt::{compact_ascii_json, sorted_ascii_json};
 use ferrmes_types::Json;
@@ -21,7 +22,7 @@ use super::{
     },
     end_chat,
 };
-use crate::gateway::{Gateway, storage::StorageError};
+use crate::gateway::{Gateway, plugin_hooks, storage::StorageError};
 
 const ENVELOPE: &str = "native_text_v1";
 /// Each message that this version of Hermes saves for a webhook has it. Older ones have their key from a header that no
@@ -46,24 +47,56 @@ pub(super) async fn admit(
     let channel = bot.channel().ok_or("profile_mismatch")?;
     let destination = input.snapshot_destination(port)?;
     let now = bot.live.now();
-    let event = &input.event;
+    let mut event = input.event;
     let place = Place::of(gateway, &now, &event.source, false);
     let provenance = queue::provenance(gateway, &channel, &event.source)?;
-    let mut envelope = queue::native_envelope(&place.route, event, &[], Some(provenance));
+    let mut envelope = queue::native_envelope(&place.route, &event, &[], Some(provenance));
     envelope.insert("timestamp".to_owned(), NO_TIME.into());
     envelope.insert("webhook_delivery".to_owned(), destination);
     envelope.insert("webhook_route".to_owned(), input.route_digest?.into());
     envelope.insert(MARK.to_owned(), 1.into());
-    let payload = json!({"text": event.text, ENVELOPE: envelope});
+    let mut payload = json!({"text": event.text, ENVELOPE: envelope});
     let principal = queue::principal_id(&event.source);
 
     let deliveries = &bot.desk.deliveries;
     let _turn = deliveries.turn.lock().await;
-    if is_known(gateway, &now, event, input.previous, &payload).await? {
+    if is_known(gateway, &now, &event, input.previous, &payload).await? {
         return Ok(Admission::Duplicate);
     }
     if gateway.drain.is_cancelled() || gateway.ownership.is_draining() {
         return Err("runtime_draining".to_owned());
+    }
+
+    let home = gateway.home.path();
+    if plugin_hooks::has_hook(home, "pre_gateway_dispatch") {
+        match plugin_hooks::pre_gateway_dispatch(gateway, &event).await {
+            PreDispatchResult::Skip(_) => return Ok(Admission::Accepted),
+            PreDispatchResult::Rewrite(new_text) => {
+                let raw = match &event.raw {
+                    RawMessage::Json(raw) => Some(raw),
+                    _ => None,
+                };
+                let hash = fingerprint(&payload, raw);
+                event.text.clone_from(&new_text);
+                payload["text"] = Value::String(new_text.clone());
+                payload[ENVELOPE]["event"]["text"] = Value::String(new_text);
+                payload[ENVELOPE]["ingress_sha256"] = Value::String(hash);
+            }
+            PreDispatchResult::Allow => {}
+        }
+    }
+    if plugin_hooks::has_hook(home, "post_gateway_admission")
+        && let PostAdmissionResult::Handled(reply) =
+            plugin_hooks::post_gateway_admission(home, &place.route, &event).await
+    {
+        if let Some(reply) = reply {
+            let to = Recipient {
+                chat_id: event.source.chat_id.clone(),
+                ..Recipient::default()
+            };
+            drop(channel.send(&to, &reply).await);
+        }
+        return Ok(Admission::Accepted);
     }
 
     let (chat, _) = chats::route(gateway, &place, &event.source)
@@ -78,7 +111,7 @@ pub(super) async fn admit(
         .await
         .map_err(|problem| refusal(&problem))?;
     let epoch = gateway.identity.epoch.into();
-    let request = queue::request_id(event);
+    let request = queue::request_id(&event);
     let (session, payload) = (owner.clone(), Json::from(payload));
     let admitted = gateway.storage.write(move |store| {
         Ok(store.admit_session_input(NewAdmission {
