@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, the model can read and change files and run commands with your permission, and the gateway returns the answer and saves the chat. A person can do the same through a Telegram bot, in WhatsApp, by email, by SMS and through Relay, see [Telegram in the gateway](#telegram-in-the-gateway), [WhatsApp in the gateway](#whatsapp-in-the-gateway), [Email in the gateway](#email-in-the-gateway), [SMS in the gateway](#sms-in-the-gateway) and [Relay in the gateway](#relay-in-the-gateway). Another program can start a turn with a web request, see [Webhooks in the gateway](#webhooks-in-the-gateway). It has no other tools, no skills and no long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, the model can read and change files and run commands with your permission, and the gateway returns the answer and saves the chat. A person can do the same through a Telegram bot, in WhatsApp, by email, by SMS and through Relay, see [Telegram in the gateway](#telegram-in-the-gateway), [WhatsApp in the gateway](#whatsapp-in-the-gateway), [Email in the gateway](#email-in-the-gateway), [SMS in the gateway](#sms-in-the-gateway) and [Relay in the gateway](#relay-in-the-gateway). Another program can start a turn with a web request, see [Webhooks in the gateway](#webhooks-in-the-gateway), and another AI agent can send a task over Agent2Agent, see [Agent2Agent in the gateway](#agent2agent-in-the-gateway). It has no other tools, no skills and no long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -56,7 +56,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 These things are not ported:
 
-- The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [connections](#the-channels-today) other than Telegram, WhatsApp, email, SMS, webhooks and the chat apps behind Relay, and timed jobs.
+- The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [connections](#the-channels-today) other than Telegram, WhatsApp, email, SMS, webhooks, the API server, Relay and Agent2Agent, and timed jobs.
 - Commands in Docker, over SSH or in another place than this computer.
 - Hooks in `config.yaml`. The gateway does not run them. A `pre_tool_call` hook that stops a tool in Hermes stops nothing here. With `--accept-hooks`, the gateway refuses a chat that has hooks. Without it, the chat starts and the hooks do not run.
 - Most of what a plugin can add. The gateway [loads plugins](#the-loader-for-plugins), but nothing calls their hooks yet, and they cannot add tools. A plugin can add [a command for Telegram](#telegram-in-the-gateway).
@@ -93,7 +93,7 @@ Each call and its result are in `state.db`. Long results go into a file, and the
 
 ## The channels today
 
-A channel connects a chat app or another program with the gateway. The gateway starts [Telegram](#telegram-in-the-gateway), [WhatsApp](#whatsapp-in-the-gateway), [email](#email-in-the-gateway), [SMS](#sms-in-the-gateway), [webhooks](#webhooks-in-the-gateway), the [API server](#api-server-in-the-gateway) and [Relay](#relay-in-the-gateway), also at the same time, and runs agent turns for them. **It does not yet start the other connections.** The library exposes them separately. The `whatsapp` setup command, the `webhook` subscription commands and `pairing` can run without the gateway.
+A channel connects a chat app or another program with the gateway. The gateway starts [Telegram](#telegram-in-the-gateway), [WhatsApp](#whatsapp-in-the-gateway), [email](#email-in-the-gateway), [SMS](#sms-in-the-gateway), [webhooks](#webhooks-in-the-gateway), the [API server](#api-server-in-the-gateway), [Relay](#relay-in-the-gateway) and [Agent2Agent](#agent2agent-in-the-gateway), also at the same time, and runs agent turns for them. **It does not yet start the other connections.** The library exposes them separately. The `whatsapp` setup command, the `webhook` subscription commands and `pairing` can run without the gateway.
 
 | Connection | What the library handles |
 | --- | --- |
@@ -239,6 +239,17 @@ Relay is a program, the connector, that has the bots of several chat apps, such 
 - The commands, the waiting messages, the settings of a chat and the changes of settings in a running gateway work as for [Telegram](#telegram-in-the-gateway).
 
 The parts that are missing for the other chat apps are missing for Relay too. Hermes can also end a gateway on a hosted computer while nobody writes, and prepare one before it has an owner. ferrmes does not do this.
+
+## Agent2Agent in the gateway
+
+`ferrmes gateway run` opens an Agent2Agent (A2A) HTTP server when `.env` has `A2A_PORT` or `platforms.a2a.enabled` in `config.yaml` is `true`. Another AI agent can read the Agent Card at `/.well-known/agent-card.json` (and the older `/.well-known/agent.json`), send a task with JSON-RPC (`SendMessage` or `SendStreamingMessage`, plus the older `message/send` and `message/stream` names), watch or cancel a task (`GetTask`, `ListTasks`, `SubscribeToTask`, `CancelTask`), and register a push callback. The requests, answers, events, logs and saved files are those of Hermes v1.0.8, with the name ferrmes in the texts.
+
+- Without a token, the server listens on `127.0.0.1` only (port 9900 by default) and rejects browser-originated requests and non-loopback `Host` headers. With `A2A_PEER_TOKENS` (per-peer `name:token` pairs) or `A2A_BEARER_TOKEN`, it requires `Authorization: Bearer <token>`, can listen on `A2A_HOST`, and checks `A2A_TRUSTED_PEERS` (or `A2A_ALLOW_ALL_USERS=true` for a non-loopback bind). The gateway's own `A2A_ALLOWED_USERS` list does not block authenticated A2A peers.
+- Each `contextId` maps to a chat in `state.db` (`agent:main:a2a:dm:<contextId>`) and keeps an audit entry in `a2a_audit.jsonl` and a transcript in `a2a_conversations/<contextId>.jsonl`. Inbound task text is framed as untrusted input from the peer, slash commands in it are plain text, and an answer starting with `[INPUT_REQUIRED]` sets the task state to `TASK_STATE_INPUT_REQUIRED`.
+- Outbound replies pass secret and email redaction before leaving the server, even when `security.redact_secrets` is `false`. Push callback URLs follow `security.allow_private_urls` and `HERMES_ALLOW_PRIVATE_URLS`.
+- A peer cannot approve a dangerous command in an A2A task; the approval times out and the command does not run unless approvals allow it. Waiting messages survive a stop or crash as in the other channels.
+
+These parts of Hermes are missing for Agent2Agent: forwarding a routed agent to another profile's gateway (`a2a.forward`), the outbound A2A client tools (`a2a_discover`, `a2a_call`, `a2a_list`, `a2a_history`, `a2a_orchestrate`), and the toolsets that ferrmes does not have yet (which are omitted from the Agent Card). The startup warning `Secret redaction: DISABLED` is not logged yet for any channel.
 
 ## The database today
 
@@ -743,6 +754,7 @@ hermes gateway stop
 | Test Telegram, with a local program in the place of the Bot API | `cargo test --locked --test gateway telegram::` |
 | Test WhatsApp, with a local program in the place of the bridge | `cargo test --locked --test gateway whatsapp::` |
 | Test Relay, with a local program in the place of the connector | `cargo test --locked --test gateway relay::` |
+| Test Agent2Agent, with a local peer | `cargo test --locked --test gateway a2a::` |
 | Test whole chats with tools (needs Linux) | `cargo test --locked --test gateway agent::` |
 | Test the library for plugins (needs Linux, where the saved answers come from) | `cargo test --locked -p ferrmes-plugin-library` |
 | Test Python inside ferrmes, the loader for plugins and the hooks of profiles (needs Linux) | `cargo test --locked -p ferrmes-python-sys -p ferrmes-plugins` |

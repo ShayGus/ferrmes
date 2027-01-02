@@ -119,4 +119,8 @@ impl App for Email {
     fn ignores_strangers(&self) -> bool {
         true
     }
+
+    fn tells_its_end(&self) -> bool {
+        false
+    }
 }

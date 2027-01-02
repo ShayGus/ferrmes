@@ -68,6 +68,11 @@ impl Port {
         self.channel.get()?.upgrade()
     }
 
+    /// Whether a message can have a turn now.
+    pub(super) fn is_ready(&self) -> bool {
+        both(&self.gateway, &self.bot).is_some() && self.channel().is_some()
+    }
+
     pub(super) fn degraded(&self) -> Option<Degraded> {
         let degraded = self.degraded.lock();
         degraded.unwrap_or_else(PoisonError::into_inner).clone()

@@ -126,6 +126,10 @@ impl App for Relay {
         }
         Ok(())
     }
+
+    fn tells_its_end(&self) -> bool {
+        false
+    }
 }
 
 /// The settings of the connection, as the files have them now.

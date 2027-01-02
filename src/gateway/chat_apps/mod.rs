@@ -3,6 +3,7 @@
 //! [`app::App`] is what one chat app says about itself, and its `Channel` in `ferrmes_channels` is how it sends. All else
 //! is the same for each of them. What only one of them does is in [`telegram`] and in [`whatsapp`].
 
+mod a2a;
 mod access;
 mod api_server;
 mod app;

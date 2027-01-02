@@ -139,6 +139,35 @@ pub(super) struct LedgerBracket<'d> {
     pub(super) turn_token: Option<String>,
 }
 
+impl LedgerBracket<'_> {
+    /// Sends a last text. The ledger has it until it arrives (`send_final_ledgered`).
+    pub(super) async fn send_final(
+        &mut self,
+        channel: &Arc<Connection>,
+        to: Recipient,
+        text: &str,
+    ) -> SendResult {
+        let to = channel.answer_place(&self.event.source, to);
+        let obligation = ledger::record_final(self, &to, text).await;
+        if obligation.is_some()
+            && let Some(token) = self.turn_token.take()
+        {
+            release_turn_marker(self.gateway, self.route, self.scope, token).await;
+        }
+        let sent = send_final(channel, &to, text).await;
+        if let Some(obligation) = obligation {
+            ledger::finalize_final(self, &obligation, &sent, channel).await;
+        }
+        sent
+    }
+}
+
+async fn send_final(channel: &Arc<Connection>, to: &Recipient, text: &str) -> SendResult {
+    let app = channel.log_name();
+    info!(target: BASE, "[{app}] Sending response ({} chars) to {}", text.chars().count(), to.chat_id);
+    send_with_retry(&*channel.channel, to, text).await
+}
+
 /// How the answers of one turn go out.
 pub(super) struct Delivery<'d> {
     pub(super) channel: &'d Arc<Connection>,
@@ -208,26 +237,10 @@ impl Delivery<'_> {
                 notify: Some(true),
                 ..self.to.clone()
             };
-            let to = match &self.ledger {
-                Some(ctx) => self.channel.answer_place(&ctx.event.source, to),
-                None => to,
+            let sent = match &mut self.ledger {
+                Some(ctx) => ctx.send_final(self.channel, to, &text).await,
+                None => send_final(self.channel, &to, &text).await,
             };
-            let obligation_id = if let Some(ctx) = &mut self.ledger {
-                let id = ledger::record_final(ctx, &to, &text).await;
-                if id.is_some()
-                    && let Some(token) = ctx.turn_token.take()
-                {
-                    release_turn_marker(ctx.gateway, ctx.route, ctx.scope, token).await;
-                }
-                id
-            } else {
-                None
-            };
-            info!(target: BASE, "[{app}] Sending response ({} chars) to {}", text.chars().count(), to.chat_id);
-            let sent = send_with_retry(&*self.channel.channel, &to, &text).await;
-            if let (Some(ctx), Some(id)) = (&self.ledger, obligation_id) {
-                ledger::finalize_final(ctx, &id, &sent, self.channel).await;
-            }
             delivered.note(&sent);
         }
         self.send_files(parts, captioned, &mut delivered).await;

@@ -606,6 +606,13 @@ impl Order<'_> {
     /// Whether nobody else can write in this conversation (`is_single_principal_session`).
     fn is_of_one_person(&self) -> bool {
         let source = &self.event.source;
+        // Everybody with the key of a context, or in a topic, writes in the same chat (`_BROADCAST_DM_PLATFORMS`).
+        if matches!(
+            source.platform,
+            Platform::A2A | Platform::Ntfy | Platform::Raft
+        ) {
+            return false;
+        }
         let has_person = source.user_id.as_ref().is_some_and(|id| !id.is_empty());
         !source.shared_session
             && (source.chat_kind == ChatKind::Direct

@@ -13,6 +13,7 @@ mod size;
 mod toolsets;
 
 use std::{
+    collections::BTreeMap,
     env,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, PoisonError},
@@ -28,8 +29,8 @@ use ferrmes_prompt::{
 use ferrmes_redact::{KnownSecrets, Redactor};
 use ferrmes_terminal_tool::{OpenShell, Program, TerminalTool};
 use ferrmes_tools::{
-    FinalAnswerRules, FinalAnswerSettings, FolderRules, RegistryError, SchemaContext, ToolRegistry,
-    WorkingDir, get_tool_definitions,
+    BUNDLED_PLATFORMS, FinalAnswerRules, FinalAnswerSettings, FolderRules, RegistryError,
+    SchemaContext, ToolRegistry, WorkingDir, get_tool_definitions,
 };
 use ferrmes_types::{SessionId as SavedId, Timestamp};
 use ferrmes_yaml::Yaml;
@@ -84,10 +85,24 @@ impl Agent {
         toolsets::list(platform, settings, &self.registry)
     }
 
+    /// The names of all tools, by their group.
+    pub(super) fn registered_tools(&self) -> BTreeMap<String, Vec<String>> {
+        let groups = self.registry.get_registered_toolset_names().into_iter();
+        groups
+            .map(|group| {
+                let tools = self.registry.get_tool_names_for_toolset(&group);
+                (group, tools)
+            })
+            .collect()
+    }
+
     pub(super) fn new(home: &Path) -> Result<Self, RegistryError> {
         prepare_soul(home);
         let root = super::home::named_profile(home).map_or(home, |(root, _)| root);
         let registry = Arc::new(ToolRegistry::new());
+        for platform in BUNDLED_PLATFORMS {
+            registry.register_platform(platform);
+        }
         let turns = Turns::default();
         let (of_commands, of_calls) = (home.to_owned(), turns.clone());
         let terminal = TerminalTool::new(move |call| of_calls.host(&of_commands, call));

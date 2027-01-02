@@ -22,7 +22,7 @@ use serde_json::Value;
 use tokio::{
     select,
     sync::{SetOnce, mpsc, oneshot},
-    task::spawn_blocking,
+    task::{JoinSet, spawn_blocking},
     time::{Instant, sleep_until},
 };
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -324,6 +324,54 @@ async fn admit(
     (admitted, waits)
 }
 
+/// For Hermes, a message that waits for the end of the start is over without an answer. Its turn comes later, with its
+/// own marks. Matches Hermes `sender_may_see_activity`: skip processing hooks for unauthorized senders and muted chats,
+/// and join the spawned hook before replaying the queued turn.
+async fn queue_during_restore(
+    gateway: &Arc<Gateway>,
+    bot: &Arc<Bot>,
+    channel: &Arc<Connection>,
+    event: &MessageEvent,
+    restore_hooks: &mut JoinSet<()>,
+) {
+    info!(
+        target: RUN,
+        "Queued inbound message during gateway startup restore: platform={} chat={}",
+        event.source.platform.as_str(),
+        event.source.chat_id
+    );
+    if !bot.access.may_use(&event.source) {
+        return;
+    }
+    let now = bot.live_of(&event.source).now();
+    let area = Area::of(gateway, &event.source).await;
+    let place = Place::of(gateway, &now, &event.source, area.splits_threads());
+    bot.desk
+        .queued_restore_routes
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(place.route);
+    let is_muted = if Line::of(event).is_some() {
+        false
+    } else {
+        let home = gateway.home.path().to_path_buf();
+        let key = mute::key(&event.source);
+        let at = seconds_of(event.received_at);
+        spawn_blocking(move || Mutes::of(&home).is_muted(&key, at))
+            .await
+            .unwrap_or(false)
+    };
+    if !is_muted {
+        let (channel, event) = (Arc::clone(channel), event.clone());
+        restore_hooks.spawn(async move {
+            channel.on_processing_start(&event).await;
+            channel
+                .on_processing_complete(&event, ProcessingOutcome::Success, None)
+                .await;
+        });
+    }
+}
+
 async fn tell_of_refused_admit(
     turns: Turns,
     channel: Arc<Connection>,
@@ -621,26 +669,13 @@ impl Desk {
         chats::restore(gateway, bot.apps(gateway)).await;
         desk.ready.set(()).ok();
         let mut restore_queue: Vec<(Arc<Connection>, MessageEvent)> = Vec::new();
+        let mut restore_hooks: JoinSet<()> = JoinSet::new();
         while let Some(Some(arrived)) = desk.is_closed.run_until_cancelled(waiting.recv()).await {
             match arrived {
                 Arrived::Message(channel, event) => {
                     if bot.is_startup_restore_in_progress() {
-                        info!(
-                            target: RUN,
-                            "Queued inbound message during gateway startup restore: platform={} chat={}",
-                            event.source.platform.as_str(),
-                            event.source.chat_id
-                        );
-                        if bot.access.may_use(&event.source) {
-                            let now = bot.live_of(&event.source).now();
-                            let area = Area::of(gateway, &event.source).await;
-                            let place =
-                                Place::of(gateway, &now, &event.source, area.splits_threads());
-                            desk.queued_restore_routes
-                                .lock()
-                                .unwrap_or_else(PoisonError::into_inner)
-                                .insert(place.route);
-                        }
+                        queue_during_restore(gateway, bot, &channel, &event, &mut restore_hooks)
+                            .await;
                         restore_queue.push((channel, *event));
                         continue;
                     }
@@ -653,6 +688,7 @@ impl Desk {
                     Self::serve(gateway, bot, &channel, *event, Some(receipt)).await;
                 }
                 Arrived::RestoreFinished => {
+                    while restore_hooks.join_next().await.is_some() {}
                     desk.queued_restore_routes
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)

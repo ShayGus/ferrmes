@@ -21,6 +21,7 @@ use tokio_util::task::task_tracker::TaskTrackerToken;
 use tracing::{error, info, warn};
 
 use super::{
+    a2a::AgentToAgent,
     api_server::ApiServer,
     app::App,
     commands::BusyMode,
@@ -48,12 +49,19 @@ const RUN: &str = "gateway.run";
 const PAUSE: Duration = Duration::from_secs(10);
 
 /// The chat apps that the agent can talk through. They start, stop and stand in an answer in this order.
-pub(super) const APPS: [&dyn App; 7] = [
-    &Telegram, &WhatsApp, &Email, &Sms, &ApiServer, &Webhook, &Relay,
+pub(super) const APPS: [&dyn App; 8] = [
+    &Telegram,
+    &WhatsApp,
+    &Email,
+    &Sms,
+    &ApiServer,
+    &Webhook,
+    &Relay,
+    &AgentToAgent,
 ];
 
 /// The platforms whose lists of allowed people count for [`Bots::check_who_may_write`] (`_ALLOWLIST_ENV_PLATFORMS`).
-const WITH_LISTS: [&str; 11] = [
+const WITH_LISTS: [&str; 12] = [
     "TELEGRAM",
     "DISCORD",
     "WHATSAPP",
@@ -65,6 +73,7 @@ const WITH_LISTS: [&str; 11] = [
     "MATTERMOST",
     "MATRIX",
     "BLUEBUBBLES",
+    "A2A",
 ];
 const OTHER_LISTS: [&str; 4] = [
     "SIGNAL_GROUP_ALLOWED_USERS",

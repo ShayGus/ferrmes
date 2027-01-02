@@ -37,7 +37,7 @@ use std::{
 use tokio::sync::Mutex as AsyncMutex;
 use tracing::{error, info, warn};
 
-const LOG: &str = "plugins.platforms.a2a.adapter";
+const LOG: &str = "hermes_plugins.platforms__a2a.adapter";
 
 /// A routed turn for the process that owns the named profile. `input_id` is
 /// stable across retries with the same message ID.

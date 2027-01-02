@@ -254,6 +254,12 @@ record relay_talks_oracle.py tests/gateway/hermes/relay_talks.json
 record api_talks_oracle.py tests/gateway/hermes/api_talks.json
 ```
 
+`a2a_talks_oracle.py` records talks with other agents over Agent2Agent with the whole gateway: the Agent Card, JSON-RPC answers and SSE streams, push callbacks, saved chats in `state.db`, `a2a_audit.jsonl`, `a2a_conversations/*.jsonl` and the log. The script explains the steps at its top, and takes names of talks behind the file as `email_talks_oracle.py` does. The test in `tests/gateway/a2a.rs` does the same steps with ferrmes and compares:
+
+```sh
+record a2a_talks_oracle.py tests/gateway/hermes/a2a_talks.json
+```
+
 `platform_changes_oracle.py` records what a running gateway of Hermes does when the settings of Telegram change: the log, the calls of the Bot API, the state of Telegram and the answers of `reconcile-platforms` on the control socket. It starts `hermes gateway run` for each case, with a stand-in for the Bot API and one for the model server, and takes some minutes. The script explains the steps at its top. The test in `tests/gateway/telegram/changes.rs` does the same steps with ferrmes and compares. The part `changes` of `telegram_access.json` has the settings that need a new connection, one change in each case.
 
 Some moments depend on the clock. Hermes looks each half second if a turn goes on. In the case "a message waits and both have time", the saved answer is that of a run in which this look did not come between the two turns. Otherwise Hermes ends the connection there, and the second message gets no answer. ferrmes always waits until no chat has a turn. In the cases with `finder: either`, the look of each 30 seconds and the question of the client come at the same moment, so the test takes either reason in the log.

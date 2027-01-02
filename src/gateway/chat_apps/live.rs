@@ -12,6 +12,7 @@ use std::{
 use ferrmes_channels::{
     Platform, RelaySettings, WhatsAppPeople, WhatsAppRules, warn_unusable_yaml, yaml_layers,
 };
+use ferrmes_settings::{expand_texts, expand_variables, managed_config, settings_alone};
 use ferrmes_tools::is_truthy_value;
 use ferrmes_yaml::Yaml;
 use serde_json::Value;
@@ -410,6 +411,26 @@ impl LiveProfile {
                 Value::Null
             }
         }
+    }
+
+    /// Unmerged `<home>/config.yaml` and administrator overlay for `UrlPolicy::read`, read
+    /// independently without gateway block validation (`_resolve_allow_private_urls` /
+    /// `_managed_allow_private_urls`).
+    pub(super) fn raw_policy_layers(&self) -> (Value, Value) {
+        reading(|| {
+            let profile = settings_alone(&self.home)
+                .ok()
+                .filter(|yaml| matches!(yaml, Yaml::Map(_)))
+                .map_or(Value::Null, |yaml| yaml.to_json());
+            let managed = managed_config(self.managed.as_deref()).map_or(Value::Null, |yaml| {
+                // Hermes expands `${VAR}` in managed config against process env only.
+                expand_texts(&yaml, &|text| {
+                    expand_variables(&text, |name| std::env::var(name).ok())
+                })
+                .to_json()
+            });
+            (profile, managed)
+        })
     }
 
     /// How long the turns have before their connection goes down (`_get_restart_drain_timeout`).

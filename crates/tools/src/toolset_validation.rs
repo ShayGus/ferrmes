@@ -40,7 +40,7 @@ pub const PLATFORMS: [(&str, &str, &str); 14] = [
 ];
 
 /// The platforms whose plugin Hermes ships under `plugins/platforms`.
-const BUNDLED_PLATFORMS: [&str; 21] = [
+pub const BUNDLED_PLATFORMS: [&str; 21] = [
     "a2a",
     "bluebubbles",
     "buzz",

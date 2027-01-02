@@ -66,8 +66,7 @@ const OF_SLACK: Shown = Shown {
     ..Shown::MEDIUM
 };
 
-static FRONTED: [Fronted; 19] = [
-    app(Platform::A2A, "A2A", "A2A_HOME_CHANNEL", Shown::UNTOLD),
+static FRONTED: [Fronted; 18] = [
     safe(
         Platform::BlueBubbles,
         "BlueBubbles (iMessage)",

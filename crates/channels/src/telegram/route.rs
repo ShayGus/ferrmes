@@ -159,7 +159,8 @@ impl Route {
 
 impl Output {
     pub fn silence(&self, form: &mut Form, to: &Recipient) {
-        if self.notify_all != Some(true) && to.notify != Some(true) {
+        let is_heard = to.notify == Some(true) || to.is_approval_prompt();
+        if self.notify_all != Some(true) && !is_heard {
             form.set("disable_notification", "true");
         }
     }
