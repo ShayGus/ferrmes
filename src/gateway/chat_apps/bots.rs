@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use ferrmes_channels::{Platform, RelaySettings};
+use ferrmes_channels::{Platform, RelaySettings, python_text};
 use futures_util::future::join_all;
 use serde_json::Value;
 use tokio::{
@@ -25,6 +25,7 @@ use super::{
     commands::BusyMode,
     config::{HomeChannel, StartGate, Warned},
     connection::Connection,
+    display::is_true,
     email::Email,
     ledger,
     live::{LiveProfile, Profiles},
@@ -34,8 +35,10 @@ use super::{
     resume,
     runner::{Bot, Failure, WRONG_SETTINGS},
     sms::Sms,
+    strip,
     telegram::Telegram,
     webhook::Webhook,
+    whatsapp::WhatsApp,
 };
 use crate::gateway::{BotEnd, Gateway, Manner, plugins::live_settings};
 
@@ -44,9 +47,9 @@ const RUN: &str = "gateway.run";
 const PAUSE: Duration = Duration::from_secs(10);
 
 /// The chat apps that the agent can talk through. They start, stop and stand in an answer in this order.
-pub(super) const APPS: [&dyn App; 5] = [&Telegram, &Email, &Sms, &Webhook, &Relay];
+pub(super) const APPS: [&dyn App; 6] = [&Telegram, &WhatsApp, &Email, &Sms, &Webhook, &Relay];
 
-/// The platforms whose lists of allowed people count for [`Bots::warn_without_a_list`] (`_ALLOWLIST_ENV_PLATFORMS`).
+/// The platforms whose lists of allowed people count for [`Bots::check_who_may_write`] (`_ALLOWLIST_ENV_PLATFORMS`).
 const WITH_LISTS: [&str; 11] = [
     "TELEGRAM",
     "DISCORD",
@@ -268,10 +271,15 @@ impl Bots {
             gate != StartGate::Off
         });
         let wanted: Vec<_> = wanted.cloned().collect();
-        let takes_people =
-            |bot: &Arc<Bot>| bot.live.app.is_for_people() && bot.live.profile().enabled;
-        if self.all.iter().any(takes_people) {
-            self.warn_without_a_list();
+        self.changes.note_start(&wanted).await;
+        if let Err(reason) = self.check_who_may_write() {
+            error!(target: RUN, "Gateway exiting cleanly: {reason}");
+            gateway.end_for_the_bot(BotEnd {
+                reason,
+                state: "startup_failed",
+                exit_code: 0,
+            });
+            return None;
         }
         relay::register(gateway, &self.all).await;
         let mut wrong = wanted.iter();
@@ -284,7 +292,6 @@ impl Bots {
             });
             return None;
         }
-        self.changes.note_start(&wanted).await;
         for bot in &wanted {
             bot.hold_messages();
         }
@@ -321,8 +328,14 @@ impl Bots {
         Some(connected.iter().map(|bot| bot.name()).collect())
     }
 
-    /// `_start_check_access_policy`. Hermes has one environment, and here each bot has what its settings put there.
-    fn warn_without_a_list(&self) {
+    /// Warns if no variable says who may write to the bots. The error is the reason for an end: a bot lets everybody in, and
+    /// no variable allows that (`_start_check_access_policy`). Hermes has one environment, and here each bot has what its
+    /// settings put there.
+    fn check_who_may_write(&self) -> Result<(), String> {
+        let enabled = || {
+            let bots = self.all.iter().map(|bot| &*bot.live);
+            bots.filter(|live| live.profile().enabled)
+        };
         let has = |name: &str, is_set: fn(&str) -> bool| {
             let mut values = self.all.iter().filter_map(|bot| bot.live.variable(name));
             values.any(|value| is_set(&value))
@@ -335,15 +348,40 @@ impl Bots {
             has(&format!("{app}_ALLOWED_USERS"), is_filled)
                 || has(&format!("{app}_ALLOW_ALL_USERS"), is_yes)
         };
-        if has_list || is_open || WITH_LISTS.iter().any(of_an_app) {
-            return;
+        let has_people = enabled().any(|live| live.app.is_for_people());
+        if has_people && !has_list && !is_open && !WITH_LISTS.iter().any(of_an_app) {
+            warn!(
+                target: RUN,
+                "No env user allowlists configured. Messaging platforms default to pairing/allowlist policies and will \
+                 deny unknown senders unless you configure platform allowlists (e.g., TELEGRAM_ALLOWED_USERS=your_id) \
+                 or explicitly opt in with GATEWAY_ALLOW_ALL_USERS=true plus dm_policy/group_policy: open on the \
+                 platform."
+            );
         }
-        warn!(
-            target: RUN,
-            "No env user allowlists configured. Messaging platforms default to pairing/allowlist policies and will deny \
-             unknown senders unless you configure platform allowlists (e.g., TELEGRAM_ALLOWED_USERS=your_id) or \
-             explicitly opt in with GATEWAY_ALLOW_ALL_USERS=true plus dm_policy/group_policy: open on the platform."
-        );
+        for live in enabled().filter(|live| live.app.has_own_policies()) {
+            let profile = live.profile();
+            let policy = |setting: &str, variable: &str| {
+                let set = profile.extra.get(setting).filter(|policy| is_true(policy));
+                let policy = set
+                    .map(python_text)
+                    .or_else(|| live.variable(&live.app.variable(variable)));
+                strip(&policy.unwrap_or_default()).to_lowercase() == "open"
+            };
+            let of_app = live.app.variable("ALLOW_ALL_USERS");
+            if (policy("dm_policy", "DM_POLICY") || policy("group_policy", "GROUP_POLICY"))
+                && !is_open
+                && !has(&of_app, is_yes)
+            {
+                let app = live.app.name();
+                error!(
+                    target: RUN,
+                    "Refusing to start: {app} has dm_policy/group_policy set to 'open' but neither \
+                     GATEWAY_ALLOW_ALL_USERS nor {of_app} is enabled."
+                );
+                return Err(format!("{app}: open policy without allow-all opt-in"));
+            }
+        }
+        Ok(())
     }
 
     /// Connects these bots at the same time. What came of each one counts when all of them are ready, in their order
@@ -482,6 +520,7 @@ fn tell_of_failures(
             .any(|(_, failure)| failure.is_foreign_conflict())
         {
             error!(target: RUN, "Gateway hit a non-retryable startup conflict: {to_park}");
+            error!(target: RUN, "Gateway exiting cleanly: {to_park}");
             gateway.end_for_the_bot(BotEnd {
                 reason: to_park,
                 state: "startup_failed",

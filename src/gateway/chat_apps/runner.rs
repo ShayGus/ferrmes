@@ -53,7 +53,8 @@ use crate::gateway::{
 
 const RUN: &str = "gateway.run";
 const CHANGES: &str = "gateway.run_platform_reconcile";
-const DEGRADED: &str = "connected but not yet confirmed active; recovering in background";
+pub(super) const DEGRADED: &str =
+    "connected but not yet confirmed active; recovering in background";
 const TIME_TO_DISCONNECT: Duration = Duration::from_secs(5);
 const FIRST_RETRY: Duration = Duration::from_secs(30);
 const LONGEST_RETRY: Duration = Duration::from_secs(300);
@@ -517,6 +518,7 @@ impl Bot {
             live_settings().all(&home).to_json()["gateway"]["max_inbound_media_bytes"].as_u64();
         let cache = FileCache::new(home, most, Some(close));
         let gateway: Arc<dyn ferrmes_channels::Gateway> = Arc::clone(&port) as _;
+        self.live.settle_own_rules();
         let channel = match app.channel(&self.live, gateway, cache) {
             Ok(channel) => Arc::new(Connection::new(channel, profile.token.as_deref())),
             Err(error) => {
@@ -791,12 +793,14 @@ impl Bot {
 
     /// Returns whether the connection receives no messages yet.
     fn write_connected(&self, gateway: &Gateway, adapter: &Adapter) -> bool {
-        let is_degraded = adapter.port.is_degraded();
+        let degraded = adapter.port.degraded();
+        let is_degraded = degraded.is_some();
+        let why = degraded.as_ref();
         self.write_state(
             gateway,
             &PlatformChange {
                 state: if is_degraded { "retrying" } else { "connected" },
-                error: Some((None, is_degraded.then_some(DEGRADED))),
+                error: Some((why.and_then(|why| why.code), why.map(|why| &*why.text))),
                 needs_attention: Some(false),
                 retrying: Some(Retrying::No),
             },

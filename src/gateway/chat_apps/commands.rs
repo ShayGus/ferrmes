@@ -437,7 +437,7 @@ impl Order<'_> {
         let entry = chats::enter(self.gateway, place.0, place.1).await?;
         let id = saved_id(&entry)?;
         let running = self.talk.session();
-        let is_running = running.is_some();
+        let is_running = self.talk.doing().is_some_and(|doing| !doing.is_starting);
         let wait = running.as_ref().and_then(|session| session.network_wait());
         let session = running.or_else(|| self.gateway.any_session(&id.to_string().into()));
         let (of_read, storage) = (id.clone(), &self.gateway.storage);

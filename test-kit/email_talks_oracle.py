@@ -22,8 +22,8 @@ Each step gets in `expected` the letters of the agent and what the model got bef
 messages, and the last text of the person. `log` has the
 warnings and errors of the parts in LOGGERS, `state` is the state of email at the end, and `hint` is the line about email
 in the instructions of the model. With `shows_rows`, `rows` has what state.db has at the end, by the queries in
-tests/gateway/hermes/rows_of_a_talk.json. They leave out what depends on parts that ferrmes does not have yet: the
-messages `session_meta`, and the number of a message in `transcript_mark`. Random parts of a name are zeros. What is left
+tests/gateway/hermes/rows_of_a_talk.json. They leave out the messages `session_meta`, and the number of a message in
+`transcript_mark`, which counts these messages too. Random parts of a name are zeros. What is left
 out is the same as in telegram_talks_oracle.py. The script opens no connection to another computer.
 sms_talks_oracle.py uses `Talk` and `record` for SMS, and webhook_talks_oracle.py both for webhooks.
 """
@@ -316,7 +316,8 @@ class Talk:
         elif "start" in step:
             self.process = self.start()
         elif "stop" in step:
-            os.killpg(self.process.pid, signal.SIGTERM)
+            with contextlib.suppress(ProcessLookupError):  # An earlier signal can have ended it already.
+                os.killpg(self.process.pid, signal.SIGTERM)
             self.process.wait(60)
         if "until" in step:
             self.wait(lambda: step["until"] in log.read_text()[len(before):], 90)

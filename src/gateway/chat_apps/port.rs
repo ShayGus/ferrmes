@@ -1,9 +1,6 @@
 //! The gateway, as the connection of a chat app sees it.
 
-use std::sync::{
-    Arc, OnceLock, Weak,
-    atomic::{AtomicBool, Ordering::Relaxed},
-};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use ferrmes_approval::{AnswerPolicy, Answerer, answer_refusal};
 use ferrmes_channels::{
@@ -25,10 +22,17 @@ use super::{
     ledger,
     live::LiveProfile,
     registry,
-    runner::{Bot, both},
+    runner::{Bot, DEGRADED, both},
     telegram::topics,
 };
 use crate::gateway::{Gateway, plugins};
+
+/// The code and the text that the state file has while a connection lives and receives no messages.
+#[derive(Clone)]
+pub(super) struct Degraded {
+    pub(super) code: Option<&'static str>,
+    pub(super) text: String,
+}
 
 /// One connection of the bot.
 pub(super) struct Port {
@@ -36,8 +40,8 @@ pub(super) struct Port {
     pub(super) gateway: Weak<Gateway>,
     pub(super) bot: Weak<Bot>,
     channel: OnceLock<Weak<Connection>>,
-    /// The connection lives, but receives no messages now.
-    is_degraded: AtomicBool,
+    /// Why the connection receives no messages now, while it lives.
+    degraded: Mutex<Option<Degraded>>,
 }
 
 impl Port {
@@ -47,7 +51,7 @@ impl Port {
             gateway,
             bot,
             channel: OnceLock::new(),
-            is_degraded: AtomicBool::new(false),
+            degraded: Mutex::default(),
         }
     }
 
@@ -59,8 +63,9 @@ impl Port {
         self.channel.get()?.upgrade()
     }
 
-    pub(super) fn is_degraded(&self) -> bool {
-        self.is_degraded.load(Relaxed)
+    pub(super) fn degraded(&self) -> Option<Degraded> {
+        let degraded = self.degraded.lock();
+        degraded.unwrap_or_else(PoisonError::into_inner).clone()
     }
 }
 
@@ -394,10 +399,25 @@ impl ferrmes_channels::Gateway for Port {
     }
 
     fn set_degraded(&self, _platform: Platform, reason: Option<(&'static str, &str)>) {
-        // Hermes writes no code and no cause (`DEGRADED_STATUS_CODE`).
-        self.is_degraded.store(reason.is_some(), Relaxed);
-        if let Some((gateway, bot)) = both(&self.gateway, &self.bot) {
-            bot.receiving_changed(&gateway, self.number);
+        let Some((gateway, bot)) = both(&self.gateway, &self.bot) else {
+            return;
+        };
+        {
+            let mut degraded = self.degraded.lock().unwrap_or_else(PoisonError::into_inner);
+            *degraded = reason.map(|(code, text)| {
+                if bot.live.app.names_its_trouble() {
+                    Degraded {
+                        code: Some(code),
+                        text: text.to_owned(),
+                    }
+                } else {
+                    Degraded {
+                        code: None,
+                        text: DEGRADED.to_owned(),
+                    }
+                }
+            });
         }
+        bot.receiving_changed(&gateway, self.number);
     }
 }

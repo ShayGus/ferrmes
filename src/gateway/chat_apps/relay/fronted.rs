@@ -65,7 +65,7 @@ const OF_SLACK: Shown = Shown {
     ..Shown::MEDIUM
 };
 
-static FRONTED: [Fronted; 21] = [
+static FRONTED: [Fronted; 20] = [
     app(Platform::A2A, "A2A", "A2A_HOME_CHANNEL", Shown::UNTOLD),
     app(
         Platform::ApiServer,
@@ -144,12 +144,6 @@ static FRONTED: [Fronted; 21] = [
         "Microsoft Teams",
         "TEAMS_HOME_CHANNEL",
         Shown::UNTOLD,
-    ),
-    safe(
-        Platform::WhatsApp,
-        "WhatsApp",
-        "WHATSAPP_HOME_CHANNEL",
-        Shown::MEDIUM,
     ),
     app(
         Platform::WhatsAppBusiness,

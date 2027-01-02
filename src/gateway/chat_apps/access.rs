@@ -11,7 +11,7 @@ use std::{
 };
 
 use ferrmes_approval::SlashAccessPolicy;
-use ferrmes_channels::{ChatKind, Platform, SessionSource, python_text};
+use ferrmes_channels::{ChatKind, Platform, SessionSource, WhatsAppPeople, python_text};
 use ferrmes_tools::is_truthy_value;
 use serde_json::Value;
 use tracing::{info, warn};
@@ -46,6 +46,8 @@ impl Access {
     pub(super) fn new(live: Arc<LiveProfile>, others: Arc<Profiles>) -> Result<Self, PairingError> {
         // A bot only makes codes. The program that approves one changes the allowlist.
         let pairing = PairingStore::open(live.home(), |_| None)?;
+        let of_bot = Arc::clone(&live);
+        let pairing = pairing.with_people(move || of_bot.people());
         Ok(Self {
             live,
             others,
@@ -136,8 +138,10 @@ impl Access {
         };
         let has_chats = is_group && !of_chats.is_empty();
         if people.is_empty() && everywhere.is_empty() && of_groups.is_empty() && !has_chats {
-            return extra_allows(now, source.chat_kind, user)
-                || is_true(now.gate("GATEWAY_ALLOW_ALL_USERS"));
+            return own_rules_allow(now, source, user).unwrap_or_else(|| {
+                extra_allows(now, source.chat_kind, user)
+                    || is_true(now.gate("GATEWAY_ALLOW_ALL_USERS"))
+            });
         }
         if is_group
             && !source.chat_id.is_empty()
@@ -145,9 +149,15 @@ impl Access {
         {
             return true;
         }
-        [people, of_groups, everywhere]
+        let lists = [people, of_groups, everywhere];
+        let lists = lists
             .into_iter()
-            .any(|list| names(&allowed(Some(&list.into())), user))
+            .flat_map(|list| allowed(Some(&list.into())));
+        let lists = lists.collect();
+        names(&lists, user)
+            || now
+                .people()
+                .is_some_and(|all| all.are_allowed(&lists, user))
     }
 
     /// The list of the people of groups named chats before the list of groups existed. The id of a group starts with `-`,
@@ -210,10 +220,15 @@ impl Access {
         if of_all != UnauthorizedDm::Pair {
             return of_all;
         }
-        let policy = extra
-            .get("dm_policy")
-            .filter(|policy| is_truthy_value(policy));
-        let policy = policy.map_or_default(python_text);
+        let policy = now.own_rules().map_or_else(
+            || {
+                let policy = extra.get("dm_policy");
+                policy
+                    .filter(|policy| is_truthy_value(policy))
+                    .map_or_default(python_text)
+            },
+            |rules| rules.direct,
+        );
         match strip(&policy).to_lowercase().as_str() {
             "pairing" => UnauthorizedDm::Pair,
             "allowlist" | "disabled" => UnauthorizedDm::Ignore,
@@ -251,7 +266,13 @@ impl LiveProfile {
         let extra = Value::Object(self.profile().extra.clone());
         // JSON is YAML, and the policy reads YAML.
         let extra = ferrmes_yaml::safe_load(&extra.to_string())?;
-        Ok(SlashAccessPolicy::for_chat_type(&extra, kind.as_str()))
+        let mut policy = SlashAccessPolicy::for_chat_type(&extra, kind.as_str());
+        if let Some(people) = self.people().filter(|_| policy.enabled) {
+            policy.same_principal = Some(Arc::new(move |user, admins| {
+                people.are_admins(admins, user)
+            }));
+        }
+        Ok(policy)
     }
 }
 
@@ -288,6 +309,61 @@ impl Moment {
             mode
         };
         ["mentions", "all"].contains(&strip(&mode).to_lowercase().as_str())
+    }
+}
+
+/// What the rules of the bot itself say about a person (`_own_policy_authorizes`). `None`: they say nothing.
+fn own_rules_allow(now: &Moment, source: &SessionSource, user: &str) -> Option<bool> {
+    let rules = now.own_rules()?;
+    let of_groups = || {
+        let is_checked = has_senders(now.profile.extra.get("groups"), &source.chat_id);
+        (is_checked || rules.groups == "allowlist").then_some(true)
+    };
+    // A pairing that ended counts at once, so the list of direct messages is read again.
+    let direct = || {
+        let allows = |people: WhatsAppPeople| people.are_in(&rules.people, user);
+        (rules.direct == "allowlist").then(|| now.people().is_some_and(allows))
+    };
+    match source.chat_kind {
+        // The chat can be of either type, so it needs both.
+        ChatKind::Ambiguous => match (of_groups(), direct()) {
+            (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        },
+        ChatKind::Group | ChatKind::Forum | ChatKind::Channel => of_groups(),
+        _ => direct(),
+    }
+}
+
+/// Whether the bot checked the sender in this group with a list of its own (`_adapter_group_has_sender_allowlist`).
+fn has_senders(groups: Option<&Value>, chat: &str) -> bool {
+    let Some(groups) = groups
+        .and_then(Value::as_object)
+        .filter(|_| !chat.is_empty())
+    else {
+        return false;
+    };
+    let lower = chat.to_lowercase();
+    let group = groups.get(chat).filter(|group| group.is_object());
+    let group = group
+        .or_else(|| {
+            let mut same = groups
+                .iter()
+                .filter(|(name, _)| name.to_lowercase() == lower);
+            same.find_map(|(_, group)| group.is_object().then_some(group))
+        })
+        .or_else(|| groups.get("*"));
+    let list = group.and_then(|group| {
+        let list = |name| group.get(name).filter(|list| is_truthy_value(list));
+        list("allow_from").or_else(|| list("allowFrom"))
+    });
+    match list {
+        Some(Value::String(people)) => !strip(people).is_empty(),
+        Some(Value::Array(people)) => people
+            .iter()
+            .any(|one| !strip(&python_text(one)).is_empty()),
+        _ => false,
     }
 }
 

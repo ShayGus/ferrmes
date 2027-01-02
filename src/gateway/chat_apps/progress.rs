@@ -25,6 +25,7 @@ use tokio::{
     task::{JoinHandle, spawn_blocking},
     time::{Instant, sleep, sleep_until, timeout},
 };
+use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use super::{
@@ -34,6 +35,7 @@ use super::{
     talk::{Run, Talk},
     task_card::{self, Step},
 };
+use crate::gateway::session::Work;
 
 const BETWEEN_EDITS: Duration = Duration::from_millis(1500);
 /// A new message takes the line "typing…" away.
@@ -87,6 +89,7 @@ pub(super) struct Bubble {
 
 struct Lane<E> {
     events: UnboundedSender<E>,
+    end: CancellationToken,
     task: JoinHandle<()>,
 }
 
@@ -159,20 +162,34 @@ impl Room {
         ferrmes_channels::split(text, self.longest, self.unit)
     }
 
-    /// The lines as messages that the chat app takes.
+    /// The parts of one line, each without its number (`_cap_sized_pieces`).
+    fn pieces(self, line: &str) -> Vec<String> {
+        let mut parts = self.split(line);
+        let count = parts.len();
+        if count > 1 {
+            for (number, part) in (1..).zip(&mut parts) {
+                let end = format!(" ({number}/{count})");
+                let kept = part.strip_suffix(&end).unwrap_or(part).len();
+                part.truncate(kept);
+            }
+        }
+        parts
+    }
+
+    /// The lines as messages that the chat app takes (`_split_progress_groups`).
     fn groups(self, lines: &[String]) -> Vec<Vec<String>> {
         let mut groups: Vec<Vec<String>> = Vec::new();
         let mut length = 0;
-        for part in lines.iter().flat_map(|line| self.split(line)) {
-            let more = self.unit.length(&part) + 1;
+        for part in lines.iter().flat_map(|line| self.pieces(line)) {
+            let own = self.unit.length(&part);
             match groups.last_mut() {
-                Some(group) if length + more <= self.longest => {
+                Some(group) if length + 1 + own <= self.longest => {
                     group.push(part);
-                    length += more;
+                    length += 1 + own;
                 }
                 _ => {
                     groups.push(vec![part]);
-                    length = more;
+                    length = own;
                 }
             }
         }
@@ -253,12 +270,12 @@ impl Bubble {
         let log = (style.mode == ToolMode::Log).then(|| {
             let file = logs.join("tool_calls.log");
             let (preview, hide) = (style.preview, Arc::clone(&way.hide));
-            Lane::start(|events| write_log(events, file, preview, hide))
+            Lane::start(|events, _| write_log(events, file, preview, hide))
         });
         let mut list = None;
         if let Some(is_stopped) = card {
             let card =
-                Lane::start(|steps| task_card::show(channel, way, is_stopped, has_tools, steps));
+                Lane::start(|steps, _| task_card::show(channel, way, is_stopped, has_tools, steps));
             return Some(Self {
                 list,
                 log,
@@ -288,7 +305,7 @@ impl Bubble {
                 closed_until: None,
                 last_edit: None,
             };
-            list = Some(Lane::start(|events| tools.run(events)));
+            list = Some(Lane::start(|events, end| tools.run(events, end)));
         }
         (list.is_some() || log.is_some()).then_some(Self {
             list,
@@ -341,7 +358,7 @@ impl Bubble {
     pub(super) async fn finish(self) {
         let lanes = [self.list, self.log].into_iter().flatten();
         join_all(lanes.map(Lane::finish)).await;
-        if let Some(Lane { events, task }) = self.card {
+        if let Some(Lane { events, task, .. }) = self.card {
             drop(events);
             // The card must be closed before the answer, or Slack shows it as unfinished.
             if let Err(problem) = task.await {
@@ -352,20 +369,27 @@ impl Bubble {
 }
 
 impl<E> Lane<E> {
-    fn start<F>(run: impl FnOnce(UnboundedReceiver<E>) -> F) -> Self
+    fn start<F>(run: impl FnOnce(UnboundedReceiver<E>, CancellationToken) -> F) -> Self
     where
         F: Future<Output = ()> + Send + 'static,
     {
         let (events, received) = mpsc::unbounded_channel();
+        let end = CancellationToken::new();
         Self {
             events,
-            task: tokio::spawn(run(received)),
+            end: end.clone(),
+            task: tokio::spawn(run(received, end)),
         }
     }
 
     async fn finish(self) {
-        let Self { events, mut task } = self;
+        let Self {
+            events,
+            end,
+            mut task,
+        } = self;
         drop(events);
+        end.cancel();
         if timeout(TIME_TO_FINISH, &mut task).await.is_err() {
             task.abort();
         }
@@ -401,50 +425,121 @@ struct List<S = Arc<Connection>> {
 }
 
 impl<S: ProgressSender> List<S> {
-    async fn run(mut self, mut events: UnboundedReceiver<Event>) {
-        loop {
-            let is_due = self.is_owed || !self.owed_lists.is_empty() || self.owed_tail.is_some();
-            let due = is_due.then(|| self.next_edit());
+    /// `send_progress_messages`. The turn ends the list with `end`. A list that only waits for a call stays as it is then,
+    /// and one that just changed gets its last change.
+    async fn run(mut self, mut events: UnboundedReceiver<Event>, end: CancellationToken) {
+        while (self.way.is_current)() {
+            let due = self.is_due().then(|| self.next_edit());
             let event = tokio::select! {
+                biased;
+                () = end.cancelled() => return,
                 event = events.recv() => event,
                 () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => {
-                    if !(self.way.is_current)() {
-                        return;
-                    }
                     self.catch_up().await;
+                    self.last_edit = Some(Instant::now());
                     continue;
                 }
             };
-            if !(self.way.is_current)() {
+            let Some(event) = event else {
                 return;
-            }
-            match event {
-                None => break,
-                Some(Event::Content) => self.close().await,
-                Some(Event::Thought(text)) => {
-                    self.lines.push((self.way.hide)(&format!("💬 {text}")));
-                    self.show_soon().await;
+            };
+            let Some(line) = self.take(event) else {
+                continue;
+            };
+            let mut pause = BEFORE_TYPING;
+            let mut is_shown = self.rolls_over().await;
+            if !is_shown {
+                // A line that comes too soon waits for the next one, or for the end of the turn.
+                let after_last = self.last_edit.map(|last| last + BETWEEN_EDITS);
+                pause = after_last.map_or(Duration::ZERO, |next| next - Instant::now());
+                if pause.is_zero() {
+                    if !(self.way.is_current)() {
+                        return;
+                    }
+                    if !self.show(&line).await {
+                        continue;
+                    }
+                    is_shown = true;
+                    pause = BEFORE_TYPING;
                 }
-                Some(Event::Tool {
-                    name,
-                    preview,
-                    args,
-                }) => self.add(&name, &preview, &args).await,
+            }
+            if is_shown {
+                self.last_edit = Some(Instant::now());
+            }
+            tokio::select! {
+                biased;
+                () = end.cancelled() => return self.finish(events).await,
+                () = sleep(pause) => (),
+            }
+            if is_shown && (self.way.is_current)() {
+                self.channel.send_typing(&self.way.typing_at).await;
             }
         }
-        if !self.must_wait() && (self.way.is_current)() {
-            if self.owed_tail.is_some() && self.owed_tail_blocks().await {
-                return;
+    }
+
+    /// The last change of the list (`_drain_progress_on_cancel`). Lines without a message of their own are not sent.
+    async fn finish(mut self, mut events: UnboundedReceiver<Event>) {
+        while let Ok(event) = events.try_recv() {
+            if matches!(event, Event::Content) {
+                self.rolls_over().await;
+                self.flush().await;
             }
-            if self.is_owed {
-                self.show().await;
+            if self.take(event).is_some() {
+                self.rolls_over().await;
             }
+        }
+        if self.message.is_some() {
+            self.rolls_over().await;
+        }
+        self.flush().await;
+    }
+
+    /// `_flush_progress_edit`. It comes also when the message shows all lines.
+    async fn flush(&self) {
+        if let Some(id) = &self.message
+            && self.can_edit
+            && !self.lines.is_empty()
+            && !self.must_wait()
+        {
+            let text = self.lines.join("\n");
+            let shown = self
+                .channel
+                .edit_message(&self.way.to, id, &text, true)
+                .await;
+            log_failure(self.channel.log_name(), &shown);
+        }
+    }
+
+    /// Puts an event into the list. Returns the new line.
+    fn take(&mut self, event: Event) -> Option<String> {
+        match event {
+            Event::Content => {
+                self.close();
+                None
+            }
+            Event::Thought(text) => {
+                let line = (self.way.hide)(&format!("💬 {text}"));
+                self.lines.push(line.clone());
+                Some(line)
+            }
+            Event::Tool {
+                name,
+                preview,
+                args,
+            } => self.add(&name, &preview, &args),
         }
     }
 
     /// Whether the chat app wants no message now.
     fn must_wait(&self) -> bool {
         self.closed_until.is_some_and(|end| end > Instant::now())
+    }
+
+    /// Whether a change waits that the chat app did not take.
+    fn is_due(&self) -> bool {
+        self.is_owed && !self.lines.is_empty()
+            || !self.owed_lists.is_empty()
+            || self.owed_tail.is_some()
     }
 
     /// Holds the certain-undelivered tail of a partly delivered split send/edit (`_hold_partial_tail`).
@@ -468,9 +563,7 @@ impl<S: ProgressSender> List<S> {
         self.message = None;
         self.lines = rest;
         self.is_owed = !self.lines.is_empty();
-        if self.is_owed {
-            self.carried.get_or_insert(0);
-        }
+        self.carried = self.is_owed.then(|| self.carried.unwrap_or_default());
         true
     }
 
@@ -481,7 +574,6 @@ impl<S: ProgressSender> List<S> {
             return false;
         };
         let resumed = self.channel.resume_partial_send(&self.way.to, &tail).await;
-        self.last_edit = Some(Instant::now());
         match resumed {
             None => {
                 self.owed_tail_failures = 0;
@@ -516,6 +608,7 @@ impl<S: ProgressSender> List<S> {
         }
     }
 
+    /// Brings what the chat app did not take (`_deliver_flood_pending_progress`).
     async fn catch_up(&mut self) {
         if self.must_wait() {
             return;
@@ -525,7 +618,6 @@ impl<S: ProgressSender> List<S> {
                 .channel
                 .edit_message(&self.way.to, &id, &text, true)
                 .await;
-            self.last_edit = Some(Instant::now());
             log_failure(self.channel.log_name(), &shown);
             let is_kept = match shown {
                 Ok(_) => false,
@@ -540,14 +632,18 @@ impl<S: ProgressSender> List<S> {
             }
             return;
         }
-        if self.owed_tail.is_some() && (self.owed_tail_blocks().await || !self.is_owed) {
+        let waits = self.is_owed && !self.lines.is_empty();
+        if self.owed_tail.is_some() && (self.owed_tail_blocks().await || !waits) {
             return;
         }
-        if self.is_owed {
-            self.show().await;
+        if let Some(last) = self.lines.last().cloned()
+            && !self.rolls_over().await
+        {
+            self.show(&last).await;
         }
     }
 
+    /// `_note_flood`
     fn waits_for_flood(&mut self, problem: &SendError) -> bool {
         let is_flood = is_flood(problem);
         if is_flood {
@@ -556,6 +652,7 @@ impl<S: ProgressSender> List<S> {
                 Duration::try_from_secs_f64(secs.max(0.0)).unwrap_or(USUAL_FLOOD)
             });
             self.closed_until = Some(Instant::now() + wait);
+            self.is_owed = true;
         }
         is_flood
     }
@@ -570,101 +667,56 @@ impl<S: ProgressSender> List<S> {
             .unwrap_or_else(Instant::now)
     }
 
-    async fn close(&mut self) {
-        if self.is_owed && !self.must_wait() {
-            self.show().await;
-        }
+    /// A text of the model is in the chat (`_reset_progress_bubble`).
+    fn close(&mut self) {
         let mut lines = mem::take(&mut self.lines);
-        if !self.is_owed || self.message.is_none() && self.carried.is_none() {
-            lines.clear();
-        } else if let Some(id) = self.message.take() {
+        let message = self.message.take();
+        if let Some(id) = message.filter(|_| self.is_owed && self.can_edit && !lines.is_empty()) {
             // The list above gets one more change. What does not fit into it goes into the next list.
             let mut groups = self.room.groups(&lines).into_iter();
             if let Some(first) = groups.next() {
                 self.owed_lists.push_back((id, first.join("\n")));
             }
             lines = groups.flatten().collect();
+        } else if self.carried.is_none() {
+            lines.clear();
         }
-        self.is_owed = !lines.is_empty();
-        self.carried = self.is_owed.then(|| self.carried.unwrap_or_default());
+        self.carried = (!lines.is_empty()).then(|| self.carried.unwrap_or_default());
         self.lines = lines;
-        self.message = None;
         self.last_line = None;
         self.repeats = 1;
     }
 
-    async fn add(&mut self, name: &str, preview: &str, args: &Value) {
+    fn add(&mut self, name: &str, preview: &str, args: &Value) -> Option<String> {
         if self.style.mode == ToolMode::New && name == self.last_tool {
-            return;
+            return None;
         }
         name.clone_into(&mut self.last_tool);
         let line = (self.way.hide)(&self.style.line(name, preview, args, &mut self.was_command));
         let is_again =
             self.style.mode != ToolMode::Verbose && self.last_line.as_ref() == Some(&line);
-        if is_again {
+        let shown = if is_again {
             self.repeats += 1;
-            // Without a list, the line is already a message of its own.
             self.lines.pop();
-            self.lines.push(with_count(&line, self.repeats));
+            with_count(&line, self.repeats)
         } else {
-            self.lines.push(line.clone());
-            self.last_line = Some(line);
+            self.last_line = Some(line.clone());
             self.repeats = 1;
-        }
-        self.show_soon().await;
+            line
+        };
+        self.lines.push(shown.clone());
+        Some(shown)
     }
 
-    /// Shows the new line. A list waits for more lines before it changes.
-    async fn show_soon(&mut self) {
-        if self.can_edit {
-            self.is_owed = true;
-            return;
-        }
-        let text = self.lines.pop().unwrap_or_default();
-        self.lines.clear();
-        if self.must_wait() {
-            // Without a list, only the newest line comes later.
-            self.lines.push(text);
-            self.is_owed = true;
-            return;
-        }
-        self.send_alone(&text).await;
-        self.type_again().await;
-    }
-
-    async fn send_alone(&mut self, line: &str) {
-        self.is_owed = false;
-        self.last_edit = Some(Instant::now());
-        let parts = self.room.split(line);
-        for (idx, part) in parts.iter().enumerate() {
-            let sent = self.channel.send(&self.way.to, part).await;
-            note(&self.way.traces, &sent);
-            log_failure(self.channel.log_name(), &sent);
-            if let Err(problem) = sent {
-                if self.hold_partial_tail(&problem) {
-                    let _ = self.waits_for_flood(&problem);
-                    if idx + 1 < parts.len() {
-                        self.lines = vec![parts[idx + 1..].join("\n")];
-                        self.is_owed = true;
-                    }
-                    return;
-                }
-                if self.waits_for_flood(&problem) {
-                    self.lines = vec![parts[idx..].join("\n")];
-                    self.is_owed = true;
-                    return;
-                }
-            }
-        }
-    }
-
-    /// Lines from a list above are nowhere else in the chat, so a failed send of them comes again, but not for ever.
+    /// Lines from a list above are nowhere else in the chat, so a failed send of them comes again, but not for ever
+    /// (`_owed_send_failed`).
     fn tries_again(&mut self) -> bool {
         let Some(failures) = &mut self.carried else {
             return false;
         };
         *failures += 1;
         if *failures < MOST_TRIES {
+            self.is_owed = true;
             return true;
         }
         warn!(target: "gateway.run", "Progress: gave up on carried tool-progress lines after {MOST_TRIES} failed sends");
@@ -672,88 +724,125 @@ impl<S: ProgressSender> List<S> {
         false
     }
 
-    /// Brings the list in the chat up to date.
-    async fn show(&mut self) {
+    /// `_send_progress_text`
+    async fn send(&self, text: &str) -> SendResult {
+        let sent = self.channel.send(&self.way.to, text).await;
+        note(&self.way.traces, &sent);
+        log_failure(self.channel.log_name(), &sent);
+        sent
+    }
+
+    /// Puts a list that is too long for one message into more of them (`_roll_progress_overflow_if_needed`). Returns
+    /// false if nothing is done with the new line yet.
+    async fn rolls_over(&mut self) -> bool {
+        if self.lines.is_empty() || !self.can_edit || self.must_wait() {
+            return false;
+        }
+        let mut groups = VecDeque::from(self.room.groups(&self.lines));
+        if groups.len() <= 1 {
+            return false;
+        }
         if self.owed_tail_blocks().await {
-            self.is_owed = !self.lines.is_empty();
-            return;
+            return true;
         }
-        if !self.can_edit {
-            if let Some(line) = self.lines.pop() {
-                self.send_alone(&line).await;
-                self.type_again().await;
-            }
-            return;
-        }
-        self.is_owed = false;
-        self.last_edit = Some(Instant::now());
-        let lines = mem::take(&mut self.lines);
-        let mut groups = self.room.groups(&lines);
-        while !groups.is_empty() {
-            let group = groups.remove(0);
-            let text = group.join("\n");
-            let is_edit = self.message.is_some();
-            let shown = if let Some(id) = &self.message {
-                self.channel
-                    .edit_message(&self.way.to, id, &text, true)
-                    .await
-            } else {
-                let sent = self.channel.send(&self.way.to, &text).await;
-                note(&self.way.traces, &sent);
-                sent
-            };
+        if let Some(id) = &self.message {
+            let first = groups.pop_front().unwrap_or_default().join("\n");
+            let shown = self
+                .channel
+                .edit_message(&self.way.to, id, &first, true)
+                .await;
             log_failure(self.channel.log_name(), &shown);
-            match shown {
+            if let Err(problem) = shown {
+                if self.settle_partial_progress(&problem, groups.into_iter().flatten().collect()) {
+                    return true;
+                }
+                if problem.is_retryable || self.waits_for_flood(&problem) {
+                    return true;
+                }
+                self.can_edit = false;
+                return false;
+            }
+        }
+        while let Some(group) = groups.pop_front() {
+            match self.send(&group.join("\n")).await {
                 Ok(sent) => {
-                    if !is_edit {
-                        self.message = sent.message_id;
-                        self.carried = None;
+                    if let Some(id) = sent.message_id {
+                        self.message = Some(id);
+                        self.carried = self.carried.map(|_| 0);
                     }
                 }
                 Err(problem) => {
-                    let rest: Vec<String> = groups.iter().flatten().cloned().collect();
+                    let rest = groups.iter().flatten().cloned().collect();
                     if self.settle_partial_progress(&problem, rest) {
-                        return;
+                        return true;
                     }
-                    if self.waits_for_flood(&problem)
-                        || is_edit && problem.is_retryable
-                        || !is_edit && self.tries_again()
-                    {
-                        self.is_owed = true;
-                        self.lines = [group].into_iter().chain(groups).flatten().collect();
-                        return;
-                    }
-                    if is_edit {
-                        // The message cannot change any more, so remaining lines go out as plain messages.
-                        self.can_edit = false;
+                    if self.waits_for_flood(&problem) || self.tries_again() {
+                        groups.push_front(group);
                         self.message = None;
-                        let remaining: Vec<String> =
-                            [group].into_iter().chain(groups).flatten().collect();
-                        let fallback = if remaining.is_empty() {
-                            lines.last().cloned().unwrap_or_default()
-                        } else {
-                            remaining.join("\n")
-                        };
-                        self.send_alone(&fallback).await;
-                        self.type_again().await;
-                        return;
+                        self.lines = groups.into_iter().flatten().collect();
+                        return true;
                     }
                 }
             }
-            if groups.is_empty() {
-                self.lines = group;
-            } else {
-                self.message = None;
-            }
+            self.lines = group;
         }
-        self.type_again().await;
+        self.is_owed = false;
+        self.carried = None;
+        true
     }
 
-    async fn type_again(&self) {
-        sleep(BEFORE_TYPING).await;
-        if (self.way.is_current)() {
-            self.channel.send_typing(&self.way.typing_at).await;
+    /// Brings the list in the chat up to date (`_progress_send_or_edit`). Returns false if it still waits.
+    async fn show(&mut self, line: &str) -> bool {
+        if self.must_wait() || self.owed_tail_blocks().await {
+            self.is_owed = true;
+            return false;
         }
+        if let Some(id) = self.message.as_ref().filter(|_| self.can_edit) {
+            let text = self.lines.join("\n");
+            let shown = self
+                .channel
+                .edit_message(&self.way.to, id, &text, true)
+                .await;
+            log_failure(self.channel.log_name(), &shown);
+            let Err(problem) = shown else {
+                self.is_owed = false;
+                return true;
+            };
+            if self.settle_partial_progress(&problem, Vec::new()) {
+                return true;
+            }
+            if problem.is_retryable {
+                return false;
+            }
+            if self.waits_for_flood(&problem) {
+                info!(target: "gateway.run", "[{}] Progress edit flood control, backing off", self.channel.log_name());
+                return false;
+            }
+            self.can_edit = false;
+        }
+        let text = if self.can_edit {
+            &self.lines.join("\n")
+        } else {
+            line
+        };
+        match self.send(text).await {
+            Ok(sent) => {
+                self.is_owed = false;
+                if sent.message_id.is_some() {
+                    self.message = sent.message_id;
+                    self.carried = None;
+                }
+            }
+            Err(problem) => {
+                if !self.settle_partial_progress(&problem, Vec::new())
+                    && !self.waits_for_flood(&problem)
+                    && !self.tries_again()
+                {
+                    self.is_owed = false;
+                }
+            }
+        }
+        true
     }
 }
 
@@ -764,11 +853,7 @@ fn log_failure(app: &str, sent: &SendResult) {
 }
 
 fn log_error(app: &str, problem: &SendError) {
-    if is_flood(problem) {
-        info!(target: "gateway.run", "[{app}] Progress edit flood control, backing off");
-    } else {
-        debug!(target: "gateway.run", "Progress message error: {}", problem.text);
-    }
+    debug!(target: "gateway.run", "[{app}] Progress message error: {}", problem.text);
 }
 
 fn is_flood(problem: &SendError) -> bool {
@@ -977,6 +1062,16 @@ fn append(file: &Path, line: &str) -> io::Result<()> {
     writeln!(log, "{line}")
 }
 
+/// What the message of a long turn says.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Words {
+    General,
+    /// How long it works, and on what.
+    Short,
+    /// The number of the request to the model too.
+    Full,
+}
+
 /// Says every few minutes that a long turn still works. It is one message that changes.
 pub(super) struct Heartbeat(JoinHandle<()>);
 
@@ -985,7 +1080,7 @@ impl Heartbeat {
         channel: Arc<Connection>,
         to: Recipient,
         pause: Duration,
-        is_generic: bool,
+        words: Words,
         (talk, run): (Arc<Talk>, Run),
         traces: Traces,
     ) -> Self {
@@ -997,11 +1092,20 @@ impl Heartbeat {
                 let Some(doing) = talk.doing().filter(|_| talk.is_current(run)) else {
                     return;
                 };
-                let detail = doing
-                    .tool
-                    .map_or_else(String::new, |tool| format!(" — {tool}"));
+                let iteration = doing.work.as_ref().filter(|_| words == Words::Full);
+                let last = doing.work.as_ref().map(|work| work.last.clone());
+                let parts: Vec<String> = iteration
+                    .map(Work::iteration)
+                    .into_iter()
+                    .chain(doing.tool.or(last).filter(|doing| !doing.is_empty()))
+                    .collect();
+                let detail = if parts.is_empty() {
+                    String::new()
+                } else {
+                    format!(" — {}", parts.join(", "))
+                };
                 let minutes = began.elapsed().as_secs() / 60;
-                let text = if is_generic {
+                let text = if words == Words::General {
                     "still on it".to_owned()
                 } else {
                     format!("⏳ Working — {minutes} min{detail}")
@@ -1042,6 +1146,34 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    /// `_split_progress_groups` of Hermes v1.0.8 gave these groups (`gateway/run_turn_progress.py`).
+    #[test]
+    fn lines_go_into_messages_as_in_hermes() {
+        let of = |unit| Room { longest: 60, unit };
+        let lines = |lines: &[&str]| lines.iter().map(ToString::to_string).collect::<Vec<_>>();
+        for unit in [TextUnit::Utf16, TextUnit::Character] {
+            let fit = lines(&[&"a".repeat(29), &"b".repeat(30)]);
+            assert_eq!(of(unit).groups(&fit), [fit]);
+            let long = lines(&[&"a".repeat(29), &"b".repeat(31)]);
+            assert_eq!(of(unit).groups(&long), [&long[..1], &long[1..]]);
+            let words: Vec<_> = (0..30).map(|number| format!("word{number}")).collect();
+            let wanted = [
+                vec![words[0..7].join(" ")],
+                vec![words[7..13].join(" ")],
+                vec![words[13..19].join(" ")],
+                vec![words[19..25].join(" ")],
+                vec![words[25..].join(" "), "end".to_owned()],
+            ];
+            let one = [words.join(" "), "end".to_owned()];
+            assert_eq!(of(unit).groups(&one), wanted);
+        }
+        // A cat is one character and two units of UTF-16.
+        let cats = lines(&[&"🐈".repeat(31), "b"]);
+        assert_eq!(of(TextUnit::Character).groups(&cats), [&cats[..]]);
+        let parts = [lines(&[&"🐈".repeat(22)]), lines(&[&"🐈".repeat(9), "b"])];
+        assert_eq!(of(TextUnit::Utf16).groups(&cats), parts);
+    }
 
     fn sent_with_id(id: impl Into<String>) -> Sent {
         Sent {

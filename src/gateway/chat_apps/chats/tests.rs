@@ -132,7 +132,7 @@ impl<'a> Case<'a> {
         let mut profile = super::super::config::AppProfile::default();
         profile.group_sessions_per_user = true;
         let place = Place {
-            route: profile.session_key(&source, None, || false),
+            route: profile.session_key(&source, None, None, || false),
             scope: self.scope(),
         };
         let is_reset = is_new && self.entry(&place.route).is_some();

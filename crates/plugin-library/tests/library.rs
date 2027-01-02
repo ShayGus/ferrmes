@@ -202,6 +202,13 @@ fn the_list_and_the_library_have_the_same_names() {
     run("names.py", "fit");
 }
 
+/// A bridge of Hermes that was left behind ends. The bridge of ferrmes is the gateway itself, so it stays.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_plugin_that_ends_an_old_bridge_does_not_end_the_gateway() {
+    run("bridge.py", "");
+}
+
 #[test]
 fn a_class_calls_the_functions_that_a_plugin_replaces() {
     run(

@@ -1,14 +1,18 @@
 //! Peer identifiers in one `WhatsApp` profile. A LID is an opaque identifier,
 //! and the matching phone number must come from this profile's own mappings.
-use std::{collections::BTreeSet, io, path::Path};
+use std::{
+    collections::BTreeSet,
+    io,
+    path::{Path, PathBuf},
+};
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use tracing::debug;
 use unicode_general_category::{GeneralCategory, get_general_category};
 
 use super::{
     WhatsAppSettings,
-    session::legacy_or,
+    session::{self, legacy_or},
     settings::{Policy, list},
 };
 use crate::python;
@@ -110,23 +114,131 @@ pub fn whatsapp_id(jid: &str) -> String {
     normalize(jid)
 }
 
-/// Every id of the same person that the `WhatsApp` session in the home knows. It reads files.
-#[must_use]
-pub fn whatsapp_aliases(home: &Path, jid: &str) -> BTreeSet<String> {
-    let session = legacy_or(home, "whatsapp/session", "platforms/whatsapp/session");
-    aliases_in(&session, jid)
+/// The people that one `WhatsApp` session knows. Each can write with a phone number or with a LID, and the files of the
+/// session say which two belong together. All methods read these files, so call them where a thread may block.
+#[derive(Clone, Debug)]
+pub struct WhatsAppPeople {
+    session: PathBuf,
+}
+
+/// The two kinds of ids. The same digits in both are not the same person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Phone,
+    Lid,
+}
+
+impl WhatsAppPeople {
+    /// The session in its usual folder, as a program outside the gateway finds it.
+    #[must_use]
+    pub fn of_home(home: &Path) -> Self {
+        let session = legacy_or(home, "whatsapp/session", "platforms/whatsapp/session");
+        Self { session }
+    }
+
+    /// The session of a bot. `extra` has its settings, and `user_home` is the folder that `~` means.
+    #[must_use]
+    pub fn of_bot(home: &Path, extra: &Map<String, Value>, user_home: Option<&str>) -> Self {
+        let custom = extra.get("session_path").and_then(Value::as_str);
+        session::directory(home, custom, user_home)
+            .map_or_else(|_| Self::of_home(home), |session| Self { session })
+    }
+
+    /// Every id of the same person (`expand_whatsapp_aliases`).
+    #[must_use]
+    pub fn aliases(&self, id: &str) -> BTreeSet<String> {
+        aliases_in(&self.session, id)
+    }
+
+    /// The one id that stands for the person in the key of a conversation (`canonical_whatsapp_identifier`).
+    #[must_use]
+    pub fn canonical(&self, id: &str) -> String {
+        shortest(self.aliases(id)).unwrap_or_else(|| normalize(id))
+    }
+
+    /// Whether a list of the bot names the person (`_matches_whatsapp_allowlist`).
+    #[must_use]
+    pub fn are_in(&self, entries: &BTreeSet<String>, id: &str) -> bool {
+        if entries.is_empty() {
+            return false;
+        }
+        if entries.contains(id) {
+            return true;
+        }
+        let ids = self.aliases(id);
+        !ids.is_empty()
+            && entries.iter().any(|entry| {
+                entry == "*"
+                    || ids.contains(&normalize(entry))
+                    || !ids.is_disjoint(&self.aliases(entry))
+            })
+    }
+
+    /// Whether a list of the gateway names the person (`_principal_matches_allowlist`).
+    #[must_use]
+    pub fn are_allowed(&self, entries: &BTreeSet<String>, id: &str) -> bool {
+        let known: BTreeSet<_> = entries.iter().flat_map(|id| self.aliases(id)).collect();
+        let known = if known.is_empty() { entries } else { &known };
+        known.contains(id) || known.contains(&normalize(id)) || !self.aliases(id).is_disjoint(known)
+    }
+
+    /// Whether one of these admins is the person. A LID is the same as a phone number only if a file of the session says
+    /// so (`_whatsapp_principal_matcher`).
+    #[must_use]
+    pub fn are_admins(&self, admins: &BTreeSet<String>, id: &str) -> bool {
+        let sender = self.principals(id);
+        !sender.is_empty()
+            && admins
+                .iter()
+                .any(|admin| !sender.is_disjoint(&self.principals(admin)))
+    }
+
+    fn principals(&self, id: &str) -> BTreeSet<(Kind, String)> {
+        let domain = python::strip(id)
+            .split_once('@')
+            .map_or("", |(_, rest)| rest);
+        let first = match domain.to_lowercase().as_str() {
+            "lid" => Kind::Lid,
+            "" | "s.whatsapp.net" | "c.us" => Kind::Phone,
+            _ => return BTreeSet::new(),
+        };
+        let mut queue = vec![(first, normalize(id))];
+        let mut seen = BTreeSet::new();
+        while let Some((kind, id)) = queue.pop() {
+            if !is_safe(&id) || seen.contains(&(kind, id.clone())) {
+                continue;
+            }
+            let (suffix, other) = match kind {
+                Kind::Phone => ("", Kind::Lid),
+                Kind::Lid => ("_reverse", Kind::Phone),
+            };
+            let name = format!("lid-mapping-{id}{suffix}.json");
+            let next = mapping(&self.session.join(name)).filter(|id| !id.is_empty());
+            queue.extend(next.map(|next| (other, next)));
+            seen.insert((kind, id));
+        }
+        seen
+    }
+}
+
+fn shortest(ids: BTreeSet<String>) -> Option<String> {
+    // The set is in order, and the first one of the same length counts.
+    ids.into_iter().min_by_key(|id| id.chars().count())
+}
+
+/// Whether the id can be a part of the name of a file.
+fn is_safe(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"@.+-".contains(&b))
 }
 
 fn aliases_in(session: &Path, jid: &str) -> BTreeSet<String> {
     let mut queue = vec![normalize(jid)];
     let mut seen = BTreeSet::new();
     while let Some(id) = queue.pop() {
-        if id.is_empty()
-            || !id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"@.+-".contains(&b))
-            || seen.contains(&id)
-        {
+        if !is_safe(&id) || seen.contains(&id) {
             continue;
         }
         for suffix in ["", "_reverse"] {
@@ -142,11 +254,7 @@ fn aliases_in(session: &Path, jid: &str) -> BTreeSet<String> {
 
 impl WhatsAppSettings {
     pub(super) async fn canonical(&self, jid: &str) -> String {
-        aliases(&self.session, jid)
-            .await
-            .into_iter()
-            .min_by_key(String::len)
-            .unwrap_or_else(|| normalize(jid))
+        shortest(aliases(&self.session, jid).await).unwrap_or_else(|| normalize(jid))
     }
 
     /// The early transport check consults the precomputed bridge allowlist
@@ -164,25 +272,14 @@ impl WhatsAppSettings {
     }
 
     async fn allowed(&self, entries: &BTreeSet<String>, jid: &str) -> bool {
-        if entries.is_empty() {
-            return false;
+        let people = WhatsAppPeople {
+            session: self.session.clone(),
+        };
+        let (entries, jid) = (entries.clone(), jid.to_owned());
+        match tokio::task::spawn_blocking(move || people.are_in(&entries, &jid)).await {
+            Ok(is_allowed) => is_allowed,
+            Err(error) => std::panic::resume_unwind(error.into_panic()),
         }
-        if entries.contains(jid) {
-            return true;
-        }
-        let ids = aliases(&self.session, jid).await;
-        if ids.is_empty() {
-            return false;
-        }
-        for entry in entries {
-            if entry == "*"
-                || ids.contains(&normalize(entry))
-                || !ids.is_disjoint(&aliases(&self.session, entry).await)
-            {
-                return true;
-            }
-        }
-        false
     }
 
     pub(super) async fn direct_allowed(&self, sender: &str) -> bool {

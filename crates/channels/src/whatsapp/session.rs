@@ -20,6 +20,7 @@ use crate::{ConnectError, python};
 const PORT_FILE: &str = "platforms/whatsapp/bridge_port";
 pub(super) const DATABASE: &str = "whatsapp.db";
 pub(super) const TOKEN_FILE: &str = ".bridge-token";
+pub(super) const FINGERPRINT_FILE: &str = "bridge.env-fingerprint";
 const LOG_LIMIT: u64 = 5 * 1024 * 1024;
 
 pub(super) fn fatal(
@@ -448,7 +449,7 @@ impl Files {
         let token = token(dir)?;
         let pid_path = dir.join("bridge.pid");
         atomic_file(
-            &dir.join("bridge.env-fingerprint"),
+            &dir.join(FINGERPRINT_FILE),
             settings.fingerprint()?.as_bytes(),
         )?;
         atomic_file(&pid_path, pid(port).as_bytes())?;

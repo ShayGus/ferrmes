@@ -19,6 +19,7 @@ use tokio::{
 };
 use tracing::{info, warn};
 use whatsapp_rust::{
+    BotRunOutcome, BotShutdownReport, DrainOutcome,
     prelude::{
         Bot, BotHandle, Client, DecryptedPayloadLease, EncDecryptFailedLease, Event, EventDelivery,
         EventKind, Jid, MessageSecret, SqliteStore, wa,
@@ -245,7 +246,9 @@ impl Device {
         }
         let released = self.client.store_release();
         if let Some(handle) = self.handle.take()
-            && let Err(error) = handle.shutdown().await.into_result()
+            && let report = handle.shutdown().await
+            && !saved_everything(&report)
+            && let Err(error) = report.into_result()
         {
             warn!(target: LOG,"[Whatsapp] Error stopping bridge: {error}");
         }
@@ -549,6 +552,23 @@ fn reconnect_message(reason: i32, delay: std::time::Duration) -> String {
         return "↻ WhatsApp requested restart (code 515). Reconnecting...".into();
     }
     format!("⚠️  Connection closed (reason: {reason}). Reconnecting in {seconds}s...")
+}
+
+/// Whether the stop saved everything. Hermes writes no line for such a stop.
+fn saved_everything(report: &BotShutdownReport) -> bool {
+    let stop = &report.shutdown;
+    stop.device.is_ok()
+        && stop.message_secrets.failed_batches == 0
+        && stop.message_secrets.first_error.is_none()
+        && [stop.inbound, stop.outbound] == [DrainOutcome::Completed; 2]
+        && ended_as_usual(stop.signal_settle, &report.run)
+}
+
+/// `Unobserved` says that the loop of the client closed the connection, and saved its keys, before the stop could.
+/// The loop ends for another reason than the stop when the person removes the device on the phone.
+fn ended_as_usual(keys: DrainOutcome, run: &BotRunOutcome) -> bool {
+    matches!(keys, DrainOutcome::Completed | DrainOutcome::Unobserved)
+        && matches!(run, BotRunOutcome::Completed(_))
 }
 
 fn pairwise(kind: &str) -> bool {

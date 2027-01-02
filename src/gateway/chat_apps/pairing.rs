@@ -15,8 +15,8 @@ use std::{
 };
 
 use ferrmes_channels::{
-    Platform, legacy_or, normalize_profile, publish_private, remove_env_value, save_env_value,
-    whatsapp_aliases, whatsapp_id,
+    Platform, WhatsAppPeople, legacy_or, normalize_profile, publish_private, remove_env_value,
+    save_env_value, whatsapp_id,
 };
 use ferrmes_types::{Json, JsonObject};
 use sha2::{Digest as _, Sha256};
@@ -41,6 +41,7 @@ const LOCK_TIMEOUT: Duration = Duration::from_secs(10);
 const RACY_TIME: Duration = Duration::from_secs(2);
 
 type Variable = dyn Fn(&str) -> Option<String> + Send + Sync;
+type People = dyn Fn() -> Option<WhatsAppPeople> + Send + Sync;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum PairingError {
@@ -89,6 +90,8 @@ pub(crate) struct PairingStore {
     home: PathBuf,
     /// The variables of the profile as they are now.
     variable: Box<Variable>,
+    /// Who is who for the bot that runs. `None`: a command asks, and it reads the usual folder.
+    people: Option<Box<People>>,
     /// Each change holds this one after the lock of the file. [`PairingStore::is_approved`] takes only this one, so a
     /// message never waits for another program.
     approved: Mutex<HashMap<String, (Version, Arc<JsonObject>)>>,
@@ -124,10 +127,20 @@ impl PairingStore {
             folder,
             home: home.to_owned(),
             variable: Box::new(variable),
+            people: None,
             approved: Mutex::default(),
         };
         store.merge_other_folder()?;
         Ok(store)
+    }
+
+    /// The store of a running bot, which can keep its session in a folder of its own.
+    pub(crate) fn with_people(
+        mut self,
+        people: impl Fn() -> Option<WhatsAppPeople> + Send + Sync + 'static,
+    ) -> Self {
+        self.people = Some(Box::new(people));
+        self
     }
 
     /// The store as a command sees it: with the variables of the home at this moment.
@@ -270,7 +283,9 @@ impl PairingStore {
         ids.insert(user.to_owned());
         ids.insert(Self::id_of(platform, user));
         if has_whatsapp_ids(platform) {
-            ids.extend(whatsapp_aliases(&self.home, user));
+            let people = self.people.as_ref().and_then(|people| people());
+            let people = people.unwrap_or_else(|| WhatsAppPeople::of_home(&self.home));
+            ids.extend(people.aliases(user));
         }
         ids
     }

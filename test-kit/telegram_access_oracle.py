@@ -1,11 +1,12 @@
 """Record what Hermes v1.0.8 decides before a message of a chat app starts a turn.
 
     telegram_access_oracle.py HERMES tests/gateway/hermes/telegram_access.json > NEW
+    telegram_access_oracle.py HERMES tests/gateway/hermes/whatsapp_access.json > NEW
 
-The name of the file begins with the name of the app. `email_access.json` and `sms_access.json` have the parts
-`profiles`, `changes`, `chats`, `prompts` and `displays` for email and for SMS. `relay_access.json` has `keys`, `prompts`,
-`origins` and `displays` for the apps that a relay connects, with the name of each one in `platform`, `threads` and
-`names`. The text below says Telegram for the app.
+The name of the file begins with the name of the app. `email_access.json`, `sms_access.json` and `whatsapp_access.json`
+have the parts that differ for these apps. `relay_access.json` has `keys`, `prompts`, `origins` and `displays` for the
+apps that a relay connects, with the name of each one in `platform`, `threads` and `names`. The text below says Telegram
+for the app.
 Each part of the file is a list of cases, and each case gets `expected`:
   variables  a `.env` file, or `steps` that write and read it again -> the variables that it sets
   profiles   the files and variables of a profile -> the Telegram settings of the gateway
@@ -30,6 +31,7 @@ Each part of the file is a list of cases, and each case gets `expected`:
   savings    a `config.yaml` and a new value of a command -> what the file says then
   commands   -> the names of all commands: those for a chat app, those of the terminal and the old ones
   menus      the commands of plugins, and `command_menu` -> the menu of the bot
+  admins     the settings of a chat app, a sender and a command -> whether the sender may run it
   stores     calls of the pairing store -> their answers and the files
 Each case runs in a process of its own with a temporary home. The script opens no connection: the bot only notes what
 it would send. A random code becomes CODE. A file whose text starts with `hex:` holds those bytes. A message with
@@ -87,6 +89,7 @@ from plugins.platforms.email.adapter import EmailAdapter
 from plugins.platforms.sms.adapter import SmsAdapter
 from plugins.platforms.telegram.adapter import TelegramAdapter
 from plugins.platforms.telegram.telegram_live_gates import refresh_telegram_gates
+from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
 
 LOGGERS = ("gateway.config", "gateway.config_env", "gateway.config_loader", "gateway.run", "gateway.authz_mixin",
            "gateway.platforms._shared", "gateway.bot_loop_guard", "gateway.pairing", "gateway.session_dm_threads",
@@ -250,12 +253,23 @@ def sender(data):
     return origin
 
 
+def connected_whatsapp(config):
+    adapter = WhatsAppAdapter(config.platforms[PLATFORM])
+    adapter._register_lid_mapping_dir(adapter._profile_home, adapter._session_path)  # as its connection does
+    return adapter
+
+
 def chats(home, case):
     start(home, case)
+    for user in case.get("approved", []):  # `hermes pairing approve` runs in a process of its own
+        pairing.PairingStore()._approve_user(APP, user)
     config = load_gateway_config()
     runner = object.__new__(gateway.run.GatewayRunner)
     runner.config = config
-    adapter = {"email": EmailAdapter, "sms": SmsAdapter, "telegram": TelegramAdapter}[APP](config.platforms[PLATFORM])
+    if APP == "whatsapp":
+        adapter = connected_whatsapp(config)
+    else:
+        adapter = {"email": EmailAdapter, "sms": SmsAdapter, "telegram": TelegramAdapter}[APP](config.platforms[PLATFORM])
     sent = []
 
     async def send(chat_id, content, reply_to=None, metadata=None):
@@ -268,9 +282,8 @@ def chats(home, case):
     runner._scale_to_zero_note_real_inbound = lambda: None
     guard_clock = [1000.0]
     runner._bot_loop_guard = BotLoopGuard(clock=lambda: guard_clock[0])
-    mark_live_gate_baseline(adapter)
-    for user in case.get("approved", []):
-        runner.pairing_store._approve_user(APP, user)
+    if APP != "whatsapp":  # its adapter is not a live gate adapter
+        mark_live_gate_baseline(adapter)
     lines.clear()
     answers = []
     for step in case["steps"]:
@@ -323,7 +336,10 @@ def loops(home, case):
 
 def keys(home, case):
     write(home, case.get("files", {}))
-    os.environ["HERMES_HOME"] = str(home)
+    os.environ.update(HERMES_HOME=str(home), HOME=str(home.parent))
+    if "session_path" in case:
+        from gateway.whatsapp_identity import register_bridge_session_dir
+        register_bridge_session_dir(home, home / case["session_path"])
     profile = {"group_sessions_per_user": case.get("group", True), "thread_sessions_per_user": case.get("thread", False)}
     origin = sender(case["source"])
     routing = SimpleNamespace(is_topic_mode_enabled=lambda **_: case.get("topic_mode", False))
@@ -611,6 +627,16 @@ def menus(home, case):
     from hermes_cli import commands_platforms, plugins
     plugins.get_plugin_commands = lambda: case["commands"]
     return commands_platforms.telegram_menu_commands(case.get("most", 100))[0]
+
+
+def admins(home, case):
+    from gateway.slash_access import policy_for_source
+    start(home, case)
+    config = load_gateway_config()
+    if APP == "whatsapp":
+        connected_whatsapp(config)
+    return [policy_for_source(config, sender(step["source"])).can_run(step["source"].get("user_id"), step["command"])
+            for step in case["steps"]]
 
 
 def stores(home, case):

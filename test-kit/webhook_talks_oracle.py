@@ -18,9 +18,8 @@ The model refuses each text that ends with one in `breaks`. With `taken` another
 
 Each step also gets the answers to its requests, and why each chat of a webhook ended. At the end, `chats` has these chats
 with their messages and what became of their turns, and `log` has the lines of the parts in LOGGERS, also those that are
-no warning. ferrmes does not write the note `session_meta` into a chat, so it is left out. With `tools` the questions to
-the model have the names of its tools, and with `instructions` what the model reads about its chat. With `fails_to_start`,
-`exit` has the exit code of the gateway and what its state file says.
+no warning. With `tools` the questions to the model have the names of its tools, and with `instructions` what the model
+reads about its chat. With `fails_to_start`, `exit` has the exit code of the gateway and what its state file says.
 """
 import base64
 import hashlib
@@ -140,8 +139,7 @@ class Talk(SmsTalk):
             chats = []
             for id_, key, end in database.execute(
                     "SELECT id, session_key, end_reason FROM sessions WHERE source = 'webhook' ORDER BY started_at, id"):
-                said = database.execute("SELECT role, content FROM messages WHERE session_id = ? "
-                                        "AND role != 'session_meta' ORDER BY id", (id_,))
+                said = database.execute("SELECT role, content FROM messages WHERE session_id = ? ORDER BY id", (id_,))
                 turns = database.execute(
                     "SELECT status, outcome FROM session_admissions WHERE target_session_id = ? ORDER BY seq", (id_,))
                 messages = [[role, self.clean(content or "")] for role, content in said]

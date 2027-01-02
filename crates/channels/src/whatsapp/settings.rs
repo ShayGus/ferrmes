@@ -37,10 +37,9 @@ impl Policy {
     }
 
     fn read(text: &str) -> Self {
-        match python::strip(text).to_lowercase().as_str() {
+        match text {
             "open" => Self::Open,
-            // Hermes treats a blank YAML policy as unset after checking the scoped environment.
-            "" | "pairing" => Self::Pairing,
+            "pairing" => Self::Pairing,
             "allowlist" => Self::AllowList,
             _ => Self::Disabled,
         }
@@ -89,44 +88,80 @@ pub(super) enum PortSource {
     Profile,
 }
 
-fn access(extra: &Map<String, Value>, variable: &Variables) -> (Access, Access, bool) {
-    let secret = |key: &str, env: &str| {
-        variable(env)
-            .filter(|s| !python::strip(s).is_empty())
-            .or_else(|| {
-                extra
-                    .get(key)
-                    .filter(|v| !v.is_null())
-                    .map(python::json_str)
-            })
-    };
-    let policy = |key: &str, env: &str| {
-        Policy::read(&secret(key, env).unwrap_or_else(|| "pairing".to_owned()))
-    };
-    let (dm, live_dm) = allow_list(
-        extra,
-        &["allow_from", "allowFrom"],
-        &["WHATSAPP_ALLOWED_USERS"],
-        variable,
-    );
+/// Who may write to the bot, as its own settings say it. The gateway asks for the same rules.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WhatsAppRules {
+    /// `dm_policy`: `open`, `allowlist`, `disabled` or `pairing`. Each other word lets nobody in.
+    pub direct: String,
+    /// `group_policy`.
+    pub groups: String,
+    /// The people of `allowlist` in direct messages.
+    pub people: BTreeSet<String>,
+    /// The list is in a variable, so an approval or its end counts at once.
+    is_live: bool,
+}
+
+impl WhatsAppRules {
+    /// A variable wins over `extra` for a policy, and `extra` wins for a list.
+    #[must_use]
+    pub fn read(extra: &Map<String, Value>, variable: impl Fn(&str) -> Option<String>) -> Self {
+        let policy = |key: &str, env: &str| {
+            let is_set = |text: &String| !python::strip(text).is_empty();
+            let set = extra.get(key).filter(|value| !value.is_null());
+            let policy = variable(env)
+                .filter(is_set)
+                .or_else(|| set.map(python::json_str).filter(is_set));
+            policy.map_or_else(
+                || "pairing".to_owned(),
+                |policy| python::strip(&policy).to_lowercase(),
+            )
+        };
+        let (people, is_live) = allow_list(
+            extra,
+            &["allow_from", "allowFrom"],
+            &["WHATSAPP_ALLOWED_USERS"],
+            &variable,
+        );
+        Self {
+            direct: policy("dm_policy", "WHATSAPP_DM_POLICY"),
+            groups: policy("group_policy", "WHATSAPP_GROUP_POLICY"),
+            people,
+            is_live,
+        }
+    }
+
+    /// The same rules with the list that the variable has now, if the list came from there (`_live_dm_allow_from`).
+    #[must_use]
+    pub fn with_list_of_now(&self, variable: impl Fn(&str) -> Option<String>) -> Self {
+        let mut now = self.clone();
+        if self.is_live {
+            now.people =
+                variable("WHATSAPP_ALLOWED_USERS").map_or_default(|ids| list(&Value::String(ids)));
+        }
+        now
+    }
+}
+
+fn access(
+    extra: &Map<String, Value>,
+    variable: &impl Fn(&str) -> Option<String>,
+) -> (Access, Access, bool) {
+    let rules = WhatsAppRules::read(extra, variable);
     let (groups, _) = allow_list(
         extra,
         &["group_allow_from", "groupAllowFrom"],
         &["WHATSAPP_GROUP_ALLOW_FROM", "WHATSAPP_GROUP_ALLOWED_USERS"],
         variable,
     );
-
-    (
-        Access {
-            policy: policy("dm_policy", "WHATSAPP_DM_POLICY"),
-            ids: dm,
-        },
-        Access {
-            policy: policy("group_policy", "WHATSAPP_GROUP_POLICY"),
-            ids: groups,
-        },
-        live_dm,
-    )
+    let direct = Access {
+        policy: Policy::read(&rules.direct),
+        ids: rules.people,
+    };
+    let groups = Access {
+        policy: Policy::read(&rules.groups),
+        ids: groups,
+    };
+    (direct, groups, rules.is_live)
 }
 
 fn mention_rules(extra: &Map<String, Value>, variable: &Variables) -> MentionRules {
@@ -412,7 +447,7 @@ fn allow_list(
     extra: &Map<String, Value>,
     keys: &[&str],
     env: &[&str],
-    read: &Variables,
+    read: &impl Fn(&str) -> Option<String>,
 ) -> (BTreeSet<String>, bool) {
     if let Some(config) = keys.iter().find_map(|key| extra.get(*key)) {
         return (list(config), false);

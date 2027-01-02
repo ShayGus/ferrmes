@@ -2,7 +2,7 @@
 
 A Rust port of [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research.
 
-**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, the model can read and change files and run commands with your permission, and the gateway returns the answer and saves the chat. A person can do the same through a Telegram bot, by email, by SMS and through Relay, see [Telegram in the gateway](#telegram-in-the-gateway), [Email in the gateway](#email-in-the-gateway), [SMS in the gateway](#sms-in-the-gateway) and [Relay in the gateway](#relay-in-the-gateway). Another program can start a turn with a web request, see [Webhooks in the gateway](#webhooks-in-the-gateway). It has no other tools, no skills and no long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
+**Status: early work. ferrmes cannot replace Hermes yet.** The first part of the gateway works: the real `hermes` command sends it a question, the model can read and change files and run commands with your permission, and the gateway returns the answer and saves the chat. A person can do the same through a Telegram bot, in WhatsApp, by email, by SMS and through Relay, see [Telegram in the gateway](#telegram-in-the-gateway), [WhatsApp in the gateway](#whatsapp-in-the-gateway), [Email in the gateway](#email-in-the-gateway), [SMS in the gateway](#sms-in-the-gateway) and [Relay in the gateway](#relay-in-the-gateway). Another program can start a turn with a web request, see [Webhooks in the gateway](#webhooks-in-the-gateway). It has no other tools, no skills and no long-term memory across chats. For storage support, see [the database today](#the-database-today). For chat apps, see [the channels today](#the-channels-today). This repository also holds the test kit that judges the port. ferrmes is not an official Nous Research project.
 
 ## Goal
 
@@ -56,7 +56,7 @@ These things work with the `hermes` command of Hermes v1.0.8:
 
 These things are not ported:
 
-- The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [connections](#the-channels-today) other than Telegram, email, SMS, webhooks and the chat apps behind Relay, and timed jobs.
+- The other tools of Hermes, such as `process_manage`, web search and the browser. Skills, MCP, memory, images, [connections](#the-channels-today) other than Telegram, WhatsApp, email, SMS, webhooks and the chat apps behind Relay, and timed jobs.
 - Commands in Docker, over SSH or in another place than this computer.
 - Hooks in `config.yaml`. The gateway does not run them. A `pre_tool_call` hook that stops a tool in Hermes stops nothing here. With `--accept-hooks`, the gateway refuses a chat that has hooks. Without it, the chat starts and the hooks do not run.
 - Most of what a plugin can add. The gateway [loads plugins](#the-loader-for-plugins), but nothing calls their hooks yet, and they cannot add tools. A plugin can add [a command for Telegram](#telegram-in-the-gateway).
@@ -93,12 +93,12 @@ Each call and its result are in `state.db`. Long results go into a file, and the
 
 ## The channels today
 
-A channel connects a chat app or another program with the gateway. The gateway starts [Telegram](#telegram-in-the-gateway), [email](#email-in-the-gateway), [SMS](#sms-in-the-gateway), [webhooks](#webhooks-in-the-gateway) and [Relay](#relay-in-the-gateway) and runs agent turns for them. **It does not yet start the other connections.** The library exposes them separately. The `whatsapp` setup command, the `webhook` subscription commands and `pairing` can run without the gateway.
+A channel connects a chat app or another program with the gateway. The gateway starts [Telegram](#telegram-in-the-gateway), [WhatsApp](#whatsapp-in-the-gateway), [email](#email-in-the-gateway), [SMS](#sms-in-the-gateway), [webhooks](#webhooks-in-the-gateway) and [Relay](#relay-in-the-gateway), also at the same time, and runs agent turns for them. **It does not yet start the other connections.** The library exposes them separately. The `whatsapp` setup command, the `webhook` subscription commands and `pairing` can run without the gateway.
 
 | Connection | What the library handles |
 | --- | --- |
 | Telegram | Bot setup, long polling, webhooks, private and group messages, topics, media, formatted replies and buttons. A gateway that replaces a disconnected adapter supplies the active channel for its profile through `Gateway::replacement`. |
-| WhatsApp | A personal account through `whatsapp-rust`, the local bridge HTTP interface, account files and delivery. The bridge is compiled into ferrmes without Node.js (ferrmes-h03), so setup checks the native transport and SQLite store before pairing and has no npm packages to refresh. Migrating an existing Hermes account requires scanning a new QR code once. Pairing and delivery with a real account **require a joint test with the owner before merge. This check is pending.** |
+| WhatsApp | A personal account through `whatsapp-rust`, the local bridge HTTP interface, account files and delivery. The bridge is compiled into ferrmes without Node.js (ferrmes-h03), so setup checks the native transport and SQLite store before pairing and has no npm packages to refresh. Migrating an existing Hermes account requires scanning a new QR code once. The owner tried it with a real account on 2027-01-02: pairing, text, a photo in both directions, a file, a permission for a command, a reply to a message, a restart and the end of the link. Groups and messages from another person are tested only with a local program in the place of the bridge. |
 | Email | IMAP, SMTP, message parsing, attachments, sender checks and replies. The gateway keeps the list of the letters that it saw when a new connection replaces the old one. |
 | SMS | Twilio, with the same variables as Hermes: a web hook that checks the signatures, and plain text in parts of at most 1,600 characters. If the client cannot decompress an answer of Twilio, the error names the encoding, such as `gzip`. |
 | Webhooks | Signed requests, subscriptions, duplicate delivery, admission and the HTTP response to the sender. The CLI follows redirects to FTP when testing a webhook or sending a batch, as Hermes does. Plugin destinations require a registration lookup through `run_with_plugins`. The standalone CLI does not yet load the Python plugin registry. It rejects plugin targets on subscribe and marks them invalid on list. The integration is tracked in ferrmes-e9y.6.3. |
@@ -132,7 +132,7 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 - `@file:PATH`, `@file:PATH:10-20` and `@folder:PATH` in a message give the model that file, those lines or the list of that folder. The path must be in the folder of the chat, and files with secrets are refused. When the files need more than half of the context of the model, the bot refuses the message.
 - A chat gets a title from its first message. After the answer, the model finds a better one, and a private topic gets that name. `auxiliary.title_generation.enabled: false` turns this off.
 - When a command needs a permission, the bot asks with buttons. `/approve` and `/deny` do the same as text.
-- A message during a turn stops it, waits for its end or goes into it, as `display.busy_input_mode` says. Waiting messages and their retained files survive a stop or crash and run in order after restart. A message that still waits for more text of the same person is lost at a stop, as in Hermes v1.0.8.
+- A message during a turn stops it, waits for its end or goes into it, as `display.busy_input_mode` says. A message that comes before the turn has begun only waits. Waiting messages and their retained files survive a stop or crash and run in order after restart. A message that still waits for more text of the same person is lost at a stop, as in Hermes v1.0.8.
 - A turn that a stop of the gateway interrupted does not run again by itself. The model reads about it with the next message of the chat, as in Hermes v1.0.8. Only the turn of a chat from before the queue of messages continues after a restart. Crash-left replies are delivered once, and flood-refused or uncertain replies are tracked and completed.
 - `streaming.enabled` makes an answer grow in the chat. It is off by default. The `display` settings, for all apps and below `display.platforms.telegram`, say what else the chat shows: the calls of tools, the thoughts, the line below the answer and the warnings. With `display.thinking_progress`, the chat also shows what the model thinks before it calls a tool.
 - `channel_overrides` can give a chat a model, a server with a name from [`providers`](#contract-of-the-program-today) and a system text of its own. ferrmes ignores `idle_compact_after_seconds` there, because it cannot shorten a chat yet.
@@ -144,9 +144,23 @@ The library can send SMS without starting the web hook. Sending SMS from timed j
 
 These parts of Hermes are missing for Telegram: skills, memory, voice, timed jobs, and `@diff`, `@staged`, `@git:` and `@url:` in a message. A model that you choose on a card during a turn starts with the next turn, and `/stop` does not end the background programs of the chat. A `/steer` or a new message does not move a running terminal command to the background.
 
+## WhatsApp in the gateway
+
+`ferrmes whatsapp` links a personal account: it asks a few questions, shows a QR code for the phone, and writes `WHATSAPP_ENABLED=true` into `.env`. Then `ferrmes gateway run` connects the account, and a message to it starts a turn. The rules, texts and settings are those of Hermes v1.0.8, with the name ferrmes in the texts. The commands, permissions, files, waiting messages and saved chats work as in [Telegram](#telegram-in-the-gateway). This is different:
+
+- With `WHATSAPP_MODE=self-chat`, you talk to the agent in the chat with yourself, and its answers begin with a line with its name. With `WHATSAPP_MODE=bot`, other people write to the account. The setup command asks for the mode.
+- `ferrmes whatsapp` keeps the link in `whatsapp/session`, so a restart needs no new QR code. `bridge.pid` there names the gateway itself, because the connection runs inside it. When the phone removes the link, `ferrmes whatsapp` makes a new one.
+- A stranger who writes in private gets a code for `ferrmes pairing approve whatsapp <code>`. `WHATSAPP_ALLOWED_USERS` and `WHATSAPP_DM_POLICY` work too. ferrmes knows a person by their phone number and by the hidden number (LID) that WhatsApp uses in its place.
+- A group gets no answer until `WHATSAPP_GROUP_POLICY` and `WHATSAPP_GROUP_ALLOWED_USERS` allow it. With `WHATSAPP_REQUIRE_MENTION=true`, the agent answers there only to a mention of its number, a reply to its message, a command, or a word of `WHATSAPP_MENTION_PATTERNS`.
+- WhatsApp has no buttons and no menu. A person answers a question about a permission with `/approve` or `/deny`, and `/model` shows a list as text.
+- Short messages that come right after each other become one message. The first answer quotes the message that it belongs to. `reply_to_mode: off` turns this off.
+- The list of tool calls shows each new tool. `display.platforms.whatsapp` changes what the chat shows.
+
+These parts of Hermes are missing for WhatsApp, in addition to those for Telegram: a word in a voice message that calls the agent in a group, profiles that share one gateway, and messages from timed jobs.
+
 ## Email in the gateway
 
-`ferrmes gateway run` connects to a mailbox when `.env` has `EMAIL_ADDRESS`, `EMAIL_PASSWORD`, `EMAIL_IMAP_HOST` and `EMAIL_SMTP_HOST`. A letter to the mailbox starts a turn, and the answer is a letter. Email and Telegram work at the same time. The rules, texts and settings are those of Hermes v1.0.8, with the name ferrmes in the texts.
+`ferrmes gateway run` connects to a mailbox when `.env` has `EMAIL_ADDRESS`, `EMAIL_PASSWORD`, `EMAIL_IMAP_HOST` and `EMAIL_SMTP_HOST`. A letter to the mailbox starts a turn, and the answer is a letter. The rules, texts and settings are those of Hermes v1.0.8, with the name ferrmes in the texts.
 
 - The gateway looks for new letters each 15 seconds, or as `EMAIL_POLL_INTERVAL` says. It does not answer a letter that was in the mailbox before the gateway started. After a lost connection it tries again, and then it answers the letters that came in the meantime.
 - `EMAIL_ALLOWED_USERS` says who may write, with full addresses. `EMAIL_ALLOW_ALL_USERS=true` allows each person. Without one of them, nobody can use the mailbox. A stranger gets no answer, unless `unauthorized_dm_behavior` of email in `config.yaml` is `pair` or `decline`. With `pair` the stranger gets a code for `ferrmes pairing approve email <code>`.
@@ -180,7 +194,7 @@ The parts that are missing for Telegram and email are missing for SMS too.
 - A subscription has an address of its own, `/webhooks/<name>`, on port 8644 of each network of this computer. `WEBHOOK_PORT`, or `port` and `host` below `platforms.webhook.extra`, change that. Subscriptions stand below `platforms.webhook.extra.routes` in `config.yaml`, or `ferrmes webhook subscribe` makes them. A running gateway sees those of the command with the next request.
 - Each subscription needs a secret: its own `secret`, or `WEBHOOK_SECRET` for all. ferrmes refuses a request without the right signature. It knows the signatures of GitHub, GitLab, Linear, Svix, Standard Webhooks and its own one.
 - `prompt` is the text for the model, with parts of the request such as `{issue.title}`. `events`, `filters` and `script` say which requests count and can change them. A text such as `/new` is no command.
-- `deliver` says where the answer goes: `log`, `github_comment`, or the name of a chat app with `deliver_extra.chat_id`, and with `message_thread_id` for a topic of Telegram. Without the `chat_id` it goes to the home channel. Today the chat apps are Telegram, email and SMS. Without a home channel, the sender gets status 503. An answer for an app that is not connected reaches nobody, and so does one for an app that only Relay connects.
+- `deliver` says where the answer goes: `log`, `github_comment`, or the name of a chat app with `deliver_extra.chat_id`, and with `message_thread_id` for a topic of Telegram. Without the `chat_id` it goes to the home channel. Today the chat apps are Telegram, WhatsApp, email and SMS. Without a home channel, the sender gets status 503. An answer for an app that is not connected reaches nobody, and so does one for an app that only Relay connects.
 - `deliver_only: true` sends the text without a turn. With `mirror_to_session: true`, the agent of that chat knows what the person was told. `coalesce` makes one turn of requests that come soon after each other.
 - Each request has a chat of its own, and it ends with the answer. A request that comes again starts no second turn, also after a restart. A turn that a restart stopped goes on.
 - `toolsets` gives one subscription its own tools. `platform_toolsets.webhook` says it for all. Nobody can give a permission in such a chat, so a command that needs one does not run. With `approvals.unattended_mode: approve` it runs.
@@ -703,6 +717,7 @@ hermes gateway stop
 | Test the tools for files (needs Linux, and downloads ripgrep once) | `cargo test --locked -p ferrmes-file-tools` |
 | Test the tool calls, the permissions, the system text and `terminal` (needs Linux) | `cargo test --locked -p ferrmes-tools -p ferrmes-approval -p ferrmes-prompt -p ferrmes-terminal-tool` |
 | Test Telegram, with a local program in the place of the Bot API | `cargo test --locked --test gateway telegram::` |
+| Test WhatsApp, with a local program in the place of the bridge | `cargo test --locked --test gateway whatsapp::` |
 | Test Relay, with a local program in the place of the connector | `cargo test --locked --test gateway relay::` |
 | Test whole chats with tools (needs Linux) | `cargo test --locked --test gateway agent::` |
 | Test the library for plugins (needs Linux, where the saved answers come from) | `cargo test --locked -p ferrmes-plugin-library` |

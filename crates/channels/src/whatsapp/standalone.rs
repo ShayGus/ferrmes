@@ -182,7 +182,8 @@ impl Sender {
         } else {
             let cfg = settings.clone();
             let matches = spawn_blocking(move || {
-                let recorded = std::fs::read_to_string(cfg.session.join("bridge.env-fingerprint"))?;
+                let recorded =
+                    std::fs::read_to_string(cfg.session.join(session::FINGERPRINT_FILE))?;
                 Ok::<_, std::io::Error>(
                     !recorded.is_empty()
                         && python::strip(recorded.trim_start_matches('\u{feff}'))

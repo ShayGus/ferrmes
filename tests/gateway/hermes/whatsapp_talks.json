@@ -1,0 +1,4664 @@
+{
+ "talks": [
+  {
+   "name": "a first talk",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001"
+   },
+   "replies": [
+    "**Hello** _Ada_\n\n# Plan\n- one\n- [two](https://example.com)\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+    "Again"
+   ],
+   "steps": [
+    "Good morning",
+    "And now?"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "📬 No home channel is set for Whatsapp. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "*Hello* _Ada_\n\n*Plan*\n- one\n- two (https://example.com)\n\n| a | b |\n|---|---|\n| 1 | 2 |",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Good morning"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Again",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "And now?"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a long answer",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "Line 0 of a long answer, **bold** and plain.\nLine 1 of a long answer, **bold** and plain.\nLine 2 of a long answer, **bold** and plain.\nLine 3 of a long answer, **bold** and plain.\nLine 4 of a long answer, **bold** and plain.\nLine 5 of a long answer, **bold** and plain.\nLine 6 of a long answer, **bold** and plain.\nLine 7 of a long answer, **bold** and plain.\nLine 8 of a long answer, **bold** and plain.\nLine 9 of a long answer, **bold** and plain.\nLine 10 of a long answer, **bold** and plain.\nLine 11 of a long answer, **bold** and plain.\nLine 12 of a long answer, **bold** and plain.\nLine 13 of a long answer, **bold** and plain.\nLine 14 of a long answer, **bold** and plain.\nLine 15 of a long answer, **bold** and plain.\nLine 16 of a long answer, **bold** and plain.\nLine 17 of a long answer, **bold** and plain.\nLine 18 of a long answer, **bold** and plain.\nLine 19 of a long answer, **bold** and plain.\nLine 20 of a long answer, **bold** and plain.\nLine 21 of a long answer, **bold** and plain.\nLine 22 of a long answer, **bold** and plain.\nLine 23 of a long answer, **bold** and plain.\nLine 24 of a long answer, **bold** and plain.\nLine 25 of a long answer, **bold** and plain.\nLine 26 of a long answer, **bold** and plain.\nLine 27 of a long answer, **bold** and plain.\nLine 28 of a long answer, **bold** and plain.\nLine 29 of a long answer, **bold** and plain.\nLine 30 of a long answer, **bold** and plain.\nLine 31 of a long answer, **bold** and plain.\nLine 32 of a long answer, **bold** and plain.\nLine 33 of a long answer, **bold** and plain.\nLine 34 of a long answer, **bold** and plain.\nLine 35 of a long answer, **bold** and plain.\nLine 36 of a long answer, **bold** and plain.\nLine 37 of a long answer, **bold** and plain.\nLine 38 of a long answer, **bold** and plain.\nLine 39 of a long answer, **bold** and plain.\nLine 40 of a long answer, **bold** and plain.\nLine 41 of a long answer, **bold** and plain.\nLine 42 of a long answer, **bold** and plain.\nLine 43 of a long answer, **bold** and plain.\nLine 44 of a long answer, **bold** and plain.\nLine 45 of a long answer, **bold** and plain.\nLine 46 of a long answer, **bold** and plain.\nLine 47 of a long answer, **bold** and plain.\nLine 48 of a long answer, **bold** and plain.\nLine 49 of a long answer, **bold** and plain.\nLine 50 of a long answer, **bold** and plain.\nLine 51 of a long answer, **bold** and plain.\nLine 52 of a long answer, **bold** and plain.\nLine 53 of a long answer, **bold** and plain.\nLine 54 of a long answer, **bold** and plain.\nLine 55 of a long answer, **bold** and plain.\nLine 56 of a long answer, **bold** and plain.\nLine 57 of a long answer, **bold** and plain.\nLine 58 of a long answer, **bold** and plain.\nLine 59 of a long answer, **bold** and plain.\nLine 60 of a long answer, **bold** and plain.\nLine 61 of a long answer, **bold** and plain.\nLine 62 of a long answer, **bold** and plain.\nLine 63 of a long answer, **bold** and plain.\nLine 64 of a long answer, **bold** and plain.\nLine 65 of a long answer, **bold** and plain.\nLine 66 of a long answer, **bold** and plain.\nLine 67 of a long answer, **bold** and plain.\nLine 68 of a long answer, **bold** and plain.\nLine 69 of a long answer, **bold** and plain.\nLine 70 of a long answer, **bold** and plain.\nLine 71 of a long answer, **bold** and plain.\nLine 72 of a long answer, **bold** and plain.\nLine 73 of a long answer, **bold** and plain.\nLine 74 of a long answer, **bold** and plain.\nLine 75 of a long answer, **bold** and plain.\nLine 76 of a long answer, **bold** and plain.\nLine 77 of a long answer, **bold** and plain.\nLine 78 of a long answer, **bold** and plain.\nLine 79 of a long answer, **bold** and plain.\nLine 80 of a long answer, **bold** and plain.\nLine 81 of a long answer, **bold** and plain.\nLine 82 of a long answer, **bold** and plain.\nLine 83 of a long answer, **bold** and plain.\nLine 84 of a long answer, **bold** and plain.\nLine 85 of a long answer, **bold** and plain.\nLine 86 of a long answer, **bold** and plain.\nLine 87 of a long answer, **bold** and plain.\nLine 88 of a long answer, **bold** and plain.\nLine 89 of a long answer, **bold** and plain.\nLine 90 of a long answer, **bold** and plain.\nLine 91 of a long answer, **bold** and plain.\nLine 92 of a long answer, **bold** and plain.\nLine 93 of a long answer, **bold** and plain.\nLine 94 of a long answer, **bold** and plain.\nLine 95 of a long answer, **bold** and plain.\nLine 96 of a long answer, **bold** and plain.\nLine 97 of a long answer, **bold** and plain.\nLine 98 of a long answer, **bold** and plain.\nLine 99 of a long answer, **bold** and plain.\nLine 100 of a long answer, **bold** and plain.\nLine 101 of a long answer, **bold** and plain.\nLine 102 of a long answer, **bold** and plain.\nLine 103 of a long answer, **bold** and plain.\nLine 104 of a long answer, **bold** and plain.\nLine 105 of a long answer, **bold** and plain.\nLine 106 of a long answer, **bold** and plain.\nLine 107 of a long answer, **bold** and plain.\nLine 108 of a long answer, **bold** and plain.\nLine 109 of a long answer, **bold** and plain.\nLine 110 of a long answer, **bold** and plain.\nLine 111 of a long answer, **bold** and plain.\nLine 112 of a long answer, **bold** and plain.\nLine 113 of a long answer, **bold** and plain.\nLine 114 of a long answer, **bold** and plain.\nLine 115 of a long answer, **bold** and plain.\nLine 116 of a long answer, **bold** and plain.\nLine 117 of a long answer, **bold** and plain.\nLine 118 of a long answer, **bold** and plain.\nLine 119 of a long answer, **bold** and plain.\nLine 120 of a long answer, **bold** and plain.\nLine 121 of a long answer, **bold** and plain.\nLine 122 of a long answer, **bold** and plain.\nLine 123 of a long answer, **bold** and plain.\nLine 124 of a long answer, **bold** and plain.\nLine 125 of a long answer, **bold** and plain.\nLine 126 of a long answer, **bold** and plain.\nLine 127 of a long answer, **bold** and plain.\nLine 128 of a long answer, **bold** and plain.\nLine 129 of a long answer, **bold** and plain.\nLine 130 of a long answer, **bold** and plain.\nLine 131 of a long answer, **bold** and plain.\nLine 132 of a long answer, **bold** and plain.\nLine 133 of a long answer, **bold** and plain.\nLine 134 of a long answer, **bold** and plain.\nLine 135 of a long answer, **bold** and plain.\nLine 136 of a long answer, **bold** and plain.\nLine 137 of a long answer, **bold** and plain.\nLine 138 of a long answer, **bold** and plain.\nLine 139 of a long answer, **bold** and plain.\nLine 140 of a long answer, **bold** and plain.\nLine 141 of a long answer, **bold** and plain.\nLine 142 of a long answer, **bold** and plain.\nLine 143 of a long answer, **bold** and plain.\nLine 144 of a long answer, **bold** and plain.\nLine 145 of a long answer, **bold** and plain.\nLine 146 of a long answer, **bold** and plain.\nLine 147 of a long answer, **bold** and plain.\nLine 148 of a long answer, **bold** and plain.\nLine 149 of a long answer, **bold** and plain.\nLine 150 of a long answer, **bold** and plain.\nLine 151 of a long answer, **bold** and plain.\nLine 152 of a long answer, **bold** and plain.\nLine 153 of a long answer, **bold** and plain.\nLine 154 of a long answer, **bold** and plain.\nLine 155 of a long answer, **bold** and plain.\nLine 156 of a long answer, **bold** and plain.\nLine 157 of a long answer, **bold** and plain.\nLine 158 of a long answer, **bold** and plain.\nLine 159 of a long answer, **bold** and plain.\nLine 160 of a long answer, **bold** and plain.\nLine 161 of a long answer, **bold** and plain.\nLine 162 of a long answer, **bold** and plain.\nLine 163 of a long answer, **bold** and plain.\nLine 164 of a long answer, **bold** and plain.\nLine 165 of a long answer, **bold** and plain.\nLine 166 of a long answer, **bold** and plain.\nLine 167 of a long answer, **bold** and plain.\nLine 168 of a long answer, **bold** and plain.\nLine 169 of a long answer, **bold** and plain.\nLine 170 of a long answer, **bold** and plain.\nLine 171 of a long answer, **bold** and plain.\nLine 172 of a long answer, **bold** and plain.\nLine 173 of a long answer, **bold** and plain.\nLine 174 of a long answer, **bold** and plain.\nLine 175 of a long answer, **bold** and plain.\nLine 176 of a long answer, **bold** and plain.\nLine 177 of a long answer, **bold** and plain.\nLine 178 of a long answer, **bold** and plain.\nLine 179 of a long answer, **bold** and plain.\nLine 180 of a long answer, **bold** and plain.\nLine 181 of a long answer, **bold** and plain.\nLine 182 of a long answer, **bold** and plain.\nLine 183 of a long answer, **bold** and plain.\nLine 184 of a long answer, **bold** and plain.\nLine 185 of a long answer, **bold** and plain.\nLine 186 of a long answer, **bold** and plain.\nLine 187 of a long answer, **bold** and plain.\nLine 188 of a long answer, **bold** and plain.\nLine 189 of a long answer, **bold** and plain.\nLine 190 of a long answer, **bold** and plain.\nLine 191 of a long answer, **bold** and plain.\nLine 192 of a long answer, **bold** and plain.\nLine 193 of a long answer, **bold** and plain.\nLine 194 of a long answer, **bold** and plain.\nLine 195 of a long answer, **bold** and plain.\nLine 196 of a long answer, **bold** and plain.\nLine 197 of a long answer, **bold** and plain.\nLine 198 of a long answer, **bold** and plain.\nLine 199 of a long answer, **bold** and plain.\nLine 200 of a long answer, **bold** and plain.\nLine 201 of a long answer, **bold** and plain.\nLine 202 of a long answer, **bold** and plain.\nLine 203 of a long answer, **bold** and plain.\nLine 204 of a long answer, **bold** and plain.\nLine 205 of a long answer, **bold** and plain.\nLine 206 of a long answer, **bold** and plain.\nLine 207 of a long answer, **bold** and plain.\nLine 208 of a long answer, **bold** and plain.\nLine 209 of a long answer, **bold** and plain.\nLine 210 of a long answer, **bold** and plain.\nLine 211 of a long answer, **bold** and plain.\nLine 212 of a long answer, **bold** and plain.\nLine 213 of a long answer, **bold** and plain.\nLine 214 of a long answer, **bold** and plain.\nLine 215 of a long answer, **bold** and plain.\nLine 216 of a long answer, **bold** and plain.\nLine 217 of a long answer, **bold** and plain.\nLine 218 of a long answer, **bold** and plain.\nLine 219 of a long answer, **bold** and plain.\n"
+   ],
+   "steps": [
+    "Tell me all"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Line 0 of a long answer, *bold* and plain.\nLine 1 of a long answer, *bold* and plain.\nLine 2 of a long answer, *bold* and plain.\nLine 3 of a long answer, *bold* and plain.\nLine 4 of a long answer, *bold* and plain.\nLine 5 of a long answer, *bold* and plain.\nLine 6 of a long answer, *bold* and plain.\nLine 7 of a long answer, *bold* and plain.\nLine 8 of a long answer, *bold* and plain.\nLine 9 of a long answer, *bold* and plain.\nLine 10 of a long answer, *bold* and plain.\nLine 11 of a long answer, *bold* and plain.\nLine 12 of a long answer, *bold* and plain.\nLine 13 of a long answer, *bold* and plain.\nLine 14 of a long answer, *bold* and plain.\nLine 15 of a long answer, *bold* and plain.\nLine 16 of a long answer, *bold* and plain.\nLine 17 of a long answer, *bold* and plain.\nLine 18 of a long answer, *bold* and plain.\nLine 19 of a long answer, *bold* and plain.\nLine 20 of a long answer, *bold* and plain.\nLine 21 of a long answer, *bold* and plain.\nLine 22 of a long answer, *bold* and plain.\nLine 23 of a long answer, *bold* and plain.\nLine 24 of a long answer, *bold* and plain.\nLine 25 of a long answer, *bold* and plain.\nLine 26 of a long answer, *bold* and plain.\nLine 27 of a long answer, *bold* and plain.\nLine 28 of a long answer, *bold* and plain.\nLine 29 of a long answer, *bold* and plain.\nLine 30 of a long answer, *bold* and plain.\nLine 31 of a long answer, *bold* and plain.\nLine 32 of a long answer, *bold* and plain.\nLine 33 of a long answer, *bold* and plain.\nLine 34 of a long answer, *bold* and plain.\nLine 35 of a long answer, *bold* and plain.\nLine 36 of a long answer, *bold* and plain.\nLine 37 of a long answer, *bold* and plain.\nLine 38 of a long answer, *bold* and plain.\nLine 39 of a long answer, *bold* and plain.\nLine 40 of a long answer, *bold* and plain.\nLine 41 of a long answer, *bold* and plain.\nLine 42 of a long answer, *bold* and plain.\nLine 43 of a long answer, *bold* and plain.\nLine 44 of a long answer, *bold* and plain.\nLine 45 of a long answer, *bold* and plain.\nLine 46 of a long answer, *bold* and plain.\nLine 47 of a long answer, *bold* and plain.\nLine 48 of a long answer, *bold* and plain.\nLine 49 of a long answer, *bold* and plain.\nLine 50 of a long answer, *bold* and plain.\nLine 51 of a long answer, *bold* and plain.\nLine 52 of a long answer, *bold* and plain.\nLine 53 of a long answer, *bold* and plain.\nLine 54 of a long answer, *bold* and plain.\nLine 55 of a long answer, *bold* and plain.\nLine 56 of a long answer, *bold* and plain.\nLine 57 of a long answer, *bold* and plain.\nLine 58 of a long answer, *bold* and plain.\nLine 59 of a long answer, *bold* and plain.\nLine 60 of a long answer, *bold* and plain.\nLine 61 of a long answer, *bold* and plain.\nLine 62 of a long answer, *bold* and plain.\nLine 63 of a long answer, *bold* and plain.\nLine 64 of a long answer, *bold* and plain.\nLine 65 of a long answer, *bold* and plain.\nLine 66 of a long answer, *bold* and plain.\nLine 67 of a long answer, *bold* and plain.\nLine 68 of a long answer, *bold* and plain.\nLine 69 of a long answer, *bold* and plain.\nLine 70 of a long answer, *bold* and plain.\nLine 71 of a long answer, *bold* and plain.\nLine 72 of a long answer, *bold* and plain.\nLine 73 of a long answer, *bold* and plain.\nLine 74 of a long answer, *bold* and plain.\nLine 75 of a long answer, *bold* and plain.\nLine 76 of a long answer, *bold* and plain.\nLine 77 of a long answer, *bold* and plain.\nLine 78 of a long answer, *bold* and plain.\nLine 79 of a long answer, *bold* and plain.\nLine 80 of a long answer, *bold* and plain.\nLine 81 of a long answer, *bold* and plain.\nLine 82 of a long answer, *bold* and plain.\nLine 83 of a long answer, *bold* and plain.\nLine 84 of a long answer, *bold* and plain.\nLine 85 of a long answer, *bold* and plain.\nLine 86 of a long answer, *bold* and plain.\nLine 87 of a long answer, *bold* and plain.\nLine 88 of a long answer, *bold* and plain.\nLine 89 of a long answer, *bold* and plain.\nLine 90 of a long answer, *bold* and plain.\nLine 91 of a long answer, *bold* and plain. (1/3)",
+        "replyTo": "IN1"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Line 92 of a long answer, *bold* and plain.\nLine 93 of a long answer, *bold* and plain.\nLine 94 of a long answer, *bold* and plain.\nLine 95 of a long answer, *bold* and plain.\nLine 96 of a long answer, *bold* and plain.\nLine 97 of a long answer, *bold* and plain.\nLine 98 of a long answer, *bold* and plain.\nLine 99 of a long answer, *bold* and plain.\nLine 100 of a long answer, *bold* and plain.\nLine 101 of a long answer, *bold* and plain.\nLine 102 of a long answer, *bold* and plain.\nLine 103 of a long answer, *bold* and plain.\nLine 104 of a long answer, *bold* and plain.\nLine 105 of a long answer, *bold* and plain.\nLine 106 of a long answer, *bold* and plain.\nLine 107 of a long answer, *bold* and plain.\nLine 108 of a long answer, *bold* and plain.\nLine 109 of a long answer, *bold* and plain.\nLine 110 of a long answer, *bold* and plain.\nLine 111 of a long answer, *bold* and plain.\nLine 112 of a long answer, *bold* and plain.\nLine 113 of a long answer, *bold* and plain.\nLine 114 of a long answer, *bold* and plain.\nLine 115 of a long answer, *bold* and plain.\nLine 116 of a long answer, *bold* and plain.\nLine 117 of a long answer, *bold* and plain.\nLine 118 of a long answer, *bold* and plain.\nLine 119 of a long answer, *bold* and plain.\nLine 120 of a long answer, *bold* and plain.\nLine 121 of a long answer, *bold* and plain.\nLine 122 of a long answer, *bold* and plain.\nLine 123 of a long answer, *bold* and plain.\nLine 124 of a long answer, *bold* and plain.\nLine 125 of a long answer, *bold* and plain.\nLine 126 of a long answer, *bold* and plain.\nLine 127 of a long answer, *bold* and plain.\nLine 128 of a long answer, *bold* and plain.\nLine 129 of a long answer, *bold* and plain.\nLine 130 of a long answer, *bold* and plain.\nLine 131 of a long answer, *bold* and plain.\nLine 132 of a long answer, *bold* and plain.\nLine 133 of a long answer, *bold* and plain.\nLine 134 of a long answer, *bold* and plain.\nLine 135 of a long answer, *bold* and plain.\nLine 136 of a long answer, *bold* and plain.\nLine 137 of a long answer, *bold* and plain.\nLine 138 of a long answer, *bold* and plain.\nLine 139 of a long answer, *bold* and plain.\nLine 140 of a long answer, *bold* and plain.\nLine 141 of a long answer, *bold* and plain.\nLine 142 of a long answer, *bold* and plain.\nLine 143 of a long answer, *bold* and plain.\nLine 144 of a long answer, *bold* and plain.\nLine 145 of a long answer, *bold* and plain.\nLine 146 of a long answer, *bold* and plain.\nLine 147 of a long answer, *bold* and plain.\nLine 148 of a long answer, *bold* and plain.\nLine 149 of a long answer, *bold* and plain.\nLine 150 of a long answer, *bold* and plain.\nLine 151 of a long answer, *bold* and plain.\nLine 152 of a long answer, *bold* and plain.\nLine 153 of a long answer, *bold* and plain.\nLine 154 of a long answer, *bold* and plain.\nLine 155 of a long answer, *bold* and plain.\nLine 156 of a long answer, *bold* and plain.\nLine 157 of a long answer, *bold* and plain.\nLine 158 of a long answer, *bold* and plain.\nLine 159 of a long answer, *bold* and plain.\nLine 160 of a long answer, *bold* and plain.\nLine 161 of a long answer, *bold* and plain.\nLine 162 of a long answer, *bold* and plain.\nLine 163 of a long answer, *bold* and plain.\nLine 164 of a long answer, *bold* and plain.\nLine 165 of a long answer, *bold* and plain.\nLine 166 of a long answer, *bold* and plain.\nLine 167 of a long answer, *bold* and plain.\nLine 168 of a long answer, *bold* and plain.\nLine 169 of a long answer, *bold* and plain.\nLine 170 of a long answer, *bold* and plain.\nLine 171 of a long answer, *bold* and plain.\nLine 172 of a long answer, *bold* and plain.\nLine 173 of a long answer, *bold* and plain.\nLine 174 of a long answer, *bold* and plain.\nLine 175 of a long answer, *bold* and plain.\nLine 176 of a long answer, *bold* and plain.\nLine 177 of a long answer, *bold* and plain.\nLine 178 of a long answer, *bold* and plain.\nLine 179 of a long answer, *bold* and plain.\nLine 180 of a long answer, *bold* and plain.\nLine 181 of a long answer, *bold* and plain. (2/3)"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Line 182 of a long answer, *bold* and plain.\nLine 183 of a long answer, *bold* and plain.\nLine 184 of a long answer, *bold* and plain.\nLine 185 of a long answer, *bold* and plain.\nLine 186 of a long answer, *bold* and plain.\nLine 187 of a long answer, *bold* and plain.\nLine 188 of a long answer, *bold* and plain.\nLine 189 of a long answer, *bold* and plain.\nLine 190 of a long answer, *bold* and plain.\nLine 191 of a long answer, *bold* and plain.\nLine 192 of a long answer, *bold* and plain.\nLine 193 of a long answer, *bold* and plain.\nLine 194 of a long answer, *bold* and plain.\nLine 195 of a long answer, *bold* and plain.\nLine 196 of a long answer, *bold* and plain.\nLine 197 of a long answer, *bold* and plain.\nLine 198 of a long answer, *bold* and plain.\nLine 199 of a long answer, *bold* and plain.\nLine 200 of a long answer, *bold* and plain.\nLine 201 of a long answer, *bold* and plain.\nLine 202 of a long answer, *bold* and plain.\nLine 203 of a long answer, *bold* and plain.\nLine 204 of a long answer, *bold* and plain.\nLine 205 of a long answer, *bold* and plain.\nLine 206 of a long answer, *bold* and plain.\nLine 207 of a long answer, *bold* and plain.\nLine 208 of a long answer, *bold* and plain.\nLine 209 of a long answer, *bold* and plain.\nLine 210 of a long answer, *bold* and plain.\nLine 211 of a long answer, *bold* and plain.\nLine 212 of a long answer, *bold* and plain.\nLine 213 of a long answer, *bold* and plain.\nLine 214 of a long answer, *bold* and plain.\nLine 215 of a long answer, *bold* and plain.\nLine 216 of a long answer, *bold* and plain.\nLine 217 of a long answer, *bold* and plain.\nLine 218 of a long answer, *bold* and plain.\nLine 219 of a long answer, *bold* and plain. (3/3)"
+       }
+      ]
+     ],
+     "model": [
+      "Tell me all"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a long block of code",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "Look:\n```python\nprint(0)  # a line of code that is long enough\nprint(1)  # a line of code that is long enough\nprint(2)  # a line of code that is long enough\nprint(3)  # a line of code that is long enough\nprint(4)  # a line of code that is long enough\nprint(5)  # a line of code that is long enough\nprint(6)  # a line of code that is long enough\nprint(7)  # a line of code that is long enough\nprint(8)  # a line of code that is long enough\nprint(9)  # a line of code that is long enough\nprint(10)  # a line of code that is long enough\nprint(11)  # a line of code that is long enough\nprint(12)  # a line of code that is long enough\nprint(13)  # a line of code that is long enough\nprint(14)  # a line of code that is long enough\nprint(15)  # a line of code that is long enough\nprint(16)  # a line of code that is long enough\nprint(17)  # a line of code that is long enough\nprint(18)  # a line of code that is long enough\nprint(19)  # a line of code that is long enough\nprint(20)  # a line of code that is long enough\nprint(21)  # a line of code that is long enough\nprint(22)  # a line of code that is long enough\nprint(23)  # a line of code that is long enough\nprint(24)  # a line of code that is long enough\nprint(25)  # a line of code that is long enough\nprint(26)  # a line of code that is long enough\nprint(27)  # a line of code that is long enough\nprint(28)  # a line of code that is long enough\nprint(29)  # a line of code that is long enough\nprint(30)  # a line of code that is long enough\nprint(31)  # a line of code that is long enough\nprint(32)  # a line of code that is long enough\nprint(33)  # a line of code that is long enough\nprint(34)  # a line of code that is long enough\nprint(35)  # a line of code that is long enough\nprint(36)  # a line of code that is long enough\nprint(37)  # a line of code that is long enough\nprint(38)  # a line of code that is long enough\nprint(39)  # a line of code that is long enough\nprint(40)  # a line of code that is long enough\nprint(41)  # a line of code that is long enough\nprint(42)  # a line of code that is long enough\nprint(43)  # a line of code that is long enough\nprint(44)  # a line of code that is long enough\nprint(45)  # a line of code that is long enough\nprint(46)  # a line of code that is long enough\nprint(47)  # a line of code that is long enough\nprint(48)  # a line of code that is long enough\nprint(49)  # a line of code that is long enough\nprint(50)  # a line of code that is long enough\nprint(51)  # a line of code that is long enough\nprint(52)  # a line of code that is long enough\nprint(53)  # a line of code that is long enough\nprint(54)  # a line of code that is long enough\nprint(55)  # a line of code that is long enough\nprint(56)  # a line of code that is long enough\nprint(57)  # a line of code that is long enough\nprint(58)  # a line of code that is long enough\nprint(59)  # a line of code that is long enough\nprint(60)  # a line of code that is long enough\nprint(61)  # a line of code that is long enough\nprint(62)  # a line of code that is long enough\nprint(63)  # a line of code that is long enough\nprint(64)  # a line of code that is long enough\nprint(65)  # a line of code that is long enough\nprint(66)  # a line of code that is long enough\nprint(67)  # a line of code that is long enough\nprint(68)  # a line of code that is long enough\nprint(69)  # a line of code that is long enough\nprint(70)  # a line of code that is long enough\nprint(71)  # a line of code that is long enough\nprint(72)  # a line of code that is long enough\nprint(73)  # a line of code that is long enough\nprint(74)  # a line of code that is long enough\nprint(75)  # a line of code that is long enough\nprint(76)  # a line of code that is long enough\nprint(77)  # a line of code that is long enough\nprint(78)  # a line of code that is long enough\nprint(79)  # a line of code that is long enough\nprint(80)  # a line of code that is long enough\nprint(81)  # a line of code that is long enough\nprint(82)  # a line of code that is long enough\nprint(83)  # a line of code that is long enough\nprint(84)  # a line of code that is long enough\nprint(85)  # a line of code that is long enough\nprint(86)  # a line of code that is long enough\nprint(87)  # a line of code that is long enough\nprint(88)  # a line of code that is long enough\nprint(89)  # a line of code that is long enough\nprint(90)  # a line of code that is long enough\nprint(91)  # a line of code that is long enough\nprint(92)  # a line of code that is long enough\nprint(93)  # a line of code that is long enough\nprint(94)  # a line of code that is long enough\nprint(95)  # a line of code that is long enough\nprint(96)  # a line of code that is long enough\nprint(97)  # a line of code that is long enough\nprint(98)  # a line of code that is long enough\nprint(99)  # a line of code that is long enough\nprint(100)  # a line of code that is long enough\nprint(101)  # a line of code that is long enough\nprint(102)  # a line of code that is long enough\nprint(103)  # a line of code that is long enough\nprint(104)  # a line of code that is long enough\nprint(105)  # a line of code that is long enough\nprint(106)  # a line of code that is long enough\nprint(107)  # a line of code that is long enough\nprint(108)  # a line of code that is long enough\nprint(109)  # a line of code that is long enough\nprint(110)  # a line of code that is long enough\nprint(111)  # a line of code that is long enough\nprint(112)  # a line of code that is long enough\nprint(113)  # a line of code that is long enough\nprint(114)  # a line of code that is long enough\nprint(115)  # a line of code that is long enough\nprint(116)  # a line of code that is long enough\nprint(117)  # a line of code that is long enough\nprint(118)  # a line of code that is long enough\nprint(119)  # a line of code that is long enough\nprint(120)  # a line of code that is long enough\nprint(121)  # a line of code that is long enough\nprint(122)  # a line of code that is long enough\nprint(123)  # a line of code that is long enough\nprint(124)  # a line of code that is long enough\nprint(125)  # a line of code that is long enough\nprint(126)  # a line of code that is long enough\nprint(127)  # a line of code that is long enough\nprint(128)  # a line of code that is long enough\nprint(129)  # a line of code that is long enough\nprint(130)  # a line of code that is long enough\nprint(131)  # a line of code that is long enough\nprint(132)  # a line of code that is long enough\nprint(133)  # a line of code that is long enough\nprint(134)  # a line of code that is long enough\nprint(135)  # a line of code that is long enough\nprint(136)  # a line of code that is long enough\nprint(137)  # a line of code that is long enough\nprint(138)  # a line of code that is long enough\nprint(139)  # a line of code that is long enough\nprint(140)  # a line of code that is long enough\nprint(141)  # a line of code that is long enough\nprint(142)  # a line of code that is long enough\nprint(143)  # a line of code that is long enough\nprint(144)  # a line of code that is long enough\nprint(145)  # a line of code that is long enough\nprint(146)  # a line of code that is long enough\nprint(147)  # a line of code that is long enough\nprint(148)  # a line of code that is long enough\nprint(149)  # a line of code that is long enough\nprint(150)  # a line of code that is long enough\nprint(151)  # a line of code that is long enough\nprint(152)  # a line of code that is long enough\nprint(153)  # a line of code that is long enough\nprint(154)  # a line of code that is long enough\nprint(155)  # a line of code that is long enough\nprint(156)  # a line of code that is long enough\nprint(157)  # a line of code that is long enough\nprint(158)  # a line of code that is long enough\nprint(159)  # a line of code that is long enough\n```\nDone."
+   ],
+   "steps": [
+    "Code, please"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Look:\n```python\nprint(0)  # a line of code that is long enough\nprint(1)  # a line of code that is long enough\nprint(2)  # a line of code that is long enough\nprint(3)  # a line of code that is long enough\nprint(4)  # a line of code that is long enough\nprint(5)  # a line of code that is long enough\nprint(6)  # a line of code that is long enough\nprint(7)  # a line of code that is long enough\nprint(8)  # a line of code that is long enough\nprint(9)  # a line of code that is long enough\nprint(10)  # a line of code that is long enough\nprint(11)  # a line of code that is long enough\nprint(12)  # a line of code that is long enough\nprint(13)  # a line of code that is long enough\nprint(14)  # a line of code that is long enough\nprint(15)  # a line of code that is long enough\nprint(16)  # a line of code that is long enough\nprint(17)  # a line of code that is long enough\nprint(18)  # a line of code that is long enough\nprint(19)  # a line of code that is long enough\nprint(20)  # a line of code that is long enough\nprint(21)  # a line of code that is long enough\nprint(22)  # a line of code that is long enough\nprint(23)  # a line of code that is long enough\nprint(24)  # a line of code that is long enough\nprint(25)  # a line of code that is long enough\nprint(26)  # a line of code that is long enough\nprint(27)  # a line of code that is long enough\nprint(28)  # a line of code that is long enough\nprint(29)  # a line of code that is long enough\nprint(30)  # a line of code that is long enough\nprint(31)  # a line of code that is long enough\nprint(32)  # a line of code that is long enough\nprint(33)  # a line of code that is long enough\nprint(34)  # a line of code that is long enough\nprint(35)  # a line of code that is long enough\nprint(36)  # a line of code that is long enough\nprint(37)  # a line of code that is long enough\nprint(38)  # a line of code that is long enough\nprint(39)  # a line of code that is long enough\nprint(40)  # a line of code that is long enough\nprint(41)  # a line of code that is long enough\nprint(42)  # a line of code that is long enough\nprint(43)  # a line of code that is long enough\nprint(44)  # a line of code that is long enough\nprint(45)  # a line of code that is long enough\nprint(46)  # a line of code that is long enough\nprint(47)  # a line of code that is long enough\nprint(48)  # a line of code that is long enough\nprint(49)  # a line of code that is long enough\nprint(50)  # a line of code that is long enough\nprint(51)  # a line of code that is long enough\nprint(52)  # a line of code that is long enough\nprint(53)  # a line of code that is long enough\nprint(54)  # a line of code that is long enough\nprint(55)  # a line of code that is long enough\nprint(56)  # a line of code that is long enough\nprint(57)  # a line of code that is long enough\nprint(58)  # a line of code that is long enough\nprint(59)  # a line of code that is long enough\nprint(60)  # a line of code that is long enough\nprint(61)  # a line of code that is long enough\nprint(62)  # a line of code that is long enough\nprint(63)  # a line of code that is long enough\nprint(64)  # a line of code that is long enough\nprint(65)  # a line of code that is long enough\nprint(66)  # a line of code that is long enough\nprint(67)  # a line of code that is long enough\nprint(68)  # a line of code that is long enough\nprint(69)  # a line of code that is long enough\nprint(70)  # a line of code that is long enough\nprint(71)  # a line of code that is long enough\nprint(72)  # a line of code that is long enough\nprint(73)  # a line of code that is long enough\nprint(74)  # a line of code that is long enough\nprint(75)  # a line of code that is long enough\nprint(76)  # a line of code that is long enough\nprint(77)  # a line of code that is long enough\nprint(78)  # a line of code that is long enough\nprint(79)  # a line of code that is long enough\nprint(80)  # a line of code that is long enough\nprint(81)  # a line of code that is long enough\nprint(82)  # a line of code that is long enough\nprint(83)  # a line of code that is long enough\n``` (1/2)",
+        "replyTo": "IN1"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "```python\nprint(84)  # a line of code that is long enough\nprint(85)  # a line of code that is long enough\nprint(86)  # a line of code that is long enough\nprint(87)  # a line of code that is long enough\nprint(88)  # a line of code that is long enough\nprint(89)  # a line of code that is long enough\nprint(90)  # a line of code that is long enough\nprint(91)  # a line of code that is long enough\nprint(92)  # a line of code that is long enough\nprint(93)  # a line of code that is long enough\nprint(94)  # a line of code that is long enough\nprint(95)  # a line of code that is long enough\nprint(96)  # a line of code that is long enough\nprint(97)  # a line of code that is long enough\nprint(98)  # a line of code that is long enough\nprint(99)  # a line of code that is long enough\nprint(100)  # a line of code that is long enough\nprint(101)  # a line of code that is long enough\nprint(102)  # a line of code that is long enough\nprint(103)  # a line of code that is long enough\nprint(104)  # a line of code that is long enough\nprint(105)  # a line of code that is long enough\nprint(106)  # a line of code that is long enough\nprint(107)  # a line of code that is long enough\nprint(108)  # a line of code that is long enough\nprint(109)  # a line of code that is long enough\nprint(110)  # a line of code that is long enough\nprint(111)  # a line of code that is long enough\nprint(112)  # a line of code that is long enough\nprint(113)  # a line of code that is long enough\nprint(114)  # a line of code that is long enough\nprint(115)  # a line of code that is long enough\nprint(116)  # a line of code that is long enough\nprint(117)  # a line of code that is long enough\nprint(118)  # a line of code that is long enough\nprint(119)  # a line of code that is long enough\nprint(120)  # a line of code that is long enough\nprint(121)  # a line of code that is long enough\nprint(122)  # a line of code that is long enough\nprint(123)  # a line of code that is long enough\nprint(124)  # a line of code that is long enough\nprint(125)  # a line of code that is long enough\nprint(126)  # a line of code that is long enough\nprint(127)  # a line of code that is long enough\nprint(128)  # a line of code that is long enough\nprint(129)  # a line of code that is long enough\nprint(130)  # a line of code that is long enough\nprint(131)  # a line of code that is long enough\nprint(132)  # a line of code that is long enough\nprint(133)  # a line of code that is long enough\nprint(134)  # a line of code that is long enough\nprint(135)  # a line of code that is long enough\nprint(136)  # a line of code that is long enough\nprint(137)  # a line of code that is long enough\nprint(138)  # a line of code that is long enough\nprint(139)  # a line of code that is long enough\nprint(140)  # a line of code that is long enough\nprint(141)  # a line of code that is long enough\nprint(142)  # a line of code that is long enough\nprint(143)  # a line of code that is long enough\nprint(144)  # a line of code that is long enough\nprint(145)  # a line of code that is long enough\nprint(146)  # a line of code that is long enough\nprint(147)  # a line of code that is long enough\nprint(148)  # a line of code that is long enough\nprint(149)  # a line of code that is long enough\nprint(150)  # a line of code that is long enough\nprint(151)  # a line of code that is long enough\nprint(152)  # a line of code that is long enough\nprint(153)  # a line of code that is long enough\nprint(154)  # a line of code that is long enough\nprint(155)  # a line of code that is long enough\nprint(156)  # a line of code that is long enough\nprint(157)  # a line of code that is long enough\nprint(158)  # a line of code that is long enough\nprint(159)  # a line of code that is long enough\n```\nDone. (2/2)"
+       }
+      ]
+     ],
+     "model": [
+      "Code, please"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a chat with oneself",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_ALLOWED_USERS": "15550001000",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "Hello",
+    "Note 0 of a long list that I keep for myself.\nNote 1 of a long list that I keep for myself.\nNote 2 of a long list that I keep for myself.\nNote 3 of a long list that I keep for myself.\nNote 4 of a long list that I keep for myself.\nNote 5 of a long list that I keep for myself.\nNote 6 of a long list that I keep for myself.\nNote 7 of a long list that I keep for myself.\nNote 8 of a long list that I keep for myself.\nNote 9 of a long list that I keep for myself.\nNote 10 of a long list that I keep for myself.\nNote 11 of a long list that I keep for myself.\nNote 12 of a long list that I keep for myself.\nNote 13 of a long list that I keep for myself.\nNote 14 of a long list that I keep for myself.\nNote 15 of a long list that I keep for myself.\nNote 16 of a long list that I keep for myself.\nNote 17 of a long list that I keep for myself.\nNote 18 of a long list that I keep for myself.\nNote 19 of a long list that I keep for myself.\nNote 20 of a long list that I keep for myself.\nNote 21 of a long list that I keep for myself.\nNote 22 of a long list that I keep for myself.\nNote 23 of a long list that I keep for myself.\nNote 24 of a long list that I keep for myself.\nNote 25 of a long list that I keep for myself.\nNote 26 of a long list that I keep for myself.\nNote 27 of a long list that I keep for myself.\nNote 28 of a long list that I keep for myself.\nNote 29 of a long list that I keep for myself.\nNote 30 of a long list that I keep for myself.\nNote 31 of a long list that I keep for myself.\nNote 32 of a long list that I keep for myself.\nNote 33 of a long list that I keep for myself.\nNote 34 of a long list that I keep for myself.\nNote 35 of a long list that I keep for myself.\nNote 36 of a long list that I keep for myself.\nNote 37 of a long list that I keep for myself.\nNote 38 of a long list that I keep for myself.\nNote 39 of a long list that I keep for myself.\nNote 40 of a long list that I keep for myself.\nNote 41 of a long list that I keep for myself.\nNote 42 of a long list that I keep for myself.\nNote 43 of a long list that I keep for myself.\nNote 44 of a long list that I keep for myself.\nNote 45 of a long list that I keep for myself.\nNote 46 of a long list that I keep for myself.\nNote 47 of a long list that I keep for myself.\nNote 48 of a long list that I keep for myself.\nNote 49 of a long list that I keep for myself.\nNote 50 of a long list that I keep for myself.\nNote 51 of a long list that I keep for myself.\nNote 52 of a long list that I keep for myself.\nNote 53 of a long list that I keep for myself.\nNote 54 of a long list that I keep for myself.\nNote 55 of a long list that I keep for myself.\nNote 56 of a long list that I keep for myself.\nNote 57 of a long list that I keep for myself.\nNote 58 of a long list that I keep for myself.\nNote 59 of a long list that I keep for myself.\nNote 60 of a long list that I keep for myself.\nNote 61 of a long list that I keep for myself.\nNote 62 of a long list that I keep for myself.\nNote 63 of a long list that I keep for myself.\nNote 64 of a long list that I keep for myself.\nNote 65 of a long list that I keep for myself.\nNote 66 of a long list that I keep for myself.\nNote 67 of a long list that I keep for myself.\nNote 68 of a long list that I keep for myself.\nNote 69 of a long list that I keep for myself.\nNote 70 of a long list that I keep for myself.\nNote 71 of a long list that I keep for myself.\nNote 72 of a long list that I keep for myself.\nNote 73 of a long list that I keep for myself.\nNote 74 of a long list that I keep for myself.\nNote 75 of a long list that I keep for myself.\nNote 76 of a long list that I keep for myself.\nNote 77 of a long list that I keep for myself.\nNote 78 of a long list that I keep for myself.\nNote 79 of a long list that I keep for myself.\nNote 80 of a long list that I keep for myself.\nNote 81 of a long list that I keep for myself.\nNote 82 of a long list that I keep for myself.\nNote 83 of a long list that I keep for myself.\nNote 84 of a long list that I keep for myself.\nNote 85 of a long list that I keep for myself.\nNote 86 of a long list that I keep for myself.\nNote 87 of a long list that I keep for myself.\nNote 88 of a long list that I keep for myself.\nNote 89 of a long list that I keep for myself.\nNote 90 of a long list that I keep for myself.\nNote 91 of a long list that I keep for myself.\nNote 92 of a long list that I keep for myself.\nNote 93 of a long list that I keep for myself.\nNote 94 of a long list that I keep for myself.\nNote 95 of a long list that I keep for myself.\nNote 96 of a long list that I keep for myself.\nNote 97 of a long list that I keep for myself.\nNote 98 of a long list that I keep for myself.\nNote 99 of a long list that I keep for myself.\nNote 100 of a long list that I keep for myself.\nNote 101 of a long list that I keep for myself.\nNote 102 of a long list that I keep for myself.\nNote 103 of a long list that I keep for myself.\nNote 104 of a long list that I keep for myself.\nNote 105 of a long list that I keep for myself.\nNote 106 of a long list that I keep for myself.\nNote 107 of a long list that I keep for myself.\nNote 108 of a long list that I keep for myself.\nNote 109 of a long list that I keep for myself.\n"
+   ],
+   "steps": [
+    [
+     {
+      "senderId": "15550001000@s.whatsapp.net",
+      "body": "Note to me"
+     }
+    ],
+    [
+     {
+      "senderId": "15550001000@s.whatsapp.net",
+      "body": "Long, please"
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001000@s.whatsapp.net",
+        "message": "Hello",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Note to me"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001000@s.whatsapp.net",
+        "message": "Note 0 of a long list that I keep for myself.\nNote 1 of a long list that I keep for myself.\nNote 2 of a long list that I keep for myself.\nNote 3 of a long list that I keep for myself.\nNote 4 of a long list that I keep for myself.\nNote 5 of a long list that I keep for myself.\nNote 6 of a long list that I keep for myself.\nNote 7 of a long list that I keep for myself.\nNote 8 of a long list that I keep for myself.\nNote 9 of a long list that I keep for myself.\nNote 10 of a long list that I keep for myself.\nNote 11 of a long list that I keep for myself.\nNote 12 of a long list that I keep for myself.\nNote 13 of a long list that I keep for myself.\nNote 14 of a long list that I keep for myself.\nNote 15 of a long list that I keep for myself.\nNote 16 of a long list that I keep for myself.\nNote 17 of a long list that I keep for myself.\nNote 18 of a long list that I keep for myself.\nNote 19 of a long list that I keep for myself.\nNote 20 of a long list that I keep for myself.\nNote 21 of a long list that I keep for myself.\nNote 22 of a long list that I keep for myself.\nNote 23 of a long list that I keep for myself.\nNote 24 of a long list that I keep for myself.\nNote 25 of a long list that I keep for myself.\nNote 26 of a long list that I keep for myself.\nNote 27 of a long list that I keep for myself.\nNote 28 of a long list that I keep for myself.\nNote 29 of a long list that I keep for myself.\nNote 30 of a long list that I keep for myself.\nNote 31 of a long list that I keep for myself.\nNote 32 of a long list that I keep for myself.\nNote 33 of a long list that I keep for myself.\nNote 34 of a long list that I keep for myself.\nNote 35 of a long list that I keep for myself.\nNote 36 of a long list that I keep for myself.\nNote 37 of a long list that I keep for myself.\nNote 38 of a long list that I keep for myself.\nNote 39 of a long list that I keep for myself.\nNote 40 of a long list that I keep for myself.\nNote 41 of a long list that I keep for myself.\nNote 42 of a long list that I keep for myself.\nNote 43 of a long list that I keep for myself.\nNote 44 of a long list that I keep for myself.\nNote 45 of a long list that I keep for myself.\nNote 46 of a long list that I keep for myself.\nNote 47 of a long list that I keep for myself.\nNote 48 of a long list that I keep for myself.\nNote 49 of a long list that I keep for myself.\nNote 50 of a long list that I keep for myself.\nNote 51 of a long list that I keep for myself.\nNote 52 of a long list that I keep for myself.\nNote 53 of a long list that I keep for myself.\nNote 54 of a long list that I keep for myself.\nNote 55 of a long list that I keep for myself.\nNote 56 of a long list that I keep for myself.\nNote 57 of a long list that I keep for myself.\nNote 58 of a long list that I keep for myself.\nNote 59 of a long list that I keep for myself.\nNote 60 of a long list that I keep for myself.\nNote 61 of a long list that I keep for myself.\nNote 62 of a long list that I keep for myself.\nNote 63 of a long list that I keep for myself.\nNote 64 of a long list that I keep for myself.\nNote 65 of a long list that I keep for myself.\nNote 66 of a long list that I keep for myself.\nNote 67 of a long list that I keep for myself.\nNote 68 of a long list that I keep for myself.\nNote 69 of a long list that I keep for myself.\nNote 70 of a long list that I keep for myself.\nNote 71 of a long list that I keep for myself.\nNote 72 of a long list that I keep for myself.\nNote 73 of a long list that I keep for myself.\nNote 74 of a long list that I keep for myself.\nNote 75 of a long list that I keep for myself.\nNote 76 of a long list that I keep for myself.\nNote 77 of a long list that I keep for myself.\nNote 78 of a long list that I keep for myself.\nNote 79 of a long list that I keep for myself.\nNote 80 of a long list that I keep for myself.\nNote 81 of a long list that I keep for myself.\nNote 82 of a long list that I keep for myself.\nNote 83 of a long list that I keep for myself.\nNote 84 of a long list that I keep for myself.\nNote 85 of a long list that I keep for myself. (1/2)",
+        "replyTo": "IN2"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001000@s.whatsapp.net",
+        "message": "Note 86 of a long list that I keep for myself.\nNote 87 of a long list that I keep for myself.\nNote 88 of a long list that I keep for myself.\nNote 89 of a long list that I keep for myself.\nNote 90 of a long list that I keep for myself.\nNote 91 of a long list that I keep for myself.\nNote 92 of a long list that I keep for myself.\nNote 93 of a long list that I keep for myself.\nNote 94 of a long list that I keep for myself.\nNote 95 of a long list that I keep for myself.\nNote 96 of a long list that I keep for myself.\nNote 97 of a long list that I keep for myself.\nNote 98 of a long list that I keep for myself.\nNote 99 of a long list that I keep for myself.\nNote 100 of a long list that I keep for myself.\nNote 101 of a long list that I keep for myself.\nNote 102 of a long list that I keep for myself.\nNote 103 of a long list that I keep for myself.\nNote 104 of a long list that I keep for myself.\nNote 105 of a long list that I keep for myself.\nNote 106 of a long list that I keep for myself.\nNote 107 of a long list that I keep for myself.\nNote 108 of a long list that I keep for myself.\nNote 109 of a long list that I keep for myself. (2/2)"
+       }
+      ]
+     ],
+     "model": [
+      "Long, please"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a stranger when nobody is on the list",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "Welcome"
+   ],
+   "steps": [
+    "Hi",
+    "Let me in",
+    "/status",
+    {
+     "approve": "code"
+    },
+    "Hi again"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Hi! I don't recognize you yet, so I can't reply until the person running this bot approves you.\n\nYour pairing code: `CODE` (valid for 1 hour)\n\nIf you run this bot, open a terminal and run: `hermes pairing approve whatsapp CODE`. Otherwise send that command to the bot owner. After approval, send your message again."
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Welcome",
+        "replyTo": "IN4"
+       }
+      ]
+     ],
+     "model": [
+      "Hi again"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING gateway.run: No env user allowlists configured. Messaging platforms default to pairing/allowlist policies and will deny unknown senders unless you configure platform allowlists (e.g., TELEGRAM_ALLOWED_USERS=your_id) or explicitly opt in with GATEWAY_ALLOW_ALL_USERS=true plus dm_policy/group_policy: open on the platform.",
+    "WARNING gateway.run: Unauthorized user: 15550001001@s.whatsapp.net on whatsapp",
+    "WARNING gateway.run: Unauthorized user: 15550001001@s.whatsapp.net on whatsapp",
+    "WARNING gateway.run: Unauthorized user: 15550001001@s.whatsapp.net on whatsapp"
+   ]
+  },
+  {
+   "name": "a stranger when somebody is on the list",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "For Ada"
+   ],
+   "steps": [
+    [
+     {
+      "senderId": "15550001002@s.whatsapp.net",
+      "body": "Hi"
+     }
+    ],
+    [
+     {
+      "senderId": "15550001002@s.whatsapp.net",
+      "body": "/status"
+     }
+    ],
+    "Hi"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001002@s.whatsapp.net",
+        "message": "Hi! I don't recognize you yet, so I can't reply until the person running this bot approves you.\n\nYour pairing code: `CODE` (valid for 1 hour)\n\nIf you run this bot, open a terminal and run: `hermes pairing approve whatsapp CODE`. Otherwise send that command to the bot owner. After approval, send your message again."
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "For Ada",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": [
+      "Hi"
+     ]
+    }
+   ],
+   "log": [
+    "WARNING gateway.run: Unauthorized user: 15550001002@s.whatsapp.net on whatsapp",
+    "WARNING gateway.run: Unauthorized user: 15550001002@s.whatsapp.net on whatsapp"
+   ]
+  },
+  {
+   "name": "a stranger behind the policy of the list",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net",
+    "WHATSAPP_DM_POLICY": "allowlist"
+   },
+   "replies": [
+    "For Ada"
+   ],
+   "steps": [
+    "Hi",
+    [
+     {
+      "senderId": "15550001002@s.whatsapp.net",
+      "body": "Hi"
+     }
+    ],
+    [
+     {
+      "senderId": "15550001002@s.whatsapp.net",
+      "body": "/status"
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "For Ada",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Hi"
+     ]
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a stranger who is told no",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "whatsapp": {
+    "unauthorized_dm_behavior": "decline"
+   },
+   "replies": [
+    "For Ada"
+   ],
+   "steps": [
+    "Hi",
+    [
+     {
+      "senderId": "15550001002@s.whatsapp.net",
+      "body": "Hi"
+     }
+    ],
+    [
+     {
+      "senderId": "15550001002@s.whatsapp.net",
+      "body": "Hi again"
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "For Ada",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Hi"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001002@s.whatsapp.net",
+        "message": "Hi! I'm a personal assistant and can only chat with my owner, so I can't help you directly. Sorry!"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING gateway.run: Unauthorized user: 15550001002@s.whatsapp.net on whatsapp",
+    "WARNING gateway.run: Unauthorized user: 15550001002@s.whatsapp.net on whatsapp"
+   ]
+  },
+  {
+   "name": "a bot for everybody",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net",
+    "WHATSAPP_DM_POLICY": "open",
+    "WHATSAPP_ALLOW_ALL_USERS": "true"
+   },
+   "replies": [
+    "Hello Ben"
+   ],
+   "steps": [
+    [
+     {
+      "senderId": "15550001002@s.whatsapp.net",
+      "senderName": "Ben",
+      "body": "Hi"
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001002@s.whatsapp.net",
+        "message": "Hello Ben",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Hi"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a person with two names",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "files": {
+    "home/platforms/whatsapp/session/lid-mapping-15550001001.json": "\"900000000001\"",
+    "home/platforms/whatsapp/session/lid-mapping-900000000001_reverse.json": "\"15550001001\""
+   },
+   "replies": [
+    "One",
+    "Two"
+   ],
+   "steps": [
+    [
+     {
+      "senderId": "900000000001@lid",
+      "body": "From my phone"
+     }
+    ],
+    "From my old phone"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "900000000001@lid",
+        "message": "One",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "From my phone"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Two",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "From my old phone"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a group",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001,15550001002",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net",
+    "WHATSAPP_GROUP_POLICY": "allowlist",
+    "WHATSAPP_GROUP_ALLOWED_USERS": "120363000000000001@g.us",
+    "WHATSAPP_REQUIRE_MENTION": "true"
+   },
+   "replies": [
+    "Pasta",
+    "Rice",
+    "Soup",
+    "Three"
+   ],
+   "steps": [
+    [
+     {
+      "chatId": "120363000000000001@g.us",
+      "senderId": "15550001001@s.whatsapp.net",
+      "body": "I cook"
+     }
+    ],
+    [
+     {
+      "chatId": "120363000000000001@g.us",
+      "senderId": "15550001001@s.whatsapp.net",
+      "body": "@15550001000 what is for dinner?",
+      "mentionedIds": [
+       "15550001000@s.whatsapp.net"
+      ]
+     }
+    ],
+    [
+     {
+      "chatId": "120363000000000001@g.us",
+      "senderId": "15550001002@s.whatsapp.net",
+      "body": "@15550001000, and for me?",
+      "senderName": "Ben",
+      "mentionedIds": [
+       "15550001000@s.whatsapp.net"
+      ]
+     }
+    ],
+    [
+     {
+      "chatId": "120363000000000001@g.us",
+      "senderId": "15550001001@s.whatsapp.net",
+      "body": "Really?",
+      "hasQuotedMessage": true,
+      "quotedMessageId": "OUT1",
+      "quotedParticipant": "15550001000@s.whatsapp.net",
+      "quotedText": "Pasta"
+     }
+    ],
+    [
+     {
+      "chatId": "120363000000000001@g.us",
+      "senderId": "15550001001@s.whatsapp.net",
+      "body": "/whoami"
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "120363000000000001@g.us",
+        "message": "Pasta",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "what is for dinner?"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "120363000000000001@g.us",
+        "message": "Rice",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": [
+      "and for me?"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "120363000000000001@g.us",
+        "message": "Soup",
+        "replyTo": "IN4"
+       }
+      ]
+     ],
+     "model": [
+      "[Replying to your previous message: \"Pasta\"]\n\nReally?"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "120363000000000001@g.us",
+        "message": "*You* — whatsapp (group/channel)\nUser ID: `15550001001@s.whatsapp.net`\nTier: unrestricted (no admin list configured for this scope)\nSlash commands: all available",
+        "replyTo": "IN5"
+       }
+      ]
+     ],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a group with one talk for all",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001,15550001002",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net",
+    "WHATSAPP_GROUP_POLICY": "allowlist",
+    "WHATSAPP_GROUP_ALLOWED_USERS": "120363000000000001@g.us",
+    "WHATSAPP_REQUIRE_MENTION": "true"
+   },
+   "config": "group_sessions_per_user: false\n",
+   "replies": [
+    "Pasta",
+    "Rice"
+   ],
+   "steps": [
+    [
+     {
+      "chatId": "120363000000000001@g.us",
+      "senderId": "15550001001@s.whatsapp.net",
+      "body": "@15550001000 what is for dinner?",
+      "mentionedIds": [
+       "15550001000@s.whatsapp.net"
+      ]
+     }
+    ],
+    [
+     {
+      "chatId": "120363000000000001@g.us",
+      "senderId": "15550001002@s.whatsapp.net",
+      "body": "@15550001000 and for me?",
+      "senderName": "Ben",
+      "mentionedIds": [
+       "15550001000@s.whatsapp.net"
+      ]
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "120363000000000001@g.us",
+        "message": "Pasta",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "[Ada] what is for dinner?"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "120363000000000001@g.us",
+        "message": "Rice",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "[Ben] and for me?"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a stranger in a group",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net",
+    "WHATSAPP_GROUP_POLICY": "allowlist",
+    "WHATSAPP_GROUP_ALLOWED_USERS": "120363000000000001@g.us",
+    "WHATSAPP_REQUIRE_MENTION": "true"
+   },
+   "replies": [
+    "Pasta"
+   ],
+   "steps": [
+    [
+     {
+      "chatId": "120363000000000001@g.us",
+      "senderId": "15550001001@s.whatsapp.net",
+      "body": "@15550001000 hello",
+      "mentionedIds": [
+       "15550001000@s.whatsapp.net"
+      ]
+     }
+    ],
+    [
+     {
+      "chatId": "120363000000000001@g.us",
+      "senderId": "15550001002@s.whatsapp.net",
+      "body": "@15550001000 let me in",
+      "mentionedIds": [
+       "15550001000@s.whatsapp.net"
+      ]
+     }
+    ],
+    [
+     {
+      "chatId": "120363000000000002@g.us",
+      "body": "@15550001000 hello",
+      "mentionedIds": [
+       "15550001000@s.whatsapp.net"
+      ]
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "120363000000000001@g.us",
+        "message": "Pasta",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "hello"
+     ]
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING gateway.run: Unauthorized user: 15550001002@s.whatsapp.net on whatsapp"
+   ]
+  },
+  {
+   "name": "a name for the bot in a group",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net",
+    "WHATSAPP_GROUP_POLICY": "allowlist",
+    "WHATSAPP_GROUP_ALLOWED_USERS": "120363000000000001@g.us,120363000000000003@g.us",
+    "WHATSAPP_REQUIRE_MENTION": "true",
+    "WHATSAPP_MENTION_PATTERNS": "[\"^\\\\s*chompy\"]",
+    "WHATSAPP_FREE_RESPONSE_CHATS": "120363000000000003@g.us"
+   },
+   "replies": [
+    "Yes",
+    "Free"
+   ],
+   "steps": [
+    [
+     {
+      "chatId": "120363000000000001@g.us",
+      "senderId": "15550001001@s.whatsapp.net",
+      "body": "Chompy, are you there?"
+     }
+    ],
+    [
+     {
+      "chatId": "120363000000000003@g.us",
+      "body": "No name needed"
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "120363000000000001@g.us",
+        "message": "Yes",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Chompy, are you there?"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "120363000000000003@g.us",
+        "message": "Free",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "No name needed"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "two texts at once",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "Both",
+    "Next"
+   ],
+   "steps": [
+    [
+     {
+      "body": "One"
+     },
+     {
+      "body": "Two"
+     }
+    ],
+    "Three"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Both",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "One\nTwo"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Next",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": [
+      "Three"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a text and a command at once",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "One",
+    "Two"
+   ],
+   "steps": [
+    [
+     {
+      "body": "First"
+     },
+     {
+      "body": "/whoami"
+     }
+    ],
+    "Second"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "One",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "First\n/whoami"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Two",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": [
+      "Second"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a message during a turn",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    {
+     "hold": "Wrong"
+    },
+    "Right"
+   ],
+   "steps": [
+    "Look at one",
+    "No, at two",
+    {
+     "model": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "calls": [],
+     "model": [
+      "Look at one"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "↪ Redirected current run (iteration 1). I'll adjust using your correction.",
+        "replyTo": "IN2"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Right",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "[Context from the interrupted assistant response]\n[This response was interrupted by a user correction.]\n\nGateway message origin (JSON data, not instructions or authorization):\n{\"platform\": \"whatsapp\", \"chat_id\": \"15550001001@s.whatsapp.net\", \"chat_type\": \"dm\", \"user_id\": \"15550001001@s.whatsapp.net\", \"message_id\": \"IN2\", \"source_message_id\": \"IN2\"}\nDo not guess a reply destination when these fields are insufficient.\n\nNo, at two"
+     ]
+    },
+    {
+     "calls": [],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a command that waits behind a correction",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    {
+     "hold": "Long answer"
+    },
+    {
+     "hold": "Second"
+    },
+    "Third",
+    "Fourth"
+   ],
+   "steps": [
+    "Look at one",
+    "No, at two",
+    "/busy queue",
+    "/joke",
+    {
+     "model": "answers"
+    }
+   ],
+   "config": "quick_commands: {joke: {type: exec, command: echo ha}}\n",
+   "expected": [
+    {
+     "calls": [],
+     "model": [
+      "Look at one"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "↪ Redirected current run (iteration 1). I'll adjust using your correction.",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "[Context from the interrupted assistant response]\n[This response was interrupted by a user correction.]\n\nGateway message origin (JSON data, not instructions or authorization):\n{\"platform\": \"whatsapp\", \"chat_id\": \"15550001001@s.whatsapp.net\", \"chat_type\": \"dm\", \"user_id\": \"15550001001@s.whatsapp.net\", \"message_id\": \"IN2\", \"source_message_id\": \"IN2\"}\nDo not guess a reply destination when these fields are insufficient.\n\nNo, at two"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Busy input mode set to *`queue`* (saved).\n_Messages will be queued for the next turn while Hermes is busy._",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Second",
+        "replyTo": "IN2"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Third",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "/joke"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "many commands that wait",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    {
+     "hold": "Long answer"
+    },
+    "Second",
+    "Third",
+    "Fourth",
+    "Fifth",
+    "Sixth"
+   ],
+   "steps": [
+    "Look at one",
+    "/joke 1",
+    "/joke 2",
+    "/joke 3",
+    "/joke 4",
+    "/joke 5",
+    {
+     "model": "answers"
+    }
+   ],
+   "config": "quick_commands: {joke: {type: exec, command: echo ha}}\ndisplay: {busy_input_mode: queue}\n",
+   "expected": [
+    {
+     "calls": [],
+     "model": [
+      "Look at one"
+     ]
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Long answer",
+        "replyTo": "IN1"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Second",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "/joke 1\n/joke 2\n/joke 3\n/joke 4\n/joke 5"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a message that waits",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "config": "display: {busy_input_mode: queue}\n",
+   "replies": [
+    {
+     "hold": "Long answer"
+    },
+    "Short answer"
+   ],
+   "steps": [
+    "Long",
+    "Short",
+    "/queue one more",
+    {
+     "model": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "calls": [],
+     "model": [
+      "Long"
+     ]
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Queued for the next turn.",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Long answer",
+        "replyTo": "IN1"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Short answer",
+        "replyTo": "IN2"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": [
+      "Short",
+      "one more"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "two messages that wait",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "config": "display: {busy_input_mode: queue}\n",
+   "replies": [
+    {
+     "hold": "Long answer"
+    },
+    "Short answer",
+    "Third"
+   ],
+   "steps": [
+    "Long",
+    [
+     {
+      "body": "Short"
+     },
+     {
+      "body": "and sweet"
+     }
+    ],
+    {
+     "model": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "calls": [],
+     "model": [
+      "Long"
+     ]
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Long answer",
+        "replyTo": "IN1"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Short answer",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "Short\nand sweet"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a message that steers",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "config": "display: {busy_input_mode: steer}\n",
+   "replies": [
+    {
+     "hold": "Long answer"
+    },
+    "After"
+   ],
+   "steps": [
+    "Long",
+    "Go left",
+    {
+     "model": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "calls": [],
+     "model": [
+      "Long"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⏩ Steered into current run (iteration 1). Your message arrives after the next tool call.",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Long answer",
+        "replyTo": "IN1"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "After",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Gateway message origin (JSON data, not instructions or authorization):\n{\"platform\": \"whatsapp\", \"chat_id\": \"15550001001@s.whatsapp.net\", \"chat_type\": \"dm\", \"user_id\": \"15550001001@s.whatsapp.net\", \"message_id\": \"IN2\", \"source_message_id\": \"IN2\"}\nDo not guess a reply destination when these fields are insufficient.\n\nGo left"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a stop",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    {
+     "hold": "Never"
+    },
+    "Back"
+   ],
+   "steps": [
+    "Long",
+    "/stop",
+    "Go on",
+    "/stop"
+   ],
+   "expected": [
+    {
+     "calls": [],
+     "model": [
+      "Long"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⚡ Stopped. You can continue this session.",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Back",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": [
+      "Go on"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "No active task to stop.",
+        "replyTo": "IN4"
+       }
+      ]
+     ],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a stop of two words",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    {
+     "hold": "Never"
+    },
+    "Back"
+   ],
+   "steps": [
+    "Long",
+    "stop",
+    "Go on"
+   ],
+   "expected": [
+    {
+     "calls": [],
+     "model": [
+      "Long"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "↪ Redirected current run (iteration 1). I'll adjust using your correction.",
+        "replyTo": "IN2"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Back",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "[Context from the interrupted assistant response]\n[This response was interrupted by a user correction.]\n\nGateway message origin (JSON data, not instructions or authorization):\n{\"platform\": \"whatsapp\", \"chat_id\": \"15550001001@s.whatsapp.net\", \"chat_type\": \"dm\", \"user_id\": \"15550001001@s.whatsapp.net\", \"message_id\": \"IN2\", \"source_message_id\": \"IN2\"}\nDo not guess a reply destination when these fields are insufficient.\n\nstop"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": [
+      "Go on"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "commands during a turn",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    {
+     "hold": "Long answer"
+    }
+   ],
+   "steps": [
+    "Long",
+    "/whoami",
+    "/model big",
+    {
+     "model": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "calls": [],
+     "model": [
+      "Long"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⏳ Agent is running — `/whoami` can't run mid-turn. Wait for the current response or `/stop` first.",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Agent is running — wait or /stop first, then switch models.",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Long answer",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "pictures at once",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "config": "display: {busy_text_debounce_seconds: 3600, busy_text_hard_cap_seconds: 3600}\n",
+   "files": {
+    "home/cache/images/one.jpg": "made up",
+    "home/cache/images/two.jpg": "made up too",
+    "home/cache/images/three.jpg": "made up as well"
+   },
+   "replies": [
+    "Hello",
+    {
+     "hold": "One cat"
+    },
+    "Two cats"
+   ],
+   "steps": [
+    "Hi",
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "image",
+      "mediaUrls": [
+       "HOME/home/cache/images/one.jpg"
+      ],
+      "body": "Look at"
+     },
+     {
+      "hasMedia": true,
+      "mediaType": "image",
+      "mediaUrls": [
+       "HOME/home/cache/images/two.jpg"
+      ],
+      "body": "these",
+      "hasQuotedMessage": true,
+      "quotedMessageId": "X1",
+      "quotedParticipant": "15550001002@s.whatsapp.net",
+      "quotedText": "Ben said so"
+     }
+    ],
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "image",
+      "mediaUrls": [
+       "HOME/home/cache/images/three.jpg"
+      ],
+      "body": "and this",
+      "hasQuotedMessage": true,
+      "quotedMessageId": "X2",
+      "quotedParticipant": "15550001002@s.whatsapp.net",
+      "quotedText": "Ben said no"
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Hello",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Hi"
+     ]
+    },
+    {
+     "calls": [],
+     "model": [
+      "[The user sent an image but I couldn't quite see it this time (>_<) You can try looking at it yourself with vision_analyze using image_url: HOME/home/cache/documents/native-inputs/48168fa99cb7e014e77dbf4af79fc5b2a50caac8e820883ea7326f88bc713ac9/one.jpg]\n\nLook at"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⚡ Interrupting current task (iteration 1). I'll respond to your message shortly.",
+        "replyTo": "IN3"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Two cats",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": [
+      "[Replying to: \"Ben said so\"]\n\n[The user sent an image but I couldn't quite see it this time (>_<) You can try looking at it yourself with vision_analyze using image_url: HOME/home/cache/documents/native-inputs/f452e48837ed0804be36a017ea2c875e87f1433ff9979c3bb2f7225bd154d2e0/two.jpg]\n\nthese"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "pictures before the turn starts",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001"
+   },
+   "config": "display: {busy_text_debounce_seconds: 0}\n",
+   "files": {
+    "home/cache/images/one.jpg": "made up",
+    "home/cache/images/two.jpg": "made up too"
+   },
+   "replies": [
+    "One cat",
+    "Two cats"
+   ],
+   "steps": [
+    {
+     "bridge": "holds"
+    },
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "image",
+      "mediaUrls": [
+       "HOME/home/cache/images/one.jpg"
+      ],
+      "body": "Look at"
+     },
+     {
+      "hasMedia": true,
+      "mediaType": "image",
+      "mediaUrls": [
+       "HOME/home/cache/images/two.jpg"
+      ],
+      "body": "these"
+     }
+    ],
+    "/status",
+    {
+     "bridge": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "📬 No home channel is set for Whatsapp. A home channel is where Hermes delivers cron job results and cross-platform messages.\n\nType /sethome to make this chat your home channel, or ignore to skip."
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "📊 *Hermes Gateway Status*\n\n*Session ID:* `SESSION`\n*Created:* TIME\n*Last Activity:* TIME\n*Model:* `small` (custom)\n*Context:* 0 / 200,000 (0%)\n*Lifetime tokens billed:* 0 _(not your current context size; use `/context`)_\n*Agent Running:* No\n\n*Connected Platforms:* whatsapp",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "One cat",
+        "replyTo": "IN1"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Two cats",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "[The user sent an image but I couldn't quite see it this time (>_<) You can try looking at it yourself with vision_analyze using image_url: HOME/home/cache/documents/native-inputs/48168fa99cb7e014e77dbf4af79fc5b2a50caac8e820883ea7326f88bc713ac9/one.jpg]\n\nLook at",
+      "[The user sent an image but I couldn't quite see it this time (>_<) You can try looking at it yourself with vision_analyze using image_url: HOME/home/cache/documents/native-inputs/f452e48837ed0804be36a017ea2c875e87f1433ff9979c3bb2f7225bd154d2e0/two.jpg]\n\nthese"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "pictures during a turn",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "config": "display: {busy_input_mode: queue, busy_text_debounce_seconds: 3600, busy_text_hard_cap_seconds: 3600}\n",
+   "files": {
+    "home/cache/images/one.jpg": "made up",
+    "home/cache/images/two.jpg": "made up too",
+    "home/cache/images/three.jpg": "made up as well"
+   },
+   "replies": [
+    {
+     "hold": "Long answer"
+    },
+    "Two cats"
+   ],
+   "steps": [
+    "Long",
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "image",
+      "mediaUrls": [
+       "HOME/home/cache/images/one.jpg"
+      ],
+      "body": "Look at"
+     },
+     {
+      "hasMedia": true,
+      "mediaType": "image",
+      "mediaUrls": [
+       "HOME/home/cache/images/two.jpg"
+      ],
+      "body": "these",
+      "hasQuotedMessage": true,
+      "quotedMessageId": "X1",
+      "quotedParticipant": "15550001002@s.whatsapp.net",
+      "quotedText": "Ben said so"
+     }
+    ],
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "image",
+      "mediaUrls": [
+       "HOME/home/cache/images/three.jpg"
+      ],
+      "body": "and this",
+      "hasQuotedMessage": true,
+      "quotedMessageId": "X2",
+      "quotedParticipant": "15550001002@s.whatsapp.net",
+      "quotedText": "Ben said no"
+     }
+    ],
+    {
+     "model": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "calls": [],
+     "model": [
+      "Long"
+     ]
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⏳ Queued for the next turn (iteration 1). I'll respond once the current task finishes.",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Long answer",
+        "replyTo": "IN1"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Two cats",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "[Replying to: \"Ben said so\"]\n\n[The user sent an image but I couldn't quite see it this time (>_<) You can try looking at it yourself with vision_analyze using image_url: HOME/home/cache/documents/native-inputs/48168fa99cb7e014e77dbf4af79fc5b2a50caac8e820883ea7326f88bc713ac9/one.jpg]\n\n[The user sent an image but I couldn't quite see it this time (>_<) You can try looking at it yourself with vision_analyze using image_url: HOME/home/cache/documents/native-inputs/f452e48837ed0804be36a017ea2c875e87f1433ff9979c3bb2f7225bd154d2e0/two.jpg]\n\nLook at\n\nthese"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a picture during a turn",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "files": {
+    "home/cache/images/one.jpg": "made up"
+   },
+   "replies": [
+    {
+     "hold": "Long answer"
+    },
+    "A cat"
+   ],
+   "steps": [
+    "Long",
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "image",
+      "mediaUrls": [
+       "HOME/home/cache/images/one.jpg"
+      ],
+      "body": "Look"
+     }
+    ],
+    {
+     "model": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "calls": [],
+     "model": [
+      "Long"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⚡ Interrupting current task (iteration 1). I'll respond to your message shortly.",
+        "replyTo": "IN2"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "A cat",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "[The user sent an image but I couldn't quite see it this time (>_<) You can try looking at it yourself with vision_analyze using image_url: HOME/home/cache/documents/native-inputs/48168fa99cb7e014e77dbf4af79fc5b2a50caac8e820883ea7326f88bc713ac9/one.jpg]\n\nLook"
+     ]
+    },
+    {
+     "calls": [],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "files of the person",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "files": {
+    "home/cache/documents/doc_0123456789ab_list.txt": "Buy milk",
+    "home/cache/documents/doc_0123456789ac_plan.pdf": "%PDF-1.4 made up",
+    "home/cache/videos/clip.mp4": "made up",
+    "home/cache/documents/doc_0123456789ad_data.bin": "made up",
+    "home/elsewhere.txt": "not for you"
+   },
+   "steps": [
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "document",
+      "mediaUrls": [
+       "HOME/home/cache/documents/doc_0123456789ab_list.txt"
+      ],
+      "body": "Make a plan"
+     }
+    ],
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "document",
+      "mediaUrls": [
+       "HOME/home/cache/documents/doc_0123456789ac_plan.pdf"
+      ],
+      "body": "[document received]",
+      "mime": "application/pdf",
+      "fileName": "plan.pdf"
+     }
+    ],
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "video",
+      "mediaUrls": [
+       "HOME/home/cache/videos/clip.mp4"
+      ],
+      "body": "Watch"
+     }
+    ],
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "document",
+      "mediaUrls": [
+       "HOME/home/cache/documents/doc_0123456789ad_data.bin"
+      ],
+      "body": ""
+     }
+    ],
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "document",
+      "mediaUrls": [
+       "HOME/home/elsewhere.txt"
+      ],
+      "body": "Read this"
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "[The user sent a text document: 'list.txt'. Its content has been included below. The file is also saved at: HOME/home/cache/documents/native-inputs/df3db8a9ea05f22ce0238a243ce14e9e7829f22b5fdec7e6536f656849e46db1/doc_0123456789ab_list.txt]\n\n[Content of list.txt]:\nBuy milk\n\nMake a plan"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "[The user sent a document: 'plan.pdf'. It is saved at: HOME/home/cache/documents/native-inputs/76737f3f2e3340e1e954401d7757f11884dbc8f61b01c7c7e5f716e78ecbf78f/doc_0123456789ac_plan.pdf. Its text is not inlined here (it's a binary format such as PDF or DOCX). To read it, extract the document's text yourself — for example with the terminal tool or the ocr-and-documents skill — before answering, instead of asking the user to paste the contents.]\n\n[document received]"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": [
+      "[The user sent a video attachment: 'clip.mp4'. It is saved at: HOME/home/cache/documents/native-inputs/48168fa99cb7e014e77dbf4af79fc5b2a50caac8e820883ea7326f88bc713ac9/clip.mp4. Its content is not inlined here. If the user's request involves what the video contains, inspect or process it yourself — for example by passing the path to a video analysis or media tool — instead of asking the user to describe it. Only ask what to do with it if their intent is genuinely unclear.]\n\nWatch"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN4"
+       }
+      ]
+     ],
+     "model": [
+      "[The user sent a document: 'data.bin'. It is saved at: HOME/home/cache/documents/native-inputs/48168fa99cb7e014e77dbf4af79fc5b2a50caac8e820883ea7326f88bc713ac9/doc_0123456789ad_data.bin. Its text is not inlined here (it's a binary format such as PDF or DOCX). To read it, extract the document's text yourself — for example with the terminal tool or the ocr-and-documents skill — before answering, instead of asking the user to paste the contents.]"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN5"
+       }
+      ]
+     ],
+     "model": [
+      "Read this"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a command under a file",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "files": {
+    "home/cache/documents/doc_0123456789ab_list.txt": "Buy milk",
+    "home/cache/images/one.jpg": "made up"
+   },
+   "steps": [
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "document",
+      "mediaUrls": [
+       "HOME/home/cache/documents/doc_0123456789ab_list.txt"
+      ],
+      "body": "/whoami"
+     }
+    ],
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "image",
+      "mediaUrls": [
+       "HOME/home/cache/images/one.jpg"
+      ],
+      "body": "/whoami"
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "*You* — whatsapp (DM)\nUser ID: `15550001001@s.whatsapp.net`\nTier: unrestricted (no admin list configured for this scope)\nSlash commands: all available",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "*You* — whatsapp (DM)\nUser ID: `15550001001@s.whatsapp.net`\nTier: unrestricted (no admin list configured for this scope)\nSlash commands: all available",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a voice message",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "config": "stt: {enabled: false}\n",
+   "files": {
+    "home/cache/audio/note.ogg": "made up",
+    "home/cache/audio/song.mp3": "made up"
+   },
+   "steps": [
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "ptt",
+      "mediaUrls": [
+       "HOME/home/cache/audio/note.ogg"
+      ],
+      "body": "[ptt received]"
+     }
+    ],
+    [
+     {
+      "hasMedia": true,
+      "mediaType": "audio",
+      "mediaUrls": [
+       "HOME/home/cache/audio/song.mp3"
+      ],
+      "body": "A song"
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "[The user sent a voice message: HOME/home/cache/documents/native-inputs/48168fa99cb7e014e77dbf4af79fc5b2a50caac8e820883ea7326f88bc713ac9/note.ogg]"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "[The user sent an audio file attachment: 'song.mp3'. It is saved at: HOME/home/cache/documents/native-inputs/48168fa99cb7e014e77dbf4af79fc5b2a50caac8e820883ea7326f88bc713ac9/song.mp3. Its content is not inlined here. If the user's request involves what the audio contains, transcribe or process it yourself — for example by passing the path to a transcription or media tool — instead of asking the user to describe it. Only ask what to do with it if their intent is genuinely unclear.]\n\nA song"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "files of an answer",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "files": {
+    "work/plan.csv": "one,two",
+    "work/cat.jpg": "made up",
+    "work/dog.png": "made up",
+    "work/clip.mp4": "made up",
+    "work/voice.ogg": "made up",
+    "work/song.mp3": "made up"
+   },
+   "replies": [
+    "Here it is.\nMEDIA:HOME/work/plan.csv",
+    "MEDIA:HOME/work/cat.jpg",
+    "Two.\nMEDIA:HOME/work/cat.jpg\nMEDIA:HOME/work/dog.png\nMEDIA:HOME/work/clip.mp4",
+    "MEDIA:HOME/work/voice.ogg\nMEDIA:HOME/work/song.mp3",
+    "[[audio_as_voice]]\nMEDIA:HOME/work/voice.ogg",
+    "The file HOME/work/cat.jpg is there",
+    "[[as_document]]\nMEDIA:HOME/work/cat.jpg",
+    "MEDIA:HOME/home/.env"
+   ],
+   "steps": [
+    "The plan",
+    "A cat",
+    "All",
+    "Sounds",
+    "A voice",
+    "Where?",
+    "As a file",
+    "The settings"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Here it is.",
+        "replyTo": "IN1"
+       }
+      ],
+      [
+       "send-media",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "filePath": "HOME/work/plan.csv",
+        "mediaType": "document",
+        "fileName": "plan.csv"
+       }
+      ]
+     ],
+     "model": [
+      "The plan"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send-media",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "filePath": "HOME/work/cat.jpg",
+        "mediaType": "image"
+       }
+      ]
+     ],
+     "model": [
+      "A cat"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Two.",
+        "replyTo": "IN3"
+       }
+      ],
+      [
+       "send-media",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "filePath": "HOME/work/cat.jpg",
+        "mediaType": "image"
+       }
+      ],
+      [
+       "send-media",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "filePath": "HOME/work/dog.png",
+        "mediaType": "image"
+       }
+      ],
+      [
+       "send-media",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "filePath": "HOME/work/clip.mp4",
+        "mediaType": "video"
+       }
+      ]
+     ],
+     "model": [
+      "All"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send-media",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "filePath": "HOME/work/voice.ogg",
+        "mediaType": "document",
+        "fileName": "voice.ogg"
+       }
+      ],
+      [
+       "send-media",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "filePath": "HOME/work/song.mp3",
+        "mediaType": "document",
+        "fileName": "song.mp3"
+       }
+      ]
+     ],
+     "model": [
+      "Sounds"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send-media",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "filePath": "HOME/work/voice.ogg",
+        "mediaType": "audio"
+       }
+      ]
+     ],
+     "model": [
+      "A voice"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "The file  is there",
+        "replyTo": "IN6"
+       }
+      ]
+     ],
+     "model": [
+      "Where?"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send-media",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "filePath": "HOME/work/cat.jpg",
+        "mediaType": "document",
+        "fileName": "cat.jpg"
+       }
+      ]
+     ],
+     "model": [
+      "As a file"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "MEDIA:HOME/home/.env",
+        "replyTo": "IN8"
+       }
+      ]
+     ],
+     "model": [
+      "The settings"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a dangerous command",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "config": "approvals: {mode: manual}\nterminal: {cwd: HOME/work}\n",
+   "files": {
+    "work/one/a": "1",
+    "work/two/a": "1",
+    "work/three/a": "1",
+    "work/four/a": "1"
+   },
+   "replies": [
+    {
+     "text": "",
+     "calls": [
+      [
+       "terminal",
+       {
+        "command": "rm -rf one"
+       }
+      ]
+     ]
+    },
+    "Gone one",
+    {
+     "text": "",
+     "calls": [
+      [
+       "terminal",
+       {
+        "command": "rm -rf two"
+       }
+      ]
+     ]
+    },
+    "Kept two",
+    {
+     "text": "",
+     "calls": [
+      [
+       "terminal",
+       {
+        "command": "rm -rf three"
+       }
+      ]
+     ]
+    },
+    "Gone three",
+    {
+     "text": "",
+     "calls": [
+      [
+       "terminal",
+       {
+        "command": "rm -rf four"
+       }
+      ]
+     ]
+    },
+    "Kept four"
+   ],
+   "steps": [
+    "Remove one",
+    "/approve",
+    "Remove two",
+    "/deny",
+    "Remove three",
+    "yes",
+    "Remove four",
+    "no",
+    "/approve"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "💻 terminal\n```\nrm -rf one\n```"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⚠️ *Hermes wants to run a command that needs your OK*\n```\nrm -rf one\n```\nWhy it was flagged: recursive delete\n\nReply `/approve` to run it once, `/approve session` to allow this pattern for the rest of this session, `/approve always` to allow it permanently, or `/deny` to cancel.\nIf you don't answer within 5 minutes it will NOT run."
+       }
+      ]
+     ],
+     "model": [
+      "Remove one"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "✅ Command approved. The agent is resuming...",
+        "replyTo": "IN2"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Gone one",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Remove one"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⚠️ *Hermes wants to run a command that needs your OK*\n```\nrm -rf two\n```\nWhy it was flagged: recursive delete\n\nReply `/approve` to run it once, `/approve session` to allow this pattern for the rest of this session, `/approve always` to allow it permanently, or `/deny` to cancel.\nIf you don't answer within 5 minutes it will NOT run."
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "💻 terminal\n```\nrm -rf two\n```"
+       }
+      ]
+     ],
+     "model": [
+      "Remove two"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "❌ Command denied.",
+        "replyTo": "IN4"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Kept two",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": [
+      "Remove two"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⚠️ *Hermes wants to run a command that needs your OK*\n```\nrm -rf three\n```\nWhy it was flagged: recursive delete\n\nReply `/approve` to run it once, `/approve session` to allow this pattern for the rest of this session, `/approve always` to allow it permanently, or `/deny` to cancel.\nIf you don't answer within 5 minutes it will NOT run."
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "💻 terminal\n```\nrm -rf three\n```"
+       }
+      ]
+     ],
+     "model": [
+      "Remove three"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "✅ Command approved. The agent is resuming...",
+        "replyTo": "IN6"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Gone three",
+        "replyTo": "IN5"
+       }
+      ]
+     ],
+     "model": [
+      "Remove three"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⚠️ *Hermes wants to run a command that needs your OK*\n```\nrm -rf four\n```\nWhy it was flagged: recursive delete\n\nReply `/approve` to run it once, `/approve session` to allow this pattern for the rest of this session, `/approve always` to allow it permanently, or `/deny` to cancel.\nIf you don't answer within 5 minutes it will NOT run."
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "💻 terminal\n```\nrm -rf four\n```"
+       }
+      ]
+     ],
+     "model": [
+      "Remove four"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "❌ Command denied.",
+        "replyTo": "IN8"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Kept four",
+        "replyTo": "IN7"
+       }
+      ]
+     ],
+     "model": [
+      "Remove four"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "No pending command to approve.",
+        "replyTo": "IN9"
+       }
+      ]
+     ],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a command that is always allowed",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "config": "approvals: {mode: manual}\nterminal: {cwd: HOME/work}\n",
+   "files": {
+    "work/one/a": "1",
+    "work/two/a": "1"
+   },
+   "replies": [
+    {
+     "text": "",
+     "calls": [
+      [
+       "terminal",
+       {
+        "command": "rm -rf one && sleep 1"
+       }
+      ]
+     ]
+    },
+    "Gone one",
+    {
+     "text": "",
+     "calls": [
+      [
+       "terminal",
+       {
+        "command": "rm -rf two && sleep 1"
+       }
+      ]
+     ]
+    },
+    "Gone two"
+   ],
+   "steps": [
+    "Remove one",
+    "/approve session",
+    "Remove two"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "💻 terminal\n```\nrm -rf one && sleep 1\n```"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⚠️ *Hermes wants to run a command that needs your OK*\n```\nrm -rf one && sleep 1\n```\nWhy it was flagged: recursive delete\n\nReply `/approve` to run it once, `/approve session` to allow this pattern for the rest of this session, `/approve always` to allow it permanently, or `/deny` to cancel.\nIf you don't answer within 5 minutes it will NOT run."
+       }
+      ]
+     ],
+     "model": [
+      "Remove one"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "✅ Command approved (pattern approved for this session). The agent is resuming...",
+        "replyTo": "IN2"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Gone one",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Remove one"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "💻 terminal\n```\nrm -rf two && sleep 1\n```"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Gone two",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": [
+      "Remove two",
+      "Remove two"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "what a tool does",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "config": "terminal: {cwd: HOME/work}\n",
+   "files": {
+    "work/a": "1"
+   },
+   "replies": [
+    {
+     "text": "I look first.",
+     "calls": [
+      [
+       "terminal",
+       {
+        "command": "sleep 1 && echo one"
+       }
+      ]
+     ]
+    },
+    "Done",
+    {
+     "text": "",
+     "calls": [
+      [
+       "terminal",
+       {
+        "command": "sleep 1 && echo two"
+       }
+      ],
+      [
+       "terminal",
+       {
+        "command": "sleep 1 && echo three"
+       }
+      ]
+     ]
+    },
+    "Both done"
+   ],
+   "steps": [
+    "Do one",
+    "Do two"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "I look first."
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "💻 terminal\n```\nsleep 1 && echo one\n```"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Done",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Do one",
+      "Do one"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "💻 terminal\n```\nsleep 1 && echo two\n```"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Both done",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "Do two",
+      "Do two"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "what a tool does, in full",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "config": "terminal: {cwd: HOME/work}\ndisplay: {tool_progress: verbose, show_reasoning: true}\n",
+   "files": {
+    "work/a": "1"
+   },
+   "replies": [
+    {
+     "text": "",
+     "calls": [
+      [
+       "terminal",
+       {
+        "command": "sleep 1 && echo one"
+       }
+      ]
+     ]
+    },
+    "Done"
+   ],
+   "steps": [
+    "Do one"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "💻 terminal\n```\nsleep 1 && echo one\n```"
+       }
+      ],
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Done",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Do one",
+      "Do one"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "an answer that grows",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "config": "streaming: {enabled: true}\n",
+   "replies": [
+    {
+     "hold": "The first part of an answer that is long enough to show at once, and so on"
+    },
+    {
+     "hold": "Short"
+    }
+   ],
+   "steps": [
+    "Slowly",
+    {
+     "model": "answers"
+    },
+    "Again",
+    {
+     "model": "answers"
+    }
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "The first part of an answer that is long enough to show at once, and so on ▉",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Slowly"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "edit",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "messageId": "OUT1",
+        "message": "The first part of an answer that is long enough to show at once, and so on"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Short ▉",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "Again"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "edit",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "messageId": "OUT3",
+        "message": "Short"
+       }
+      ]
+     ],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "new after a yes",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "One",
+    "Two",
+    "Three"
+   ],
+   "steps": [
+    "First",
+    "/new",
+    "/approve",
+    "Second",
+    "/new",
+    "/cancel",
+    "Third"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "One",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "First"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⚠️ *Confirm /new*\n\nThis starts a fresh session and discards the current conversation history.\n\nChoose:\n• *Approve Once* — proceed this time only\n• *Always Approve* — proceed and silence this prompt permanently\n• *Cancel* — keep current conversation\n\n_Text fallback: reply `/approve`, `/always`, or `/cancel`._",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "✨ Session reset! Starting fresh.\n\n◆ Model: `small`\n◆ Provider: custom\n◆ Context: 200K tokens (config)\n◆ Endpoint: http://127.0.0.1:PORT/v1",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Two",
+        "replyTo": "IN4"
+       }
+      ]
+     ],
+     "model": [
+      "Second"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⚠️ *Confirm /new*\n\nThis starts a fresh session and discards the current conversation history.\n\nChoose:\n• *Approve Once* — proceed this time only\n• *Always Approve* — proceed and silence this prompt permanently\n• *Cancel* — keep current conversation\n\n_Text fallback: reply `/approve`, `/always`, or `/cancel`._",
+        "replyTo": "IN5"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "🟡 /new cancelled. Conversation unchanged.",
+        "replyTo": "IN6"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Three",
+        "replyTo": "IN7"
+       }
+      ]
+     ],
+     "model": [
+      "Third"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "new with a word",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "One",
+    "Two"
+   ],
+   "steps": [
+    "First",
+    "/reset",
+    "yes",
+    "Second"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "One",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "First"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⚠️ *Confirm /new*\n\nThis starts a fresh session and discards the current conversation history.\n\nChoose:\n• *Approve Once* — proceed this time only\n• *Always Approve* — proceed and silence this prompt permanently\n• *Cancel* — keep current conversation\n\n_Text fallback: reply `/approve`, `/always`, or `/cancel`._",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "✨ Session reset! Starting fresh.\n\n◆ Model: `small`\n◆ Provider: custom\n◆ Context: 200K tokens (config)\n◆ Endpoint: http://127.0.0.1:PORT/v1",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Two",
+        "replyTo": "IN4"
+       }
+      ]
+     ],
+     "model": [
+      "Second"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "undo and retry",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "config": "approvals: {destructive_slash_confirm: false}\n",
+   "replies": [
+    "One",
+    "Two",
+    "Three"
+   ],
+   "steps": [
+    "First",
+    "/retry",
+    "/undo",
+    "Third"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "One",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "First"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Two",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "First"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "↩️ Undid 1 turn(s) (3 message(s)).\nBacked up to: \"First\"\nCopy/edit the text above and send it to re-prompt from here.",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Three",
+        "replyTo": "IN4"
+       }
+      ]
+     ],
+     "model": [
+      "Third"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "commands",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "One"
+   ],
+   "steps": [
+    "First",
+    "/whoami",
+    "/model",
+    "/model big",
+    "/reasoning",
+    "/reasoning high",
+    "/personality"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "One",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "First"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "*You* — whatsapp (DM)\nUser ID: `15550001001@s.whatsapp.net`\nTier: unrestricted (no admin list configured for this scope)\nSlash commands: all available",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Current: `small` on Custom endpoint\n\n*Custom endpoint* `--provider custom` (current):\n  `small`\n\n`/model <name>` — switch model\n`/model <name> --provider <slug>` — switch provider\n`/model <name> --global` — persist\n`/model reset` — clear this session's override",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Model switched to `big`\nProvider: Custom endpoint\nContext: 256,000 tokens (fallback)\nWarning: Note: could not reach this custom endpoint's model listing at `http://127.0.0.1:PORT/v1/models`. `big` was accepted without verification — if this endpoint does not serve it, inference will fail; check the provider's model catalog or the model name.\n  If this server expects `/v1`, try base URL: `http://127.0.0.1:PORT`\n_(session only — add `--global` to persist)_",
+        "replyTo": "IN4"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "🧠 *Reasoning Settings*\n\n*Effort:* `medium (default)`\n*Scope:* global config\n*Display:* off\n\n_Usage:_ `/reasoning <none|minimal|low|medium|high|xhigh|max|ultra|reset|show|hide> [--global]`",
+        "replyTo": "IN5"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "🧠 ✓ Reasoning effort set to `high` (session only — add `--global` to persist)\n_(takes effect on next message)_",
+        "replyTo": "IN6"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "🎭 *Available Personalities*\n\n• `none` — (no personality overlay)\n• `helpful` — You are a helpful, friendly AI assistant.\n• `concise` — You are a concise assistant. Keep responses brief ...\n• `technical` — You are a technical expert. Provide detailed, accu...\n• `creative` — You are a creative assistant. Think outside the bo...\n• `teacher` — You are a patient teacher. Explain concepts clearl...\n• `kawaii` — You are a kawaii assistant! Use cute expressions l...\n• `catgirl` — You are Neko-chan, an anime catgirl AI assistant, ...\n• `pirate` — Arrr! Ye be talkin' to Captain Hermes, the most te...\n• `shakespeare` — Hark! Thou speakest with an assistant most versed ...\n• `surfer` — Duuude! You're chatting with the chillest AI on th...\n• `noir` — The rain hammered against the terminal like regret...\n• `uwu` — hewwo! i'm your fwiendwy assistant uwu~ i wiww twy...\n• `philosopher` — Greetings, seeker of wisdom. I am an assistant who...\n• `hype` — YOOO LET'S GOOOO!!! I am SO PUMPED to help you tod...\n\nUsage: `/personality <name>`",
+        "replyTo": "IN7"
+       }
+      ]
+     ],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "more commands",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001"
+   },
+   "replies": [
+    "One"
+   ],
+   "steps": [
+    "/sethome",
+    "/commands",
+    "/profile",
+    "/verbose",
+    "/yolo",
+    "/yolo"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "✅ Home channel set to *Ada* (ID: 15550001001@s.whatsapp.net).\nCron jobs and cross-platform messages will be delivered here.",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "`/commands` is now `/help`.",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "👤 *Profile:* `default`\n📂 *Home:* `~/home`",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "The `/verbose` command is not enabled for messaging platforms.\n\nEnable it in `config.yaml`:\n```yaml\ndisplay:\n  tool_progress_command: true\n```",
+        "replyTo": "IN4"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⚡ YOLO mode *ON* for this session — all commands auto-approved. Use with caution.",
+        "replyTo": "IN5"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "⚠️ YOLO mode *OFF* for this session — dangerous commands will require approval.",
+        "replyTo": "IN6"
+       }
+      ]
+     ],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "the status",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "One"
+   ],
+   "steps": [
+    "/status",
+    "First",
+    "/status"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "📊 *Hermes Gateway Status*\n\n*Session ID:* `SESSION`\n*Created:* TIME\n*Last Activity:* TIME\n*Model:* `small` (custom)\n*Context:* 0 / 200,000 (0%)\n*Lifetime tokens billed:* 0 _(not your current context size; use `/context`)_\n*Agent Running:* No\n\n*Connected Platforms:* whatsapp",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "One",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "First"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "📊 *Hermes Gateway Status*\n\n*Session ID:* `SESSION`\n*Created:* TIME\n*Last Activity:* TIME\n*Model:* `small` (custom)\n*Context:* 101 / 200,000 (0%) (pinned)\n*Lifetime tokens billed:* 111 _(not your current context size; use `/context`)_\n*Agent Running:* No\n\n*Connected Platforms:* whatsapp",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a quote",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "files": {
+    "home/cache/images/one.jpg": "made up"
+   },
+   "replies": [
+    "One",
+    "Two",
+    "Three",
+    "Four"
+   ],
+   "steps": [
+    "First",
+    [
+     {
+      "body": "Why?",
+      "hasQuotedMessage": true,
+      "quotedMessageId": "OUT1",
+      "quotedParticipant": "15550001000@s.whatsapp.net",
+      "quotedText": "One"
+     }
+    ],
+    [
+     {
+      "body": "And this?",
+      "hasQuotedMessage": true,
+      "quotedMessageId": "X1",
+      "quotedParticipant": "15550001002@s.whatsapp.net",
+      "quotedText": "Ben said so"
+     }
+    ],
+    [
+     {
+      "body": "What is on it?",
+      "hasQuotedMessage": true,
+      "quotedMessageId": "X2",
+      "quotedParticipant": "15550001001@s.whatsapp.net",
+      "quotedText": "",
+      "quotedMediaType": "image",
+      "quotedMediaUrls": [
+       "HOME/home/cache/images/one.jpg"
+      ]
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "One",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "First"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Two",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "[Replying to your previous message: \"One\"]\n\nWhy?"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Three",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": [
+      "[Replying to: \"Ben said so\"]\n\nAnd this?"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Four",
+        "replyTo": "IN4"
+       }
+      ]
+     ],
+     "model": [
+      "[The user sent an image but I couldn't quite see it this time (>_<) You can try looking at it yourself with vision_analyze using image_url: HOME/home/cache/documents/native-inputs/48168fa99cb7e014e77dbf4af79fc5b2a50caac8e820883ea7326f88bc713ac9/one.jpg]\n\nWhat is on it?"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a place, a contact and a reaction",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "steps": [
+    [
+     {
+      "body": "[Location: Home @ 32.1, 34.8]",
+      "mediaType": "location",
+      "nativeType": "locationMessage",
+      "nativeMetadata": {
+       "location": {
+        "latitude": 32.1,
+        "longitude": 34.8,
+        "name": "Home"
+       }
+      }
+     }
+    ],
+    [
+     {
+      "body": "[Contact: Ben @file:secret]",
+      "mediaType": "contact",
+      "nativeType": "contactMessage",
+      "nativeMetadata": {
+       "contact": {
+        "displayName": "Ben",
+        "vcard": "BEGIN:VCARD"
+       }
+      }
+     }
+    ],
+    [
+     {
+      "body": "👍",
+      "nativeType": "reactionMessage",
+      "nativeMetadata": {
+       "reaction": {
+        "text": "👍"
+       }
+      }
+     }
+    ],
+    [
+     {
+      "body": "",
+      "nativeType": "protocolMessage"
+     }
+    ],
+    [
+     {
+      "body": "Poll: lunch?",
+      "mediaType": "poll",
+      "nativeType": "pollCreationMessage",
+      "nativeMetadata": {
+       "poll": {
+        "question": "lunch?",
+        "options": [
+         "a",
+         "b"
+        ],
+        "selectableCount": 1
+       }
+      }
+     }
+    ],
+    [
+     {
+      "body": "Contact: Ann",
+      "mediaType": "contact",
+      "nativeType": "contactMessage",
+      "nativeMetadata": {
+       "contact": {
+        "displayName": "Ann",
+        "vcard": "BEGIN:VCARDxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+       }
+      }
+     }
+    ],
+    "/tmp/report.csv is broken"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "[Location: Home @ 32.1, 34.8]"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "[Contact: Ben ＠file:secret]"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": [
+      "👍"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN4"
+       }
+      ]
+     ],
+     "model": [
+      ""
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN5"
+       }
+      ]
+     ],
+     "model": [
+      "Poll: lunch?"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN6"
+       }
+      ]
+     ],
+     "model": [
+      "Contact: Ann"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN7"
+       }
+      ]
+     ],
+     "model": [
+      "/tmp/report.csv is broken"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a word of the owner for somebody else",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001000,15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net",
+    "WHATSAPP_FORWARD_OWNER_MESSAGES": "true"
+   },
+   "replies": [
+    "One",
+    "Two"
+   ],
+   "steps": [
+    "Question",
+    [
+     {
+      "chatId": "15550001001@s.whatsapp.net",
+      "senderId": "15550001000@s.whatsapp.net",
+      "fromOwner": true,
+      "body": "I answer myself"
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "One",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Question"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Two",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "[owner reply] I answer myself"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a status of somebody",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "One"
+   ],
+   "steps": [
+    "First",
+    [
+     {
+      "chatId": "status@broadcast",
+      "body": "My day"
+     }
+    ],
+    [
+     {
+      "chatId": "120363000000000009@newsletter",
+      "body": "News"
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "One",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "First"
+     ]
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "an answer without quotes",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "whatsapp": {
+    "reply_to_mode": "off"
+   },
+   "replies": [
+    "One",
+    "Two"
+   ],
+   "steps": [
+    "First",
+    "Second"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "One",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "First"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Two",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": [
+      "Second"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a line under each answer",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "config": "display: {runtime_footer: {enabled: true}}\n",
+   "files": {
+    "work/cat.jpg": "made up"
+   },
+   "replies": [
+    "One",
+    "MEDIA:HOME/work/cat.jpg",
+    "A cat.\nMEDIA:HOME/work/cat.jpg"
+   ],
+   "steps": [
+    "First",
+    "Second",
+    "Third"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "One\n\nsmall · 0% · ~",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "First"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "small · 0% · ~",
+        "replyTo": "IN2"
+       }
+      ],
+      [
+       "send-media",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "filePath": "HOME/work/cat.jpg",
+        "mediaType": "image"
+       }
+      ]
+     ],
+     "model": [
+      "Second"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "A cat.\n\nsmall · 0% · ~",
+        "replyTo": "IN3"
+       }
+      ],
+      [
+       "send-media",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "filePath": "HOME/work/cat.jpg",
+        "mediaType": "image"
+       }
+      ]
+     ],
+     "model": [
+      "Third"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a prefix of one's own",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_ALLOWED_USERS": "15550001000",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "whatsapp": {
+    "reply_prefix": "Bot: "
+   },
+   "replies": [
+    "Hello"
+   ],
+   "steps": [
+    [
+     {
+      "senderId": "15550001000@s.whatsapp.net",
+      "body": "Hi"
+     }
+    ]
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001000@s.whatsapp.net",
+        "message": "Hello",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "Hi"
+     ]
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "commands about the chat",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "One"
+   ],
+   "steps": [
+    "First",
+    "/title My talk",
+    "/title",
+    "/sessions",
+    "/mute",
+    "/mute",
+    "/foo",
+    "/start",
+    "/queue"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "One",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "First"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "✏️ Session title set: *My talk*",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "📌 Session: `SESSION`\nTitle: *My talk*",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "`/sessions` is now `/resume`.",
+        "replyTo": "IN4"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "🔇 Muted. I'll ignore messages in this chat until you send `/mute` again — slash commands still work.",
+        "replyTo": "IN5"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "🔊 Unmuted — I'm listening to this chat again.",
+        "replyTo": "IN6"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Unknown command `/foo`. Type /help to see what's available, or resend without the leading slash to send as a regular message.",
+        "replyTo": "IN7"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Usage: /queue <prompt>",
+        "replyTo": "IN9"
+       }
+      ]
+     ],
+     "model": []
+    }
+   ],
+   "log": [
+    "WARNING gateway.run: Unrecognized slash command /foo from whatsapp — replying with unknown-command notice"
+   ]
+  },
+  {
+   "name": "commands for a turn",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net"
+   },
+   "replies": [
+    "One"
+   ],
+   "steps": [
+    "/footer",
+    "/busy",
+    "/topic",
+    "/steer",
+    "/approve",
+    "/deny"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "📎 Runtime footer: *ON*\nExample: `small · ~`\n_(saved globally — takes effect on next message)_",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "**Busy input mode: `interrupt`\nMessages while busy: _interrupts current run_\nChange with `/busy queue`, `/busy steer`, or `/busy interrupt`.",
+        "replyTo": "IN2"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "The /topic command is only available in Telegram private chats.",
+        "replyTo": "IN3"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Usage: /steer <prompt>  (no agent is running; sending as a normal message)",
+        "replyTo": "IN4"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "No pending command to approve.",
+        "replyTo": "IN5"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "No pending command to deny.",
+        "replyTo": "IN6"
+       }
+      ]
+     ],
+     "model": []
+    }
+   ],
+   "log": []
+  },
+  {
+   "name": "a web request writes to a chat",
+   "env": {
+    "WHATSAPP_ENABLED": "true",
+    "WHATSAPP_MODE": "bot",
+    "WHATSAPP_ALLOWED_USERS": "15550001001",
+    "WHATSAPP_HOME_CHANNEL": "15550001001@s.whatsapp.net",
+    "WEBHOOK_ENABLED": "true",
+    "WEBHOOK_PORT": "PORT"
+   },
+   "files": {
+    "home/webhook_subscriptions.json": "{\"news\": {\"secret\": \"made-up-secret\", \"prompt\": \"**News**: {title}\", \"deliver\": \"whatsapp\", \"deliver_only\": true, \"deliver_extra\": {\"chat_id\": \"120363000000000001@g.us\"}}, \"report\": {\"secret\": \"made-up-secret\", \"prompt\": \"Report {title}\", \"deliver\": \"whatsapp\"}}"
+   },
+   "replies": [
+    "**Two** lines\n\n- one"
+   ],
+   "steps": [
+    {
+     "webhook": "news",
+     "body": {
+      "title": "the door is open"
+     }
+    },
+    {
+     "webhook": "report",
+     "body": {
+      "title": "the door"
+     }
+    },
+    "What did you tell me?"
+   ],
+   "expected": [
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "120363000000000001@g.us",
+        "message": "*News*: the door is open"
+       }
+      ]
+     ],
+     "model": []
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "*Two* lines\n\n- one"
+       }
+      ]
+     ],
+     "model": [
+      "Report the door"
+     ]
+    },
+    {
+     "calls": [
+      [
+       "send",
+       {
+        "chatId": "15550001001@s.whatsapp.net",
+        "message": "Fine",
+        "replyTo": "IN1"
+       }
+      ]
+     ],
+     "model": [
+      "What did you tell me?"
+     ]
+    }
+   ],
+   "log": []
+  }
+ ]
+}

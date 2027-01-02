@@ -20,6 +20,7 @@ mod sms;
 mod talks;
 mod telegram;
 mod webhooks;
+mod whatsapp;
 
 use std::{os::unix::fs::PermissionsExt, time::Duration};
 

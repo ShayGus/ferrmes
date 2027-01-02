@@ -30,6 +30,14 @@
       ""
     ],
     [
+      "Hermes Gateway Status",
+      "ferrmes Gateway Status"
+    ],
+    [
+      "for the next turn while Hermes is busy.",
+      "for the next turn while ferrmes is busy."
+    ],
+    [
       "┌─────────────────────────────────────────────────────────┐\n│           ☤ Hermes Gateway Starting...                 │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                    │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘",
       "┌─────────────────────────────────────────────────────────┐\n│              ❖ ferrmes Gateway Starting...              │\n├─────────────────────────────────────────────────────────┤\n│  Messaging platforms + cron scheduler                   │\n│  Press Ctrl+C to stop                                   │\n└─────────────────────────────────────────────────────────┘"
     ],

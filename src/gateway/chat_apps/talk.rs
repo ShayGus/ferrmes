@@ -32,7 +32,7 @@ use crate::gateway::{
     active_sessions::Slot,
     agent::rounds::{repr, to_number},
     dialect::Thinking,
-    session::{Session, StopCause},
+    session::{Session, StopCause, Work},
 };
 
 /// The most commands that wait in one conversation (`_BUSY_QUEUE_MAX_PENDING`).
@@ -78,7 +78,7 @@ impl Talks {
         let talks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         talks
             .values()
-            .filter(|talk| talk.session().is_some())
+            .filter(|talk| talk.doing().is_some_and(|doing| !doing.is_starting))
             .count()
     }
 
@@ -218,6 +218,18 @@ impl Commands {
         has_place
     }
 
+    /// Puts a text into the first one that waits (`merge_pending_message_event`). Returns false if it finds no place.
+    fn join(&mut self, event: &MessageEvent) -> bool {
+        let first = self.first.as_mut();
+        let Some(first) =
+            first.filter(|first| first.kind == MessageKind::Text || !first.attachments.is_empty())
+        else {
+            return false;
+        };
+        join(first, event.clone());
+        true
+    }
+
     /// The next one after a turn (`_promote_queued_event`).
     fn next(&mut self) -> Option<MessageEvent> {
         let next = self.first.take();
@@ -328,9 +340,13 @@ enum Interruption {
 struct Running {
     /// The message that the turn answers, with what the messages that joined it change.
     event: MessageEvent,
+    /// The last correction that the turn took.
+    correction: Option<MessageEvent>,
     since: SystemTime,
     /// `None` while the chat opens.
     session: Option<Arc<Session>>,
+    /// Whether the chat works on the message. Before, a person can already stop the turn, but nothing else can.
+    has_begun: bool,
     tool: Option<String>,
     interruption: Interruption,
     /// At least one durable follow-up was admitted while this turn or its delivery ran.
@@ -346,8 +362,10 @@ impl Running {
     fn new(event: &MessageEvent) -> Self {
         Self {
             event: event.clone(),
+            correction: None,
             since: SystemTime::now(),
             session: None,
+            has_begun: false,
             tool: None,
             interruption: Interruption::None,
             has_pending_durable: false,
@@ -396,7 +414,9 @@ pub(super) enum Way {
 pub(super) struct Doing {
     pub(super) since: SystemTime,
     pub(super) tool: Option<String>,
-    /// The chat of the turn is not open yet.
+    /// `None`: the model got nothing yet.
+    pub(super) work: Option<Work>,
+    /// The chat does not work on the message yet (`_AGENT_PENDING_SENTINEL` in `gateway/run.py`).
     pub(super) is_starting: bool,
 }
 
@@ -566,6 +586,7 @@ impl Talk {
                 running.slot = None;
             }
             running.session = None;
+            running.has_begun = false;
             running.tool = None;
             running.since = SystemTime::now();
         }
@@ -700,6 +721,16 @@ impl Talk {
         true
     }
 
+    /// The chat works on the message of the turn now, so a newer one can stop it.
+    pub(super) fn has_begun(&self, run: Run) {
+        let mut state = self.state();
+        if state.run == run
+            && let Some(running) = &mut state.running
+        {
+            running.has_begun = true;
+        }
+    }
+
     pub(super) fn uses_tool(&self, run: Run, tool: Option<&str>) {
         let mut state = self.state();
         if state.run == run
@@ -712,10 +743,12 @@ impl Talk {
     pub(super) fn doing(&self) -> Option<Doing> {
         let state = self.state();
         let running = state.running.as_ref().filter(|_| state.is_running())?;
+        let session = running.session.as_ref();
         Some(Doing {
             since: running.since,
             tool: running.tool.clone(),
-            is_starting: running.session.is_none(),
+            work: session.and_then(|session| session.work_so_far()),
+            is_starting: !running.has_begun,
         })
     }
 
@@ -739,22 +772,38 @@ impl Talk {
         (is_overtaken && state.has_waiting()).then_some(StopCause::NewMessage)
     }
 
+    /// The message that the answer of this turn quotes when another turn `follows` at once: the last correction, or
+    /// else its own one. `None`: nothing follows.
+    pub(super) fn before_another(
+        &self,
+        run: Run,
+        event: &MessageEvent,
+        has_unheard: bool,
+    ) -> Option<MessageEvent> {
+        let state = self.state();
+        let running = state.running.as_ref().filter(|_| state.run == run)?;
+        let has_command = !state.messages_first && !state.commands.is_empty();
+        let is_followed = (has_unheard || has_command) && state.following < MOST_FOLLOWING;
+        is_followed.then(|| running.correction.as_ref().unwrap_or(event).clone())
+    }
+
     /// What follows a turn at once and is no message of the table: a text that the person gave to the turn too late, or
-    /// else the first command that waits.
+    /// else the first command that waits. The second value is false when too many followed each other, so that a new
+    /// row of turns starts with this one.
     pub(super) fn follows(
         &self,
         run: Run,
         event: &MessageEvent,
         unheard: Option<String>,
         route: &str,
-    ) -> Option<MessageEvent> {
+    ) -> Option<(MessageEvent, bool)> {
         let mut state = self.state();
         let is_current = state.run == run;
         let running = state.running.as_ref().filter(|_| is_current);
         let answered = running.map_or(event, |running| &running.event);
         let late = unheard.map(|text| carry_over(answered, text));
         if !is_current {
-            return late;
+            return late.map(|late| (late, true));
         }
         let waits_for_messages = mem::take(&mut state.messages_first);
         let mut next = late.or_else(|| {
@@ -763,7 +812,7 @@ impl Talk {
         });
         if next.is_some() && state.following < MOST_FOLLOWING {
             state.following += 1;
-            return next;
+            return next.map(|next| (next, true));
         }
         state.following = 0;
         state.noticed = None;
@@ -776,7 +825,7 @@ impl Talk {
                 state.commands.put_back(command);
             }
         }
-        next
+        next.map(|next| (next, false))
     }
 
     /// The oldest command that no turn took, when this message starts a turn. It goes first
@@ -842,6 +891,9 @@ impl Talk {
             // The answer belongs to the newer message now (`_redirect_active_turn`). In the other chat apps, it stays
             // below the message that opened the turn, because there Hermes changes only a copy.
             running.event.message_id.clone_from(&event.message_id);
+        }
+        if way == Way::Redirect {
+            running.correction = Some(event.clone());
         }
         if running.event.user_id.as_deref() == Some("")
             && let Some(app) = running.session.as_ref().and_then(|chat| chat.chat_app())
@@ -940,9 +992,14 @@ impl Talk {
         state.behind.clear();
     }
 
-    /// Lets a command wait for the end of the turn.
-    pub(super) fn wait(&self, event: &MessageEvent) -> Waits {
-        self.state().wait(event)
+    /// Lets a command wait for the end of the turn. With `joins`, it becomes a part of the one that waits already.
+    pub(super) fn wait(&self, event: &MessageEvent, joins: bool) -> Waits {
+        let mut state = self.state();
+        if joins && state.running.is_some() && state.commands.join(event) {
+            Waits::Queued
+        } else {
+            state.wait(event)
+        }
     }
 
     pub(super) fn holds(&self) -> bool {
@@ -1064,11 +1121,9 @@ impl State {
 
     /// Marks the turn as stopped by something newer. The caller stops the chat that this returns.
     fn overtake(&mut self) -> Option<Arc<Session>> {
-        let running = self.running.as_mut()?;
-        // The answer of a turn that has worked is not stale.
-        if running.session.is_some() {
-            running.interruption = Interruption::Overtaken;
-        }
+        // The answer of a turn that has worked is not stale, and one that has not begun gets its answer first.
+        let running = self.running.as_mut().filter(|running| running.has_begun)?;
+        running.interruption = Interruption::Overtaken;
         running.session.clone()
     }
 
@@ -1092,6 +1147,9 @@ fn sender(event: &MessageEvent) -> Option<&str> {
 /// `plugins/platforms/telegram/adapter.py`): each one waits until the one before it has its place. `None`: it waits for
 /// no other one.
 fn lane(event: &MessageEvent) -> Option<String> {
+    if event.source.platform != Platform::Telegram {
+        return None;
+    }
     let field = |name| match &event.raw {
         RawMessage::Json(message) => &message[name],
         _ => &Value::Null,
@@ -1125,10 +1183,10 @@ fn answers_another(first: &MessageEvent, second: &MessageEvent) -> bool {
 fn join(first: &mut MessageEvent, second: MessageEvent) {
     absorb(first, &second);
     let takes_reply = answered(first).is_none() && answered(&second).is_some();
-    let is_photo = first.kind == MessageKind::Photo;
-    let between = if is_photo { "\n\n" } else { "\n" };
+    let has_caption = first.kind == MessageKind::Photo || !first.attachments.is_empty();
+    let between = if has_caption { "\n\n" } else { "\n" };
     // Two albums can have the same caption.
-    let is_known = is_photo
+    let is_known = has_caption
         && first
             .text
             .split(between)
@@ -1220,6 +1278,9 @@ mod tests {
         let talk = Talk::default();
         let run = talk.begin(&from("1")).unwrap();
         talk.uses_tool(run, Some("terminal"));
+        assert!(talk.doing().unwrap().is_starting);
+        talk.has_begun(run);
+        assert!(!talk.doing().unwrap().is_starting);
         talk.has_worked(run, false);
         assert!(talk.has_turn() && !talk.is_running());
         assert!(talk.doing().is_none());
