@@ -99,6 +99,7 @@ EVENTS = {
     ("gateway.run", "Press Ctrl+C to stop"),
     ("gateway.run", "Received SIGTERM — initiating shutdown"),
     ("gateway.run", "Refusing to start a second gateway on this host"),
+    ("gateway.run", "Secret redaction"),
     ("gateway.run", "Shutdown context"),
     ("gateway.run", "Shutdown phase"),
     ("gateway.run", "Session storage"),

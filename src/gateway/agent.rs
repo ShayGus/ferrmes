@@ -97,6 +97,13 @@ impl Agent {
     }
 
     pub(super) fn new(home: &Path) -> Result<Self, RegistryError> {
+        Self::with_redactor(home, Arc::new(Redactor::new(hides_keys(home))))
+    }
+
+    pub(super) fn with_redactor(
+        home: &Path,
+        redactor: Arc<Redactor>,
+    ) -> Result<Self, RegistryError> {
         prepare_soul(home);
         let root = super::home::named_profile(home).map_or(home, |(root, _)| root);
         let registry = Arc::new(ToolRegistry::new());
@@ -141,7 +148,7 @@ impl Agent {
             registry,
             files,
             probe: EnvironmentProbeCache::new(),
-            redactor: Arc::new(Redactor::new(hides_keys(home))),
+            redactor,
             known_secrets: Arc::new(KnownSecrets::new()),
             approvals: permissions::state(home),
             terminal,
@@ -265,6 +272,30 @@ fn hides_keys(home: &Path) -> bool {
     let variable = live.variables(home).value("HERMES_REDACT_SECRETS");
     let word = variable.or(of_settings);
     word.is_none_or(|word| matches!(&*word.to_lowercase(), "1" | "true" | "yes" | "on"))
+}
+
+/// Same policy as [`hides_keys`], read directly at process boot without touching `live_settings()`
+/// so plugin initialization still performs its initial `config.yaml` backup.
+pub(crate) fn hides_keys_at_boot(home: &Path) -> bool {
+    let bytes = std::fs::read(home.join(".env")).unwrap_or_default();
+    let env = ferrmes_settings::Environment::from_bytes(&bytes);
+    if let Some(word) = env.value("HERMES_REDACT_SECRETS") {
+        return matches!(&*word.to_lowercase(), "1" | "true" | "yes" | "on");
+    }
+    let user = ferrmes_settings::settings_alone(home).ok();
+    let managed = ferrmes_settings::managed_config(ferrmes_settings::managed_dir().as_deref());
+    let merged = ferrmes_settings::apply_managed_overlay(
+        user.as_ref(),
+        managed.as_ref(),
+        &|text| ferrmes_settings::expand_variables(&text, |name| env.value(name)),
+        &|text| ferrmes_settings::expand_variables(&text, |name| std::env::var(name).ok()),
+    );
+    merged
+        .to_json()
+        .pointer("/security/redact_secrets")
+        .filter(|value| !value.is_null())
+        .map(ferrmes_channels::python_text)
+        .is_none_or(|word| matches!(&*word.to_lowercase(), "1" | "true" | "yes" | "on"))
 }
 
 /// What one chat has from the agent.

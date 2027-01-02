@@ -86,7 +86,7 @@ use tracing::level_filters::LevelFilter;
 
 use crate::logging::Log;
 
-pub(crate) use agent::prompt_size;
+pub(crate) use agent::{hides_keys_at_boot, prompt_size};
 pub(crate) use chat_apps::{PairingError, PairingStore};
 pub(crate) use command::{CommandHome, start_log};
 pub(crate) use home::{HomeSources, root_of};
@@ -512,7 +512,7 @@ async fn serve(
         ownership,
         catalog: Arc::new(Catalog::new(home.path(), Arc::clone(&llm))),
         active: Arc::new(ActiveSessions::new(home.path(), config.most_sessions())),
-        agent: start_agent(&home)?,
+        agent: start_agent(&home, log.redactor())?,
         home,
         host: address,
         tickets: Tickets::default(),
@@ -545,8 +545,11 @@ async fn serve(
         .await
 }
 
-fn start_agent(home: &ProfileHome) -> Result<Arc<Agent>, Problem> {
-    let agent = Agent::new(home.path()).map_err(Problem::Tools)?;
+fn start_agent(
+    home: &ProfileHome,
+    redactor: Arc<ferrmes_redact::Redactor>,
+) -> Result<Arc<Agent>, Problem> {
+    let agent = Agent::with_redactor(home.path(), redactor).map_err(Problem::Tools)?;
     agent.warm_up();
     Ok(Arc::new(agent))
 }
@@ -967,6 +970,7 @@ impl Gateway {
             "Session storage: {}",
             self.home.path().join("sessions").display()
         );
+        say_redaction_status(self.home.path());
     }
 
     /// What the gateway says about itself, in the state file and on the control socket.
@@ -2168,6 +2172,36 @@ fn unix_seconds() -> f64 {
         .map_or(0.0, |since_1970| since_1970.as_secs_f64())
 }
 
+/// Logs the startup secret-redaction status (`gateway/run_startup.py:953-965` after
+/// `gateway/run.py:1886-1887`, where `security.redact_secrets` overrides `HERMES_REDACT_SECRETS`).
+fn say_redaction_status(home: &Path) {
+    let raw = startup_redact_raw(home);
+    if matches!(raw.to_lowercase().as_str(), "1" | "true" | "yes" | "on") {
+        tracing::info!(
+            target: "gateway.run",
+            "Secret redaction: ENABLED (tool output, logs, and chat responses are scrubbed before delivery)"
+        );
+    } else {
+        tracing::warn!(
+            target: "gateway.run",
+            "Secret redaction: DISABLED (HERMES_REDACT_SECRETS={raw}). API keys and tokens may appear verbatim in chat output, session JSONs, and logs. Set security.redact_secrets: true in config.yaml to re-enable."
+        );
+    }
+}
+
+fn startup_redact_raw(home: &Path) -> String {
+    let live = plugins::live_settings();
+    let from_config = live
+        .all(home)
+        .to_json()
+        .pointer("/security/redact_secrets")
+        .filter(|value| !value.is_null())
+        .map(|value| ferrmes_channels::python_text(value).to_lowercase());
+    from_config
+        .or_else(|| live.variables(home).value("HERMES_REDACT_SECRETS"))
+        .unwrap_or_else(|| "true".to_owned())
+}
+
 #[cfg(test)]
 pub(in crate::gateway) fn capture_logs<T>(work: impl FnOnce() -> T) -> (T, String) {
     use std::io;
@@ -2525,5 +2559,30 @@ mod receipt_tests {
         let mut with_scope = base.clone();
         with_scope["scope_id"] = json!("guild-1");
         assert!(!origin_matches(&with_scope, "42", "uid:1"));
+    }
+
+    #[test]
+    fn startup_redact_raw_follows_hermes_config_then_env_precedence() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        assert_eq!(startup_redact_raw(home), "true");
+
+        std::fs::write(home.join(".env"), "HERMES_REDACT_SECRETS=OFF\n").unwrap();
+        assert_eq!(startup_redact_raw(home), "OFF");
+
+        std::fs::write(
+            home.join("config.yaml"),
+            "security:\n  redact_secrets: false\n",
+        )
+        .unwrap();
+        assert_eq!(startup_redact_raw(home), "false");
+
+        std::fs::write(home.join(".env"), "HERMES_REDACT_SECRETS=false\n").unwrap();
+        std::fs::write(
+            home.join("config.yaml"),
+            "security:\n  redact_secrets: true\n",
+        )
+        .unwrap();
+        assert_eq!(startup_redact_raw(home), "true");
     }
 }

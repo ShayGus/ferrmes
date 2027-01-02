@@ -249,7 +249,7 @@ The parts that are missing for the other chat apps are missing for Relay too. He
 - Outbound replies pass secret and email redaction before leaving the server, even when `security.redact_secrets` is `false`. Push callback URLs follow `security.allow_private_urls` and `HERMES_ALLOW_PRIVATE_URLS`.
 - A peer cannot approve a dangerous command in an A2A task; the approval times out and the command does not run unless approvals allow it. Waiting messages survive a stop or crash as in the other channels.
 
-These parts of Hermes are missing for Agent2Agent: forwarding a routed agent to another profile's gateway (`a2a.forward`), the outbound A2A client tools (`a2a_discover`, `a2a_call`, `a2a_list`, `a2a_history`, `a2a_orchestrate`), and the toolsets that ferrmes does not have yet (which are omitted from the Agent Card). The startup warning `Secret redaction: DISABLED` is not logged yet for any channel.
+These parts of Hermes are missing for Agent2Agent: forwarding a routed agent to another profile's gateway (`a2a.forward`), the outbound A2A client tools (`a2a_discover`, `a2a_call`, `a2a_list`, `a2a_history`, `a2a_orchestrate`), and the toolsets that ferrmes does not have yet (which are omitted from the Agent Card).
 
 ## The database today
 

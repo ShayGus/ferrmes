@@ -35,8 +35,6 @@ const A_PAUSE: Duration = Duration::from_millis(300);
 const ON_THE_CARD: [&str; 2] = ["toolset.file", "toolset.terminal"];
 /// A tool that ferrmes does not have yet.
 const NOT_BUILT_YET: &str = "process_manage";
-/// ferrmes does not write this line of the start yet, for no app.
-const ABOUT_KEYS: &str = "WARNING gateway.run: Secret redaction: DISABLED";
 
 /// What another agent got, in the order in which it came: the number of the request, the status, and what it says.
 type Replies = Arc<Mutex<Vec<(usize, Option<u16>, Value)>>>;
@@ -519,8 +517,6 @@ impl Agents<'_> {
             let line: Value = serde_json::from_str(&line).unwrap();
             card["provider"]["organization"] = line["organization"].clone();
         }
-        let log = case["log"].as_array_mut().unwrap();
-        log.retain(|line| !line.as_str().unwrap().starts_with(ABOUT_KEYS));
         for entry in [&mut case, &mut found] {
             for line in entry["log"].as_array_mut().unwrap() {
                 let text = line.as_str().unwrap();
