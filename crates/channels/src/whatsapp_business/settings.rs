@@ -45,6 +45,8 @@ pub struct WhatsAppBusinessSettings {
     pub(super) path: String,
     pub(super) health_path: String,
     pub(super) api_version: String,
+    /// The address of the Graph API, without its version.
+    pub(super) graph: String,
     /// The longest part of a long text.
     pub(super) part_length: usize,
     /// The ids of other bots.
@@ -98,6 +100,7 @@ impl WhatsAppBusinessSettings {
             port: port(extra.get("webhook_port"))?,
             path: path(&or_usual("webhook_path", "/whatsapp/webhook")),
             health_path: path(&or_usual("health_path", "/health")),
+            graph: "https://graph.facebook.com".to_owned(),
             api_version: extra
                 .get("api_version")
                 .map_or_else(|| "v20.0".to_owned(), json_str),

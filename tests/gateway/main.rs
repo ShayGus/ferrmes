@@ -25,6 +25,7 @@ mod talks;
 mod telegram;
 mod webhooks;
 mod whatsapp;
+mod whatsapp_business;
 
 use std::{os::unix::fs::PermissionsExt, time::Duration};
 

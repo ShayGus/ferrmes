@@ -5,7 +5,7 @@
 
 use std::{
     collections::{HashMap, VecDeque},
-    fs, io, mem,
+    fs, mem,
     net::TcpListener as StdListener,
     str,
     sync::Mutex as StdMutex,
@@ -17,18 +17,17 @@ use pretty_assertions::assert_eq;
 use reqwest::StatusCode;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use tokio::{
-    io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader},
-    net::{TcpListener, TcpStream},
-    runtime,
-    task::JoinHandle,
-    time::sleep,
-};
+use tokio::{io::AsyncWriteExt as _, runtime, time::sleep};
 
 use super::*;
 use crate::{
     Image, MessageEvent, Proxies, Question, RawMessage, SlashConfirm, send_with_retry,
-    testing::{Log, Recorder, port::free_port, read_json},
+    testing::{
+        Log, Recorder,
+        http::{Ask, FalseServer, ServerAnswer, ask, connect_webhook, short, shown_result},
+        port::free_port,
+        read_json,
+    },
 };
 
 #[derive(Deserialize)]
@@ -50,7 +49,7 @@ struct Scenario {
     twilio_url: Option<String>,
     seconds: Option<f64>,
     #[serde(default)]
-    twilio: VecDeque<TwilioAnswer>,
+    twilio: VecDeque<ServerAnswer>,
     steps: Vec<Step>,
 }
 
@@ -58,49 +57,6 @@ struct Scenario {
 struct Extra {
     #[serde(default)]
     bot_users: Value,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum TwilioAnswer {
-    Fault(Fault),
-    Http(HttpAnswer),
-}
-
-#[derive(Deserialize)]
-enum Fault {
-    #[serde(rename = "hang up")]
-    HangUp,
-    #[serde(rename = "say nothing")]
-    SayNothing,
-}
-
-#[derive(Deserialize)]
-struct HttpAnswer {
-    status: u16,
-    #[serde(default)]
-    headers: HashMap<String, Option<String>>,
-    #[serde(flatten)]
-    body: Body,
-    then: Option<Fault>,
-}
-
-#[derive(Default, Deserialize)]
-struct Body {
-    hex: Option<String>,
-    #[serde(default, rename = "body")]
-    text: String,
-    #[serde(default)]
-    more: usize,
-}
-
-impl Body {
-    fn bytes(&self) -> Vec<u8> {
-        match &self.hex {
-            Some(digits) => base16ct::lower::decode_vec(digits).unwrap(),
-            None => format!("{}{}", self.text, "x".repeat(self.more)).into_bytes(),
-        }
-    }
 }
 
 #[derive(Deserialize)]
@@ -187,18 +143,6 @@ enum Step {
     },
 }
 
-#[derive(Deserialize)]
-struct Ask {
-    method: String,
-    path: String,
-    #[serde(default)]
-    headers: HashMap<String, String>,
-    #[serde(default)]
-    chunked: bool,
-    #[serde(flatten)]
-    body: Body,
-}
-
 /// What a scenario did.
 #[derive(Debug, Default, Deserialize, PartialEq)]
 struct Outcome {
@@ -209,187 +153,11 @@ struct Outcome {
     log: Vec<String>,
 }
 
-/// The start of a request or of an answer, with its body.
-struct HttpMessage {
-    first_line: String,
-    headers: HashMap<String, String>,
-    body: Vec<u8>,
-}
-
-impl HttpMessage {
-    /// Reads the next message of a connection, if there is one. `HEAD` has an answer without a body.
-    async fn read(stream: &mut BufReader<TcpStream>, has_body: bool) -> io::Result<Self> {
-        let mut lines = Vec::new();
-        loop {
-            let mut line = String::new();
-            if stream.read_line(&mut line).await? == 0 {
-                return Err(io::ErrorKind::UnexpectedEof.into());
-            }
-            match line.trim_end() {
-                "" => break,
-                line => lines.push(line.to_owned()),
-            }
-        }
-        let first_line = lines.remove(0);
-        let headers: HashMap<_, _> = lines
-            .iter()
-            .filter_map(|line| line.split_once(": "))
-            .map(|(name, value)| (name.to_lowercase(), value.to_owned()))
-            .collect();
-        let length = headers
-            .get("content-length")
-            .map_or(0, |length| length.parse().unwrap());
-        let mut body = vec![0; if has_body { length } else { 0 }];
-        stream.read_exact(&mut body).await?;
-        Ok(Self {
-            first_line,
-            headers,
-            body,
-        })
-    }
-
-    fn kept_headers(&self, names: &[&str]) -> Map<String, Value> {
-        let header = |name: &&str| {
-            Some((
-                (*name).to_owned(),
-                json!(self.headers.get(&name.to_lowercase())?),
-            ))
-        };
-        names.iter().filter_map(header).collect()
-    }
-}
-
-/// A false Twilio server. It is a proxy too. It gives the answers of the scenario, one after another.
-struct FalseTwilio {
-    port: u16,
-    requests: Arc<StdMutex<Vec<Value>>>,
-    server: JoinHandle<()>,
-}
-
-impl FalseTwilio {
-    async fn start(answers: VecDeque<TwilioAnswer>) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let requests = Arc::default();
-        let server = tokio::spawn(Self::serve(listener, answers, Arc::clone(&requests)));
-        Self {
-            port,
-            requests,
-            server,
-        }
-    }
-
-    async fn serve(
-        listener: TcpListener,
-        mut answers: VecDeque<TwilioAnswer>,
-        requests: Arc<StdMutex<Vec<Value>>>,
-    ) {
-        while let Ok((stream, _)) = listener.accept().await {
-            let mut stream = BufReader::new(stream);
-            while let Ok(request) = HttpMessage::read(&mut stream, true).await {
-                requests.lock().unwrap().push(json!({
-                    "line": request.first_line,
-                    "headers": request.kept_headers(&["accept", "accept-encoding", "authorization", "content-type", "proxy-authorization", "user-agent"]),
-                    "body": str::from_utf8(&request.body).unwrap(),
-                }));
-                match answers.pop_front().unwrap() {
-                    TwilioAnswer::Fault(Fault::HangUp) => break,
-                    TwilioAnswer::Fault(Fault::SayNothing) => sleep(Duration::from_hours(1)).await,
-                    TwilioAnswer::Http(answer) => {
-                        stream.write_all(&answer.bytes()).await.unwrap();
-                        if let Some(Fault::HangUp) = answer.then {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-impl HttpAnswer {
-    fn bytes(&self) -> Vec<u8> {
-        let status = StatusCode::from_u16(self.status).unwrap();
-        let body = self.body.bytes();
-        let length = body.len().to_string();
-        let usual = [
-            ("Content-Type", "application/json"),
-            ("Content-Length", length.as_str()),
-        ];
-        let usual = usual
-            .into_iter()
-            .filter(|(name, _)| !self.headers.contains_key(*name));
-        let own = self
-            .headers
-            .iter()
-            .filter_map(|(name, value)| Some((name.as_str(), value.as_deref()?)));
-        let headers: Vec<_> = usual
-            .chain(own)
-            .map(|(name, value)| format!("{name}: {value}\r\n"))
-            .collect();
-        let headers = headers.concat();
-        [
-            format!("HTTP/1.1 {status}\r\n{headers}\r\n").into_bytes(),
-            body,
-        ]
-        .concat()
-    }
-}
-
-/// Hermes recorded localhost over IPv4. Keep the original name in the Host header.
-async fn connect_webhook(address: &str) -> TcpStream {
-    match address.strip_prefix("localhost:") {
-        Some(port) => TcpStream::connect(format!("127.0.0.1:{port}")).await,
-        None => TcpStream::connect(address).await,
-    }
-    .unwrap()
-}
-
-/// Sends a request to the web hook.
-async fn ask(address: &str, ask: &Ask) -> Value {
-    let body = ask.body.bytes();
-    let mut head = format!(
-        "{} {} HTTP/1.1\r\nHost: {address}\r\n",
-        ask.method, ask.path
-    );
-    if !ask.headers.contains_key("User-Agent") {
-        head += "User-Agent: oracle\r\n";
-    }
-    for (name, value) in &ask.headers {
-        head.extend([name, ": ", value, "\r\n"]);
-    }
-    let mut request = Vec::new();
-    if ask.chunked {
-        request.extend(
-            format!(
-                "{head}Transfer-Encoding: chunked\r\n\r\n{:x}\r\n",
-                body.len()
-            )
-            .bytes(),
-        );
-        request.extend(body);
-        request.extend(b"\r\n0\r\n\r\n");
-    } else {
-        request.extend(format!("{head}Content-Length: {}\r\n\r\n", body.len()).bytes());
-        request.extend(body);
-    }
-    let mut stream = BufReader::new(connect_webhook(address).await);
-    stream.write_all(&request).await.unwrap();
-    let answer = HttpMessage::read(&mut stream, ask.method != "HEAD")
-        .await
-        .unwrap();
-    json!({
-        "status": answer.first_line.split(' ').nth(1).unwrap().parse::<u16>().unwrap(),
-        "headers": answer.kept_headers(&["Content-Type", "Allow", "Server"]),
-        "body": String::from_utf8(answer.body).unwrap(),
-    })
-}
-
 async fn send_and_disconnect(
     channel: &SmsChannel,
     to: &Recipient,
     text: &str,
-    twilio: &FalseTwilio,
+    twilio: &FalseServer,
     request: usize,
 ) -> SendResult {
     let disconnect = async {
@@ -403,40 +171,6 @@ async fn send_and_disconnect(
     })
     .await
     .unwrap()
-}
-
-fn shown_result(sent: SendResult) -> Value {
-    let mut result = Map::new();
-    result.insert("success".to_owned(), sent.is_ok().into());
-    match sent {
-        Ok(sent) => {
-            result.extend(
-                sent.message_id
-                    .map(|id| ("message_id".to_owned(), id.into())),
-            );
-        }
-        // Hermes raises an error of Python in place of an answer.
-        Err(error) if error.is_final => return json!({"raised": error.text}),
-        Err(error) => {
-            result.insert("error".to_owned(), error.text.into());
-            result.extend(error.delivered.map(|delivered| {
-                let delivered = json!({
-                    "partial_overflow": true,
-                    "delivered_chunks": delivered.parts,
-                    "total_chunks": delivered.of,
-                });
-                ("raw_response".to_owned(), delivered)
-            }));
-        }
-    }
-    result.into()
-}
-
-fn short(text: &str) -> String {
-    match text.chars().count() {
-        0..=1000 => text.to_owned(),
-        length => format!("{}... {length} characters", &text[..10]),
-    }
 }
 
 fn shown_event(event: &MessageEvent) -> Value {
@@ -480,7 +214,7 @@ fn shown_event(event: &MessageEvent) -> Value {
 impl Scenario {
     async fn run(mut self) -> Outcome {
         Log::start();
-        let twilio = FalseTwilio::start(std::mem::take(&mut self.twilio)).await;
+        let twilio = FalseServer::start(std::mem::take(&mut self.twilio)).await;
         let (port, closed) = (free_port(), free_port());
         let ports = [
             ("$PORT", port),
@@ -613,7 +347,7 @@ impl Step {
         &self,
         channel: &SmsChannel,
         recorder: &Recorder,
-        twilio: &FalseTwilio,
+        twilio: &FalseServer,
         address: &mut String,
     ) -> Value {
         let to = |chat_id: &str| Recipient::chat(chat_id);

@@ -1,0 +1,3181 @@
+[
+ {
+  "name": "no phone number",
+  "steps": [
+   {
+    "connected": false,
+    "fatal": "whatsapp_cloud_unconfigured",
+    "message": "WHATSAPP_CLOUD_PHONE_NUMBER_ID and WHATSAPP_CLOUD_ACCESS_TOKEN are required.",
+    "retryable": false
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [],
+  "log": []
+ },
+ {
+  "name": "no access token",
+  "steps": [
+   {
+    "connected": false,
+    "fatal": "whatsapp_cloud_unconfigured",
+    "message": "WHATSAPP_CLOUD_PHONE_NUMBER_ID and WHATSAPP_CLOUD_ACCESS_TOKEN are required.",
+    "retryable": false
+   },
+   {
+    "success": false,
+    "error": "Not connected"
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [],
+  "log": []
+ },
+ {
+  "name": "no verify token and no app secret",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "status": 503,
+    "headers": {
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "verify_token not configured"
+   },
+   {
+    "status": 503,
+    "headers": {
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "app_secret not configured"
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] WHATSAPP_CLOUD_VERIFY_TOKEN is not set — the GET subscription handshake will fail until it is.",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] WHATSAPP_CLOUD_APP_SECRET is not set — incoming webhook POSTs will be refused with 503. Set the app secret to enable inbound message delivery.",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"GET /whatsapp/webhook?hub.mode=subscribe&hub.verify_token=&hub.challenge=1 HTTP/1.1\" 503 197 \"-\" \"oracle\"",
+   "ERROR hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] webhook POST refused: app_secret unset. Set WHATSAPP_CLOUD_APP_SECRET to enable inbound delivery.",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 503 195 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "the handshake",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "1158201444"
+   },
+   {
+    "status": 403,
+    "headers": {
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "verify_token mismatch"
+   },
+   {
+    "status": 400,
+    "headers": {
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "bad mode"
+   },
+   {
+    "status": 400,
+    "headers": {
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "bad mode"
+   },
+   {
+    "status": 400,
+    "headers": {
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "missing challenge"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "a bé"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Content-Type": "application/json; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "{\"status\": \"ok\", \"platform\": \"whatsapp_cloud\", \"phone_number_id\": \"1000100\", \"webhook_path\": \"/whatsapp/webhook\", \"verify_token_configured\": true, \"app_secret_configured\": true, \"ffmpeg_present\": false, \"accepted\": 0, \"duplicates\": 0, \"rejected_signature\": 0}"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "404: Not Found"
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"GET /whatsapp/webhook?hub.mode=subscribe&hub.verify_token=made-up-verify&hub.challenge=1158201444 HTTP/1.1\" 200 163 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"GET /whatsapp/webhook?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=1 HTTP/1.1\" 403 181 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"GET /whatsapp/webhook?hub.mode=unsubscribe&hub.verify_token=made-up-verify&hub.challenge=1 HTTP/1.1\" 400 169 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"GET /whatsapp/webhook?hub.verify_token=made-up-verify&hub.challenge=1 HTTP/1.1\" 400 169 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"GET /whatsapp/webhook?hub.mode=subscribe&hub.verify_token=made-up-verify HTTP/1.1\" 400 179 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"GET /whatsapp/webhook?hub.mode=subscribe&hub.verify_token=made-up-verify&hub.challenge=a%20b%C3%A9 HTTP/1.1\" 200 157 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"GET /health HTTP/1.1\" 200 419 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"GET /other HTTP/1.1\" 404 174 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "own paths",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "7"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Content-Type": "application/json; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "{\"status\": \"ok\", \"platform\": \"whatsapp_cloud\", \"phone_number_id\": \"1000100\", \"webhook_path\": \"/hook\", \"verify_token_configured\": true, \"app_secret_configured\": true, \"ffmpeg_present\": false, \"accepted\": 0, \"duplicates\": 0, \"rejected_signature\": 0}"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "Content-Type": "text/plain; charset=utf-8",
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": "404: Not Found"
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/hook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"GET /hook?hub.mode=subscribe&hub.verify_token=made-up-verify&hub.challenge=7 HTTP/1.1\" 200 153 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"GET /up HTTP/1.1\" 200 407 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"GET /health HTTP/1.1\" 404 174 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "signatures",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "status": 401,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 401,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 401,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 401,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [
+   {
+    "text": "Hi",
+    "kind": "text",
+    "message_id": "wamid.IN2",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN2",
+     "timestamp": "1767225600",
+     "type": "text",
+     "text": {
+      "body": "Hi"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   }
+  ],
+  "taps": [],
+  "requests": [],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] rejected webhook: invalid X-Hub-Signature-256 (header='', body_len=416)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 401 121 \"-\" \"oracle\"",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] rejected webhook: invalid X-Hub-Signature-256 (header='sha256=00', body_len=416)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 401 121 \"-\" \"oracle\"",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] rejected webhook: invalid X-Hub-Signature-256 (header='sha256=', body_len=416)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 401 121 \"-\" \"oracle\"",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] rejected webhook: invalid X-Hub-Signature-256 (header='md5=00', body_len=416)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 401 121 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "bodies",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "status": 400,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 400,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 400,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] webhook body is not valid JSON",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 400 120 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 400 120 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 400 120 \"-\" \"oracle\"",
+   "DEBUG hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] ignoring non-WABA payload (object=None)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "DEBUG hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] ignoring non-WABA payload (object='page')",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "a body that is too large",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "status": 413,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 401,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 413 126 \"-\" \"oracle\"",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] rejected webhook: invalid X-Hub-Signature-256 (header='sha256=872e8e31fb9a734394af1077dad59a79eba7b56835ffcef7ffaf14af5ac27563', body_len=3145728)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 401 121 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "messages of another account",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] ignoring signed webhook for waba='9' phone_number_id='1000100' (configured waba=2000200 phone_number_id='1000100')",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] ignoring signed webhook for waba='2000200' phone_number_id='9' (configured waba=2000200 phone_number_id='1000100')",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "DEBUG hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] ignoring signed webhook for waba='9' phone_number_id='1000100' (configured waba=2000200 phone_number_id='1000100')",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "each account counts without an id",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [
+   {
+    "text": "Hi",
+    "kind": "text",
+    "message_id": "wamid.IN1",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN1",
+     "timestamp": "1767225600",
+     "type": "text",
+     "text": {
+      "body": "Hi"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   }
+  ],
+  "taps": [],
+  "requests": [],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "kinds of messages",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [
+   {
+    "text": "Yes please",
+    "kind": "text",
+    "message_id": "wamid.IN1",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN1",
+     "type": "button",
+     "button": {
+      "text": "Yes please",
+      "payload": "y"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "",
+    "kind": "text",
+    "message_id": "wamid.IN6",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN6",
+     "type": "location",
+     "location": {
+      "latitude": 1
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "Big",
+    "kind": "text",
+    "message_id": "wamid.IN7",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN7",
+     "type": "TEXT",
+     "text": {
+      "body": "Big"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "No type",
+    "kind": "text",
+    "message_id": "wamid.IN8",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN8",
+     "text": {
+      "body": "No type"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "  spaces  ",
+    "kind": "text",
+    "message_id": "wamid.IN10",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN10",
+     "type": "text",
+     "text": {
+      "body": "  spaces  "
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "15550111",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": null,
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "/status",
+    "kind": "text",
+    "message_id": "wamid.IN11",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN11",
+     "type": "text",
+     "text": {
+      "body": "/status"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   }
+  ],
+  "taps": [],
+  "requests": [],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "DEBUG hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] skipping contentless reaction envelope (wamid=wamid.IN2)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "DEBUG hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] skipping contentless unsupported envelope (wamid=wamid.IN3)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "DEBUG hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] skipping contentless system envelope (wamid=wamid.IN4)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] received group-shaped message (chat=120363@g.us, wamid=wamid.IN5) — group support is not yet implemented; dropping. Use the Baileys whatsapp adapter for group chats.",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "a message two times",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [
+   {
+    "text": "Hi",
+    "kind": "text",
+    "message_id": "wamid.IN1",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN1",
+     "timestamp": "1767225600",
+     "type": "text",
+     "text": {
+      "body": "Hi"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "No id",
+    "kind": "text",
+    "message_id": null,
+    "raw": {
+     "from": "15550111",
+     "id": "",
+     "timestamp": "1767225600",
+     "type": "text",
+     "text": {
+      "body": "No id"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "No id again",
+    "kind": "text",
+    "message_id": null,
+    "raw": {
+     "from": "15550111",
+     "id": "",
+     "timestamp": "1767225600",
+     "type": "text",
+     "text": {
+      "body": "No id again"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   }
+  ],
+  "taps": [],
+  "requests": [],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "DEBUG hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] duplicate wamid wamid.IN1, skipping",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "a stranger",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "everybody may write",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [
+   {
+    "text": "Hi",
+    "kind": "text",
+    "message_id": "wamid.IN1",
+    "raw": {
+     "from": "15550122",
+     "id": "wamid.IN1",
+     "timestamp": "1767225600",
+     "type": "text",
+     "text": {
+      "body": "Hi"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550122",
+     "chat_name": "15550122",
+     "chat_type": "dm",
+     "user_id": "15550122",
+     "user_name": null,
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   }
+  ],
+  "taps": [],
+  "requests": [],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "files of a person",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [
+   {
+    "text": "Look",
+    "kind": "photo",
+    "message_id": "wamid.IN1",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN1",
+     "type": "image",
+     "image": {
+      "id": "M1",
+      "mime_type": "image/jpeg",
+      "caption": "Look"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [
+     "$HOME/platforms/whatsapp_cloud/media/M1.jpg"
+    ],
+    "media_types": [
+     "image/jpeg"
+    ],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "[Content of M2.txt]:\nHello\nfile\n\n[Document: notes.txt]",
+    "kind": "document",
+    "message_id": "wamid.IN2",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN2",
+     "type": "document",
+     "document": {
+      "id": "M2",
+      "mime_type": "text/plain",
+      "filename": "notes.txt"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [
+     "$HOME/platforms/whatsapp_cloud/media/M2.txt"
+    ],
+    "media_types": [
+     "text/plain"
+    ],
+    "media_text_inlined": [
+     true
+    ],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "[Document: a.pdf]",
+    "kind": "document",
+    "message_id": "wamid.IN3",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN3",
+     "type": "document",
+     "document": {
+      "id": "M3",
+      "mime_type": "application/pdf",
+      "filename": "a.pdf"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "",
+    "kind": "audio",
+    "message_id": "wamid.IN4",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN4",
+     "type": "audio",
+     "audio": {
+      "id": "M4",
+      "mime_type": "audio/ogg; codecs=opus",
+      "voice": false
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "",
+    "kind": "voice",
+    "message_id": "wamid.IN5",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN5",
+     "type": "audio",
+     "audio": {
+      "id": "M5",
+      "mime_type": "audio/ogg",
+      "voice": true
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "",
+    "kind": "photo",
+    "message_id": "wamid.IN6",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN6",
+     "type": "sticker",
+     "sticker": {
+      "id": "../x",
+      "mime_type": "image/webp"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "",
+    "kind": "video",
+    "message_id": "wamid.IN7",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN7",
+     "type": "video",
+     "video": {
+      "mime_type": "video/mp4"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "/status",
+    "kind": "document",
+    "message_id": "wamid.IN8",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN8",
+     "type": "document",
+     "document": {
+      "id": "M8",
+      "mime_type": "text/plain",
+      "filename": "cmd.txt",
+      "caption": "/status"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [
+     "$HOME/platforms/whatsapp_cloud/media/M8.txt"
+    ],
+    "media_types": [
+     "text/plain"
+    ],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   }
+  ],
+  "taps": [],
+  "requests": [
+   {
+    "line": "GET /v20.0/M1 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET /f/M1 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET /v20.0/M2 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET /f/M2 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET /v20.0/M3 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET /v20.0/M4 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET /f/M4 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET /v20.0/M5 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET /v20.0/M8 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   },
+   {
+    "line": "GET /f/M8 HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": ""
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] cached inbound image media: $HOME/platforms/whatsapp_cloud/media/M1.jpg",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] cached inbound document media: $HOME/platforms/whatsapp_cloud/media/M2.txt",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] media metadata fetch failed (id=M3, status=404)",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] failed to download inbound document (id=M3) — agent will see message metadata but not the binary",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] media bytes fetch failed (id=M4, status=500)",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] failed to download inbound audio (id=M4) — agent will see message metadata but not the binary",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] failed to download inbound audio (id=M5) — agent will see message metadata but not the binary",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] refusing malformed media id '../x'",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] failed to download inbound sticker (id=../x) — agent will see message metadata but not the binary",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] cached inbound document media: $HOME/platforms/whatsapp_cloud/media/M8.txt",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "a reply to an own message",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT1"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [
+   {
+    "text": "Answer",
+    "kind": "text",
+    "message_id": "wamid.IN1",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN1",
+     "timestamp": "1767225600",
+     "type": "text",
+     "text": {
+      "body": "Answer"
+     },
+     "context": {
+      "from": "15550100",
+      "id": "wamid.OUT1"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": "wamid.OUT1",
+    "reply_to_text": "*Question*",
+    "reply_to_is_own_message": true
+   },
+   {
+    "text": "Other",
+    "kind": "text",
+    "message_id": "wamid.IN2",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN2",
+     "timestamp": "1767225600",
+     "type": "text",
+     "text": {
+      "body": "Other"
+     },
+     "context": {
+      "from": "15550111",
+      "id": "wamid.IN1"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": "wamid.IN1",
+    "reply_to_text": "Answer",
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "Unknown",
+    "kind": "text",
+    "message_id": "wamid.IN3",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN3",
+     "timestamp": "1767225600",
+     "type": "text",
+     "text": {
+      "body": "Unknown"
+     },
+     "context": {
+      "id": "wamid.X"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": "wamid.X",
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   }
+  ],
+  "taps": [],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"*Question*\",\"preview_url\":true}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "send texts",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT1"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT2"
+   },
+   {
+    "success": true
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT4"
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"Hello *you* and `code`\",\"preview_url\":true}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"Answer\",\"preview_url\":true},\"context\":{\"message_id\":\"wamid.IN1\"}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word (1/2)\",\"preview_url\":true},\"context\":{\"message_id\":\"wamid.IN1\"}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word (2/2)\",\"preview_url\":true}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)"
+  ]
+ },
+ {
+  "name": "Meta refuses a text",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": false,
+    "error": "graph error 131047 (HTTP 400): Re-engagement message"
+   },
+   {
+    "success": false,
+    "error": "HTTP 500: <html>down</html>"
+   },
+   {
+    "success": false,
+    "error": "HTTP 401: Bad token"
+   },
+   {
+    "success": true
+   },
+   {
+    "success": true
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"One\",\"preview_url\":true}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"Two\",\"preview_url\":true}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"Three\",\"preview_url\":true}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"Four\",\"preview_url\":true}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"Five\",\"preview_url\":true}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] send rejected (status=400): graph error 131047 (HTTP 400): Re-engagement message",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] send rejected (status=500): HTTP 500: <html>down</html>",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] send rejected (status=401): HTTP 401: Bad token"
+  ]
+ },
+ {
+  "name": "the second part of a long text fails",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": false,
+    "error": "graph error 100 (HTTP 400): Bad"
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word (1/2)\",\"preview_url\":true}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word (2/2)\",\"preview_url\":true}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] send rejected (status=400): graph error 100 (HTTP 400): Bad"
+  ]
+ },
+ {
+  "name": "send without a connection",
+  "steps": [
+   {
+    "success": false,
+    "error": "Not connected"
+   },
+   null,
+   {
+    "success": false,
+    "error": "Not connected"
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [],
+  "log": []
+ },
+ {
+  "name": "typing",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   null,
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   null,
+   null,
+   null,
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   null
+  ],
+  "events": [
+   {
+    "text": "Hi",
+    "kind": "text",
+    "message_id": "wamid.IN1",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN1",
+     "timestamp": "1767225600",
+     "type": "text",
+     "text": {
+      "body": "Hi"
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   }
+  ],
+  "taps": [],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"status\":\"read\",\"message_id\":\"wamid.IN1\",\"typing_indicator\":{\"type\":\"text\"}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"status\":\"read\",\"message_id\":\"wamid.IN1\",\"typing_indicator\":{\"type\":\"text\"}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"status\":\"read\",\"message_id\":\"wamid.IN1\",\"typing_indicator\":{\"type\":\"text\"}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] typing/read indicator rejected: wamid wamid.IN1 likely older than 30 days",
+   "DEBUG hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] typing/read indicator returned 400 (5)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "chat info and buttons",
+  "steps": [
+   {
+    "name": "15550111",
+    "type": "dm"
+   },
+   true
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [],
+  "log": []
+ },
+ {
+  "name": "a question without choices",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT1"
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"❓ Which one?\",\"preview_url\":true}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)"
+  ]
+ },
+ {
+  "name": "a question with buttons",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT1"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [
+   {
+    "text": "1",
+    "kind": "text",
+    "message_id": "wamid.IN10",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN10",
+     "timestamp": "1767225600",
+     "type": "interactive",
+     "interactive": {
+      "type": "button_reply",
+      "button_reply": {
+       "id": "cl:id:0",
+       "title": "1"
+      }
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   }
+  ],
+  "taps": [
+   [
+    "clarify",
+    "id",
+    "2"
+   ]
+  ],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"interactive\",\"interactive\":{\"type\":\"button\",\"body\":{\"text\":\"❓ Which color?\\n\\n1. Red\\n2. A blue that has a very long name\"},\"action\":{\"buttons\":[{\"type\":\"reply\",\"reply\":{\"id\":\"cl:id:0\",\"title\":\"1\"}},{\"type\":\"reply\",\"reply\":{\"id\":\"cl:id:1\",\"title\":\"2\"}}]}}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] clarify tap with no matching state (clarify_id=id) — likely stale; falling back to text",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "a question with a list",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT1"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [
+   {
+    "text": "x",
+    "kind": "text",
+    "message_id": "wamid.IN10",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN10",
+     "timestamp": "1767225600",
+     "type": "interactive",
+     "interactive": {
+      "type": "list_reply",
+      "list_reply": {
+       "id": "cl:id:x",
+       "title": "x"
+      }
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   }
+  ],
+  "taps": [
+   [
+    "awaiting",
+    "id"
+   ],
+   [
+    "clarify",
+    "id",
+    "4"
+   ]
+  ],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"interactive\",\"interactive\":{\"type\":\"list\",\"body\":{\"text\":\"❓ Which day?\\n\\n1. Monday\\n2. Tuesday\\n3. Wednesday\\n4. Thursday\\n5. Friday that is the last day of the week for most people at work\"},\"action\":{\"button\":\"Choose\",\"sections\":[{\"title\":\"Options\",\"rows\":[{\"id\":\"cl:id:0\",\"title\":\"1\",\"description\":\"Monday\"},{\"id\":\"cl:id:1\",\"title\":\"2\",\"description\":\"Tuesday\"},{\"id\":\"cl:id:2\",\"title\":\"3\",\"description\":\"Wednesday\"},{\"id\":\"cl:id:3\",\"title\":\"4\",\"description\":\"Thursday\"},{\"id\":\"cl:id:4\",\"title\":\"5\",\"description\":\"Friday that is the last day of the week for most people at work\"},{\"id\":\"cl:id:other\",\"title\":\"✏️ Other\",\"description\":\"Type your own answer\"}]}]}}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"✏️ Type your answer:\",\"preview_url\":true}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] clarify tap had non-int choice: 'x'",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "a question in German",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT1"
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"interactive\",\"interactive\":{\"type\":\"list\",\"body\":{\"text\":\"❓ Welche?\\n\\n1. a\\n2. b\\n3. c\\n4. d\"},\"action\":{\"button\":\"Auswählen\",\"sections\":[{\"title\":\"Optionen\",\"rows\":[{\"id\":\"cl:id:0\",\"title\":\"1\",\"description\":\"a\"},{\"id\":\"cl:id:1\",\"title\":\"2\",\"description\":\"b\"},{\"id\":\"cl:id:2\",\"title\":\"3\",\"description\":\"c\"},{\"id\":\"cl:id:3\",\"title\":\"4\",\"description\":\"d\"},{\"id\":\"cl:id:other\",\"title\":\"✏️ Sonstiges\",\"description\":\"Eigene Antwort eingeben\"}]}]}}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)"
+  ]
+ },
+ {
+  "name": "taps that nobody waits for",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT1"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [
+   {
+    "text": "1",
+    "kind": "text",
+    "message_id": "wamid.IN9",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN9",
+     "timestamp": "1767225600",
+     "type": "interactive",
+     "interactive": {
+      "type": "button_reply",
+      "button_reply": {
+       "id": "cl:id:0",
+       "title": "1"
+      }
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "1",
+    "kind": "text",
+    "message_id": "wamid.IN10",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN10",
+     "timestamp": "1767225600",
+     "type": "interactive",
+     "interactive": {
+      "type": "button_reply",
+      "button_reply": {
+       "id": "cl:gone:0",
+       "title": "1"
+      }
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "Approve",
+    "kind": "text",
+    "message_id": "wamid.IN11",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN11",
+     "timestamp": "1767225600",
+     "type": "interactive",
+     "interactive": {
+      "type": "button_reply",
+      "button_reply": {
+       "id": "appr:gone:approve",
+       "title": "Approve"
+      }
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "Once",
+    "kind": "text",
+    "message_id": "wamid.IN12",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN12",
+     "timestamp": "1767225600",
+     "type": "interactive",
+     "interactive": {
+      "type": "button_reply",
+      "button_reply": {
+       "id": "sc:once:gone",
+       "title": "Once"
+      }
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "Plain",
+    "kind": "text",
+    "message_id": "wamid.IN13",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN13",
+     "timestamp": "1767225600",
+     "type": "interactive",
+     "interactive": {
+      "type": "button_reply",
+      "button_reply": {
+       "id": "other:x:y",
+       "title": "Plain"
+      }
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "Two parts",
+    "kind": "text",
+    "message_id": "wamid.IN14",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN14",
+     "timestamp": "1767225600",
+     "type": "interactive",
+     "interactive": {
+      "type": "button_reply",
+      "button_reply": {
+       "id": "cl:id",
+       "title": "Two parts"
+      }
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "Empty",
+    "kind": "text",
+    "message_id": "wamid.IN15",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN15",
+     "timestamp": "1767225600",
+     "type": "interactive",
+     "interactive": {
+      "type": "button_reply",
+      "button_reply": {
+       "id": "",
+       "title": "Empty"
+      }
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   }
+  ],
+  "taps": [
+   [
+    "clarify",
+    "id",
+    "1"
+   ]
+  ],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"interactive\",\"interactive\":{\"type\":\"button\",\"body\":{\"text\":\"❓ Which?\\n\\n1. a\"},\"action\":{\"buttons\":[{\"type\":\"reply\",\"reply\":{\"id\":\"cl:id:0\",\"title\":\"1\"}}]}}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] clarify resolver reported no waiter (clarify_id=id) — falling back to text",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] clarify tap with no matching state (clarify_id=gone) — likely stale; falling back to text",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] approval tap with no matching state (approval_id=gone) — likely stale; falling back to text",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] slash_confirm tap with no matching state (confirm_id=gone) — likely stale",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Rejected unauthorized interactive tap from 15550122 (button_id='cl:id:0')",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "a command asks for a yes",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT1"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT3"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [
+   {
+    "text": "Maybe",
+    "kind": "text",
+    "message_id": "wamid.IN9",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN9",
+     "timestamp": "1767225600",
+     "type": "interactive",
+     "interactive": {
+      "type": "button_reply",
+      "button_reply": {
+       "id": "sc:maybe:c1",
+       "title": "Maybe"
+      }
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   },
+   {
+    "text": "Once",
+    "kind": "text",
+    "message_id": "wamid.IN11",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN11",
+     "timestamp": "1767225600",
+     "type": "interactive",
+     "interactive": {
+      "type": "button_reply",
+      "button_reply": {
+       "id": "sc:once:c1",
+       "title": "Once"
+      }
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   }
+  ],
+  "taps": [
+   [
+    "slash",
+    "key",
+    "c1",
+    "always"
+   ],
+   [
+    "slash",
+    "key",
+    "c2",
+    "cancel"
+   ]
+  ],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"interactive\",\"interactive\":{\"type\":\"button\",\"body\":{\"text\":\"*/new*\\n\\nStart again?\"},\"action\":{\"buttons\":[{\"type\":\"reply\",\"reply\":{\"id\":\"sc:once:c1\",\"title\":\"✅ Approve Once\"}},{\"type\":\"reply\",\"reply\":{\"id\":\"sc:always:c1\",\"title\":\"🔒 Always\"}},{\"type\":\"reply\",\"reply\":{\"id\":\"sc:cancel:c1\",\"title\":\"❌ Cancel\"}}]}}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"Done.\",\"preview_url\":true}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"interactive\",\"interactive\":{\"type\":\"button\",\"body\":{\"text\":\"*/new*\\n\\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...\"},\"action\":{\"buttons\":[{\"type\":\"reply\",\"reply\":{\"id\":\"sc:once:c2\",\"title\":\"✅ Approve Once\"}},{\"type\":\"reply\",\"reply\":{\"id\":\"sc:always:c2\",\"title\":\"🔒 Always\"}},{\"type\":\"reply\",\"reply\":{\"id\":\"sc:cancel:c2\",\"title\":\"❌ Cancel\"}}]}}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"text\",\"text\":{\"body\":\"Done.\",\"preview_url\":true}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] slash_confirm tap with no matching state (confirm_id=c1) — likely stale",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\"",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "a command asks for a yes, and the answer is empty",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT1"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [],
+  "taps": [
+   [
+    "slash",
+    "key",
+    "c1",
+    "once"
+   ]
+  ],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"interactive\",\"interactive\":{\"type\":\"button\",\"body\":{\"text\":\"*/new*\\n\\nStart again?\"},\"action\":{\"buttons\":[{\"type\":\"reply\",\"reply\":{\"id\":\"sc:once:c1\",\"title\":\"✅ Approve Once\"}},{\"type\":\"reply\",\"reply\":{\"id\":\"sc:always:c1\",\"title\":\"🔒 Always\"}},{\"type\":\"reply\",\"reply\":{\"id\":\"sc:cancel:c1\",\"title\":\"❌ Cancel\"}}]}}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "Meta refuses a card",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": false,
+    "error": "graph error 100 (HTTP 400): Bad"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "Server": "Python/3.14 aiohttp/3.14.5"
+    },
+    "body": ""
+   }
+  ],
+  "events": [
+   {
+    "text": "1",
+    "kind": "text",
+    "message_id": "wamid.IN9",
+    "raw": {
+     "from": "15550111",
+     "id": "wamid.IN9",
+     "timestamp": "1767225600",
+     "type": "interactive",
+     "interactive": {
+      "type": "button_reply",
+      "button_reply": {
+       "id": "cl:id:0",
+       "title": "1"
+      }
+     }
+    },
+    "source": {
+     "platform": "whatsapp_cloud",
+     "chat_id": "15550111",
+     "chat_name": "Ann",
+     "chat_type": "dm",
+     "user_id": "15550111",
+     "user_name": "Ann",
+     "thread_id": null,
+     "chat_topic": null,
+     "is_bot": false
+    },
+    "media_urls": [],
+    "media_types": [],
+    "media_text_inlined": [],
+    "reply_to_message_id": null,
+    "reply_to_text": null,
+    "reply_to_is_own_message": false
+   }
+  ],
+  "taps": [],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"interactive\",\"interactive\":{\"type\":\"button\",\"body\":{\"text\":\"❓ Which?\\n\\n1. a\\n2. b\"},\"action\":{\"buttons\":[{\"type\":\"reply\",\"reply\":{\"id\":\"cl:id:0\",\"title\":\"1\"}},{\"type\":\"reply\",\"reply\":{\"id\":\"cl:id:1\",\"title\":\"2\"}}]}}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] interactive rejected (status=400): graph error 100 (HTTP 400): Bad",
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] clarify tap with no matching state (clarify_id=id) — likely stale; falling back to text",
+   "INFO aiohttp.access: 127.0.0.1 [TIME] \"POST /whatsapp/webhook HTTP/1.1\" 200 111 \"-\" \"oracle\""
+  ]
+ },
+ {
+  "name": "files to a person",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT1"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT3"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT5"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT7"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT9"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT11"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT13"
+   },
+   {
+    "success": false,
+    "error": "File not found: $HOME/missing.png"
+   },
+   {
+    "success": true,
+    "message_id": "wamid.OUT14"
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"image\",\"image\":{\"link\":\"https://example.test/a.png\",\"caption\":\"A picture\"}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/media HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\npng\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"messaging_product\"\r\n\r\nwhatsapp\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nimage/png\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"image\",\"image\":{\"id\":\"MEDIA2\",\"caption\":\"Mine\"}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/media HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"notes.txt\"\r\nContent-Type: text/plain\r\n\r\nnotes\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"messaging_product\"\r\n\r\nwhatsapp\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\ntext/plain\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"document\",\"document\":{\"id\":\"MEDIA4\",\"caption\":\"Read\",\"filename\":\"Notes.txt\"}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/media HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"notes.txt\"\r\nContent-Type: text/plain\r\n\r\nnotes\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"messaging_product\"\r\n\r\nwhatsapp\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\ntext/plain\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"document\",\"document\":{\"id\":\"MEDIA6\",\"filename\":\"notes.txt\"}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/media HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"clip.mp4\"\r\nContent-Type: video/mp4\r\n\r\nmp4\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"messaging_product\"\r\n\r\nwhatsapp\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nvideo/mp4\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"video\",\"video\":{\"id\":\"MEDIA8\",\"caption\":\"Watch\"}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/media HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"say.ogg\"\r\nContent-Type: audio/ogg\r\n\r\nogg\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"messaging_product\"\r\n\r\nwhatsapp\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\naudio/ogg\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"audio\",\"audio\":{\"id\":\"MEDIA10\"}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/media HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"say.mp3\"\r\nContent-Type: audio/mpeg\r\n\r\nmp3\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"messaging_product\"\r\n\r\nwhatsapp\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\naudio/mpeg\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"audio\",\"audio\":{\"id\":\"MEDIA12\"}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"image\",\"image\":{\"link\":\"https://example.test/a.gif\",\"caption\":\"Moves\"}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] ffmpeg not found on PATH — voice messages will be delivered as MP3 audio attachments instead of native voice notes (green waveform bubble). Install ffmpeg to enable: Windows `winget install Gyan.FFmpeg`, macOS `brew install ffmpeg`, Linux package manager."
+  ]
+ },
+ {
+  "name": "Meta refuses a file",
+  "steps": [
+   {
+    "connected": true,
+    "listener": "http://127.0.0.1:$PORT"
+   },
+   {
+    "success": false,
+    "error": "graph error 100 (HTTP 400): Bad file"
+   },
+   {
+    "success": false,
+    "error": "Upload response missing 'id'"
+   },
+   {
+    "success": false,
+    "error": "graph error 131053 (HTTP 400): No"
+   },
+   {
+    "success": false,
+    "error": "HTTP 500: down"
+   }
+  ],
+  "events": [],
+  "taps": [],
+  "requests": [
+   {
+    "line": "POST /v20.0/1000100/media HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\npng\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"messaging_product\"\r\n\r\nwhatsapp\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nimage/png\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST /v20.0/1000100/media HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\npng\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"messaging_product\"\r\n\r\nwhatsapp\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nimage/png\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST /v20.0/1000100/media HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "multipart/form-data; boundary=BOUNDARY",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "--BOUNDARY\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\npng\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"messaging_product\"\r\n\r\nwhatsapp\r\n--BOUNDARY\r\nContent-Disposition: form-data; name=\"type\"\r\n\r\nimage/png\r\n--BOUNDARY--\r\n"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"image\",\"image\":{\"id\":\"MEDIA3\"}}"
+   },
+   {
+    "line": "POST /v20.0/1000100/messages HTTP/1.1",
+    "headers": {
+     "accept": "*/*",
+     "accept-encoding": "gzip, deflate, br",
+     "authorization": "Bearer made-up-token",
+     "content-type": "application/json",
+     "user-agent": "python-httpx/0.28.1"
+    },
+    "body": "{\"messaging_product\":\"whatsapp\",\"recipient_type\":\"individual\",\"to\":\"15550111\",\"type\":\"image\",\"image\":{\"link\":\"https://example.test/a.png\"}}"
+   }
+  ],
+  "log": [
+   "INFO hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] Listening on 127.0.0.1:$PORT/whatsapp/webhook (Graph v20.0, phone_id=1000100)",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] media send rejected (status=400, kind=image): graph error 131053 (HTTP 400): No",
+   "WARNING hermes_plugins.platforms__whatsapp_cloud.adapter: [whatsapp_cloud] media send rejected (status=500, kind=image): HTTP 500: down"
+  ]
+ }
+]

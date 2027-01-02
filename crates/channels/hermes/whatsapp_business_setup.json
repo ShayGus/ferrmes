@@ -1,0 +1,532 @@
+[
+ {
+  "name": "the person stops at once",
+  "answers": [
+   null
+  ],
+  "shown": "\n☤ WhatsApp Business Cloud API Setup\n==================================================\n\nThis wizard configures Hermes to talk to WhatsApp via Meta's\nofficial Cloud API. It's the production-grade path:\n\n  • No QR codes, no Node.js bridge subprocess\n  • Stable connection — no account-ban risk\n  • Business account required (not personal WhatsApp)\n  • Public webhook URL required (Cloudflare Tunnel, ngrok,\n    or your own reverse proxy with TLS)\n\nIf you don't have a Meta app set up yet, follow these steps\nFIRST, then come back and re-run this wizard:\n\n  1. https://developers.facebook.com/apps → Create App\n     → 'Connect with customers through WhatsApp'\n  2. App Dashboard → WhatsApp → API Setup\n  3. Click 'Generate access token' (temp 24h token is fine to\n     start; switch to a System User permanent token later)\n\nPress Enter to continue, or Ctrl+C to abort... \nSetup cancelled.\n",
+  "questions": [
+   [
+    "Press Enter to continue, or Ctrl+C to abort... ",
+    false
+   ]
+  ],
+  "result": 1,
+  "env_after": "",
+  "left": 0
+ },
+ {
+  "name": "each answer",
+  "answers": [
+   "",
+   "1234567890123456",
+   "EAAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "0123456789abcdef0123456789abcdef",
+   "1234567890123456",
+   "123456789012345",
+   "+1 555-0111, 15550122"
+  ],
+  "shown": "\n☤ WhatsApp Business Cloud API Setup\n==================================================\n\nThis wizard configures Hermes to talk to WhatsApp via Meta's\nofficial Cloud API. It's the production-grade path:\n\n  • No QR codes, no Node.js bridge subprocess\n  • Stable connection — no account-ban risk\n  • Business account required (not personal WhatsApp)\n  • Public webhook URL required (Cloudflare Tunnel, ngrok,\n    or your own reverse proxy with TLS)\n\nIf you don't have a Meta app set up yet, follow these steps\nFIRST, then come back and re-run this wizard:\n\n  1. https://developers.facebook.com/apps → Create App\n     → 'Connect with customers through WhatsApp'\n  2. App Dashboard → WhatsApp → API Setup\n  3. Click 'Generate access token' (temp 24h token is fine to\n     start; switch to a System User permanent token later)\n\nPress Enter to continue, or Ctrl+C to abort... \n\n──────────────────────────────────────────────────\nSTEP 1 — Phone Number ID\n──────────────────────────────────────────────────\n  Found in: App Dashboard → WhatsApp → API Setup, in the\n  'Send and receive messages' section.\n  Look BELOW the 'From' dropdown — there's a 'Phone number ID'\n  line with the value (15-17 digits, e.g. '7794189252778687').\n  It is NOT the phone number itself (+1 555-...). That's the\n  single most common setup mistake.\n  → Phone Number ID: 1234567890123456\n  ✓ Saved: 1234567890123456\n\n──────────────────────────────────────────────────\nSTEP 2 — Access Token\n──────────────────────────────────────────────────\n  Two options for getting one:\n  \n    (a) TEMP — App Dashboard → WhatsApp → API Setup →\n        'Generate access token' button. Lasts 24 hours.\n        Fine for testing today; you'll have to regenerate\n        tomorrow.\n  \n    (b) PERMANENT (production) — System User token. One-time\n        setup, never expires:\n        • business.facebook.com → Settings → System users →\n          Add → Admin role\n        • Assign Assets → your app (Manage app), your\n          WhatsApp account (Manage WABAs)\n        • Generate token → expiration: Never → permissions:\n          business_management, whatsapp_business_messaging,\n          whatsapp_business_management\n  \n  Tokens start with 'EAA'.\n  → Access Token (input hidden): \n  ✓ Saved (token hidden)\n\n──────────────────────────────────────────────────\nSTEP 3 — App Secret (required for webhook signature verification)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic →\n  'App secret' field (click 'Show', enter your Facebook password).\n  \n  If 'Show' doesn't appear, you may need Admin role on the app.\n  It's a 32-character lowercase hex string.\n  \n  Without the App Secret, inbound webhook POSTs are refused\n  with HTTP 503 (we can't verify they actually came from Meta).\n  → App Secret (input hidden): \n  ✓ Saved (secret hidden)\n\n──────────────────────────────────────────────────\nSTEP 4 — App ID & WABA ID (optional; WABA ID binds inbound webhooks)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic → 'App ID' at the\n  top of the page. Numeric, ~15-16 digits.\n  Not required for messaging — useful only for analytics later.\n  → App ID (optional, press Enter to skip): 1234567890123456\n  ✓ Saved: 1234567890123456\n  WhatsApp Business Account ID. Found in: App Dashboard →\n  WhatsApp → API Setup, near the top — 'WhatsApp Business\n  Account ID'. Numeric, ~15+ digits.\n  When set, inbound webhooks must match this business account.\n  → WABA ID (optional, press Enter to skip): 123456789012345\n  ✓ Saved: 123456789012345\n\n──────────────────────────────────────────────────\nSTEP 5 — Verify Token (auto-generated)\n──────────────────────────────────────────────────\n  ✓ Generated: TOKEN\n\n  → COPY THIS TOKEN NOW. You'll paste it into Meta's webhook\n    configuration dialog (next step).\n\n──────────────────────────────────────────────────\nSTEP 6 — Recipient Allowlist\n──────────────────────────────────────────────────\n\n  Who is allowed to message the bot? (Comma-separated phone\n  numbers with country code, no '+' / spaces / dashes. Use '*'\n  to allow anyone — only safe if you've also configured Meta's\n  recipient whitelist for app-development mode.)\n\n  → Allowed users: +1 555-0111, 15550122\n  ✓ Saved: 15550111,15550122\n\n──────────────────────────────────────────────────\nSETUP COMPLETE — Next steps\n──────────────────────────────────────────────────\n\n  Hermes needs a public HTTPS URL to receive WhatsApp messages.\n  The recommended path is Cloudflare Tunnel (free, no port\n  forwarding, no DNS setup).\n\n    1. Install cloudflared (one-time, if you don't have it):\n         Windows:  winget install Cloudflare.cloudflared\n         macOS:    brew install cloudflared\n         Linux:    https://github.com/cloudflare/cloudflared/releases\n\n       Alternatives: ngrok, or your own domain + reverse proxy\n       with TLS.\n\n    2. Start the tunnel in a separate terminal:\n         cloudflared tunnel --url http://localhost:8090\n       Note the printed https://<random>.trycloudflare.com URL.\n\n    3. Start the Hermes gateway in another terminal:\n         hermes gateway\n\n    4. Verify your local config is reachable. From a third\n       terminal, with the tunnel URL substituted:\n\n         curl 'https://YOUR-TUNNEL.trycloudflare.com/whatsapp/webhook?\\\n               hub.mode=subscribe&hub.verify_token=TOKEN&\\\n               hub.challenge=hello'\n\n       Expected: HTTP 200 with body 'hello'.\n       Also try: curl https://YOUR-TUNNEL.trycloudflare.com/health\n       (should return JSON with verify_token_configured: true).\n\n    5. Configure Meta to point at your tunnel:\n         App Dashboard → WhatsApp → Configuration → Edit webhook\n         Callback URL: <tunnel-url>/whatsapp/webhook\n         Verify Token: TOKEN\n         → Click 'Verify and save'\n         → Then 'Manage' webhook fields → subscribe to 'messages'\n\n    6. Add your phone to Meta's recipient list:\n         App Dashboard → WhatsApp → API Setup → 'To' →\n         'Manage phone number list'\n\n    7. DM the bot's test number from your phone.\n\n──────────────────────────────────────────────────\nOptional: polish your bot's WhatsApp profile\n──────────────────────────────────────────────────\n\n  WhatsApp shows a display name and profile picture for your bot\n  in every chat header and contact list. These are set in Meta's\n  Business Manager, not via this wizard — but here's where to do\n  it once you're up and running:\n\n    • Display name + profile picture:\n        https://business.facebook.com/wa/manage/phone-numbers/?waba_id=123456789012345\n        Display-name changes go through a ~24-48h Meta review.\n\n    • About, description, website, hours, business category:\n        Same page → click your phone number → 'Edit profile'.\n\n    • Verified badge (the green check):\n        Requires Meta's business verification process —\n        Business Manager → Security Center → Start Verification.\n\n  Docs: https://hermes-agent.nousresearch.com/docs/user-guide/\n        messaging/whatsapp-cloud\n\n",
+  "questions": [
+   [
+    "Press Enter to continue, or Ctrl+C to abort... ",
+    false
+   ],
+   [
+    "  → Phone Number ID: ",
+    false
+   ],
+   [
+    "  → Access Token (input hidden): ",
+    true
+   ],
+   [
+    "  → App Secret (input hidden): ",
+    true
+   ],
+   [
+    "  → App ID (optional, press Enter to skip): ",
+    false
+   ],
+   [
+    "  → WABA ID (optional, press Enter to skip): ",
+    false
+   ],
+   [
+    "  → Allowed users: ",
+    false
+   ]
+  ],
+  "result": 0,
+  "env_after": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=1234567890123456\nWHATSAPP_CLOUD_ACCESS_TOKEN=EAAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nWHATSAPP_CLOUD_APP_SECRET=0123456789abcdef0123456789abcdef\nWHATSAPP_CLOUD_APP_ID=1234567890123456\nWHATSAPP_CLOUD_WABA_ID=123456789012345\nWHATSAPP_CLOUD_VERIFY_TOKEN=TOKEN\nWHATSAPP_CLOUD_ALLOWED_USERS=15550111,15550122\n",
+  "left": 0
+ },
+ {
+  "name": "the end of the input at the token",
+  "answers": [
+   "",
+   "1234567890123456",
+   null
+  ],
+  "shown": "\n☤ WhatsApp Business Cloud API Setup\n==================================================\n\nThis wizard configures Hermes to talk to WhatsApp via Meta's\nofficial Cloud API. It's the production-grade path:\n\n  • No QR codes, no Node.js bridge subprocess\n  • Stable connection — no account-ban risk\n  • Business account required (not personal WhatsApp)\n  • Public webhook URL required (Cloudflare Tunnel, ngrok,\n    or your own reverse proxy with TLS)\n\nIf you don't have a Meta app set up yet, follow these steps\nFIRST, then come back and re-run this wizard:\n\n  1. https://developers.facebook.com/apps → Create App\n     → 'Connect with customers through WhatsApp'\n  2. App Dashboard → WhatsApp → API Setup\n  3. Click 'Generate access token' (temp 24h token is fine to\n     start; switch to a System User permanent token later)\n\nPress Enter to continue, or Ctrl+C to abort... \n\n──────────────────────────────────────────────────\nSTEP 1 — Phone Number ID\n──────────────────────────────────────────────────\n  Found in: App Dashboard → WhatsApp → API Setup, in the\n  'Send and receive messages' section.\n  Look BELOW the 'From' dropdown — there's a 'Phone number ID'\n  line with the value (15-17 digits, e.g. '7794189252778687').\n  It is NOT the phone number itself (+1 555-...). That's the\n  single most common setup mistake.\n  → Phone Number ID: 1234567890123456\n  ✓ Saved: 1234567890123456\n\n──────────────────────────────────────────────────\nSTEP 2 — Access Token\n──────────────────────────────────────────────────\n  Two options for getting one:\n  \n    (a) TEMP — App Dashboard → WhatsApp → API Setup →\n        'Generate access token' button. Lasts 24 hours.\n        Fine for testing today; you'll have to regenerate\n        tomorrow.\n  \n    (b) PERMANENT (production) — System User token. One-time\n        setup, never expires:\n        • business.facebook.com → Settings → System users →\n          Add → Admin role\n        • Assign Assets → your app (Manage app), your\n          WhatsApp account (Manage WABAs)\n        • Generate token → expiration: Never → permissions:\n          business_management, whatsapp_business_messaging,\n          whatsapp_business_management\n  \n  Tokens start with 'EAA'.\n  → Access Token (input hidden): \n\n✗ Access Token is required. Aborting.\n",
+  "questions": [
+   [
+    "Press Enter to continue, or Ctrl+C to abort... ",
+    false
+   ],
+   [
+    "  → Phone Number ID: ",
+    false
+   ],
+   [
+    "  → Access Token (input hidden): ",
+    true
+   ]
+  ],
+  "result": 1,
+  "env_after": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=1234567890123456\n",
+  "left": 0
+ },
+ {
+  "name": "wrong phone number ids",
+  "answers": [
+   "",
+   "+1 555 0100",
+   "15550100",
+   "12345",
+   ""
+  ],
+  "shown": "\n☤ WhatsApp Business Cloud API Setup\n==================================================\n\nThis wizard configures Hermes to talk to WhatsApp via Meta's\nofficial Cloud API. It's the production-grade path:\n\n  • No QR codes, no Node.js bridge subprocess\n  • Stable connection — no account-ban risk\n  • Business account required (not personal WhatsApp)\n  • Public webhook URL required (Cloudflare Tunnel, ngrok,\n    or your own reverse proxy with TLS)\n\nIf you don't have a Meta app set up yet, follow these steps\nFIRST, then come back and re-run this wizard:\n\n  1. https://developers.facebook.com/apps → Create App\n     → 'Connect with customers through WhatsApp'\n  2. App Dashboard → WhatsApp → API Setup\n  3. Click 'Generate access token' (temp 24h token is fine to\n     start; switch to a System User permanent token later)\n\nPress Enter to continue, or Ctrl+C to abort... \n\n──────────────────────────────────────────────────\nSTEP 1 — Phone Number ID\n──────────────────────────────────────────────────\n  Found in: App Dashboard → WhatsApp → API Setup, in the\n  'Send and receive messages' section.\n  Look BELOW the 'From' dropdown — there's a 'Phone number ID'\n  line with the value (15-17 digits, e.g. '7794189252778687').\n  It is NOT the phone number itself (+1 555-...). That's the\n  single most common setup mistake.\n  → Phone Number ID: +1 555 0100\n    ✗ Phone Number ID must be numeric (no '+', spaces, or dashes)\n  → Phone Number ID: 15550100\n    ✗ Phone Number ID looks too short (expected 13-18 digits)\n  → Phone Number ID: 12345\n    ✗ Phone Number ID looks too short (expected 13-18 digits)\n    Try again, or press Enter to skip: \n\n✗ Phone Number ID is required. Aborting.\n",
+  "questions": [
+   [
+    "Press Enter to continue, or Ctrl+C to abort... ",
+    false
+   ],
+   [
+    "  → Phone Number ID: ",
+    false
+   ],
+   [
+    "  → Phone Number ID: ",
+    false
+   ],
+   [
+    "  → Phone Number ID: ",
+    false
+   ],
+   [
+    "    Try again, or press Enter to skip: ",
+    false
+   ]
+  ],
+  "result": 1,
+  "env_after": "",
+  "left": 0
+ },
+ {
+  "name": "wrong ids, then a right one",
+  "answers": [
+   "",
+   "123456789012345678901",
+   "abc",
+   "5550100123",
+   "x",
+   "1234567890123456",
+   "sk-abc",
+   "xoxb-1",
+   "ghp_1",
+   "y",
+   "EAAshort",
+   "EAAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "XYZ",
+   "abc",
+   "0123456789abcdef0123456789abcdef",
+   "12",
+   "1234567890123456",
+   "11111111111111111111111111",
+   "",
+   "",
+   ""
+  ],
+  "shown": "\n☤ WhatsApp Business Cloud API Setup\n==================================================\n\nThis wizard configures Hermes to talk to WhatsApp via Meta's\nofficial Cloud API. It's the production-grade path:\n\n  • No QR codes, no Node.js bridge subprocess\n  • Stable connection — no account-ban risk\n  • Business account required (not personal WhatsApp)\n  • Public webhook URL required (Cloudflare Tunnel, ngrok,\n    or your own reverse proxy with TLS)\n\nIf you don't have a Meta app set up yet, follow these steps\nFIRST, then come back and re-run this wizard:\n\n  1. https://developers.facebook.com/apps → Create App\n     → 'Connect with customers through WhatsApp'\n  2. App Dashboard → WhatsApp → API Setup\n  3. Click 'Generate access token' (temp 24h token is fine to\n     start; switch to a System User permanent token later)\n\nPress Enter to continue, or Ctrl+C to abort... \n\n──────────────────────────────────────────────────\nSTEP 1 — Phone Number ID\n──────────────────────────────────────────────────\n  Found in: App Dashboard → WhatsApp → API Setup, in the\n  'Send and receive messages' section.\n  Look BELOW the 'From' dropdown — there's a 'Phone number ID'\n  line with the value (15-17 digits, e.g. '7794189252778687').\n  It is NOT the phone number itself (+1 555-...). That's the\n  single most common setup mistake.\n  → Phone Number ID: 123456789012345678901\n    ✗ Phone Number ID looks too long (expected 13-18 digits)\n  → Phone Number ID: abc\n    ✗ Phone Number ID must be numeric (no '+', spaces, or dashes)\n  → Phone Number ID: 5550100123\n    ✗ That looks like a phone number — but this field needs the Phone Number ID (Meta's internal ID, 15-17 digits, e.g. '7794189252778687'). Look just BELOW the 'From' dropdown in API Setup → it's labelled 'Phone number ID'.\n    Try again, or press Enter to skip: x\n  → Phone Number ID: 1234567890123456\n  ✓ Saved: 1234567890123456\n\n──────────────────────────────────────────────────\nSTEP 2 — Access Token\n──────────────────────────────────────────────────\n  Two options for getting one:\n  \n    (a) TEMP — App Dashboard → WhatsApp → API Setup →\n        'Generate access token' button. Lasts 24 hours.\n        Fine for testing today; you'll have to regenerate\n        tomorrow.\n  \n    (b) PERMANENT (production) — System User token. One-time\n        setup, never expires:\n        • business.facebook.com → Settings → System users →\n          Add → Admin role\n        • Assign Assets → your app (Manage app), your\n          WhatsApp account (Manage WABAs)\n        • Generate token → expiration: Never → permissions:\n          business_management, whatsapp_business_messaging,\n          whatsapp_business_management\n  \n  Tokens start with 'EAA'.\n  → Access Token (input hidden): \n    ✗ That's an OpenAI key (starts with 'sk-'), not a Meta WhatsApp access token. Meta tokens start with 'EAA'.\n  → Access Token (input hidden): \n    ✗ That's a Slack token, not a Meta WhatsApp access token. Meta tokens start with 'EAA'.\n  → Access Token (input hidden): \n    ✗ That's a GitHub token, not a Meta WhatsApp access token. Meta tokens start with 'EAA'.\n    Try again, or press Enter to skip: y\n  → Access Token (input hidden): \n    ✗ Access token looks too short (8 chars, expected 100+)\n  → Access Token (input hidden): \n  ✓ Saved (token hidden)\n\n──────────────────────────────────────────────────\nSTEP 3 — App Secret (required for webhook signature verification)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic →\n  'App secret' field (click 'Show', enter your Facebook password).\n  \n  If 'Show' doesn't appear, you may need Admin role on the app.\n  It's a 32-character lowercase hex string.\n  \n  Without the App Secret, inbound webhook POSTs are refused\n  with HTTP 503 (we can't verify they actually came from Meta).\n  → App Secret (input hidden): \n    ✗ App Secret should be a hex string (only digits 0-9 and letters a-f). Make sure you copied the 'App secret' from Settings → Basic, not some other token.\n  → App Secret (input hidden): \n    ✗ App Secret should be exactly 32 hex characters (got 3)\n  → App Secret (input hidden): \n  ✓ Saved (secret hidden)\n\n──────────────────────────────────────────────────\nSTEP 4 — App ID & WABA ID (optional; WABA ID binds inbound webhooks)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic → 'App ID' at the\n  top of the page. Numeric, ~15-16 digits.\n  Not required for messaging — useful only for analytics later.\n  → App ID (optional, press Enter to skip): 12\n    ✗ App ID looks wrong (expected 15-16 digits)\n  → App ID (optional, press Enter to skip): 1234567890123456\n  ✓ Saved: 1234567890123456\n  WhatsApp Business Account ID. Found in: App Dashboard →\n  WhatsApp → API Setup, near the top — 'WhatsApp Business\n  Account ID'. Numeric, ~15+ digits.\n  When set, inbound webhooks must match this business account.\n  → WABA ID (optional, press Enter to skip): 11111111111111111111111111\n    ✗ WABA ID looks wrong (expected 10-25 digits)\n  → WABA ID (optional, press Enter to skip): \n\n──────────────────────────────────────────────────\nSTEP 5 — Verify Token (auto-generated)\n──────────────────────────────────────────────────\n  ✓ Generated: TOKEN\n\n  → COPY THIS TOKEN NOW. You'll paste it into Meta's webhook\n    configuration dialog (next step).\n\n──────────────────────────────────────────────────\nSTEP 6 — Recipient Allowlist\n──────────────────────────────────────────────────\n\n  Who is allowed to message the bot? (Comma-separated phone\n  numbers with country code, no '+' / spaces / dashes. Use '*'\n  to allow anyone — only safe if you've also configured Meta's\n  recipient whitelist for app-development mode.)\n\n  → Allowed users: \n  ⚠ No allowlist — every inbound message will be denied.\n    Re-run this wizard or set WHATSAPP_CLOUD_ALLOWED_USERS manually.\n\n──────────────────────────────────────────────────\nSETUP COMPLETE — Next steps\n──────────────────────────────────────────────────\n\n  Hermes needs a public HTTPS URL to receive WhatsApp messages.\n  The recommended path is Cloudflare Tunnel (free, no port\n  forwarding, no DNS setup).\n\n    1. Install cloudflared (one-time, if you don't have it):\n         Windows:  winget install Cloudflare.cloudflared\n         macOS:    brew install cloudflared\n         Linux:    https://github.com/cloudflare/cloudflared/releases\n\n       Alternatives: ngrok, or your own domain + reverse proxy\n       with TLS.\n\n    2. Start the tunnel in a separate terminal:\n         cloudflared tunnel --url http://localhost:8090\n       Note the printed https://<random>.trycloudflare.com URL.\n\n    3. Start the Hermes gateway in another terminal:\n         hermes gateway\n\n    4. Verify your local config is reachable. From a third\n       terminal, with the tunnel URL substituted:\n\n         curl 'https://YOUR-TUNNEL.trycloudflare.com/whatsapp/webhook?\\\n               hub.mode=subscribe&hub.verify_token=TOKEN&\\\n               hub.challenge=hello'\n\n       Expected: HTTP 200 with body 'hello'.\n       Also try: curl https://YOUR-TUNNEL.trycloudflare.com/health\n       (should return JSON with verify_token_configured: true).\n\n    5. Configure Meta to point at your tunnel:\n         App Dashboard → WhatsApp → Configuration → Edit webhook\n         Callback URL: <tunnel-url>/whatsapp/webhook\n         Verify Token: TOKEN\n         → Click 'Verify and save'\n         → Then 'Manage' webhook fields → subscribe to 'messages'\n\n    6. Add your phone to Meta's recipient list:\n         App Dashboard → WhatsApp → API Setup → 'To' →\n         'Manage phone number list'\n\n    7. DM the bot's test number from your phone.\n\n──────────────────────────────────────────────────\nOptional: polish your bot's WhatsApp profile\n──────────────────────────────────────────────────\n\n  WhatsApp shows a display name and profile picture for your bot\n  in every chat header and contact list. These are set in Meta's\n  Business Manager, not via this wizard — but here's where to do\n  it once you're up and running:\n\n    • Display name + profile picture:\n        https://business.facebook.com/wa/manage/phone-numbers/\n        (select your WhatsApp Business Account on that page)\n        Display-name changes go through a ~24-48h Meta review.\n\n    • About, description, website, hours, business category:\n        Same page → click your phone number → 'Edit profile'.\n\n    • Verified badge (the green check):\n        Requires Meta's business verification process —\n        Business Manager → Security Center → Start Verification.\n\n  Docs: https://hermes-agent.nousresearch.com/docs/user-guide/\n        messaging/whatsapp-cloud\n\n",
+  "questions": [
+   [
+    "Press Enter to continue, or Ctrl+C to abort... ",
+    false
+   ],
+   [
+    "  → Phone Number ID: ",
+    false
+   ],
+   [
+    "  → Phone Number ID: ",
+    false
+   ],
+   [
+    "  → Phone Number ID: ",
+    false
+   ],
+   [
+    "    Try again, or press Enter to skip: ",
+    false
+   ],
+   [
+    "  → Phone Number ID: ",
+    false
+   ],
+   [
+    "  → Access Token (input hidden): ",
+    true
+   ],
+   [
+    "  → Access Token (input hidden): ",
+    true
+   ],
+   [
+    "  → Access Token (input hidden): ",
+    true
+   ],
+   [
+    "    Try again, or press Enter to skip: ",
+    false
+   ],
+   [
+    "  → Access Token (input hidden): ",
+    true
+   ],
+   [
+    "  → Access Token (input hidden): ",
+    true
+   ],
+   [
+    "  → App Secret (input hidden): ",
+    true
+   ],
+   [
+    "  → App Secret (input hidden): ",
+    true
+   ],
+   [
+    "  → App Secret (input hidden): ",
+    true
+   ],
+   [
+    "  → App ID (optional, press Enter to skip): ",
+    false
+   ],
+   [
+    "  → App ID (optional, press Enter to skip): ",
+    false
+   ],
+   [
+    "  → WABA ID (optional, press Enter to skip): ",
+    false
+   ],
+   [
+    "  → WABA ID (optional, press Enter to skip): ",
+    false
+   ],
+   [
+    "  → Allowed users: ",
+    false
+   ]
+  ],
+  "result": 0,
+  "env_after": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=1234567890123456\nWHATSAPP_CLOUD_ACCESS_TOKEN=EAAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nWHATSAPP_CLOUD_APP_SECRET=0123456789abcdef0123456789abcdef\nWHATSAPP_CLOUD_APP_ID=1234567890123456\nWHATSAPP_CLOUD_VERIFY_TOKEN=TOKEN\n",
+  "left": 1
+ },
+ {
+  "name": "no app secret and no allowlist",
+  "answers": [
+   "",
+   "1234567890123456",
+   "EAAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "shown": "\n☤ WhatsApp Business Cloud API Setup\n==================================================\n\nThis wizard configures Hermes to talk to WhatsApp via Meta's\nofficial Cloud API. It's the production-grade path:\n\n  • No QR codes, no Node.js bridge subprocess\n  • Stable connection — no account-ban risk\n  • Business account required (not personal WhatsApp)\n  • Public webhook URL required (Cloudflare Tunnel, ngrok,\n    or your own reverse proxy with TLS)\n\nIf you don't have a Meta app set up yet, follow these steps\nFIRST, then come back and re-run this wizard:\n\n  1. https://developers.facebook.com/apps → Create App\n     → 'Connect with customers through WhatsApp'\n  2. App Dashboard → WhatsApp → API Setup\n  3. Click 'Generate access token' (temp 24h token is fine to\n     start; switch to a System User permanent token later)\n\nPress Enter to continue, or Ctrl+C to abort... \n\n──────────────────────────────────────────────────\nSTEP 1 — Phone Number ID\n──────────────────────────────────────────────────\n  Found in: App Dashboard → WhatsApp → API Setup, in the\n  'Send and receive messages' section.\n  Look BELOW the 'From' dropdown — there's a 'Phone number ID'\n  line with the value (15-17 digits, e.g. '7794189252778687').\n  It is NOT the phone number itself (+1 555-...). That's the\n  single most common setup mistake.\n  → Phone Number ID: 1234567890123456\n  ✓ Saved: 1234567890123456\n\n──────────────────────────────────────────────────\nSTEP 2 — Access Token\n──────────────────────────────────────────────────\n  Two options for getting one:\n  \n    (a) TEMP — App Dashboard → WhatsApp → API Setup →\n        'Generate access token' button. Lasts 24 hours.\n        Fine for testing today; you'll have to regenerate\n        tomorrow.\n  \n    (b) PERMANENT (production) — System User token. One-time\n        setup, never expires:\n        • business.facebook.com → Settings → System users →\n          Add → Admin role\n        • Assign Assets → your app (Manage app), your\n          WhatsApp account (Manage WABAs)\n        • Generate token → expiration: Never → permissions:\n          business_management, whatsapp_business_messaging,\n          whatsapp_business_management\n  \n  Tokens start with 'EAA'.\n  → Access Token (input hidden): \n  ✓ Saved (token hidden)\n\n──────────────────────────────────────────────────\nSTEP 3 — App Secret (required for webhook signature verification)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic →\n  'App secret' field (click 'Show', enter your Facebook password).\n  \n  If 'Show' doesn't appear, you may need Admin role on the app.\n  It's a 32-character lowercase hex string.\n  \n  Without the App Secret, inbound webhook POSTs are refused\n  with HTTP 503 (we can't verify they actually came from Meta).\n  → App Secret (input hidden): \n\n⚠ Skipping App Secret — inbound webhooks will be refused\n   until you set WHATSAPP_CLOUD_APP_SECRET manually.\n\n──────────────────────────────────────────────────\nSTEP 4 — App ID & WABA ID (optional; WABA ID binds inbound webhooks)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic → 'App ID' at the\n  top of the page. Numeric, ~15-16 digits.\n  Not required for messaging — useful only for analytics later.\n  → App ID (optional, press Enter to skip): \n  WhatsApp Business Account ID. Found in: App Dashboard →\n  WhatsApp → API Setup, near the top — 'WhatsApp Business\n  Account ID'. Numeric, ~15+ digits.\n  When set, inbound webhooks must match this business account.\n  → WABA ID (optional, press Enter to skip): \n\n──────────────────────────────────────────────────\nSTEP 5 — Verify Token (auto-generated)\n──────────────────────────────────────────────────\n  ✓ Generated: TOKEN\n\n  → COPY THIS TOKEN NOW. You'll paste it into Meta's webhook\n    configuration dialog (next step).\n\n──────────────────────────────────────────────────\nSTEP 6 — Recipient Allowlist\n──────────────────────────────────────────────────\n\n  Who is allowed to message the bot? (Comma-separated phone\n  numbers with country code, no '+' / spaces / dashes. Use '*'\n  to allow anyone — only safe if you've also configured Meta's\n  recipient whitelist for app-development mode.)\n\n  → Allowed users: \n  ⚠ No allowlist — every inbound message will be denied.\n    Re-run this wizard or set WHATSAPP_CLOUD_ALLOWED_USERS manually.\n\n──────────────────────────────────────────────────\nSETUP COMPLETE — Next steps\n──────────────────────────────────────────────────\n\n  Hermes needs a public HTTPS URL to receive WhatsApp messages.\n  The recommended path is Cloudflare Tunnel (free, no port\n  forwarding, no DNS setup).\n\n    1. Install cloudflared (one-time, if you don't have it):\n         Windows:  winget install Cloudflare.cloudflared\n         macOS:    brew install cloudflared\n         Linux:    https://github.com/cloudflare/cloudflared/releases\n\n       Alternatives: ngrok, or your own domain + reverse proxy\n       with TLS.\n\n    2. Start the tunnel in a separate terminal:\n         cloudflared tunnel --url http://localhost:8090\n       Note the printed https://<random>.trycloudflare.com URL.\n\n    3. Start the Hermes gateway in another terminal:\n         hermes gateway\n\n    4. Verify your local config is reachable. From a third\n       terminal, with the tunnel URL substituted:\n\n         curl 'https://YOUR-TUNNEL.trycloudflare.com/whatsapp/webhook?\\\n               hub.mode=subscribe&hub.verify_token=TOKEN&\\\n               hub.challenge=hello'\n\n       Expected: HTTP 200 with body 'hello'.\n       Also try: curl https://YOUR-TUNNEL.trycloudflare.com/health\n       (should return JSON with verify_token_configured: true).\n\n    5. Configure Meta to point at your tunnel:\n         App Dashboard → WhatsApp → Configuration → Edit webhook\n         Callback URL: <tunnel-url>/whatsapp/webhook\n         Verify Token: TOKEN\n         → Click 'Verify and save'\n         → Then 'Manage' webhook fields → subscribe to 'messages'\n\n    6. Add your phone to Meta's recipient list:\n         App Dashboard → WhatsApp → API Setup → 'To' →\n         'Manage phone number list'\n\n    7. DM the bot's test number from your phone.\n\n──────────────────────────────────────────────────\nOptional: polish your bot's WhatsApp profile\n──────────────────────────────────────────────────\n\n  WhatsApp shows a display name and profile picture for your bot\n  in every chat header and contact list. These are set in Meta's\n  Business Manager, not via this wizard — but here's where to do\n  it once you're up and running:\n\n    • Display name + profile picture:\n        https://business.facebook.com/wa/manage/phone-numbers/\n        (select your WhatsApp Business Account on that page)\n        Display-name changes go through a ~24-48h Meta review.\n\n    • About, description, website, hours, business category:\n        Same page → click your phone number → 'Edit profile'.\n\n    • Verified badge (the green check):\n        Requires Meta's business verification process —\n        Business Manager → Security Center → Start Verification.\n\n  Docs: https://hermes-agent.nousresearch.com/docs/user-guide/\n        messaging/whatsapp-cloud\n\n",
+  "questions": [
+   [
+    "Press Enter to continue, or Ctrl+C to abort... ",
+    false
+   ],
+   [
+    "  → Phone Number ID: ",
+    false
+   ],
+   [
+    "  → Access Token (input hidden): ",
+    true
+   ],
+   [
+    "  → App Secret (input hidden): ",
+    true
+   ],
+   [
+    "  → App ID (optional, press Enter to skip): ",
+    false
+   ],
+   [
+    "  → WABA ID (optional, press Enter to skip): ",
+    false
+   ],
+   [
+    "  → Allowed users: ",
+    false
+   ]
+  ],
+  "result": 0,
+  "env_after": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=1234567890123456\nWHATSAPP_CLOUD_ACCESS_TOKEN=EAAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nWHATSAPP_CLOUD_VERIFY_TOKEN=TOKEN\n",
+  "left": 0
+ },
+ {
+  "name": "the values of now stay",
+  "env": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=9876543210987654\nWHATSAPP_CLOUD_ACCESS_TOKEN=EAAyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\nWHATSAPP_CLOUD_APP_SECRET=ffffffffffffffffffffffffffffffff\nWHATSAPP_CLOUD_APP_ID=1111111111111111\nWHATSAPP_CLOUD_WABA_ID=222222222222222\nWHATSAPP_CLOUD_VERIFY_TOKEN=oldtoken-oldtoken\nWHATSAPP_CLOUD_ALLOWED_USERS=15550111\nOTHER=kept\n",
+  "answers": [
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   ""
+  ],
+  "shown": "\n☤ WhatsApp Business Cloud API Setup\n==================================================\n\nThis wizard configures Hermes to talk to WhatsApp via Meta's\nofficial Cloud API. It's the production-grade path:\n\n  • No QR codes, no Node.js bridge subprocess\n  • Stable connection — no account-ban risk\n  • Business account required (not personal WhatsApp)\n  • Public webhook URL required (Cloudflare Tunnel, ngrok,\n    or your own reverse proxy with TLS)\n\nIf you don't have a Meta app set up yet, follow these steps\nFIRST, then come back and re-run this wizard:\n\n  1. https://developers.facebook.com/apps → Create App\n     → 'Connect with customers through WhatsApp'\n  2. App Dashboard → WhatsApp → API Setup\n  3. Click 'Generate access token' (temp 24h token is fine to\n     start; switch to a System User permanent token later)\n\nPress Enter to continue, or Ctrl+C to abort... \n\n──────────────────────────────────────────────────\nSTEP 1 — Phone Number ID\n──────────────────────────────────────────────────\n  Found in: App Dashboard → WhatsApp → API Setup, in the\n  'Send and receive messages' section.\n  Look BELOW the 'From' dropdown — there's a 'Phone number ID'\n  line with the value (15-17 digits, e.g. '7794189252778687').\n  It is NOT the phone number itself (+1 555-...). That's the\n  single most common setup mistake.\n  → Phone Number ID [9876543210987654]: \n  ✓ Keeping existing: 9876543210987654\n\n──────────────────────────────────────────────────\nSTEP 2 — Access Token\n──────────────────────────────────────────────────\n  Two options for getting one:\n  \n    (a) TEMP — App Dashboard → WhatsApp → API Setup →\n        'Generate access token' button. Lasts 24 hours.\n        Fine for testing today; you'll have to regenerate\n        tomorrow.\n  \n    (b) PERMANENT (production) — System User token. One-time\n        setup, never expires:\n        • business.facebook.com → Settings → System users →\n          Add → Admin role\n        • Assign Assets → your app (Manage app), your\n          WhatsApp account (Manage WABAs)\n        • Generate token → expiration: Never → permissions:\n          business_management, whatsapp_business_messaging,\n          whatsapp_business_management\n  \n  Tokens start with 'EAA'.\n  → Access Token [EAAyyyyyyyyyyyy...] (input hidden): \n  ✓ Keeping existing token\n\n──────────────────────────────────────────────────\nSTEP 3 — App Secret (required for webhook signature verification)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic →\n  'App secret' field (click 'Show', enter your Facebook password).\n  \n  If 'Show' doesn't appear, you may need Admin role on the app.\n  It's a 32-character lowercase hex string.\n  \n  Without the App Secret, inbound webhook POSTs are refused\n  with HTTP 503 (we can't verify they actually came from Meta).\n  → App Secret [ffffffff...] (input hidden): \n  ✓ Keeping existing App Secret\n\n──────────────────────────────────────────────────\nSTEP 4 — App ID & WABA ID (optional; WABA ID binds inbound webhooks)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic → 'App ID' at the\n  top of the page. Numeric, ~15-16 digits.\n  Not required for messaging — useful only for analytics later.\n  → App ID (optional, press Enter to skip) [1111111111111111]: \n  ✓ Keeping existing: 1111111111111111\n  WhatsApp Business Account ID. Found in: App Dashboard →\n  WhatsApp → API Setup, near the top — 'WhatsApp Business\n  Account ID'. Numeric, ~15+ digits.\n  When set, inbound webhooks must match this business account.\n  → WABA ID (optional, press Enter to skip) [222222222222222]: \n  ✓ Keeping existing: 222222222222222\n\n──────────────────────────────────────────────────\nSTEP 5 — Verify Token (auto-generated)\n──────────────────────────────────────────────────\n  An existing verify token is already set (oldtoken...).\n  Generate a new one? [y/N]: \n  ✓ Keeping existing verify token\n\n  → COPY THIS TOKEN NOW. You'll paste it into Meta's webhook\n    configuration dialog (next step).\n\n──────────────────────────────────────────────────\nSTEP 6 — Recipient Allowlist\n──────────────────────────────────────────────────\n\n  Who is allowed to message the bot? (Comma-separated phone\n  numbers with country code, no '+' / spaces / dashes. Use '*'\n  to allow anyone — only safe if you've also configured Meta's\n  recipient whitelist for app-development mode.)\n\n  → Allowed users [15550111]: \n  ✓ Saved: 15550111\n\n──────────────────────────────────────────────────\nSETUP COMPLETE — Next steps\n──────────────────────────────────────────────────\n\n  Hermes needs a public HTTPS URL to receive WhatsApp messages.\n  The recommended path is Cloudflare Tunnel (free, no port\n  forwarding, no DNS setup).\n\n    1. Install cloudflared (one-time, if you don't have it):\n         Windows:  winget install Cloudflare.cloudflared\n         macOS:    brew install cloudflared\n         Linux:    https://github.com/cloudflare/cloudflared/releases\n\n       Alternatives: ngrok, or your own domain + reverse proxy\n       with TLS.\n\n    2. Start the tunnel in a separate terminal:\n         cloudflared tunnel --url http://localhost:8090\n       Note the printed https://<random>.trycloudflare.com URL.\n\n    3. Start the Hermes gateway in another terminal:\n         hermes gateway\n\n    4. Verify your local config is reachable. From a third\n       terminal, with the tunnel URL substituted:\n\n         curl 'https://YOUR-TUNNEL.trycloudflare.com/whatsapp/webhook?\\\n               hub.mode=subscribe&hub.verify_token=oldtoken-oldtoken&\\\n               hub.challenge=hello'\n\n       Expected: HTTP 200 with body 'hello'.\n       Also try: curl https://YOUR-TUNNEL.trycloudflare.com/health\n       (should return JSON with verify_token_configured: true).\n\n    5. Configure Meta to point at your tunnel:\n         App Dashboard → WhatsApp → Configuration → Edit webhook\n         Callback URL: <tunnel-url>/whatsapp/webhook\n         Verify Token: oldtoken-oldtoken\n         → Click 'Verify and save'\n         → Then 'Manage' webhook fields → subscribe to 'messages'\n\n    6. Add your phone to Meta's recipient list:\n         App Dashboard → WhatsApp → API Setup → 'To' →\n         'Manage phone number list'\n\n    7. DM the bot's test number from your phone.\n\n──────────────────────────────────────────────────\nOptional: polish your bot's WhatsApp profile\n──────────────────────────────────────────────────\n\n  WhatsApp shows a display name and profile picture for your bot\n  in every chat header and contact list. These are set in Meta's\n  Business Manager, not via this wizard — but here's where to do\n  it once you're up and running:\n\n    • Display name + profile picture:\n        https://business.facebook.com/wa/manage/phone-numbers/?waba_id=222222222222222\n        Display-name changes go through a ~24-48h Meta review.\n\n    • About, description, website, hours, business category:\n        Same page → click your phone number → 'Edit profile'.\n\n    • Verified badge (the green check):\n        Requires Meta's business verification process —\n        Business Manager → Security Center → Start Verification.\n\n  Docs: https://hermes-agent.nousresearch.com/docs/user-guide/\n        messaging/whatsapp-cloud\n\n",
+  "questions": [
+   [
+    "Press Enter to continue, or Ctrl+C to abort... ",
+    false
+   ],
+   [
+    "  → Phone Number ID [9876543210987654]: ",
+    false
+   ],
+   [
+    "  → Access Token [EAAyyyyyyyyyyyy...] (input hidden): ",
+    true
+   ],
+   [
+    "  → App Secret [ffffffff...] (input hidden): ",
+    true
+   ],
+   [
+    "  → App ID (optional, press Enter to skip) [1111111111111111]: ",
+    false
+   ],
+   [
+    "  → WABA ID (optional, press Enter to skip) [222222222222222]: ",
+    false
+   ],
+   [
+    "  Generate a new one? [y/N]: ",
+    false
+   ],
+   [
+    "  → Allowed users [15550111]: ",
+    false
+   ]
+  ],
+  "result": 0,
+  "env_after": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=9876543210987654\nWHATSAPP_CLOUD_ACCESS_TOKEN=EAAyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\nWHATSAPP_CLOUD_APP_SECRET=ffffffffffffffffffffffffffffffff\nWHATSAPP_CLOUD_APP_ID=1111111111111111\nWHATSAPP_CLOUD_WABA_ID=222222222222222\nWHATSAPP_CLOUD_VERIFY_TOKEN=oldtoken-oldtoken\nWHATSAPP_CLOUD_ALLOWED_USERS=15550111\nOTHER=kept\n",
+  "left": 0
+ },
+ {
+  "name": "a new verify token",
+  "env": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=9876543210987654\nWHATSAPP_CLOUD_ACCESS_TOKEN=EAAyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\nWHATSAPP_CLOUD_APP_SECRET=ffffffffffffffffffffffffffffffff\nWHATSAPP_CLOUD_APP_ID=1111111111111111\nWHATSAPP_CLOUD_WABA_ID=222222222222222\nWHATSAPP_CLOUD_VERIFY_TOKEN=oldtoken-oldtoken\nWHATSAPP_CLOUD_ALLOWED_USERS=15550111\nOTHER=kept\n",
+  "answers": [
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   "YES",
+   "15550133"
+  ],
+  "shown": "\n☤ WhatsApp Business Cloud API Setup\n==================================================\n\nThis wizard configures Hermes to talk to WhatsApp via Meta's\nofficial Cloud API. It's the production-grade path:\n\n  • No QR codes, no Node.js bridge subprocess\n  • Stable connection — no account-ban risk\n  • Business account required (not personal WhatsApp)\n  • Public webhook URL required (Cloudflare Tunnel, ngrok,\n    or your own reverse proxy with TLS)\n\nIf you don't have a Meta app set up yet, follow these steps\nFIRST, then come back and re-run this wizard:\n\n  1. https://developers.facebook.com/apps → Create App\n     → 'Connect with customers through WhatsApp'\n  2. App Dashboard → WhatsApp → API Setup\n  3. Click 'Generate access token' (temp 24h token is fine to\n     start; switch to a System User permanent token later)\n\nPress Enter to continue, or Ctrl+C to abort... \n\n──────────────────────────────────────────────────\nSTEP 1 — Phone Number ID\n──────────────────────────────────────────────────\n  Found in: App Dashboard → WhatsApp → API Setup, in the\n  'Send and receive messages' section.\n  Look BELOW the 'From' dropdown — there's a 'Phone number ID'\n  line with the value (15-17 digits, e.g. '7794189252778687').\n  It is NOT the phone number itself (+1 555-...). That's the\n  single most common setup mistake.\n  → Phone Number ID [9876543210987654]: \n  ✓ Keeping existing: 9876543210987654\n\n──────────────────────────────────────────────────\nSTEP 2 — Access Token\n──────────────────────────────────────────────────\n  Two options for getting one:\n  \n    (a) TEMP — App Dashboard → WhatsApp → API Setup →\n        'Generate access token' button. Lasts 24 hours.\n        Fine for testing today; you'll have to regenerate\n        tomorrow.\n  \n    (b) PERMANENT (production) — System User token. One-time\n        setup, never expires:\n        • business.facebook.com → Settings → System users →\n          Add → Admin role\n        • Assign Assets → your app (Manage app), your\n          WhatsApp account (Manage WABAs)\n        • Generate token → expiration: Never → permissions:\n          business_management, whatsapp_business_messaging,\n          whatsapp_business_management\n  \n  Tokens start with 'EAA'.\n  → Access Token [EAAyyyyyyyyyyyy...] (input hidden): \n  ✓ Keeping existing token\n\n──────────────────────────────────────────────────\nSTEP 3 — App Secret (required for webhook signature verification)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic →\n  'App secret' field (click 'Show', enter your Facebook password).\n  \n  If 'Show' doesn't appear, you may need Admin role on the app.\n  It's a 32-character lowercase hex string.\n  \n  Without the App Secret, inbound webhook POSTs are refused\n  with HTTP 503 (we can't verify they actually came from Meta).\n  → App Secret [ffffffff...] (input hidden): \n  ✓ Keeping existing App Secret\n\n──────────────────────────────────────────────────\nSTEP 4 — App ID & WABA ID (optional; WABA ID binds inbound webhooks)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic → 'App ID' at the\n  top of the page. Numeric, ~15-16 digits.\n  Not required for messaging — useful only for analytics later.\n  → App ID (optional, press Enter to skip) [1111111111111111]: \n  ✓ Keeping existing: 1111111111111111\n  WhatsApp Business Account ID. Found in: App Dashboard →\n  WhatsApp → API Setup, near the top — 'WhatsApp Business\n  Account ID'. Numeric, ~15+ digits.\n  When set, inbound webhooks must match this business account.\n  → WABA ID (optional, press Enter to skip) [222222222222222]: \n  ✓ Keeping existing: 222222222222222\n\n──────────────────────────────────────────────────\nSTEP 5 — Verify Token (auto-generated)\n──────────────────────────────────────────────────\n  An existing verify token is already set (oldtoken...).\n  Generate a new one? [y/N]: YES\n  ✓ New verify token: TOKEN\n\n  → COPY THIS TOKEN NOW. You'll paste it into Meta's webhook\n    configuration dialog (next step).\n\n──────────────────────────────────────────────────\nSTEP 6 — Recipient Allowlist\n──────────────────────────────────────────────────\n\n  Who is allowed to message the bot? (Comma-separated phone\n  numbers with country code, no '+' / spaces / dashes. Use '*'\n  to allow anyone — only safe if you've also configured Meta's\n  recipient whitelist for app-development mode.)\n\n  → Allowed users [15550111]: 15550133\n  ✓ Saved: 15550133\n\n──────────────────────────────────────────────────\nSETUP COMPLETE — Next steps\n──────────────────────────────────────────────────\n\n  Hermes needs a public HTTPS URL to receive WhatsApp messages.\n  The recommended path is Cloudflare Tunnel (free, no port\n  forwarding, no DNS setup).\n\n    1. Install cloudflared (one-time, if you don't have it):\n         Windows:  winget install Cloudflare.cloudflared\n         macOS:    brew install cloudflared\n         Linux:    https://github.com/cloudflare/cloudflared/releases\n\n       Alternatives: ngrok, or your own domain + reverse proxy\n       with TLS.\n\n    2. Start the tunnel in a separate terminal:\n         cloudflared tunnel --url http://localhost:8090\n       Note the printed https://<random>.trycloudflare.com URL.\n\n    3. Start the Hermes gateway in another terminal:\n         hermes gateway\n\n    4. Verify your local config is reachable. From a third\n       terminal, with the tunnel URL substituted:\n\n         curl 'https://YOUR-TUNNEL.trycloudflare.com/whatsapp/webhook?\\\n               hub.mode=subscribe&hub.verify_token=TOKEN&\\\n               hub.challenge=hello'\n\n       Expected: HTTP 200 with body 'hello'.\n       Also try: curl https://YOUR-TUNNEL.trycloudflare.com/health\n       (should return JSON with verify_token_configured: true).\n\n    5. Configure Meta to point at your tunnel:\n         App Dashboard → WhatsApp → Configuration → Edit webhook\n         Callback URL: <tunnel-url>/whatsapp/webhook\n         Verify Token: TOKEN\n         → Click 'Verify and save'\n         → Then 'Manage' webhook fields → subscribe to 'messages'\n\n    6. Add your phone to Meta's recipient list:\n         App Dashboard → WhatsApp → API Setup → 'To' →\n         'Manage phone number list'\n\n    7. DM the bot's test number from your phone.\n\n──────────────────────────────────────────────────\nOptional: polish your bot's WhatsApp profile\n──────────────────────────────────────────────────\n\n  WhatsApp shows a display name and profile picture for your bot\n  in every chat header and contact list. These are set in Meta's\n  Business Manager, not via this wizard — but here's where to do\n  it once you're up and running:\n\n    • Display name + profile picture:\n        https://business.facebook.com/wa/manage/phone-numbers/?waba_id=222222222222222\n        Display-name changes go through a ~24-48h Meta review.\n\n    • About, description, website, hours, business category:\n        Same page → click your phone number → 'Edit profile'.\n\n    • Verified badge (the green check):\n        Requires Meta's business verification process —\n        Business Manager → Security Center → Start Verification.\n\n  Docs: https://hermes-agent.nousresearch.com/docs/user-guide/\n        messaging/whatsapp-cloud\n\n",
+  "questions": [
+   [
+    "Press Enter to continue, or Ctrl+C to abort... ",
+    false
+   ],
+   [
+    "  → Phone Number ID [9876543210987654]: ",
+    false
+   ],
+   [
+    "  → Access Token [EAAyyyyyyyyyyyy...] (input hidden): ",
+    true
+   ],
+   [
+    "  → App Secret [ffffffff...] (input hidden): ",
+    true
+   ],
+   [
+    "  → App ID (optional, press Enter to skip) [1111111111111111]: ",
+    false
+   ],
+   [
+    "  → WABA ID (optional, press Enter to skip) [222222222222222]: ",
+    false
+   ],
+   [
+    "  Generate a new one? [y/N]: ",
+    false
+   ],
+   [
+    "  → Allowed users [15550111]: ",
+    false
+   ]
+  ],
+  "result": 0,
+  "env_after": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=9876543210987654\nWHATSAPP_CLOUD_ACCESS_TOKEN=EAAyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\nWHATSAPP_CLOUD_APP_SECRET=ffffffffffffffffffffffffffffffff\nWHATSAPP_CLOUD_APP_ID=1111111111111111\nWHATSAPP_CLOUD_WABA_ID=222222222222222\nWHATSAPP_CLOUD_VERIFY_TOKEN=TOKEN\nWHATSAPP_CLOUD_ALLOWED_USERS=15550133\nOTHER=kept\n",
+  "left": 0
+ },
+ {
+  "name": "the end of the input at the end",
+  "env": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=9876543210987654\nWHATSAPP_CLOUD_ACCESS_TOKEN=EAAyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\nWHATSAPP_CLOUD_APP_SECRET=ffffffffffffffffffffffffffffffff\nWHATSAPP_CLOUD_APP_ID=1111111111111111\nWHATSAPP_CLOUD_WABA_ID=222222222222222\nWHATSAPP_CLOUD_VERIFY_TOKEN=oldtoken-oldtoken\nWHATSAPP_CLOUD_ALLOWED_USERS=15550111\nOTHER=kept\n",
+  "answers": [
+   "",
+   "",
+   "",
+   "",
+   "",
+   "",
+   null,
+   null
+  ],
+  "shown": "\n☤ WhatsApp Business Cloud API Setup\n==================================================\n\nThis wizard configures Hermes to talk to WhatsApp via Meta's\nofficial Cloud API. It's the production-grade path:\n\n  • No QR codes, no Node.js bridge subprocess\n  • Stable connection — no account-ban risk\n  • Business account required (not personal WhatsApp)\n  • Public webhook URL required (Cloudflare Tunnel, ngrok,\n    or your own reverse proxy with TLS)\n\nIf you don't have a Meta app set up yet, follow these steps\nFIRST, then come back and re-run this wizard:\n\n  1. https://developers.facebook.com/apps → Create App\n     → 'Connect with customers through WhatsApp'\n  2. App Dashboard → WhatsApp → API Setup\n  3. Click 'Generate access token' (temp 24h token is fine to\n     start; switch to a System User permanent token later)\n\nPress Enter to continue, or Ctrl+C to abort... \n\n──────────────────────────────────────────────────\nSTEP 1 — Phone Number ID\n──────────────────────────────────────────────────\n  Found in: App Dashboard → WhatsApp → API Setup, in the\n  'Send and receive messages' section.\n  Look BELOW the 'From' dropdown — there's a 'Phone number ID'\n  line with the value (15-17 digits, e.g. '7794189252778687').\n  It is NOT the phone number itself (+1 555-...). That's the\n  single most common setup mistake.\n  → Phone Number ID [9876543210987654]: \n  ✓ Keeping existing: 9876543210987654\n\n──────────────────────────────────────────────────\nSTEP 2 — Access Token\n──────────────────────────────────────────────────\n  Two options for getting one:\n  \n    (a) TEMP — App Dashboard → WhatsApp → API Setup →\n        'Generate access token' button. Lasts 24 hours.\n        Fine for testing today; you'll have to regenerate\n        tomorrow.\n  \n    (b) PERMANENT (production) — System User token. One-time\n        setup, never expires:\n        • business.facebook.com → Settings → System users →\n          Add → Admin role\n        • Assign Assets → your app (Manage app), your\n          WhatsApp account (Manage WABAs)\n        • Generate token → expiration: Never → permissions:\n          business_management, whatsapp_business_messaging,\n          whatsapp_business_management\n  \n  Tokens start with 'EAA'.\n  → Access Token [EAAyyyyyyyyyyyy...] (input hidden): \n  ✓ Keeping existing token\n\n──────────────────────────────────────────────────\nSTEP 3 — App Secret (required for webhook signature verification)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic →\n  'App secret' field (click 'Show', enter your Facebook password).\n  \n  If 'Show' doesn't appear, you may need Admin role on the app.\n  It's a 32-character lowercase hex string.\n  \n  Without the App Secret, inbound webhook POSTs are refused\n  with HTTP 503 (we can't verify they actually came from Meta).\n  → App Secret [ffffffff...] (input hidden): \n  ✓ Keeping existing App Secret\n\n──────────────────────────────────────────────────\nSTEP 4 — App ID & WABA ID (optional; WABA ID binds inbound webhooks)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic → 'App ID' at the\n  top of the page. Numeric, ~15-16 digits.\n  Not required for messaging — useful only for analytics later.\n  → App ID (optional, press Enter to skip) [1111111111111111]: \n  ✓ Keeping existing: 1111111111111111\n  WhatsApp Business Account ID. Found in: App Dashboard →\n  WhatsApp → API Setup, near the top — 'WhatsApp Business\n  Account ID'. Numeric, ~15+ digits.\n  When set, inbound webhooks must match this business account.\n  → WABA ID (optional, press Enter to skip) [222222222222222]: \n  ✓ Keeping existing: 222222222222222\n\n──────────────────────────────────────────────────\nSTEP 5 — Verify Token (auto-generated)\n──────────────────────────────────────────────────\n  An existing verify token is already set (oldtoken...).\n  Generate a new one? [y/N]:   ✓ Keeping existing verify token\n\n  → COPY THIS TOKEN NOW. You'll paste it into Meta's webhook\n    configuration dialog (next step).\n\n──────────────────────────────────────────────────\nSTEP 6 — Recipient Allowlist\n──────────────────────────────────────────────────\n\n  Who is allowed to message the bot? (Comma-separated phone\n  numbers with country code, no '+' / spaces / dashes. Use '*'\n  to allow anyone — only safe if you've also configured Meta's\n  recipient whitelist for app-development mode.)\n\n  → Allowed users [15550111]:   ⚠ No allowlist — every inbound message will be denied.\n    Re-run this wizard or set WHATSAPP_CLOUD_ALLOWED_USERS manually.\n\n──────────────────────────────────────────────────\nSETUP COMPLETE — Next steps\n──────────────────────────────────────────────────\n\n  Hermes needs a public HTTPS URL to receive WhatsApp messages.\n  The recommended path is Cloudflare Tunnel (free, no port\n  forwarding, no DNS setup).\n\n    1. Install cloudflared (one-time, if you don't have it):\n         Windows:  winget install Cloudflare.cloudflared\n         macOS:    brew install cloudflared\n         Linux:    https://github.com/cloudflare/cloudflared/releases\n\n       Alternatives: ngrok, or your own domain + reverse proxy\n       with TLS.\n\n    2. Start the tunnel in a separate terminal:\n         cloudflared tunnel --url http://localhost:8090\n       Note the printed https://<random>.trycloudflare.com URL.\n\n    3. Start the Hermes gateway in another terminal:\n         hermes gateway\n\n    4. Verify your local config is reachable. From a third\n       terminal, with the tunnel URL substituted:\n\n         curl 'https://YOUR-TUNNEL.trycloudflare.com/whatsapp/webhook?\\\n               hub.mode=subscribe&hub.verify_token=oldtoken-oldtoken&\\\n               hub.challenge=hello'\n\n       Expected: HTTP 200 with body 'hello'.\n       Also try: curl https://YOUR-TUNNEL.trycloudflare.com/health\n       (should return JSON with verify_token_configured: true).\n\n    5. Configure Meta to point at your tunnel:\n         App Dashboard → WhatsApp → Configuration → Edit webhook\n         Callback URL: <tunnel-url>/whatsapp/webhook\n         Verify Token: oldtoken-oldtoken\n         → Click 'Verify and save'\n         → Then 'Manage' webhook fields → subscribe to 'messages'\n\n    6. Add your phone to Meta's recipient list:\n         App Dashboard → WhatsApp → API Setup → 'To' →\n         'Manage phone number list'\n\n    7. DM the bot's test number from your phone.\n\n──────────────────────────────────────────────────\nOptional: polish your bot's WhatsApp profile\n──────────────────────────────────────────────────\n\n  WhatsApp shows a display name and profile picture for your bot\n  in every chat header and contact list. These are set in Meta's\n  Business Manager, not via this wizard — but here's where to do\n  it once you're up and running:\n\n    • Display name + profile picture:\n        https://business.facebook.com/wa/manage/phone-numbers/?waba_id=222222222222222\n        Display-name changes go through a ~24-48h Meta review.\n\n    • About, description, website, hours, business category:\n        Same page → click your phone number → 'Edit profile'.\n\n    • Verified badge (the green check):\n        Requires Meta's business verification process —\n        Business Manager → Security Center → Start Verification.\n\n  Docs: https://hermes-agent.nousresearch.com/docs/user-guide/\n        messaging/whatsapp-cloud\n\n",
+  "questions": [
+   [
+    "Press Enter to continue, or Ctrl+C to abort... ",
+    false
+   ],
+   [
+    "  → Phone Number ID [9876543210987654]: ",
+    false
+   ],
+   [
+    "  → Access Token [EAAyyyyyyyyyyyy...] (input hidden): ",
+    true
+   ],
+   [
+    "  → App Secret [ffffffff...] (input hidden): ",
+    true
+   ],
+   [
+    "  → App ID (optional, press Enter to skip) [1111111111111111]: ",
+    false
+   ],
+   [
+    "  → WABA ID (optional, press Enter to skip) [222222222222222]: ",
+    false
+   ],
+   [
+    "  Generate a new one? [y/N]: ",
+    false
+   ],
+   [
+    "  → Allowed users [15550111]: ",
+    false
+   ]
+  ],
+  "result": 0,
+  "env_after": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=9876543210987654\nWHATSAPP_CLOUD_ACCESS_TOKEN=EAAyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\nWHATSAPP_CLOUD_APP_SECRET=ffffffffffffffffffffffffffffffff\nWHATSAPP_CLOUD_APP_ID=1111111111111111\nWHATSAPP_CLOUD_WABA_ID=222222222222222\nWHATSAPP_CLOUD_VERIFY_TOKEN=oldtoken-oldtoken\nWHATSAPP_CLOUD_ALLOWED_USERS=15550111\nOTHER=kept\n",
+  "left": 0
+ },
+ {
+  "name": "the end of the input at a secret",
+  "answers": [
+   "",
+   "1234567890123456",
+   "EAAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   null,
+   null,
+   null,
+   ""
+  ],
+  "shown": "\n☤ WhatsApp Business Cloud API Setup\n==================================================\n\nThis wizard configures Hermes to talk to WhatsApp via Meta's\nofficial Cloud API. It's the production-grade path:\n\n  • No QR codes, no Node.js bridge subprocess\n  • Stable connection — no account-ban risk\n  • Business account required (not personal WhatsApp)\n  • Public webhook URL required (Cloudflare Tunnel, ngrok,\n    or your own reverse proxy with TLS)\n\nIf you don't have a Meta app set up yet, follow these steps\nFIRST, then come back and re-run this wizard:\n\n  1. https://developers.facebook.com/apps → Create App\n     → 'Connect with customers through WhatsApp'\n  2. App Dashboard → WhatsApp → API Setup\n  3. Click 'Generate access token' (temp 24h token is fine to\n     start; switch to a System User permanent token later)\n\nPress Enter to continue, or Ctrl+C to abort... \n\n──────────────────────────────────────────────────\nSTEP 1 — Phone Number ID\n──────────────────────────────────────────────────\n  Found in: App Dashboard → WhatsApp → API Setup, in the\n  'Send and receive messages' section.\n  Look BELOW the 'From' dropdown — there's a 'Phone number ID'\n  line with the value (15-17 digits, e.g. '7794189252778687').\n  It is NOT the phone number itself (+1 555-...). That's the\n  single most common setup mistake.\n  → Phone Number ID: 1234567890123456\n  ✓ Saved: 1234567890123456\n\n──────────────────────────────────────────────────\nSTEP 2 — Access Token\n──────────────────────────────────────────────────\n  Two options for getting one:\n  \n    (a) TEMP — App Dashboard → WhatsApp → API Setup →\n        'Generate access token' button. Lasts 24 hours.\n        Fine for testing today; you'll have to regenerate\n        tomorrow.\n  \n    (b) PERMANENT (production) — System User token. One-time\n        setup, never expires:\n        • business.facebook.com → Settings → System users →\n          Add → Admin role\n        • Assign Assets → your app (Manage app), your\n          WhatsApp account (Manage WABAs)\n        • Generate token → expiration: Never → permissions:\n          business_management, whatsapp_business_messaging,\n          whatsapp_business_management\n  \n  Tokens start with 'EAA'.\n  → Access Token (input hidden): \n  ✓ Saved (token hidden)\n\n──────────────────────────────────────────────────\nSTEP 3 — App Secret (required for webhook signature verification)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic →\n  'App secret' field (click 'Show', enter your Facebook password).\n  \n  If 'Show' doesn't appear, you may need Admin role on the app.\n  It's a 32-character lowercase hex string.\n  \n  Without the App Secret, inbound webhook POSTs are refused\n  with HTTP 503 (we can't verify they actually came from Meta).\n  → App Secret (input hidden): \n\n⚠ Skipping App Secret — inbound webhooks will be refused\n   until you set WHATSAPP_CLOUD_APP_SECRET manually.\n\n──────────────────────────────────────────────────\nSTEP 4 — App ID & WABA ID (optional; WABA ID binds inbound webhooks)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic → 'App ID' at the\n  top of the page. Numeric, ~15-16 digits.\n  Not required for messaging — useful only for analytics later.\n  → App ID (optional, press Enter to skip): \n  WhatsApp Business Account ID. Found in: App Dashboard →\n  WhatsApp → API Setup, near the top — 'WhatsApp Business\n  Account ID'. Numeric, ~15+ digits.\n  When set, inbound webhooks must match this business account.\n  → WABA ID (optional, press Enter to skip): \n\n──────────────────────────────────────────────────\nSTEP 5 — Verify Token (auto-generated)\n──────────────────────────────────────────────────\n  ✓ Generated: TOKEN\n\n  → COPY THIS TOKEN NOW. You'll paste it into Meta's webhook\n    configuration dialog (next step).\n\n──────────────────────────────────────────────────\nSTEP 6 — Recipient Allowlist\n──────────────────────────────────────────────────\n\n  Who is allowed to message the bot? (Comma-separated phone\n  numbers with country code, no '+' / spaces / dashes. Use '*'\n  to allow anyone — only safe if you've also configured Meta's\n  recipient whitelist for app-development mode.)\n\n  → Allowed users: \n  ⚠ No allowlist — every inbound message will be denied.\n    Re-run this wizard or set WHATSAPP_CLOUD_ALLOWED_USERS manually.\n\n──────────────────────────────────────────────────\nSETUP COMPLETE — Next steps\n──────────────────────────────────────────────────\n\n  Hermes needs a public HTTPS URL to receive WhatsApp messages.\n  The recommended path is Cloudflare Tunnel (free, no port\n  forwarding, no DNS setup).\n\n    1. Install cloudflared (one-time, if you don't have it):\n         Windows:  winget install Cloudflare.cloudflared\n         macOS:    brew install cloudflared\n         Linux:    https://github.com/cloudflare/cloudflared/releases\n\n       Alternatives: ngrok, or your own domain + reverse proxy\n       with TLS.\n\n    2. Start the tunnel in a separate terminal:\n         cloudflared tunnel --url http://localhost:8090\n       Note the printed https://<random>.trycloudflare.com URL.\n\n    3. Start the Hermes gateway in another terminal:\n         hermes gateway\n\n    4. Verify your local config is reachable. From a third\n       terminal, with the tunnel URL substituted:\n\n         curl 'https://YOUR-TUNNEL.trycloudflare.com/whatsapp/webhook?\\\n               hub.mode=subscribe&hub.verify_token=TOKEN&\\\n               hub.challenge=hello'\n\n       Expected: HTTP 200 with body 'hello'.\n       Also try: curl https://YOUR-TUNNEL.trycloudflare.com/health\n       (should return JSON with verify_token_configured: true).\n\n    5. Configure Meta to point at your tunnel:\n         App Dashboard → WhatsApp → Configuration → Edit webhook\n         Callback URL: <tunnel-url>/whatsapp/webhook\n         Verify Token: TOKEN\n         → Click 'Verify and save'\n         → Then 'Manage' webhook fields → subscribe to 'messages'\n\n    6. Add your phone to Meta's recipient list:\n         App Dashboard → WhatsApp → API Setup → 'To' →\n         'Manage phone number list'\n\n    7. DM the bot's test number from your phone.\n\n──────────────────────────────────────────────────\nOptional: polish your bot's WhatsApp profile\n──────────────────────────────────────────────────\n\n  WhatsApp shows a display name and profile picture for your bot\n  in every chat header and contact list. These are set in Meta's\n  Business Manager, not via this wizard — but here's where to do\n  it once you're up and running:\n\n    • Display name + profile picture:\n        https://business.facebook.com/wa/manage/phone-numbers/\n        (select your WhatsApp Business Account on that page)\n        Display-name changes go through a ~24-48h Meta review.\n\n    • About, description, website, hours, business category:\n        Same page → click your phone number → 'Edit profile'.\n\n    • Verified badge (the green check):\n        Requires Meta's business verification process —\n        Business Manager → Security Center → Start Verification.\n\n  Docs: https://hermes-agent.nousresearch.com/docs/user-guide/\n        messaging/whatsapp-cloud\n\n",
+  "questions": [
+   [
+    "Press Enter to continue, or Ctrl+C to abort... ",
+    false
+   ],
+   [
+    "  → Phone Number ID: ",
+    false
+   ],
+   [
+    "  → Access Token (input hidden): ",
+    true
+   ],
+   [
+    "  → App Secret (input hidden): ",
+    true
+   ],
+   [
+    "  → App ID (optional, press Enter to skip): ",
+    false
+   ],
+   [
+    "  → WABA ID (optional, press Enter to skip): ",
+    false
+   ],
+   [
+    "  → Allowed users: ",
+    false
+   ]
+  ],
+  "result": 0,
+  "env_after": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=1234567890123456\nWHATSAPP_CLOUD_ACCESS_TOKEN=EAAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nWHATSAPP_CLOUD_VERIFY_TOKEN=TOKEN\n",
+  "left": 0
+ },
+ {
+  "name": "a comma list with spaces",
+  "answers": [
+   "",
+   "1234567890123456",
+   "EAAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "0123456789abcdef0123456789abcdef",
+   "",
+   "",
+   " , +44 20-7946 0958 ,,1 555\t0199"
+  ],
+  "shown": "\n☤ WhatsApp Business Cloud API Setup\n==================================================\n\nThis wizard configures Hermes to talk to WhatsApp via Meta's\nofficial Cloud API. It's the production-grade path:\n\n  • No QR codes, no Node.js bridge subprocess\n  • Stable connection — no account-ban risk\n  • Business account required (not personal WhatsApp)\n  • Public webhook URL required (Cloudflare Tunnel, ngrok,\n    or your own reverse proxy with TLS)\n\nIf you don't have a Meta app set up yet, follow these steps\nFIRST, then come back and re-run this wizard:\n\n  1. https://developers.facebook.com/apps → Create App\n     → 'Connect with customers through WhatsApp'\n  2. App Dashboard → WhatsApp → API Setup\n  3. Click 'Generate access token' (temp 24h token is fine to\n     start; switch to a System User permanent token later)\n\nPress Enter to continue, or Ctrl+C to abort... \n\n──────────────────────────────────────────────────\nSTEP 1 — Phone Number ID\n──────────────────────────────────────────────────\n  Found in: App Dashboard → WhatsApp → API Setup, in the\n  'Send and receive messages' section.\n  Look BELOW the 'From' dropdown — there's a 'Phone number ID'\n  line with the value (15-17 digits, e.g. '7794189252778687').\n  It is NOT the phone number itself (+1 555-...). That's the\n  single most common setup mistake.\n  → Phone Number ID: 1234567890123456\n  ✓ Saved: 1234567890123456\n\n──────────────────────────────────────────────────\nSTEP 2 — Access Token\n──────────────────────────────────────────────────\n  Two options for getting one:\n  \n    (a) TEMP — App Dashboard → WhatsApp → API Setup →\n        'Generate access token' button. Lasts 24 hours.\n        Fine for testing today; you'll have to regenerate\n        tomorrow.\n  \n    (b) PERMANENT (production) — System User token. One-time\n        setup, never expires:\n        • business.facebook.com → Settings → System users →\n          Add → Admin role\n        • Assign Assets → your app (Manage app), your\n          WhatsApp account (Manage WABAs)\n        • Generate token → expiration: Never → permissions:\n          business_management, whatsapp_business_messaging,\n          whatsapp_business_management\n  \n  Tokens start with 'EAA'.\n  → Access Token (input hidden): \n  ✓ Saved (token hidden)\n\n──────────────────────────────────────────────────\nSTEP 3 — App Secret (required for webhook signature verification)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic →\n  'App secret' field (click 'Show', enter your Facebook password).\n  \n  If 'Show' doesn't appear, you may need Admin role on the app.\n  It's a 32-character lowercase hex string.\n  \n  Without the App Secret, inbound webhook POSTs are refused\n  with HTTP 503 (we can't verify they actually came from Meta).\n  → App Secret (input hidden): \n  ✓ Saved (secret hidden)\n\n──────────────────────────────────────────────────\nSTEP 4 — App ID & WABA ID (optional; WABA ID binds inbound webhooks)\n──────────────────────────────────────────────────\n  Found in: App Dashboard → Settings → Basic → 'App ID' at the\n  top of the page. Numeric, ~15-16 digits.\n  Not required for messaging — useful only for analytics later.\n  → App ID (optional, press Enter to skip): \n  WhatsApp Business Account ID. Found in: App Dashboard →\n  WhatsApp → API Setup, near the top — 'WhatsApp Business\n  Account ID'. Numeric, ~15+ digits.\n  When set, inbound webhooks must match this business account.\n  → WABA ID (optional, press Enter to skip): \n\n──────────────────────────────────────────────────\nSTEP 5 — Verify Token (auto-generated)\n──────────────────────────────────────────────────\n  ✓ Generated: TOKEN\n\n  → COPY THIS TOKEN NOW. You'll paste it into Meta's webhook\n    configuration dialog (next step).\n\n──────────────────────────────────────────────────\nSTEP 6 — Recipient Allowlist\n──────────────────────────────────────────────────\n\n  Who is allowed to message the bot? (Comma-separated phone\n  numbers with country code, no '+' / spaces / dashes. Use '*'\n  to allow anyone — only safe if you've also configured Meta's\n  recipient whitelist for app-development mode.)\n\n  → Allowed users:  , +44 20-7946 0958 ,,1 555\t0199\n  ✓ Saved: 442079460958,15550199\n\n──────────────────────────────────────────────────\nSETUP COMPLETE — Next steps\n──────────────────────────────────────────────────\n\n  Hermes needs a public HTTPS URL to receive WhatsApp messages.\n  The recommended path is Cloudflare Tunnel (free, no port\n  forwarding, no DNS setup).\n\n    1. Install cloudflared (one-time, if you don't have it):\n         Windows:  winget install Cloudflare.cloudflared\n         macOS:    brew install cloudflared\n         Linux:    https://github.com/cloudflare/cloudflared/releases\n\n       Alternatives: ngrok, or your own domain + reverse proxy\n       with TLS.\n\n    2. Start the tunnel in a separate terminal:\n         cloudflared tunnel --url http://localhost:8090\n       Note the printed https://<random>.trycloudflare.com URL.\n\n    3. Start the Hermes gateway in another terminal:\n         hermes gateway\n\n    4. Verify your local config is reachable. From a third\n       terminal, with the tunnel URL substituted:\n\n         curl 'https://YOUR-TUNNEL.trycloudflare.com/whatsapp/webhook?\\\n               hub.mode=subscribe&hub.verify_token=TOKEN&\\\n               hub.challenge=hello'\n\n       Expected: HTTP 200 with body 'hello'.\n       Also try: curl https://YOUR-TUNNEL.trycloudflare.com/health\n       (should return JSON with verify_token_configured: true).\n\n    5. Configure Meta to point at your tunnel:\n         App Dashboard → WhatsApp → Configuration → Edit webhook\n         Callback URL: <tunnel-url>/whatsapp/webhook\n         Verify Token: TOKEN\n         → Click 'Verify and save'\n         → Then 'Manage' webhook fields → subscribe to 'messages'\n\n    6. Add your phone to Meta's recipient list:\n         App Dashboard → WhatsApp → API Setup → 'To' →\n         'Manage phone number list'\n\n    7. DM the bot's test number from your phone.\n\n──────────────────────────────────────────────────\nOptional: polish your bot's WhatsApp profile\n──────────────────────────────────────────────────\n\n  WhatsApp shows a display name and profile picture for your bot\n  in every chat header and contact list. These are set in Meta's\n  Business Manager, not via this wizard — but here's where to do\n  it once you're up and running:\n\n    • Display name + profile picture:\n        https://business.facebook.com/wa/manage/phone-numbers/\n        (select your WhatsApp Business Account on that page)\n        Display-name changes go through a ~24-48h Meta review.\n\n    • About, description, website, hours, business category:\n        Same page → click your phone number → 'Edit profile'.\n\n    • Verified badge (the green check):\n        Requires Meta's business verification process —\n        Business Manager → Security Center → Start Verification.\n\n  Docs: https://hermes-agent.nousresearch.com/docs/user-guide/\n        messaging/whatsapp-cloud\n\n",
+  "questions": [
+   [
+    "Press Enter to continue, or Ctrl+C to abort... ",
+    false
+   ],
+   [
+    "  → Phone Number ID: ",
+    false
+   ],
+   [
+    "  → Access Token (input hidden): ",
+    true
+   ],
+   [
+    "  → App Secret (input hidden): ",
+    true
+   ],
+   [
+    "  → App ID (optional, press Enter to skip): ",
+    false
+   ],
+   [
+    "  → WABA ID (optional, press Enter to skip): ",
+    false
+   ],
+   [
+    "  → Allowed users: ",
+    false
+   ]
+  ],
+  "result": 0,
+  "env_after": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=1234567890123456\nWHATSAPP_CLOUD_ACCESS_TOKEN=EAAxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nWHATSAPP_CLOUD_APP_SECRET=0123456789abcdef0123456789abcdef\nWHATSAPP_CLOUD_VERIFY_TOKEN=TOKEN\nWHATSAPP_CLOUD_ALLOWED_USERS=442079460958,15550199\n",
+  "left": 0
+ }
+]

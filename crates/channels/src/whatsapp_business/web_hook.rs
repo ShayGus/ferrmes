@@ -114,7 +114,7 @@ async fn verify(State(account): State<Arc<Account>>, RawQuery(query): RawQuery) 
 }
 
 fn empty(status: StatusCode) -> Response {
-    (status, [(CONTENT_TYPE, "application/octet-stream")]).into_response()
+    status.into_response()
 }
 
 /// Takes messages. Meta tries for days until it gets 200, so each message with the right signature gets that.

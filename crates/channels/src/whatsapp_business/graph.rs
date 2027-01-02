@@ -20,7 +20,6 @@ use crate::{
     wire_json,
 };
 
-const BASE: &str = "https://graph.facebook.com";
 const TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 /// "Parameter value is not valid": most of the time the message is older than 30 days.
 const WRONG_PARAMETER: i64 = 131_009;
@@ -48,7 +47,7 @@ pub(super) type Posted = Result<Vec<Value>, String>;
 impl Graph {
     pub(super) fn new(settings: &WhatsAppBusinessSettings) -> Self {
         Self {
-            api: format!("{BASE}/{}", settings.api_version),
+            api: format!("{}/{}", settings.graph, settings.api_version),
             phone_number_id: settings.phone_number_id.clone(),
             access_token: settings.access_token.clone(),
             client: Mutex::default(),

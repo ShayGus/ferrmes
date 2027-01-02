@@ -760,6 +760,26 @@
     [
       "Hermes is restarting. Your input is saved",
       "ferrmes is restarting. Your input is saved"
+    ],
+    [
+      "☤ WhatsApp Business Cloud API Setup",
+      "❖ WhatsApp Business Cloud API Setup"
+    ],
+    [
+      "This wizard configures Hermes to talk to WhatsApp via Meta's",
+      "This wizard configures ferrmes to talk to WhatsApp via Meta's"
+    ],
+    [
+      "  Hermes needs a public HTTPS URL to receive WhatsApp messages.",
+      "  ferrmes needs a public HTTPS URL to receive WhatsApp messages."
+    ],
+    [
+      "    3. Start the Hermes gateway in another terminal:\n         hermes gateway\n",
+      "    3. Start the ferrmes gateway in another terminal:\n         ferrmes gateway run\n"
+    ],
+    [
+      "  Docs: https://hermes-agent.nousresearch.com/docs/user-guide/\n        messaging/whatsapp-cloud\n\n",
+      ""
     ]
   ]
 }

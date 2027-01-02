@@ -1,6 +1,7 @@
 //! What the tests of this package share.
 
 pub(crate) mod chain;
+pub(crate) mod http;
 mod oracle;
 pub(crate) mod port;
 pub(crate) mod tls;
