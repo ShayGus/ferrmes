@@ -321,7 +321,7 @@ fn own_rules_allow(now: &Moment, source: &SessionSource, user: &str) -> Option<b
     };
     // A pairing that ended counts at once, so the list of direct messages is read again.
     let direct = || {
-        let allows = |people: WhatsAppPeople| people.are_in(&rules.people, user);
+        let allows = |people: WhatsAppPeople| rules.name(&people, user);
         (rules.direct == "allowlist").then(|| now.people().is_some_and(allows))
     };
     match source.chat_kind {

@@ -86,6 +86,18 @@ fn config(
     selected
 }
 
+/// The variables of the process and of the profile. Those of an administrator win, and then those of the profile.
+pub(crate) fn variables(home: &Path) -> io::Result<BTreeMap<String, String>> {
+    let mut values: BTreeMap<_, _> = std::env::vars_os()
+        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+        .collect();
+    values.extend(env_file::env_values(home, &values)?);
+    if let Some(dir) = crate::python::managed_dir() {
+        values.extend(env_file::env_values(&dir, &values)?);
+    }
+    Ok(values)
+}
+
 pub(super) struct Environment {
     pub(super) home: PathBuf,
     pub(super) values: BTreeMap<String, String>,
@@ -94,15 +106,8 @@ pub(super) struct Environment {
 
 impl Environment {
     pub(super) fn load(home: PathBuf) -> io::Result<Self> {
-        let mut values: BTreeMap<_, _> = std::env::vars_os()
-            .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
-            .collect();
-        values.extend(env_file::env_values(&home, &values)?);
-        let managed = crate::python::managed_dir();
-        if let Some(dir) = &managed {
-            values.extend(env_file::env_values(dir, &values)?);
-        }
-        let extra = config(&home, managed.as_deref(), &values);
+        let mut values = variables(&home)?;
+        let extra = config(&home, crate::python::managed_dir().as_deref(), &values);
         values.retain(|k, _| k.starts_with("WHATSAPP_"));
         Ok(Self {
             home,

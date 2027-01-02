@@ -22,10 +22,10 @@ pub struct SmsSettings {
     pub(super) bots: Vec<String>,
 }
 
-/// `SMS_WEBHOOK_PORT` is not a number. The text is the one of Python.
+/// The port of a web hook is not a number. The text is the one of Python.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
-pub struct PortError(String);
+pub struct PortError(pub(crate) String);
 
 impl SmsSettings {
     /// Reads the variables of the profile that the channel belongs to. `bot_users` is the setting from `config.yaml`.

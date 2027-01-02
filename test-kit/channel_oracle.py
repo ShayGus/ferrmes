@@ -53,7 +53,13 @@ NOTICES = (
     "gateway.notify.media_delivery_failed_with_name gateway.notify.delivery_failed_retry "
     "gateway.notify.plain_fallback_prefix gateway.clarify.question gateway.clarify.option_line "
     "gateway.clarify.hint_single gateway.clarify.hint_multi "
-    "platform.email.image_line platform.email.standalone_subject"
+    "platform.email.image_line platform.email.standalone_subject "
+    "platform.whatsapp.clarify_other_title platform.whatsapp.clarify_other_description "
+    "platform.whatsapp.clarify_list_button platform.whatsapp.clarify_list_section "
+    "platform.whatsapp.clarify_type_answer platform.whatsapp.approve_button platform.whatsapp.deny_button "
+    "platform.whatsapp.approved platform.whatsapp.denied platform.whatsapp.approval_expired "
+    "platform.whatsapp.slash_confirm_once platform.whatsapp.slash_confirm_always "
+    "platform.whatsapp.slash_confirm_cancel"
 ).split()
 # Hermes gives this name to the module of the SMS channel when it loads the plugin.
 SMS_LOG = "hermes_plugins.platforms__sms.adapter"

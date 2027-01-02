@@ -1,7 +1,7 @@
 //! The chat apps in the gateway: when one starts, who may use it, which chat a message belongs to and what comes back.
 //!
 //! [`app::App`] is what one chat app says about itself, and its `Channel` in `ferrmes_channels` is how it sends. All else
-//! is the same for each of them. What only one of them does is in [`telegram`] and in [`whatsapp`].
+//! is the same for each of them. What only one of them does is in its own module, such as [`telegram`] and [`whatsapp`].
 
 mod a2a;
 mod access;
@@ -59,6 +59,7 @@ mod voices;
 mod waiting;
 mod webhook;
 mod whatsapp;
+mod whatsapp_business;
 mod wording;
 
 use super::plugins::live_settings;

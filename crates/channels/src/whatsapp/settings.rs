@@ -10,8 +10,8 @@ use fancy_regex::Regex;
 use serde_json::{Map, Value};
 use tracing::warn;
 
-use super::{LOG, session};
-use crate::{ConnectError, platform_lock::PlatformLock, python};
+use super::{LOG, WhatsAppPeople, session};
+use crate::{ConnectError, Platform, platform_lock::PlatformLock, python};
 
 pub(super) const PREFIX: &str = "❖ *ferrmes*\n────────────\n";
 const BASE_LOG: &str = "gateway.platforms.base";
@@ -97,9 +97,20 @@ pub struct WhatsAppRules {
     pub groups: String,
     /// The people of `allowlist` in direct messages.
     pub people: BTreeSet<String>,
-    /// The list is in a variable, so an approval or its end counts at once.
-    is_live: bool,
+    /// The variable that has the list, so an approval or its end counts at once. `None`: the list is in `extra`, or there
+    /// is none.
+    list_variable: Option<&'static str>,
+    account: Account,
 }
+
+/// The two ways to have an account of `WhatsApp`. Their lists do not have the same ids.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Account {
+    Personal,
+    Business,
+}
+
+const LISTS: [&str; 2] = ["allow_from", "allowFrom"];
 
 impl WhatsAppRules {
     /// A variable wins over `extra` for a policy, and `extra` wins for a list.
@@ -116,17 +127,63 @@ impl WhatsAppRules {
                 |policy| python::strip(&policy).to_lowercase(),
             )
         };
-        let (people, is_live) = allow_list(
-            extra,
-            &["allow_from", "allowFrom"],
-            &["WHATSAPP_ALLOWED_USERS"],
-            &variable,
-        );
+        let (people, list_variable) =
+            allow_list(extra, &LISTS, &["WHATSAPP_ALLOWED_USERS"], &variable);
         Self {
             direct: policy("dm_policy", "WHATSAPP_DM_POLICY"),
             groups: policy("group_policy", "WHATSAPP_GROUP_POLICY"),
             people,
-            is_live,
+            list_variable,
+            account: Account::Personal,
+        }
+    }
+
+    /// The rules of a business account. Its own variables win over those of a personal account, and `extra` wins over both
+    /// (`WhatsAppCloudAdapter.__init__`).
+    #[must_use]
+    pub fn read_business(
+        extra: &Map<String, Value>,
+        variable: impl Fn(&str) -> Option<String>,
+    ) -> Self {
+        let (people, list_variable) = allow_list(
+            extra,
+            &LISTS,
+            &["WHATSAPP_CLOUD_ALLOW_FROM", "WHATSAPP_CLOUD_ALLOWED_USERS"],
+            &variable,
+        );
+        let is_open =
+            people.is_empty() || lets_all_in(&variable, &["WHATSAPP_CLOUD_ALLOW_ALL_USERS"]);
+        let policy = |key: &str, variables: [&str; 2], usual: &str| {
+            let set = extra.get(key).filter(|value| python::truth(value));
+            let policy = set.map(python::json_str).or_else(|| {
+                let mut texts = variables.into_iter().filter_map(&variable);
+                texts.find(|text| !text.is_empty())
+            });
+            python::strip(policy.as_deref().unwrap_or(usual)).to_lowercase()
+        };
+        Self {
+            direct: policy(
+                "dm_policy",
+                ["WHATSAPP_CLOUD_DM_POLICY", "WHATSAPP_DM_POLICY"],
+                if is_open { "open" } else { "allowlist" },
+            ),
+            groups: policy(
+                "group_policy",
+                ["WHATSAPP_CLOUD_GROUP_POLICY", "WHATSAPP_GROUP_POLICY"],
+                "open",
+            ),
+            people,
+            list_variable,
+            account: Account::Business,
+        }
+    }
+
+    /// Whether the list names the person. This reads the files of a session, so call it where a thread may block.
+    #[must_use]
+    pub fn name(&self, people: &WhatsAppPeople, id: &str) -> bool {
+        match self.account {
+            Account::Personal => people.are_in(&self.people, id),
+            Account::Business => people.are_in_business(&self.people, id),
         }
     }
 
@@ -134,9 +191,8 @@ impl WhatsAppRules {
     #[must_use]
     pub fn with_list_of_now(&self, variable: impl Fn(&str) -> Option<String>) -> Self {
         let mut now = self.clone();
-        if self.is_live {
-            now.people =
-                variable("WHATSAPP_ALLOWED_USERS").map_or_default(|ids| list(&Value::String(ids)));
+        if let Some(name) = self.list_variable {
+            now.people = variable(name).map_or_default(|ids| list(&Value::String(ids)));
         }
         now
     }
@@ -161,10 +217,15 @@ fn access(
         policy: Policy::read(&rules.groups),
         ids: groups,
     };
-    (direct, groups, rules.is_live)
+    (direct, groups, rules.list_variable.is_some())
 }
 
-fn mention_rules(extra: &Map<String, Value>, variable: &Variables) -> MentionRules {
+/// The wake words of an account. Mistakes in them go to the log.
+pub(crate) fn mention_patterns(
+    platform: Platform,
+    extra: &Map<String, Value>,
+    variable: impl Fn(&str) -> Option<String>,
+) -> Vec<Regex> {
     let configured = extra.get("mention_patterns").filter(|v| !v.is_null());
     let env = if configured.is_none() {
         variable("WHATSAPP_MENTION_PATTERNS")
@@ -173,6 +234,10 @@ fn mention_rules(extra: &Map<String, Value>, variable: &Variables) -> MentionRul
     } else {
         None
     };
+    crate::mentions::Adapter::WhatsApp(platform).compile(configured.or(env.as_ref()))
+}
+
+fn mention_rules(extra: &Map<String, Value>, variable: &Variables) -> MentionRules {
     MentionRules {
         required: extra
             .get("require_mention")
@@ -180,7 +245,7 @@ fn mention_rules(extra: &Map<String, Value>, variable: &Variables) -> MentionRul
             .map(enabled),
         voice: extra.get("voice_mention_patterns").is_some_and(enabled),
         free_chats: extra.get("free_response_chats").map_or_default(list),
-        patterns: crate::mentions::Adapter::WhatsApp.compile(configured.or(env.as_ref())),
+        patterns: mention_patterns(Platform::WhatsApp, extra, variable),
     }
 }
 
@@ -443,23 +508,33 @@ pub fn list(value: &Value) -> BTreeSet<String> {
         .collect()
 }
 
+/// The list, and the variable that it came from.
 fn allow_list(
     extra: &Map<String, Value>,
     keys: &[&str],
-    env: &[&str],
+    env: &[&'static str],
     read: &impl Fn(&str) -> Option<String>,
-) -> (BTreeSet<String>, bool) {
+) -> (BTreeSet<String>, Option<&'static str>) {
     if let Some(config) = keys.iter().find_map(|key| extra.get(*key)) {
-        return (list(config), false);
+        return (list(config), None);
     }
     let value = env
         .iter()
-        .filter_map(|name| read(name))
-        .find(|s| !s.is_empty());
-    value.map_or_else(
-        || (BTreeSet::new(), false),
-        |s| (list(&Value::String(s)), true),
-    )
+        .filter_map(|name| Some((*name, read(name)?)))
+        .find(|(_, text)| !text.is_empty());
+    value.map_or_default(|(name, text)| (list(&Value::String(text)), Some(name)))
+}
+
+/// Whether one of these variables lets everybody write (`_open_dm_opted_in`).
+pub(crate) fn lets_all_in(read: impl Fn(&str) -> Option<String>, variables: &[&str]) -> bool {
+    variables.iter().any(|name| {
+        read(name).is_some_and(|text| {
+            matches!(
+                python::strip(&text).to_ascii_lowercase().as_str(),
+                "true" | "1" | "yes"
+            )
+        })
+    })
 }
 
 pub(super) fn configured_version(

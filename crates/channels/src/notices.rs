@@ -37,6 +37,39 @@ pub struct Notices {
     email_image: String,
     #[serde(rename = "platform.email.standalone_subject")]
     pub(crate) email_standalone_subject: String,
+    #[serde(flatten)]
+    pub(crate) whatsapp: WhatsAppNotices,
+}
+
+/// The words of the cards of a `WhatsApp` Business account.
+#[derive(Debug, Deserialize)]
+pub(crate) struct WhatsAppNotices {
+    #[serde(rename = "platform.whatsapp.clarify_other_title")]
+    pub(crate) other_title: String,
+    #[serde(rename = "platform.whatsapp.clarify_other_description")]
+    pub(crate) other_description: String,
+    #[serde(rename = "platform.whatsapp.clarify_list_button")]
+    pub(crate) list_button: String,
+    #[serde(rename = "platform.whatsapp.clarify_list_section")]
+    pub(crate) list_section: String,
+    #[serde(rename = "platform.whatsapp.clarify_type_answer")]
+    pub(crate) type_answer: String,
+    #[serde(rename = "platform.whatsapp.approve_button")]
+    pub(crate) approve: String,
+    #[serde(rename = "platform.whatsapp.deny_button")]
+    pub(crate) deny: String,
+    #[serde(rename = "platform.whatsapp.approved")]
+    pub(crate) approved: String,
+    #[serde(rename = "platform.whatsapp.denied")]
+    pub(crate) denied: String,
+    #[serde(rename = "platform.whatsapp.approval_expired")]
+    pub(crate) expired: String,
+    #[serde(rename = "platform.whatsapp.slash_confirm_once")]
+    pub(crate) confirm_once: String,
+    #[serde(rename = "platform.whatsapp.slash_confirm_always")]
+    pub(crate) confirm_always: String,
+    #[serde(rename = "platform.whatsapp.slash_confirm_cancel")]
+    pub(crate) confirm_cancel: String,
 }
 
 #[expect(

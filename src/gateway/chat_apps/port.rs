@@ -175,8 +175,9 @@ impl ferrmes_channels::Gateway for Port {
             ApprovalAnswer::Always => "always",
             ApprovalAnswer::Deny => "deny",
         };
+        let platform = bot.live.app.platform();
         // The relay asked who may answer, and it knows more about the person.
-        let is_checked = bot.live.app.platform() == Platform::Relay;
+        let is_checked = platform == Platform::Relay;
         if !is_checked {
             let policy = bot.live.commands(kind_of(&authority.chat_type));
             let policy = policy.map_err(|error| error.to_string())?;
@@ -190,7 +191,7 @@ impl ferrmes_channels::Gateway for Port {
             }
         }
         let count = approvals.resolve_gateway_approval(session_key, choice, false, None, Some(&id));
-        if !is_checked {
+        if platform == Platform::Telegram {
             info!(
                 target: "hermes_plugins.platforms__telegram.adapter",
                 "Telegram button resolved {count} approval(s) for session {session_key} (choice={choice}, user={actor})"

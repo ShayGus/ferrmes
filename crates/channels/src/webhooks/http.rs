@@ -2,23 +2,19 @@
 //! route has the same 404 as a bad signature, a bad signature cannot spend
 //! quota, and filters run before either admission or a replay claim.
 
-use async_compression::tokio::bufread::{BrotliDecoder, DeflateDecoder, GzipDecoder, ZlibDecoder};
 use axum::{
     Router,
     body::Body,
     extract::{Request, State},
     http::{
         HeaderMap, Method, StatusCode,
-        header::{ALLOW, CONNECTION, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, RETRY_AFTER},
+        header::{ALLOW, CONNECTION, CONTENT_TYPE, RETRY_AFTER},
     },
     response::{IntoResponse as _, Response},
 };
-use futures_util::TryStreamExt as _;
 use percent_encoding::percent_decode_str;
 use serde_json::{Map, Value, json};
-use std::{io, sync::Arc};
-use tokio::io::{AsyncRead, AsyncReadExt as _};
-use tokio_util::io::StreamReader;
+use std::sync::Arc;
 use tracing::{debug, error, info, warn};
 
 use super::{
@@ -32,6 +28,7 @@ use super::{
 };
 use crate::{
     Admission,
+    listener::{ReadError, read_body},
     python::{strip, strip_bytes},
     web_client::json::parse,
     wire_json,
@@ -104,50 +101,15 @@ fn headers(values: &HeaderMap, names: Option<&crate::listener::HeaderNames>) -> 
 }
 
 async fn read(headers: &HeaderMap, body: Body, limit: usize) -> Result<Vec<u8>, Response> {
-    let limit = limit as u64;
-    if headers
-        .get(CONTENT_LENGTH)
-        .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
-        .is_some_and(|len| len > limit)
-    {
-        return Err(problem(StatusCode::PAYLOAD_TOO_LARGE, SIZE));
-    }
-    let mut raw = StreamReader::new(body.into_data_stream().map_err(io::Error::other));
-    let encoding = headers
-        .get(CONTENT_ENCODING)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let input: Box<dyn AsyncRead + Send + Unpin> = match encoding.as_str() {
-        "gzip" => Box::new(GzipDecoder::new(raw)),
-        "br" => Box::new(BrotliDecoder::new(raw)),
-        "deflate" => {
-            use tokio::io::AsyncBufReadExt as _;
-            if raw
-                .fill_buf()
-                .await
-                .is_ok_and(|bytes| bytes.first().is_some_and(|b| b & 15 == 8))
-            {
-                Box::new(ZlibDecoder::new(raw))
-            } else {
-                Box::new(DeflateDecoder::new(raw))
-            }
-        }
-        _ => Box::new(raw),
-    };
-    let mut data = Vec::new();
-    if let Err(error) = input
-        .take(limit.saturating_add(1))
-        .read_to_end(&mut data)
+    read_body(headers, body, limit)
         .await
-    {
-        error!(target:LOG,"[webhook] Failed to read body: {error}");
-        return Err(problem(StatusCode::BAD_REQUEST, "Bad request"));
-    }
-    if data.len() as u64 > limit {
-        return Err(problem(StatusCode::PAYLOAD_TOO_LARGE, SIZE));
-    }
-    Ok(data)
+        .map_err(|error| match error {
+            ReadError::TooLarge => problem(StatusCode::PAYLOAD_TOO_LARGE, SIZE),
+            ReadError::Broken(error) => {
+                error!(target:LOG,"[webhook] Failed to read body: {error}");
+                problem(StatusCode::BAD_REQUEST, "Bad request")
+            }
+        })
 }
 
 #[derive(Debug, PartialEq, Eq)]

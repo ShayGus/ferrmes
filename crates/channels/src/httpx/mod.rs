@@ -29,7 +29,7 @@ use reqwest::{
 use tokio::{sync::Semaphore, time::timeout};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
-use crate::{Proxies, url::SplitUrl};
+use crate::{Proxies, python, url::SplitUrl};
 pub(crate) use connect::Tunnel;
 use decode::Receive;
 pub(crate) use decode::SizeLimit;
@@ -110,6 +110,20 @@ impl Default for ClientOptions {
             url_policy: None,
         }
     }
+}
+
+/// How many idle connections a client of a chat app keeps, and for how long (`platform_httpx_limits`).
+pub(crate) fn platform_limits(variable: impl Fn(&str) -> Option<String>) -> (usize, Duration) {
+    let max_idle = variable("HERMES_GATEWAY_HTTPX_MAX_KEEPALIVE")
+        .and_then(|s| python::parse_int(&s).ok()?.parse().ok());
+    let keep_alive = variable("HERMES_GATEWAY_HTTPX_KEEPALIVE_EXPIRY")
+        .and_then(|s| python::float(&s))
+        .filter(|v| v.is_finite() && *v > 0.)
+        .map(|seconds| Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX));
+    (
+        max_idle.unwrap_or(10),
+        keep_alive.unwrap_or(Duration::from_secs(2)),
+    )
 }
 
 struct Client {

@@ -1,3 +1,4 @@
+mod body;
 #[cfg(test)]
 mod tests;
 
@@ -38,6 +39,7 @@ use tower::ServiceExt as _;
 use tracing::{error, info};
 
 use crate::python;
+pub(crate) use body::{ReadError, read_body};
 
 /// How many connections can wait.
 const BACKLOG: i32 = 128;

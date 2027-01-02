@@ -12,9 +12,8 @@ pub(crate) struct Response {
 }
 
 impl Response {
-    /// The Python recorder asks for both the decoded text and the parsed value.
-    #[cfg(test)]
-    pub(super) fn text(&self) -> String {
+    /// The body in the encoding that the answer names.
+    pub(crate) fn text(&self) -> String {
         use reqwest::header::CONTENT_TYPE;
         let charset = self
             .headers

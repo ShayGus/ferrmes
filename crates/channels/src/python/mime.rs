@@ -130,9 +130,14 @@ impl Registry {
     }
 
     pub(crate) fn extension(&self, media_type: &str) -> &str {
+        self.known_extension(media_type).unwrap_or(".bin")
+    }
+
+    /// `mimetypes.guess_extension(media_type)`.
+    pub(crate) fn known_extension(&self, media_type: &str) -> Option<&str> {
         self.first
             .get(&media_type.to_lowercase())
-            .map_or(".bin", String::as_str)
+            .map(String::as_str)
     }
 }
 

@@ -52,10 +52,12 @@ qrcode = { version = "0.14.1", default-features = false }
 rand = "0.10.5"
 regex.workspace = true
 reqwest = { workspace = true, features = ["cookies", "socks", "system-proxy"] }
-rustix = { workspace = true, features = ["event", "fs", "net", "process", "system"] }
+rustix = { workspace = true, features = ["event", "fs", "net", "process", "system", "termios"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-platform-verifier = "0.7.1"
 rustpython-wtf8.workspace = true
+# The setup of WhatsApp Business reads long ids. Hermes lets the person move the cursor in them, with prompt_toolkit.
+rustyline = { version = "19.0.0", default-features = false }
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order", "raw_value"] }
 sha1.workspace = true

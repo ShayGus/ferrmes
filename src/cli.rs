@@ -50,6 +50,9 @@ enum Command {
     /// Set up `WhatsApp` integration
     #[command(name = "whatsapp", infer_long_args = true, override_help = whatsapp::HELP)]
     WhatsApp(whatsapp::Setup),
+    /// Set up `WhatsApp` Business Cloud API integration
+    #[command(name = "whatsapp-cloud", override_help = whatsapp::BUSINESS_HELP)]
+    WhatsAppBusiness(whatsapp::BusinessSetup),
     /// Manage dynamic webhook subscriptions
     #[command(name = "webhook", disable_help_flag = true)]
     Webhook(webhook::Options),
@@ -160,6 +163,10 @@ impl Cli {
                 Err(error) => Err(error),
             },
             Command::WhatsApp(options) => match home.setup_path().await {
+                Ok(path) => Ok(options.run(path).await),
+                Err(error) => Err(error),
+            },
+            Command::WhatsAppBusiness(options) => match home.setup_path().await {
                 Ok(path) => Ok(options.run(path).await),
                 Err(error) => Err(error),
             },

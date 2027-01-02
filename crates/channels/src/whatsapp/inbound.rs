@@ -447,11 +447,12 @@ fn resolve_path(path: &Path) -> io::Result<PathBuf> {
     }
 }
 
-async fn document_text(path: &Path) -> Option<String> {
-    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    if !path.is_absolute()
-        || !matches!(
-            ext.as_str(),
+/// Whether the agent gets the text of this file with the message.
+pub(crate) fn is_text_document(path: &Path) -> bool {
+    let ext = path.extension().and_then(|ext| ext.to_str());
+    ext.is_some_and(|ext| {
+        matches!(
+            ext.to_ascii_lowercase().as_str(),
             "txt"
                 | "md"
                 | "csv"
@@ -466,7 +467,18 @@ async fn document_text(path: &Path) -> Option<String> {
                 | "html"
                 | "css"
         )
-    {
+    })
+}
+
+/// `path.read_text(encoding="utf-8-sig", errors="replace")`.
+pub(crate) fn text_of_document(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes))
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+}
+
+async fn document_text(path: &Path) -> Option<String> {
+    if !path.is_absolute() || !is_text_document(path) {
         return None;
     }
     let name = path.file_name()?.to_string_lossy();
@@ -481,10 +493,7 @@ async fn document_text(path: &Path) -> Option<String> {
             return Ok::<_, io::Error>(None);
         }
         let bytes = fs::read(path).await?;
-        let content =
-            String::from_utf8_lossy(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))
-                .replace("\r\n", "\n")
-                .replace('\r', "\n");
+        let content = text_of_document(&bytes);
         println!("[Whatsapp] Injected text content from: {}", path.display());
         Ok(Some(format!("[Content of {display}]:\n{content}")))
     };

@@ -74,7 +74,7 @@ impl HttpError {
     pub(super) fn invalid(error: impl Error + Send + Sync + 'static) -> Self {
         Self::from_error(ErrorKind::InvalidUrl, error)
     }
-    pub(super) fn local(error: impl Error + Send + Sync + 'static) -> Self {
+    pub(crate) fn local(error: impl Error + Send + Sync + 'static) -> Self {
         Self::from_error(ErrorKind::LocalProtocolError, error)
     }
     pub(super) fn remote(error: &hyper::Error, first_line: &[u8]) -> Self {
