@@ -14,6 +14,10 @@ pub(crate) async fn to_opus(path: &str, output: &str) -> bool {
 }
 
 /// Writes the sound as Opus using the resolved `ffmpeg` executable.
+///
+/// Keeps `-protocol_whitelist file,pipe` (so crafted media inputs cannot make `ffmpeg` open network addresses) and
+/// `-threads 1` (single-threaded decode and encode so voice transcodes do not starve other chats) alongside Hermes's
+/// mono 32 kbps `VoIP` Ogg/Opus settings.
 pub(crate) async fn to_opus_with(ffmpeg: &Path, path: &str, output: &str) -> bool {
     let run = Command::new(ffmpeg)
         .kill_on_drop(true)
@@ -22,6 +26,10 @@ pub(crate) async fn to_opus_with(ffmpeg: &Path, path: &str, output: &str) -> boo
             "-v",
             "error",
             "-y",
+            "-threads",
+            "1",
+            "-protocol_whitelist",
+            "file,pipe",
             "-i",
             path,
             "-acodec",
@@ -36,6 +44,8 @@ pub(crate) async fn to_opus_with(ffmpeg: &Path, path: &str, output: &str) -> boo
             "voip",
             "-compression_level",
             "10",
+            "-threads",
+            "1",
             "-f",
             "ogg",
             output,
@@ -77,4 +87,86 @@ fn returncode(status: std::process::ExitStatus) -> i32 {
         }
     }
     -1
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use tokio::net::TcpListener;
+
+    use super::to_opus;
+
+    /// Minimal valid 8 kHz 16-bit mono PCM WAV (0.1 s silence) for real `ffmpeg` transcode checks.
+    fn minimal_wav() -> Vec<u8> {
+        let pcm_bytes = 1600u32;
+        let mut wav = Vec::with_capacity(44 + pcm_bytes as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + pcm_bytes).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+        wav.extend_from_slice(&8000u32.to_le_bytes()); // 8 kHz
+        wav.extend_from_slice(&16000u32.to_le_bytes()); // byte rate
+        wav.extend_from_slice(&2u16.to_le_bytes()); // block align
+        wav.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&pcm_bytes.to_le_bytes());
+        wav.resize(44 + pcm_bytes as usize, 0);
+        wav
+    }
+
+    #[tokio::test]
+    async fn media_file_referencing_network_address_makes_no_request() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let server_hits = Arc::clone(&hits);
+        let server = tokio::spawn(async move {
+            while let Ok((_stream, _)) = listener.accept().await {
+                server_hits.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+
+        let dir = tempfile::tempdir().unwrap();
+        // 1. A normal local audio file still transcodes to Ogg/Opus with real ffmpeg.
+        let wav = dir.path().join("normal.wav");
+        let normal_out = dir.path().join("normal.ogg");
+        std::fs::write(&wav, minimal_wav()).unwrap();
+        assert!(
+            to_opus(wav.to_str().unwrap(), normal_out.to_str().unwrap()).await,
+            "normal local WAV must transcode to Ogg/Opus"
+        );
+        assert!(
+            std::fs::read(&normal_out).unwrap().starts_with(b"OggS"),
+            "output must be a real Ogg container"
+        );
+
+        // 2. A prepared media playlist file pointing at our local listener makes no request.
+        let playlist = dir.path().join("crafted.m3u8");
+        let playlist_out = dir.path().join("crafted.ogg");
+        let body = format!(
+            "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:1\n#EXTINF:1.0,\nhttp://{addr}/probe.ts\n#EXT-X-ENDLIST\n"
+        );
+        std::fs::write(&playlist, body).unwrap();
+        assert!(!to_opus(playlist.to_str().unwrap(), playlist_out.to_str().unwrap()).await);
+        assert!(!playlist_out.exists());
+
+        // 3. A direct network URI passed as input also makes no request when whitelisted to file,pipe.
+        let url_out = dir.path().join("url.ogg");
+        let url = format!("http://{addr}/probe.mp3");
+        assert!(!to_opus(&url, url_out.to_str().unwrap()).await);
+        assert!(!url_out.exists());
+
+        server.abort();
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            0,
+            "ffmpeg must not open network addresses"
+        );
+    }
 }
