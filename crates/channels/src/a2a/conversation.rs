@@ -289,7 +289,7 @@ impl Conversations {
                 record();
             }
             if let Err(error) = files.append(&files.home.join("a2a_audit.jsonl"), &audit, false) {
-                debug!(target:LOG,"A2A: audit write failed: {error}");
+                debug!(target:super::security::LOG,"A2A: audit write failed: {error}");
             }
             if inbound {
                 record();
@@ -297,7 +297,7 @@ impl Conversations {
         })
         .await
         {
-            debug!(target:LOG,"A2A: audit write failed: {error}");
+            debug!(target:super::security::LOG,"A2A: audit write failed: {error}");
         }
     }
 }

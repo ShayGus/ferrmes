@@ -1,6 +1,6 @@
 //! Request identity and profile-specific policy from Hermes's A2A adapter.
 //! See test-kit/HERMES-LICENSE.
-use super::LOG;
+pub(super) const LOG: &str = "hermes_plugins.platforms__a2a.security";
 use crate::{
     python::{self, strip},
     text::inert_references,

@@ -19,7 +19,7 @@ use crate::{
 };
 
 /// The parts of the log that the saved answers have, beside the part of the app.
-const PARTS: [&str; 4] = [
+pub const PARTS: [&str; 4] = [
     "gateway.run",
     "gateway.platforms.base",
     "gateway.platform_registry",
@@ -282,7 +282,7 @@ impl<S: Servers> Talk<S> {
     }
 
     /// What `state.db` has of this talk. Each random name gets a number.
-    fn rows(&self) -> Value {
+    pub fn rows(&self) -> Value {
         static RANDOM: LazyLock<Regex> = LazyLock::new(|| {
             let time = r"(?P<time>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)";
             let chat = r"\d{8}_\d{6}_[0-9a-f]{8}";

@@ -63,6 +63,14 @@ const BETWEEN_TURNS: Duration = Duration::from_millis(500);
 /// The pauses while another program reads the messages of the same bot.
 const CONTENTION_PAUSES: [u64; 3] = [120, 300, 600];
 const CONTENTION_EPISODE: Duration = Duration::from_mins(30);
+/// What an app writes when its connection ends as it should.
+const ENDED: PlatformChange<'_> = PlatformChange {
+    state: "disconnected",
+    error: Some((None, None)),
+    needs_attention: None,
+    retrying: None,
+    metrics: None,
+};
 const HELD_ELSEWHERE: &str = "token_in_use_elsewhere";
 /// The exit code of a mistake that a new start does not repair.
 pub(in crate::gateway) const WRONG_SETTINGS: u8 = 78;
@@ -1159,15 +1167,8 @@ impl Bot {
         }
         self.disconnect(adapter, "defensive").await;
         // An adapter that failed for a known reason keeps the state that it wrote (`_mark_disconnected`).
-        if failure.is_none_or(|failure| failure.is_unexpected) {
-            self.write_state(
-                gateway,
-                &PlatformChange {
-                    state: "disconnected",
-                    error: Some((None, None)),
-                    ..PlatformChange::default()
-                },
-            );
+        if self.live.app.tells_its_end() && failure.is_none_or(|failure| failure.is_unexpected) {
+            self.write_state(gateway, &ENDED);
         }
     }
 
@@ -1197,6 +1198,10 @@ impl Bot {
         };
         if let Some(adapter) = adapter {
             self.tear_down(&adapter, began, limit).await;
+            let gateway = adapter.port.gateway();
+            if let Some(gateway) = gateway.filter(|_| self.live.app.tells_its_end()) {
+                self.write_state(&gateway, &ENDED);
+            }
         }
         self.tasks.close();
         within(limit, self.tasks.wait()).await;

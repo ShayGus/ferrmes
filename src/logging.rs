@@ -94,6 +94,7 @@ pub(crate) struct Log {
     mode: Option<u32>,
     limit: Option<Limit>,
     files: Arc<Files>,
+    redactor: Arc<Redactor>,
     /// The most that some file or stderr takes.
     level: LevelFilter,
 }
@@ -128,19 +129,26 @@ impl Log {
         stderr: LevelFilter,
     ) -> Self {
         let files = Arc::new(Files::default());
+        let redactor = Arc::new(Redactor::new(crate::gateway::hides_keys_at_boot(home)));
         // As in Hermes, a higher level of `agent.log` also keeps the usual lines out of `gateway.log`, if stderr does
         // not get them.
         let level = LevelFilter::WARN.max(settings.level).max(stderr);
-        subscribe(&files, settings.level, stderr, level);
+        subscribe(&files, &redactor, settings.level, stderr, level);
         let mut log = Self {
             folder: home.join("logs"),
             mode: is_managed.then_some(FOR_THE_GROUP),
             limit: settings.limit,
             files,
+            redactor,
             level,
         };
         log.open_first_files().ok();
         log
+    }
+
+    /// The redactor shared by the log and the agent (`hermes_cli/main.py` -> `agent/redact.py`).
+    pub(crate) fn redactor(&self) -> Arc<Redactor> {
+        Arc::clone(&self.redactor)
     }
 
     /// Adds `gateway.log`, and begins to write to stderr. A gateway that finds another one does not get here.
@@ -191,7 +199,13 @@ impl Log {
 }
 
 /// Sends the events of this process to the files and to stderr.
-fn subscribe(files: &Arc<Files>, agent: LevelFilter, stderr: LevelFilter, most: LevelFilter) {
+fn subscribe(
+    files: &Arc<Files>,
+    redactor: &Arc<Redactor>,
+    agent: LevelFilter,
+    stderr: LevelFilter,
+    most: LevelFilter,
+) {
     let writer = |place: Place| {
         let files = Arc::clone(files);
         move || OptionalWriter::from(place(&files).get().cloned())
@@ -208,9 +222,8 @@ fn subscribe(files: &Arc<Files>, agent: LevelFilter, stderr: LevelFilter, most: 
         let files = Arc::clone(files);
         move || OptionalWriter::from(files.gateway.get().map(|_| io::stderr()))
     };
-    let redactor = Arc::new(Redactor::new(true));
     let layer = |names_chat| {
-        let redactor = Arc::clone(&redactor);
+        let redactor = Arc::clone(redactor);
         tracing_subscriber::fmt::layer()
             .event_format(Line {
                 names_chat,

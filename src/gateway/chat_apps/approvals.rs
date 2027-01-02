@@ -121,17 +121,8 @@ impl Asker {
                     .restrict_gateway_approval_text_to_deny(&self.route, id);
             }
         }
-        let mut to = self.to.clone();
-        if self.channel.relay().is_some() {
-            // For a connector, `notify` is the mark of the last answer of a turn.
-            to = to.interim();
-            to.metadata
-                .insert("is_approval_prompt".to_owned(), true.into());
-        } else {
-            // A chat app can make no sound for a message in the middle of a turn, and nobody would see that a command
-            // waits.
-            to.notify = Some(true);
-        }
+        // Never `notify`: for a connector and for another agent, it is the mark of the last answer of a turn.
+        let to = self.to.clone().interim().as_approval_prompt();
         let sent = timeout(TIME_TO_SEND, self.channel.send(&to, &text)).await;
         self.log_text(id, &sent);
         self.watch(id, shown, None);

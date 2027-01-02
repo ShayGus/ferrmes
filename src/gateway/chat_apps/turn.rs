@@ -1338,6 +1338,7 @@ impl OneTurn<'_> {
             self.typing.stop().await;
         }
         self.channel
+            // Hermes keeps an answer that grew on a copy of the event (`_streamed_final_response`), so the app gets none.
             .on_processing_complete(self.event, outcome, None)
             .await;
         if !self.is_relayed() {

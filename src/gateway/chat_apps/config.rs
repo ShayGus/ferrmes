@@ -398,7 +398,8 @@ impl AppProfile {
         let is_explicit = self.is_explicit();
         app.take_variables(self, variables, warned);
         let home = app.home_variable();
-        if let Some(chat_id) = variables.filled(home).filter(|_| self.is_known) {
+        let is_read = self.is_known && app.has_home_in_variable();
+        if let Some(chat_id) = variables.filled(home).filter(|_| is_read) {
             let name = variables.value(&format!("{home}_NAME"));
             let thread = variables.filled(&format!("{home}_THREAD_ID"));
             self.home_channel = Some(HomeChannel {

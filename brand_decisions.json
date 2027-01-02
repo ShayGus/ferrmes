@@ -434,6 +434,22 @@
       "\"description\": \"ferrmes \\u2014 a general-purpose agent reachable over A2A.\""
     ],
     [
+      "Hermes Agent — a general-purpose agent reachable over A2A.",
+      "ferrmes — a general-purpose agent reachable over A2A."
+    ],
+    [
+      "Hermes 'file' capabilities",
+      "ferrmes 'file' capabilities"
+    ],
+    [
+      "Hermes 'terminal' capabilities",
+      "ferrmes 'terminal' capabilities"
+    ],
+    [
+      "Hermes restarted before it finished your last message,",
+      "ferrmes restarted before it finished your last message,"
+    ],
+    [
       "\"organization\": \"Hermes Agent\"",
       "\"organization\": \"ferrmes\""
     ],

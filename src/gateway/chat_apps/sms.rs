@@ -92,4 +92,8 @@ impl App for Sms {
     fn other_variables(&self) -> Option<&'static str> {
         Some("TWILIO_")
     }
+
+    fn tells_its_end(&self) -> bool {
+        false
+    }
 }

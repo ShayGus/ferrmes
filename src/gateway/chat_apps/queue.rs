@@ -22,8 +22,8 @@ use std::{
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use ferrmes_channels::{
-    Attachment, AutoSkill, MessageEvent, MessageKind, Platform, RawMessage, RepliedMessage,
-    SessionSource, send_with_retry,
+    Attachment, AutoSkill, MessageEvent, MessageKind, Platform, RawMessage, Recipient,
+    RepliedMessage, SessionSource,
 };
 use ferrmes_storage::{
     AdmissionError, AdmissionIntent, AdmissionRow, AdmissionStatus, MediaRef, NewAdmission,
@@ -44,7 +44,7 @@ use uuid::Uuid;
 use super::{
     chats::{self, Place},
     connection::Connection,
-    delivery::to as recipient_to,
+    delivery::{LedgerBracket, to as recipient_to},
     runner::Bot,
     turn::Turns,
     webhook,
@@ -500,7 +500,7 @@ pub(super) async fn settle_unknown_chat_turns(
                         head.admission_id,
                         owner
                     );
-                    dispatch_lost_turn_notice(bot, head);
+                    dispatch_lost_turn_notice(gateway, bot, head);
                 }
             }
             Ok(Err(AdmissionError::StaleGeneration)) if has_person => {
@@ -526,8 +526,9 @@ pub(super) async fn settle_unknown_chat_turns(
     settled_any
 }
 
-fn dispatch_lost_turn_notice(bot: &Arc<Bot>, row: AdmissionRow) {
-    let Some(source) = restore_native_source(&row.payload) else {
+fn dispatch_lost_turn_notice(gateway: &Arc<Gateway>, bot: &Arc<Bot>, row: AdmissionRow) {
+    let Some((source, route)) = restore_native_source(&row.payload).zip(route_of(&row.payload))
+    else {
         warn!(
             target: UNATTENDED_LOG,
             "Lost chat turn {} settled, but its source could not be restored",
@@ -535,7 +536,7 @@ fn dispatch_lost_turn_notice(bot: &Arc<Bot>, row: AdmissionRow) {
         );
         return;
     };
-    let bot_clone = Arc::clone(bot);
+    let (gateway, bot_clone) = (Arc::clone(gateway), Arc::clone(bot));
     let admission_id = row.admission_id;
     bot.spawn_lost_turn_notice(async move {
         let Some(channel) = bot_clone.channel() else {
@@ -545,9 +546,28 @@ fn dispatch_lost_turn_notice(bot: &Arc<Bot>, row: AdmissionRow) {
             );
             return;
         };
-        let to = recipient_to(&source, None);
+        let to = Recipient {
+            notify: Some(true),
+            ..recipient_to(&source, None)
+        };
         let text = format!("⚠️ {LOST_CHAT_TURN_NOTICE}");
-        match timeout(NOTICE_SEND_TIMEOUT, send_with_retry(&*channel.channel, &to, &text)).await {
+        let source = SessionSource {
+            message_id: None,
+            ..source
+        };
+        let home = gateway.home.path();
+        let mut answer = LedgerBracket {
+            gateway: &gateway,
+            bot: &bot_clone,
+            yaml: &live_settings().all(home),
+            route: &route,
+            scope: &scope_in(home),
+            event: &MessageEvent::new(source, "", MessageKind::Text, RawMessage::None),
+            is_ephemeral: false,
+            turn_token: None,
+        };
+        let sent = answer.send_final(&channel, to, &text);
+        match timeout(NOTICE_SEND_TIMEOUT, sent).await {
             Ok(Ok(_)) => {}
             Ok(Err(problem)) => {
                 warn!(
@@ -565,6 +585,14 @@ fn dispatch_lost_turn_notice(bot: &Arc<Bot>, row: AdmissionRow) {
             }
         }
     });
+}
+
+fn route_of(payload: &Json) -> Option<String> {
+    let payload: Value = serde_json::from_str(payload.as_str()).ok()?;
+    payload
+        .pointer("/native_text_v1/route")?
+        .as_str()
+        .map(str::to_owned)
 }
 
 /// Cancels all queued `messaging:` admissions on `place`'s current session (`/stop` and `/new`) and

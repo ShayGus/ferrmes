@@ -1,5 +1,6 @@
 //! Runs the program as the `hermes` command runs it, with a model server that follows a script.
 
+mod a2a;
 mod agent;
 mod api;
 #[path = "../common/mod.rs"]

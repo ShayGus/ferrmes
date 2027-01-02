@@ -2,6 +2,8 @@ use std::time::Duration;
 
 use crate::text::{first_characters, last_characters};
 
+const APPROVAL_PROMPT: &str = "is_approval_prompt";
+
 /// Where a message goes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Recipient {
@@ -14,7 +16,8 @@ pub struct Recipient {
     pub notify: Option<bool>,
     /// Telegram-specific reply, direct-message and forum topic routing.
     pub telegram: Option<crate::TelegramRoute>,
-    /// What a relay hands on to the connector with the message. Nobody else reads it.
+    /// What a relay hands on to the connector with the message. Others read only the mark of
+    /// [`Self::as_approval_prompt`].
     pub metadata: serde_json::Map<String, serde_json::Value>,
 }
 
@@ -34,6 +37,19 @@ impl Recipient {
         self.metadata
             .insert("_interim_send".to_owned(), true.into());
         self
+    }
+
+    /// Marks a question about a command. A chat app that makes no sound in the middle of a turn makes one for it, because
+    /// the command waits.
+    #[must_use]
+    pub fn as_approval_prompt(mut self) -> Self {
+        self.metadata
+            .insert(APPROVAL_PROMPT.to_owned(), true.into());
+        self
+    }
+
+    pub(crate) fn is_approval_prompt(&self) -> bool {
+        self.metadata.get(APPROVAL_PROMPT) == Some(&true.into())
     }
 }
 

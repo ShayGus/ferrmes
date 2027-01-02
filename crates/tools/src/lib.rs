@@ -113,9 +113,9 @@ pub use schemas::{
 pub use search_policy::SEARCH_PRUNE_DIR_NAMES;
 pub use spillover::Archives;
 pub use toolset_validation::{
-    PLATFORMS, ToolsetFacts, is_known_platform_bundle, parse_platform_toolsets_value,
-    platform_default_toolset, saved_toolset_resolver, toolset_allowed_for_platform,
-    validate_platform_toolsets,
+    BUNDLED_PLATFORMS, PLATFORMS, ToolsetFacts, is_known_platform_bundle,
+    parse_platform_toolsets_value, platform_default_toolset, saved_toolset_resolver,
+    toolset_allowed_for_platform, validate_platform_toolsets,
 };
 pub use toolsets::{
     CliSource, CliToolsetSelection, ToolsetDef, ToolsetInfo, ToolsetRequest, ToolsetResolver,

@@ -28,6 +28,11 @@ pub(crate) trait App: Send + Sync {
     /// The variable with the chat that gets the messages which answer nobody (`cron_deliver_env_var`).
     fn home_variable(&self) -> &'static str;
 
+    /// Whether that variable gives the app its home channel (`env_overrides`), and not only timed jobs.
+    fn has_home_in_variable(&self) -> bool {
+        true
+    }
+
     /// What a chat shows while no setting says it (`display_tier` and `display_overrides`).
     fn shown(&self) -> Shown;
 
@@ -71,6 +76,11 @@ pub(crate) trait App: Send + Sync {
     /// request, nobody can answer a question, and what comes back stays as the agent wrote it.
     fn is_for_people(&self) -> bool {
         true
+    }
+
+    /// Whether its connection checked who writes, so no list of allowed people counts (`authorization_is_upstream`).
+    fn checks_senders(&self) -> bool {
+        false
     }
 
     /// The name in the settings and in the files.
@@ -154,6 +164,11 @@ pub(crate) trait App: Send + Sync {
     /// Whether the app itself goes on with what waited for it before the start.
     fn has_own_queue(&self) -> bool {
         false
+    }
+
+    /// Whether the state file says that the connection ended with the gateway (`_mark_disconnected`).
+    fn tells_its_end(&self) -> bool {
+        true
     }
 
     /// Whether a setting can let other bots in (`allow_bots_env`).
