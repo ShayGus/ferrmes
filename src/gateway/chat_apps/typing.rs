@@ -37,7 +37,7 @@ impl Typing {
                 (Arc::clone(&channel), to.clone(), Arc::clone(&is_paused));
             tokio::spawn(async move {
                 loop {
-                    if !is_paused.load(Relaxed) {
+                    if !is_paused.load(Relaxed) && !channel.is_typing_paused(&to.chat_id) {
                         timeout(TIME_TO_SEND, channel.send_typing(&to)).await.ok();
                     }
                     sleep(PAUSE).await;
@@ -70,7 +70,7 @@ impl Typing {
             tokio::spawn(async move {
                 loop {
                     sleep(PAUSE).await;
-                    if !is_paused.load(Relaxed) {
+                    if !is_paused.load(Relaxed) && !channel.is_typing_paused(&to.chat_id) {
                         timeout(TIME_TO_SEND, channel.send_typing(&to)).await.ok();
                     }
                 }
@@ -84,9 +84,14 @@ impl Typing {
         }
     }
 
-    /// While a person decides about a command, nobody types.
-    pub(super) fn pause(&self, is_paused: bool) {
-        self.is_paused.store(is_paused, Relaxed);
+    /// Nobody types any more in this turn.
+    pub(super) fn pause(&self) {
+        self.is_paused.store(true, Relaxed);
+    }
+
+    /// While a person decides about a command, nobody types in the chat.
+    pub(super) fn wait_for_a_yes(&self) {
+        self.channel.pause_typing(&self.to.chat_id);
     }
 
     /// Returns false if the line had already stopped or was never there. A chat app that keeps the line until it is taken
@@ -103,6 +108,7 @@ impl Typing {
         task.abort();
         // A call that is under way ends first, or it would show the line again.
         timeout(TIME_TO_END, task).await.ok();
+        self.channel.resume_typing(&self.to.chat_id);
         self.channel.stop_typing(&self.to).await;
         self.channel.set_doing(&self.to.chat_id, None);
         self.clear(2).await;
@@ -130,6 +136,7 @@ impl Drop for Typing {
         let task = self.task.get_mut().unwrap_or_else(PoisonError::into_inner);
         if let Some(task) = task {
             task.abort();
+            self.channel.resume_typing(&self.to.chat_id);
         }
     }
 }

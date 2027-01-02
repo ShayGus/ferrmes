@@ -263,6 +263,15 @@ impl ferrmes_channels::Gateway for Port {
                 "Telegram button resolved {count} approval(s) for session {session_key} (choice={choice}, user={actor})"
             );
         }
+        // After a tap in WhatsApp Business, Hermes types no more in this turn (`_handle_approval_tap`).
+        if count > 0
+            && platform != Platform::WhatsAppBusiness
+            && let Some(channel) = self.channel()
+            && let Some(talk) = bot.desk.talks.find(session_key)
+            && let Some(chat_id) = talk.chat_of_turn()
+        {
+            channel.resume_typing(&chat_id);
+        }
         Ok(count > 0)
     }
 

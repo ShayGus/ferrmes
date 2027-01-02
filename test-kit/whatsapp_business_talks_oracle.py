@@ -18,6 +18,7 @@ the last one, Meta takes the message. Each step gets in `expected` the messages 
 and what the model got. CONTENT is the text of a text, and the card of a card. An upload of a file is
 ["upload", TYPE, NAME, STATUS]. The typing signs are not in `expected`:
 `typing` says if the agent sent at least one in the talk, with the id of the message that it marks as read.
+It comes every two seconds and marks the last message, so a command that runs after a yes must take longer than that.
 """
 from datetime import datetime, timedelta, timezone
 import hashlib

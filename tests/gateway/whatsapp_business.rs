@@ -392,5 +392,5 @@ impl Servers for Meta {
 /// Each person gets the same messages and cards, the model the same texts, and the log the same warnings as in Hermes.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_talk_in_whatsapp_business_goes_as_with_hermes() {
-    talks::go_as_with_hermes::<Meta>(include_str!("hermes/whatsapp_business_talks.json"), 15).await;
+    talks::go_as_with_hermes::<Meta>(include_str!("hermes/whatsapp_business_talks.json"), 16).await;
 }

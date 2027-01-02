@@ -197,11 +197,20 @@ impl Order<'_> {
     pub(super) fn decide(&self, command: Command, args: &str) -> String {
         let state = self.gateway.agent.approvals();
         let route = &self.place.route;
-        if command == Command::Approve {
+        let before = state.list_gateway_approvals(route);
+        let text = if command == Command::Approve {
             approve(state, route, &self.answerer(), args)
         } else {
             deny(state, route, &self.answerer(), args)
+        };
+        let after = state.list_gateway_approvals(route);
+        let waits = |id: &str| after.iter().any(|request| request.request_id == id);
+        if before.iter().any(|request| !waits(&request.request_id))
+            && let Some(channel) = self.bot.channel()
+        {
+            channel.resume_typing(&self.event.source.chat_id);
         }
+        text
     }
 
     pub(super) async fn chat(&self) -> Result<Chat, ChatError> {
