@@ -2,9 +2,9 @@
 
 use std::{
     any::Any,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ops::Deref,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
 use ferrmes_channels::{
@@ -27,6 +27,8 @@ pub(crate) struct Connection {
     pub(super) connector: String,
     /// What the bot does now in a chat, for a chat app whose line "typing…" shows a text.
     doing: Mutex<HashMap<String, String>>,
+    /// The chats without the line "typing…", because a command waits there for a yes (`_typing_paused`).
+    paused: Mutex<HashSet<String>>,
 }
 
 impl Connection {
@@ -41,6 +43,7 @@ impl Connection {
             connector,
             waiters: Waiters::default(),
             doing: Mutex::default(),
+            paused: Mutex::default(),
         }
     }
 
@@ -71,6 +74,24 @@ impl Connection {
             Some(doing) => all.insert(chat_id.to_owned(), doing),
             None => all.remove(chat_id),
         };
+    }
+
+    fn paused(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.paused.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// No line "typing…" comes in this chat until [`Self::resume_typing`] (`pause_typing_for_chat`).
+    pub(super) fn pause_typing(&self, chat_id: &str) {
+        self.paused().insert(chat_id.to_owned());
+    }
+
+    /// The agent works on in this chat (`resume_typing_for_chat`).
+    pub(super) fn resume_typing(&self, chat_id: &str) {
+        self.paused().remove(chat_id);
+    }
+
+    pub(super) fn is_typing_paused(&self, chat_id: &str) -> bool {
+        self.paused().contains(chat_id)
     }
 
     pub(super) async fn send_typing(&self, to: &Recipient) {

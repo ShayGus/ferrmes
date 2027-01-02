@@ -1,0 +1,2021 @@
+[
+ {
+  "name": "no phone number",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   }
+  ]
+ },
+ {
+  "name": "no access token",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "15550111",
+     "content": "Hi"
+    }
+   }
+  ]
+ },
+ {
+  "name": "no verify token and no app secret",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=&hub.challenge=1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "the handshake",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=made-up-verify&hub.challenge=1158201444"
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=1"
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/whatsapp/webhook?hub.mode=unsubscribe&hub.verify_token=made-up-verify&hub.challenge=1"
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/whatsapp/webhook?hub.verify_token=made-up-verify&hub.challenge=1"
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=made-up-verify"
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=made-up-verify&hub.challenge=a%20b%C3%A9"
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/health"
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/other"
+    }
+   }
+  ]
+ },
+ {
+  "name": "own paths",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200",
+   "webhook_path": "hook",
+   "health_path": " up"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/hook?hub.mode=subscribe&hub.verify_token=made-up-verify&hub.challenge=7"
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/up"
+    }
+   },
+   {
+    "ask": {
+     "method": "GET",
+     "path": "/health"
+    }
+   }
+  ]
+ },
+ {
+  "name": "signatures",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": false
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json",
+      "X-Hub-Signature-256": "sha256=00"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": false
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json",
+      "X-Hub-Signature-256": "sha256="
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": false
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json",
+      "X-Hub-Signature-256": "md5=00"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": false
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN2\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "bodies",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "not json",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "[1, 2]",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "\"text\"",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"page\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"account_alerts\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": \"x\"}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [1, {\"changes\": [2, {\"field\": \"messages\", \"value\": 3}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "a body that is too large",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "x",
+     "signed": true,
+     "more": 3145729
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "x",
+     "signed": true,
+     "more": 3145727
+    }
+   }
+  ]
+ },
+ {
+  "name": "messages of another account",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"9\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"9\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN2\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"9\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [], \"statuses\": [{\"id\": \"wamid.OUT1\", \"status\": \"read\"}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "each account counts without an id",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"9\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "kinds of messages",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"type\": \"button\", \"button\": {\"text\": \"Yes please\", \"payload\": \"y\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN2\", \"type\": \"reaction\", \"reaction\": {\"emoji\": \"\\ud83d\\udc4d\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN3\", \"type\": \"unsupported\"}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN4\", \"type\": \"system\", \"system\": {\"body\": \"changed\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN5\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"In a group\"}, \"chat\": \"120363@g.us\"}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN6\", \"type\": \"location\", \"location\": {\"latitude\": 1}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN7\", \"type\": \"TEXT\", \"text\": {\"body\": \"Big\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN8\", \"text\": {\"body\": \"No type\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {}, \"wa_id\": \"15550111\"}, \"x\"], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN10\", \"type\": \"text\", \"text\": {\"body\": \"  spaces  \"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN11\", \"type\": \"text\", \"text\": {\"body\": \"/status\"}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "a message two times",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"No id\"}}, {\"from\": \"15550111\", \"id\": \"\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"No id again\"}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "a stranger",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550122\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "everybody may write",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOW_ALL_USERS": "true"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200",
+   "dm_policy": "open"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550122\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "files of a person",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 200,
+    "body": "{\"url\": \"http://127.0.0.1:$GRAPH/f/M1\", \"mime_type\": \"image/jpeg\"}"
+   },
+   {
+    "status": 200,
+    "hex": "ffd8ffe000104a464946"
+   },
+   {
+    "status": 200,
+    "body": "{\"url\": \"http://127.0.0.1:$GRAPH/f/M2\", \"mime_type\": \"text/plain\"}"
+   },
+   {
+    "status": 200,
+    "body": "Hello\nfile"
+   },
+   {
+    "status": 404,
+    "body": "{\"error\": {\"code\": 100}}"
+   },
+   {
+    "status": 200,
+    "body": "{\"url\": \"http://127.0.0.1:$GRAPH/f/M4\", \"mime_type\": \"audio/ogg\"}"
+   },
+   {
+    "status": 500,
+    "body": "down"
+   },
+   {
+    "status": 200,
+    "body": "{\"mime_type\": \"audio/ogg\"}"
+   },
+   {
+    "status": 200,
+    "body": "{\"url\": \"http://127.0.0.1:$GRAPH/f/M8\", \"mime_type\": \"text/plain\"}"
+   },
+   {
+    "status": 200,
+    "body": "inside"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"type\": \"image\", \"image\": {\"id\": \"M1\", \"mime_type\": \"image/jpeg\", \"caption\": \"Look\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN2\", \"type\": \"document\", \"document\": {\"id\": \"M2\", \"mime_type\": \"text/plain\", \"filename\": \"notes.txt\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN3\", \"type\": \"document\", \"document\": {\"id\": \"M3\", \"mime_type\": \"application/pdf\", \"filename\": \"a.pdf\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN4\", \"type\": \"audio\", \"audio\": {\"id\": \"M4\", \"mime_type\": \"audio/ogg; codecs=opus\", \"voice\": false}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN5\", \"type\": \"audio\", \"audio\": {\"id\": \"M5\", \"mime_type\": \"audio/ogg\", \"voice\": true}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN6\", \"type\": \"sticker\", \"sticker\": {\"id\": \"../x\", \"mime_type\": \"image/webp\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN7\", \"type\": \"video\", \"video\": {\"mime_type\": \"video/mp4\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN8\", \"type\": \"document\", \"document\": {\"id\": \"M8\", \"mime_type\": \"text/plain\", \"filename\": \"cmd.txt\", \"caption\": \"/status\"}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "a reply to an own message",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT1\"}]}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "15550111",
+     "content": "**Question**"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Answer\"}, \"context\": {\"from\": \"15550100\", \"id\": \"wamid.OUT1\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN2\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Other\"}, \"context\": {\"from\": \"15550111\", \"id\": \"wamid.IN1\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN3\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Unknown\"}, \"context\": {\"id\": \"wamid.X\"}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "send texts",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT1\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT2\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT3\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT4\"}]}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "15550111",
+     "content": "Hello **you** and `code`"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "15550111",
+     "content": "Answer",
+     "reply_to": "wamid.IN1"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "15550111",
+     "content": "   "
+    }
+   },
+   {
+    "send": {
+     "chat_id": "15550111",
+     "content": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word",
+     "reply_to": "wamid.IN1"
+    }
+   }
+  ]
+ },
+ {
+  "name": "Meta refuses a text",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 400,
+    "body": "{\"error\": {\"message\": \"Re-engagement message\", \"code\": 131047}}"
+   },
+   {
+    "status": 500,
+    "body": "<html>down</html>"
+   },
+   {
+    "status": 401,
+    "body": "{\"error\": {\"message\": \"Bad token\"}}"
+   },
+   {
+    "status": 200,
+    "body": "{}"
+   },
+   {
+    "status": 200,
+    "body": "not json"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "15550111",
+     "content": "One"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "15550111",
+     "content": "Two"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "15550111",
+     "content": "Three"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "15550111",
+     "content": "Four"
+    }
+   },
+   {
+    "send": {
+     "chat_id": "15550111",
+     "content": "Five"
+    }
+   }
+  ]
+ },
+ {
+  "name": "the second part of a long text fails",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT1\"}]}"
+   },
+   {
+    "status": 400,
+    "body": "{\"error\": {\"message\": \"Bad\", \"code\": 100}}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send": {
+     "chat_id": "15550111",
+     "content": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+    }
+   }
+  ]
+ },
+ {
+  "name": "send without a connection",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "send": {
+     "chat_id": "15550111",
+     "content": "Hi"
+    }
+   },
+   {
+    "send_typing": "15550111"
+   },
+   {
+    "send_image": {
+     "chat_id": "15550111",
+     "image_url": "https://example.test/a.png"
+    }
+   }
+  ]
+ },
+ {
+  "name": "typing",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 200,
+    "body": "{}"
+   },
+   {
+    "status": 400,
+    "body": "{\"error\": {\"code\": 131009}}"
+   },
+   {
+    "status": 400,
+    "body": "{\"error\": {\"code\": 5}}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send_typing": "15550111"
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN1\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "send_typing": "15550111"
+   },
+   {
+    "send_typing": "15550111"
+   },
+   {
+    "send_typing": "15550111"
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550122\", \"id\": \"wamid.IN2\", \"timestamp\": \"1767225600\", \"type\": \"text\", \"text\": {\"body\": \"Hi\"}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "send_typing": "15550122"
+   }
+  ]
+ },
+ {
+  "name": "chat info and buttons",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [],
+  "steps": [
+   {
+    "chat_info": "15550111"
+   },
+   {
+    "supports_exec_approval_buttons": {}
+   }
+  ]
+ },
+ {
+  "name": "a question without choices",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT1\"}]}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send_clarify": {
+     "chat_id": "15550111",
+     "question": " Which one? ",
+     "choices": []
+    }
+   }
+  ]
+ },
+ {
+  "name": "a question with buttons",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT1\"}]}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send_clarify": {
+     "chat_id": "15550111",
+     "question": "Which color?",
+     "choices": [
+      "Red",
+      " ",
+      "A blue that has a very long name"
+     ]
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN9\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"cl:id:1\", \"title\": \"2\"}}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN10\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"cl:id:0\", \"title\": \"1\"}}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "a question with a list",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT1\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT2\"}]}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send_clarify": {
+     "chat_id": "15550111",
+     "question": "Which day?",
+     "choices": [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday that is the last day of the week for most people at work"
+     ]
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN9\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"list_reply\", \"list_reply\": {\"id\": \"cl:id:other\", \"title\": \"Other\"}}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN10\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"list_reply\", \"list_reply\": {\"id\": \"cl:id:x\", \"title\": \"x\"}}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN11\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"list_reply\", \"list_reply\": {\"id\": \"cl:id:3\", \"title\": \"4\"}}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "a question in German",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT1\"}]}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send_clarify": {
+     "chat_id": "15550111",
+     "question": "Welche?",
+     "choices": [
+      "a",
+      "b",
+      "c",
+      "d"
+     ]
+    }
+   }
+  ],
+  "config": {
+   "display": {
+    "language": "de"
+   }
+  }
+ },
+ {
+  "name": "taps that nobody waits for",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT1\"}]}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send_clarify": {
+     "chat_id": "15550111",
+     "question": "Which?",
+     "choices": [
+      "a"
+     ]
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN9\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"cl:id:0\", \"title\": \"1\"}}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN10\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"cl:gone:0\", \"title\": \"1\"}}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN11\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"appr:gone:approve\", \"title\": \"Approve\"}}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN12\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"sc:once:gone\", \"title\": \"Once\"}}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN13\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"other:x:y\", \"title\": \"Plain\"}}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN14\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"cl:id\", \"title\": \"Two parts\"}}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN15\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"\", \"title\": \"Empty\"}}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550122\", \"id\": \"wamid.IN16\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"cl:id:0\", \"title\": \"1\"}}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ],
+  "taps": {
+   "clarify": false
+  }
+ },
+ {
+  "name": "a command asks for a yes",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT1\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT2\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT3\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT4\"}]}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send_slash_confirm": {
+     "chat_id": "15550111",
+     "title": "/new",
+     "message": "Start again?",
+     "confirm_id": "c1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN9\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"sc:maybe:c1\", \"title\": \"Maybe\"}}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN10\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"sc:always:c1\", \"title\": \"Always\"}}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN11\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"sc:once:c1\", \"title\": \"Once\"}}}]}}]}]}",
+     "signed": true
+    }
+   },
+   {
+    "send_slash_confirm": {
+     "chat_id": "15550111",
+     "title": "/new",
+     "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "confirm_id": "c2"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN12\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"sc:cancel:c2\", \"title\": \"Cancel\"}}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "a command asks for a yes, and the answer is empty",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT1\"}]}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send_slash_confirm": {
+     "chat_id": "15550111",
+     "title": "/new",
+     "message": "Start again?",
+     "confirm_id": "c1"
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN9\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"sc:once:c1\", \"title\": \"Once\"}}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ],
+  "taps": {
+   "slash": null
+  }
+ },
+ {
+  "name": "Meta refuses a card",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 400,
+    "body": "{\"error\": {\"message\": \"Bad\", \"code\": 100}}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send_clarify": {
+     "chat_id": "15550111",
+     "question": "Which?",
+     "choices": [
+      "a",
+      "b"
+     ]
+    }
+   },
+   {
+    "ask": {
+     "method": "POST",
+     "path": "/whatsapp/webhook",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "{\"object\": \"whatsapp_business_account\", \"entry\": [{\"id\": \"2000200\", \"changes\": [{\"field\": \"messages\", \"value\": {\"messaging_product\": \"whatsapp\", \"metadata\": {\"display_phone_number\": \"15550100\", \"phone_number_id\": \"1000100\"}, \"contacts\": [{\"profile\": {\"name\": \"Ann\"}, \"wa_id\": \"15550111\"}], \"messages\": [{\"from\": \"15550111\", \"id\": \"wamid.IN9\", \"timestamp\": \"1767225600\", \"type\": \"interactive\", \"interactive\": {\"type\": \"button_reply\", \"button_reply\": {\"id\": \"cl:id:0\", \"title\": \"1\"}}}]}}]}]}",
+     "signed": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "files to a person",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT1\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"id\": \"MEDIA2\"}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT3\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"id\": \"MEDIA4\"}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT5\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"id\": \"MEDIA6\"}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT7\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"id\": \"MEDIA8\"}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT9\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"id\": \"MEDIA10\"}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT11\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"id\": \"MEDIA12\"}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT13\"}]}"
+   },
+   {
+    "status": 200,
+    "body": "{\"messages\": [{\"id\": \"wamid.OUT14\"}]}"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send_image": {
+     "chat_id": "15550111",
+     "image_url": "https://example.test/a.png",
+     "caption": "A picture"
+    }
+   },
+   {
+    "send_image_file": {
+     "chat_id": "15550111",
+     "image_path": "$HOME/a.png",
+     "caption": "Mine"
+    }
+   },
+   {
+    "send_document": {
+     "chat_id": "15550111",
+     "file_path": "$HOME/notes.txt",
+     "file_name": "Notes.txt",
+     "caption": "Read"
+    }
+   },
+   {
+    "send_document": {
+     "chat_id": "15550111",
+     "file_path": "$HOME/notes.txt"
+    }
+   },
+   {
+    "send_video": {
+     "chat_id": "15550111",
+     "video_path": "$HOME/clip.mp4",
+     "caption": "Watch"
+    }
+   },
+   {
+    "send_voice": {
+     "chat_id": "15550111",
+     "audio_path": "$HOME/say.ogg"
+    }
+   },
+   {
+    "send_voice": {
+     "chat_id": "15550111",
+     "audio_path": "$HOME/say.mp3"
+    }
+   },
+   {
+    "send_image_file": {
+     "chat_id": "15550111",
+     "image_path": "$HOME/missing.png"
+    }
+   },
+   {
+    "send_animation": {
+     "chat_id": "15550111",
+     "animation_url": "https://example.test/a.gif",
+     "caption": "Moves"
+    }
+   }
+  ],
+  "files": {
+   "a.png": "png",
+   "notes.txt": "notes",
+   "clip.mp4": "mp4",
+   "say.ogg": "ogg",
+   "say.mp3": "mp3"
+  }
+ },
+ {
+  "name": "Meta refuses a file",
+  "env": {
+   "WHATSAPP_CLOUD_ALLOWED_USERS": "15550111"
+  },
+  "extra": {
+   "phone_number_id": "1000100",
+   "access_token": "made-up-token",
+   "app_secret": "made-up-secret",
+   "verify_token": "made-up-verify",
+   "webhook_host": "127.0.0.1",
+   "webhook_port": "$PORT",
+   "waba_id": "2000200"
+  },
+  "graph": [
+   {
+    "status": 400,
+    "body": "{\"error\": {\"message\": \"Bad file\", \"code\": 100}}"
+   },
+   {
+    "status": 200,
+    "body": "{}"
+   },
+   {
+    "status": 200,
+    "body": "{\"id\": \"MEDIA3\"}"
+   },
+   {
+    "status": 400,
+    "body": "{\"error\": {\"message\": \"No\", \"code\": 131053}}"
+   },
+   {
+    "status": 500,
+    "body": "down"
+   }
+  ],
+  "steps": [
+   {
+    "connect": {}
+   },
+   {
+    "send_image_file": {
+     "chat_id": "15550111",
+     "image_path": "$HOME/a.png"
+    }
+   },
+   {
+    "send_image_file": {
+     "chat_id": "15550111",
+     "image_path": "$HOME/a.png"
+    }
+   },
+   {
+    "send_image_file": {
+     "chat_id": "15550111",
+     "image_path": "$HOME/a.png"
+    }
+   },
+   {
+    "send_image": {
+     "chat_id": "15550111",
+     "image_url": "https://example.test/a.png"
+    }
+   }
+  ],
+  "files": {
+   "a.png": "png"
+  }
+ }
+]

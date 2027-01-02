@@ -653,7 +653,7 @@ async fn undo_and_retry_change_what_the_model_gets() {
 #[tokio::test]
 async fn a_dangerous_command_runs_only_after_a_yes() {
     let call = |name: &str| {
-        let command = json!({"command": format!("rm -rf {name}")}).to_string();
+        let command = json!({"command": format!("rm -rf {name} && sleep 3")}).to_string();
         Reply::Calls {
             text: String::new(),
             calls: vec![("terminal".to_owned(), command)],
@@ -686,13 +686,19 @@ async fn a_dangerous_command_runs_only_after_a_yes() {
     let refusal = refusal["text"].as_str().unwrap();
     assert!(refusal.starts_with("This bot is private"), "{refusal}");
     assert!(place("one").exists());
+    // The line "typing…" comes each 2 seconds, and not while the command waits.
+    let types_until = async |last: &str| {
+        let before = api.calls("sendChatAction").len();
+        api.says(last).await;
+        assert!(api.calls("sendChatAction").len() > before, "{last}");
+    };
     api.press(OWNER, &question, "Once");
-    api.says("Gone one").await;
+    types_until("Gone one").await;
     assert!(!place("one").exists());
     api.write(OWNER, "Remove two");
     api.says("rm -rf two").await;
     api.write(OWNER, "yes");
-    api.says("Gone two").await;
+    types_until("Gone two").await;
     assert!(!place("two").exists());
     api.write(OWNER, "Remove three");
     api.says("rm -rf three").await;

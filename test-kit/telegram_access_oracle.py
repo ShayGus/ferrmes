@@ -52,7 +52,7 @@ from types import SimpleNamespace
 if os.environ.get("PYTHONHASHSEED") != "0":  # the order of a set is in some answers
     os.execve(sys.executable, [sys.executable, "-B", *sys.argv], {**os.environ, "PYTHONHASHSEED": "0"})
 root, source = sys.argv[1:]
-APP = Path(source).name.split("_")[0]
+APP = Path(source).stem.removesuffix("_access")
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(root).resolve()))
 temporary = tempfile.TemporaryDirectory()
@@ -90,6 +90,7 @@ from plugins.platforms.sms.adapter import SmsAdapter
 from plugins.platforms.telegram.adapter import TelegramAdapter
 from plugins.platforms.telegram.telegram_live_gates import refresh_telegram_gates
 from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+from plugins.platforms.whatsapp_cloud.adapter import WhatsAppCloudAdapter
 
 LOGGERS = ("gateway.config", "gateway.config_env", "gateway.config_loader", "gateway.run", "gateway.authz_mixin",
            "gateway.platforms._shared", "gateway.bot_loop_guard", "gateway.pairing", "gateway.session_dm_threads",
@@ -269,7 +270,12 @@ def chats(home, case):
     if APP == "whatsapp":
         adapter = connected_whatsapp(config)
     else:
-        adapter = {"email": EmailAdapter, "sms": SmsAdapter, "telegram": TelegramAdapter}[APP](config.platforms[PLATFORM])
+        adapter = {
+            "email": EmailAdapter,
+            "sms": SmsAdapter,
+            "telegram": TelegramAdapter,
+            "whatsapp_cloud": WhatsAppCloudAdapter,
+        }[APP](config.platforms[PLATFORM])
     sent = []
 
     async def send(chat_id, content, reply_to=None, metadata=None):
@@ -282,7 +288,7 @@ def chats(home, case):
     runner._scale_to_zero_note_real_inbound = lambda: None
     guard_clock = [1000.0]
     runner._bot_loop_guard = BotLoopGuard(clock=lambda: guard_clock[0])
-    if APP != "whatsapp":  # its adapter is not a live gate adapter
+    if APP not in ("whatsapp", "whatsapp_cloud"):  # its adapter is not a live gate adapter
         mark_live_gate_baseline(adapter)
     lines.clear()
     answers = []

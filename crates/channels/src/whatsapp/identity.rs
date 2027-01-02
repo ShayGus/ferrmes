@@ -13,7 +13,7 @@ use unicode_general_category::{GeneralCategory, get_general_category};
 use super::{
     WhatsAppSettings,
     session::{self, legacy_or},
-    settings::{Policy, list},
+    settings::{Policy, lets_all_in, list},
 };
 use crate::python;
 
@@ -51,7 +51,7 @@ pub(super) fn device_free(jid: &str) -> String {
     jid.to_owned()
 }
 
-pub(super) fn broadcast(jid: &str) -> bool {
+pub(crate) fn broadcast(jid: &str) -> bool {
     let cleaned = python::strip(jid).to_ascii_lowercase();
     cleaned.ends_with("@broadcast") || cleaned.ends_with("@newsletter")
 }
@@ -174,6 +174,17 @@ impl WhatsAppPeople {
             })
     }
 
+    /// Whether a list of a business account names the person (`WhatsAppCloudAdapter._entry_matches`).
+    #[must_use]
+    pub(super) fn are_in_business(&self, entries: &BTreeSet<String>, id: &str) -> bool {
+        let id = python::strip(id);
+        let known: BTreeSet<_> = entries.iter().map(|entry| business_id(entry)).collect();
+        if is_of_business(id) {
+            return known.contains(id) || known.contains("*");
+        }
+        known.contains(&business_id(id)) || self.are_in(entries, id)
+    }
+
     /// Whether a list of the gateway names the person (`_principal_matches_allowlist`).
     #[must_use]
     pub fn are_allowed(&self, entries: &BTreeSet<String>, id: &str) -> bool {
@@ -218,6 +229,38 @@ impl WhatsAppPeople {
             seen.insert((kind, id));
         }
         seen
+    }
+}
+
+/// Whether Meta made this id for one person and one business. Its letters count, other than the signs in a phone number.
+fn is_of_business(id: &str) -> bool {
+    id.split_once('.').is_some_and(|(country, rest)| {
+        country.len() == 2
+            && country.bytes().all(|b| b.is_ascii_uppercase())
+            && (1..=128).contains(&rest.len())
+            && rest.bytes().all(|b| b.is_ascii_alphanumeric())
+    })
+}
+
+/// A phone number as the Cloud API writes it, and each other entry as it is (`_normalize_allow_id`).
+fn business_id(entry: &str) -> String {
+    let bare = python::strip(entry.split('@').next().unwrap_or_default());
+    let is_digit = |c: char| get_general_category(c) == GeneralCategory::DecimalNumber;
+    let number = bare.strip_prefix('+').unwrap_or(bare);
+    let is_number = number
+        .chars()
+        .all(|c| is_digit(c) || python::is_whitespace(c) || "().-".contains(c));
+    let digits: String = number.chars().filter(|c| is_digit(*c)).collect();
+    if is_number
+        && (6..=15).contains(&digits.len())
+        && !digits.starts_with('0')
+        && digits.bytes().all(|b| b.is_ascii_digit())
+    {
+        digits
+    } else if is_of_business(bare) {
+        bare.to_owned()
+    } else {
+        python::strip(entry).to_owned()
     }
 }
 
@@ -289,16 +332,10 @@ impl WhatsAppSettings {
         }
         let read = &self.source.read;
         match self.direct.policy {
-            Policy::Open => ["WHATSAPP_ALLOW_ALL_USERS", "GATEWAY_ALLOW_ALL_USERS"]
-                .iter()
-                .any(|k| {
-                    read(k).is_some_and(|s| {
-                        matches!(
-                            python::strip(&s).to_ascii_lowercase().as_str(),
-                            "true" | "1" | "yes"
-                        )
-                    })
-                }),
+            Policy::Open => lets_all_in(
+                &**read,
+                &["WHATSAPP_ALLOW_ALL_USERS", "GATEWAY_ALLOW_ALL_USERS"],
+            ),
             Policy::Pairing => true,
             Policy::Disabled => false,
             Policy::AllowList if self.source.live_dm => {

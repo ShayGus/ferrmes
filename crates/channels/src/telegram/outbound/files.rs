@@ -1,14 +1,13 @@
 //! Native Telegram media and album uploads. Deferred retries own their
 //! bytes so the source can be removed as soon as the caller returns.
 
-use std::{path::Path, process::Stdio, sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc, time::Duration};
 
 use percent_encoding::percent_decode_str;
 use serde_json::{Value, json};
 use tokio::{
     fs,
-    process::Command,
-    time::{Instant, sleep, sleep_until, timeout},
+    time::{Instant, sleep, sleep_until},
 };
 
 use crate::telegram::{
@@ -18,7 +17,9 @@ use crate::telegram::{
     flood, markdown,
     route::Route,
 };
-use crate::{Image, Recipient, SendError, SendResult, Sent, text::first_characters};
+use crate::{
+    Image, Recipient, SendError, SendResult, Sent, ffmpeg::to_opus, text::first_characters,
+};
 use tracing::{error, info, warn};
 
 use super::{MARKDOWN, Outbound, message_id};
@@ -112,51 +113,11 @@ async fn voice(path: &str) -> Option<(tempfile::TempPath, Vec<u8>)> {
     .ok()?
     .ok()?
     .into_temp_path();
-    let output_path = encoded.to_str()?;
-    let output = Command::new("ffmpeg")
-        .kill_on_drop(true)
-        .stdin(Stdio::null())
-        .args([
-            "-v",
-            "error",
-            "-y",
-            "-threads",
-            "1",
-            "-protocol_whitelist",
-            "file,pipe",
-            "-i",
-            path,
-            "-acodec",
-            "libopus",
-            "-ac",
-            "1",
-            "-b:a",
-            "32k",
-            "-vbr",
-            "on",
-            "-application",
-            "voip",
-            "-compression_level",
-            "10",
-            "-threads",
-            "1",
-            "-f",
-            "ogg",
-            output_path,
-        ])
-        .output();
-    match timeout(Duration::from_secs(60), output).await {
-        Ok(Ok(result)) if result.status.success() => {
-            let bytes = fs::read(&encoded).await.ok()?;
-            return (!bytes.is_empty()).then_some((encoded, bytes));
-        }
-        Ok(Ok(result)) => {
-            warn!(target:"gateway.platforms.base","ffmpeg Ogg/Opus transcode of {path} failed (returncode={}): {}",result.status.code().unwrap_or(-1), first_characters(&String::from_utf8_lossy(&result.stderr),500));
-        }
-        Ok(Err(err)) if err.kind() == std::io::ErrorKind::NotFound => {}
-        _ => warn!(target:"gateway.platforms.base","voice transcode to Ogg/Opus failed for {path}"),
+    if !to_opus(path, encoded.to_str()?).await {
+        return None;
     }
-    None
+    let bytes = fs::read(&encoded).await.ok()?;
+    Some((encoded, bytes))
 }
 
 async fn audio_upload(

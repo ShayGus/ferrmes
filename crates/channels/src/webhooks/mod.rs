@@ -48,6 +48,7 @@ use queue::Queues;
 pub use runtime::{WebhookDelivery, WebhookProfile, WebhookRuntime};
 pub use settings::WebhookSettings;
 use signature::Identity;
+pub(crate) use signature::digest as hmac_sha256;
 pub use subscriptions::{
     WebhookSubscription, WebhookSubscriptions, default_channel_home, is_live_profile,
     is_profile_name, live_profiles, normalize_profile, profile_layout, select_profile,

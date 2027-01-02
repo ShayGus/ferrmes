@@ -1783,7 +1783,7 @@ impl OneTurn<'_> {
             && !end.response.trim().is_empty()
             && end.response.trim() != "(empty)";
         // The last edit clears the line that says that the bot types.
-        self.typing.pause(true);
+        self.typing.pause();
         growing
             .handle
             .finish(is_whole.then(|| end.response.clone()));
@@ -1960,7 +1960,7 @@ impl OneTurn<'_> {
         delivery.to = to.clone();
         let delivery_uncertain =
             is_shown && is_model_text && shown.is_some_and(|s| s.outcome.delivery_uncertain);
-        self.typing.pause(true);
+        self.typing.pause();
         let send = delivery.send(
             &reply.text,
             &footer,
@@ -2242,7 +2242,6 @@ impl Show<'_> {
                 }
             }
             "approval.request" => self.ask(payload),
-            "approval.settled" => self.turn.typing.pause(false),
             _ => {}
         }
     }
@@ -2314,7 +2313,7 @@ impl Show<'_> {
         let Some(request) = waiting.into_iter().find(|request| request.request_id == id) else {
             return;
         };
-        turn.typing.pause(true);
+        turn.typing.wait_for_a_yes();
         let asker = Arc::new(Asker {
             channel: Arc::clone(turn.channel),
             to: turn.place(),

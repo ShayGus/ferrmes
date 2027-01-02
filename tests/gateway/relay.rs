@@ -538,7 +538,9 @@ impl Servers for Relay {
     fn more(&self, case: &Value) -> Value {
         let mut typing = self.0.seen().typing.clone();
         if let Some(by_chance) = case["by_chance"].as_array() {
-            typing.retain(|own| !by_chance.contains(&own["content"]));
+            let folder = self.0.home.parent().unwrap().to_str().unwrap();
+            let text = |own: &Value| Some(own["content"].as_str()?.replace(folder, "HOME"));
+            typing.retain(|own| !by_chance.contains(&text(own).into()));
         }
         let wanted = case["typing"].as_array().unwrap();
         typing.sort_by_key(|own| wanted.iter().position(|other| other == own));

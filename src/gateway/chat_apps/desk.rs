@@ -10,8 +10,8 @@ use std::sync::{
 
 use ferrmes_approval::SlashAccessPolicy;
 use ferrmes_channels::{
-    Admission, ChatKind, MessageEvent, MessageKind, ProcessingOutcome, RawMessage, Recipient,
-    SlashConfirm, send_with_retry,
+    Admission, ChatKind, MessageEvent, MessageKind, Platform, ProcessingOutcome, RawMessage,
+    Recipient, SlashConfirm, send_with_retry,
 };
 use ferrmes_plugins::{PluginCommand, PluginError};
 use ferrmes_storage::AdmissionIntent;
@@ -720,7 +720,9 @@ impl Desk {
                     let now = bot.live_of(&event.source).now();
                     if let Some(mut visit) = Visit::new(gateway, bot, &channel, now, event).await {
                         visit.has_lane = false;
-                        if visit.event.source.relay.is_some() {
+                        if visit.event.source.relay.is_some()
+                            || visit.event.source.platform == Platform::WhatsAppBusiness
+                        {
                             visit.answers = Answers::ToChat;
                         }
                         let talk = Arc::clone(&visit.talk);
@@ -1127,11 +1129,14 @@ impl<'v> Visit<'v> {
         let place = self.place.clone();
         let beside = self.beside();
         let has_marks = self.has_lane;
-        let typing = self.typing(has_marks);
+        let shows_typing = has_marks && self.bot.live.profile().typing_indicator;
+        let typing_to = recipient(&self.event);
         self.bot.desk.spawn(async move {
             if has_marks {
                 channel.on_processing_start(&event).await;
             }
+            let typing =
+                Typing::start_after_first(Arc::clone(&channel), typing_to, shows_typing).await;
             let answer = Answer {
                 gateway: &gateway,
                 bot: &bot,
@@ -1157,9 +1162,12 @@ impl<'v> Visit<'v> {
     fn fail(&self, problem: String) {
         let (gateway, bot) = (Arc::clone(self.gateway), Arc::clone(self.bot));
         let (channel, event) = (Arc::clone(self.channel), self.event.clone());
-        let typing = self.typing(true);
+        let shows_typing = self.bot.live.profile().typing_indicator;
+        let typing_to = recipient(&self.event);
         self.bot.desk.spawn(async move {
             channel.on_processing_start(&event).await;
+            let typing =
+                Typing::start_after_first(Arc::clone(&channel), typing_to, shows_typing).await;
             fail(&gateway, &bot, &channel, &event, &problem).await;
             typing.finish().await;
         });

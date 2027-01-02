@@ -41,6 +41,7 @@ use super::{
     telegram::Telegram,
     webhook::Webhook,
     whatsapp::WhatsApp,
+    whatsapp_business::WhatsAppBusiness,
 };
 use crate::gateway::{BotEnd, Gateway, Manner, plugins::live_settings};
 
@@ -49,9 +50,10 @@ const RUN: &str = "gateway.run";
 const PAUSE: Duration = Duration::from_secs(10);
 
 /// The chat apps that the agent can talk through. They start, stop and stand in an answer in this order.
-pub(super) const APPS: [&dyn App; 8] = [
+pub(super) const APPS: [&dyn App; 9] = [
     &Telegram,
     &WhatsApp,
+    &WhatsAppBusiness,
     &Email,
     &Sms,
     &ApiServer,

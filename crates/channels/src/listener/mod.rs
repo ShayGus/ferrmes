@@ -1,3 +1,4 @@
+mod body;
 #[cfg(test)]
 mod tests;
 
@@ -38,6 +39,7 @@ use tower::ServiceExt as _;
 use tracing::{error, info};
 
 use crate::python;
+pub(crate) use body::{ReadError, read_body};
 
 /// How many connections can wait.
 const BACKLOG: i32 = 128;
@@ -434,7 +436,12 @@ fn size(response: &Response, is_head: bool, closes: bool) -> u64 {
 
 /// The answer when the program has a fault, as `aiohttp` gives it for an error of Python.
 pub(crate) fn fault(client: IpAddr, error: &(dyn Error + Sync)) -> Response {
-    error!(target: "aiohttp.server", "Error handling request from {client}\nValueError: {error}");
+    fault_of(client, "ValueError", error)
+}
+
+/// The answer when the program has a fault, naming the Python error class.
+pub(crate) fn fault_of(client: IpAddr, kind: &str, error: &(dyn Error + Sync)) -> Response {
+    error!(target: "aiohttp.server", "Error handling request from {client}\n{kind}: {error}");
     let text = "500 Internal Server Error\n\nServer got itself in trouble";
     (
         StatusCode::INTERNAL_SERVER_ERROR,

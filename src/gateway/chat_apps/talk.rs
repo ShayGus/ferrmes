@@ -909,6 +909,12 @@ impl Talk {
         true
     }
 
+    /// The chat of the turn that has the conversation.
+    pub(super) fn chat_of_turn(&self) -> Option<String> {
+        let state = self.state();
+        Some(state.running.as_ref()?.event.source.chat_id.clone())
+    }
+
     /// The message that this turn answers now. `None`: the turn is over.
     pub(super) fn answered(&self, run: Run) -> Option<MessageEvent> {
         let state = self.state();

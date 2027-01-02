@@ -529,6 +529,7 @@ impl Profile<'_> {
             .as_deref()
             .and_then(bool_token)
             == Some(true);
+        let (max_idle, keep_alive) = crate::httpx::platform_limits(|name| self.env(name));
         Network {
             base,
             local_mode: self.flag("local_mode", false),
@@ -542,16 +543,8 @@ impl Profile<'_> {
                 .env("HERMES_TELEGRAM_HTTP_POOL_SIZE")
                 .and_then(|s| crate::python::parse_int(&s).ok()?.parse().ok())
                 .unwrap_or(512),
-            max_idle: self
-                .env("HERMES_GATEWAY_HTTPX_MAX_KEEPALIVE")
-                .and_then(|s| crate::python::parse_int(&s).ok()?.parse().ok())
-                .unwrap_or(10),
-            keep_alive: duration(
-                self.env("HERMES_GATEWAY_HTTPX_KEEPALIVE_EXPIRY")
-                    .and_then(|s| crate::python::float(&s))
-                    .filter(|v| v.is_finite() && *v > 0.)
-                    .unwrap_or(2.),
-            ),
+            max_idle,
+            keep_alive,
             timeouts: Timeouts {
                 pool: timeout("POOL", 8.),
                 connect: timeout("CONNECT", 10.),

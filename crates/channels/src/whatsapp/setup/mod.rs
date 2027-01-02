@@ -23,16 +23,21 @@ use super::{
 };
 use crate::ConnectError;
 
-const NEED_TTY: &str = "Error: 'ferrmes whatsapp' requires an interactive terminal.
+/// What a person reads who starts a setup without a terminal (`_require_tty`).
+pub(crate) fn needs_terminal(command: &str) -> String {
+    format!(
+        "Error: 'ferrmes {command}' requires an interactive terminal.
 It cannot be run through a pipe or non-interactive subprocess.
-Run it directly in your terminal instead.";
+Run it directly in your terminal instead."
+    )
+}
 
 impl WhatsAppChannel {
     /// Run the interactive `hermes whatsapp` setup for one profile. The optional
     /// executable is used only if `WhatsApp` requests passkey verification.
     pub async fn setup(home: PathBuf, passkey_browser: Option<PathBuf>) -> ExitCode {
         if !io::stdin().is_terminal() {
-            eprintln!("{NEED_TTY}");
+            eprintln!("{}", needs_terminal("whatsapp"));
             return ExitCode::FAILURE;
         }
         match interactive(home.clone(), passkey_browser).await {

@@ -13,7 +13,7 @@ mod reservation;
 mod runtime;
 mod session;
 pub(super) mod settings;
-mod setup;
+pub(crate) mod setup;
 mod standalone;
 #[cfg(feature = "test-kit")]
 pub mod test_kit;
@@ -43,6 +43,10 @@ use crate::{
     channel::send_question_default, python, rich_sent::SentIndex, split,
 };
 
+pub(crate) use self::{
+    identity::broadcast,
+    inbound::{is_text_document, text_of_document},
+};
 pub use self::{
     identity::{WhatsAppPeople, whatsapp_id},
     inbound::WhatsAppTranscriber,

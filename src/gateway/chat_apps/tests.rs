@@ -1,5 +1,5 @@
 //! ferrmes against the saved answers of Hermes v1.0.8 in `tests/gateway/hermes/telegram_access.json`, and for the other
-//! chat apps in `whatsapp_access.json`, `email_access.json` and `sms_access.json` beside it.
+//! chat apps in `whatsapp_access.json`, `whatsapp_cloud_access.json`, `email_access.json` and `sms_access.json` beside it.
 //! `test-kit/telegram_access_oracle.py` makes them. The task asked for the same start gate, settings, access checks, pairing
 //! store, session key and session context as Hermes.
 
@@ -57,6 +57,7 @@ use super::{
     variables::Variables,
     voices,
     whatsapp::WhatsApp,
+    whatsapp_business::WhatsAppBusiness,
     wording::{FooterFacts, Hider, explain_nothing, footer_of, reasoning},
 };
 use crate::gateway::{
@@ -104,6 +105,12 @@ static SAVED_OF_WHATSAPP: LazyLock<Value> = LazyLock::new(|| {
     brand::apply_json(serde_json::from_str(saved).unwrap())
 });
 
+/// The answers for `WhatsApp` Business, in the same form.
+static SAVED_OF_WHATSAPP_BUSINESS: LazyLock<Value> = LazyLock::new(|| {
+    let saved = include_str!("../../../tests/gateway/hermes/whatsapp_cloud_access.json");
+    brand::apply_json(serde_json::from_str(saved).unwrap())
+});
+
 /// Runs all cases of a part of the apps behind a relay.
 pub(super) fn compare_behind_relay(part: &str, answer: impl Fn(&Value) -> Value) {
     compare_all(&SAVED_OF_RELAY[part], answer);
@@ -111,9 +118,10 @@ pub(super) fn compare_behind_relay(part: &str, answer: impl Fn(&Value) -> Value)
 
 /// Runs all cases of a part of each app that has saved answers for it.
 pub(super) fn compare_apps(part: &str, answer: impl Fn(&'static dyn App, &Value) -> Value) {
-    let apps: [(&'static dyn App, &Value); 4] = [
+    let apps: [(&'static dyn App, &Value); 5] = [
         (&Telegram, &SAVED),
         (&WhatsApp, &SAVED_OF_WHATSAPP),
+        (&WhatsAppBusiness, &SAVED_OF_WHATSAPP_BUSINESS),
         (&Email, &SAVED_OF_EMAIL),
         (&Sms, &SAVED_OF_SMS),
     ];
@@ -218,7 +226,7 @@ impl Home {
         let home = self.path();
         let text = text.replace(home.to_str().unwrap(), "HOME");
         let mut clean = text;
-        for app in ["telegram", "whatsapp", "email", "sms"] {
+        for app in ["telegram", "whatsapp", "whatsapp_cloud", "email", "sms"] {
             let approve = format!("approve {app} ");
             let mut parts = clean.split(&approve);
             let mut text = parts.next().unwrap().to_owned();
@@ -1698,4 +1706,62 @@ fn the_model_reads_the_same_text_for_a_message_as_on_hermes() {
         let voices = runtime.block_on(voices::note(clips, true));
         for_model(&event, &profile, "", voices).into()
     });
+}
+
+#[test]
+fn whatsapp_business_config_token_and_python_port_and_slash_gate_match_hermes() {
+    // 1. `config.yaml` token/api_key connects WhatsApp Business, matching config_connected_extra.
+    let home = Home::of(&json!({
+        "files": {
+            "config.yaml": "platforms:\n  whatsapp_cloud:\n    enabled: true\n    token: tok-1\n"
+        }
+    }));
+    let live = home.live_of(&WhatsAppBusiness, &json!({})).unwrap();
+    assert!(WhatsAppBusiness.can_connect(&live.profile()));
+
+    // 2. Python int syntax (`8_090`) in WHATSAPP_CLOUD_WEBHOOK_PORT is parsed.
+    let home = Home::of(&json!({
+        "files": {
+            ".env": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=1000100\nWHATSAPP_CLOUD_ACCESS_TOKEN=tok\nWHATSAPP_CLOUD_WEBHOOK_PORT=8_090\n"
+        }
+    }));
+    let live = home.live_of(&WhatsAppBusiness, &json!({})).unwrap();
+    assert_eq!(live.profile().extra.get("webhook_port"), Some(&json!(8090)));
+
+    // 3. `allow_admin_from` gates approval and slash-confirm answers on WhatsApp Business.
+    let home = Home::of(&json!({
+        "files": {
+            "config.yaml": "platforms:\n  whatsapp_cloud:\n    enabled: true\n    allow_admin_from: ['111']\n",
+            ".env": "WHATSAPP_CLOUD_PHONE_NUMBER_ID=1000100\nWHATSAPP_CLOUD_ACCESS_TOKEN=tok\nWHATSAPP_CLOUD_ALLOWED_USERS=111,222\n"
+        }
+    }));
+    let live = home.live_of(&WhatsAppBusiness, &json!({})).unwrap();
+    let policy = live.commands(ChatKind::Direct).unwrap();
+    let authority = ferrmes_approval::PromptAuthority {
+        requester_id: "111".to_owned(),
+        requester_name: "Admin".to_owned(),
+        chat_type: "dm".to_owned(),
+        approvers: vec!["*".to_owned()],
+        approvers_only: false,
+    };
+    let member = ferrmes_approval::Answerer {
+        actor_id: "222",
+        policy: ferrmes_approval::AnswerPolicy::Chat(&policy),
+        admitted: true,
+    };
+    let admin = ferrmes_approval::Answerer {
+        actor_id: "111",
+        policy: ferrmes_approval::AnswerPolicy::Chat(&policy),
+        admitted: true,
+    };
+    assert!(ferrmes_approval::answer_refusal(&authority, &member, "once").is_some());
+    assert_eq!(
+        ferrmes_approval::answer_refusal(&authority, &admin, "once"),
+        None
+    );
+    assert!(ferrmes_approval::command_refusal(&authority, &member, "new").is_some());
+    assert_eq!(
+        ferrmes_approval::command_refusal(&authority, &admin, "new"),
+        None
+    );
 }

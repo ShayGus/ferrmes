@@ -224,6 +224,11 @@ impl SessionGrantKey {
     }
 }
 
+struct DenyOnly {
+    card: bool,
+    text: bool,
+}
+
 struct GatewayEntryState {
     settled: bool,
     result: Option<String>,
@@ -232,7 +237,7 @@ struct GatewayEntryState {
     expired: bool,
     /// Why nobody can see the question, if that showed only after it went out.
     undeliverable: Option<String>,
-    text_deny_only: bool,
+    deny_only: DenyOnly,
     observers: Vec<SettleObserver>,
 }
 
@@ -275,7 +280,10 @@ impl GatewayEntry {
                 cancelled: None,
                 expired: false,
                 undeliverable: None,
-                text_deny_only: false,
+                deny_only: DenyOnly {
+                    card: true,
+                    text: false,
+                },
                 observers: Vec::new(),
             }),
             condvar: Condvar::new(),
@@ -807,11 +815,58 @@ impl ApprovalState {
         }
     }
 
-    /// Mark a pending request as Deny-only for typed text `/approve`.
+    /// Mark a pending request as Deny-only for native button cards until the full command is shown
+    /// (`restrict_gateway_approval_card_to_deny`).
+    pub fn restrict_gateway_approval_card_to_deny(
+        &self,
+        session_key: &str,
+        request_id: &str,
+        restricted: bool,
+    ) {
+        if let Some(entry) = self.inner().pending(session_key, request_id) {
+            entry.state().deny_only.card = restricted;
+        }
+    }
+
+    /// Mark a pending request as Deny-only for typed text `/approve` and button cards.
     pub fn restrict_gateway_approval_text_to_deny(&self, session_key: &str, request_id: &str) {
         if let Some(entry) = self.inner().pending(session_key, request_id) {
-            entry.state().text_deny_only = true;
+            let mut state = entry.state();
+            state.deny_only.card = true;
+            state.deny_only.text = true;
         }
+    }
+
+    /// Atomically verify `request_id`, `card_deny_only`, and actor authority, then settle the pending approval
+    /// (`resolve_gateway_approval_card`).
+    ///
+    /// # Errors
+    /// Returns the localized refusal when `answerer` is not allowed to answer this approval.
+    pub fn resolve_gateway_approval_card(
+        &self,
+        session_key: &str,
+        choice: &str,
+        request_id: &str,
+        answerer: Option<&crate::approval_actor::Answerer<'_>>,
+    ) -> Result<usize, String> {
+        if request_id.is_empty() {
+            return Ok(0);
+        }
+        let choice = canonical_approval_choice(choice);
+        let mut state = self.inner();
+        let Some(entry) = state.pending(session_key, request_id) else {
+            return Ok(0);
+        };
+        if choice != "deny" && entry.state().deny_only.card {
+            return Ok(0);
+        }
+        if let Some(answerer) = answerer
+            && let Some(refusal) =
+                crate::approval_actor::answer_refusal(&entry.authority, answerer, &choice)
+        {
+            return Err(refusal);
+        }
+        Ok(state.answer(session_key, Which::Request(request_id), &choice, None))
     }
 
     /// Settle authorized text-selected requests, or return `None` if any is `text_deny_only`.
@@ -826,7 +881,7 @@ impl ApprovalState {
         let mut state = self.inner();
         let is_deny_only = |id: &&str| {
             let entry = state.pending(session_key, id);
-            entry.is_some_and(|entry| entry.state().text_deny_only)
+            entry.is_some_and(|entry| entry.state().deny_only.text)
         };
         if request_ids.iter().any(is_deny_only) {
             return None;
@@ -2525,5 +2580,81 @@ mod tests {
             logged.contains("([machine: box-1] delete/move/wipe Hermes home or session store)"),
             "debug log must preserve Hermes pattern key and machine prefix (ferrmes-3fk): {logged}"
         );
+    }
+
+    #[test]
+    fn card_deny_only_blocks_forged_approve_until_lifted() {
+        let state = ApprovalState::new(false);
+        let request = GatewayApprovalRequest {
+            request_id: "r1".to_owned(),
+            command: "rm -rf /tmp/example".to_owned(),
+            description: "recursive delete".to_owned(),
+            pattern_key: "recursive_delete".to_owned(),
+            pattern_keys: vec!["recursive_delete".to_owned()],
+            timeout_s: 300,
+            allow_session: true,
+            allow_permanent: true,
+            smart_denied: false,
+        };
+        let authority = PromptAuthority {
+            requester_id: "alice".to_owned(),
+            requester_name: "Alice".to_owned(),
+            chat_type: "dm".to_owned(),
+            approvers: Vec::new(),
+            approvers_only: false,
+        };
+        let entry = Arc::new(GatewayEntry::new(request, "id-1".to_owned(), authority));
+        state
+            .inner()
+            .gateway_queues
+            .entry("sk".to_owned())
+            .or_default()
+            .push(Arc::clone(&entry));
+
+        // Born Deny-only: forged once/always and empty request_id resolve nothing.
+        assert_eq!(
+            state.resolve_gateway_approval_card("sk", "once", "", None),
+            Ok(0)
+        );
+        assert_eq!(
+            state.resolve_gateway_approval_card("sk", "once", "r1", None),
+            Ok(0)
+        );
+        assert_eq!(
+            state.resolve_gateway_approval_card("sk", "always", "r1", None),
+            Ok(0)
+        );
+        assert!(!entry.state().settled);
+
+        // Lifting card_deny_only lets an authorized actor approve, while an unauthorized actor is refused.
+        state.restrict_gateway_approval_card_to_deny("sk", "r1", false);
+        let policy = crate::approval_actor::SlashAccessPolicy::default();
+        let bob = crate::approval_actor::Answerer {
+            actor_id: "bob",
+            policy: crate::approval_actor::AnswerPolicy::Chat(&policy),
+            admitted: true,
+        };
+        assert_eq!(
+            state.resolve_gateway_approval_card("sk", "once", "r1", Some(&bob)),
+            Err("Only Alice can answer this approval.".to_owned())
+        );
+        assert!(!entry.state().settled);
+
+        // Re-marking Deny-only blocks Approve again, while Deny still settles.
+        state.restrict_gateway_approval_card_to_deny("sk", "r1", true);
+        let alice = crate::approval_actor::Answerer {
+            actor_id: "alice",
+            policy: crate::approval_actor::AnswerPolicy::Chat(&policy),
+            admitted: true,
+        };
+        assert_eq!(
+            state.resolve_gateway_approval_card("sk", "once", "r1", Some(&alice)),
+            Ok(0)
+        );
+        assert_eq!(
+            state.resolve_gateway_approval_card("sk", "deny", "r1", Some(&alice)),
+            Ok(1)
+        );
+        assert_eq!(entry.state().result.as_deref(), Some("deny"));
     }
 }

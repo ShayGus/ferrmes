@@ -5,7 +5,7 @@ use fancy_regex::Regex;
 use serde_json::Value;
 use tracing::{info, warn};
 
-use crate::python;
+use crate::{Platform, python};
 
 const TELEGRAM: &str = "plugins.platforms.telegram.adapter";
 const WHATSAPP: &str = "gateway.platforms.whatsapp_common";
@@ -30,7 +30,8 @@ pub(crate) fn environment(raw: &str) -> Option<Value> {
 
 pub(crate) enum Adapter {
     Telegram,
-    WhatsApp,
+    /// A personal or a business account.
+    WhatsApp(Platform),
 }
 
 impl Adapter {
@@ -45,8 +46,9 @@ impl Adapter {
                     Self::Telegram => {
                         warn!(target: TELEGRAM, "[Telegram] telegram mention_patterns must be a list or string; got {kind}");
                     }
-                    Self::WhatsApp => {
-                        warn!(target: WHATSAPP, "[Whatsapp] whatsapp mention_patterns must be a list or string; got {kind}");
+                    Self::WhatsApp(account) => {
+                        let name = account.log_name();
+                        warn!(target: WHATSAPP, "[{name}] whatsapp mention_patterns must be a list or string; got {kind}");
                     }
                 }
                 return Vec::new();
@@ -65,8 +67,9 @@ impl Adapter {
                         Self::Telegram => {
                             warn!(target: TELEGRAM, "[Telegram] Invalid Telegram mention pattern {quoted}: {error}");
                         }
-                        Self::WhatsApp => {
-                            warn!(target: WHATSAPP, "[Whatsapp] Invalid WhatsApp mention pattern {quoted}: {error}");
+                        Self::WhatsApp(account) => {
+                            let name = account.log_name();
+                            warn!(target: WHATSAPP, "[{name}] Invalid WhatsApp mention pattern {quoted}: {error}");
                         }
                     }
                 }
@@ -78,8 +81,9 @@ impl Adapter {
                 Self::Telegram => {
                     info!(target: TELEGRAM, "[Telegram] Loaded {count} Telegram mention pattern(s)");
                 }
-                Self::WhatsApp => {
-                    info!(target: WHATSAPP, "[Whatsapp] Loaded {count} WhatsApp mention pattern(s)");
+                Self::WhatsApp(account) => {
+                    let name = account.log_name();
+                    info!(target: WHATSAPP, "[{name}] Loaded {count} WhatsApp mention pattern(s)");
                 }
             }
         }

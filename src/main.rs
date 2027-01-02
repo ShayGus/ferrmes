@@ -13,6 +13,7 @@ fn main() -> ExitCode {
         && [
             "webhook",
             "whatsapp",
+            "whatsapp-cloud",
             "sessions",
             "doctor",
             "plugins",

@@ -37,6 +37,39 @@ pub struct Notices {
     email_image: String,
     #[serde(rename = "platform.email.standalone_subject")]
     pub(crate) email_standalone_subject: String,
+    #[serde(flatten)]
+    pub(crate) whatsapp: WhatsAppNotices,
+}
+
+/// The words of the cards of a `WhatsApp` Business account.
+#[derive(Debug, Deserialize)]
+pub(crate) struct WhatsAppNotices {
+    #[serde(rename = "platform.whatsapp.clarify_other_title")]
+    pub(crate) other_title: String,
+    #[serde(rename = "platform.whatsapp.clarify_other_description")]
+    pub(crate) other_description: String,
+    #[serde(rename = "platform.whatsapp.clarify_list_button")]
+    pub(crate) list_button: String,
+    #[serde(rename = "platform.whatsapp.clarify_list_section")]
+    pub(crate) list_section: String,
+    #[serde(rename = "platform.whatsapp.clarify_type_answer")]
+    pub(crate) type_answer: String,
+    #[serde(rename = "platform.whatsapp.approve_button")]
+    pub(crate) approve: String,
+    #[serde(rename = "platform.whatsapp.deny_button")]
+    pub(crate) deny: String,
+    #[serde(rename = "platform.whatsapp.approved")]
+    pub(crate) approved: String,
+    #[serde(rename = "platform.whatsapp.denied")]
+    pub(crate) denied: String,
+    #[serde(rename = "platform.whatsapp.approval_expired")]
+    pub(crate) expired: String,
+    #[serde(rename = "platform.whatsapp.slash_confirm_once")]
+    pub(crate) confirm_once: String,
+    #[serde(rename = "platform.whatsapp.slash_confirm_always")]
+    pub(crate) confirm_always: String,
+    #[serde(rename = "platform.whatsapp.slash_confirm_cancel")]
+    pub(crate) confirm_cancel: String,
 }
 
 #[expect(
@@ -57,6 +90,13 @@ impl Notices {
     #[must_use]
     pub fn language(&self) -> &str {
         &self.language
+    }
+
+    /// Localized default reason when a dangerous-command approval carries no description
+    /// (`ea_default_reason_text` in `gateway/platforms/base_exec_approval.py`).
+    #[must_use]
+    pub fn exec_approval_default_reason(&self) -> &'static str {
+        crate::telegram::control::tr(&self.language, "default_reason")
     }
 
     /// The texts in a language of Hermes, for example `de` or `zh-hant`. There are none in another language.
@@ -116,4 +156,25 @@ fn fill(text: &str, values: &[(&str, &str)]) -> String {
         filled.extend(place);
     }
     filled
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Notices;
+
+    #[test]
+    fn exec_approval_default_reason_follows_profile_language() {
+        assert_eq!(
+            Notices::in_language_or_english("en").exec_approval_default_reason(),
+            "dangerous command"
+        );
+        assert_eq!(
+            Notices::in_language_or_english("de").exec_approval_default_reason(),
+            "gefährlicher Befehl"
+        );
+        assert_eq!(
+            Notices::in_language_or_english("zh").exec_approval_default_reason(),
+            "危险命令"
+        );
+    }
 }

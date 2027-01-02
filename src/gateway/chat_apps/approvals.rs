@@ -101,7 +101,12 @@ impl Asker {
         let shown = Shown {
             command: hide(&request.command),
             reason: if reason.is_empty() {
-                "dangerous command".to_owned()
+                self.channel
+                    .gateway()
+                    .settings()
+                    .notices
+                    .exec_approval_default_reason()
+                    .to_owned()
             } else {
                 reason
             },

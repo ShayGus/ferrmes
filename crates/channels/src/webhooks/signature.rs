@@ -58,7 +58,7 @@ pub(super) fn sha256(data: &[u8]) -> String {
     base16ct::lower::encode_string(&Sha256::digest(data))
 }
 
-pub(super) fn digest(key: &[u8], pieces: &[&[u8]]) -> Option<[u8; 32]> {
+pub(crate) fn digest(key: &[u8], pieces: &[&[u8]]) -> Option<[u8; 32]> {
     let mut mac = Hmac::<Sha256>::new_from_slice(key).ok()?;
     for part in pieces {
         mac.update(part);

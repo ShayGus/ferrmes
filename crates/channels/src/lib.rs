@@ -11,6 +11,7 @@ mod connect;
 mod email;
 mod env_file;
 mod event;
+mod ffmpeg;
 mod file_cache;
 mod httpx;
 mod listener;
@@ -41,6 +42,7 @@ mod url_safety;
 mod web_client;
 mod webhooks;
 mod whatsapp;
+mod whatsapp_business;
 mod wire_json;
 
 pub use a2a::{A2aChannel, A2aForward, A2aReceipt, A2aRuntime, A2aSettings};
@@ -68,7 +70,7 @@ pub use notices::Notices;
 pub use platform_lock::{ScopedLockOwner, own_command};
 pub use profile_config::{SettingsError, legacy_settings, warn_unusable_yaml, yaml_layers};
 pub use proxies::Proxies;
-pub use python::{json_str as python_text, mime::media_types, overlay};
+pub use python::{json_str as python_text, mime::media_types, overlay, parse_int as python_int};
 pub use relay::{
     RelayChannel, RelayDescriptor, RelayIdentity, RelayIdentityProvider, RelayLinkError,
     RelayProvision, RelaySettings,
@@ -93,6 +95,7 @@ pub use whatsapp::{
     WhatsAppChannel, WhatsAppPeople, WhatsAppRules, WhatsAppSettings, WhatsAppTranscriber,
     legacy_or, whatsapp_id,
 };
+pub use whatsapp_business::{WhatsAppBusinessChannel, WhatsAppBusinessSettings};
 pub use wire_json::{ascii as ascii_json, utf8 as utf8_json};
 
 /// The gateway test bridge calls the same functions as the running channels.

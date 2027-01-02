@@ -36,15 +36,25 @@ def record(hermes, args, *, timeout=20):
 
 if __name__ == "__main__":
     signal.signal(signal.SIGTERM, terminated)
+    cloud = "--cloud" in sys.argv[2:]
     root = Path(sys.argv[1]).resolve()
-    commands = [
-        ["whatsapp", "--help"],
-        ["whatsapp", "-h"],
-        ["whatsapp"],
-        ["whatsapp", "--passkey-browser", "example-browser"],
-        ["whatsapp", "--passkey-browser=example-browser"],
-        ["whatsapp", "--passkey-browser"],
-        ["whatsapp", "--unknown"],
-        ["whatsapp", "unexpected", "argument"],
-    ]
+    if cloud:
+        commands = [
+            ["whatsapp-cloud", "--help"],
+            ["whatsapp-cloud", "-h"],
+            ["whatsapp-cloud"],
+            ["whatsapp-cloud", "--unknown"],
+            ["whatsapp-cloud", "unexpected", "argument"],
+        ]
+    else:
+        commands = [
+            ["whatsapp", "--help"],
+            ["whatsapp", "-h"],
+            ["whatsapp"],
+            ["whatsapp", "--passkey-browser", "example-browser"],
+            ["whatsapp", "--passkey-browser=example-browser"],
+            ["whatsapp", "--passkey-browser"],
+            ["whatsapp", "--unknown"],
+            ["whatsapp", "unexpected", "argument"],
+        ]
     print(json.dumps([record(root, args) for args in commands], indent=2))

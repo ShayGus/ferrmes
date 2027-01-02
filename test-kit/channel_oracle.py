@@ -2,6 +2,7 @@
 
     channel_oracle.py HERMES base CASES       calls the functions that all channels share
     channel_oracle.py HERMES sms SCENARIOS    runs the SMS channel against a false Twilio server
+    channel_oracle.py HERMES whatsapp_cloud SCENARIOS    runs the channel of WhatsApp Business against a false Graph API
     channel_oracle.py HERMES retry CASES      sends a message when the first tries fail
     channel_oracle.py HERMES notices          prints the texts that a channel sends by itself, in each language
 
@@ -12,6 +13,8 @@ The answers are JSON. {"raised": TEXT} stands in place of an answer when Hermes 
 """
 
 import asyncio
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -53,11 +56,18 @@ NOTICES = (
     "gateway.notify.media_delivery_failed_with_name gateway.notify.delivery_failed_retry "
     "gateway.notify.plain_fallback_prefix gateway.clarify.question gateway.clarify.option_line "
     "gateway.clarify.hint_single gateway.clarify.hint_multi "
-    "platform.email.image_line platform.email.standalone_subject"
+    "platform.email.image_line platform.email.standalone_subject "
+    "platform.whatsapp.clarify_other_title platform.whatsapp.clarify_other_description "
+    "platform.whatsapp.clarify_list_button platform.whatsapp.clarify_list_section "
+    "platform.whatsapp.clarify_type_answer platform.whatsapp.approve_button platform.whatsapp.deny_button "
+    "platform.whatsapp.approved platform.whatsapp.denied platform.whatsapp.approval_expired "
+    "platform.whatsapp.slash_confirm_once platform.whatsapp.slash_confirm_always "
+    "platform.whatsapp.slash_confirm_cancel"
 ).split()
 # Hermes gives this name to the module of the SMS channel when it loads the plugin.
 SMS_LOG = "hermes_plugins.platforms__sms.adapter"
-OWN_LOGS = (SMS_LOG, "gateway.platforms", "aiohttp")
+CLOUD_LOG = "hermes_plugins.platforms__whatsapp_cloud.adapter"
+OWN_LOGS = (SMS_LOG, CLOUD_LOG, "gateway.platforms", "aiohttp")
 OWN_COMPUTER = ("127.0.0.1", "0.0.0.0", "::1", "localhost", "192.0.2.1", "", None)
 TEST_NAMES = {"one.test": ["127.0.0.1"], "two.test": ["127.0.0.1", "127.0.0.2"]}
 KEPT_HEADERS = ("accept", "accept-encoding", "authorization", "content-type", "proxy-authorization", "user-agent")
@@ -445,6 +455,131 @@ async def retry_answers(cases):
     return [await retry_answer(case, log) for case in cases]
 
 
+# The channel of WhatsApp Business.
+
+# What the false gateway answers, and what it got.
+TAPS = {"approval": 1, "clarify": True, "awaiting": True, "slash": "Done."}
+BOUNDARY = re.compile(r"(?<=boundary=)[0-9a-f]{32}|(?<=--)[0-9a-f]{32}")
+
+
+def tap_recorder(answers, taps):
+    """Stands in for the parts of the gateway that a tap on a card reaches."""
+    from approval import clarify_gateway, gate, slash_confirm
+
+    def approval(session_key, choice, request_id, *, actor_id=None, extra=None):
+        taps.append(["approval", session_key, choice, request_id, actor_id])
+        return answers["approval"]
+
+    def clarify(clarify_id, response):
+        taps.append(["clarify", clarify_id, response])
+        return answers["clarify"]
+
+    def awaiting(clarify_id):
+        taps.append(["awaiting", clarify_id])
+        return answers["awaiting"]
+
+    async def slash(session_key, confirm_id, choice, **options):
+        taps.append(["slash", session_key, confirm_id, choice])
+        return answers["slash"]
+
+    gate.resolve_gateway_approval_card, clarify_gateway.resolve_gateway_clarify = approval, clarify
+    clarify_gateway.mark_awaiting_text, slash_confirm.resolve = awaiting, slash
+
+
+def cloud_event(message):
+    shown = {
+        "text": short(message.text), "kind": message.message_type.value, "message_id": message.message_id,
+        "raw": message.raw_message, "source": {**message.source.to_dict(), "is_bot": message.source.is_bot},
+    }
+    for name in ("media_urls", "media_types", "media_text_inlined", "reply_to_message_id", "reply_to_text",
+                 "reply_to_is_own_message"):
+        shown[name] = getattr(message, name)
+    return shown
+
+
+async def cloud_do(adapter, step, log, graph, secret):
+    (verb, values), = step.items()
+    if verb == "ask" and values.pop("signed", False):
+        body = bytes.fromhex(values["hex"]) if "hex" in values else values.get("body", "").encode()
+        digest = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+        values["headers"] = {**values.get("headers", {}), "X-Hub-Signature-256": f"sha256={digest}"}
+    if verb == "ask":
+        lines = len(log.lines)
+        answer = await ask(adapter._bound_listener_base, values)
+        while not any(line.startswith("INFO aiohttp.access") for line in log.lines[lines:]):
+            await asyncio.sleep(0.001)
+        return answer
+    if verb == "send_clarify":
+        sent = await adapter.send_clarify(clarify_id=values.pop("clarify_id", "id"), session_key="key", **values)
+        return result(sent)
+    if verb == "send_slash_confirm":
+        return result(await adapter.send_slash_confirm(session_key="key", **values))
+    return await do(adapter, step, log, graph)
+
+
+async def cloud_answer(scenario, log):
+    log.lines.clear()
+    graph = Twilio([])
+    await graph.start()
+    ports = {"PORT": free_port(), "GRAPH": graph.port}
+    # A file of a person comes from the address that Meta names.
+    graph.answers = json.loads(json.dumps(scenario.get("graph", [])).replace("$GRAPH", str(graph.port)))
+    answers, taps, seen_events, steps = {**TAPS, **scenario.get("taps", {})}, [], [], []
+
+    def hidden(text):
+        for name, port in ports.items():
+            text = re.sub(rf"(?<!\d){port}(?!\d)", f"${name}", text)
+        return BOUNDARY.sub("BOUNDARY", text.replace(home, "$HOME"))
+
+    environment = dict(os.environ)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
+        os.environ.update({"HERMES_HOME": home, "HOME": home, **scenario.get("env", {})})
+        for name, text in scenario.get("files", {}).items():
+            (Path(home) / name).parent.mkdir(parents=True, exist_ok=True)
+            (Path(home) / name).write_text(text)
+        if "config" in scenario:
+            (Path(home) / "config.yaml").write_text(json.dumps(scenario["config"]))
+        i18n.reset_language_cache()
+        extra = {name: value.replace("$PORT", str(ports["PORT"])) if isinstance(value, str) else value
+                 for name, value in scenario.get("extra", {}).items()}
+        try:
+            module = sys.modules[CLOUD_LOG]
+            module._INBOUND_MEDIA_CACHE = Path(home, "platforms/whatsapp_cloud/media")
+            module.GRAPH_API_BASE = f"http://127.0.0.1:{graph.port}"
+            module._FFMPEG_PATH = None
+            adapter = module.WhatsAppCloudAdapter(PlatformConfig(enabled=True, extra=extra))
+            tap_recorder(answers, taps)
+
+            async def handle_message(message):
+                seen_events.append(cloud_event(message))
+
+            adapter.handle_message = handle_message
+            for step in scenario["steps"]:
+                step = json.loads(json.dumps(step).replace("$HOME", home))
+                try:
+                    steps.append(await cloud_do(adapter, step, log, graph, extra.get("app_secret", "")))
+                except Exception as error:
+                    steps.append({"raised": str(error)})
+            lines = len(log.lines)
+            await adapter.disconnect()
+            del log.lines[lines:]
+        except Exception as error:
+            steps.append({"raised": str(error)})
+        finally:
+            os.environ.clear()
+            os.environ.update(environment)
+            await graph.stop()
+        answer = {"steps": steps, "events": seen_events, "taps": taps, "requests": graph.requests, "log": log.lines}
+        return json.loads(hidden(json.dumps({"name": scenario["name"], **answer}, ensure_ascii=False)))
+
+
+async def cloud_answers(scenarios):
+    discover_plugins()
+    platform_registry.get("whatsapp_cloud")
+    log = start_log()
+    return [await cloud_answer(scenario, log) for scenario in scenarios]
+
+
 def notices():
     return {language: {key: i18n.t(key, lang=language) for key in NOTICES} for language in i18n.SUPPORTED_LANGUAGES}
 
@@ -454,6 +589,8 @@ if WORK == "base":
     answers = base_answers(json.loads(Path(ARGUMENTS[0]).read_text()))
 elif WORK == "sms":
     answers = asyncio.run(sms_answers(json.loads(Path(ARGUMENTS[0]).read_text())))
+elif WORK == "whatsapp_cloud":
+    answers = asyncio.run(cloud_answers(json.loads(Path(ARGUMENTS[0]).read_text())))
 elif WORK == "retry":
     answers = asyncio.run(retry_answers(json.loads(Path(ARGUMENTS[0]).read_text())))
 elif WORK == "notices":
