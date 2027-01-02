@@ -22,10 +22,6 @@ pub(crate) async fn to_opus_with(ffmpeg: &Path, path: &str, output: &str) -> boo
             "-v",
             "error",
             "-y",
-            "-threads",
-            "1",
-            "-protocol_whitelist",
-            "file,pipe",
             "-i",
             path,
             "-acodec",
@@ -40,8 +36,6 @@ pub(crate) async fn to_opus_with(ffmpeg: &Path, path: &str, output: &str) -> boo
             "voip",
             "-compression_level",
             "10",
-            "-threads",
-            "1",
             "-f",
             "ogg",
             output,
@@ -58,7 +52,7 @@ pub(crate) async fn to_opus_with(ffmpeg: &Path, path: &str, output: &str) -> boo
             warn!(
                 target: LOG,
                 "ffmpeg Ogg/Opus transcode of {path} failed (returncode={}): {}",
-                result.status.code().unwrap_or(-1),
+                returncode(result.status),
                 first_characters(&reason, 500),
             );
         }
@@ -68,4 +62,19 @@ pub(crate) async fn to_opus_with(ffmpeg: &Path, path: &str, output: &str) -> boo
     // Nobody waits for the file, and it can be missing.
     drop(fs::remove_file(output).await);
     false
+}
+
+/// Matches Python `subprocess.CompletedProcess.returncode` (`-signal` when killed by a signal on Unix).
+fn returncode(status: std::process::ExitStatus) -> i32 {
+    if let Some(code) = status.code() {
+        return code;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt as _;
+        if let Some(signal) = status.signal() {
+            return -signal;
+        }
+    }
+    -1
 }

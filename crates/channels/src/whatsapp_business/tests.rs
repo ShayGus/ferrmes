@@ -1567,7 +1567,15 @@ async fn send_voice_ffmpeg_transcodes_cleans_up_falls_back_and_warns_once() {
     let bin = home.path().join("bin");
     fs::create_dir(&bin).unwrap();
     let ok_ffmpeg = bin.join("ffmpeg-ok");
-    fs::write(&ok_ffmpeg, "#!/bin/sh\nout=\"\"\nfor a in \"$@\"; do out=\"$a\"; done\nprintf 'OggS fake' > \"$out\"\n").unwrap();
+    let args_log = home.path().join("ffmpeg-args.txt");
+    fs::write(
+        &ok_ffmpeg,
+        format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"{}\"\nout=\"\"\nfor a in \"$@\"; do out=\"$a\"; done\nprintf 'OggS fake' > \"$out\"\n",
+            args_log.display()
+        ),
+    )
+    .unwrap();
     fs::set_permissions(&ok_ffmpeg, fs::Permissions::from_mode(0o755)).unwrap();
     let fail_ffmpeg = bin.join("ffmpeg-fail");
     fs::write(&fail_ffmpeg, "#!/bin/sh\necho bad >&2\nexit 1\n").unwrap();
@@ -1579,7 +1587,7 @@ async fn send_voice_ffmpeg_transcodes_cleans_up_falls_back_and_warns_once() {
     let to = Recipient::chat("15551234567");
     let mp3_path = mp3.to_str().unwrap();
 
-    // 1. Working ffmpeg transcodes to Ogg/Opus, uploads audio/ogg; codecs=opus, and removes .ogg.
+    // 1. Working ffmpeg receives Hermes's exact args, uploads audio/ogg; codecs=opus, and removes .ogg.
     let (ch_ok, graph) = voice_channel(
         home.path(),
         vec![graph_upload_ok("m-opus"), graph_ok("wamid.opus")],
@@ -1587,6 +1595,12 @@ async fn send_voice_ffmpeg_transcodes_cleans_up_falls_back_and_warns_once() {
     )
     .await;
     ch_ok.send_voice(&to, mp3_path, None).await.unwrap();
+    let args = fs::read_to_string(&args_log).unwrap();
+    let expected = format!(
+        "-v\nerror\n-y\n-i\n{mp3_path}\n-acodec\nlibopus\n-ac\n1\n-b:a\n32k\n-vbr\non\n-application\nvoip\n-compression_level\n10\n-f\nogg\n{}\n",
+        ogg.display()
+    );
+    assert_eq!(args, expected);
     let upload = graph.requests.lock().unwrap()[0]["body"]
         .as_str()
         .unwrap()

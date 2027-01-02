@@ -1,12 +1,12 @@
 //! What each answer must look like. Meta refuses a wrong one only later, and its error says less.
 
-use crate::python::{decimal_digit, strip};
+use crate::python::{is_digit, strip};
 
 /// Why the answer cannot be right.
 pub(super) type Check = fn(&str) -> Result<(), String>;
 
 fn is_number(text: &str) -> bool {
-    !text.is_empty() && text.chars().all(|sign| decimal_digit(sign).is_some())
+    !text.is_empty() && text.chars().all(is_digit)
 }
 
 pub(super) fn phone_number_id(answer: &str) -> Result<(), String> {
@@ -127,6 +127,13 @@ mod tests {
                 .contains("too long")
         );
         assert_eq!(phone_number_id("7794189252778687"), Ok(()));
+        // Python str.isdigit() accepts Unicode Digit characters (e.g. superscript ²), not fractions (½).
+        assert_eq!(phone_number_id("779418925277868²"), Ok(()));
+        assert!(
+            phone_number_id("779418925277868½")
+                .unwrap_err()
+                .contains("numeric")
+        );
 
         assert!(business_id("123456789").is_err());
         assert_eq!(business_id("1234567890"), Ok(()));

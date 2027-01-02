@@ -92,6 +92,13 @@ impl Notices {
         &self.language
     }
 
+    /// Localized default reason when a dangerous-command approval carries no description
+    /// (`ea_default_reason_text` in `gateway/platforms/base_exec_approval.py`).
+    #[must_use]
+    pub fn exec_approval_default_reason(&self) -> &'static str {
+        crate::telegram::control::tr(&self.language, "default_reason")
+    }
+
     /// The texts in a language of Hermes, for example `de` or `zh-hant`. There are none in another language.
     #[must_use]
     pub fn in_language(code: &str) -> Option<&'static Self> {
@@ -149,4 +156,25 @@ fn fill(text: &str, values: &[(&str, &str)]) -> String {
         filled.extend(place);
     }
     filled
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Notices;
+
+    #[test]
+    fn exec_approval_default_reason_follows_profile_language() {
+        assert_eq!(
+            Notices::in_language_or_english("en").exec_approval_default_reason(),
+            "dangerous command"
+        );
+        assert_eq!(
+            Notices::in_language_or_english("de").exec_approval_default_reason(),
+            "gefährlicher Befehl"
+        );
+        assert_eq!(
+            Notices::in_language_or_english("zh").exec_approval_default_reason(),
+            "危险命令"
+        );
+    }
 }

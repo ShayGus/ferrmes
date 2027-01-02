@@ -132,6 +132,35 @@ pub(crate) fn decimal_digit(ch: char) -> Option<char> {
     char::from_digit(u32::try_from(before % 10).ok()?, 10)
 }
 
+/// `ch.isdigit()` in Python: Unicode `DecimalNumber` (`Nd`) plus the `Numeric_Type=Digit` non-decimal characters
+/// (superscripts, subscripts, circled and dingbat digits).
+pub(crate) fn is_digit(ch: char) -> bool {
+    decimal_digit(ch).is_some()
+        || matches!(
+            ch,
+            '\u{b2}'..='\u{b3}'
+                | '\u{b9}'
+                | '\u{1369}'..='\u{1371}'
+                | '\u{19da}'
+                | '\u{2070}'
+                | '\u{2074}'..='\u{2079}'
+                | '\u{2080}'..='\u{2089}'
+                | '\u{2460}'..='\u{2468}'
+                | '\u{2474}'..='\u{247c}'
+                | '\u{2488}'..='\u{2490}'
+                | '\u{24ea}'
+                | '\u{24f5}'..='\u{24fd}'
+                | '\u{24ff}'
+                | '\u{2776}'..='\u{277e}'
+                | '\u{2780}'..='\u{2788}'
+                | '\u{278a}'..='\u{2792}'
+                | '\u{10a40}'..='\u{10a43}'
+                | '\u{10e60}'..='\u{10e68}'
+                | '\u{11052}'..='\u{1105a}'
+                | '\u{1f100}'..='\u{1f10a}'
+        )
+}
+
 /// The text of the error of `text.encode("ascii")`, if there is one.
 pub(crate) fn ascii_error(text: &str) -> Option<String> {
     encoding_error(text, "ascii", 128)
@@ -379,6 +408,12 @@ mod tests {
             parse_int("8'0"),
             Err(r#"invalid literal for int() with base 10: "8'0""#.to_owned())
         );
+        for ch in ['0', '9', '٢', '８', '²', '³', '¹', '₀', '①', '\u{1f100}'] {
+            assert!(is_digit(ch), "expected is_digit({ch:?}) == true");
+        }
+        for ch in ['a', ' ', '+', '½', '⅓', 'Ⅳ'] {
+            assert!(!is_digit(ch), "expected is_digit({ch:?}) == false");
+        }
     }
 
     #[test]
